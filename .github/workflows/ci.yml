@@ -1,0 +1,72 @@
+name: CI
+
+# Windows first: the MSVC job runs the same `cargo xtask` tasks a local `cargo xtask check`
+# runs; the GNU job proves the workspace also builds for x86_64-pc-windows-gnu.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  msvc:
+    name: check (x86_64-pc-windows-msvc)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # rustup installs the channel and components rust-toolchain.toml names.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Prebuilt binaries, each checked against install-action's manifest; `fallback: none`
+      # fails a tool it has no manifest for instead of building or fetching it unchecked.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-llvm-cov,typos
+          fallback: none
+
+      - name: Lint (fmt, clippy -D warnings, typos, the file-size pin)
+        run: cargo xtask lint
+
+      - name: Tests with 80% line coverage
+        run: cargo xtask coverage
+
+      - name: cargo-deny
+        run: cargo xtask deny
+
+  gnu:
+    name: build (x86_64-pc-windows-gnu)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain and the GNU target
+        run: |
+          rustup toolchain install
+          rustup target add x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu
+
+      - name: Build
+        run: cargo build --workspace --all-targets --locked --target x86_64-pc-windows-gnu
