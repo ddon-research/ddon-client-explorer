@@ -1,0 +1,34 @@
+# cargo-deny (`cargo xtask deny`): the licences an MIT project may ship, advisories, bans and
+# sources. Windows first: the two targets CI builds.
+[graph]
+targets = [
+    { triple = "x86_64-pc-windows-msvc" },
+    { triple = "x86_64-pc-windows-gnu" },
+]
+
+[advisories]
+unmaintained = "workspace"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licences only; a new one (MPL-2.0 for symphonia's codecs, Zlib for zlib-rs) is
+# added with the crate that brings it, its reason beside it.
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+# A version requirement of `*` is refused; the workspace's own path dependencies are not.
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

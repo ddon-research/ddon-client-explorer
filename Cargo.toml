@@ -1,0 +1,77 @@
+[workspace]
+members = [
+    "crates/ddon-schema",
+    "crates/ddon-container",
+    "crates/ddon-explorer",
+    "crates/ddon-cli",
+    "xtask",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["DDON Research Team"]
+license = "MIT"
+repository = "https://github.com/ddon-research/ddon-client-explorer"
+# Not on crates.io: the crates build from this repository, so cargo-deny accepts the
+# workspace's path dependencies, which a published crate could not have.
+publish = false
+
+[workspace.dependencies]
+ddon-schema = { path = "crates/ddon-schema" }
+ddon-explorer = { path = "crates/ddon-explorer" }
+
+# The CLI's subcommands (MIT OR Apache-2.0).
+clap = { version = "4.6", features = ["derive"] }
+# Typed errors in the libraries (MIT OR Apache-2.0).
+thiserror = "2.0"
+# Test case tables, one named row per input class (MIT OR Apache-2.0).
+rstest = { version = "0.29", default-features = false }
+# xtask only: its error context, the coverage report and the file walk (MIT OR Apache-2.0;
+# serde_json MIT OR Apache-2.0; walkdir Unlicense OR MIT).
+anyhow = "1.0"
+serde_json = "1.0"
+walkdir = "2.5"
+
+[workspace.lints.rust]
+# No `unsafe` anywhere; a crate that ever needs it lowers this in its own manifest with a reason.
+unsafe_code = "forbid"
+# An item `pub` that no other crate can reach says `pub(crate)`.
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+panic = "deny"
+# `expect` stays allowed in `#[test]` functions and under `#[cfg(test)]` (`clippy.toml`).
+expect_used = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Every exception is an `#[expect(…, reason = "…")]`, which warns when it goes stale.
+allow_attributes = "warn"
+cognitive_complexity = { level = "deny", priority = 1 }
+too_many_lines = "deny"
+must_use_candidate = "allow"
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+# Hexadecimal constants of file formats read as written in their documentation.
+unreadable_literal = "allow"
+similar_names = "allow"
+# The cast lints stay on: a binary format's widths are converted with `try_from` or a
+# reasoned `#[expect]`, never a silent `as`.
+
+# Line tables only in dev and test builds: a panic still names its file and line, and the
+# target directory stays small (set `CARGO_PROFILE_DEV_DEBUG=full` for a debugger session).
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+strip = true
+
+# The published executables: fat LTO in one codegen unit (`cargo build --profile dist`).
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

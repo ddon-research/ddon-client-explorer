@@ -1,0 +1,13 @@
+/target/
+**/*.rs.bk
+*.pdb
+*.profraw
+.env
+.env.local
+# Per-user editor and Claude Code settings.
+.vscode/
+.idea/
+.claude/settings.local.json
+# No game file is ever committed: extracted and exported output stays outside the repository.
+/out/
+/output*/

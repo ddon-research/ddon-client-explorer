@@ -1,0 +1,4 @@
+[alias]
+# xtask builds in its own target directory: on Windows a running executable cannot be replaced,
+# so the `cargo build` and `cargo test` it starts must never rebuild `xtask.exe` itself.
+xtask = "run --target-dir target/xtask --locked --package xtask --"

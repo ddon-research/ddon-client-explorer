@@ -1,0 +1,7 @@
+[files]
+extend-exclude = ["target", "Cargo.lock"]
+
+# Game spellings (Capcom's identifiers, file extensions) are added here one per line, each with
+# its source, never as a wholesale ignore.
+[default.extend-words]
+DDON = "DDON"

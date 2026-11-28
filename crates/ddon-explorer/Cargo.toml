@@ -1,0 +1,17 @@
+[package]
+name = "ddon-explorer"
+description = "A Dragon's Dogma Online client folder: its index, loading by path or DTI, the export routes"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

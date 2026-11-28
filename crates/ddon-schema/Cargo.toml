@@ -1,0 +1,18 @@
+[package]
+name = "ddon-schema"
+description = "The resource file types of Dragon's Dogma Online, readable and writable in both client layouts"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

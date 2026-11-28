@@ -1,0 +1,10 @@
+# Structural budgets: complexity, function length, parameters, type complexity.
+cognitive-complexity-threshold = 15
+too-many-lines-threshold = 85
+too-many-arguments-threshold = 7
+type-complexity-threshold = 250
+
+# `expect_used` is on, and test code may still `expect` (a failed one is the test's failure):
+# `#[test]` functions and all code under `#[cfg(test)]`. An integration-test crate's helpers
+# outside both carry their own `#[expect(clippy::expect_used, reason = "…")]`.
+allow-expect-in-tests = true

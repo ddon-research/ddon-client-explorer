@@ -1,0 +1,5 @@
+[toolchain]
+channel = "stable"
+profile = "minimal"
+# llvm-tools-preview: `cargo xtask coverage` (cargo-llvm-cov).
+components = ["clippy", "rustfmt", "llvm-tools-preview"]
