@@ -7,6 +7,7 @@ use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
 use crate::model::ModelFile;
 use crate::msg_set::MsgSet;
+use crate::effect_provider::EffectProvider;
 use crate::obj_collision::ObjCollision;
 use crate::scheduler::Scheduler;
 use crate::material::Material;
@@ -105,11 +106,13 @@ pub enum Single {
     Scheduler,
     /// rObjCollision ([`crate::obj_collision`]).
     ObjCollision,
+    /// rEffectProvider ([`crate::effect_provider`]).
+    EffectProvider,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -125,6 +128,7 @@ impl Single {
         Self::Material,
         Self::Scheduler,
         Self::ObjCollision,
+        Self::EffectProvider,
     ];
 
     /// The resource class's name.
@@ -145,6 +149,7 @@ impl Single {
             Self::Material => "rMaterial",
             Self::Scheduler => "rScheduler",
             Self::ObjCollision => "rObjCollision",
+            Self::EffectProvider => "rEffectProvider",
         }
     }
 
@@ -166,6 +171,7 @@ impl Single {
             Self::Material => "mrl",
             Self::Scheduler => "sdl",
             Self::ObjCollision => "col",
+            Self::EffectProvider => "epv",
         }
     }
 
@@ -195,6 +201,7 @@ impl Single {
             Self::Material => Model::Material(Material::read(bytes, layout)?),
             Self::Scheduler => Model::Scheduler(Scheduler::read(bytes, layout)?),
             Self::ObjCollision => Model::ObjCollision(ObjCollision::read(bytes, layout)?),
+            Self::EffectProvider => Model::EffectProvider(EffectProvider::read(bytes, layout)?),
         })
     }
 
@@ -223,6 +230,7 @@ pub enum Model {
     Material(Material),
     Scheduler(Scheduler),
     ObjCollision(ObjCollision),
+    EffectProvider(EffectProvider),
 }
 
 impl Model {
@@ -244,6 +252,7 @@ impl Model {
             Self::Material(_) => Single::Material,
             Self::Scheduler(_) => Single::Scheduler,
             Self::ObjCollision(_) => Single::ObjCollision,
+            Self::EffectProvider(_) => Single::EffectProvider,
         }
     }
 
@@ -265,6 +274,7 @@ impl Model {
             Self::Material(model) => model.write(layout),
             Self::Scheduler(model) => model.write(layout),
             Self::ObjCollision(model) => model.write(layout),
+            Self::EffectProvider(model) => model.write(layout),
         }
     }
 }

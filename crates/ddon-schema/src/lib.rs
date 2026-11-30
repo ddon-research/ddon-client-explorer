@@ -34,6 +34,7 @@ pub mod catalog;
 pub mod collision;
 pub mod effect_anim;
 pub mod effect_list;
+pub mod effect_provider;
 mod float;
 pub mod gui_message;
 pub mod material;
