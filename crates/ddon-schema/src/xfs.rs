@@ -21,7 +21,7 @@ mod values;
 pub use values::{Class, PropertyRef, PropertyTarget, Values};
 
 use crate::stream::{Reader, Writer};
-use crate::{Error, FieldRow, Layout, Text};
+use crate::{Error, FieldRow, Layout, Text, expect};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -344,19 +344,6 @@ fn write_object(
         writer.zeros(start + records.property - writer.bytes.len());
     }
     Ok(())
-}
-
-fn expect(what: &'static str, at: usize, found: u64, expected: u64) -> Result<(), Error> {
-    if found == expected {
-        Ok(())
-    } else {
-        Err(Error::Unexpected {
-            what,
-            at,
-            found,
-            expected,
-        })
-    }
 }
 
 /// The string pool the writer builds: each name once, in the order of first use.

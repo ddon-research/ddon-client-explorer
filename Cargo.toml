@@ -44,6 +44,13 @@ globset = "0.4"
 rayon = "1.12"
 tempfile = "3.27"
 
+# `texture`: DDS files through ddsfile (MIT; 0.5, the version image_dds takes), block decoding to RGBA through image_dds with
+# decoding only (MIT; bcdec_rs, MIT OR Apache-2.0) and PNG through image with only its `png`
+# feature (MIT OR Apache-2.0).
+ddsfile = "0.5"
+image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }
 # Typed errors in the libraries (MIT OR Apache-2.0).

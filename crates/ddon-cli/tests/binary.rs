@@ -25,3 +25,23 @@ fn the_binary_exits_and_prints_as_the_command_says(
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.starts_with(stdout_starts), "{args:?}: {stdout}");
 }
+
+/// `verify` prints its report either way, and exits 1 when a file does not round-trip, so a
+/// script sees the failure.
+#[rstest]
+#[case::every_file_round_trips(&[][..], Some(0))]
+#[case::a_file_is_refused(&[("bad.acv", &[2u8, 0, 0, 0][..])][..], Some(1))]
+fn verify_exits_with_its_outcome(#[case] files: &[(&str, &[u8])], #[case] code: Option<i32>) {
+    let rom = tempfile::tempdir().expect("a temporary folder");
+    for (name, bytes) in files {
+        std::fs::write(rom.path().join(name), bytes).expect("the file writes");
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_ddon-client-explorer"))
+        .arg("verify")
+        .arg(rom.path())
+        .output()
+        .expect("the binary starts");
+    assert_eq!(output.status.code(), code);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.starts_with("class\tformat\t"), "{stdout}");
+}
