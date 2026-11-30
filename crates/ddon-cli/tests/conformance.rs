@@ -11,8 +11,9 @@ use ddon_schema::xfs::Xfs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The classes of each family that must round-trip every one of their files (037 E2).
-const CLASSES_EACH: usize = 10;
+/// The classes of each family that must round-trip every one of their files: XFS's ten
+/// (037 E2), and every rTbl2 class with loose files that the generated table reads (037 E3a).
+const CLASSES: [(&str, usize); 2] = [("rTbl2", 141), ("XFS", 10)];
 
 /// The folder's files, walked once for both checks.
 static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
@@ -35,7 +36,7 @@ fn every_loose_file_of_a_known_class_round_trips() {
         .filter(|report| report.round_tripped != report.files)
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    for family in ["rTbl2", "XFS"] {
+    for (family, least) in CLASSES {
         let whole = reports
             .iter()
             .filter(|report| report.family == family && report.files > 0)
@@ -45,7 +46,13 @@ fn every_loose_file_of_a_known_class_round_trips() {
             "conformance: {family}: {} classes, {files} files, every one round-tripped",
             whole.len()
         );
-        assert!(whole.len() >= CLASSES_EACH, "{family}: {}", whole.len());
+        assert!(whole.len() >= least, "{family}: {}", whole.len());
+    }
+    for unread in ddon_schema::tbl2::UNREAD {
+        eprintln!(
+            "conformance: rTbl2 unread: {} (.{}): {}",
+            unread.class, unread.extension, unread.reason
+        );
     }
     let crossed = paths.iter().filter(|path| is_xfs(path)).map(|path| {
         let pc = std::fs::read(path).expect("the file reads");

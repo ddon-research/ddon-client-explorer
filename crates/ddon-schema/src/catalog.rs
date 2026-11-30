@@ -139,7 +139,15 @@ mod tests {
             unreachable!("ajp is a table")
         };
         let records = vec![vec![Value::F32(0.5)], vec![Value::F32(2.0)]];
-        let bytes = class.write(&Table { records }, layout).expect("writes");
+        let bytes = class
+            .write(
+                &Table {
+                    head: vec![],
+                    records,
+                },
+                layout,
+            )
+            .expect("writes");
         assert_eq!(table.round_trip(&bytes, layout), Ok(bytes));
         let xfs = Xfs {
             minor_version: 1,

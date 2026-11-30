@@ -6,7 +6,7 @@ const fn field(name: &'static str, kind: Kind, member_offset: usize) -> Field {
     Field {
         name,
         kind,
-        member_offset,
+        member_offset: Some(member_offset),
     }
 }
 
@@ -16,6 +16,7 @@ const EVERY_KIND: Tbl2Class = Tbl2Class {
     element: "cTest",
     extension: "tst",
     version: 7,
+    head: &[],
     fields: &[
         field("mU8", Kind::U8, 0x8),
         field("mS8", Kind::S8, 0x9),
@@ -52,6 +53,7 @@ fn record(seed: u8, name: &str) -> Vec<Value> {
 fn table(records: usize) -> Table {
     let names = ["", "a", "東京"];
     Table {
+        head: vec![],
         records: (0..records)
             .map(|index| {
                 let seed = u8::try_from(index).expect("few records");
@@ -125,14 +127,15 @@ fn with_first(value: Value) -> Table {
     let mut values = record(0, "");
     values[0] = value;
     Table {
+        head: vec![],
         records: vec![values],
     }
 }
 
 #[rstest]
-#[case::a_value_missing(Table { records: vec![record(0, "")[1..].to_vec()] }, "a record")]
+#[case::a_value_missing(Table { head: vec![], records: vec![record(0, "")[1..].to_vec()] }, "a record")]
 #[case::a_value_of_another_type(with_first(Value::U16(0)), "a record")]
-#[case::a_string_with_a_nul(Table { records: vec![record(0, "a\0b")] }, "a record's string")]
+#[case::a_string_with_a_nul(Table { head: vec![], records: vec![record(0, "a\0b")] }, "a record's string")]
 fn a_table_the_class_cannot_hold_is_not_written(#[case] table: Table, #[case] what: &str) {
     let refused = EVERY_KIND.write(&table, Layout::Pc);
     assert!(

@@ -1,0 +1,490 @@
+//! The interpreter's members and blocks: a path resolved against DWARF's members, a value read
+//! by its declared type (`nDDOIO::readData`'s overloads), nested classes, lists and loops.
+
+use super::{DEPTH, Frame, Interpreter, Kind, Place, Read, Refusal, State, Stmt, reads};
+use crate::tbl2::source::bare;
+
+/// A record class read by its own method: where its members land in the outer record.
+struct Nested<'a> {
+    class: &'a str,
+    method: &'a str,
+    prefix: String,
+    offset: Option<usize>,
+}
+
+impl Interpreter<'_> {
+    /// A block statement: a loop to unroll, a counted list, a guard, or a refusal.
+    pub(super) fn control(
+        &self,
+        frame: &Frame,
+        head: &str,
+        body: &[Stmt],
+        tail: &str,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        if state.skip.as_deref() == Some(head) {
+            state.skip = None;
+            return Ok(());
+        }
+        if head == "{" || (head == "do {" && tail == "} while (false);") {
+            return self.block(frame, body, state, depth);
+        }
+        if let Some(found) = self.shapes.for_loop.captures(head) {
+            let var = &found[1];
+            let bound = &found[3];
+            if let Some(index) = state.temps.get(bound).copied() {
+                return self.counted(frame, index, body, state, depth);
+            }
+            let count = self.bound(frame, bound)?;
+            return self.unrolled(frame, var, count, body, state, depth);
+        }
+        if head == "do {"
+            && let Some(found) = self.shapes.do_while.captures(tail)
+            && state.counter.as_deref() == Some(&found[1])
+        {
+            let count = self.bound(frame, &found[2])?;
+            let var = found[1].to_owned();
+            return self.unrolled(frame, &var, count, body, state, depth);
+        }
+        let block = Stmt::Block {
+            head: head.to_owned(),
+            body: body.to_vec(),
+            tail: tail.to_owned(),
+        };
+        if !reads(&block) {
+            return Ok(());
+        }
+        let guard = head
+            .strip_prefix("if (")
+            .and_then(|rest| rest.strip_suffix(" != nullptr) {"));
+        if guard.is_some_and(|name| frame.receivers.iter().any(|r| r == name) || name == "p") {
+            return self.block(frame, body, state, depth);
+        }
+        Err(format!(
+            "`{head}`: a block that reads, which the generator does not recognize"
+        ))
+    }
+
+    /// A loop's bound: a number, or a `static const` of the record's or the resource's class.
+    fn bound(&self, frame: &Frame, bound: &str) -> Result<usize, Refusal> {
+        bound
+            .trim_end_matches('u')
+            .parse()
+            .ok()
+            .or_else(|| self.source.constant(&frame.class, bound))
+            .or_else(|| self.source.constant(&frame.resource, bound))
+            .or_else(|| {
+                let (class, name) = bound.rsplit_once("::")?;
+                self.source.constant(class, name)
+            })
+            .ok_or_else(|| format!("a loop bound `{bound}` the sources do not give"))
+    }
+
+    fn unrolled(
+        &self,
+        frame: &Frame,
+        var: &str,
+        count: usize,
+        body: &[Stmt],
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        for index in 0..count {
+            let body = substituted(body, var, index);
+            self.block(frame, &body, state, depth)?;
+        }
+        Ok(())
+    }
+
+    /// `for (i = 0; i < n; ++i) { T* p = new T; p->load(r); add(p); }` after `n = r.readU32()`.
+    fn counted(
+        &self,
+        frame: &Frame,
+        index: usize,
+        body: &[Stmt],
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        if index + 1 != state.out.len() {
+            return Err("a counted loop whose count is not the read before it".to_owned());
+        }
+        let mut lines = Vec::new();
+        collect_lines(body, &mut lines);
+        let element = lines
+            .iter()
+            .find_map(|line| self.shapes.new_element.captures(line))
+            .ok_or("a counted loop that creates no record")?;
+        let (class, receiver) = (element[3].to_owned(), element[2].to_owned());
+        let added = lines
+            .iter()
+            .find_map(|line| self.shapes.add_element.captures(line))
+            .map(|found| format!("m{}", &found[1]));
+        let member = added
+            .as_deref()
+            .and_then(|name| self.source.member_of(&frame.class, name));
+        let inner = Frame {
+            class: class.clone(),
+            receivers: vec![receiver],
+            bare_members: false,
+            prefix: String::new(),
+            offset: Some(0),
+            resource: frame.resource.clone(),
+        };
+        let mut sub = State::default();
+        self.block(&inner, body, &mut sub, depth + 1)?;
+        let name = member.as_ref().map_or_else(
+            || state.out[index].name.clone(),
+            |member| format!("{}{}", frame.prefix, member.name),
+        );
+        state.out[index] = Read {
+            name,
+            kind: Kind::List {
+                element: class,
+                fields: sub.out,
+            },
+            offset: member.and_then(|member| frame.offset.map(|base| base + member.offset)),
+        };
+        Ok(())
+    }
+
+    /// `nDDOIO::readMtArray(r, member)`: a count and each element's `load`.
+    pub(super) fn list(
+        &self,
+        frame: &Frame,
+        place: &Place,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        let ty = place.ty.as_deref().unwrap_or_default();
+        let element = template_arg(ty)
+            .filter(|_| bare(ty) == "MtTypedArray")
+            .ok_or_else(|| format!("readMtArray of `{ty}`"))?;
+        let mut sub = State::default();
+        let nested = Nested {
+            class: element,
+            method: "load",
+            prefix: String::new(),
+            offset: Some(0),
+        };
+        self.nested(frame, &nested, &mut sub, depth)?;
+        state.out.push(Read {
+            name: place.name.clone(),
+            kind: Kind::List {
+                element: element.to_owned(),
+                fields: sub.out,
+            },
+            offset: place.offset,
+        });
+        Ok(())
+    }
+
+    /// `member.load(r)`, `readClass(r, member)`: the member's class's own method.
+    pub(super) fn member_load(
+        &self,
+        frame: &Frame,
+        place: &Place,
+        method: &str,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        let ty = place.ty.as_deref().unwrap_or_default();
+        let nested = Nested {
+            class: ty,
+            method,
+            prefix: format!("{}.", place.name),
+            offset: place.offset,
+        };
+        self.nested(frame, &nested, state, depth)
+    }
+
+    /// `pData->load(r)`: the record's own class's method.
+    pub(super) fn record_load(
+        &self,
+        frame: &Frame,
+        method: &str,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        let nested = Nested {
+            class: &frame.class,
+            method,
+            prefix: frame.prefix.clone(),
+            offset: frame.offset,
+        };
+        self.nested(frame, &nested, state, depth)
+    }
+
+    fn nested(
+        &self,
+        frame: &Frame,
+        nested: &Nested<'_>,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        if depth >= DEPTH {
+            return Err(format!("`{}` nests too deep", nested.class));
+        }
+        let (_, body) = self
+            .source
+            .reader_method(nested.class, nested.method)
+            .ok_or_else(|| format!("no `{}::{}` body", nested.class, nested.method))?;
+        let inner = Frame {
+            class: nested.class.to_owned(),
+            receivers: vec!["this".to_owned()],
+            bare_members: true,
+            prefix: nested.prefix.clone(),
+            offset: nested.offset,
+            resource: frame.resource.clone(),
+        };
+        let mut sub = State::default();
+        self.block(&inner, &super::tree(&body.lines), &mut sub, depth + 1)?;
+        state.out.append(&mut sub.out);
+        Ok(())
+    }
+
+    /// `nDDOIO::readData(r, member)`: the overload its declared type selects.
+    pub(super) fn typed(
+        &self,
+        frame: &Frame,
+        place: &Place,
+        state: &mut State,
+    ) -> Result<(), Refusal> {
+        let ty = place.ty.as_deref().unwrap_or_default();
+        if let Some(kind) = self.kind_of(ty) {
+            state.out.push(Read {
+                name: place.name.clone(),
+                kind,
+                offset: place.offset,
+            });
+            return Ok(());
+        }
+        // `MtFloat2` and `MtRect` read their members in order (`nDDOIO.h`).
+        let parts: &[&str] = match bare(ty) {
+            "MtFloat2" => &["x", "y"],
+            "MtRect" => &["l", "t", "r", "b"],
+            _ => &[],
+        };
+        if parts.is_empty() {
+            return Err(format!("readData of `{ty}` (`{}`)", place.name));
+        }
+        for part in parts {
+            let place = self.place(frame, &format!("{}.{part}", place.name))?;
+            self.typed(frame, &place, state)?;
+        }
+        Ok(())
+    }
+
+    /// The kind `readData` reads for a declared type with one value.
+    fn kind_of(&self, ty: &str) -> Option<Kind> {
+        let scalar = |name: &str| match name {
+            "unsigned char" => Some(Kind::U8),
+            "bool" => Some(Kind::Bool),
+            "unsigned short" => Some(Kind::U16),
+            "short" => Some(Kind::S16),
+            "unsigned int" => Some(Kind::U32),
+            "int" => Some(Kind::S32),
+            "float" => Some(Kind::F32),
+            "unsigned long" | "long unsigned int" => Some(Kind::U64),
+            _ => None,
+        };
+        let spellings = self.source.spellings(ty);
+        if let Some(kind) = spellings.iter().find_map(|name| scalar(name)) {
+            return Some(kind);
+        }
+        let ty = spellings.last().copied().unwrap_or(ty);
+        match bare(ty) {
+            "MtVector3" => Some(Kind::Vector3),
+            "MtString" => Some(Kind::String),
+            "res_ptr" => Some(Kind::Resource),
+            "cResPath" | "cResPathBase" => Some(Kind::U64),
+            _ if self.source.derives(ty, "cBitSet") => Some(Kind::Words),
+            _ if self.source.derives(ty, "cResPathBase") => Some(Kind::U64),
+            _ => None,
+        }
+    }
+
+    /// `char t[64]; r.readString(t, 64u); if (t[0] != '\0') { …; r.readString(t, 64u);
+    /// member.mpPtr = create(…); }`: `nDDOIO::readData(r, res_ptr&)` inlined.
+    pub(super) fn resource(
+        &self,
+        frame: &Frame,
+        buffer: &str,
+        next: &[Stmt],
+        state: &mut State,
+    ) -> Result<(), Refusal> {
+        let head = format!("if ({buffer}[0] != '\\0') {{");
+        let Some(Stmt::Block {
+            head: found, body, ..
+        }) = next.first()
+        else {
+            return Err(format!("readString({buffer}) without its resource's path"));
+        };
+        let mut lines = Vec::new();
+        collect_lines(body, &mut lines);
+        let path_read = format!(".readString({buffer}, 64u);");
+        let target = lines
+            .iter()
+            .find_map(|line| line.split_once(".mpPtr = ").map(|(lhs, _)| lhs.to_owned()));
+        let (true, true, Some(target)) = (
+            *found == head,
+            lines.iter().any(|line| line.ends_with(&path_read)),
+            target,
+        ) else {
+            return Err(format!("readString({buffer}) that is not a res_ptr"));
+        };
+        let place = self.place(frame, &target)?;
+        state.out.push(Read {
+            name: place.name,
+            kind: Kind::Resource,
+            offset: place.offset,
+        });
+        state.skip = Some(head);
+        Ok(())
+    }
+
+    /// A member path (`pData->mA.mB[2]`, `this->mX`, `mX`) against the frame's class.
+    pub(super) fn place(&self, frame: &Frame, path: &str) -> Result<Place, Refusal> {
+        let found = self
+            .shapes
+            .path
+            .captures(path)
+            .ok_or_else(|| format!("`{path}`: not a member path"))?;
+        let receiver = found.get(1).map(|receiver| receiver.as_str());
+        let own = match receiver {
+            Some("this") => frame.bare_members || frame.receivers.iter().any(|r| r == "this"),
+            Some(receiver) => frame.receivers.iter().any(|r| r == receiver),
+            None => frame.bare_members,
+        };
+        if !own {
+            return Err(format!("`{path}`: not the record's member"));
+        }
+        let name = &found[2];
+        let member = self
+            .source
+            .member_of(&frame.class, name)
+            .ok_or_else(|| format!("`{path}`: `{}` has no member `{name}`", frame.class))?;
+        let mut ty = member.ty.clone();
+        let mut dims = member.dims.clone();
+        let mut offset = frame.offset.map(|base| base + member.offset);
+        let mut shown = format!("{}{name}", frame.prefix);
+        for part in segments(&found[3]) {
+            shown.push_str(part);
+            if let Some(index) = part
+                .strip_prefix('[')
+                .and_then(|rest| rest.strip_suffix(']'))
+            {
+                let index: usize = index.parse().map_err(|_| format!("`{path}`: an index"))?;
+                if dims.is_empty() {
+                    return Err(format!("`{path}`: an index into a scalar"));
+                }
+                dims.remove(0);
+                let width = size_of(&ty).map(|size| size * dims.iter().product::<usize>());
+                offset = offset.zip(width).map(|(base, width)| base + index * width);
+            } else if let Some(array) = self.array_type(&ty).filter(|_| part == ".elems") {
+                let (element, count) = array_args(array)
+                    .ok_or_else(|| format!("`{path}`: a cArray without its arguments"))?;
+                let elems = self.source.member_of("cArray", "elems");
+                offset = offset.zip(elems).map(|(base, elems)| base + elems.offset);
+                ty = element;
+                dims = vec![count];
+            } else {
+                let field = part.trim_start_matches('.');
+                let member = self
+                    .source
+                    .member_of(&ty, field)
+                    .ok_or_else(|| format!("`{path}`: `{ty}` has no member `{field}`"))?;
+                offset = offset.map(|base| base + member.offset);
+                ty = member.ty;
+                dims = member.dims;
+            }
+        }
+        Ok(Place {
+            name: shown,
+            ty: dims.is_empty().then_some(ty),
+            offset,
+        })
+    }
+}
+
+impl Interpreter<'_> {
+    /// The `nDDOUtility::cArray<T, N>` a type is or stands for.
+    fn array_type<'a>(&'a self, ty: &'a str) -> Option<&'a str> {
+        self.source
+            .spellings(ty)
+            .into_iter()
+            .find(|spelling| bare(spelling) == "cArray")
+    }
+}
+
+/// A path's segments after its first member: `.name` and `[index]`.
+fn segments(rest: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (index, char) in rest.char_indices().skip(1) {
+        if char == '.' || char == '[' {
+            parts.push(&rest[start..index]);
+            start = index;
+        }
+    }
+    if start < rest.len() {
+        parts.push(&rest[start..]);
+    }
+    parts
+}
+
+/// A scalar's width in bytes, for an element's offset in an array.
+fn size_of(ty: &str) -> Option<usize> {
+    match ty {
+        "u8" | "s8" | "bool" | "char" | "unsigned char" | "MT_U8" => Some(1),
+        "u16" | "s16" | "short" | "unsigned short" => Some(2),
+        "u32" | "s32" | "f32" | "int" | "unsigned int" | "float" => Some(4),
+        "u64" | "s64" | "unsigned long" => Some(8),
+        _ => None,
+    }
+}
+
+/// `MtTypedArray<T>`'s `T`.
+fn template_arg(ty: &str) -> Option<&str> {
+    let start = ty.find('<')?;
+    ty.get(start + 1..ty.len().checked_sub(1)?)
+}
+
+/// `cArray<T, N>`'s `T` and `N`.
+fn array_args(ty: &str) -> Option<(String, usize)> {
+    let (element, count) = template_arg(ty)?.rsplit_once(", ")?;
+    Some((
+        element.to_owned(),
+        count.trim_end_matches('u').parse().ok()?,
+    ))
+}
+
+/// The statements with `[var]` written `[index]`.
+fn substituted(stmts: &[Stmt], var: &str, index: usize) -> Vec<Stmt> {
+    let from = format!("[{var}]");
+    let to = format!("[{index}]");
+    stmts
+        .iter()
+        .map(|stmt| match stmt {
+            Stmt::Line(line) => Stmt::Line(line.replace(&from, &to)),
+            Stmt::Block { head, body, tail } => Stmt::Block {
+                head: head.replace(&from, &to),
+                body: substituted(body, var, index),
+                tail: tail.replace(&from, &to),
+            },
+        })
+        .collect()
+}
+
+/// Every line of the statements, blocks included, in order.
+pub(super) fn collect_lines(stmts: &[Stmt], out: &mut Vec<String>) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Line(line) => out.push(line.clone()),
+            Stmt::Block { head, body, .. } => {
+                out.push(head.clone());
+                collect_lines(body, out);
+            }
+        }
+    }
+}

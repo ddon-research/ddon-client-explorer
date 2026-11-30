@@ -22,6 +22,11 @@ impl<'a> Reader<'a> {
         self.at
     }
 
+    /// The bytes after the cursor.
+    pub(crate) const fn remaining(&self) -> usize {
+        self.bytes.len() - self.at
+    }
+
     /// The next `count` bytes.
     pub(crate) fn take(&mut self, count: usize, what: &'static str) -> Result<&'a [u8], Error> {
         let bytes = self

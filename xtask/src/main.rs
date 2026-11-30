@@ -3,6 +3,7 @@
 
 mod coverage;
 mod sizes;
+mod tbl2;
 
 use anyhow::{Context as _, Result, bail};
 use clap::{Parser, Subcommand};
@@ -17,7 +18,7 @@ struct Cli {
     task: Task,
 }
 
-#[derive(Subcommand, Clone, Copy)]
+#[derive(Subcommand, Clone)]
 enum Task {
     /// Format every crate.
     Fmt,
@@ -31,6 +32,15 @@ enum Task {
     Coverage,
     /// `lint`, `deny` and `coverage` (which runs the tests): the whole gate.
     Check,
+    /// Writes ddon-schema's rTbl2 class table from the reconstruction's sources.
+    Tbl2 {
+        /// The ddon-data-s2 checkout (its `recompilation/src`).
+        #[arg(long)]
+        source: PathBuf,
+        /// Checks that the committed table is what the sources give, writing nothing.
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -55,6 +65,14 @@ fn run(task: Task) -> Result<()> {
         Task::Check => [Task::Lint, Task::Deny, Task::Coverage]
             .into_iter()
             .try_for_each(run),
+        Task::Tbl2 { source, check } => {
+            let mode = if check {
+                tbl2::Mode::Check
+            } else {
+                tbl2::Mode::Write
+            };
+            tbl2::run(&root, &source, mode)
+        }
     }
 }
 

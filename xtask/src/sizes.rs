@@ -18,6 +18,10 @@ struct Oversized {
     lines: usize,
 }
 
+/// The generated tables, which the pin leaves alone: no one edits them, and the generators that
+/// write them are pinned like every other file.
+const GENERATED: [&str; 1] = [crate::tbl2::TABLE];
+
 /// Fails naming every `.rs` file under [`SOURCE_DIRS`] past [`MAX_LINES`].
 pub(crate) fn check(root: &Path) -> Result<()> {
     let mut oversized = Vec::new();
@@ -32,6 +36,12 @@ pub(crate) fn check(root: &Path) -> Result<()> {
                 .path()
                 .extension()
                 .is_none_or(|extension| extension != "rs")
+            {
+                continue;
+            }
+            if GENERATED
+                .iter()
+                .any(|generated| entry.path() == root.join(generated))
             {
                 continue;
             }

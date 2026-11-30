@@ -1,0 +1,457 @@
+//! Reads a `loadData` (or `loadCore`, or a nested class's `load`) body as the sequence of values
+//! it takes from the stream: each statement that reads is recognized by its shape, and a body
+//! with a read the generator does not recognize is refused with that statement, never guessed.
+
+mod members;
+
+use super::source::Source;
+use regex::Regex;
+use std::collections::BTreeMap;
+
+/// What one read takes from the stream: the schema's field kinds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Kind {
+    U8,
+    S8,
+    Bool,
+    /// `readU32() != 0`: a bool stored in four bytes.
+    Bool32,
+    U16,
+    S16,
+    U32,
+    S32,
+    F32,
+    U64,
+    Vector3,
+    String,
+    /// `res_ptr<T>`: a class name and, when it is not empty, a path.
+    Resource,
+    /// `cBitSet<N>`: a word count and the words.
+    Words,
+    /// A counted list of records of `element`: a `u32` count and each record's reads.
+    List {
+        element: String,
+        fields: Vec<Read>,
+    },
+}
+
+/// One read: the member it fills, its kind and the member's offset in the record class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub(crate) name: String,
+    pub(crate) kind: Kind,
+    pub(crate) offset: Option<usize>,
+}
+
+/// Where a body's statements store: the record's class, the names that denote the record, and
+/// the path and offset of the record inside the outermost one.
+#[derive(Debug, Clone)]
+pub(crate) struct Frame {
+    pub(crate) class: String,
+    pub(crate) receivers: Vec<String>,
+    /// Whether a bare `mName` is the record's member (a method of the record's own class).
+    pub(crate) bare_members: bool,
+    pub(crate) prefix: String,
+    pub(crate) offset: Option<usize>,
+    /// The resource class, whose `static const` values a loop's bound may name.
+    pub(crate) resource: String,
+}
+
+/// A statement with its nested block, if it opens one.
+#[derive(Debug, Clone)]
+enum Stmt {
+    Line(String),
+    Block {
+        head: String,
+        body: Vec<Stmt>,
+        tail: String,
+    },
+}
+
+/// What a `loadCore` body reads around the records.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Core {
+    /// The values before the record count.
+    pub(crate) head: Vec<Read>,
+}
+
+/// Why a body could not be read.
+pub(crate) type Refusal = String;
+
+/// The patterns statements are recognized by.
+#[derive(Debug)]
+pub(crate) struct Shapes {
+    read_data: Regex,
+    read_class: Regex,
+    read_array: Regex,
+    assign_read: Regex,
+    temp_read: Regex,
+    discard_read: Regex,
+    assign_temp: Regex,
+    held: Regex,
+    raw_read: Regex,
+    load: Regex,
+    string_read: Regex,
+    for_loop: Regex,
+    do_while: Regex,
+    counter: Regex,
+    new_element: Regex,
+    add_element: Regex,
+    path: Regex,
+    count_value: Regex,
+    default_core: Regex,
+}
+
+impl Shapes {
+    pub(crate) fn new() -> Result<Self, regex::Error> {
+        Ok(Self {
+            read_data: Regex::new(r"^nDDOIO::readData\((\w+), (.+)\);$")?,
+            read_class: Regex::new(r"^nDDOIO::readClass\((\w+), (.+)\);$")?,
+            read_array: Regex::new(r"^nDDOIO::readMtArray\((\w+), (.+)\);$")?,
+            assign_read: Regex::new(r"^([\w>.\[\]-]+) = (\w+)\.read(\w+)\(\)( != 0)?;$")?,
+            temp_read: Regex::new(
+                r"^(?:const )?[\w:]+ (\w+) = (\w+)\.(?:::MtDataReader::)?read(\w+)\(\)( != 0)?;$",
+            )?,
+            discard_read: Regex::new(r"^(\w+)\.read(\w+)\(\);$")?,
+            assign_temp: Regex::new(r"^([\w>.\[\]-]+) = (\w+);$")?,
+            held: Regex::new(r"^[\w:]+\* (\w+) = &(.+);$")?,
+            raw_read: Regex::new(r"^\w+\.read\(static_cast<void\*>\((\w+)\), (\w+) \* 4u\);$")?,
+            load: Regex::new(r"^(.+?)(?:->|\.)(load|loadData)\((\w+)\);$")?,
+            string_read: Regex::new(r"^\w+\.readString\((\w+), (\d+)u\);$")?,
+            for_loop: Regex::new(
+                r"^for \((?:const )?[\w ]+? (\w+) = 0u?; (\w+) < ([\w:]+); (?:\+\+(\w+)|(\w+)\+\+)\) \{$",
+            )?,
+            do_while: Regex::new(r"^\} while \(\+\+(\w+) < (\w+)\);$")?,
+            counter: Regex::new(r"^[\w ]+ (\w+) = 0;$")?,
+            new_element: Regex::new(r"^([\w:]+)\* (\w+) = new \(\d+u\) ([\w:]+);$")?,
+            add_element: Regex::new(r"^\w+->add(\w+)\((\w+)\);$")?,
+            path: Regex::new(r"^(?:(\w+)->)?(\w+)((?:\.\w+|\[\d+\])*)$")?,
+            count_value: Regex::new(r"readDataValue\((\w+), (\w+)\);$")?,
+            default_core: Regex::new(
+                r"^return (?:this->)?(?:::)?rTbl2<[\w:]+>::loadCore\(\w+\);$",
+            )?,
+        })
+    }
+}
+
+/// Builds the statement tree of a body's lines.
+fn tree(lines: &[String]) -> Vec<Stmt> {
+    fn block(lines: &mut std::slice::Iter<'_, String>) -> (Vec<Stmt>, String) {
+        let mut body = Vec::new();
+        while let Some(line) = lines.next() {
+            let line = line.trim();
+            if line.starts_with('}') {
+                if let Some(head) = line
+                    .strip_prefix("} else ")
+                    .filter(|head| head.ends_with('{'))
+                {
+                    let (inner, tail) = block(lines);
+                    // The `else` is a block of its own after the `if` that closed here.
+                    body.push(Stmt::Block {
+                        head: format!("else {}", head.trim_end_matches('{').trim()),
+                        body: inner,
+                        tail,
+                    });
+                    return (body, String::new());
+                }
+                return (body, line.to_owned());
+            }
+            if line.ends_with('{') {
+                let (inner, tail) = block(lines);
+                body.push(Stmt::Block {
+                    head: line.to_owned(),
+                    body: inner,
+                    tail,
+                });
+            } else if !line.is_empty() {
+                body.push(Stmt::Line(line.to_owned()));
+            }
+        }
+        (body, String::new())
+    }
+    block(&mut lines.iter()).0
+}
+
+/// Whether a statement or block reads from the stream.
+fn reads(stmt: &Stmt) -> bool {
+    match stmt {
+        // Any call that names a read or a load, so that a shape the generator does not know is
+        // refused rather than skipped.
+        Stmt::Line(line) => {
+            line.contains("read")
+                || line.contains("load")
+                || line.contains("Read")
+                || line.contains("Load")
+                || line.contains("refill")
+                || line.contains("mSeekPt")
+        }
+        Stmt::Block { head, body, tail } => {
+            reads(&Stmt::Line(head.clone()))
+                || reads(&Stmt::Line(tail.clone()))
+                || body.iter().any(reads)
+        }
+    }
+}
+
+/// The interpreter of one class's bodies.
+pub(crate) struct Interpreter<'s> {
+    pub(crate) source: &'s Source,
+    pub(crate) shapes: &'s Shapes,
+}
+
+/// One body's state: what it has read, and its temporaries.
+#[derive(Default)]
+struct State {
+    out: Vec<Read>,
+    /// A temporary holding a read: its index in `out`.
+    temps: BTreeMap<String, usize>,
+    /// `T* heldN = &member;`
+    held: BTreeMap<String, String>,
+    /// A loop counter declared before a `do` loop.
+    counter: Option<String>,
+    /// A block already read with the statement before it (an inlined `res_ptr`).
+    skip: Option<String>,
+}
+
+/// A member path resolved against its class: its full name, type and offset.
+struct Place {
+    name: String,
+    ty: Option<String>,
+    offset: Option<usize>,
+}
+
+const DEPTH: usize = 8;
+
+impl Interpreter<'_> {
+    /// The reads of a record's `loadData`, in the record's frame.
+    pub(crate) fn body(&self, frame: &Frame, lines: &[String]) -> Result<Vec<Read>, Refusal> {
+        if lines.iter().any(|line| line.contains("DDON_STUB")) {
+            return Err("loadData is a stub in the reconstruction".to_owned());
+        }
+        let mut state = State::default();
+        self.block(frame, &tree(lines), &mut state, 0)?;
+        if state.out.is_empty() {
+            return Err("loadData reads nothing".to_owned());
+        }
+        Ok(state.out)
+    }
+
+    /// The head a `loadCore` override reads before the record count, provided it then reads the
+    /// records as the default `loadCore` does and nothing after them.
+    pub(crate) fn core(&self, frame: &Frame, lines: &[String]) -> Result<Core, Refusal> {
+        let stmts = tree(lines);
+        let mut flat = Vec::new();
+        flatten(&stmts, &mut flat);
+        let at = flat.iter().position(|stmt| match stmt {
+            Stmt::Line(line) => {
+                self.shapes.count_value.is_match(line) || self.shapes.default_core.is_match(line)
+            }
+            Stmt::Block { .. } => false,
+        });
+        let Some(at) = at else {
+            return Err("loadCore reads no record count".to_owned());
+        };
+        let mut state = State::default();
+        for stmt in &flat[..at] {
+            self.stmt(frame, stmt, &flat, &mut state, 0)?;
+        }
+        let rest = &flat[at + 1..];
+        let Stmt::Line(count) = &flat[at] else {
+            return Err("loadCore reads no record count".to_owned());
+        };
+        if !self.shapes.default_core.is_match(count) {
+            let mut lines = Vec::new();
+            members::collect_lines(rest, &mut lines);
+            let records = |line: &String| line.contains("loadData(r, &");
+            if !lines.iter().any(records) {
+                return Err("loadCore reads no records after the count".to_owned());
+            }
+            let other = lines
+                .iter()
+                .find(|line| !records(line) && reads(&Stmt::Line((*line).clone())));
+            if let Some(other) = other {
+                return Err(format!("loadCore reads around the records: `{other}`"));
+            }
+        }
+        Ok(Core { head: state.out })
+    }
+
+    fn block(
+        &self,
+        frame: &Frame,
+        stmts: &[Stmt],
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        for (index, stmt) in stmts.iter().enumerate() {
+            self.stmt(frame, stmt, &stmts[index + 1..], state, depth)?;
+        }
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per statement shape, each a few lines"
+    )]
+    fn stmt(
+        &self,
+        frame: &Frame,
+        stmt: &Stmt,
+        next: &[Stmt],
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        let shapes = self.shapes;
+        let line = match stmt {
+            Stmt::Line(line) => line.trim_start_matches("::"),
+            Stmt::Block { head, body, tail } => {
+                return self.control(frame, head, body, tail, state, depth);
+            }
+        };
+        if let Some(found) = shapes.counter.captures(line) {
+            state.counter = Some(found[1].to_owned());
+        }
+        if self.names(frame, line, state)? || !reads(stmt) {
+            return Ok(());
+        }
+        if let Some(found) = shapes.read_data.captures(line) {
+            let place = self.place(frame, &found[2])?;
+            return self.typed(frame, &place, state);
+        }
+        if let Some(found) = shapes.read_class.captures(line) {
+            let place = self.place(frame, &found[2])?;
+            return self.member_load(frame, &place, "load", state, depth);
+        }
+        if let Some(found) = shapes.read_array.captures(line) {
+            let place = self.place(frame, &found[2])?;
+            return self.list(frame, &place, state, depth);
+        }
+        if let Some(found) = shapes.temp_read.captures(line) {
+            let kind = read_kind(&found[3], found.get(4).is_some())
+                .ok_or_else(|| format!("`{line}`: an unknown read"))?;
+            state.temps.insert(found[1].to_owned(), state.out.len());
+            state.out.push(Read {
+                name: found[1].to_owned(),
+                kind,
+                offset: None,
+            });
+            return Ok(());
+        }
+        if let Some(found) = shapes.assign_read.captures(line) {
+            let place = self.place(frame, &found[1])?;
+            let kind = read_kind(&found[3], found.get(4).is_some())
+                .ok_or_else(|| format!("`{line}`: an unknown read"))?;
+            state.out.push(Read {
+                name: place.name,
+                kind,
+                offset: place.offset,
+            });
+            return Ok(());
+        }
+        if let Some(found) = shapes.discard_read.captures(line) {
+            let kind =
+                read_kind(&found[2], false).ok_or_else(|| format!("`{line}`: an unknown read"))?;
+            state.out.push(Read {
+                name: "(unused)".to_owned(),
+                kind,
+                offset: None,
+            });
+            return Ok(());
+        }
+        if let Some(found) = shapes.raw_read.captures(line) {
+            let member = state
+                .held
+                .get(&found[1])
+                .cloned()
+                .ok_or_else(|| format!("`{line}`: no held member"))?;
+            let last = state.out.len().checked_sub(1);
+            if state.temps.get(&found[2]).copied() != last {
+                return Err(format!("`{line}`: its count is not the read before it"));
+            }
+            let place = self.place(frame, &member)?;
+            if let Some(read) = state.out.last_mut() {
+                *read = Read {
+                    name: place.name,
+                    kind: Kind::Words,
+                    offset: place.offset,
+                };
+            }
+            return Ok(());
+        }
+        if let Some(found) = shapes.load.captures(line) {
+            let target = &found[1];
+            if frame.receivers.iter().any(|receiver| receiver == target) {
+                return self.record_load(frame, &found[2], state, depth);
+            }
+            let place = self.place(frame, target)?;
+            return self.member_load(frame, &place, &found[2], state, depth);
+        }
+        if let Some(found) = shapes.string_read.captures(line) {
+            let resource = matches!(next.first(), Some(Stmt::Block { head, .. })
+                if head.starts_with(&format!("if ({}[0] != ", &found[1])));
+            if resource {
+                return self.resource(frame, &found[1], next, state);
+            }
+            // `MtDataReader::readString(buf, max)` reads to the NUL whatever `max` keeps.
+            state.temps.insert(found[1].to_owned(), state.out.len());
+            state.out.push(Read {
+                name: found[1].to_owned(),
+                kind: Kind::String,
+                offset: None,
+            });
+            return Ok(());
+        }
+        Err(format!("`{line}`: a read the generator does not recognize"))
+    }
+
+    /// `T* held = &member;` and `member = temp;`: no read, but they name what was read.
+    fn names(&self, frame: &Frame, line: &str, state: &mut State) -> Result<bool, Refusal> {
+        if let Some(found) = self.shapes.held.captures(line) {
+            state.held.insert(found[1].to_owned(), found[2].to_owned());
+            return Ok(true);
+        }
+        if let Some(found) = self.shapes.assign_temp.captures(line)
+            && let Some(index) = state.temps.get(&found[2]).copied()
+        {
+            let place = self.place(frame, &found[1])?;
+            if let Some(read) = state.out.get_mut(index) {
+                read.name = place.name;
+                read.offset = place.offset;
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+/// Flattens bare blocks (`{ … }`, `do { … } while (false);`) into their statements.
+fn flatten(stmts: &[Stmt], out: &mut Vec<Stmt>) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Block { head, body, tail }
+                if head == "{" || (head == "do {" && tail == "} while (false);") =>
+            {
+                flatten(body, out);
+            }
+            _ => out.push(stmt.clone()),
+        }
+    }
+}
+
+/// The kind `MtDataReader::read<name>()` reads; `!= 0` makes it a bool.
+fn read_kind(name: &str, compared: bool) -> Option<Kind> {
+    Some(match (name, compared) {
+        ("U8", false) => Kind::U8,
+        ("U8", true) => Kind::Bool,
+        ("U32", true) => Kind::Bool32,
+        ("S8", false) => Kind::S8,
+        ("U16", false) => Kind::U16,
+        ("S16", false) => Kind::S16,
+        ("U32", false) => Kind::U32,
+        ("S32", false) => Kind::S32,
+        ("F32", false) => Kind::F32,
+        ("U64", false) => Kind::U64,
+        ("V3", false) => Kind::Vector3,
+        _ => return None,
+    })
+}

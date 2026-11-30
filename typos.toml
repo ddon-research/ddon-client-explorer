@@ -16,3 +16,14 @@ oce = "oce" # rOccluderEx
 Evalution = "Evalution"
 # cStatusGain's `mRequiedDogma` (DWARF; rStatusGainTable.h).
 Requied = "Requied"
+# Members the generated rTbl2 table names (DWARF, each class's header in ddon-data-s2's
+# recompilation/src/DD_ONLINE/prog): cEnemyLocalEstTable's and cEnemyStatusChange's
+# `mBitContrlCommand`, cErosionSmallInfoRes's `mApearTime`, cHumanEnemyPreset's
+# `mIsDisableMontageRandam`, cJobMasterCtrl's `mTraningTalkGrpSerial`, cWeatherParamInfo's
+# `mLightMainSatuationScale`; and rOmLoadList's extension `oll` (`getExt`).
+Contrl = "Contrl"
+Apear = "Apear"
+Randam = "Randam"
+Traning = "Traning"
+Satuation = "Satuation"
+oll = "oll"

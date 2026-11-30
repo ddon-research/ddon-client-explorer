@@ -182,6 +182,7 @@ mod tests {
         let record = [5u32, 1, 0].map(Value::U32).into_iter();
         let record = record.chain([Value::U8(1), Value::U8(4)]).collect();
         let table = Table {
+            head: vec![],
             records: vec![record],
         };
         let xfs = Xfs {
