@@ -11,6 +11,7 @@ use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
 use crate::sound_bank::SoundBank;
 use crate::sound_request::SoundRequest;
+use crate::stage_layout::StageLayout;
 use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
 use crate::wave::Wave;
@@ -93,11 +94,13 @@ pub enum Single {
     QuestText,
     /// rModel ([`crate::model`]).
     Model,
+    /// rLayout ([`crate::stage_layout`]).
+    StageLayout,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -109,6 +112,7 @@ impl Single {
         Self::RenderTarget,
         Self::QuestText,
         Self::Model,
+        Self::StageLayout,
     ];
 
     /// The resource class's name.
@@ -125,6 +129,7 @@ impl Single {
             Self::RenderTarget => "rRenderTargetTexture",
             Self::QuestText => "rQuestTextData",
             Self::Model => "rModel",
+            Self::StageLayout => "rLayout",
         }
     }
 
@@ -142,6 +147,7 @@ impl Single {
             Self::RenderTarget => "rtex",
             Self::QuestText => "qtd",
             Self::Model => "mod",
+            Self::StageLayout => "lot",
         }
     }
 
@@ -149,11 +155,7 @@ impl Single {
     pub const fn widths_differ(self) -> bool {
         matches!(
             self,
-            Self::GuiMessage
-                | Self::SoundBank
-                | Self::SoundRequest
-                | Self::Collision
-                | Self::Model
+            Self::GuiMessage | Self::SoundBank | Self::SoundRequest | Self::Collision | Self::Model
         )
     }
 
@@ -171,6 +173,7 @@ impl Single {
             Self::RenderTarget => Model::RenderTarget(RenderTarget::read(bytes, layout)?),
             Self::QuestText => Model::QuestText(QuestText::read(bytes, layout)?),
             Self::Model => Model::Model(ModelFile::read(bytes, layout)?),
+            Self::StageLayout => Model::StageLayout(StageLayout::read(bytes, layout)?),
         })
     }
 
@@ -195,6 +198,7 @@ pub enum Model {
     RenderTarget(RenderTarget),
     QuestText(QuestText),
     Model(ModelFile),
+    StageLayout(StageLayout),
 }
 
 impl Model {
@@ -212,6 +216,7 @@ impl Model {
             Self::RenderTarget(_) => Single::RenderTarget,
             Self::QuestText(_) => Single::QuestText,
             Self::Model(_) => Single::Model,
+            Self::StageLayout(_) => Single::StageLayout,
         }
     }
 
@@ -229,6 +234,7 @@ impl Model {
             Self::RenderTarget(model) => model.write(layout),
             Self::QuestText(model) => model.write(layout),
             Self::Model(model) => model.write(layout),
+            Self::StageLayout(model) => model.write(layout),
         }
     }
 }

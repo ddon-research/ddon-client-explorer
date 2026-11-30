@@ -196,7 +196,7 @@ pub(super) fn matches(record: &[Value], fields: &[Field]) -> bool {
 }
 
 /// One record: each field's value, in order.
-pub(super) fn read_record(fields: &[Field], reader: &mut Reader<'_>) -> Result<Vec<Value>, Error> {
+pub(crate) fn read_record(fields: &[Field], reader: &mut Reader<'_>) -> Result<Vec<Value>, Error> {
     fields
         .iter()
         .map(|field| Value::read(field.kind, reader))
@@ -204,7 +204,7 @@ pub(super) fn read_record(fields: &[Field], reader: &mut Reader<'_>) -> Result<V
 }
 
 /// One record's values, which must be the fields' kinds.
-pub(super) fn write_record(
+pub(crate) fn write_record(
     record: &[Value],
     fields: &[Field],
     writer: &mut Writer,

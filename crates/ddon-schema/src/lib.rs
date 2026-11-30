@@ -42,6 +42,7 @@ pub mod quest_text;
 pub mod render_target;
 pub mod sound_bank;
 pub mod sound_request;
+pub mod stage_layout;
 pub mod tbl2;
 pub mod texture;
 pub mod wave;
