@@ -4,7 +4,8 @@ A Rust library and command line for the files of the Dragon's Dogma Online clien
 write, extract and export its archives and resources, in the shape of SaintCoinach for
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
-**What works today:** the archive containers (E1), the schema framework (E2) rTexture (E5) and the first E3 classes.
+**What works today:** the archive containers (E1), the schema framework (E2),
+rTexture (E5) and the first E3 classes.
 
 - Every `.arc` of the PC client (18,918: 16,923 ARCC and 1,995 ARCS) reads and writes back byte
   for byte, and every entry (319,556) inflates to its recorded size; `extract` inflates the
@@ -16,6 +17,11 @@ Final Fantasy XIV. Windows first, pure Rust, no WSL.
 - rTexture: 81,927 of 81,927 `.tex` files round-trip byte for byte, and each also through the
   PS4 layout (64-bit subresource offsets, moved by the table's growth) and back. `texture`
   writes them as DDS, or as PNG with the channel transform MT's own `BCX_*` formats need.
+- E3's first batch, each class every one of its loose files byte for byte: rSoundSourceMSADPCM
+  (90,483 `.xsew` RIFF waves), rEffectAnim (11,125 `.ean`), rSoundBank (7,175 `.sbkr`),
+  rGUIMessage (6,840 `.gmd`), rSoundRequest (5,811 `.srqr`) and rMsgSet (4,655 `.mss`); the
+  three whose PS4 layout differs (rGUIMessage, rSoundBank, rSoundRequest) also through it and
+  back.
 - `verify` reports all of them: a line per schema class and per archive format, and exits 1
   when a file does not round-trip.
 

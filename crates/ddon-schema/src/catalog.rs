@@ -2,6 +2,7 @@
 //! the class its format.
 
 use crate::effect_anim::EffectAnim;
+use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
 use crate::msg_set::MsgSet;
 use crate::sound_bank::SoundBank;
@@ -78,17 +79,20 @@ pub enum Single {
     SoundBank,
     /// rSoundRequest ([`crate::sound_request`]).
     SoundRequest,
+    /// rEffectList ([`crate::effect_list`]).
+    EffectList,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
         Self::MsgSet,
         Self::SoundBank,
         Self::SoundRequest,
+        Self::EffectList,
     ];
 
     /// The resource class's name.
@@ -100,6 +104,7 @@ impl Single {
             Self::MsgSet => "rMsgSet",
             Self::SoundBank => "rSoundBank",
             Self::SoundRequest => "rSoundRequest",
+            Self::EffectList => "rEffectList",
         }
     }
 
@@ -112,6 +117,7 @@ impl Single {
             Self::MsgSet => "mss",
             Self::SoundBank => "sbkr",
             Self::SoundRequest => "srqr",
+            Self::EffectList => "efl",
         }
     }
 
@@ -131,6 +137,7 @@ impl Single {
             Self::MsgSet => MsgSet::read(bytes, layout)?.write(layout),
             Self::SoundBank => SoundBank::read(bytes, layout)?.write(layout),
             Self::SoundRequest => SoundRequest::read(bytes, layout)?.write(layout),
+            Self::EffectList => EffectList::read(bytes, layout)?.write(layout),
         }
     }
 
@@ -143,6 +150,7 @@ impl Single {
             Self::MsgSet => MsgSet::read(bytes, from)?.write(to),
             Self::SoundBank => SoundBank::read(bytes, from)?.write(to),
             Self::SoundRequest => SoundRequest::read(bytes, from)?.write(to),
+            Self::EffectList => EffectList::read(bytes, from)?.write(to),
         }
     }
 }

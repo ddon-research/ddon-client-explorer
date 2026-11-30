@@ -25,11 +25,12 @@
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
 //! object graph; [`texture`], rTexture; E3's classes with a module each: [`wave`]
-//! (rSoundSourceMSADPCM), [`effect_anim`], [`gui_message`], [`msg_set`], [`sound_bank`], [`sound_request`]; [`catalog`], which
+//! (rSoundSourceMSADPCM), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`], [`sound_bank`], [`sound_request`]; [`catalog`], which
 //! class reads which file.
 
 pub mod catalog;
 pub mod effect_anim;
+pub mod effect_list;
 pub mod gui_message;
 pub mod msg_set;
 pub mod sound_bank;
