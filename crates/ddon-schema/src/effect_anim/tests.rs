@@ -79,7 +79,7 @@ fn a_model_the_file_cannot_hold_is_refused(#[case] anim: EffectAnim, #[case] exp
 fn an_animation_exports_to_json_and_back() {
     let anim = anim(3, 1, 3);
     let json = serde_json::to_string(&anim).expect("serializes");
-    assert_eq!(json, r#"{"seq_num":3,"option_flag":1,"params":[0,1,2]}"#);
+    assert_eq!(json, r#"{"seq_num":3,"option_flag":1,"params":"AAEC"}"#);
     assert_eq!(
         serde_json::from_str::<EffectAnim>(&json).expect("and back"),
         anim

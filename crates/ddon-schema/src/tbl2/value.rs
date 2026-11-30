@@ -17,9 +17,9 @@ pub enum Value {
     S16(i16),
     U32(u32),
     S32(i32),
-    F32(f32),
+    F32(#[serde(with = "crate::float")] f32),
     U64(u64),
-    Vector3([f32; 3]),
+    Vector3(#[serde(with = "crate::float::array")] [f32; 3]),
     String(Text),
     /// A [`Kind::Resource`]: `None` where the file names no resource.
     Resource(Option<ResourceRef>),

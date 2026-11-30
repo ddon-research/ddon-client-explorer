@@ -153,10 +153,10 @@ fn a_cube_map_writes_one_png_per_face() {
     "0",
     "subresource 0 holds 7 bytes, not the 8 its format's size takes"
 )]
-#[case::padded_rows(
+#[case::padded_rows_of_the_wrong_size(
     texture(44, 1, 3, &[0; 16]),
     "0",
-    "mip 1's rows are padded to four bytes, which a DDS row is not"
+    "subresource 1 holds 16 bytes, not the 8 its format's size takes"
 )]
 #[case::no_level(texture(19, 1, 0, &[]), "0", "the texture has no pixels")]
 #[case::a_mip_past_the_levels(texture(19, 1, 1, &bc1(RED)), "1", "mip 1 is past the texture's 1 levels")]
@@ -225,4 +225,102 @@ fn a_missing_input_folder_entry_is_a_finding() {
     let (result, output) = run_args(&["texture", text(&input), "--to", "png", "--out", text(&out)]);
     assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
     assert!(output.contains("not read: "), "{output}");
+}
+
+#[test]
+fn padded_rows_go_to_the_dds_without_their_padding() {
+    // R8: mip 0 is 4 bytes a row, mip 1 two bytes and mip 2 one, each row padded to four.
+    let source = Texture {
+        subresources: vec![
+            (0..16).collect(),
+            vec![20, 21, 0xee, 0xee, 22, 23, 0xee, 0xee],
+            vec![30, 0xee, 0xee, 0xee],
+        ],
+        ..texture(44, 1, 3, &[])
+    };
+    let root = TempDir::new().expect("a temporary folder");
+    write_tex(root.path(), "t.tex", &source);
+    let out = root.path().join("out");
+    let input = root.path().join("t.tex");
+    let (result, output) = run_args(&["texture", text(&input), "--to", "dds", "--out", text(&out)]);
+    assert!(result.is_ok(), "{output}");
+    let dds = std::fs::read(out.join("t.dds")).expect("the DDS is written");
+    let mut data: Vec<u8> = (0..16).collect();
+    data.extend([20, 21, 22, 23, 30]);
+    assert_eq!(dds.len(), 4 + 124 + 20 + data.len());
+    assert!(dds.ends_with(&data));
+}
+
+#[rstest]
+#[case::grayscale(
+    25,
+    bc1(RED),
+    "BCX_GRAYSCALE on the PS4: `nDraw::Texture::getGPUFormatType` stores it as Gnm's BC4"
+)]
+#[case::nm2(
+    31,
+    bc3(9, RED),
+    "BCX_NM2 on the PS4: `nDraw::Texture::getGPUFormatType` stores it as Gnm's BC5"
+)]
+fn a_ps4_block_format_the_pc_reads_otherwise_is_refused(
+    #[case] format: u8,
+    #[case] pixels: Vec<u8>,
+    #[case] why: &str,
+) {
+    let root = TempDir::new().expect("a temporary folder");
+    let bytes = texture(format, 1, 1, &pixels)
+        .write(Layout::Ps4)
+        .expect("the texture writes");
+    let input = root.path().join("t.tex");
+    std::fs::write(&input, bytes).expect("the file writes");
+    let out = root.path().join("out");
+    let args = [
+        "texture",
+        text(&input),
+        "--to",
+        "dds",
+        "--layout",
+        "ps4",
+        "--out",
+        text(&out),
+    ];
+    let (result, output) = run_args(&args);
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+    assert!(output.contains(why), "{output}");
+    assert!(!out.exists());
+}
+
+#[test]
+fn inputs_whose_outputs_would_be_one_file_are_refused() {
+    let root = TempDir::new().expect("a temporary folder");
+    let source = texture(19, 1, 1, &bc1(RED));
+    write_tex(root.path(), "a/t.tex", &source);
+    write_tex(root.path(), "b/T.tex", &source);
+    write_tex(root.path(), "b/other.tex", &source);
+    let (a, b, other) = (
+        root.path().join("a/t.tex"),
+        root.path().join("b/T.tex"),
+        root.path().join("b/other.tex"),
+    );
+    let out = root.path().join("out");
+    let args = [
+        "texture",
+        text(&a),
+        text(&b),
+        text(&other),
+        "--to",
+        "dds",
+        "--out",
+        text(&out),
+    ];
+    let (result, output) = run_args(&args);
+    assert!(matches!(result, Err(Failure::Findings(2))), "{output}");
+    assert!(
+        output.starts_with("format\tBC1_UNORM\t1\nconverted\t1\nfinding\t"),
+        "{output}"
+    );
+    assert!(output.contains("would also be"), "{output}");
+    let written: Vec<_> = std::fs::read_dir(&out).expect("the output").collect();
+    assert_eq!(written.len(), 1);
+    assert!(out.join("other.dds").is_file());
 }

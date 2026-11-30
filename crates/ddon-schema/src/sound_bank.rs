@@ -70,12 +70,14 @@ pub struct Element {
     /// `mDTIID`: the source's class.
     pub dti_id: u32,
     /// `mOscillator` to `mFlangingTime`, [`ELEMENT_PARAMS`] bytes.
+    #[serde(with = "crate::bytes")]
     pub params: Vec<u8>,
 }
 
 /// `rSoundBank::Bus`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bus {
+    #[serde(with = "crate::float")]
     pub level: f32,
     pub bus_no: u8,
     pub padding: u8,

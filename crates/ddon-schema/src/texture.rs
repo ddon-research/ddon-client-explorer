@@ -168,8 +168,11 @@ const fn mask(bits: u32) -> u32 {
 /// `rTexture::SHFACTOR`, 0x6c bytes: a cube map's spherical-harmonics coefficients.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShFactor {
+    #[serde(with = "crate::float::array")]
     pub r: [f32; 9],
+    #[serde(with = "crate::float::array")]
     pub g: [f32; 9],
+    #[serde(with = "crate::float::array")]
     pub b: [f32; 9],
 }
 

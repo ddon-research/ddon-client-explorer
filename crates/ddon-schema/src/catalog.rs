@@ -12,7 +12,7 @@ use crate::texture::Texture;
 use crate::wave::Wave;
 use crate::xfs::Xfs;
 use crate::{Error, Layout};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A class whose files are standalone XFS, by the format census
 /// (`resources/format-census.txt`'s `differs: 32-bit XFS` lines, m2-plan §1.8). rZone, the
@@ -129,28 +129,62 @@ impl Single {
         )
     }
 
-    fn round_trip(self, bytes: &[u8], layout: Layout) -> Result<Vec<u8>, Error> {
-        match self {
-            Self::Wave => Wave::read(bytes, layout)?.write(layout),
-            Self::EffectAnim => EffectAnim::read(bytes, layout)?.write(layout),
-            Self::GuiMessage => GuiMessage::read(bytes, layout)?.write(layout),
-            Self::MsgSet => MsgSet::read(bytes, layout)?.write(layout),
-            Self::SoundBank => SoundBank::read(bytes, layout)?.write(layout),
-            Self::SoundRequest => SoundRequest::read(bytes, layout)?.write(layout),
-            Self::EffectList => EffectList::read(bytes, layout)?.write(layout),
-        }
+    /// Reads `bytes`, a file of this class, in `layout`.
+    pub fn read(self, bytes: &[u8], layout: Layout) -> Result<Model, Error> {
+        Ok(match self {
+            Self::Wave => Model::Wave(Wave::read(bytes, layout)?),
+            Self::EffectAnim => Model::EffectAnim(EffectAnim::read(bytes, layout)?),
+            Self::GuiMessage => Model::GuiMessage(GuiMessage::read(bytes, layout)?),
+            Self::MsgSet => Model::MsgSet(MsgSet::read(bytes, layout)?),
+            Self::SoundBank => Model::SoundBank(SoundBank::read(bytes, layout)?),
+            Self::SoundRequest => Model::SoundRequest(SoundRequest::read(bytes, layout)?),
+            Self::EffectList => Model::EffectList(EffectList::read(bytes, layout)?),
+        })
     }
 
     /// Reads `bytes` in `from` and writes the model in `to`.
     pub fn convert(self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
+        self.read(bytes, from)?.write(to)
+    }
+}
+
+/// A file of a [`Single`] class, read: its model under the module's name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Model {
+    Wave(Wave),
+    EffectAnim(EffectAnim),
+    GuiMessage(GuiMessage),
+    MsgSet(MsgSet),
+    SoundBank(SoundBank),
+    SoundRequest(SoundRequest),
+    EffectList(EffectList),
+}
+
+impl Model {
+    /// The class the model is a file of.
+    pub const fn single(&self) -> Single {
         match self {
-            Self::Wave => Wave::read(bytes, from)?.write(to),
-            Self::EffectAnim => EffectAnim::read(bytes, from)?.write(to),
-            Self::GuiMessage => GuiMessage::read(bytes, from)?.write(to),
-            Self::MsgSet => MsgSet::read(bytes, from)?.write(to),
-            Self::SoundBank => SoundBank::read(bytes, from)?.write(to),
-            Self::SoundRequest => SoundRequest::read(bytes, from)?.write(to),
-            Self::EffectList => EffectList::read(bytes, from)?.write(to),
+            Self::Wave(_) => Single::Wave,
+            Self::EffectAnim(_) => Single::EffectAnim,
+            Self::GuiMessage(_) => Single::GuiMessage,
+            Self::MsgSet(_) => Single::MsgSet,
+            Self::SoundBank(_) => Single::SoundBank,
+            Self::SoundRequest(_) => Single::SoundRequest,
+            Self::EffectList(_) => Single::EffectList,
+        }
+    }
+
+    /// Writes the file in `layout`.
+    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+        match self {
+            Self::Wave(model) => model.write(layout),
+            Self::EffectAnim(model) => model.write(layout),
+            Self::GuiMessage(model) => model.write(layout),
+            Self::MsgSet(model) => model.write(layout),
+            Self::SoundBank(model) => model.write(layout),
+            Self::SoundRequest(model) => model.write(layout),
+            Self::EffectList(model) => model.write(layout),
         }
     }
 }
@@ -212,7 +246,7 @@ impl Format {
             Self::Tbl2(class) => class.write(&class.read(bytes, layout)?, layout),
             Self::Xfs(_) => Xfs::read(bytes, layout)?.write(layout),
             Self::Texture => Texture::read(bytes, layout)?.write(layout),
-            Self::Single(single) => single.round_trip(bytes, layout),
+            Self::Single(single) => single.read(bytes, layout)?.write(layout),
         }
     }
 }

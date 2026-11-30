@@ -61,12 +61,14 @@ pub struct SoundRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestElement {
     /// `mReqNo` to `mBankFileNameTableIndex`, [`ELEMENT_HEAD`] bytes.
+    #[serde(with = "crate::bytes")]
     pub head: Vec<u8>,
     /// `mpBank`, a run-time slot.
     pub bank: u64,
     /// `mpPackage`, a run-time slot.
     pub package: u64,
     /// `mLFESend` to `mSpeakerSetIndex`, [`ELEMENT_TAIL`] bytes.
+    #[serde(with = "crate::bytes")]
     pub tail: Vec<u8>,
     /// `mpSpeakerSet`, a run-time slot.
     pub speaker_set: u64,
@@ -92,7 +94,9 @@ pub struct SpeakerSet {
 /// `rSoundSpeakerSetXml::Speaker`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Speaker {
+    #[serde(with = "crate::float::array")]
     pub position: [f32; 3],
+    #[serde(with = "crate::float::array")]
     pub orientation: [f32; 3],
     /// `mpDirectionalCurve` as the file holds it: the curve's index, -1 for none.
     pub directional_curve: i64,

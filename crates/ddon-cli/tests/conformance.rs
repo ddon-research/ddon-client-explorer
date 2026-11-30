@@ -8,6 +8,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+use ddon_cli::document::{self, TextForm};
 use ddon_cli::verify::{self, ClassReport, Files};
 use ddon_cli::{Context, run};
 use ddon_explorer::{ClientFolder, Unavailable};
@@ -100,6 +101,62 @@ fn every_loose_file_of_a_known_class_round_trips() {
     for (family, count) in families {
         eprintln!("conformance: {count} {family} files crossed PC to PS4 to PC");
     }
+}
+
+#[test]
+fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
+    use rayon::prelude::*;
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let files: Vec<(&PathBuf, Format)> = paths
+        .iter()
+        .filter_map(|path| Some((path, format_of(path)?)))
+        .collect();
+    // Each file is read once and goes through both forms.
+    let rom = rom.as_path();
+    let failures: Vec<String> = files
+        .par_iter()
+        .flat_map_iter(|&(path, format)| {
+            let bytes = std::fs::read(path).expect("the file reads");
+            [TextForm::Json, TextForm::Yaml]
+                .into_iter()
+                .filter_map(move |form| match through(format, &bytes, form) {
+                    Ok(back) if back == bytes => None,
+                    Ok(_) => Some(format!("{form:?} {}: differs", shown(path, rom))),
+                    Err(error) => Some(format!("{form:?} {}: {error}", shown(path, rom))),
+                })
+        })
+        .collect();
+    let mut families = std::collections::BTreeMap::<&str, (usize, usize)>::new();
+    let mut classes = std::collections::BTreeSet::new();
+    for (_, format) in &files {
+        let family = families.entry(format.family()).or_default();
+        family.0 += 1;
+        if classes.insert(format.class()) {
+            family.1 += 1;
+        }
+    }
+    for (family, (count, classes)) in families {
+        eprintln!("conformance: export: {family}: {classes} classes, {count} files");
+    }
+    eprintln!(
+        "conformance: export: {} files, each through JSON and YAML: {} failures",
+        files.len(),
+        failures.len()
+    );
+    let shown = &failures[..failures.len().min(20)];
+    assert!(failures.is_empty(), "{} failed: {shown:#?}", failures.len());
+}
+
+/// A file exported as a document and imported back, the texture's pixels through memory.
+fn through(format: Format, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
+    let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
+        .map_err(|error| format!("export: {error}"))?;
+    let pixels = exported.pixels.unwrap_or_default();
+    let imported = document::import(&exported.document, form, None, |_| Ok(pixels))
+        .map_err(|error| format!("import: {error}"))?;
+    Ok(imported.bytes)
 }
 
 #[test]

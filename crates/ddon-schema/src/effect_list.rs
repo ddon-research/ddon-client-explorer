@@ -30,6 +30,7 @@ const HEADER_SIZE: usize = 0x30;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EffectList {
     /// `BaseFps`.
+    #[serde(with = "crate::float")]
     pub base_fps: f32,
     /// `ListNum`, 16 bits.
     pub list_num: u16,
@@ -53,6 +54,7 @@ pub struct EffectList {
     /// `UnitParamOffset`: offsets into the parameter buffer.
     pub offsets: [u32; 4],
     /// `mpParamBuff`, `ParamBuffSize` bytes.
+    #[serde(with = "crate::bytes")]
     pub params: Vec<u8>,
 }
 

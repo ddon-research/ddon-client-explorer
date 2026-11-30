@@ -2,6 +2,7 @@
 //! pixel format its bytes are, the DDS file of that surface, and an RGBA image of one mip level
 //! with the channel transform MT's own `BCX_*` formats need.
 
+use ddon_schema::Layout;
 use ddon_schema::texture::Texture;
 use image::RgbaImage;
 use image_dds::{ImageFormat, Surface};
@@ -53,6 +54,9 @@ pub(crate) struct MtFormat {
     /// What one unit of its pixels takes.
     pub(crate) unit: Unit,
     pub(crate) transform: Transform,
+    /// The Gnm block format the PS4 stores it as, where that is not the PC's
+    /// (`nDraw::Texture::getGPUFormatType`'s table, `nDrawTexture.cpp`).
+    pub(crate) ps4_block: Option<&'static str>,
 }
 
 const fn mt(code: u8, name: &'static str, image: ImageFormat, transform: Transform) -> MtFormat {
@@ -75,6 +79,7 @@ const fn mt(code: u8, name: &'static str, image: ImageFormat, transform: Transfo
         image,
         unit,
         transform,
+        ps4_block: None,
     }
 }
 
@@ -128,19 +133,23 @@ pub(crate) const FORMATS: [MtFormat; 21] = [
         ImageFormat::BC3RgbaUnormSrgb,
         Transform::None,
     ),
+    // The PS4's table gives GRAYSCALE `{0x26, …}` (`kSurfaceFormatBc4`) and NM2 `{0x27, …}`
+    // (`kSurfaceFormatBc5`) where the PC reads BC1 and BC3.
     mt(
         25,
         "BCX_GRAYSCALE",
         ImageFormat::BC1RgbaUnorm,
         Transform::Grayscale,
-    ),
+    )
+    .on_the_ps4("BC4"),
     mt(27, "BC5_SNORM", ImageFormat::BC5RgSnorm, Transform::None),
     mt(
         31,
         "BCX_NM2",
         ImageFormat::BC3RgbaUnorm,
         Transform::NormalXy,
-    ),
+    )
+    .on_the_ps4("BC5"),
     mt(37, "BCX_NH", ImageFormat::BC3RgbaUnorm, Transform::None),
     mt(
         39,
@@ -172,14 +181,21 @@ pub(crate) const FORMATS: [MtFormat; 21] = [
 ];
 
 impl MtFormat {
+    /// The format with the PS4's own Gnm block format.
+    const fn on_the_ps4(self, gnm: &'static str) -> Self {
+        Self {
+            ps4_block: Some(gnm),
+            ..self
+        }
+    }
+
     /// The format a header's code names, if `texture` converts it.
     pub(crate) fn of(code: u8) -> Option<Self> {
         FORMATS.into_iter().find(|format| format.code == code)
     }
 
-    /// The bytes mip `level` of one array layer takes (`calcBufferSize`, times the depth). A
-    /// pixel format whose rows MT pads to four bytes is refused: a DDS row has no padding.
-    fn size(self, surface: &Surface<Vec<u8>>, level: u32) -> Result<usize, ConvertError> {
+    /// How mip `level` of one array layer is stored (`calcBufferSize`, times the depth).
+    fn level(self, surface: &Surface<Vec<u8>>, level: u32) -> Result<Level, ConvertError> {
         let dimension = |value| usize::try_from(image_dds::mip_dimension(value, level));
         let (Ok(width), Ok(height), Ok(depth)) = (
             dimension(surface.width),
@@ -188,17 +204,48 @@ impl MtFormat {
         ) else {
             return Err(ConvertError::Empty);
         };
-        let size = match self.unit {
-            Unit::Block(bytes) => width.div_ceil(4) * height.div_ceil(4) * bytes,
-            Unit::Pixel(bits) => {
-                let row = width * bits / 8;
-                if row % 4 != 0 {
-                    return Err(ConvertError::PaddedRows { level });
+        Ok(match self.unit {
+            Unit::Block(bytes) => {
+                let row = width.div_ceil(4) * bytes;
+                Level {
+                    row,
+                    pitch: row,
+                    rows: height.div_ceil(4) * depth,
                 }
-                row * height
             }
-        };
-        Ok(size * depth)
+            Unit::Pixel(bits) => {
+                // `calcBufferSize`'s pitch: `((w * calcBitCount(fmt) / 8) + 3) / 4 * 4`.
+                let row = width * bits / 8;
+                Level {
+                    row,
+                    pitch: row.div_ceil(4) * 4,
+                    rows: height * depth,
+                }
+            }
+        })
+    }
+}
+
+/// One subresource's storage: `rows` rows of `row` bytes of pixels, each `pitch` bytes apart
+/// (an uncompressed format's rows padded to four bytes, which a DDS row is not).
+struct Level {
+    row: usize,
+    pitch: usize,
+    rows: usize,
+}
+
+impl Level {
+    /// The bytes the subresource takes in the file.
+    fn stored(&self) -> usize {
+        self.pitch * self.rows
+    }
+
+    /// The subresource's rows without their padding; `stored` holds [`Level::stored`] bytes.
+    fn unpadded<'a>(&self, stored: &'a [u8]) -> impl Iterator<Item = &'a [u8]> {
+        let row = self.row;
+        stored
+            .chunks(self.pitch.max(1))
+            .map(move |chunk| chunk.get(..row).unwrap_or(chunk))
     }
 }
 
@@ -215,8 +262,14 @@ pub(crate) enum ConvertError {
         found: usize,
         expected: usize,
     },
-    #[error("mip {level}'s rows are padded to four bytes, which a DDS row is not")]
-    PaddedRows { level: u32 },
+    #[error(
+        "{name} on the PS4: `nDraw::Texture::getGPUFormatType` stores it as Gnm's {gnm}, not \
+         the PC's block, and no PS4 file has shown which channels hold it"
+    )]
+    Ps4Block {
+        name: &'static str,
+        gnm: &'static str,
+    },
     #[error("mip {mip} is past the texture's {levels} levels")]
     Mip { mip: u32, levels: u32 },
     #[error("{0}")]
@@ -230,17 +283,25 @@ pub(crate) struct Pixels {
 }
 
 impl Pixels {
-    pub(crate) fn of(texture: &Texture) -> Result<Self, ConvertError> {
+    /// The texture's pixels, read from a file in `layout`, with each uncompressed row's padding
+    /// taken out.
+    pub(crate) fn of(texture: &Texture, layout: Layout) -> Result<Self, ConvertError> {
         let header = &texture.header;
         let format = MtFormat::of(header.format).ok_or(ConvertError::Format(header.format))?;
-        let surface = Surface {
+        if let (Layout::Ps4, Some(gnm)) = (layout, format.ps4_block) {
+            return Err(ConvertError::Ps4Block {
+                name: format.name,
+                gnm,
+            });
+        }
+        let mut surface = Surface {
             width: u32::from(header.width),
             height: u32::from(header.height),
             depth: u32::from(header.depth),
             layers: u32::from(header.array_count),
             mipmaps: u32::from(header.level_count),
             image_format: format.image,
-            data: texture.subresources.concat(),
+            data: Vec::new(),
         };
         let sizes = [surface.width, surface.height, surface.depth, surface.layers];
         if sizes
@@ -251,17 +312,20 @@ impl Pixels {
             return Err(ConvertError::Empty);
         }
         let levels = usize::from(header.level_count);
+        let mut data = Vec::new();
         for (index, subresource) in texture.subresources.iter().enumerate() {
             let level = u32::try_from(index % levels).unwrap_or(u32::MAX);
-            let expected = format.size(&surface, level)?;
-            if subresource.len() != expected {
+            let level = format.level(&surface, level)?;
+            if subresource.len() != level.stored() {
                 return Err(ConvertError::Size {
                     index,
                     found: subresource.len(),
-                    expected,
+                    expected: level.stored(),
                 });
             }
+            data.extend(level.unpadded(subresource).flatten());
         }
+        surface.data = data;
         Ok(Self { format, surface })
     }
 

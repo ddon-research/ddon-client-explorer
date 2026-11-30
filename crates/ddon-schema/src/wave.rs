@@ -40,6 +40,7 @@ pub struct Wave {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chunk {
     pub id: [u8; 4],
+    #[serde(with = "crate::bytes")]
     pub data: Vec<u8>,
 }
 

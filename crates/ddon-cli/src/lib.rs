@@ -1,7 +1,9 @@
 //! `ddon-client-explorer`'s commands, run over arguments and an output so the binary only
 //! forwards: data goes to the output (stdout), diagnostics to stderr.
 
+mod export;
 mod extract;
+mod inputs;
 mod texture;
 
 use clap::{Parser, Subcommand};
@@ -12,6 +14,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+pub mod document;
 pub mod verify;
 
 /// Reads, writes and exports the files of a Dragon's Dogma Online client folder.
@@ -37,6 +40,13 @@ enum Command {
     /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
     /// need; then list the converted files per format and each that failed.
     Texture(texture::TextureArgs),
+    /// Write each file of a class the schema reads as a JSON or YAML document naming its class
+    /// and layout (a texture's pixels in a sidecar file); then list the documents per class
+    /// and each file that failed.
+    Export(export::ExportArgs),
+    /// Write each document `export` wrote back to its file, byte for byte; then list the files
+    /// per class and each document that failed.
+    Import(export::ImportArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every
     /// archive, and report per class and per archive format: files, read, round-tripped, the
     /// first failure; then the archives' entries and what each check found. Exits 1 when a
@@ -124,6 +134,8 @@ where
         }
         Command::Extract(args) => extract::run(&args, out)?,
         Command::Texture(args) => texture::run(&args, out)?,
+        Command::Export(args) => export::export(&args, out)?,
+        Command::Import(args) => export::import(&args, out)?,
         Command::Verify {
             rom,
             layout,
@@ -296,6 +308,8 @@ mod tests {
     #[case::no_command(&[])]
     #[case::unknown_command(&["sound"])]
     #[case::texture_without_target(&["texture", "a.tex", "--out", "b"])]
+    #[case::export_without_target(&["export", "a.ajp", "--out", "b"])]
+    #[case::import_without_out(&["import", "a.ajp.json"])]
     #[case::help(&["--help"])]
     fn other_arguments_are_left_to_clap(#[case] args: &[&str]) {
         let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());

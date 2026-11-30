@@ -33,6 +33,7 @@ pub struct EffectAnim {
     /// `OptionFlag`, the word's top 8 bits.
     pub option_flag: u8,
     /// `mpParamBuff`, `ParamBuffSize` bytes; the load refuses an empty one.
+    #[serde(with = "crate::bytes")]
     pub params: Vec<u8>,
 }
 
