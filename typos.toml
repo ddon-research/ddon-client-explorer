@@ -5,3 +5,10 @@ extend-exclude = ["target", "Cargo.lock", "vendor"]
 # its source, never as a wholesale ignore.
 [default.extend-words]
 DDON = "DDON"
+# Resource extensions (`getExt`), from ddon-data-s2's versions-and-extensions.md:
+abd = "abd" # rAcquirement-rAbilityData
+abl = "abl" # rAbilityList
+ect = "ect" # rEmblemColorTable
+fnd = "fnd" # rFurnitureData
+ned = "ned" # rNpcEditData
+oce = "oce" # rOccluderEx
