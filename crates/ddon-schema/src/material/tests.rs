@@ -1,4 +1,4 @@
-use super::{LutInfo, Material, MaterialInfo, PS4_REFUSED, TextureInfo};
+use super::{LutInfo, Material, MaterialInfo, TextureInfo};
 use crate::{Error, Layout, Text};
 use rstest::rstest;
 
@@ -76,8 +76,6 @@ fn a_material_round_trips_in_the_pc_layout(#[case] model: Material) {
         serde_json::from_str::<Material>(&json).expect("and back"),
         model
     );
-    assert_eq!(model.write(Layout::Ps4), Err(PS4_REFUSED));
-    assert_eq!(Material::read(&bytes, Layout::Ps4), Err(PS4_REFUSED));
     assert_eq!(Material::field_table(Layout::Pc).len(), 33);
 }
 
@@ -128,4 +126,65 @@ fn a_malformed_material_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case
 )]
 fn a_material_the_format_cannot_hold_is_refused(#[case] model: Material, #[case] expected: Error) {
     assert_eq!(model.write(Layout::Pc), Err(expected));
+}
+
+/// A material with one state block of one STATE (`bits`, `ivalue`) and 4 bytes of data, at the
+/// 16-byte boundary after the records, as every PC file places it.
+fn with_states(bits: u32, ivalue: u32) -> Material {
+    // The records end at 0x1c + 0x4c + 0x3c = 0xa4; the block starts at 0xb0.
+    let mut data = vec![0; 0xc];
+    for word in [bits, ivalue, 0x1234_5678, 0x5a5a_5a5a] {
+        data.extend(word.to_le_bytes());
+    }
+    let state = MaterialInfo {
+        state_bufsize: 16,
+        state_num: 1,
+        animation_bufsize: 0,
+        ..info(Some(0xc), None)
+    };
+    Material {
+        data,
+        ..material(vec![path("a")], vec![state])
+    }
+}
+
+#[rstest]
+#[case::empty(Material { data: vec![0; 4], ..material(vec![], vec![]) })]
+#[case::a_state_block(with_states(2, 7))]
+#[case::a_state_with_an_offset(with_states(1, 12))]
+fn a_material_crosses_to_the_ps4_layout_and_back(#[case] model: Material) {
+    let ps4 = model.write(Layout::Ps4).expect("widens");
+    assert_eq!(Material::read(&ps4, Layout::Ps4).as_ref(), Ok(&model));
+    let pc = model.write(Layout::Pc).expect("writes");
+    assert!(ps4.len() > pc.len());
+}
+
+#[rstest]
+#[case::padding1(
+    |mut b: Vec<u8>| { b[0x14] = 1; b },
+    Error::NonZero { what: "a byte the PS4 translation drops", at: 0x14 }
+)]
+#[case::a_moved_texture_table(
+    |mut b: Vec<u8>| { b[0x18] = 0x30; b },
+    Error::Invalid { what: "the PS4 translation", why: "the header's offsets" }
+)]
+fn a_malformed_ps4_material_is_refused(
+    #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
+    #[case] expected: Error,
+) {
+    let bytes = with_states(2, 7).write(Layout::Ps4).expect("widens");
+    assert_eq!(Material::read(&spoil(bytes), Layout::Ps4), Err(expected));
+}
+
+#[test]
+fn a_pc_block_off_its_rule_has_no_ps4_layout() {
+    let mut model = with_states(2, 7);
+    model.data[0] = 1;
+    assert_eq!(
+        model.write(Layout::Ps4),
+        Err(Error::NonZero {
+            what: "a byte the PS4 translation drops",
+            at: 0xa4
+        })
+    );
 }

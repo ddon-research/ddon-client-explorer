@@ -10,11 +10,14 @@
 //! of `montage_max` pointers), `montage`, `color`, `hide`, `se`, `body` and `expression`; 0x44
 //! bytes on the PC, whose 32-bit build has no padding after `other` (0x68 on the PS4).
 //!
-//! The data after the header is kept as bytes, each offset into it relative to its start.
-//! `mindex` is an array of pointers this reader does not decode, so this class reads and
-//! writes the PC layout only and refuses the PS4 one.
+//! The data after the header is kept as bytes in the PC layout, each offset into it relative
+//! to its start. The PS4 layout is the PC image widened by [`crate::pc32`]'s rDDOModelMontage
+//! rules (the header's pointers and `mindex` to 8 bytes, the blocks placed by each side's
+//! rule), and a PS4 file is read through the PC image it narrows to; every PC file crosses
+//! (2,038 of 2,038).
 
 use crate::image::{absolute, relative};
+use crate::pc32::montage::CROSSING;
 use crate::stream::{Reader, Writer, bits};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
@@ -24,12 +27,6 @@ pub const MAGIC: u32 = 0x0054_4d44;
 /// `rDDOModelMontage::DATA_VERSION`.
 pub const VERSION: u32 = 10;
 const HEADER: usize = 0x44;
-
-/// The PS4 layout's refusal.
-pub const PS4_REFUSED: Error = Error::Invalid {
-    what: "rDDOModelMontage's PS4 layout",
-    why: "its montage index is an array of pointers kept as bytes",
-};
 
 /// The header's offsets, in its order.
 const OFFSETS: [&str; 8] = [
@@ -65,11 +62,13 @@ pub struct ModelMontage {
 }
 
 impl ModelMontage {
-    /// Reads a `.dmt` file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
+    /// Reads a `.dmt` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
     pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+        CROSSING.read(bytes, layout, Self::read_pc)
+    }
+
+    /// Reads the PC layout.
+    fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("magic")?;
         expect("magic", 0, magic.into(), MAGIC.into())?;
@@ -107,11 +106,14 @@ impl ModelMontage {
         })
     }
 
-    /// Writes the file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
+    /// Writes the file in `layout`, the PS4 one widened from the PC image
+    /// ([`crate::pc32`]).
     pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+        CROSSING.write(self.write_pc()?, layout)
+    }
+
+    /// Writes the PC layout.
+    fn write_pc(&self) -> Result<Vec<u8>, Error> {
         if self.dummy >> 31 != 0 {
             return Err(Error::Overflow {
                 what: "other.dummy",
@@ -176,7 +178,7 @@ impl ModelMontage {
 
 #[cfg(test)]
 mod tests {
-    use super::{ModelMontage, PS4_REFUSED};
+    use super::ModelMontage;
     use crate::{Error, Layout};
     use rstest::rstest;
 
@@ -208,8 +210,6 @@ mod tests {
             serde_json::from_str::<ModelMontage>(&json).expect("and back"),
             model
         );
-        assert_eq!(model.write(Layout::Ps4), Err(PS4_REFUSED));
-        assert_eq!(ModelMontage::read(&bytes, Layout::Ps4), Err(PS4_REFUSED));
         let table = ModelMontage::field_table(Layout::Pc);
         assert_eq!(table.last().and_then(|row| row.member_offset), Some(0x60));
     }
@@ -244,5 +244,79 @@ mod tests {
         #[case] expected: Error,
     ) {
         assert_eq!(model.write(Layout::Pc), Err(expected));
+    }
+
+    /// A montage laid out as every PC file is: `parts` at the 16-byte boundary after the
+    /// header, `mindex` and `montage` straight after, the rest from the next 16-byte boundary.
+    fn shaped(parts: u32, montages: u32, rest: usize) -> ModelMontage {
+        let parts_at = 0x50 - 0x44;
+        let mindex_at = parts_at + 12 * parts;
+        let montage_at = mindex_at + 4 * montages;
+        let rest_at = (0x44 + montage_at + 0x28 * montages).next_multiple_of(16) - 0x44;
+        let mut data = vec![0; usize::try_from(rest_at).expect("small")];
+        for index in 0..usize::try_from(parts).expect("small") {
+            data[usize::try_from(parts_at).expect("small") + 12 * index] = 0x11;
+        }
+        for index in 0..montages {
+            let at = usize::try_from(mindex_at + 4 * index).expect("small");
+            let entry = 0x44 + montage_at + 0x28 * index;
+            data[at..at + 4].copy_from_slice(&entry.to_le_bytes());
+        }
+        data.extend(std::iter::repeat_n(0x6e, rest));
+        let pointer = |at: u32| Some(at);
+        // Every PC file's pointers after `montage` point into the rest, or at its end.
+        let rest_pointer = Some(rest_at);
+        ModelMontage {
+            parts_num: parts,
+            montage_num: montages,
+            montage_max: montages,
+            offsets: [
+                pointer(parts_at),
+                pointer(mindex_at),
+                pointer(montage_at),
+                rest_pointer,
+                rest_pointer,
+                rest_pointer,
+                rest_pointer,
+                rest_pointer,
+            ],
+            data,
+            ..montage([None; 8], 0)
+        }
+    }
+
+    #[rstest]
+    #[case::no_part(shaped(0, 0, 0))]
+    #[case::one_of_each(shaped(1, 1, 4))]
+    #[case::many(shaped(3, 2, 40))]
+    fn a_montage_crosses_to_the_ps4_layout_and_back(#[case] model: ModelMontage) {
+        let ps4 = model.write(Layout::Ps4).expect("widens");
+        assert_eq!(ModelMontage::read(&ps4, Layout::Ps4).as_ref(), Ok(&model));
+        let pc = model.write(Layout::Pc).expect("writes");
+        assert!(ps4.len() > pc.len());
+    }
+
+    #[rstest]
+    #[case::the_header_padding(
+        |mut b: Vec<u8>| { b[0x24] = 1; b },
+        Error::NonZero { what: "a byte the PS4 translation drops", at: 0x24 }
+    )]
+    #[case::parts_moved(
+        |mut b: Vec<u8>| { b[0x28] = 0x80; b },
+        Error::Invalid { what: "the PS4 translation", why: "a header offset not where its block's rule puts it" }
+    )]
+    #[case::another_magic(
+        |mut b: Vec<u8>| { b[0] = 0; b },
+        Error::Invalid { what: "the PS4 translation", why: "no DMT magic of version 10" }
+    )]
+    fn a_malformed_ps4_montage_is_refused(
+        #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
+        #[case] expected: Error,
+    ) {
+        let bytes = shaped(1, 1, 4).write(Layout::Ps4).expect("widens");
+        assert_eq!(
+            ModelMontage::read(&spoil(bytes), Layout::Ps4),
+            Err(expected)
+        );
     }
 }

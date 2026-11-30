@@ -16,12 +16,14 @@
 //! 3. the data the tracks' and the header's offsets point into: each track's `KEY`s and values
 //!    and the meta data, whose resource and string values are pointer-sized offsets.
 //!
-//! The data after the track table is kept as bytes, each offset into it as the file holds it
-//! (relative to its start). Its resource and string values hold pointer-sized words this
-//! reader does not decode, so this class reads and writes the PC layout only and refuses the
-//! PS4 one.
+//! The data after the track table is kept as bytes in the PC layout, each offset into it as
+//! the file holds it (relative to its start). The PS4 layout is the PC image widened by
+//! [`crate::pc32`]'s rScheduler rules (the header, the tracks and each resource track's values
+//! to 8-byte words, the data placed to keep its PC offsets modulo 16), and a PS4 file is read
+//! through the PC image it narrows to; every PC file crosses (2,476 of 2,476).
 
 use crate::image::{absolute, relative};
+use crate::pc32::scheduler::CROSSING;
 use crate::stream::{Reader, Writer, bits, narrow, pack};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
@@ -32,12 +34,6 @@ pub const MAGIC: u32 = 0x004c_4453;
 pub const VERSION: u16 = 22;
 const HEADER: usize = 0x18;
 const TRACK: usize = 0x20;
-
-/// The PS4 layout's refusal.
-pub const PS4_REFUSED: Error = Error::Invalid {
-    what: "rScheduler's PS4 layout",
-    why: "its resource and string values are pointer-sized words kept as bytes",
-};
 
 /// A scheduler file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,11 +82,13 @@ fn data_start(tracks: usize) -> Result<usize, Error> {
 }
 
 impl Scheduler {
-    /// Reads a `.sdl` file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
+    /// Reads a `.sdl` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
     pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+        CROSSING.read(bytes, layout, Self::read_pc)
+    }
+
+    /// Reads the PC layout.
+    fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("magic")?;
         expect("magic", 0, magic.into(), MAGIC.into())?;
@@ -131,11 +129,14 @@ impl Scheduler {
         })
     }
 
-    /// Writes the file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
+    /// Writes the file in `layout`, the PS4 one widened from the PC image
+    /// ([`crate::pc32`]).
     pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+        CROSSING.write(self.write_pc()?, layout)
+    }
+
+    /// Writes the PC layout.
+    fn write_pc(&self) -> Result<Vec<u8>, Error> {
         let start = data_start(self.tracks.len())?;
         let end = start + self.data.len();
         let mut writer = Writer::default();
@@ -213,7 +214,7 @@ const FIELDS: [(&str, &str, &str, usize, usize, usize); 15] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{PS4_REFUSED, Scheduler, Track};
+    use super::{Scheduler, Track};
     use crate::{Error, Layout};
     use rstest::rstest;
 
@@ -248,6 +249,7 @@ mod tests {
     #[case::no_track(scheduler(vec![]))]
     #[case::a_root(scheduler(vec![track(None)]))]
     #[case::many(scheduler(vec![track(None), track(Some(0)), track(Some(8))]))]
+    #[case::a_resource_track(scheduler(vec![Track { track_type: 13, ..track(Some(0)) }]))]
     fn a_scheduler_round_trips_in_the_pc_layout(#[case] model: Scheduler) {
         let bytes = model.write(Layout::Pc).expect("writes");
         assert_eq!(bytes.len(), 0x18 + 0x20 * model.tracks.len() + 24);
@@ -257,8 +259,8 @@ mod tests {
             serde_json::from_str::<Scheduler>(&json).expect("and back"),
             model
         );
-        assert_eq!(model.write(Layout::Ps4), Err(PS4_REFUSED));
-        assert_eq!(Scheduler::read(&bytes, Layout::Ps4), Err(PS4_REFUSED));
+        let ps4 = model.write(Layout::Ps4).expect("widens");
+        assert_eq!(Scheduler::read(&ps4, Layout::Ps4).as_ref(), Ok(&model));
         assert_eq!(Scheduler::field_table(Layout::Pc).len(), 15);
     }
 
@@ -297,5 +299,24 @@ mod tests {
         #[case] expected: Error,
     ) {
         assert_eq!(model.write(Layout::Pc), Err(expected));
+    }
+
+    #[rstest]
+    #[case::the_header_padding(
+        |mut b: Vec<u8>| { b[0x14] = 1; b },
+        Error::NonZero { what: "a byte the PS4 translation drops", at: 0x14 }
+    )]
+    #[case::a_track_past_the_file(
+        |mut b: Vec<u8>| { b.truncate(0x30); b },
+        Error::Invalid { what: "a track's union", why: "it runs past the image's end" }
+    )]
+    fn a_malformed_ps4_scheduler_is_refused(
+        #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
+        #[case] expected: Error,
+    ) {
+        let bytes = scheduler(vec![track(Some(0))])
+            .write(Layout::Ps4)
+            .expect("widens");
+        assert_eq!(Scheduler::read(&spoil(bytes), Layout::Ps4), Err(expected));
     }
 }

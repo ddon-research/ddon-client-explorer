@@ -46,6 +46,7 @@ pub mod montage;
 pub mod motion_list;
 pub mod msg_set;
 pub mod obj_collision;
+mod pc32;
 pub mod quest_text;
 pub mod render_target;
 pub mod scheduler;

@@ -1,6 +1,6 @@
 //! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): every
 //! loose file of each class the schema knows reads, writes back byte for byte, and a file of a
-//! class whose PS4 layout differs (XFS, rTexture, rGUIMessage) also crosses to it and back; a sample of the textures converts to
+//! class whose PS4 layout differs (XFS, rTexture, rGUIMessage…) also crosses to it and back, but for the rMotionList files its PS4 writer refuses by name; a sample of the textures converts to
 //! DDS and PNG. Without the folder each test reports `unavailable` and checks nothing. The
 //! folder is walked once (370,000 files; tens of seconds cold).
 #![expect(
@@ -95,18 +95,28 @@ fn every_loose_file_of_a_known_class_round_trips() {
     let crossed = paths.iter().filter_map(|path| {
         let format = format_of(path).filter(|format| widths_differ(*format))?;
         let pc = std::fs::read(path).expect("the file reads");
-        assert_eq!(cross(format, &pc), Ok(pc), "{}", shown(path, &rom));
-        Some(match format {
+        let family = match format {
             Format::Single(single) => single.class(),
             _ => format.family(),
-        })
+        };
+        let crossed = cross(format, &pc);
+        // The one named refusal: an rMotionList file whose PS4 image could not say whether
+        // four zeros are its data or the PS4's padding.
+        if crossed == Err(ddon_schema::motion_list::PS4_AMBIGUOUS) {
+            return Some((
+                family,
+                "were refused by the PS4 writer, which could not give them back",
+            ));
+        }
+        assert_eq!(crossed, Ok(pc), "{}", shown(path, &rom));
+        Some((family, "crossed PC to PS4 to PC"))
     });
-    let mut families = std::collections::BTreeMap::<&str, usize>::new();
-    for family in crossed {
-        *families.entry(family).or_default() += 1;
+    let mut families = std::collections::BTreeMap::<(&str, &str), usize>::new();
+    for key in crossed {
+        *families.entry(key).or_default() += 1;
     }
-    for (family, count) in families {
-        eprintln!("conformance: {count} {family} files crossed PC to PS4 to PC");
+    for ((family, outcome), count) in families {
+        eprintln!("conformance: {count} {family} files {outcome}");
     }
 }
 

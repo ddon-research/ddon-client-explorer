@@ -20,14 +20,15 @@
 //!    `nDraw::Material::STATE`s and its constant buffers) and animation list.
 //!
 //! The tables follow one another in every PC file (the writer computes their offsets). The
-//! data after them is kept as bytes, each material's offsets into it as the file holds them:
-//! its records hold pointers (`STATE`'s `nDraw::SHADER_STATE`, 0xc bytes on the PC and 0x18
-//! on the PS4; the animation lists' `nDraw::Animation` records) that a crossing would widen,
-//! and this reader does not decode them yet. So this class reads and writes the PC layout
-//! only, and refuses the PS4 one.
+//! data after them is kept as bytes in the PC layout, each material's offsets into it as the
+//! file holds them. The PS4 layout is the PC image widened by [`crate::pc32`]'s rMaterial
+//! rules (the records, each state block's `nDraw::Material::STATE`s, 0xc bytes on the PC and
+//! 0x18 on the PS4, and each animation list's `nDraw::Animation` records), and a PS4 file is
+//! read through the PC image it narrows to; every PC file crosses (14,122 of 14,122).
 //! In a path the bytes after its NUL are the tool's fill (`0xcd` in most files) and are kept.
 
 use crate::image::{absolute, relative};
+use crate::pc32::material::CROSSING;
 use crate::stream::{Reader, Writer, bits, narrow, pack};
 use crate::{Error, FieldRow, Layout, Text, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -41,12 +42,6 @@ const TEXTURE_INFO: usize = 0x4c;
 const MATERIAL_INFO: usize = 0x3c;
 /// `rpath`'s and `LUT_INFO`'s size.
 const PATH: usize = 64;
-
-/// The PS4 layout's refusal.
-pub const PS4_REFUSED: Error = Error::Invalid {
-    what: "rMaterial's PS4 layout",
-    why: "its state blocks and animation lists hold pointers kept as bytes",
-};
 
 /// A material file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -152,11 +147,13 @@ fn data_start(textures: usize, materials: usize) -> Result<usize, Error> {
 }
 
 impl Material {
-    /// Reads a `.mrl` file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
+    /// Reads a `.mrl` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
     pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+        CROSSING.read(bytes, layout, Self::read_pc)
+    }
+
+    /// Reads the PC layout.
+    fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("magic")?;
         expect("magic", 0, magic.into(), MAGIC.into())?;
@@ -194,11 +191,14 @@ impl Material {
         })
     }
 
-    /// Writes the file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
+    /// Writes the file in `layout`, the PS4 one widened from the PC image
+    /// ([`crate::pc32`]).
     pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+        CROSSING.write(self.write_pc()?, layout)
+    }
+
+    /// Writes the PC layout.
+    fn write_pc(&self) -> Result<Vec<u8>, Error> {
         let start = data_start(self.textures.len(), self.materials.len())?;
         let mut writer = Writer::default();
         writer.u32(MAGIC);

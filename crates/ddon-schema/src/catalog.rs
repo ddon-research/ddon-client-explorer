@@ -209,6 +209,10 @@ impl Single {
                 | Self::StreamRequest
                 | Self::Collision
                 | Self::Model
+                | Self::Material
+                | Self::Scheduler
+                | Self::ModelMontage
+                | Self::MotionList
         )
     }
 
