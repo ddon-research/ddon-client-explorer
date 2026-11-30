@@ -16,6 +16,8 @@ ignore = []
 # added with the crate that brings it, its reason beside it.
 allow = [
     "Apache-2.0",
+    # zlib-bitexact-rs, forked under `vendor/`: zlib level 6 bit for bit.
+    "BSD-3-Clause",
     "MIT",
     "Unicode-3.0",
     "Unlicense",

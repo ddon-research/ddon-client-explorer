@@ -6,6 +6,8 @@ members = [
     "crates/ddon-cli",
     "xtask",
 ]
+# Forks of third-party crates, built as dependencies under their own licences and lints.
+exclude = ["vendor"]
 resolver = "3"
 
 [workspace.package]
@@ -21,6 +23,26 @@ publish = false
 [workspace.dependencies]
 ddon-schema = { path = "crates/ddon-schema" }
 ddon-explorer = { path = "crates/ddon-explorer" }
+ddon-container = { path = "crates/ddon-container" }
+
+# The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR
+# Apache-2.0), Blowfish (MIT OR Apache-2.0) with byteorder's little-endian words (Unlicense
+# OR MIT), zlib reading through flate2 and miniz_oxide (MIT OR Apache-2.0) and the Adler-32
+# of a rewritten stream (adler2, 0BSD OR MIT OR Apache-2.0).
+binrw = "0.15"
+modular-bitfield = "0.13"
+blowfish = "0.10"
+byteorder = "1.5"
+flate2 = "1.1"
+adler2 = "2.0"
+# zlib's level-6 deflate, bit for bit: zlib-bitexact-rs 0.131.1 (BSD-3-Clause) with a level
+# parameter, forked under `vendor/` until upstream takes it.
+zlib-bitexact-rs = { path = "vendor/zlib-bitexact-rs" }
+# The CLI: `--filter` globs (globset, Unlicense OR MIT) and one archive per thread (rayon,
+# MIT OR Apache-2.0); its tests' scratch folders (tempfile, MIT OR Apache-2.0).
+globset = "0.4"
+rayon = "1.12"
+tempfile = "3.27"
 
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }
