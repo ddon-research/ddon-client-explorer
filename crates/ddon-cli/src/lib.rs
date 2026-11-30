@@ -2,6 +2,7 @@
 //! forwards: data goes to the output (stdout), diagnostics to stderr.
 
 mod extract;
+mod texture;
 
 use clap::{Parser, Subcommand};
 use ddon_container::Recompression;
@@ -33,6 +34,9 @@ enum Command {
     Layouts,
     /// Inflate every archive entry under a folder into another, one folder per archive.
     Extract(extract::ExtractArgs),
+    /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
+    /// need; then list the converted files per format and each that failed.
+    Texture(texture::TextureArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every
     /// archive, and report per class and per archive format: files, read, round-tripped, the
     /// first failure; then the archives' entries and what each check found. Exits 1 when a
@@ -119,6 +123,7 @@ where
             }
         }
         Command::Extract(args) => extract::run(&args, out)?,
+        Command::Texture(args) => texture::run(&args, out)?,
         Command::Verify {
             rom,
             layout,
@@ -288,7 +293,8 @@ mod tests {
 
     #[rstest]
     #[case::no_command(&[])]
-    #[case::unknown_command(&["texture"])]
+    #[case::unknown_command(&["sound"])]
+    #[case::texture_without_target(&["texture", "a.tex", "--out", "b"])]
     #[case::help(&["--help"])]
     fn other_arguments_are_left_to_clap(#[case] args: &[&str]) {
         let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());

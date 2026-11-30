@@ -1,0 +1,351 @@
+//! An rTexture's pixels as a standard surface: its `nDraw::FORMAT_TYPE` mapped to the block or
+//! pixel format its bytes are, the DDS file of that surface, and an RGBA image of one mip level
+//! with the channel transform MT's own `BCX_*` formats need.
+
+use ddon_schema::texture::Texture;
+use image::RgbaImage;
+use image_dds::{ImageFormat, Surface};
+
+/// How a format's decoded channels become an image's colours.
+///
+/// No source the explorer has states the `BCX_*` channel layouts: ddon-extractor's
+/// `Texture.java` gives only their block formats, and the game's shaders decode them (PS4:
+/// `nDraw::Texture::init` sets a decode mode per format, 0x2000 for GRAYSCALE, 0x9000 for NM2,
+/// 0x14000 for NH, 0x16000 for YCCA). Each transform below is `inferred:` from the channels of
+/// the client's own files, decoded with no transform, and is a reading aid, never a fact about
+/// the file: the DDS keeps the stored blocks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Transform {
+    /// The decoded colours are the image's.
+    None,
+    /// `BCX_GRAYSCALE`: inferred, red, green and blue within 8 of each other in every pixel of
+    /// the sampled files, so the grey level is taken from green (BC1's six-bit field) and copied
+    /// to red and blue.
+    Grayscale,
+    /// `BCX_NM2`: inferred, red and blue 255 everywhere while green and alpha vary around 127,
+    /// and `x² + y²` within the unit circle in 98 to 100% of the pixels when X is alpha and Y is
+    /// green: a DXT5 normal map. Z is rebuilt as `sqrt(1 - x² - y²)` and the image shows the
+    /// normal `(x, y, z)` in red, green and blue, opaque.
+    NormalXy,
+    /// `BCX_YCCA`: inferred, red and blue constant (123, chroma zero at five bits) and green
+    /// and alpha varying in every sampled file (font sheets): Y in green, Co in red, Cg in blue,
+    /// alpha in alpha. Converted to RGB as `R = Y + Co - Cg`, `G = Y + Cg`, `B = Y - Co - Cg`
+    /// with the chroma centred on 128.
+    YCoCg,
+}
+
+/// A format's storage unit: a 4×4 block of so many bytes, or a pixel of so many bits, each
+/// row padded to four bytes (`nDraw::Texture::calcBufferSize` and `calcBitCount`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unit {
+    Block(usize),
+    Pixel(usize),
+}
+
+/// An MT format code with the standard format its pixels are and the transform they need.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MtFormat {
+    /// `nDraw::FORMAT_TYPE`'s value.
+    pub(crate) code: u8,
+    /// Its name, without `FORMAT_`.
+    pub(crate) name: &'static str,
+    pub(crate) image: ImageFormat,
+    /// What one unit of its pixels takes.
+    pub(crate) unit: Unit,
+    pub(crate) transform: Transform,
+}
+
+const fn mt(code: u8, name: &'static str, image: ImageFormat, transform: Transform) -> MtFormat {
+    let unit = match image {
+        ImageFormat::BC1RgbaUnorm | ImageFormat::BC1RgbaUnormSrgb => Unit::Block(8),
+        ImageFormat::BC2RgbaUnorm
+        | ImageFormat::BC2RgbaUnormSrgb
+        | ImageFormat::BC3RgbaUnorm
+        | ImageFormat::BC3RgbaUnormSrgb
+        | ImageFormat::BC5RgSnorm
+        | ImageFormat::BC7RgbaUnorm
+        | ImageFormat::BC7RgbaUnormSrgb => Unit::Block(16),
+        ImageFormat::Bgra4Unorm => Unit::Pixel(16),
+        ImageFormat::R8Unorm => Unit::Pixel(8),
+        _ => Unit::Pixel(32),
+    };
+    MtFormat {
+        code,
+        name,
+        image,
+        unit,
+        transform,
+    }
+}
+
+/// The formats `texture` converts. The names and codes are `nDraw::FORMAT_TYPE`'s
+/// (ddon-extractor's `FormatType.java`, the reconstruction's `nDrawTexture.cpp`); the standard
+/// formats are named after DXGI's. The `BCX_*` rows take their block format from
+/// ddon-extractor's `Texture.java` (`getDirectDrawSurfacePixelFormat`: GRAYSCALE as DXT1, NH,
+/// NM2 and YCCA_SRGB as DXT5), which the block sizes of `nDraw::Texture::calcBufferSize` agree
+/// with (8 and 16 bytes per block). `BCX_NH` keeps its decoded channels: in its 557 files
+/// (one texture, `t_cm10_00_PM`, in each copy) red, green and blue hold a unit normal
+/// (inferred: blue at least 140, 71% of the pixels within 15% of unit length) and alpha a
+/// height, which the PNG keeps as its alpha.
+pub(crate) const FORMATS: [MtFormat; 21] = [
+    mt(
+        7,
+        "R8G8B8A8_UNORM",
+        ImageFormat::Rgba8Unorm,
+        Transform::None,
+    ),
+    mt(
+        9,
+        "R8G8B8A8_UNORM_SRGB",
+        ImageFormat::Rgba8UnormSrgb,
+        Transform::None,
+    ),
+    mt(
+        10,
+        "B4G4R4A4_UNORM",
+        ImageFormat::Bgra4Unorm,
+        Transform::None,
+    ),
+    mt(14, "R32_FLOAT", ImageFormat::R32Float, Transform::None),
+    mt(19, "BC1_UNORM", ImageFormat::BC1RgbaUnorm, Transform::None),
+    mt(
+        20,
+        "BC1_UNORM_SRGB",
+        ImageFormat::BC1RgbaUnormSrgb,
+        Transform::None,
+    ),
+    mt(21, "BC2_UNORM", ImageFormat::BC2RgbaUnorm, Transform::None),
+    mt(
+        22,
+        "BC2_UNORM_SRGB",
+        ImageFormat::BC2RgbaUnormSrgb,
+        Transform::None,
+    ),
+    mt(23, "BC3_UNORM", ImageFormat::BC3RgbaUnorm, Transform::None),
+    mt(
+        24,
+        "BC3_UNORM_SRGB",
+        ImageFormat::BC3RgbaUnormSrgb,
+        Transform::None,
+    ),
+    mt(
+        25,
+        "BCX_GRAYSCALE",
+        ImageFormat::BC1RgbaUnorm,
+        Transform::Grayscale,
+    ),
+    mt(27, "BC5_SNORM", ImageFormat::BC5RgSnorm, Transform::None),
+    mt(
+        31,
+        "BCX_NM2",
+        ImageFormat::BC3RgbaUnorm,
+        Transform::NormalXy,
+    ),
+    mt(37, "BCX_NH", ImageFormat::BC3RgbaUnorm, Transform::None),
+    mt(
+        39,
+        "B8G8R8A8_UNORM",
+        ImageFormat::Bgra8Unorm,
+        Transform::None,
+    ),
+    mt(
+        40,
+        "B8G8R8A8_UNORM_SRGB",
+        ImageFormat::Bgra8UnormSrgb,
+        Transform::None,
+    ),
+    mt(42, "BCX_YCCA", ImageFormat::BC3RgbaUnorm, Transform::YCoCg),
+    mt(
+        43,
+        "BCX_YCCA_SRGB",
+        ImageFormat::BC3RgbaUnormSrgb,
+        Transform::YCoCg,
+    ),
+    mt(44, "R8_UNORM", ImageFormat::R8Unorm, Transform::None),
+    mt(48, "BC7_UNORM", ImageFormat::BC7RgbaUnorm, Transform::None),
+    mt(
+        49,
+        "BC7_UNORM_SRGB",
+        ImageFormat::BC7RgbaUnormSrgb,
+        Transform::None,
+    ),
+];
+
+impl MtFormat {
+    /// The format a header's code names, if `texture` converts it.
+    pub(crate) fn of(code: u8) -> Option<Self> {
+        FORMATS.into_iter().find(|format| format.code == code)
+    }
+
+    /// The bytes mip `level` of one array layer takes (`calcBufferSize`, times the depth). A
+    /// pixel format whose rows MT pads to four bytes is refused: a DDS row has no padding.
+    fn size(self, surface: &Surface<Vec<u8>>, level: u32) -> Result<usize, ConvertError> {
+        let dimension = |value| usize::try_from(image_dds::mip_dimension(value, level));
+        let (Ok(width), Ok(height), Ok(depth)) = (
+            dimension(surface.width),
+            dimension(surface.height),
+            dimension(surface.depth),
+        ) else {
+            return Err(ConvertError::Empty);
+        };
+        let size = match self.unit {
+            Unit::Block(bytes) => width.div_ceil(4) * height.div_ceil(4) * bytes,
+            Unit::Pixel(bits) => {
+                let row = width * bits / 8;
+                if row % 4 != 0 {
+                    return Err(ConvertError::PaddedRows { level });
+                }
+                row * height
+            }
+        };
+        Ok(size * depth)
+    }
+}
+
+/// Why a texture does not convert.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum ConvertError {
+    #[error("format {0} is not one `texture` converts")]
+    Format(u8),
+    #[error("the texture has no pixels (a zero width, height, depth, layer or level count)")]
+    Empty,
+    #[error("subresource {index} holds {found} bytes, not the {expected} its format's size takes")]
+    Size {
+        index: usize,
+        found: usize,
+        expected: usize,
+    },
+    #[error("mip {level}'s rows are padded to four bytes, which a DDS row is not")]
+    PaddedRows { level: u32 },
+    #[error("mip {mip} is past the texture's {levels} levels")]
+    Mip { mip: u32, levels: u32 },
+    #[error("{0}")]
+    Codec(String),
+}
+
+/// A texture's pixels as one surface, every subresource checked against its format's size.
+pub(crate) struct Pixels {
+    pub(crate) format: MtFormat,
+    surface: Surface<Vec<u8>>,
+}
+
+impl Pixels {
+    pub(crate) fn of(texture: &Texture) -> Result<Self, ConvertError> {
+        let header = &texture.header;
+        let format = MtFormat::of(header.format).ok_or(ConvertError::Format(header.format))?;
+        let surface = Surface {
+            width: u32::from(header.width),
+            height: u32::from(header.height),
+            depth: u32::from(header.depth),
+            layers: u32::from(header.array_count),
+            mipmaps: u32::from(header.level_count),
+            image_format: format.image,
+            data: texture.subresources.concat(),
+        };
+        let sizes = [surface.width, surface.height, surface.depth, surface.layers];
+        if sizes
+            .into_iter()
+            .chain([surface.mipmaps])
+            .any(|size| size == 0)
+        {
+            return Err(ConvertError::Empty);
+        }
+        let levels = usize::from(header.level_count);
+        for (index, subresource) in texture.subresources.iter().enumerate() {
+            let level = u32::try_from(index % levels).unwrap_or(u32::MAX);
+            let expected = format.size(&surface, level)?;
+            if subresource.len() != expected {
+                return Err(ConvertError::Size {
+                    index,
+                    found: subresource.len(),
+                    expected,
+                });
+            }
+        }
+        Ok(Self { format, surface })
+    }
+
+    /// The DDS file: a DXGI header (DX10 extension) and every subresource as stored, which is
+    /// DDS's order too (each array layer's mip levels in turn).
+    pub(crate) fn dds(&self) -> Result<Vec<u8>, ConvertError> {
+        let dds = self.surface.to_dds().map_err(codec)?;
+        let mut bytes = Vec::new();
+        dds.write(&mut bytes).map_err(codec)?;
+        Ok(bytes)
+    }
+
+    /// Mip `mip` of each array layer, decoded and transformed.
+    pub(crate) fn images(&self, mip: u32) -> Result<Vec<RgbaImage>, ConvertError> {
+        if mip >= self.surface.mipmaps {
+            return Err(ConvertError::Mip {
+                mip,
+                levels: self.surface.mipmaps,
+            });
+        }
+        let decoded = self
+            .surface
+            .decode_layers_mipmaps_rgba8(0..self.surface.layers, mip..mip + 1)
+            .map_err(codec)?;
+        (0..decoded.layers)
+            .map(|layer| {
+                let mut image = decoded
+                    .get_image(layer, 0, 0)
+                    .ok_or_else(|| ConvertError::Codec(format!("layer {layer} did not decode")))?;
+                for pixel in image.pixels_mut() {
+                    pixel.0 = transform(self.format.transform, pixel.0);
+                }
+                Ok(image)
+            })
+            .collect()
+    }
+}
+
+fn codec(error: impl std::fmt::Display) -> ConvertError {
+    ConvertError::Codec(error.to_string())
+}
+
+/// One pixel through `transform`.
+pub(crate) fn transform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
+    let [red, green, blue, alpha] = rgba;
+    match transform {
+        Transform::None => rgba,
+        Transform::Grayscale => [green, green, green, alpha],
+        Transform::NormalXy => {
+            let (along_x, along_y) = (unit(alpha), unit(green));
+            let along_z = (1.0 - along_x * along_x - along_y * along_y)
+                .max(0.0)
+                .sqrt();
+            [alpha, green, byte(along_z), u8::MAX]
+        }
+        Transform::YCoCg => {
+            let luma = f32::from(green);
+            let orange = f32::from(red) - 128.0;
+            let purple = f32::from(blue) - 128.0;
+            [
+                clamp(luma + orange - purple),
+                clamp(luma + purple),
+                clamp(luma - orange - purple),
+                alpha,
+            ]
+        }
+    }
+}
+
+/// A byte as a signed unit value, `0` → -1 and `255` → 1.
+fn unit(value: u8) -> f32 {
+    f32::from(value) / 127.5 - 1.0
+}
+
+/// A unit value in `[-1, 1]` back as a byte.
+fn byte(value: f32) -> u8 {
+    clamp((value + 1.0) * 127.5)
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is rounded and clamped to 0..=255 first"
+)]
+fn clamp(value: f32) -> u8 {
+    value.round().clamp(0.0, 255.0) as u8
+}

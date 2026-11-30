@@ -1,10 +1,16 @@
 //! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): every
 //! loose file of each class the schema knows reads, writes back byte for byte, and an XFS or
-//! texture file also crosses to the PS4 layout and back. Without the folder the test reports `unavailable`
-//! and checks nothing. The folder is walked once (370,000 files; tens of seconds cold).
+//! texture file also crosses to the PS4 layout and back; a sample of the textures converts to
+//! DDS and PNG. Without the folder each test reports `unavailable` and checks nothing. The
+//! folder is walked once (370,000 files; tens of seconds cold).
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
 
 use ddon_cli::verify::{self, ClassReport, Files};
-use ddon_explorer::ClientFolder;
+use ddon_cli::{Context, run};
+use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
 use ddon_schema::catalog::Format;
 use ddon_schema::texture::Texture;
@@ -15,17 +21,31 @@ use std::sync::OnceLock;
 /// The classes of each family that must round-trip every one of their files (037 E2).
 const CLASSES_EACH: usize = 10;
 
-/// The folder's files, walked once for both checks.
+/// One texture in this many is converted, each file name once: 1,366 of the 81,927.
+const TEXTURE_SAMPLE: usize = 40;
+
+/// The folder's files, walked once for every check.
 static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
+
+/// The client folder's files, or `None` (reported `unavailable`) without the folder.
+fn walked() -> Option<(PathBuf, &'static [PathBuf])> {
+    let ClientFolder::Available(rom) = ClientFolder::from_env() else {
+        eprintln!("conformance: unavailable (DDON_CLIENT_DIR names no folder)");
+        return None;
+    };
+    let paths = WALKED.get_or_init(|| {
+        let mut paths = verify::walk(&rom).expect("the folder lists");
+        paths.sort();
+        paths
+    });
+    Some((rom, paths))
+}
 
 #[test]
 fn every_loose_file_of_a_known_class_round_trips() {
-    let ClientFolder::Available(rom) = ClientFolder::from_env() else {
-        eprintln!("conformance: unavailable (DDON_CLIENT_DIR names no folder)");
+    let Some((rom, paths)) = walked() else {
         return;
     };
-    let paths = verify::walk(&rom).expect("the folder lists");
-    let paths = WALKED.get_or_init(|| paths);
     let files = Files {
         walk: |_| Ok(WALKED.get().cloned().unwrap_or_default()),
         read: |path| std::fs::read(path),
@@ -66,6 +86,76 @@ fn every_loose_file_of_a_known_class_round_trips() {
     for (family, count) in families {
         eprintln!("conformance: {count} {family} files crossed PC to PS4 to PC");
     }
+}
+
+#[test]
+fn a_sample_of_the_textures_converts_to_dds_and_png() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    // One texture in TEXTURE_SAMPLE and the first of each format code, each file name once,
+    // since the outputs share a folder.
+    let textures: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| matches!(format_of(path), Some(Format::Texture)))
+        .collect();
+    let mut codes = std::collections::BTreeSet::new();
+    let firsts = textures
+        .iter()
+        .filter(|path| codes.insert(format_code(path)))
+        .copied();
+    let mut names = std::collections::BTreeSet::new();
+    let sample: Vec<&str> = textures
+        .iter()
+        .step_by(TEXTURE_SAMPLE)
+        .copied()
+        .chain(firsts)
+        .filter(|path| names.insert(path.file_name()))
+        .map(|path| path.to_str().expect("a UTF-8 client path"))
+        .collect();
+    eprintln!(
+        "conformance: {} textures, format codes {codes:?}",
+        textures.len()
+    );
+    let out = tempfile::tempdir().expect("a temporary folder");
+    let out = out.path().to_str().expect("a UTF-8 temporary path");
+    let context = Context {
+        client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
+    };
+    for target in ["dds", "png"] {
+        let mut argv = vec!["ddon-client-explorer", "texture"];
+        argv.extend(&sample);
+        argv.extend(["--to", target, "--out", out]);
+        let mut output = Vec::new();
+        let result = run(argv, &context, &mut output);
+        let output = String::from_utf8(output).expect("UTF-8");
+        assert!(result.is_ok(), "{target} under {}: {output}", rom.display());
+        for line in output.lines() {
+            eprintln!("conformance: texture --to {target}: {line}");
+        }
+        let converted = format!("converted\t{}", sample.len());
+        assert!(output.lines().any(|line| line == converted), "{output}");
+    }
+}
+
+/// A texture's format code, read from its header alone: the byte the `format` bit field of
+/// [`ddon_schema::texture::BITS`] starts at.
+fn format_code(path: &Path) -> u8 {
+    use std::io::Read;
+    let field = ddon_schema::texture::BITS
+        .iter()
+        .find(|field| field.name == "format")
+        .expect("the header has a format");
+    let at = field.word * 4 + usize::try_from(field.shift / 8).expect("a small shift");
+    let mut head = vec![0; at + 1];
+    let mut file = std::fs::File::open(path).expect("the file opens");
+    file.read_exact(&mut head).expect("the header reads");
+    head[at]
 }
 
 fn format_of(path: &Path) -> Option<Format> {

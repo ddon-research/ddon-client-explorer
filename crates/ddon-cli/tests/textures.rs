@@ -1,0 +1,228 @@
+//! `texture` through the CLI's `run`: synthetic textures the schema writes, one per format
+//! class, converted in a temporary folder of each test's own and read back.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+use ddon_cli::verify::{self, Files};
+use ddon_cli::{Context, Failure, run};
+use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_schema::Layout;
+use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
+use rstest::rstest;
+use std::path::Path;
+use tempfile::TempDir;
+
+/// A BC1 block whose sixteen pixels are all `color` (RGB 5:6:5): both endpoints the colour,
+/// every index 0.
+fn bc1(color: u16) -> Vec<u8> {
+    let [low, high] = color.to_le_bytes();
+    vec![low, high, low, high, 0, 0, 0, 0]
+}
+
+/// A BC3 block of `alpha` and `color` in every pixel.
+fn bc3(alpha: u8, color: u16) -> Vec<u8> {
+    let mut block = vec![alpha, alpha, 0, 0, 0, 0, 0, 0];
+    block.extend(bc1(color));
+    block
+}
+
+const RED: u16 = 0xf800;
+const GREEN: u16 = 0x07e0;
+const BLUE: u16 = 0x001f;
+
+/// A 4×4 texture of `format` in `layers` layers of `levels` levels, each subresource `pixels`.
+fn texture(format: u8, layers: u8, levels: u8, pixels: &[u8]) -> Texture {
+    let cube = layers == 6;
+    let header = Header {
+        version: VERSIONS[0],
+        attr: 0,
+        prebias: 0,
+        kind: if cube { TYPE_CUBE } else { 2 },
+        level_count: levels,
+        width: 4,
+        height: 4,
+        array_count: layers,
+        format,
+        depth: 1,
+        auto_resize: false,
+        render_target: false,
+        use_vtf: false,
+    };
+    let count = usize::from(layers) * usize::from(levels);
+    Texture {
+        header,
+        sh_factor: cube.then_some(ShFactor {
+            r: [0.0; 9],
+            g: [0.0; 9],
+            b: [0.0; 9],
+        }),
+        subresources: vec![pixels.to_vec(); count],
+    }
+}
+
+fn write_tex(folder: &Path, name: &str, texture: &Texture) {
+    let path = folder.join(name);
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("a folder");
+    let bytes = texture.write(Layout::Pc).expect("the texture writes");
+    std::fs::write(path, bytes).expect("the file writes");
+}
+
+fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
+    let context = Context {
+        client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
+    };
+    let mut out = Vec::new();
+    let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());
+    let result = run(argv, &context, &mut out);
+    (result, String::from_utf8(out).expect("UTF-8"))
+}
+
+fn text(path: &Path) -> &str {
+    path.to_str().expect("a UTF-8 temporary path")
+}
+
+/// Converts `texture` to PNG and returns the first pixel of each image written.
+fn png_pixels(texture: &Texture, mip: &str) -> (Result<(), Failure>, String, Vec<[u8; 4]>) {
+    let root = TempDir::new().expect("a temporary folder");
+    write_tex(root.path(), "in/t.tex", texture);
+    let out = root.path().join("out");
+    let input = root.path().join("in/t.tex");
+    let (result, output) = run_args(&[
+        "texture",
+        text(&input),
+        "--to",
+        "png",
+        "--mip",
+        mip,
+        "--out",
+        text(&out),
+    ]);
+    let layers = usize::from(texture.header.array_count);
+    let names: Vec<String> = if layers == 1 {
+        vec!["t.png".to_owned()]
+    } else {
+        (0..layers).map(|layer| format!("t.{layer}.png")).collect()
+    };
+    let pixels = names
+        .iter()
+        .filter_map(|name| image::open(out.join(name)).ok())
+        .map(|image| image.to_rgba8().get_pixel(0, 0).0)
+        .collect();
+    (result, output, pixels)
+}
+
+#[rstest]
+#[case::bc1(20, bc1(RED), [255, 0, 0, 255], "BC1_UNORM_SRGB")]
+#[case::bc3(24, bc3(77, GREEN), [0, 255, 0, 77], "BC3_UNORM_SRGB")]
+#[case::grayscale_from_green(25, bc1(GREEN), [255, 255, 255, 255], "BCX_GRAYSCALE")]
+#[case::nm2_x_in_alpha_y_in_green(31, bc3(255, RED | BLUE), [255, 0, 128, 255], "BCX_NM2")]
+#[case::nh_kept_as_decoded(37, bc3(9, BLUE), [0, 0, 255, 9], "BCX_NH")]
+#[case::ycca_y_in_green(43, bc3(200, RED | GREEN), [255, 127, 255, 200], "BCX_YCCA_SRGB")]
+#[case::bgra8(40, [1, 2, 3, 4].repeat(16), [3, 2, 1, 4], "B8G8R8A8_UNORM_SRGB")]
+#[case::r32_float(14, 1.0f32.to_le_bytes().repeat(16), [255, 255, 255, 255], "R32_FLOAT")]
+fn each_format_class_converts_to_png(
+    #[case] format: u8,
+    #[case] pixels: Vec<u8>,
+    #[case] expected: [u8; 4],
+    #[case] name: &str,
+) {
+    let (result, output, found) = png_pixels(&texture(format, 1, 1, &pixels), "0");
+    assert!(result.is_ok(), "{output}");
+    assert_eq!(output, format!("format\t{name}\t1\nconverted\t1\n"));
+    assert_eq!(found, vec![expected]);
+}
+
+#[test]
+fn a_cube_map_writes_one_png_per_face() {
+    let (result, output, found) = png_pixels(&texture(19, 6, 2, &bc1(BLUE)), "1");
+    assert!(result.is_ok(), "{output}");
+    assert_eq!(found, vec![[0, 0, 255, 255]; 6]);
+}
+
+#[rstest]
+#[case::an_unknown_format(texture(1, 1, 1, &[0; 64]), "0", "format 1 is not one `texture` converts")]
+#[case::a_short_subresource(
+    texture(19, 1, 1, &[0; 7]),
+    "0",
+    "subresource 0 holds 7 bytes, not the 8 its format's size takes"
+)]
+#[case::padded_rows(
+    texture(44, 1, 3, &[0; 16]),
+    "0",
+    "mip 1's rows are padded to four bytes, which a DDS row is not"
+)]
+#[case::no_level(texture(19, 1, 0, &[]), "0", "the texture has no pixels")]
+#[case::a_mip_past_the_levels(texture(19, 1, 1, &bc1(RED)), "1", "mip 1 is past the texture's 1 levels")]
+fn a_texture_that_does_not_convert_is_a_finding(
+    #[case] texture: Texture,
+    #[case] mip: &str,
+    #[case] why: &str,
+) {
+    let (result, output, found) = png_pixels(&texture, mip);
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+    assert!(output.starts_with("converted\t0\nfinding\t"), "{output}");
+    assert!(output.contains(why), "{output}");
+    assert_eq!(found, Vec::<[u8; 4]>::new());
+}
+
+/// The DXGI format a DDS file names, in its DX10 header after the 128-byte legacy one.
+fn dxgi_format(dds: &[u8]) -> u32 {
+    u32::from_le_bytes(dds[128..132].try_into().expect("four bytes"))
+}
+
+#[rstest]
+#[case::bc1_srgb(20, 1, 72)]
+#[case::grayscale_as_bc1(25, 1, 71)]
+#[case::a_cube_map(25, 6, 71)]
+fn a_dds_holds_every_subresource_behind_a_dxgi_header(
+    #[case] format: u8,
+    #[case] layers: u8,
+    #[case] dxgi: u32,
+) {
+    let root = TempDir::new().expect("a temporary folder");
+    let source = texture(format, layers, 3, &bc1(RED));
+    write_tex(root.path(), "in/deep/t.tex", &source);
+    write_tex(root.path(), "in/deep/other.TEX", &source);
+    std::fs::write(root.path().join("in/notes.txt"), b"no texture").expect("a file");
+    let out = root.path().join("out");
+    let input = root.path().join("in");
+    let args = ["texture", text(&input), "--to", "dds", "--out", text(&out)];
+    let (result, output) = run_args(&args);
+    assert!(result.is_ok(), "{output}");
+    assert!(output.ends_with("\t2\nconverted\t2\n"), "{output}");
+    let dds = std::fs::read(out.join("deep/t.dds")).expect("the DDS is written");
+    assert!(out.join("deep/other.dds").is_file());
+    assert_eq!(&dds[..4], b"DDS ");
+    assert_eq!(dxgi_format(&dds), dxgi);
+    let data = source.subresources.concat();
+    assert_eq!(dds.len(), 4 + 124 + 20 + data.len());
+    assert!(dds.ends_with(&data));
+}
+
+#[test]
+fn a_file_that_is_not_a_texture_is_a_finding() {
+    let root = TempDir::new().expect("a temporary folder");
+    let input = root.path().join("bad.tex");
+    std::fs::write(&input, b"DDS ").expect("a file");
+    let out = root.path().join("out");
+    let (result, output) = run_args(&["texture", text(&input), "--to", "dds", "--out", text(&out)]);
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+    assert!(output.contains("the magic at byte 0x0"), "{output}");
+}
+
+#[test]
+fn a_missing_input_folder_entry_is_a_finding() {
+    let root = TempDir::new().expect("a temporary folder");
+    let input = root.path().join("none.tex");
+    let out = root.path().join("out");
+    let (result, output) = run_args(&["texture", text(&input), "--to", "png", "--out", text(&out)]);
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+    assert!(output.contains("not read: "), "{output}");
+}

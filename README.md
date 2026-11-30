@@ -4,7 +4,7 @@ A Rust library and command line for the files of the Dragon's Dogma Online clien
 write, extract and export its archives and resources, in the shape of SaintCoinach for
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
-**What works today:** the archive containers (E1) and the schema framework (E2).
+**What works today:** the archive containers (E1), the schema framework (E2) and rTexture (E5).
 
 - Every `.arc` of the PC client (18,918: 16,923 ARCC and 1,995 ARCS) reads and writes back byte
   for byte, and every entry (319,556) inflates to its recorded size; `extract` inflates the
@@ -13,7 +13,11 @@ Final Fantasy XIV. Windows first, pure Rust, no WSL.
   `MtSerializer`'s XFS (21 standalone classes) in both client layouts: 8,032 of 8,032 loose files
   of those classes round-trip byte for byte, and every XFS file also through the PS4 layout and
   back.
-- `verify` reports both: a line per schema class and per archive format.
+- rTexture: 81,927 of 81,927 `.tex` files round-trip byte for byte, and each also through the
+  PS4 layout (64-bit subresource offsets, moved by the table's growth) and back. `texture`
+  writes them as DDS, or as PNG with the channel transform MT's own `BCX_*` formats need.
+- `verify` reports all of them: a line per schema class and per archive format, and exits 1
+  when a file does not round-trip.
 
 ## The crates
 
@@ -40,7 +44,10 @@ ddon-client-explorer verify <rom> [--layout pc|ps4] [--recompress]
                                                # round-trip each known class's loose files and every
                                                # archive, a line per class and per archive format;
                                                # --recompress counts the entries a level-6 rewrite
-                                               # reproduces
+                                               # reproduces; exits 1 when a file fails
+ddon-client-explorer texture <in…> --to dds|png [--mip 0] --out <dir> [--layout pc|ps4]
+                                               # .tex files (or folders of them) as DDS, or one
+                                               # mip as PNG, a line per format converted
 ```
 
 Planned, in this order of phases:
@@ -48,7 +55,6 @@ Planned, in this order of phases:
 ```
 ddon-client-explorer
   extract  <rom> <out> [--keep-arc-layout]
-  texture  <in…> --to dds|png [--mip 0]
   export   <in…> --to json|yaml
   import   <json|yaml…> --out <dir>      # back to binary, byte for byte
   sound    <in…> --to wav [--to flac]
