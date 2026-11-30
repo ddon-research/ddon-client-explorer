@@ -1,6 +1,16 @@
 //! `ddon-client-explorer`'s commands, run over arguments and an output so the binary only
 //! forwards: data goes to the output (stdout), diagnostics to stderr.
 
+// Test code fails by panicking; these leave with the tests when they move to `tests/`.
+#![cfg_attr(
+    test,
+    expect(
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        reason = "test code fails by panicking"
+    )
+)]
+
 mod export;
 mod extract;
 mod inputs;
@@ -57,7 +67,7 @@ enum Command {
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
     /// Compare each class's field table with the client docs' class pages, both ways, and
-    /// report each disagreement with the side the reconstruction's headers support. Exits 1
+    /// report each disagreement with the side the declaring header supports. Exits 1
     /// when it finds a disagreement or a page it cannot read.
     DocsCheck(docs_check::DocsCheckArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every

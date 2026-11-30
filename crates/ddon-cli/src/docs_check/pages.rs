@@ -2,7 +2,7 @@
 //! members under `### Fields of `T``, each nested type's under `#### `T``, and a data class's
 //! page (titled `` # `T` ``) under `## Fields`; each list is a table with `Offset`, `Field` and
 //! `Type` columns (and `Size`), or the line "No data members.". The page's "Header" row names
-//! the reconstruction's header the types are declared in. A section whose list cannot be read
+//! the header the types are declared in. A section whose list cannot be read
 //! makes the page unparsed, with the reason; no field is ever taken from prose.
 //!
 //! What the page says of the file: a member whose `Meaning` begins "*Not in the file:*" (or
@@ -16,7 +16,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 /// One member a page lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    /// Its offset in the type (DWARF's member offset).
+    /// Its offset in the type in memory.
     pub offset: usize,
     /// A bit-field's first bit, from `0x74, bit 0`.
     pub bit: Option<u32>,

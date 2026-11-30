@@ -1,0 +1,77 @@
+id: no-deref-impl
+valid:
+  - 'impl AsRef<Inner> for Shared { fn as_ref(&self) -> &Inner { &self.inner } }'
+  - 'impl Shared { fn inner(&self) -> &Inner { &self.inner } }'
+  - 'impl std::ops::Index<usize> for Rows { type Output = Row; fn index(&self, i: usize) -> &Row { &self.0[i] } }'
+  - 'impl Shared { fn read(&self) -> u8 { *self.inner.deref() } }'
+  - 'impl Iterator for Walk { type Item = u8; fn next(&mut self) -> Option<u8> { self.target } }'
+  - 'macro_rules! m { ($t:ty) => { impl Clone for $t { fn clone(&self) -> Self { *self } } }; }'
+  - 'macro_rules! m { () => { fn deref_all(&self) -> u8 { 0 } type Targets = u8; }; }'
+  - 'fn f() -> &''static str { concat!("fn deref(&self)", "type Target = u8") }'
+  - 'impl Dereference for Shared { fn resolve(&self) -> u8 { 0 } }'
+  - 'fn f(x: &u8) -> u8 { assert!(deref(x) > 0); *x }'
+  - '#[derive(Debug, Clone)] struct S(u8);'
+  - '#[derive(Dereference, serde::Serialize)] struct S(u8);'
+  - '#[doc = "derive(Deref)"] #[cfg_attr(feature = "x", derive(Clone))] struct S(u8);'
+invalid:
+  - 'impl Deref for Shared { type Target = Inner; fn deref(&self) -> &Inner { &self.inner } }'
+  - 'impl std::ops::Deref for Shared { type Target = Inner; fn deref(&self) -> &Inner { &self.inner } }'
+  - 'impl DerefMut for Shared { fn deref_mut(&mut self) -> &mut Inner { &mut self.inner } }'
+  - 'impl<T> core::ops::DerefMut for Wrapper<T> { fn deref_mut(&mut self) -> &mut T { &mut self.0 } }'
+  - |
+    use std::ops;
+    impl ops::Deref for Shared {
+        type Target = Inner;
+        fn deref(&self) -> &Inner {
+            &self.inner
+        }
+    }
+  - |
+    use std::ops::DerefMut as Through;
+    impl Through for Shared {
+        fn deref_mut(&mut self) -> &mut Inner {
+            &mut self.inner
+        }
+    }
+  - |
+    use std::ops::*;
+    impl<'a> Deref for View<'a> { type Target = [u8]; fn deref(&self) -> &[u8] { self.0 } }
+  - 'impl Through for Shared { type Target = Inner; }'
+  - |
+    macro_rules! through {
+        ($outer:ty, $inner:ty) => {
+            impl std::ops::Deref for $outer {
+                type Target = $inner;
+                fn deref(&self) -> &$inner { &self.0 }
+            }
+        };
+    }
+  - 'wrap! { impl Deref for Shared { type Target = Inner; fn deref(&self) -> &Inner { &self.inner } } }'
+  - |
+    macro_rules! deref_items { () => { type Target = u8; fn deref(&self) -> &u8 { &self.0 } }; }
+    struct Shared(u8);
+    impl std::ops::Deref for Shared { deref_items!(); }
+  - 'impl ops::DerefMut for Shared { through_items!(); }'
+  - 'macro_rules! mutable { () => { fn deref_mut(&mut self) -> &mut u8 { &mut self.0 } }; }'
+  - |
+    macro_rules! via {
+        ($tr:path, $t:ident, $f:ident) => {
+            impl $tr for Shared { type $t = u8; fn $f(&self) -> &u8 { &self.0 } }
+        };
+    }
+    via!(std::ops::Deref, Target, deref);
+  - 'macro_rules! named { ($t:ident) => { impl std::ops::Deref for $t { type Target = u8; fn deref(&self) -> &u8 { &self.0 } } }; }'
+  - |
+    pub struct RawCell(u8);
+    impl std::ops::Deref for RawCell { type r#Target = u8; fn r#deref(&self) -> &u8 { &self.0 } }
+  - 'impl Through for RawCell { fn r#deref_mut(&mut self) -> &mut u8 { &mut self.0 } }'
+  - 'macro_rules! raw { () => { fn r#deref(&self) -> &u8 { &self.0 } }; }'
+  - '#[derive(derive_more::Deref)] struct S(u8);'
+  - '#[derive(Debug, Deref, DerefMut)] struct S(u8);'
+  - |
+    #[derive(
+        Debug,
+        derive_more::DerefMut,
+    )]
+    struct S(u8);
+  - '#[cfg_attr(feature = "x", derive(Deref))] struct S(u8);'

@@ -1,10 +1,10 @@
 //! `docs-check --docs <dir> [--sources <dir>]`: each class's field table against the client
 //! docs' class pages, both ways. A schema record is matched to the type a page lists (the
 //! class's nested type, or a data class's page), and each of its rows to a member by name, or
-//! by DWARF's offset under another name; then the disagreements: a field on one side only, a
-//! different order, name, offset, type or width. With `--sources` (the data repository's root)
-//! each is checked against the reconstruction's header the page names, whose declarations
-//! carry DWARF's offsets: the side the header supports is right, the other gets the item.
+//! by its offset in memory under another name; then the disagreements: a field on one side
+//! only, a different order, name, offset, type or width. With `--sources` (the data
+//! repository's root) each is checked against the header the page names, whose declarations
+//! carry each member's offset: the side the header supports is right, the other gets the item.
 //! Exits 1 when it finds a disagreement or a page it cannot read.
 
 mod diff;

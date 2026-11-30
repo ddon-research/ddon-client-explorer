@@ -2,7 +2,7 @@
 //! mBuffer[mSeekPt]; mSeekPt += 1; } else { refill(); … }`. The fast path is the read: a load
 //! from the buffer at the seek point and the seek moved past it by the load's width; the slow
 //! path (`refill`) reads the same bytes from the next buffer. The reader's fields are matched
-//! by their names or by DWARF's offsets in `MtDataReader` (`MT/MtDataReader.h`), and a seek
+//! by their names or by their offsets in `MtDataReader` (`MT/MtDataReader.h`), and a seek
 //! that no load explains is refused.
 
 use super::members::collect_lines;

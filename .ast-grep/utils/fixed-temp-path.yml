@@ -1,0 +1,132 @@
+# A path under the system's temporary directory that every run names alike: `temp_dir()`
+# (by any path) or the TEMP/TMP/TMPDIR variable joined to a literal, a constant or a
+# `format!` naming nothing unique to the process, and a literal temporary directory passed
+# to `Path::new`, `PathBuf::from`, `.join` or an `fs::` call.
+id: fixed-temp-path
+language: rust
+utils:
+  fixed-name:
+    any:
+      - kind: string_literal
+      - kind: raw_string_literal
+      - kind: identifier
+        regex: '^[A-Z][A-Z0-9_]*$'
+      - kind: scoped_identifier
+        has:
+          field: name
+          regex: '^[A-Z][A-Z0-9_]*$'
+      - kind: macro_invocation
+        all:
+          - has:
+              field: macro
+              regex: '(^|::)\s*(format|concat)$'
+          - not:
+              has:
+                kind: token_tree
+                regex: '(process\s*::\s*id|\bid\s*\(\s*\))'
+      - kind: call_expression
+        all:
+          - has:
+              field: function
+              regex: '(^|::)\s*(Path|PathBuf|OsStr|OsString)\s*::\s*(new|from)$'
+          - has:
+              field: arguments
+              has:
+                nthChild: 1
+                matches: fixed-name
+  temp-root:
+    any:
+      - kind: call_expression
+        has:
+          field: function
+          any:
+            - kind: identifier
+              regex: '^(r#)?temp_dir$'
+            - kind: scoped_identifier
+              has:
+                field: name
+                regex: '^(r#)?temp_dir$'
+      - kind: call_expression
+        all:
+          - has:
+              field: function
+              regex: '(^|::)\s*(r#)?var(_os)?$'
+          - has:
+              field: arguments
+              has:
+                nthChild: 1
+                kind: string_literal
+                regex: '^"(TEMP|TMP|TMPDIR)"$'
+      - kind: try_expression
+        has:
+          matches: temp-root
+      - kind: call_expression
+        has:
+          field: function
+          kind: field_expression
+          all:
+            - has:
+                field: field
+                regex: '^(r#)?(unwrap|expect|unwrap_or_default)$'
+            - has:
+                field: value
+                matches: temp-root
+      - kind: call_expression
+        all:
+          - has:
+              field: function
+              regex: '(^|::)\s*(Path|PathBuf)\s*::\s*(new|from)$'
+          - has:
+              field: arguments
+              has:
+                nthChild: 1
+                matches: temp-root
+  temp-literal:
+    any:
+      - kind: string_literal
+      - kind: raw_string_literal
+    regex: '^r?#*"(?i:/tmp|/var/tmp|[a-z]:[\\/]+(windows[\\/]+)?te?mp)([\\/]|"|$)'
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: field_expression
+            all:
+              - has:
+                  field: field
+                  regex: '^(r#)?join$'
+              - has:
+                  field: value
+                  matches: temp-root
+        - has:
+            field: arguments
+            has:
+              any:
+                - matches: fixed-name
+                - kind: reference_expression
+                  has:
+                    field: value
+                    matches: fixed-name
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            any:
+              - regex: '(^|::)\s*(Path|PathBuf)\s*::\s*(new|from)$'
+              - regex: '(^|::)\s*fs\s*::\s*\w+$'
+              - kind: field_expression
+                has:
+                  field: field
+                  regex: '^(r#)?join$'
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              any:
+                - matches: temp-literal
+                - kind: reference_expression
+                  has:
+                    field: value
+                    matches: temp-literal

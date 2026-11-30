@@ -37,7 +37,7 @@ pub struct PerLayout<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
-    /// DWARF's member offset in the record's class.
+    /// The member's offset in the record's class in memory, from its declaring header.
     Dwarf,
     /// The class's reader alone: a field of the file that no member holds as it is (a magic,
     /// a version, a count), or a member the reader's module cites without an offset.
@@ -55,7 +55,7 @@ pub struct Field {
     pub kind: PerLayout<Option<&'static str>>,
     pub offset: PerLayout<Option<usize>>,
     pub width: PerLayout<Option<usize>>,
-    /// DWARF's member offset, where the source gives one.
+    /// The member's offset in the class in memory, where the source gives one.
     pub member_offset: Option<usize>,
     pub source: Source,
 }

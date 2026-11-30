@@ -1,0 +1,20 @@
+# The schema crate's comments that still name where a fact came from or a task id: each file
+# leaves this list when its comments are rewritten to state the layout and cite its header.
+crates/ddon-schema/src/catalog.rs
+crates/ddon-schema/src/collision.rs
+crates/ddon-schema/src/effect_list.rs
+crates/ddon-schema/src/gui_message.rs
+crates/ddon-schema/src/lib.rs
+crates/ddon-schema/src/pc32.rs
+crates/ddon-schema/src/pc32/material.rs
+crates/ddon-schema/src/pc32/material/animation.rs
+crates/ddon-schema/src/pc32/montage.rs
+crates/ddon-schema/src/pc32/motion.rs
+crates/ddon-schema/src/pc32/scheduler.rs
+crates/ddon-schema/src/sound_bank.rs
+crates/ddon-schema/src/sound_request.rs
+crates/ddon-schema/src/stage_layout.rs
+crates/ddon-schema/src/tbl2.rs
+crates/ddon-schema/src/texture.rs
+crates/ddon-schema/src/xfs.rs
+crates/ddon-schema/src/xfs/values.rs

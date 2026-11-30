@@ -1,0 +1,30 @@
+id: no-provenance-in-comments
+valid:
+  - '/// The member''s offset in the class in memory (`rMaterial.h`).
+    pub offset: u32,'
+  - '// A `u32` in PC files, a `u64` in PS4 files.
+    fn f() {}'
+  - 'fn f() -> &''static str { "the reconstruction" }'
+  - 'const E3: u32 = 0xE3;'
+  - '// Format 0xE3 is BC7; the entry E3a is a member name.
+    fn f() {}'
+  - '/* level 6, `cTextData::load` */ fn f() {}'
+  - '// Explanation of planar data.
+    fn f() {}'
+invalid:
+  - '//! The reconstruction''s headers as the third witness.'
+  - '/// Copied from the reconstructor''s harness.
+    fn f() {}'
+  - '// Checked against the golden bundle.
+    fn f() {}'
+  - '// The Harness walks the same layouts.
+    fn f() {}'
+  - '// E5 adds the export routes.
+    fn f() {}'
+  - '// Left open (037 E3F-BYTES, left). Measured in E3G.
+    fn f() {}'
+  - '// The schema framework (E2).
+    fn f() {}'
+  - '/// See plan-HOST-SERDE-3.
+    fn f() {}'
+  - '/* reconstructed from the body */ fn f() {}'

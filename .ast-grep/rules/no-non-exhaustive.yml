@@ -1,0 +1,30 @@
+id: no-non-exhaustive
+message: "No `#[non_exhaustive]` on a workspace type: every match on it is ours, and across crates it forces a `_` arm that takes a new variant silently."
+language: rust
+severity: error
+files:
+  - "crates/**/*.rs"
+  - "xtask/**/*.rs"
+utils:
+  names-it:
+    has:
+      kind: identifier
+      regex: '^(r#)?non_exhaustive$'
+      stopBy: end
+rule:
+  any:
+    - any:
+        - kind: attribute_item
+        - kind: inner_attribute_item
+      matches: names-it
+    # In a token tree: `#[…]` or `#![…]`.
+    - kind: token_tree
+      regex: '^\['
+      matches: names-it
+      any:
+        - follows:
+            regex: '^#$'
+        - follows:
+            regex: '^!$'
+            follows:
+              regex: '^#$'

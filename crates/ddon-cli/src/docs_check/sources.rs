@@ -1,6 +1,6 @@
-//! The reconstruction's headers as the third witness: each member declaration carries DWARF's
-//! member offset in a comment (`u32 mMsgSerial;  // offset: 0x8`), so a claim about a member's
-//! name, offset or type is checked against the line that declares it.
+//! Header member declarations, each with its offset in memory in a trailing comment
+//! (`u32 mMsgSerial;  // offset: 0x8`), parsed so a claimed name, offset or type is checked
+//! against the line that declares it.
 
 use regex::Regex;
 use std::sync::LazyLock;

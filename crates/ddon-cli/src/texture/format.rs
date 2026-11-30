@@ -9,8 +9,8 @@ use image_dds::{ImageFormat, Surface};
 
 /// How a format's decoded channels become an image's colours.
 ///
-/// No source the explorer has states the `BCX_*` channel layouts: ddon-extractor's
-/// `Texture.java` gives only their block formats, and the game's shaders decode them (PS4:
+/// No source states the `BCX_*` channel layouts: their block sizes give only their block
+/// formats, and the game's shaders decode them (PS4:
 /// `nDraw::Texture::init` sets a decode mode per format, 0x2000 for GRAYSCALE, 0x9000 for NM2,
 /// 0x14000 for NH, 0x16000 for YCCA). Each transform below is `inferred:` from the channels of
 /// the client's own files, decoded with no transform, and is a reading aid, never a fact about
@@ -84,14 +84,11 @@ const fn mt(code: u8, name: &'static str, image: ImageFormat, transform: Transfo
 }
 
 /// The formats `texture` converts. The names and codes are `nDraw::FORMAT_TYPE`'s
-/// (ddon-extractor's `FormatType.java`, the reconstruction's `nDrawTexture.cpp`); the standard
-/// formats are named after DXGI's. The `BCX_*` rows take their block format from
-/// ddon-extractor's `Texture.java` (`getDirectDrawSurfacePixelFormat`: GRAYSCALE as DXT1, NH,
-/// NM2 and YCCA_SRGB as DXT5), which the block sizes of `nDraw::Texture::calcBufferSize` agree
-/// with (8 and 16 bytes per block). `BCX_NH` keeps its decoded channels: in its 557 files
-/// (one texture, `t_cm10_00_PM`, in each copy) red, green and blue hold a unit normal
-/// (inferred: blue at least 140, 71% of the pixels within 15% of unit length) and alpha a
-/// height, which the PNG keeps as its alpha.
+/// (`nDrawTexture.cpp`); the standard formats are named after DXGI's. The `BCX_*` rows decode
+/// GRAYSCALE as DXT1 and NH, NM2 and YCCA_SRGB as DXT5, the block formats of the block sizes
+/// `nDraw::Texture::calcBufferSize` gives (8 and 16 bytes per block). `BCX_NH` keeps its
+/// decoded channels: red, green and blue hold a unit normal (inferred: blue stays high and most
+/// pixels lie near unit length) and alpha a height, which the PNG keeps as its alpha.
 pub(crate) const FORMATS: [MtFormat; 21] = [
     mt(
         7,

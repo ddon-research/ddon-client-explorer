@@ -1,8 +1,9 @@
 //! `cargo xtask tbl2 --source <ddon-data-s2> [--check]`: writes `ddon-schema`'s rTbl2 class table
-//! from the reconstruction's sources, or checks that the committed one is what it writes.
+//! from a C++ source tree's headers and `loadData` bodies, or checks that the committed one is
+//! what it writes.
 //!
 //! Each `rTbl2<T>` subclass in `recompilation/src` gives its row: `getExt()`, `getDataVersion()`,
-//! the reads of its `loadData` in order (each typed by its read call or by DWARF's member
+//! the reads of its `loadData` in order (each typed by its read call or by the member's
 //! declaration in the header), and the head a `loadCore` override reads before the records. A
 //! class whose bodies hold a read the generator does not recognize is listed as unread, with
 //! the statement; the table is never edited by hand.
@@ -11,20 +12,14 @@ mod emit;
 mod interpret;
 mod source;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use interpret::{Frame, Interpreter, Read, Shapes};
 use source::Source;
 use std::path::Path;
+use xtask::generated::{self, Mode, Target};
 
 /// Where the table goes, under the workspace root.
 pub(crate) const TABLE: &str = "crates/ddon-schema/src/tbl2/classes.rs";
-
-/// Whether to write the table or to check the committed one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mode {
-    Write,
-    Check,
-}
 
 /// One class's row: what the schema reads, or why it cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,29 +45,20 @@ pub(crate) fn run(root: &Path, data: &Path, mode: Mode) -> Result<()> {
     let source = Source::load(&src).with_context(|| format!("indexing {}", src.display()))?;
     let rows = rows(&source)?;
     let text = emit::table(&rows);
-    let path = root.join(TABLE);
     let read = rows.iter().filter(|row| row.outcome.is_ok()).count();
-    match mode {
-        Mode::Write => {
-            std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
-            eprintln!(
-                "tbl2: {read} of {} classes read -> {}",
-                rows.len(),
-                path.display()
-            );
-        }
-        Mode::Check => {
-            let committed = std::fs::read_to_string(&path)
-                .with_context(|| format!("reading {}", path.display()))?;
-            if committed.replace("\r\n", "\n") != text {
-                bail!("{TABLE} is not what `cargo xtask tbl2` writes: regenerate it");
-            }
-            eprintln!(
-                "tbl2: {TABLE} is current ({read} of {} classes)",
-                rows.len()
-            );
-        }
-    }
+    let target = Target {
+        path: TABLE,
+        task: "tbl2",
+    };
+    generated::emit(root, target, &text, mode)?;
+    let done = match mode {
+        Mode::Write => "written",
+        Mode::Check => "current",
+    };
+    eprintln!(
+        "tbl2: {read} of {} classes read, {TABLE} {done}",
+        rows.len()
+    );
     Ok(())
 }
 

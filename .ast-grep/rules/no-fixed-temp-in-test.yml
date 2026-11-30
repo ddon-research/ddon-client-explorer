@@ -1,0 +1,27 @@
+id: no-fixed-temp-in-test
+message: "No fixed path under the temporary directory in test code: two tests, or two runs at once, share it. Use `tempfile::tempdir()`."
+language: rust
+severity: error
+files:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+  - "**/*_test.rs"
+  - "**/*_tests.rs"
+  - "**/*_tests/**/*.rs"
+rule:
+  matches: fixed-temp-path
+---
+id: no-fixed-temp-in-test-module
+message: "No fixed path under the temporary directory in test code: two tests, or two runs at once, share it. Use `tempfile::tempdir()`."
+language: rust
+severity: error
+ignores:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+  - "**/*_test.rs"
+  - "**/*_tests.rs"
+  - "**/*_tests/**/*.rs"
+rule:
+  all:
+    - matches: fixed-temp-path
+    - matches: in-test-item

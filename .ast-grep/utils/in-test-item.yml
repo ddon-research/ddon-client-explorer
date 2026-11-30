@@ -1,0 +1,24 @@
+# Code inside a test item of a source file: an item under `#[test]`, `#[rstest]` or
+# `#[cfg(test)]` (any path, `cfg(all(test, …))` too), or a file whose inner
+# `#![cfg(test)]` makes all of it test code. `cfg(not(test))` is production code.
+id: in-test-item
+language: rust
+rule:
+  any:
+    - inside:
+        stopBy: end
+        follows:
+          stopBy:
+            not:
+              any:
+                - kind: attribute_item
+                - kind: line_comment
+                - kind: block_comment
+          kind: attribute_item
+          regex: '^#\[\s*(cfg\s*\(\s*(all\s*\(\s*)?test\b|((r#)?\w+\s*::\s*)*(r#)?(test|rstest)\s*(\]|\())'
+    - inside:
+        stopBy: end
+        kind: source_file
+        has:
+          kind: inner_attribute_item
+          regex: '^#!\[\s*cfg\s*\(\s*(all\s*\(\s*)?test\b'

@@ -241,10 +241,7 @@ fn a_load_core_override_gives_its_head(#[case] core: &str, #[case] head: Result<
 }
 
 #[rstest]
-#[case::a_stub(
-    "    DDON_STUB(\"rRow::loadData\")\n",
-    "loadData is a stub in the reconstruction"
-)]
+#[case::a_stub("    DDON_STUB(\"rRow::loadData\")\n", "loadData is a stub")]
 #[case::nothing_read("    pData->mID = 0;\n", "loadData reads nothing")]
 #[case::an_unknown_read(
     "    pData->mID = scale(in.readF32());\n",

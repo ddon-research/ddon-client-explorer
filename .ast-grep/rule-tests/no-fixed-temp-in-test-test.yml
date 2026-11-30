@@ -1,0 +1,45 @@
+id: no-fixed-temp-in-test
+valid:
+  - 'fn t() { let dir = std::env::temp_dir().join(format!("p9-sidecar-{}", std::process::id())); }'
+  - 'fn t() { let root = std::env::temp_dir().join(format!("census-{}", process::id())); }'
+  - 'fn t() { let dir = tempfile::tempdir().expect("tempdir"); }'
+  - 'fn t() { let dir = tempfile::Builder::new().tempdir_in(std::env::temp_dir()).expect("d"); }'
+  - 'fn t(case: &str) { let dir = tempfile::tempdir().expect("d").path().join("fixed"); }'
+  - 'fn t(name: &str) { let p = std::env::temp_dir().join(name); }'
+  - 'fn t() { let _ = "std::env::temp_dir().join(\"x\")"; }'
+  - 'fn t(root: &Path) { let p = root.join("fixed"); }'
+  - 'fn t() { let stage = Stage { host: "/tmp/s" }; assert_eq!(f(stage), "/tmp/s/bundle/a.cpp"); }'
+  - 'fn t() -> R { let p = PathBuf::from(env::var("HOME")?).join("x"); }'
+  - 'fn t(name: &str) -> R { let p = PathBuf::from(env::var("TEMP")?).join(name); }'
+  - 'fn t() { let p = Path::new("/usr/tmpl/x"); let q = Path::new("C:/Templates/x"); }'
+  - 'fn t(dir: &TempDir) { let p = dir.path().join(Path::new("x")); }'
+  - |
+    pub(crate) fn scratch(case: &str) -> Scratch {
+        let temporary = tempfile::Builder::new().prefix(&format!("ddon-review-oracle-{case}-")).tempdir().expect("d");
+        Scratch { path: temporary.path().to_path_buf(), _temporary: Some(temporary) }
+    }
+invalid:
+  - |
+    pub(crate) fn scratch(case: &str) -> PathBuf {
+        std::env::var_os("REVIEW_SCRATCH")
+            .map_or_else(|| std::env::temp_dir().join("ddon-review-oracle"), PathBuf::from)
+            .join(case)
+    }
+  - 'fn t() { let p = std::env::temp_dir().join("ddon-fixed"); }'
+  - 'fn t() { let p = env::temp_dir().join(r"fixed\dir"); }'
+  - 'fn t() { let p = temp_dir().join(NAME); }'
+  - 'fn t() { let p = std::env::temp_dir().join(names::FIXED); }'
+  - 'fn t() { let p = std::env::temp_dir().join(format!("run-{tag}")); }'
+  - 'fn t() { let p = std::env::temp_dir().join(&format!("run-{}", tag)); }'
+  - 'fn t() { let p = std::env::temp_dir().join(concat!("a", "b")); }'
+  - 'fn t() { let p = Path::new("/tmp/x"); }'
+  - 'fn t() { let p = PathBuf::from(r"C:\Windows\Temp\x"); }'
+  - 'fn t() { std::fs::create_dir_all("/var/tmp/ddon").expect("d"); }'
+  - 'fn t(root: &Path) { let p = root.join("/tmp/x"); }'
+  - 'fn t() -> R { let p = PathBuf::from(env::var("TEMP")?).join("x"); }'
+  - 'fn t() { let p = PathBuf::from(std::env::var_os("TMPDIR").unwrap()).join(NAME); }'
+  - 'fn t() { let p = temp_dir().join(Path::new("x")); }'
+  - 'fn t() { let p = std::env::temp_dir().join(&PathBuf::from(FIXED)); }'
+  - 'fn t() { let a = temp_dir().join("a"); let b = temp_dir().join("b"); }'
+  - 'fn t() { let f = || std::env::temp_dir().join("x"); f(); }'
+  - 'fn scratch() -> PathBuf { std::env::temp_dir().join("x") }'

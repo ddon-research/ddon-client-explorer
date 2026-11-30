@@ -1,0 +1,55 @@
+id: no-sleep-in-test
+valid:
+  - 'fn t(rx: Receiver<()>) { rx.recv().expect("the event"); }'
+  - 'fn t(clock: &mut FakeClock) { clock.sleep(Duration::from_secs(5)); }'
+  - 'fn t(s: &S) -> u64 { s.sleep + s.thread }'
+  - 'fn t() -> &''static str { "std::thread::sleep(d)" }'
+  - 'fn t() { tracing::info!("thread::sleep"); }'
+  - 'fn sleep_free() {} fn t() { sleep_free(); }'
+  - 'fn t() { tokio_like::time::sleep(d); }'
+  - 'use std::thread;'
+  - 'use std::sync::mpsc as channel;'
+  - 'fn t(clock: &mut FakeClock) { clock.sleep_ms(5); }'
+  - 'fn helper_child() { match role() { Ok("hang") => until_killed(HANG_STOPPER), _ => {} } }'
+  - 'fn t() { wait_until(|| marked(m).then_some(()), Duration::from_secs(30)).expect("started"); }'
+invalid:
+  - 'impl Bounded for Command { fn bounded(&mut self) -> Output { assert!(in_time, "ran past {SCRIPT_LIMIT:?}"); std::thread::sleep(d); todo!() } }'
+  - 'impl S { fn wait_for(&self, name: &str) { assert!(ok, "{name} never appeared"); std::thread::sleep(Duration::from_millis(200)); } }'
+  - 'fn a_queued_run_logs_its_wait_then_its_acquire() { std::thread::sleep(d); assert!(seen, "no wait line"); }'
+  - |
+    fn helper_child() {
+        match role() {
+            Ok("hang") => std::thread::sleep(HANG_STOPPER),
+            _ => {}
+        }
+    }
+  - 'fn hang(marker: &Path) -> ! { loop { std::thread::sleep(Duration::from_secs(1)); } }'
+  - 'fn an_older_scratch_is_kept() { std::thread::sleep(d); }'
+  - 'pub fn wait_until<T>(mut event: impl FnMut() -> Option<T>, b: Duration) -> Result<T, Hang> { std::thread::sleep(POLL); todo!() }'
+  - 'impl Bounded for Command { fn bounded(&mut self) -> Output { std::thread::sleep(d); todo!() } }'
+  - 'impl S { fn wait_for(&self, name: &str) { std::thread::sleep(Duration::from_millis(200)); } }'
+  - 'fn a_queued_run_logs_its_wait_then_its_acquire() { std::thread::sleep(d); }'
+  - 'fn wsl_side(p: &str, s: &str) -> (bool, bool) { std::thread::sleep(d); todo!() }'
+  - 'fn a_killed_run_ends_its_wsl_job() { std::thread::sleep(d); }'
+  - 'fn wait_for(&self) { std::thread::sleep(d); ask("pgrep"); }'
+  - 'fn t() { std::thread::sleep(Duration::from_millis(100)); }'
+  - 'fn t() { thread::sleep(Duration::from_secs(8)); }'
+  - 'fn t() { ::std::thread::r#sleep(d); }'
+  - 'fn t() { thread::sleep(a); std::thread::sleep(b); }'
+  - 'use std::thread::sleep;'
+  - 'use std::thread::sleep as nap;'
+  - 'use std::thread::{self, sleep};'
+  - 'fn t() { sleep(Duration::from_millis(5)); }'
+  - 'fn t(ds: Vec<Duration>) { ds.into_iter().for_each(std::thread::sleep); }'
+  - 'fn waits() { let w = || std::thread::sleep(d); w(); }'
+  - 'fn t() { let _ = vec![std::thread::sleep(d)]; }'
+  - 'fn t() { assert!({ thread::sleep(d); true }); }'
+  - 'fn t() { let wait_for = 1; std::thread::sleep(d); }'
+  - 'fn wait_gone(m: &Path) -> bool { loop { std::thread::sleep(Duration::from_millis(20)); } }'
+  - 'fn until_stopped(g: G) { while !stop.exists() { std::thread::sleep(Duration::from_millis(1)); } }'
+  - 'use std::thread as t; fn f(d: Duration) { t::sleep(d); }'
+  - 'use std::{thread as t};'
+  - 'use std::thread::{self as t};'
+  - 'fn t() { thread::sleep_ms(5); }'
+  - 'use std::thread::sleep_ms;'
+  - 'fn t() { wait_until(|| { std::thread::sleep(d); Some(()) }, B).ok(); }'

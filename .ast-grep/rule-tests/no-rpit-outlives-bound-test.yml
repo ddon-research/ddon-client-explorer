@@ -1,0 +1,61 @@
+id: no-rpit-outlives-bound
+valid:
+  - "fn f(s: &str) -> impl Iterator<Item = char> { s.chars() }"
+  - "fn f<'a, 'b>(s: &'a str, t: &'b str) -> impl Iterator<Item = char> + use<'a> { s.chars() }"
+  - "fn f() -> impl Fn() + use<> { || () }"
+  - "fn f() -> impl Future<Output = ()> + Send + 'static { async {} }"
+  - "fn f() -> Box<impl Fn() + 'static> { Box::new(|| ()) }"
+  - "fn f(s: &str) -> Box<dyn Iterator<Item = char> + '_> { Box::new(s.chars()) }"
+  - "fn f<'a>(s: &'a str) -> Box<dyn Fn() + 'a> { Box::new(move || drop(s)) }"
+  - "fn f(s: &str) -> impl Iterator<Item = Box<dyn Fn() + '_>> { g(s) }"
+  - "fn f<'a>(s: &'a str) -> impl Iterator<Item = &'a str> { s.split(',') }"
+  - "fn f(s: &str) -> impl Iterator<Item = &'_ str> { s.split(',') }"
+  - "fn f(it: impl Iterator<Item = u8> + '_) -> usize { it.count() }"
+  - "fn f<'a, T: Iterator + 'a>(it: T) -> usize where T: Clone + 'a { it.count() }"
+  - "fn f(s: &str) -> usize { let g = |x: &str| -> usize { x.len() }; g(s) }"
+  - "fn f(g: fn(&str) -> usize) -> usize { g(\"\") }"
+  - "type Boxed<'a> = Box<dyn Iterator<Item = u8> + 'a>;"
+  - "trait T { type It<'a>: Iterator + 'a where Self: 'a; fn it(&self) -> Self::It<'_>; }"
+invalid:
+  - "fn f(s: &str) -> impl Iterator<Item = char> + '_ { s.chars() }"
+  - "fn f<'a>(s: &'a str) -> impl Iterator<Item = char> + 'a { s.chars() }"
+  - "fn f(s: &str) -> impl Iterator<Item = char> + Clone + '_ { s.chars() }"
+  - "fn f(s: &str) -> impl Iterator<Item = char> + Send + Sync + '_ { s.chars() }"
+  - "fn f(s: &str) -> impl '_ + Iterator<Item = char> { s.chars() }"
+  - "fn f(s: &str) -> impl Fn(&str) -> bool + '_ { move |t| t == s }"
+  - "fn f(s: &str) -> Option<impl Iterator<Item = char> + '_> { Some(s.chars()) }"
+  - "fn f(s: &str) -> Result<impl Iterator<Item = char> + '_, Error> { Ok(s.chars()) }"
+  - "fn f(s: &str) -> Box<impl Iterator<Item = char> + '_> { Box::new(s.chars()) }"
+  - "fn f(s: &str) -> (impl Iterator<Item = char> + '_, impl Iterator<Item = u8> + '_) { (s.chars(), s.bytes()) }"
+  - "fn f(s: &str) -> impl Iterator<Item = impl Display + '_> { s.split(',') }"
+  - |
+    impl Namer<'_> {
+        pub(crate) fn names(&self) -> impl Iterator<Item = &str> + '_ {
+            self.names.iter().map(String::as_str)
+        }
+    }
+  - |
+    trait Walk {
+        fn walk(&self) -> impl Iterator<Item = u64> + '_;
+    }
+  - |
+    trait Walk {
+        fn walk(&self) -> impl Iterator<Item = u64> + '_ {
+            std::iter::empty()
+        }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn fixture(s: &str) -> impl Iterator<Item = char> + '_ {
+            s.chars()
+        }
+    }
+  - |
+    fn arrived<'n>(
+        namer: &'n Namer<'_>,
+    ) -> impl Iterator<
+        Item = (&'n str, u64),
+    > + 'n {
+        namer.arrived()
+    }

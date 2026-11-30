@@ -1,0 +1,37 @@
+id: no-non-exhaustive
+valid:
+  - 'pub enum Exhaustive { A, B }'
+  - '#[derive(Clone, Copy)] pub struct Plain(u64);'
+  - '#[must_use] pub fn f() -> u8 { 1 }'
+  - '#[doc = "non_exhaustive"] pub enum E { A }'
+  - '// #[non_exhaustive]
+    pub enum E { A }'
+  - 'fn f() -> &''static str { "#[non_exhaustive]" }'
+  - 'wrap!(non_exhaustive);'
+  - 'macro_rules! m { () => { let non_exhaustive = [non_exhaustive]; }; }'
+  - 'wrap! { #[doc = "non_exhaustive"] pub enum E { A } }'
+  - 'wrap! { #[not_non_exhaustive] pub enum E { A } }'
+invalid:
+  - '#[non_exhaustive] pub enum Open { A }'
+  - '#[non_exhaustive] pub struct Fields { pub a: u8 }'
+  - 'pub enum E { #[non_exhaustive] V { a: u8 } }'
+  - '#[ non_exhaustive ] pub enum Spaced { A }'
+  - '#[cfg_attr(feature = "x", non_exhaustive)] pub enum Conditional { A }'
+  - '#[cfg_attr(
+        not(test),
+        non_exhaustive
+    )]
+    pub enum MultiLine { A }'
+  - '#[derive(Debug)]
+    #[non_exhaustive]
+    pub(crate) enum SecondAttribute { A }'
+  - |
+    macro_rules! declare_open { ($name:ident) => { #[non_exhaustive] pub enum $name { A } }; }
+    declare_open!(OpenViaMacro);
+  - 'wrap! { #[derive(Debug)] #[non_exhaustive] pub struct Open { pub a: u8 } }'
+  - 'macro_rules! inner { () => { mod m { #![non_exhaustive] } }; }'
+  - 'wrap! { #[cfg_attr(not(test), non_exhaustive)] pub enum Conditional { A } }'
+  - |
+    #[r#non_exhaustive]
+    pub enum RawSpelled { A }
+  - 'wrap! { #[r#non_exhaustive] pub enum RawInMacro { A } }'

@@ -1,0 +1,35 @@
+# The files whose tests still sit in `src/`: each leaves this list when its tests move to the
+# crate's `tests/` directory and drive the public API.
+crates/ddon-cli/src/docs_check.rs
+crates/ddon-cli/src/lib.rs
+crates/ddon-container/src/lib.rs
+crates/ddon-explorer/src/dti.rs
+crates/ddon-explorer/src/lib.rs
+crates/ddon-schema/src/bytes.rs
+crates/ddon-schema/src/catalog.rs
+crates/ddon-schema/src/collision.rs
+crates/ddon-schema/src/effect_anim.rs
+crates/ddon-schema/src/effect_list.rs
+crates/ddon-schema/src/effect_provider.rs
+crates/ddon-schema/src/float.rs
+crates/ddon-schema/src/gui_message.rs
+crates/ddon-schema/src/lib.rs
+crates/ddon-schema/src/material.rs
+crates/ddon-schema/src/model.rs
+crates/ddon-schema/src/montage.rs
+crates/ddon-schema/src/motion_list.rs
+crates/ddon-schema/src/msg_set.rs
+crates/ddon-schema/src/obj_collision.rs
+crates/ddon-schema/src/quest_text.rs
+crates/ddon-schema/src/record.rs
+crates/ddon-schema/src/render_target.rs
+crates/ddon-schema/src/scheduler.rs
+crates/ddon-schema/src/sound_bank.rs
+crates/ddon-schema/src/sound_request.rs
+crates/ddon-schema/src/stage_layout.rs
+crates/ddon-schema/src/stream_request.rs
+crates/ddon-schema/src/tbl2.rs
+crates/ddon-schema/src/texture.rs
+crates/ddon-schema/src/wave.rs
+crates/ddon-schema/src/xfs.rs
+crates/ddon-schema/src/zone.rs

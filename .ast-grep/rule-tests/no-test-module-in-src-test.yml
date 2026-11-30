@@ -1,0 +1,21 @@
+id: no-test-module-in-src
+valid:
+  - 'pub fn read(bytes: &[u8]) -> usize { bytes.len() }'
+  - '#[cfg(not(test))] fn production() {}'
+  - '#[cfg(feature = "texture")] mod texture;'
+  - '#[cfg(target_os = "windows")] fn windows() {}'
+  - 'fn f() -> &''static str { "#[cfg(test)]" }'
+  - '// #[cfg(test)]
+    fn f() {}'
+  - '#[cfg(testing_feature)] fn f() {}'
+invalid:
+  - '#[cfg(test)] mod tests;'
+  - '#[cfg(test)]
+    mod tests {
+        #[test]
+        fn t() {}
+    }'
+  - '#[ cfg ( test ) ] mod spaced;'
+  - '#[cfg(all(test, feature = "texture"))] mod both;'
+  - '#[cfg(any(test, feature = "x"))] fn helper() {}'
+  - '#![cfg(test)]'

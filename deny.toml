@@ -16,7 +16,7 @@ ignore = []
 # added with the crate that brings it, its reason beside it.
 allow = [
     "Apache-2.0",
-    # zlib-bitexact-rs, forked under `vendor/`: zlib level 6 bit for bit.
+    # zlib-bitexact-rs: zlib level 6 bit for bit.
     "BSD-3-Clause",
     "MIT",
     # symphonia's Microsoft ADPCM codec (symphonia-codec-adpcm, symphonia-core): file-level
@@ -37,3 +37,5 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# zlib-bitexact-rs with its level-6 entry point (the fork's README states the patch).
+allow-git = ["https://github.com/ddon-research/zlib-bitexact-rs"]

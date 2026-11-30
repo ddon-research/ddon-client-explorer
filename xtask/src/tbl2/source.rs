@@ -1,5 +1,5 @@
-//! The reconstruction's sources, indexed: each class's declared members (DWARF's, with their
-//! offsets, from the headers) and each method body, from `recompilation/src` in ddon-data-s2.
+//! A C++ source tree, indexed: each class's declared members (with their offsets in memory,
+//! from the headers' declarations) and each method body, from `recompilation/src`.
 
 use anyhow::{Context as _, Result};
 use regex::Regex;
@@ -13,7 +13,7 @@ pub(crate) struct Member {
     pub(crate) name: String,
     /// The type as written, `u32`, `MtTypedArray<cEmList>`.
     pub(crate) ty: String,
-    /// DWARF's offset in the class.
+    /// The member's offset in the class in memory.
     pub(crate) offset: usize,
     /// The array's dimensions, `[]` for a scalar member.
     pub(crate) dims: Vec<usize>,
@@ -102,7 +102,7 @@ impl Source {
         let mut source = Self::new()?;
         let walk = WalkDir::new(src).sort_by_file_name();
         for entry in walk {
-            let entry = entry.context("walking the reconstruction's sources")?;
+            let entry = entry.context("walking the C++ sources")?;
             let path = entry.path();
             let extension = path.extension().and_then(|extension| extension.to_str());
             if !matches!(extension, Some("h" | "cpp")) {

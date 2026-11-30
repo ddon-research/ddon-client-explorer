@@ -1,0 +1,8 @@
+# ast-grep's rules, run by `cargo xtask lint` (`ast-grep test`, then `ast-grep scan`). A rule's
+# allowlist, when it has one, is `.ast-grep/allow/<rule>.txt`.
+ruleDirs:
+  - .ast-grep/rules
+testConfigs:
+  - testDir: .ast-grep/rule-tests
+utilDirs:
+  - .ast-grep/utils

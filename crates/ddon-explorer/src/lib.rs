@@ -2,7 +2,7 @@
 //!
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
 //! where it is), lists its archives, names their entries' classes by DTI id, and checks every
-//! archive. E5 adds the export routes.
+//! archive.
 
 mod archives;
 mod dti;

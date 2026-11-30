@@ -1,0 +1,15 @@
+id: no-provenance-in-comments
+message: "A comment or doc string states what the code does and what the data is, as it is now: cut the clause that names where a fact came from (another project, its harness, a golden or witness) or a task or plan id, and cite a layout by the header or function that defines it (`rMaterial.h`, `cTextData::load`)."
+language: rust
+severity: error
+files:
+  - "crates/**/*.rs"
+  - "xtask/**/*.rs"
+rule:
+  all:
+    - any:
+        - kind: line_comment
+        - kind: block_comment
+    - any:
+        - regex: '(?i)reconstruct|harness|golden|witness'
+        - regex: '\bE[0-9][A-Z]?\b|plan-[A-Z]'

@@ -1,0 +1,76 @@
+id: no-sleep-in-test-module
+valid:
+  - 'fn wait_for_memory(running: &AtomicBool) { std::thread::sleep(POLL); }'
+  - |
+    #[test]
+    fn a() {}
+    fn poll() { std::thread::sleep(d); }
+  - |
+    #[cfg(not(test))]
+    fn poll() { std::thread::sleep(d); }
+  - |
+    #[cfg(test)]
+    mod tests {}
+    fn poll() { std::thread::sleep(d); }
+  - |
+    #[test]
+    fn t() { let _ = "std::thread::sleep(d)"; }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn a_list_that_disagrees_with_any_directory_does_not_hold() {
+            testkit::file_times::set_times(&directory, past).expect("set");
+        }
+    }
+invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn a_list_that_disagrees_with_any_directory_does_not_hold() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+  - |
+    #[test]
+    fn t() { std::thread::sleep(d); }
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn helper() { thread::sleep(d); }
+    }
+  - |
+    #[cfg(all(test, windows))]
+    mod tests {
+        use std::thread::sleep as nap;
+    }
+  - |
+    #[rstest]
+    #[case(1)]
+    fn t(#[case] n: u64) { std::thread::sleep(Duration::from_millis(n)); }
+  - |
+    #[tokio::test]
+    async fn t() { std::thread::sleep(d); }
+  - |
+    /// Waits.
+    #[test]
+    #[ignore = "needs the ELF"]
+    // a note
+    fn t() { std::thread::sleep(d); }
+  - |
+    #[cfg(test)]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a test"
+    )]
+    mod tests {
+        #[test]
+        fn t() { sleep(d); }
+    }
+  - |
+    #![cfg(test)]
+    fn helper() { std::thread::sleep(d); }
+  - |
+    #[cfg(test)]
+    fn helper() { std::thread::sleep(d); }

@@ -1,0 +1,68 @@
+id: no-deref-impl
+message: "No `Deref`/`DerefMut` between state types: it hides which value a method reads and borrows the whole value, so disjoint field borrows stop compiling. A smart pointer or guard type is named in this rule with its reason."
+language: rust
+severity: error
+files:
+  - "crates/**/*.rs"
+  - "xtask/**/*.rs"
+utils:
+  deref-fn:
+    regex: '^(r#)?deref(_mut)?$'
+  target-type:
+    regex: '^(r#)?Target$'
+  deref-trait:
+    regex: '^(r#)?Deref(Mut)?$'
+rule:
+  any:
+    - kind: impl_item
+      has:
+        field: body
+        has:
+          any:
+            - kind: function_item
+              has:
+                field: name
+                matches: deref-fn
+            - kind: type_item
+              has:
+                field: name
+                matches: target-type
+    # The trait by its own name, whatever its body holds (its items from a
+    # macro).
+    - kind: impl_item
+      has:
+        field: trait
+        any:
+          - kind: type_identifier
+            matches: deref-trait
+          - kind: scoped_type_identifier
+            has:
+              field: name
+              matches: deref-trait
+    # A derive that writes the impl (`#[derive(derive_more::Deref)]`,
+    # shrinkwraprs): the trait's name among the derive's
+    # tokens, by any path, and through `cfg_attr`.
+    - kind: identifier
+      matches: deref-trait
+      inside:
+        kind: attribute
+        stopBy: end
+        regex: '\bderive\s*\('
+    # A macro's body or call is a token tree: its tokens, in order.
+    - kind: identifier
+      inside:
+        kind: token_tree
+      any:
+        - matches: deref-fn
+          follows:
+            regex: '^fn$'
+        - matches: target-type
+          follows:
+            regex: '^type$'
+        - matches: deref-trait
+          precedes:
+            regex: '^for$'
+        - matches: deref-trait
+          inside:
+            kind: macro_invocation
+            stopBy: end

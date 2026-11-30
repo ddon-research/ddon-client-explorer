@@ -38,10 +38,10 @@ jobs:
       # fails a tool it has no manifest for instead of building or fetching it unchecked.
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny,cargo-llvm-cov,typos
+          tool: cargo-deny,cargo-llvm-cov,ast-grep
           fallback: none
 
-      - name: Lint (fmt, clippy -D warnings, typos, the file-size pin)
+      - name: Lint (fmt, clippy -D warnings, ast-grep, the file-size pin)
         run: cargo xtask lint
 
       - name: Tests with 80% line coverage

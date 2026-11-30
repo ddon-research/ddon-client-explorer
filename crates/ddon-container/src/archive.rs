@@ -1,13 +1,12 @@
 //! The archive as a model: its records and each entry's stored stream, read from a file and
 //! written back to the same bytes. `rArchive::load` reads the header, then `resource_num`
-//! records right after it, then each entry's `datasize` bytes at its `offset`
-//! (ddon-data-s2's `archive.md`).
+//! records right after it, then each entry's `datasize` bytes at its `offset`.
 //!
-//! The layout is not in the records' format but in how the client's files were written,
-//! measured over all 16,923 PC archives: the bytes no record or entry covers are zero in all,
-//! and every file ends where its last entry ends, so the model keeps neither. A rebuilt layout
-//! ([`ResourceArchive::relayout`]) is the one 16,461 of them have: the data from the first
-//! 0x8000 boundary past the records, each entry right after the one before in record order.
+//! The layout is not in the records' format but in how the client's files were written: the
+//! bytes no record or entry covers are zero, and every file ends where its last entry ends, so
+//! the model keeps neither. A rebuilt layout ([`ResourceArchive::relayout`]) is the one most
+//! client archives have: the data from the first 0x8000 boundary past the records, each entry
+//! right after the one before in record order.
 
 use crate::cipher::{Cipher, Direction};
 use crate::format::{

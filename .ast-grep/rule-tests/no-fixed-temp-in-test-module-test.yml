@@ -1,0 +1,20 @@
+id: no-fixed-temp-in-test-module
+valid:
+  - 'fn cache(digest: &str) -> PathBuf { std::env::temp_dir().join(format!("ddon-import-probe-{digest}.json")) }'
+  - 'fn home() -> PathBuf { std::env::temp_dir().join("claude") }'
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn t() { let dir = tempfile::tempdir().expect("d"); }
+    }
+invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn t() { let dir = std::env::temp_dir().join("fixed"); }
+    }
+  - |
+    #[test]
+    fn t() { let p = temp_dir().join(format!("x-{n}")); }

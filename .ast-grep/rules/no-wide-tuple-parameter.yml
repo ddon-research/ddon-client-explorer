@@ -1,0 +1,244 @@
+id: no-wide-tuple-parameter
+message: "A parameter of three or more values in one tuple, a tuple inside a tuple, or two flags in one pair: name them in a struct, or pass them apart."
+language: rust
+severity: error
+files:
+  - "crates/**/*.rs"
+  - "xtask/**/*.rs"
+utils:
+  # A generic type whose values are many: a tuple inside it is a value.
+  collection:
+    kind: generic_type
+    has:
+      field: type
+      regex: '(^|::)(Vec|VecDeque|LinkedList|BinaryHeap|HashMap|HashSet|BTreeMap|BTreeSet|IndexMap|IndexSet|SmallVec|Iterator|IntoIterator|DoubleEndedIterator|ExactSizeIterator)$'
+  # `bool`, through a path (`core::primitive::bool`) or an alias of this
+  # file. Two copies, one per element of the pair: a metavariable binds
+  # once per match, and `(FlagA, FlagB)` names two aliases.
+  bool-first:
+    any:
+      - kind: primitive_type
+        regex: '^bool$'
+      - kind: scoped_type_identifier
+        has:
+          field: name
+          regex: '^bool$'
+      - kind: type_identifier
+        pattern: $BOOL_FIRST
+        inside:
+          kind: source_file
+          stopBy: end
+          has:
+            kind: type_item
+            stopBy: end
+            all:
+              - has:
+                  field: name
+                  pattern: $BOOL_FIRST
+              - has:
+                  field: type
+                  regex: '^((std|core)::primitive::)?bool$'
+  bool-second:
+    any:
+      - kind: primitive_type
+        regex: '^bool$'
+      - kind: scoped_type_identifier
+        has:
+          field: name
+          regex: '^bool$'
+      - kind: type_identifier
+        pattern: $BOOL_SECOND
+        inside:
+          kind: source_file
+          stopBy: end
+          has:
+            kind: type_item
+            stopBy: end
+            all:
+              - has:
+                  field: name
+                  pattern: $BOOL_SECOND
+              - has:
+                  field: type
+                  regex: '^((std|core)::primitive::)?bool$'
+  wide-tuple:
+    kind: tuple_type
+    any:
+      - has:
+          nthChild: 3
+          stopBy: neighbor
+      - all:
+          - has:
+              nthChild: 1
+              matches: bool-first
+          - has:
+              nthChild: 2
+              matches: bool-second
+      - has:
+          kind: tuple_type
+          stopBy:
+            any:
+              - kind: array_type
+              - kind: generic_type
+  # A type that is a wide tuple or holds one through references and
+  # wrappers, not through a collection or an array (an alias's target).
+  wide-type:
+    any:
+      - matches: wide-tuple
+      - not:
+          any:
+            - kind: array_type
+            - matches: collection
+        has:
+          matches: wide-tuple
+          stopBy:
+            any:
+              - kind: array_type
+              - kind: tuple_type
+              - matches: collection
+  wide-pattern:
+    kind: tuple_pattern
+    any:
+      - has:
+          nthChild: 3
+          stopBy: neighbor
+      - has:
+          kind: tuple_pattern
+          stopBy: neighbor
+  # Where a parameter's type is: a parameter, a callback's parameter list, a
+  # generic bound; reached through references, wrappers and `impl`/`dyn`,
+  # at any depth, and not through a
+  # collection, an array or another tuple.
+  in-a-parameter:
+    inside:
+      any:
+        - kind: parameter
+        - kind: parameters
+          inside:
+            kind: function_type
+            stopBy: neighbor
+        - kind: trait_bounds
+      stopBy:
+        any:
+          - kind: array_type
+          - kind: tuple_type
+          - matches: collection
+  # An alias of this file whose target is a wide type, directly or through
+  # one more alias of this file (`type Bits = Triple;`).
+  wide-alias-target:
+    any:
+      - matches: wide-type
+      - kind: type_identifier
+        pattern: $ALIAS_LINK
+        inside:
+          kind: source_file
+          stopBy: end
+          has:
+            kind: type_item
+            stopBy: end
+            all:
+              - has:
+                  field: name
+                  pattern: $ALIAS_LINK
+              - has:
+                  field: type
+                  matches: wide-type
+rule:
+  any:
+    # A wide pattern in a parameter, through the patterns that wrap one:
+    # `(a, b, c): …`, `&(a, b, c): …`, `Wrap((a, b, c)): Wrap<…>`.
+    - matches: wide-pattern
+      inside:
+        kind: parameter
+        stopBy:
+          not:
+            any:
+              - kind: reference_pattern
+              - kind: tuple_struct_pattern
+              - kind: struct_pattern
+              - kind: field_pattern
+              - kind: mut_pattern
+              - kind: captured_pattern
+    - all:
+        - matches: wide-tuple
+        - matches: in-a-parameter
+    # An alias of this file's wide type, wherever a parameter's type is.
+    - kind: type_identifier
+      pattern: $ALIAS
+      all:
+        - matches: in-a-parameter
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              kind: type_item
+              stopBy: end
+              all:
+                - has:
+                    field: name
+                    pattern: $ALIAS
+                - has:
+                    field: type
+                    matches: wide-alias-target
+    # A tuple parameter, or a callback's, that holds an alias of this file's
+    # tuple: `(Pair, u8)`, `impl Fn((Pair, u8))`.
+    - kind: tuple_type
+      all:
+        - matches: in-a-parameter
+        - has:
+            kind: type_identifier
+            stopBy:
+              any:
+                - kind: array_type
+                - kind: generic_type
+            pattern: $INNER
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              kind: type_item
+              stopBy: end
+              all:
+                - has:
+                    field: name
+                    pattern: $INNER
+                - has:
+                    field: type
+                    kind: tuple_type
+    # A function a `macro_rules!` defines: its token tree after a
+    # parameter's `:` in `fn name(…)`, holding three or more tokens apart
+    # (two commas) or spelling `(bool, bool)`.
+    - kind: token_tree
+      inside:
+        kind: macro_definition
+        stopBy: end
+      follows:
+        regex: '^:$'
+      any:
+        - has:
+            regex: '^,$'
+            precedes:
+              regex: '^,$'
+              stopBy: end
+        - regex: '^\(\s*bool\s*,\s*bool\s*,?\s*\)$'
+      all:
+        # The parameters follow the function's name, an identifier or a
+        # metavariable (`fn $name(..)`), or its generics' `>` (`fn g<T>(..)`),
+        # with `fn` before it in the same item.
+        - inside:
+            kind: token_tree
+            follows:
+              any:
+                - any:
+                    - kind: identifier
+                    - kind: metavariable
+                  follows:
+                    regex: '^fn$'
+                - regex: '^>>?$'
+                  follows:
+                    regex: '^fn$'
+                    stopBy:
+                      any:
+                        - regex: '^;$'
+                        - kind: token_tree
+                          regex: '^\{'

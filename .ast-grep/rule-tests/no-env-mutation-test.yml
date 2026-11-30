@@ -1,0 +1,37 @@
+id: no-env-mutation
+valid:
+  - 'fn f(c: &mut Command) { c.env("A", "1").env_remove("B").current_dir("w"); }'
+  - 'fn f() -> Option<String> { std::env::var("A").ok() }'
+  - 'fn f(m: &mut Vars) { m.set_var("A", "1"); m.remove_var("B"); }'
+  - 'fn f(s: &S) -> u8 { s.set_var }'
+  - 'fn f() -> &''static str { "std::env::set_var" }'
+  - |
+    // edition 2024 makes `env::set_var` unsafe
+    fn f() {}
+  - 'fn set_variable() {} fn f() { set_variable(); }'
+  - 'fn f(c: &mut Config) { config::set_var(c, "A"); }'
+  - 'use std::env; fn f() -> Option<String> { env::var("A").ok() }'
+  - 'use std::process as proc;'
+  - 'use crate::config::env as settings;'
+invalid:
+  - 'fn f() { unsafe { std::env::set_var("A", "1") }; }'
+  - 'fn f() { unsafe { env::remove_var("A") }; }'
+  - 'fn f() { std::env::set_current_dir("w").expect("cd"); }'
+  - 'fn f() { unsafe { ::std::env::r#set_var("A", "1") }; }'
+  - 'use std::env::set_var;'
+  - 'use std::env::remove_var as unset;'
+  - 'use std::env::{self, set_var};'
+  - 'fn f() { unsafe { set_var("A", "1") }; }'
+  - 'fn f(names: Vec<&str>) { names.into_iter().for_each(|n| unsafe { std::env::remove_var(n) }); }'
+  - 'fn f(dirs: Vec<PathBuf>) { let _ = dirs.into_iter().map(env::set_current_dir); }'
+  - 'use std::env as v; fn f() { unsafe { v::set_var("A", "1") }; }'
+  - 'use std::{env as v};'
+  - 'use std::env::{self as v};'
+  - 'fn f() { unsafe { env::set_var("A", "1"); env::remove_var("B"); } }'
+  - 'fn f() { let _ = vec![unsafe { std::env::set_var("A", "1") }]; }'
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn t() { unsafe { std::env::set_var("DDON_ELF", "x") }; }
+    }

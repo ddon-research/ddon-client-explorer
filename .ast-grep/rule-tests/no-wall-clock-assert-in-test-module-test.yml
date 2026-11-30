@@ -1,0 +1,30 @@
+id: no-wall-clock-assert-in-test-module
+valid:
+  - 'fn going(now: &mut dyn FnMut() -> Instant) -> bool { now() < deadline }'
+  - 'fn wait(child: &mut Child) { while Instant::now() < deadline { poll(child); } }'
+  - |
+    #[cfg(not(test))]
+    fn wait() { while Instant::now() < deadline {} }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn t() { let s = Instant::now(); work(); eprintln!("{:?}", s.elapsed()); }
+    }
+invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn a_killed_tree_ends_at_once() {
+            let started = Instant::now();
+            tree.kill();
+            assert!(started.elapsed() < Duration::from_secs(10));
+        }
+    }
+  - |
+    #[test]
+    fn t() { while Instant::now() < deadline {} }
+  - |
+    #![cfg(test)]
+    fn helper() -> bool { started.elapsed() > LIMIT }

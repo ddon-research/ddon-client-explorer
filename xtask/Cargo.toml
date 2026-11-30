@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "The repository's checks: cargo xtask fmt | lint | test | deny | coverage | check"
+description = "The repository's checks and generators: cargo xtask fmt | lint | test | deny | coverage | check | tbl2 | dti"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -17,6 +17,7 @@ regex.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

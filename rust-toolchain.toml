@@ -1,5 +1,6 @@
 [toolchain]
-channel = "stable"
+# A dated nightly: the newest with clippy, rustfmt and llvm-tools on Windows.
+channel = "nightly-2026-11-29"
 profile = "minimal"
 # llvm-tools-preview: `cargo xtask coverage` (cargo-llvm-cov).
 components = ["clippy", "rustfmt", "llvm-tools-preview"]

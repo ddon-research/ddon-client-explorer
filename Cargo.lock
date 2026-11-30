@@ -1296,6 +1296,7 @@ dependencies = [
  "regex",
  "rstest",
  "serde_json",
+ "tempfile",
  "walkdir",
 ]
 
@@ -1322,6 +1323,7 @@ dependencies = [
 [[package]]
 name = "zlib-bitexact-rs"
 version = "0.131.1+ddon-level6"
+source = "git+https://github.com/ddon-research/zlib-bitexact-rs?tag=v0.131.1-level6#fb00b8705f4b4cdcf8b2c6945578666a93fba913"
 
 [[package]]
 name = "zlib-rs"

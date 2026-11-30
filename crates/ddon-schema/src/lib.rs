@@ -31,6 +31,16 @@
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
 
+// Test code fails by panicking; these leave with the tests when they move to `tests/`.
+#![cfg_attr(
+    test,
+    expect(
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        reason = "test code fails by panicking"
+    )
+)]
+
 mod bytes;
 pub mod catalog;
 pub mod collision;

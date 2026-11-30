@@ -1,0 +1,27 @@
+id: no-sleep-in-test
+message: "No sleep in test code: a test waits for an event (a file, a lock, a child's exit, a channel), never for a time a loaded machine can outlast."
+language: rust
+severity: error
+files:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+  - "**/*_test.rs"
+  - "**/*_tests.rs"
+  - "**/*_tests/**/*.rs"
+rule:
+  matches: thread-sleep
+---
+id: no-sleep-in-test-module
+message: "No sleep in test code: a test waits for an event (a file, a lock, a child's exit, a channel), never for a time a loaded machine can outlast."
+language: rust
+severity: error
+ignores:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+  - "**/*_test.rs"
+  - "**/*_tests.rs"
+  - "**/*_tests/**/*.rs"
+rule:
+  all:
+    - matches: thread-sleep
+    - matches: in-test-item

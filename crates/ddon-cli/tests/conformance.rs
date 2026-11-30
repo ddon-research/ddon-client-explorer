@@ -19,9 +19,8 @@ use ddon_schema::xfs::Xfs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The classes of each family that must round-trip every one of their files: XFS's ten
-/// (037 E2), and every rTbl2 class with loose files that the generated table reads (037 E3a,
-/// E3D).
+/// The classes of each family that must round-trip every one of their files: XFS's ten, and
+/// every rTbl2 class with loose files that the generated table reads.
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.

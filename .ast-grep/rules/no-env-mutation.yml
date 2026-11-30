@@ -1,0 +1,68 @@
+id: no-env-mutation
+message: "No change to the process's environment or working directory (`std::env::set_var`, `remove_var`, `set_current_dir`): tests share their process, so one test's change reaches another's run. Set a child's variables on its `Command`, and pass a value or a fake to code under test."
+language: rust
+severity: error
+utils:
+  setter:
+    regex: '^(r#)?(set_var|remove_var|set_current_dir)$'
+rule:
+  any:
+    # The module renamed (`use std::env as v;`, `use std::{env as v};`,
+    # `use std::env::{self as v};`): its `v::set_var(..)` names no `env`.
+    - kind: use_as_clause
+      any:
+        - has:
+            field: path
+            regex: '^(::\s*)?(r#)?std\s*::\s*(r#)?env$'
+        - all:
+            - has:
+                field: path
+                regex: '^(r#)?env$'
+            - inside:
+                kind: use_list
+                inside:
+                  kind: scoped_use_list
+                  has:
+                    field: path
+                    regex: '^(::\s*)?(r#)?std$'
+        - all:
+            - has:
+                field: path
+                regex: '^self$'
+            - inside:
+                kind: use_list
+                inside:
+                  kind: scoped_use_list
+                  has:
+                    field: path
+                    regex: '^(::\s*)?(r#)?std\s*::\s*(r#)?env$'
+    - kind: scoped_identifier
+      all:
+        - has:
+            field: name
+            matches: setter
+        - has:
+            field: path
+            regex: '(^|::)\s*(r#)?env$'
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        matches: setter
+    - kind: identifier
+      matches: setter
+      inside:
+        kind: use_list
+        inside:
+          kind: scoped_use_list
+          has:
+            field: path
+            regex: '(^|::)\s*(r#)?env$'
+    - kind: identifier
+      matches: setter
+      inside:
+        kind: token_tree
+      follows:
+        regex: '^::$'
+        follows:
+          regex: '^(r#)?env$'

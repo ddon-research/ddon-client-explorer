@@ -1,0 +1,86 @@
+# A test outcome set by the wall clock: an ordering comparison (operator or method) with a
+# wall-clock read on either side, an assert macro whose tokens measure a duration or compare
+# `Instant::now()`, and a renamed import of `Instant` or `SystemTime`.
+id: wall-clock-outcome
+language: rust
+rule:
+  any:
+    - kind: use_as_clause
+      any:
+        - has:
+            field: path
+            regex: '^(::\s*)?(r#)?std\s*::\s*(r#)?time\s*::\s*(r#)?(Instant|SystemTime)$'
+        - all:
+            - has:
+                field: path
+                regex: '^(r#)?(Instant|SystemTime)$'
+            - inside:
+                kind: use_list
+                inside:
+                  kind: scoped_use_list
+                  has:
+                    field: path
+                    regex: '^(::\s*)?(r#)?std\s*::\s*(r#)?time$'
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            kind: field_expression
+            has:
+              field: field
+              regex: '^(r#)?(lt|le|gt|ge|cmp|partial_cmp)$'
+        - any:
+            - has:
+                field: function
+                has:
+                  field: value
+                  any:
+                    - matches: wall-clock-read
+                    - has:
+                        stopBy: end
+                        matches: wall-clock-read
+            - has:
+                field: arguments
+                has:
+                  stopBy: end
+                  matches: wall-clock-read
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: '^(<|<=|>|>=)$'
+        - has:
+            stopBy: end
+            matches: wall-clock-read
+    - kind: macro_invocation
+      all:
+        - has:
+            field: macro
+            regex: '(^|::)\s*(r#)?(debug_)?assert(_eq|_ne)?$'
+        - has:
+            kind: token_tree
+            has:
+              stopBy: end
+              any:
+                - kind: identifier
+                  regex: '^(r#)?(elapsed|duration_since)$'
+                  follows:
+                    regex: '^\.$'
+                - kind: identifier
+                  regex: '^(r#)?now$'
+                  follows:
+                    regex: '^::$'
+                    follows:
+                      regex: '^(r#)?(Instant|SystemTime)$'
+                  precedes:
+                    kind: token_tree
+                    precedes:
+                      regex: '^(<|<=|>|>=)$'
+                - kind: identifier
+                  regex: '^(r#)?(Instant|SystemTime)$'
+                  follows:
+                    regex: '^(<|<=|>|>=)$'
+                  precedes:
+                    regex: '^::$'
+                    precedes:
+                      regex: '^(r#)?now$'

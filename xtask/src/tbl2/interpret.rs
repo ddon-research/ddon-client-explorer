@@ -268,7 +268,7 @@ impl Interpreter<'_> {
     /// The reads of a record's `loadData`, in the record's frame.
     pub(crate) fn body(&self, frame: &Frame, lines: &[String]) -> Result<Vec<Read>, Refusal> {
         if lines.iter().any(|line| line.contains("DDON_STUB")) {
-            return Err("loadData is a stub in the reconstruction".to_owned());
+            return Err("loadData is a stub".to_owned());
         }
         let mut state = State::default();
         self.block(frame, &tree(lines), &mut state, 0)?;

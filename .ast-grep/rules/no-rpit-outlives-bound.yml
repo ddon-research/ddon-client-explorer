@@ -1,0 +1,36 @@
+id: no-rpit-outlives-bound
+message: "`-> impl Trait + '_` (or `+ 'a`) is the 2021 outlives trick: edition 2024 captures every lifetime in scope, so drop the bound (`-> impl Trait`); where the result must leave a lifetime out, write the precise `+ use<..>`."
+language: rust
+severity: error
+files:
+  - "crates/**/*.rs"
+  - "xtask/**/*.rs"
+rule:
+  kind: lifetime
+  not:
+    regex: "^'static$"
+  all:
+    # The bound of an `impl` type: `impl A + 'x`, `impl A + B + 'x` (the
+    # parser nests a longer bound list leftwards), or `impl 'x + A`.
+    - any:
+        - inside:
+            kind: bounded_type
+            has:
+              kind: abstract_type
+              stopBy:
+                not:
+                  kind: bounded_type
+        - inside:
+            kind: bounded_type
+            inside:
+              kind: abstract_type
+    # In a function's return type, not its parameters or body.
+    - any:
+        - inside:
+            stopBy: end
+            kind: function_item
+            field: return_type
+        - inside:
+            stopBy: end
+            kind: function_signature_item
+            field: return_type

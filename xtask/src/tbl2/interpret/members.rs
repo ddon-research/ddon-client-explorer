@@ -1,4 +1,4 @@
-//! The interpreter's members and blocks: a path resolved against DWARF's members, a value read
+//! The interpreter's members and blocks: a path resolved against the class's declared members, a value read
 //! by its declared type (`nDDOIO::readData`'s overloads), nested classes, lists and loops.
 
 use super::{Block, DEPTH, Frame, Interpreter, Kind, Place, Read, Refusal, State, Stmt, reads};

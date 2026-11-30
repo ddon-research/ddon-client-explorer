@@ -1,0 +1,12 @@
+id: no-test-module-in-src
+message: "No `#[cfg(test)]` under a crate's `src/`: a test lives in the crate's `tests/` directory and drives its public API. Move it there, and test a private item through the public entry that uses it, never by making it `pub`."
+language: rust
+severity: error
+files:
+  - "crates/*/src/**/*.rs"
+rule:
+  any:
+    - kind: attribute_item
+      regex: '^#\[\s*cfg\s*\(\s*(all\s*\(\s*|any\s*\(\s*)?test\b'
+    - kind: inner_attribute_item
+      regex: '^#!\[\s*cfg\s*\(\s*(all\s*\(\s*|any\s*\(\s*)?test\b'

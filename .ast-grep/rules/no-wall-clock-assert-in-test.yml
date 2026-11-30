@@ -1,0 +1,27 @@
+id: no-wall-clock-assert-in-test
+message: "No wall-clock outcome in test code: an assert, a comparison or a loop condition on `Instant::now()`, `SystemTime::now()` or an `elapsed()` passes or fails with the machine's load. Inject a clock, or wait for the event itself."
+language: rust
+severity: error
+files:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+  - "**/*_test.rs"
+  - "**/*_tests.rs"
+  - "**/*_tests/**/*.rs"
+rule:
+  matches: wall-clock-outcome
+---
+id: no-wall-clock-assert-in-test-module
+message: "No wall-clock outcome in test code: an assert, a comparison or a loop condition on `Instant::now()`, `SystemTime::now()` or an `elapsed()` passes or fails with the machine's load. Inject a clock, or wait for the event itself."
+language: rust
+severity: error
+ignores:
+  - "**/tests/**/*.rs"
+  - "**/tests.rs"
+  - "**/*_test.rs"
+  - "**/*_tests.rs"
+  - "**/*_tests/**/*.rs"
+rule:
+  all:
+    - matches: wall-clock-outcome
+    - matches: in-test-item

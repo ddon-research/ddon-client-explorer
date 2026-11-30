@@ -1,0 +1,36 @@
+# A read of the wall clock: `Instant::now()` or `SystemTime::now()` by any path, a duration
+# measured from one (`.elapsed()`, `.duration_since(…)`), and the same inside a macro's
+# tokens. A fake clock's `clock.now()` is no read of it.
+id: wall-clock-read
+language: rust
+rule:
+  any:
+    - kind: scoped_identifier
+      all:
+        - has:
+            field: name
+            regex: '^(r#)?now$'
+        - has:
+            field: path
+            regex: '(^|::)\s*(r#)?(Instant|SystemTime)$'
+    - kind: call_expression
+      has:
+        field: function
+        kind: field_expression
+        has:
+          field: field
+          regex: '^(r#)?(elapsed|duration_since)$'
+    - kind: identifier
+      regex: '^(r#)?(elapsed|duration_since)$'
+      inside:
+        kind: token_tree
+      follows:
+        regex: '^\.$'
+    - kind: identifier
+      regex: '^(r#)?now$'
+      inside:
+        kind: token_tree
+      follows:
+        regex: '^::$'
+        follows:
+          regex: '^(r#)?(Instant|SystemTime)$'

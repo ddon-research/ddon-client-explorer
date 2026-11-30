@@ -1,0 +1,64 @@
+# A thread's sleep by any spelling: `std::thread::sleep` or `sleep_ms` by any path, passed
+# by name, imported (the import itself), a bare call after an import, inside a macro's
+# tokens, and a renamed import of `std::thread`. A method named `sleep` is no sleep.
+id: thread-sleep
+language: rust
+rule:
+  any:
+    - kind: use_as_clause
+      any:
+        - has:
+            field: path
+            regex: '^(::\s*)?(r#)?std\s*::\s*(r#)?thread$'
+        - all:
+            - has:
+                field: path
+                regex: '^(r#)?thread$'
+            - inside:
+                kind: use_list
+                inside:
+                  kind: scoped_use_list
+                  has:
+                    field: path
+                    regex: '^(::\s*)?(r#)?std$'
+        - all:
+            - has:
+                field: path
+                regex: '^self$'
+            - inside:
+                kind: use_list
+                inside:
+                  kind: scoped_use_list
+                  has:
+                    field: path
+                    regex: '^(::\s*)?(r#)?std\s*::\s*(r#)?thread$'
+    - kind: scoped_identifier
+      all:
+        - has:
+            field: name
+            regex: '^(r#)?sleep(_ms)?$'
+        - has:
+            field: path
+            regex: '(^|::)\s*(r#)?thread$'
+    - kind: call_expression
+      has:
+        field: function
+        kind: identifier
+        regex: '^(r#)?sleep(_ms)?$'
+    - kind: identifier
+      regex: '^(r#)?sleep(_ms)?$'
+      inside:
+        kind: use_list
+        inside:
+          kind: scoped_use_list
+          has:
+            field: path
+            regex: '(^|::)\s*(r#)?thread$'
+    - kind: identifier
+      regex: '^(r#)?sleep(_ms)?$'
+      inside:
+        kind: token_tree
+      follows:
+        regex: '^::$'
+        follows:
+          regex: '^(r#)?thread$'

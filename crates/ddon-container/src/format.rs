@@ -1,7 +1,6 @@
 //! The archive's records as binrw types: `rArchive::ARCHIVE_HDR`, `rArchive::RESOURCE_INFO` and
-//! its packed size word. The layouts are DWARF facts of the season 2 PS4 ELF's `rArchive`,
-//! read in `rArchive::load`'s order, as ddon-data-s2's `docs/reference/formats/archive.md`
-//! records them; all values are little-endian.
+//! its packed size word (`rArchive.h`), read in `rArchive::load`'s order; all values are
+//! little-endian.
 
 use binrw::binrw;
 

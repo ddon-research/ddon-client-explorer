@@ -2,6 +2,7 @@
 //! converted in a temporary folder of each test's own and read back.
 #![expect(
     clippy::expect_used,
+    clippy::unwrap_in_result,
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 

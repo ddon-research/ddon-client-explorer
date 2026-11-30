@@ -1,0 +1,227 @@
+id: no-wide-tuple-parameter
+valid:
+  - 'fn f((class, method): (&str, &str)) {}'
+  - 'fn f(span: (u64, u64)) {}'
+  - 'fn f(class: &str, method: &str, at: u64) {}'
+  - 'fn f(at: EventAt) {}'
+  - 'fn f(rows: &[(u8, u8, u8)]) {}'
+  - 'fn f(rows: Vec<(u8, u8, u8)>) {}'
+  - 'fn f(rows: Option<Vec<(u8, u8, u8)>>, all: Box<Vec<(u8, u8, u8)>>) {}'
+  - 'fn f() -> (u8, u8, u8) { (1, 2, 3) }'
+  - 'fn f(rows: &[(u8, u8, u8)]) -> u8 { rows.iter().map(|(a, b, c)| a + b + c).sum() }'
+  - 'fn f() { let (a, b, c) = (1, 2, 3); }'
+  - 'fn f(rows: &[(u8, u8, u8)]) { for (a, b, c) in rows {} }'
+  - 'fn f(row: Option<(u8, u8)>, each: impl Fn((u8, u8)), one: Box<(u8, u8)>) {}'
+  - 'fn f<T: Into<(u8, u8)>>(pair: T) {}'
+  - 'fn f(each: &dyn Fn(u8, u8, u8) -> bool) {}'
+  - |
+    type Pair = (u8, u8);
+    fn f(pair: Pair) {}
+  - |
+    type Row = (u8, u8, u8);
+    fn f() -> Row { (1, 2, 3) }
+    fn g(rows: &[Row]) {}
+  - 'fn f(p: (u8, Vec<(u8, u8)>)) {}'
+  - 'fn f(rows: &[((u8, u8), u8)], flags: &[(bool, bool)]) {}'
+  - 'fn f() -> ((u8, u8), (bool, bool)) { ((1, 2), (true, false)) }'
+  - 'fn f(one: bool, two: bool) {}'
+  - 'fn f(flag: (bool, u8), span: (u64, Option<u64>)) {}'
+  - |
+    type Pair = (u8, u8);
+    fn f(rows: &[Pair], p: (u8, Vec<Pair>)) {}
+  - 'fn f(rows: &[((u8, u8), u8)]) -> u8 { rows.iter().map(|((a, b), c)| a + b + c).sum() }'
+  - 'fn ok(x: &&(u8, u8)) {}'
+  - 'fn ok(x: Option<&(u8, u8)>) {}'
+  - 'fn ok(x: Option<Vec<((u8, u8), u8)>>) {}'
+  - 'fn ok(x: Result<(u8, u8), ()>, y: Rc<(u8, u8)>, z: impl AsRef<(u8, u8)>) {}'
+  - 'fn ok(x: ::std::vec::Vec<(u8, u8, u8)>, y: std::collections::HashMap<u8, (u8, u8, u8)>) {}'
+  - 'fn ok(rows: impl Iterator<Item = (u8, u8, u8)>, all: BTreeMap<u8, Vec<(u8, u8, u8)>>) {}'
+  - 'fn ok<I: IntoIterator<Item = (u8, u8, u8)>>(rows: I) {}'
+  - |
+    type Pair = (u8, u8);
+    type Span = Pair;
+    fn ok(span: Span) {}
+  - |
+    type Two<T> = (T, T);
+    fn ok(pair: Two<u8>) {}
+  - |
+    type Rows = Vec<(u8, u8, u8)>;
+    fn ok(rows: Rows) {}
+  - |
+    struct Wrap<T>(pub T);
+    fn ok(Wrap((a, b)): Wrap<(u8, u8)>) {}
+  - 'fn ok(flag: (core::primitive::bool, u8)) {}'
+  - |
+    type Count = u8;
+    fn ok(pair: (Count, Count)) {}
+  - |
+    macro_rules! narrow {
+        () => {
+            pub fn pair(x: (u8, u8)) -> u8 { x.0 }
+            pub fn call() -> u8 { pick(1, (2, 3, 4)) }
+            pub fn ret(x: u8) -> (u8, u8, u8) { (x, x, x) }
+        };
+    }
+  - |
+    macro_rules! narrow_named {
+        ($name:ident) => {
+            pub fn $name(x: (u8, u8)) -> u8 { x.0 }
+            pub fn g<T>(t: T, x: (u8, u8)) -> u8 { x.0 }
+            pub fn h() -> u8 { let _: Vec<u8> = Vec::new(); pick::<u8>(1, (2, 3, 4)) }
+        };
+    }
+invalid:
+  - 'fn f((a, b, c): (u8, u8, u8)) {}'
+  - 'impl S { fn f(&self, (class, method, at): (&str, &str, u64)) {} }'
+  - 'fn case(name: &str, (input, expected, why): (&str, &str, &str)) {}'
+  - 'fn f(&(a, b, c): &(u8, u8, u8)) {}'
+  - 'fn f(bits: (u8, bool, bool)) {}'
+  - 'fn f(key: (String, String, bool, Option<u64>)) {}'
+  - 'impl S { fn f(&mut self, span: (u64, u64, u64)) {} }'
+  - 'fn f() { let g = |(a, b, c): (u8, u8, u8)| a + b + c; }'
+  - |
+    type Triple = (u64, u64, bool);
+    fn f(bits: Triple) {}
+  - |
+    type Triple = (u64, u64, bool);
+    fn f(bits: &Triple) {}
+  - |
+    type Triple = (u64, u64, bool);
+    impl S { fn f(&self, bits: &mut Triple) {} }
+  - 'fn f(bits: Option<(u64, u64, bool)>) {}'
+  - 'fn f(bits: &Option<(u64, u64, bool)>) {}'
+  - 'fn f(bits: Box<(u64, u64, bool)>) {}'
+  - 'fn f(bits: std::boxed::Box<(u64, u64, bool)>) {}'
+  - 'fn f(each: impl Fn((u64, u64, bool))) {}'
+  - 'fn f(each: &dyn Fn((u64, u64, bool)) -> bool) {}'
+  - 'fn f(each: fn((u64, u64, bool))) {}'
+  - 'fn f<F: FnMut((u64, u64, bool))>(each: F) {}'
+  - 'fn f<T: Into<(u64, u64, bool)>>(bits: T) {}'
+  - 'fn f<T>(bits: T) where T: Into<(u64, u64, bool)> {}'
+  - 'fn f(bits: impl Into<(u64, u64, bool)>) {}'
+  - |
+    type Predicate = (ConditionCode, Key, Key, u8);
+    fn other(predicate: &Predicate) -> bool { true }
+  - 'fn f(((caller, entry), copy): ((&str, u64), &Copy)) {}'
+  - 'fn f((size, (name, kind, offset)): (u64, (&str, Kind, u64))) {}'
+  - 'fn f(after: (Option<&Expr>, (&Path, usize))) {}'
+  - 'fn f((target, source): ((&Expr, i64), (&Expr, i64))) {}'
+  - 'fn n1(p: &((u8, u8), u8)) {}'
+  - 'fn n2(p: (u64, &(u8, u8))) {}'
+  - 'fn n3(p: Option<((u8, u8), u8)>) {}'
+  - 'fn n5(f: impl Fn(((u8, u8), u8))) {}'
+  - 'impl S { fn f(&self, (known, (caller, owner)): (&Grading, (&str, &str))) {} }'
+  - |
+    type Pair = (u8, u8);
+    fn n4(p: (Pair, u8)) {}
+  - |
+    type Pair = (u8, u8);
+    fn n6((a, (b, c)): (u8, Pair)) {}
+  - |
+    type Pair = (u8, u8);
+    fn n7(each: impl Fn((Pair, u8))) {}
+  - |
+    type Nested = ((u8, u8), u8);
+    fn n8(p: &Nested) {}
+  - 'fn n9(((a, b), c): Elsewhere) {}'
+  - 'fn f((returns, float): (bool, bool)) {}'
+  - 'fn f(flags: (bool, bool)) {}'
+  - 'fn f(flags: (bool,bool,)) {}'
+  - 'fn f(returned: Option<(bool, bool)>) {}'
+  - 'fn f(flags: &(bool, bool)) {}'
+  - |
+    type Flags = (bool, bool);
+    fn b1(flags: Flags) {}
+  - 'fn b2(f: impl Fn((bool, bool))) {}'
+  - 'fn b3(flags: Box<(bool, bool)>) {}'
+  - 'impl S { fn carry(&mut self, at: u64, (escaped, stack): (bool, bool)) {} }'
+  - 'fn a1(x: &&((u8, u8), u8)) {}'
+  - 'fn a2(x: &&(bool, bool)) {}'
+  - 'fn a3(x: Option<&(bool, bool)>) {}'
+  - 'fn a4(x: Option<Option<(u8, u8, u8)>>) {}'
+  - |
+    type Nest = ((u8, u8), u8);
+    fn a15(x: &&Nest) {}
+  - 'fn a17(x: &mut &(bool, bool)) {}'
+  - 'fn a18(x: Box<Option<(bool, bool)>>) {}'
+  - 'fn a19(x: impl Into<&''static (bool, bool)>) {}'
+  - 'fn a22(f: fn(&(bool, bool))) {}'
+  - 'fn a22b(f: impl Fn(&(u8, u8, u8))) {}'
+  - 'fn a22c<F>(f: F) where F: Fn(&(bool, bool)) {}'
+  - |
+    type Flags = (bool, bool);
+    fn a23(x: Option<Flags>) {}
+  - 'fn f(bits: Result<(u64, u64, bool), ()>) {}'
+  - 'fn f(bits: Rc<(u64, u64, bool)>) {}'
+  - 'fn f(bits: impl AsRef<(u64, u64, bool)>) {}'
+  - |
+    use std::option::Option as Maybe;
+    fn f(bits: Maybe<(u64, u64, bool)>) {}
+  - 'fn f(flags: std::sync::Arc<(bool, bool)>) {}'
+  - 'fn f(bits: ::std::option::Option<(u64, u64, bool)>) {}'
+  - |
+    type Triple = (u64, u64, bool);
+    type Bits = Triple;
+    fn f(bits: Bits) {}
+  - |
+    pub type GenericTriple<T> = (T, T, T);
+    pub fn generic_triple_param(bits: GenericTriple<u8>) -> u8 { bits.0 }
+  - |
+    pub type LifeTriple<'a> = (&'a str, &'a str, u8);
+    pub fn f(bits: LifeTriple<'_>) {}
+  - |
+    pub type MaybeTriple = Option<(u64, u64, bool)>;
+    pub fn wrapped_alias_param(bits: MaybeTriple) -> u64 { bits.map_or(1, |b| b.0) }
+  - |
+    type MaybeFlags = Box<(bool, bool)>;
+    fn f(flags: &MaybeFlags) {}
+  - |
+    struct SpanWrap<T>(pub T);
+    fn f(SpanWrap((a, b, c)): SpanWrap<(u8, u8, u8)>) {}
+  - 'fn f(Wrap((a, b, c)): Elsewhere) {}'
+  - 'fn f(Rec { span: (a, b, c), .. }: Rec) {}'
+  - 'fn f(flags: (core::primitive::bool, core::primitive::bool)) {}'
+  - 'fn f(flags: (std::primitive::bool, bool)) {}'
+  - |
+    pub type FlagBit = bool;
+    pub fn aliased_bool_flags(flags: (FlagBit, FlagBit)) -> bool { flags.0 || flags.1 }
+  - |
+    type FlagA = bool;
+    type FlagB = core::primitive::bool;
+    fn f(flags: (FlagA, FlagB)) {}
+  - |
+    macro_rules! wide_param_fn {
+        () => {
+            pub fn macro_wide_param(x: (u8, u8, u8)) -> u8 { x.0 }
+        };
+    }
+  - |
+    macro_rules! flags_fn {
+        () => {
+            fn flags(&self, at: u64, flags: (bool, bool)) {}
+        };
+    }
+  - |
+    macro_rules! defines {
+        ($name:ident) => {
+            pub fn $name(x: (u8, u8, u8)) -> u8 { x.0 }
+        };
+    }
+  - |
+    macro_rules! generic {
+        () => {
+            pub fn g<T>(t: T, x: (u8, u8, u8)) -> u8 { x.0 }
+        };
+    }
+  - |
+    macro_rules! flags {
+        () => {
+            pub fn g<T>(t: T, x: (bool, bool)) -> bool { x.0 }
+        };
+    }
+  - |
+    macro_rules! both {
+        ($name:ident) => {
+            pub fn $name<T: Into<u8>>(t: T, x: (u8, u8, u8)) -> u8 { x.0 }
+        };
+    }
