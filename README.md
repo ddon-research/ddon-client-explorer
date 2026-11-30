@@ -18,10 +18,10 @@ rTexture (E5) and the first E3 classes.
   PS4 layout (64-bit subresource offsets, moved by the table's growth) and back. `texture`
   writes them as DDS, or as PNG with the channel transform MT's own `BCX_*` formats need.
 - E3's first batch, each class every one of its loose files byte for byte: rSoundSourceMSADPCM
-  (90,483 `.xsew` RIFF waves), rEffectAnim (11,125 `.ean`), rSoundBank (7,175 `.sbkr`),
-  rGUIMessage (6,840 `.gmd`), rSoundRequest (5,811 `.srqr`) and rMsgSet (4,655 `.mss`); the
-  three whose PS4 layout differs (rGUIMessage, rSoundBank, rSoundRequest) also through it and
-  back.
+  (90,483 `.xsew` RIFF waves), rEffectList (17,181 `.efl`), rEffectAnim (11,125 `.ean`),
+  rSoundBank (7,175 `.sbkr`), rGUIMessage (6,840 `.gmd`), rSoundRequest (5,811 `.srqr`),
+  rMsgSet (4,655 `.mss`) and rCollision (3,350 `.sbc`); the four whose PS4 layout differs
+  (rGUIMessage, rSoundBank, rSoundRequest, rCollision) also through it and back.
 - `export` writes every file of a class the schema reads as a JSON or YAML document naming its
   class and layout (a texture's pixels in a sidecar `.pixels` file), and `import` writes it back:
   96,795 of 96,795 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture)

@@ -1,6 +1,7 @@
 //! Which class reads which file: a loose file's extension names its class (`getExt()`), and
 //! the class its format.
 
+use crate::collision::Collision;
 use crate::effect_anim::EffectAnim;
 use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
@@ -81,11 +82,13 @@ pub enum Single {
     SoundRequest,
     /// rEffectList ([`crate::effect_list`]).
     EffectList,
+    /// rCollision ([`crate::collision`]).
+    Collision,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -93,6 +96,7 @@ impl Single {
         Self::SoundBank,
         Self::SoundRequest,
         Self::EffectList,
+        Self::Collision,
     ];
 
     /// The resource class's name.
@@ -105,6 +109,7 @@ impl Single {
             Self::SoundBank => "rSoundBank",
             Self::SoundRequest => "rSoundRequest",
             Self::EffectList => "rEffectList",
+            Self::Collision => "rCollision",
         }
     }
 
@@ -118,6 +123,7 @@ impl Single {
             Self::SoundBank => "sbkr",
             Self::SoundRequest => "srqr",
             Self::EffectList => "efl",
+            Self::Collision => "sbc",
         }
     }
 
@@ -125,7 +131,7 @@ impl Single {
     pub const fn widths_differ(self) -> bool {
         matches!(
             self,
-            Self::GuiMessage | Self::SoundBank | Self::SoundRequest
+            Self::GuiMessage | Self::SoundBank | Self::SoundRequest | Self::Collision
         )
     }
 
@@ -139,6 +145,7 @@ impl Single {
             Self::SoundBank => Model::SoundBank(SoundBank::read(bytes, layout)?),
             Self::SoundRequest => Model::SoundRequest(SoundRequest::read(bytes, layout)?),
             Self::EffectList => Model::EffectList(EffectList::read(bytes, layout)?),
+            Self::Collision => Model::Collision(Collision::read(bytes, layout)?),
         })
     }
 
@@ -159,6 +166,7 @@ pub enum Model {
     SoundBank(SoundBank),
     SoundRequest(SoundRequest),
     EffectList(EffectList),
+    Collision(Collision),
 }
 
 impl Model {
@@ -172,6 +180,7 @@ impl Model {
             Self::SoundBank(_) => Single::SoundBank,
             Self::SoundRequest(_) => Single::SoundRequest,
             Self::EffectList(_) => Single::EffectList,
+            Self::Collision(_) => Single::Collision,
         }
     }
 
@@ -185,6 +194,7 @@ impl Model {
             Self::SoundBank(model) => model.write(layout),
             Self::SoundRequest(model) => model.write(layout),
             Self::EffectList(model) => model.write(layout),
+            Self::Collision(model) => model.write(layout),
         }
     }
 }
