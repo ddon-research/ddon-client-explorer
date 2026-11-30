@@ -2,6 +2,8 @@
 //! it takes from the stream: each statement that reads is recognized by its shape, and a body
 //! with a read the generator does not recognize is refused with that statement, never guessed.
 
+mod embedded;
+mod inlined;
 mod members;
 
 use super::source::Source;
@@ -32,6 +34,11 @@ pub(crate) enum Kind {
     List {
         element: String,
         fields: Vec<Read>,
+    },
+    /// An `rTbl2` table of `class` embedded in the record: its version, head, count and
+    /// records, as the class's own file holds them.
+    Table {
+        class: String,
     },
 }
 
@@ -68,6 +75,15 @@ enum Stmt {
     },
 }
 
+/// A block statement's parts, with the statements after it (an `else` that goes with it).
+#[derive(Debug, Clone, Copy)]
+struct Block<'a> {
+    head: &'a str,
+    body: &'a [Stmt],
+    tail: &'a str,
+    next: &'a [Stmt],
+}
+
 /// What a `loadCore` body reads around the records.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Core {
@@ -91,6 +107,7 @@ pub(crate) struct Shapes {
     held: Regex,
     raw_read: Regex,
     load: Regex,
+    load_root: Regex,
     string_read: Regex,
     for_loop: Regex,
     do_while: Regex,
@@ -100,6 +117,10 @@ pub(crate) struct Shapes {
     path: Regex,
     count_value: Regex,
     default_core: Regex,
+    setter: Regex,
+    local: Regex,
+    reference: Regex,
+    inlined: inlined::Shapes,
 }
 
 impl Shapes {
@@ -113,30 +134,41 @@ impl Shapes {
                 r"^(?:const )?[\w:]+ (\w+) = (\w+)\.(?:::MtDataReader::)?read(\w+)\(\)( != 0)?;$",
             )?,
             discard_read: Regex::new(r"^(\w+)\.read(\w+)\(\);$")?,
-            assign_temp: Regex::new(r"^([\w>.\[\]-]+) = (\w+);$")?,
+            assign_temp: Regex::new(
+                r"^([\w>.\[\]-]+) = (?:static_cast<[\w ]+>\()?(\w+)\)?( != 0)?;$",
+            )?,
             held: Regex::new(r"^[\w:]+\* (\w+) = &(.+);$")?,
-            raw_read: Regex::new(r"^\w+\.read\(static_cast<void\*>\((\w+)\), (\w+) \* 4u\);$")?,
+            raw_read: Regex::new(
+                r"^\w+\.read\(static_cast<void\*>\((&?[\w>.\[\]-]+)\), (\w+) \* 4u\);$",
+            )?,
             load: Regex::new(r"^(.+?)(?:->|\.)(load|loadData)\((\w+)\);$")?,
+            load_root: Regex::new(r"^(?:\w+ = )?(.+?)->loadRoot\(\w+\);$")?,
             string_read: Regex::new(r"^\w+\.readString\((\w+), (\d+)u\);$")?,
             for_loop: Regex::new(
-                r"^for \((?:const )?[\w ]+? (\w+) = 0u?; (\w+) < ([\w:]+); (?:\+\+(\w+)|(\w+)\+\+)\) \{$",
+                r"^for \((?:const )?[\w ]+? (\w+) = (\d+)u?; (\w+) < ([\w:]+); (?:\+\+(\w+)|(\w+)\+\+)\) \{$",
             )?,
             do_while: Regex::new(r"^\} while \(\+\+(\w+) < (\w+)\);$")?,
             counter: Regex::new(r"^[\w ]+ (\w+) = 0;$")?,
             new_element: Regex::new(r"^([\w:]+)\* (\w+) = new \(\d+u\) ([\w:]+);$")?,
             add_element: Regex::new(r"^\w+->add(\w+)\((\w+)\);$")?,
-            path: Regex::new(r"^(?:(\w+)->)?(\w+)((?:\.\w+|\[\d+\])*)$")?,
+            path: Regex::new(r"^(?:(\w+)->)?(\w+)((?:\.\w+|\[\w+\])*)$")?,
             count_value: Regex::new(r"readDataValue\((\w+), (\w+)\);$")?,
             default_core: Regex::new(
                 r"^return (?:this->)?(?:::)?rTbl2<[\w:]+>::loadCore\(\w+\);$",
             )?,
+            setter: Regex::new(r"^(\w+)->(set\w+)\((\w+)\.read(\w+)\(\)( != 0)?\);$")?,
+            local: Regex::new(r"^([\w:]+(?: [\w:]+)?) (\w+);$")?,
+            reference: Regex::new(r"^[\w:]+(?:&|\*) (\w+) = (\w+->[\w.\[\]]+);$")?,
+            inlined: inlined::Shapes::new()?,
         })
     }
 }
 
 /// Builds the statement tree of a body's lines.
 fn tree(lines: &[String]) -> Vec<Stmt> {
-    fn block(lines: &mut std::slice::Iter<'_, String>) -> (Vec<Stmt>, String) {
+    /// A block's statements to its closing brace: the brace's line, and the head of the
+    /// `else` it opens, if it does.
+    fn block(lines: &mut std::slice::Iter<'_, String>) -> (Vec<Stmt>, String, Option<String>) {
         let mut body = Vec::new();
         while let Some(line) = lines.next() {
             let line = line.trim();
@@ -145,29 +177,31 @@ fn tree(lines: &[String]) -> Vec<Stmt> {
                     .strip_prefix("} else ")
                     .filter(|head| head.ends_with('{'))
                 {
-                    let (inner, tail) = block(lines);
-                    // The `else` is a block of its own after the `if` that closed here.
+                    let head = format!("else {}", head.trim_end_matches('{').trim());
+                    return (body, String::new(), Some(head));
+                }
+                return (body, line.to_owned(), None);
+            }
+            if line.ends_with('{') {
+                // An `if` and each `else` after it are blocks side by side.
+                let mut head = line.to_owned();
+                loop {
+                    let (inner, tail, otherwise) = block(lines);
                     body.push(Stmt::Block {
-                        head: format!("else {}", head.trim_end_matches('{').trim()),
+                        head,
                         body: inner,
                         tail,
                     });
-                    return (body, String::new());
+                    match otherwise {
+                        Some(next) => head = next,
+                        None => break,
+                    }
                 }
-                return (body, line.to_owned());
-            }
-            if line.ends_with('{') {
-                let (inner, tail) = block(lines);
-                body.push(Stmt::Block {
-                    head: line.to_owned(),
-                    body: inner,
-                    tail,
-                });
             } else if !line.is_empty() {
                 body.push(Stmt::Line(line.to_owned()));
             }
         }
-        (body, String::new())
+        (body, String::new(), None)
     }
     block(&mut lines.iter()).0
 }
@@ -184,6 +218,7 @@ fn reads(stmt: &Stmt) -> bool {
                 || line.contains("Load")
                 || line.contains("refill")
                 || line.contains("mSeekPt")
+                || inlined::touches_reader(line)
         }
         Stmt::Block { head, body, tail } => {
             reads(&Stmt::Line(head.clone()))
@@ -200,7 +235,7 @@ pub(crate) struct Interpreter<'s> {
 }
 
 /// One body's state: what it has read, and its temporaries.
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 struct State {
     out: Vec<Read>,
     /// A temporary holding a read: its index in `out`.
@@ -209,8 +244,15 @@ struct State {
     held: BTreeMap<String, String>,
     /// A loop counter declared before a `do` loop.
     counter: Option<String>,
-    /// A block already read with the statement before it (an inlined `res_ptr`).
+    /// A block already read with the statement before it (an inlined `res_ptr`, the slow
+    /// path of an inlined read).
     skip: Option<String>,
+    /// Declared locals and their types: `f32 time;`.
+    locals: BTreeMap<String, String>,
+    /// `T& data = pData->mX;`, `T* p = pData->mX;`: a name for a member path.
+    aliases: BTreeMap<String, String>,
+    /// What an inlined read's statements have named: the reader's buffer pointer, its size.
+    reader: inlined::Reader,
 }
 
 /// A member path resolved against its class: its full name, type and offset.
@@ -230,6 +272,9 @@ impl Interpreter<'_> {
         }
         let mut state = State::default();
         self.block(frame, &tree(lines), &mut state, 0)?;
+        if state.reader.pending.is_some() {
+            return Err("a load from the buffer that the seek never moves past".to_owned());
+        }
         if state.out.is_empty() {
             return Err("loadData reads nothing".to_owned());
         }
@@ -305,18 +350,55 @@ impl Interpreter<'_> {
         let line = match stmt {
             Stmt::Line(line) => line.trim_start_matches("::"),
             Stmt::Block { head, body, tail } => {
-                return self.control(frame, head, body, tail, state, depth);
+                let head = aliased(head, state);
+                let block = Block {
+                    head: &head,
+                    body,
+                    tail,
+                    next,
+                };
+                return self.control(frame, block, state, depth);
             }
         };
+        let line = &aliased(line, state);
         if let Some(found) = shapes.counter.captures(line) {
             state.counter = Some(found[1].to_owned());
         }
-        if self.names(frame, line, state)? || !reads(stmt) {
+        if self.names(frame, line, state)? || self.inlined(line, state)? || !reads(stmt) {
             return Ok(());
         }
         if let Some(found) = shapes.read_data.captures(line) {
+            if let Some(ty) = state.locals.get(&found[2]) {
+                // A local the value is read into: its declared type selects the overload.
+                let kind = self
+                    .kind_of(ty)
+                    .ok_or_else(|| format!("readData of `{ty}` (`{}`)", &found[2]))?;
+                state.temps.insert(found[2].to_owned(), state.out.len());
+                state.out.push(Read {
+                    name: found[2].to_owned(),
+                    kind,
+                    offset: None,
+                });
+                return Ok(());
+            }
             let place = self.place(frame, &found[2])?;
             return self.typed(frame, &place, state);
+        }
+        if let Some(found) = shapes.setter.captures(line)
+            && frame.receivers.iter().any(|receiver| *receiver == found[1])
+        {
+            // `pData->setX(in.readF32())`: the value goes through the record's setter.
+            let kind = read_kind(&found[4], found.get(5).is_some())
+                .ok_or_else(|| format!("`{line}`: an unknown read"))?;
+            state.out.push(Read {
+                name: format!("{}{}()", frame.prefix, &found[2]),
+                kind,
+                offset: None,
+            });
+            return Ok(());
+        }
+        if let Some(found) = shapes.load_root.captures(line) {
+            return self.embedded(frame, &found[1], state);
         }
         if let Some(found) = shapes.read_class.captures(line) {
             let place = self.place(frame, &found[2])?;
@@ -359,11 +441,15 @@ impl Interpreter<'_> {
             return Ok(());
         }
         if let Some(found) = shapes.raw_read.captures(line) {
-            let member = state
-                .held
-                .get(&found[1])
-                .cloned()
-                .ok_or_else(|| format!("`{line}`: no held member"))?;
+            // `&member` itself, or a pointer held to it.
+            let member = match found[1].strip_prefix('&') {
+                Some(member) => member.to_owned(),
+                None => state
+                    .held
+                    .get(&found[1])
+                    .cloned()
+                    .ok_or_else(|| format!("`{line}`: no held member"))?,
+            };
             let last = state.out.len().checked_sub(1);
             if state.temps.get(&found[2]).copied() != last {
                 return Err(format!("`{line}`: its count is not the read before it"));
@@ -404,16 +490,45 @@ impl Interpreter<'_> {
         Err(format!("`{line}`: a read the generator does not recognize"))
     }
 
-    /// `T* held = &member;` and `member = temp;`: no read, but they name what was read.
+    /// `T* held = &member;`, `T& alias = member;`, `T local;` and `member = temp;`: no read,
+    /// but they name what was read.
     fn names(&self, frame: &Frame, line: &str, state: &mut State) -> Result<bool, Refusal> {
         if let Some(found) = self.shapes.held.captures(line) {
             state.held.insert(found[1].to_owned(), found[2].to_owned());
             return Ok(true);
         }
+        if let Some(found) = self.shapes.reference.captures(line) {
+            state
+                .aliases
+                .insert(found[1].to_owned(), found[2].to_owned());
+            return Ok(true);
+        }
+        if let Some(found) = self.shapes.local.captures(line)
+            && &found[1] != "return"
+        {
+            state
+                .locals
+                .insert(found[2].to_owned(), found[1].to_owned());
+            return Ok(true);
+        }
         if let Some(found) = self.shapes.assign_temp.captures(line)
             && let Some(index) = state.temps.get(&found[2]).copied()
         {
-            let place = self.place(frame, &found[1])?;
+            let target = &found[1];
+            let compared = found.get(3).is_some();
+            if compared && let Some(read) = state.out.get_mut(index) {
+                read.kind = match read.kind {
+                    Kind::U8 | Kind::Bool => Kind::Bool,
+                    Kind::U32 | Kind::Bool32 => Kind::Bool32,
+                    _ => return Err(format!("`{line}`: a bool of another width")),
+                };
+            }
+            if self.is_local(frame, target, state) {
+                // `v1 = t0;`: another temporary for the same value.
+                state.temps.insert(target.to_owned(), index);
+                return Ok(true);
+            }
+            let place = self.place(frame, target)?;
             if let Some(read) = state.out.get_mut(index) {
                 read.name = place.name;
                 read.offset = place.offset;
@@ -422,6 +537,56 @@ impl Interpreter<'_> {
         }
         Ok(false)
     }
+
+    /// Whether `target` is a local name rather than one of the record's members.
+    fn is_local(&self, frame: &Frame, target: &str, state: &State) -> bool {
+        let plain = target
+            .chars()
+            .all(|char| char.is_alphanumeric() || char == '_');
+        plain
+            && (state.locals.contains_key(target)
+                || state.temps.contains_key(target)
+                || !(frame.bare_members && self.source.member_of(&frame.class, target).is_some()))
+    }
+}
+
+/// The line with each alias written as the member path it names: `ptr->mX` as
+/// `pData->mA[0].mX`, `data` as `pData->mB`.
+fn aliased(line: &str, state: &State) -> String {
+    // A declaration keeps its own name: only what it is set to is rewritten.
+    if let Some((lhs, rhs)) = line.split_once(" = ")
+        && (lhs.contains("& ") || lhs.contains("* "))
+    {
+        return format!("{lhs} = {}", aliased(rhs, state));
+    }
+    let mut line = line.to_owned();
+    for (name, target) in &state.held {
+        line = line.replace(&format!("{name}->"), &format!("{target}."));
+    }
+    for (name, target) in &state.aliases {
+        line = replace_word(&line, name, target);
+    }
+    line
+}
+
+/// `text` with each whole-word `word` replaced by `with`.
+fn replace_word(text: &str, word: &str, with: &str) -> String {
+    let is_word = |char: char| char.is_alphanumeric() || char == '_';
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(word) {
+        let before = rest[..at].chars().next_back();
+        let after = rest[at + word.len()..].chars().next();
+        out.push_str(&rest[..at]);
+        if before.is_some_and(is_word) || after.is_some_and(is_word) {
+            out.push_str(word);
+        } else {
+            out.push_str(with);
+        }
+        rest = &rest[at + word.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Flattens bare blocks (`{ … }`, `do { … } while (false);`) into their statements.

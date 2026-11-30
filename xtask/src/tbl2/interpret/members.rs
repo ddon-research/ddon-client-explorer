@@ -1,7 +1,7 @@
 //! The interpreter's members and blocks: a path resolved against DWARF's members, a value read
 //! by its declared type (`nDDOIO::readData`'s overloads), nested classes, lists and loops.
 
-use super::{DEPTH, Frame, Interpreter, Kind, Place, Read, Refusal, State, Stmt, reads};
+use super::{Block, DEPTH, Frame, Interpreter, Kind, Place, Read, Refusal, State, Stmt, reads};
 use crate::tbl2::source::bare;
 
 /// A record class read by its own method: where its members land in the outer record.
@@ -13,16 +13,18 @@ struct Nested<'a> {
 }
 
 impl Interpreter<'_> {
-    /// A block statement: a loop to unroll, a counted list, a guard, or a refusal.
+    /// A block statement: a loop to unroll, a counted list, a guard, an inlined read's fast
+    /// path, an embedded table, branches that read alike, or a refusal.
     pub(super) fn control(
         &self,
         frame: &Frame,
-        head: &str,
-        body: &[Stmt],
-        tail: &str,
+        block: Block<'_>,
         state: &mut State,
         depth: usize,
     ) -> Result<(), Refusal> {
+        let Block {
+            head, body, tail, ..
+        } = block;
         if state.skip.as_deref() == Some(head) {
             state.skip = None;
             return Ok(());
@@ -32,12 +34,17 @@ impl Interpreter<'_> {
         }
         if let Some(found) = self.shapes.for_loop.captures(head) {
             let var = &found[1];
-            let bound = &found[3];
-            if let Some(index) = state.temps.get(bound).copied() {
+            let start: usize = found[2]
+                .parse()
+                .map_err(|_| format!("`{head}`: its start"))?;
+            let bound = &found[4];
+            if let Some(index) = state.temps.get(bound).copied()
+                && start == 0
+            {
                 return self.counted(frame, index, body, state, depth);
             }
             let count = self.bound(frame, bound)?;
-            return self.unrolled(frame, var, count, body, state, depth);
+            return self.unrolled(frame, var, start..count, body, state, depth);
         }
         if head == "do {"
             && let Some(found) = self.shapes.do_while.captures(tail)
@@ -45,14 +52,23 @@ impl Interpreter<'_> {
         {
             let count = self.bound(frame, &found[2])?;
             let var = found[1].to_owned();
-            return self.unrolled(frame, &var, count, body, state, depth);
+            return self.unrolled(frame, &var, 0..count, body, state, depth);
         }
-        let block = Stmt::Block {
+        if head == "do {"
+            && let Some(found) = self.shapes.inlined.counted_do.captures(tail)
+            && state.counter.as_deref() == Some(&found[1])
+        {
+            return self.member_counted(frame, &found[2], body, state, depth);
+        }
+        let stmt = Stmt::Block {
             head: head.to_owned(),
             body: body.to_vec(),
             tail: tail.to_owned(),
         };
-        if !reads(&block) {
+        if !reads(&stmt) {
+            return Ok(());
+        }
+        if self.fast_path(frame, &block, state, depth)? {
             return Ok(());
         }
         let guard = head
@@ -60,6 +76,12 @@ impl Interpreter<'_> {
             .and_then(|rest| rest.strip_suffix(" != nullptr) {"));
         if guard.is_some_and(|name| frame.receivers.iter().any(|r| r == name) || name == "p") {
             return self.block(frame, body, state, depth);
+        }
+        if self.embedded_guard(frame, head, body, state, depth)? {
+            return Ok(());
+        }
+        if self.alike(frame, &block, state, depth)? {
+            return Ok(());
         }
         Err(format!(
             "`{head}`: a block that reads, which the generator does not recognize"
@@ -85,12 +107,12 @@ impl Interpreter<'_> {
         &self,
         frame: &Frame,
         var: &str,
-        count: usize,
+        indices: std::ops::Range<usize>,
         body: &[Stmt],
         state: &mut State,
         depth: usize,
     ) -> Result<(), Refusal> {
-        for index in 0..count {
+        for index in indices {
             let body = substituted(body, var, index);
             self.block(frame, &body, state, depth)?;
         }
@@ -262,6 +284,9 @@ impl Interpreter<'_> {
         // `MtFloat2` and `MtRect` read their members in order (`nDDOIO.h`).
         let parts: &[&str] = match bare(ty) {
             "MtFloat2" => &["x", "y"],
+            // `readData(MtMatrix&)` reads its rows with `readV4`: x, y, z and w.
+            "MtMatrix" => &["m[0]", "m[1]", "m[2]", "m[3]"],
+            "MtVector4" | "MtFloat4" => &["x", "y", "z", "w"],
             "MtRect" => &["l", "t", "r", "b"],
             _ => &[],
         };
@@ -269,14 +294,24 @@ impl Interpreter<'_> {
             return Err(format!("readData of `{ty}` (`{}`)", place.name));
         }
         for part in parts {
-            let place = self.place(frame, &format!("{}.{part}", place.name))?;
+            // The part as a path from the frame: the member without the frame prefix, behind
+            // the record receiver where members are not bare.
+            let member = place
+                .name
+                .strip_prefix(&frame.prefix)
+                .unwrap_or(&place.name);
+            let path = match frame.receivers.first() {
+                Some(receiver) if !frame.bare_members => format!("{receiver}->{member}.{part}"),
+                _ => format!("{member}.{part}"),
+            };
+            let place = self.place(frame, &path)?;
             self.typed(frame, &place, state)?;
         }
         Ok(())
     }
 
     /// The kind `readData` reads for a declared type with one value.
-    fn kind_of(&self, ty: &str) -> Option<Kind> {
+    pub(super) fn kind_of(&self, ty: &str) -> Option<Kind> {
         let scalar = |name: &str| match name {
             "unsigned char" => Some(Kind::U8),
             "bool" => Some(Kind::Bool),
@@ -364,7 +399,7 @@ impl Interpreter<'_> {
             .source
             .member_of(&frame.class, name)
             .ok_or_else(|| format!("`{path}`: `{}` has no member `{name}`", frame.class))?;
-        let mut ty = member.ty.clone();
+        let mut ty = self.qualified(&frame.class, &member.ty);
         let mut dims = member.dims.clone();
         let mut offset = frame.offset.map(|base| base + member.offset);
         let mut shown = format!("{}{name}", frame.prefix);
@@ -374,6 +409,15 @@ impl Interpreter<'_> {
                 .strip_prefix('[')
                 .and_then(|rest| rest.strip_suffix(']'))
             {
+                if dims.is_empty()
+                    && let Some(pointee) = ty.strip_suffix('*')
+                {
+                    // An element of the block a pointer member holds: no offset in the record.
+                    let element = pointee.trim().to_owned();
+                    ty = element;
+                    offset = None;
+                    continue;
+                }
                 let index: usize = index.parse().map_err(|_| format!("`{path}`: an index"))?;
                 if dims.is_empty() {
                     return Err(format!("`{path}`: an index into a scalar"));
@@ -395,7 +439,7 @@ impl Interpreter<'_> {
                     .member_of(&ty, field)
                     .ok_or_else(|| format!("`{path}`: `{ty}` has no member `{field}`"))?;
                 offset = offset.map(|base| base + member.offset);
-                ty = member.ty;
+                ty = self.qualified(&ty, &member.ty);
                 dims = member.dims;
             }
         }
@@ -408,6 +452,15 @@ impl Interpreter<'_> {
 }
 
 impl Interpreter<'_> {
+    /// A member type as its class names it: a class nested in the owner (`cAction` in
+    /// `cReaction` is `cReaction::cAction`) before one of the same name outside it.
+    fn qualified(&self, owner: &str, ty: &str) -> String {
+        self.source
+            .class(owner)
+            .and_then(|(key, _)| self.source.class(&format!("{key}::{ty}")))
+            .map_or_else(|| ty.to_owned(), |(nested, _)| nested.to_owned())
+    }
+
     /// The `nDDOUtility::cArray<T, N>` a type is or stands for.
     fn array_type<'a>(&'a self, ty: &'a str) -> Option<&'a str> {
         self.source

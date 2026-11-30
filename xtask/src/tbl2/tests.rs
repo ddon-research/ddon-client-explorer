@@ -37,6 +37,26 @@ public:
     MtString mName;  // offset: 0x30
     MtTypedArray<cItem> mItems;  // offset: 0x38
     MtTypedArray<cItem> mList;  // offset: 0x58
+    cPart mParts[2];  // offset: 0x60
+    u8* mpTable;  // offset: 0x70
+    u32 mNum;  // offset: 0x78
+    class cPart : public MtObject
+    {
+    public:
+        u32 mHp;  // offset: 0x8
+    };
+};
+class cPart : public MtObject
+{
+public:
+    u32 mOther;  // offset: 0x8
+};
+class MtDataReader
+{
+public:
+    u8* mBuffer;  // offset: 0x10
+    u32 mSeekPt;  // offset: 0x18
+    u32 mBufsiz;  // offset: 0x1c
 };
 class rRow : public rTbl2<cRow>
 {
@@ -144,6 +164,42 @@ fn item_fields() -> Vec<Read> {
     "    const u32 n = in.readU32();\n    for (u32 i = 0; i < n; ++i) {\n        cItem* p = new (16u) cItem;\n        if (p != nullptr) {\n            p->load(in);\n            pData->addList(p);\n        }\n    }\n",
     vec![read("mList", Kind::List { element: "cItem".to_owned(), fields: item_fields() }, Some(0x58))]
 )]
+#[case::a_setter(
+    "    pData->setRate(in.readF32());\n",
+    vec![read("setRate()", Kind::F32, None)]
+)]
+#[case::a_local_typed_by_its_declaration(
+    "    f32 v;\n    nDDOIO::readData(in, v);\n    pData->setScale(v);\n",
+    vec![read("v", Kind::F32, None)]
+)]
+#[case::a_loop_from_one(
+    "    for (u32 i = 1u; i < 2u; i++) {\n        pData->mRate[i] = in.readF32();\n    }\n",
+    vec![read("mRate[1]", Kind::F32, Some(0x14))]
+)]
+#[case::a_reference(
+    "    {\n        u32& data = pData->mID;\n        data = in.readU32();\n    }\n",
+    vec![read("mID", Kind::U32, Some(0xc))]
+)]
+#[case::a_pointer_to_a_nested_class(
+    "    cRow::cPart* ptr = &pData->mParts[1];\n    ptr->mHp = in.readU32();\n",
+    vec![read("mParts[1].mHp", Kind::U32, None)]
+)]
+#[case::an_inlined_read_on_the_then_path(
+    "    bool t0 = false;\n    if (in.mSeekPt < in.mBufsiz || in.refill()) {\n        u8 t2 = in.mBuffer[in.mSeekPt];\n        in.mSeekPt = in.mSeekPt + 1;\n        t0 = t2 != 0;\n    }\n    pData->mOn = t0;\n",
+    vec![read("mOn", Kind::Bool, Some(0x18))]
+)]
+#[case::an_inlined_read_on_the_else_path(
+    "    u32 t5 = in.mSeekPt;\n    u32 t6 = *reinterpret_cast<unsigned int*>(reinterpret_cast<char*>(&in) + 28);\n    if (t5 >= t6) {\n        if (in.refill()) {\n            pData->mID = 0;\n        }\n    } else {\n        unsigned long t9 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(&in) + 16);\n        unsigned char t10 = *reinterpret_cast<unsigned char*>(reinterpret_cast<char*>(t9 + t5) + 0);\n        in.mSeekPt = t5 + 1u;\n        pData->mOn = t10 != 0;\n    }\n",
+    vec![read("mOn", Kind::Bool, Some(0x18))]
+)]
+#[case::a_loop_counted_by_a_member(
+    "    pData->mNum = in.readU32();\n    u32 i = 0;\n    do {\n        u8* t17 = pData->mpTable;\n        t17[i] = in.readU8();\n        i += 1u;\n    } while (i < pData->mNum);\n",
+    vec![read("mNum", Kind::List { element: "cRow".to_owned(), fields: vec![read("mpTable[i]", Kind::U8, None)] }, Some(0x78))]
+)]
+#[case::branches_that_read_alike(
+    "    if (pData->mID != 0) {\n        pData->mOn = in.readU8() != 0;\n    } else {\n        pData->mOn = in.readU8() != 0;\n    }\n",
+    vec![read("mOn", Kind::Bool, Some(0x18))]
+)]
 #[case::a_guard_that_returns(
     "    if (pData == nullptr) {\n        return false;\n    }\n    nDDOIO::readData(in, pData->mID);\n",
     vec![read("mID", Kind::U32, Some(0xc))]
@@ -188,8 +244,24 @@ fn a_load_core_override_gives_its_head(#[case] core: &str, #[case] head: Result<
 )]
 #[case::nothing_read("    pData->mID = 0;\n", "loadData reads nothing")]
 #[case::an_unknown_read(
-    "    pData->setRate(in.readF32());\n",
-    "`pData->setRate(in.readF32());`: a read the generator does not recognize"
+    "    pData->mID = scale(in.readF32());\n",
+    "`pData->mID = scale(in.readF32());`: a read the generator does not recognize"
+)]
+#[case::branches_that_read_differently(
+    "    if (pData->mID != 0) {\n        pData->mOn = in.readU8() != 0;\n    } else {\n        pData->mID = in.readU32();\n    }\n",
+    "`if (pData->mID != 0) {`: branches that read differently"
+)]
+#[case::a_seek_no_load_explains(
+    "    in.mSeekPt = in.mSeekPt + 4u;\n",
+    "`in.mSeekPt = in.mSeekPt + 4u;`: a seek no load explains"
+)]
+#[case::a_load_the_seek_never_passes(
+    "    u8 t2 = in.mBuffer[in.mSeekPt];\n    pData->mOn = t2 != 0;\n",
+    "a load from the buffer that the seek never moves past"
+)]
+#[case::a_load_from_elsewhere(
+    "    u8 t2 = other[in.mSeekPt];\n",
+    "`u8 t2 = other[in.mSeekPt];`: a load from something other than the buffer"
 )]
 #[case::a_conditional_read(
     "    if (pData->mID != 0) {\n        nDDOIO::readData(in, pData->mOn);\n    }\n",
