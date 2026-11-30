@@ -1,6 +1,9 @@
 //! `ddon-client-explorer`'s commands, run over arguments and an output so the binary only
 //! forwards: data goes to the output (stdout), diagnostics to stderr.
 
+mod extract;
+mod verify;
+
 use clap::{Parser, Subcommand};
 use ddon_explorer::ClientFolder;
 use ddon_schema::Layout;
@@ -26,6 +29,10 @@ enum Command {
     },
     /// Print the client layouts every reader and writer takes, one per line.
     Layouts,
+    /// Inflate every archive entry under a folder into another, one folder per archive.
+    Extract(extract::ExtractArgs),
+    /// Read, write back and compare every archive under a folder; a report per format.
+    Verify(verify::VerifyArgs),
 }
 
 /// Why a run did not finish.
@@ -36,6 +43,29 @@ pub enum Failure {
     Usage(clap::Error),
     /// Writing the output failed.
     Output(io::Error),
+    /// A file or folder of the run could not be read or written.
+    Files {
+        /// Which one.
+        path: PathBuf,
+        /// Why.
+        error: io::Error,
+    },
+    /// The container layer refused its own setup (the cipher key).
+    Container(ddon_container::ContainerError),
+    /// The run finished and found this many problems, which its output lists.
+    Findings(usize),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Usage(error) => write!(f, "{error}"),
+            Self::Output(error) => write!(f, "writing the output failed: {error}"),
+            Self::Files { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Container(error) => write!(f, "{error}"),
+            Self::Findings(count) => write!(f, "{count} findings, listed in the output"),
+        }
+    }
 }
 
 impl From<io::Error> for Failure {
@@ -76,6 +106,8 @@ where
                 writeln!(out, "{layout}")?;
             }
         }
+        Command::Extract(args) => extract::run(&args, out)?,
+        Command::Verify(args) => verify::run(&args, out)?,
     }
     Ok(())
 }
@@ -123,7 +155,7 @@ mod tests {
 
     #[rstest]
     #[case::no_command(&[])]
-    #[case::unknown_command(&["extract"])]
+    #[case::unknown_command(&["texture"])]
     #[case::help(&["--help"])]
     fn other_arguments_are_left_to_clap(#[case] args: &[&str]) {
         let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());

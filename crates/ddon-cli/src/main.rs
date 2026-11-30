@@ -12,8 +12,8 @@ fn main() -> ExitCode {
     match run(std::env::args_os(), &context, &mut std::io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Usage(error)) => error.exit(),
-        Err(Failure::Output(error)) => {
-            eprintln!("ddon-client-explorer: writing the output failed: {error}");
+        Err(failure) => {
+            eprintln!("ddon-client-explorer: {failure}");
             ExitCode::FAILURE
         }
     }

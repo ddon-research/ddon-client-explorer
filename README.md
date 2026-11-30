@@ -4,17 +4,18 @@ A Rust library and command line for the files of the Dragon's Dogma Online clien
 write, extract and export its archives and resources, in the shape of SaintCoinach for
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
-**What works today:** only the skeleton. The workspace builds, its tests and checks pass, and
-the binary has two diagnostic commands (`client`, `layouts`). Nothing reads a game file yet;
-the archive containers come next (E1).
+**What works today:** the archive containers (E1). Every `.arc` of the PC client (18,918:
+16,923 ARCC and 1,995 ARCS) reads and writes back byte for byte, and every entry (319,556)
+inflates to its recorded size. `extract` inflates the entries into a folder; `verify` checks
+every archive. The resource schemas come next (E2).
 
 ## The crates
 
 | Crate | Purpose |
 |---|---|
 | `ddon-schema` | The resource file types, one module per class family, read and written in both client layouts (PC and PS4). |
-| `ddon-container` | The ARC, ARCC and ARCS containers, their cipher and zlib layers, the DTI table and path-to-class resolution. |
-| `ddon-explorer` | The library over a client folder: its index, loading by path or DTI, the export routes. |
+| `ddon-container` | The ARC, ARCC and ARCS containers, their cipher and zlib layers: read, written back byte for byte, an entry recompressed at zlib level 6 bit for bit. |
+| `ddon-explorer` | The library over a client folder: its archives, the DTI table (type id to class and extension), the check of every archive; later the export routes. |
 | `ddon-cli` | The `ddon-client-explorer` binary. |
 | `xtask` | The repository's checks (`cargo xtask check`). |
 
@@ -27,18 +28,24 @@ Today:
 ```
 ddon-client-explorer client [--dir <folder>]   # the client folder a run would read, or why there is none
 ddon-client-explorer layouts                   # the client layouts every reader and writer takes
+ddon-client-explorer extract <rom> <out> [--filter glob]
+                                               # every entry inflated to <out>/<archive>/<path>.<ext>
+ddon-client-explorer verify <rom> [--recompress]
+                                               # every archive read, written and compared; a report
+                                               # per format; --recompress counts the entries a
+                                               # level-6 rewrite reproduces
 ```
 
 Planned, in this order of phases:
 
 ```
 ddon-client-explorer
-  extract  <rom> <out> [--filter glob] [--keep-arc-layout]
+  extract  <rom> <out> [--keep-arc-layout]
   texture  <in…> --to dds|png [--mip 0]
   export   <in…> --to json|yaml
   import   <json|yaml…> --out <dir>      # back to binary, byte for byte
   sound    <in…> --to wav [--to flac]
-  verify   <rom>                          # read, write and compare every file
+  verify   <rom>                          # read, write and compare every resource file
 ```
 
 ## Building on Windows
