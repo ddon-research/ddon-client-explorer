@@ -99,12 +99,11 @@ fn fields(out: &mut String, reads: &[Read], depth: usize) {
             out.push_str("),\n");
             continue;
         }
-        let item = format!(
-            "f({:?}, {}, {}),",
-            read.name,
-            kind(&read.kind),
-            offset(read.offset)
-        );
+        let shown = match &read.kind {
+            Kind::Table { class } => format!("Table({class:?})"),
+            other => kind(other).to_owned(),
+        };
+        let item = format!("f({:?}, {shown}, {}),", read.name, offset(read.offset));
         if !line.is_empty() && indent(depth + 1).len() + line.len() + 1 + item.len() > WIDTH {
             flush(out, &mut line, depth + 1);
         }
@@ -159,5 +158,6 @@ fn kind(kind: &Kind) -> &'static str {
         Kind::Resource => "Resource",
         Kind::Words => "Words",
         Kind::List { .. } => "List",
+        Kind::Table { .. } => "Table",
     }
 }

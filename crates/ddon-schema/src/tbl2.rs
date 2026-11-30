@@ -14,7 +14,9 @@
 //! (`MtDataReader::readString`), a `cBitSet<N>` as a word count and the words
 //! (`readDataArray`), a `res_ptr<T>` as a class name and, when that is not empty, a path; a
 //! fixed array or a nested class as its members' reads, in order; an `MtTypedArray<T>` or a
-//! counted loop as a `u32` count and each element's `load`.
+//! counted loop as a `u32` count and each element's `load`; a table the record's constructor
+//! allocates and `loadData` reads with `loadRoot` as that class's whole table, its version
+//! included ([`Kind::Table`]).
 //!
 //! The PC and PS4 layouts are the same bytes: every value is read at its own width, and no
 //! record holds a pointer. [`CLASSES`] is generated from the reconstruction's sources by
@@ -25,6 +27,8 @@
 mod classes;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_embedded;
 #[cfg(test)]
 mod tests_variable;
 mod value;
@@ -65,6 +69,9 @@ pub enum Kind {
     Words,
     /// A counted list: a `u32` count and its records.
     List(List),
+    /// An `rTbl2` table of the named class embedded in the record (`loadRoot` on a member the
+    /// record's constructor allocates): the class's version, head, count and records.
+    Table(&'static str),
 }
 
 /// A counted list's records: its element class and the reads of each.
@@ -93,6 +100,7 @@ impl Kind {
             Self::Resource => "resource",
             Self::Words => "words",
             Self::List(_) => "list",
+            Self::Table(_) => "table",
         }
     }
 
@@ -104,7 +112,7 @@ impl Kind {
             Self::U32 | Self::S32 | Self::F32 | Self::Bool32 => Some(4),
             Self::U64 => Some(8),
             Self::Vector3 => Some(12),
-            Self::String | Self::Resource | Self::Words | Self::List(_) => None,
+            Self::String | Self::Resource | Self::Words | Self::List(_) | Self::Table(_) => None,
         }
     }
 }
@@ -196,23 +204,32 @@ impl Tbl2Class {
     /// with the last record.
     pub fn read(&self, bytes: &[u8], _layout: Layout) -> Result<Table, Error> {
         let mut reader = Reader::new(bytes);
+        let table = self.read_from(&mut reader)?;
+        reader.finish()?;
+        Ok(table)
+    }
+
+    /// The table at the reader: `rTbl2<T>::loadRoot`, which a file holds alone and a record
+    /// may embed.
+    pub(crate) fn read_from(&self, reader: &mut Reader<'_>) -> Result<Table, Error> {
+        let at = reader.at();
         let version = reader.u32("the version")?;
         if version != self.version {
             return Err(Error::Unexpected {
                 what: "the version",
-                at: 0,
+                at,
                 found: version.into(),
                 expected: self.version.into(),
             });
         }
-        let head = read_record(self.head, &mut reader)?;
+        let head = read_record(self.head, reader)?;
         let count = reader.u32("the record count")?;
         // The count comes from the file: reserve no more than its bytes could hold.
-        let mut records = Vec::with_capacity(usize::try_from(count).unwrap_or(0).min(bytes.len()));
+        let room = reader.remaining();
+        let mut records = Vec::with_capacity(usize::try_from(count).unwrap_or(0).min(room));
         for _ in 0..count {
-            records.push(read_record(self.fields, &mut reader)?);
+            records.push(read_record(self.fields, reader)?);
         }
-        reader.finish()?;
         Ok(Table { head, records })
     }
 
@@ -220,13 +237,19 @@ impl Tbl2Class {
     /// values must have the class's fields' kinds.
     pub fn write(&self, table: &Table, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
+        self.write_to(table, &mut writer)?;
+        Ok(writer.bytes)
+    }
+
+    /// The table at the writer's end.
+    pub(crate) fn write_to(&self, table: &Table, writer: &mut Writer) -> Result<(), Error> {
         writer.u32(self.version);
-        write_record(&table.head, self.head, &mut writer)?;
+        write_record(&table.head, self.head, writer)?;
         writer.u32(Writer::len32(table.records.len(), "the record count")?);
         for record in &table.records {
-            write_record(record, self.fields, &mut writer)?;
+            write_record(record, self.fields, writer)?;
         }
-        Ok(writer.bytes)
+        Ok(())
     }
 
     /// The field table: the file's head, then the record's fields from the record's start,
@@ -283,6 +306,11 @@ fn rows_of(
         rows_of(list.element, list.fields, Some(0), rows);
     }
     offset
+}
+
+/// The class named `class`, if this module reads it.
+pub fn by_class(class: &str) -> Option<&'static Tbl2Class> {
+    CLASSES.iter().find(|table| table.class == class)
 }
 
 /// The class whose files have `extension`, if this module reads it.
