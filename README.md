@@ -27,9 +27,11 @@ rTexture (E5), the first E3 classes, the JSON and YAML documents (E5B) and `soun
 - E3's second batch, the same way: rMaterial (14,122 `.mrl`), rModel (14,048 `.mod`), rLayout
   (13,648 `.lot`), rZone (3,141 `.zon`), rScheduler (2,476 `.sdl`), rDDOModelMontage (2,038
   `.dmt`), rEffectProvider (1,882 `.epv`), rMotionList (1,818 `.lmt`) and rObjCollision (1,383
-  `.col`), 54,556 files; rModel also through the PS4 layout and back. rMaterial, rScheduler,
-  rDDOModelMontage, rMotionList and rZone keep their pointer-bearing data as bytes and read the
-  PC layout only.
+  `.col`), 54,556 files. rModel, rMaterial, rScheduler and rDDOModelMontage also through the PS4
+  layout and back, every file (the last three by the reconstructor's host translations, their
+  data kept as PC bytes), and rMotionList's 1,273 of 1,818: the PS4 writer refuses the other
+  545, whose four zeros before a record the PS4 layout cannot tell from its padding. rZone keeps
+  its body (the memory header and the XFS contents pool) as bytes and reads the PC layout only.
 - `export` writes every file of a class the schema reads as a JSON or YAML document naming its
   class and layout (a texture's pixels in a sidecar `.pixels` file), and `import` writes it back:
   303,929 of 303,929 loose files (11,694 rTbl2 of 153 classes, 4,681 XFS of 21, 81,927 rTexture,
