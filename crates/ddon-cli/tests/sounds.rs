@@ -9,7 +9,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
-use ddon_schema::wave::{Adpcm, Chunk, Extension, STANDARD_COEFFICIENTS, Wave, WaveFormat};
+use ddon_schema::wave::{Chunk, Wave};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;
@@ -33,10 +33,97 @@ fn text(path: &Path) -> &str {
     path.to_str().expect("a UTF-8 temporary path")
 }
 
+/// The `fmt ` chunk's fields: `WAVEFORMATEX` and, for tag 2, `ADPCMWAVEFORMAT`'s.
+#[derive(Debug, Clone)]
+struct WaveFormat {
+    tag: u16,
+    channels: u16,
+    sample_rate: u32,
+    byte_rate: u32,
+    block_align: u16,
+    bits_per_sample: u16,
+    extension: Extension,
+}
+
+#[derive(Debug, Clone)]
+enum Extension {
+    None,
+    Adpcm(Adpcm),
+    Bytes(Vec<u8>),
+}
+
+#[derive(Debug, Clone)]
+struct Adpcm {
+    samples_per_block: u16,
+    coefficients: Vec<[i16; 2]>,
+}
+
+/// A synthetic wave: its format and its `data` chunk, if any.
+#[derive(Debug, Clone)]
+struct Synthetic {
+    format: WaveFormat,
+    data: Option<Vec<u8>>,
+}
+
+impl Synthetic {
+    /// The `.xsew` file, through the schema's writer.
+    fn write(&self, layout: Layout) -> Result<Vec<u8>, ddon_schema::Error> {
+        let format = &self.format;
+        let mut fmt = Vec::new();
+        for half in [format.tag, format.channels] {
+            fmt.extend(half.to_le_bytes());
+        }
+        for word in [format.sample_rate, format.byte_rate] {
+            fmt.extend(word.to_le_bytes());
+        }
+        for half in [format.block_align, format.bits_per_sample] {
+            fmt.extend(half.to_le_bytes());
+        }
+        match &format.extension {
+            Extension::None => {}
+            Extension::Adpcm(fields) => {
+                let count = u16::try_from(fields.coefficients.len()).expect("a few pairs");
+                for half in [4 + 4 * count, fields.samples_per_block, count] {
+                    fmt.extend(half.to_le_bytes());
+                }
+                for pair in &fields.coefficients {
+                    fmt.extend(pair.iter().flat_map(|half| half.to_le_bytes()));
+                }
+            }
+            Extension::Bytes(bytes) => {
+                let size = u16::try_from(bytes.len()).expect("a few bytes");
+                fmt.extend(size.to_le_bytes());
+                fmt.extend(bytes);
+            }
+        }
+        let mut chunks = vec![Chunk {
+            id: *b"fmt ",
+            data: fmt,
+        }];
+        chunks.extend(self.data.clone().map(|data| Chunk { id: *b"data", data }));
+        Wave {
+            chunks,
+            trailer: vec![],
+        }
+        .write(layout)
+    }
+}
+
+/// The seven standard coefficient pairs.
+const STANDARD_COEFFICIENTS: [[i16; 2]; 7] = [
+    [256, 0],
+    [512, -256],
+    [0, 0],
+    [192, 64],
+    [240, 0],
+    [460, -208],
+    [392, -232],
+];
+
 /// A Microsoft ADPCM wave of `channels` with blocks of `align` bytes holding `data`.
-fn adpcm(channels: u16, align: u16, data: Vec<u8>) -> Wave {
+fn adpcm(channels: u16, align: u16, data: Vec<u8>) -> Synthetic {
     let frames = (align - 7 * channels) * 2 / channels + 2;
-    Wave {
+    Synthetic {
         format: WaveFormat {
             tag: 2,
             channels,
@@ -49,8 +136,7 @@ fn adpcm(channels: u16, align: u16, data: Vec<u8>) -> Wave {
                 coefficients: STANDARD_COEFFICIENTS.to_vec(),
             }),
         },
-        chunks: vec![Chunk::Data(data)],
-        trailing: vec![],
+        data: Some(data),
     }
 }
 
@@ -76,8 +162,8 @@ fn stereo_block(nibbles: usize) -> Vec<u8> {
     block
 }
 
-fn pcm16(samples: &[i16]) -> Wave {
-    Wave {
+fn pcm16(samples: &[i16]) -> Synthetic {
+    Synthetic {
         format: WaveFormat {
             tag: 1,
             channels: 1,
@@ -87,15 +173,12 @@ fn pcm16(samples: &[i16]) -> Wave {
             bits_per_sample: 16,
             extension: Extension::None,
         },
-        chunks: vec![Chunk::Data(
-            samples.iter().flat_map(|s| s.to_le_bytes()).collect(),
-        )],
-        trailing: vec![],
+        data: Some(samples.iter().flat_map(|s| s.to_le_bytes()).collect()),
     }
 }
 
 /// Converts `wave` to `target` and returns the run's output and the WAV's samples.
-fn convert(wave: &Wave, target: &str) -> (Result<(), Failure>, String, Option<Vec<u8>>) {
+fn convert(wave: &Synthetic, target: &str) -> (Result<(), Failure>, String, Option<Vec<u8>>) {
     let root = TempDir::new().expect("a temporary folder");
     let input = root.path().join("w.xsew");
     std::fs::write(&input, wave.write(Layout::Pc).expect("the wave writes")).expect("a file");
@@ -127,7 +210,7 @@ fn wav_samples(bytes: &[u8]) -> (u16, Vec<i16>) {
 )]
 #[case::pcm16(pcm16(&[1, -2, 3, i16::MIN]), "PCM16", 1, vec![1, -2, 3, i16::MIN])]
 fn each_encoding_converts_to_wav(
-    #[case] wave: Wave,
+    #[case] wave: Synthetic,
     #[case] encoding: &str,
     #[case] channels: u16,
     #[case] first: Vec<i16>,
@@ -145,7 +228,7 @@ fn each_encoding_converts_to_wav(
 #[case::a_short_last_block(adpcm(1, 16, [mono_block(0, 9), mono_block(0, 1)].concat()), 24)]
 #[case::stereo(adpcm(2, 16, stereo_block(2)), 8)]
 #[case::no_samples(adpcm(1, 16, vec![]), 0)]
-fn every_stored_sample_is_decoded_and_no_more(#[case] wave: Wave, #[case] samples: usize) {
+fn every_stored_sample_is_decoded_and_no_more(#[case] wave: Synthetic, #[case] samples: usize) {
     let (result, output, written) = convert(&wave, "wav");
     assert!(result.is_ok(), "{output}");
     let (_, found) = wav_samples(&written.expect("the WAV is written"));
@@ -159,7 +242,7 @@ fn a_wave_converts_to_flac() {
     assert!(written.expect("the FLAC is written").starts_with(b"fLaC"));
 }
 
-fn edited(edit: impl FnOnce(&mut Wave)) -> Wave {
+fn edited(edit: impl FnOnce(&mut Synthetic)) -> Synthetic {
     let mut wave = adpcm(1, 16, mono_block(0, 9));
     edit(&mut wave);
     wave
@@ -172,9 +255,9 @@ fn edited(edit: impl FnOnce(&mut Wave)) -> Wave {
 #[case::eight_bits(edited(|wave| wave.format.bits_per_sample = 8), "Microsoft ADPCM of another width than 4 bits")]
 #[case::block_frames(edited(|wave| if let Extension::Adpcm(fields) = &mut wave.format.extension { fields.samples_per_block = 3; }), "wSamplesPerBlock is not the frames")]
 #[case::a_last_block_without_its_preamble(adpcm(1, 16, [mono_block(0, 9), vec![0; 3]].concat()), "a last block shorter than its preamble")]
-#[case::no_data(edited(|wave| wave.chunks.clear()), "the wave has no data chunk")]
+#[case::no_data(edited(|wave| wave.data = None), "the wave has no `data` chunk")]
 #[case::an_invalid_predictor(adpcm(1, 16, [vec![7], mono_block(0, 9)[1..].to_vec()].concat()), "Microsoft ADPCM: ")]
-fn a_wave_that_does_not_decode_is_a_finding(#[case] wave: Wave, #[case] why: &str) {
+fn a_wave_that_does_not_decode_is_a_finding(#[case] wave: Synthetic, #[case] why: &str) {
     let (result, output, written) = convert(&wave, "wav");
     assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
     assert!(output.starts_with("converted\t0\nfinding\t"), "{output}");
@@ -184,12 +267,18 @@ fn a_wave_that_does_not_decode_is_a_finding(#[case] wave: Wave, #[case] why: &st
 
 #[rstest]
 #[case::a_stream("s.sngw", b"shYF".to_vec(), &["--to", "wav"], "rSoundSourceOggVorbis (.sngw): refused")]
-#[case::not_a_wave("w.xsew", b"RIFX\x04\0\0\0WAVE".to_vec(), &["--to", "wav"], "it does not start with a RIFF chunk")]
-#[case::the_ps4(
+#[case::not_a_wave("w.xsew", b"RIFX\x04\0\0\0WAVE".to_vec(), &["--to", "wav"], "the RIFF tag at byte 0x0")]
+#[case::a_short_format(
     "w.xsew",
-    adpcm(1, 16, mono_block(0, 9)).write(Layout::Pc).expect("writes"),
-    &["--to", "flac", "--layout", "ps4"],
-    "the PS4 client has no such class"
+    Wave { chunks: vec![Chunk { id: *b"fmt ", data: vec![2, 0, 1, 0] }], trailer: vec![] }.write(Layout::Pc).expect("writes"),
+    &["--to", "flac"],
+    "a `fmt ` chunk shorter than its fields"
+)]
+#[case::no_format(
+    "w.xsew",
+    Wave { chunks: vec![Chunk { id: *b"data", data: vec![0; 4] }], trailer: vec![] }.write(Layout::Pc).expect("writes"),
+    &["--to", "wav", "--layout", "ps4"],
+    "the wave has no `fmt ` chunk"
 )]
 fn a_file_that_does_not_convert_is_a_finding(
     #[case] name: &str,

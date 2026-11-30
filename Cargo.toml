@@ -61,6 +61,8 @@ symphonia-codec-adpcm = "0.6"
 
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }
+# A byte buffer's serde form in the schema's documents (base64, MIT OR Apache-2.0).
+base64 = "0.23"
 # Typed errors in the libraries (MIT OR Apache-2.0).
 thiserror = "2.0"
 # The schema types' export and import (MIT OR Apache-2.0).

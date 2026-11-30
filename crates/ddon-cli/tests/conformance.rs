@@ -1,6 +1,6 @@
 //! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): every
-//! loose file of each class the schema knows reads, writes back byte for byte, and an XFS or
-//! texture file also crosses to the PS4 layout and back; a sample of the textures converts to
+//! loose file of each class the schema knows reads, writes back byte for byte, and a file of a
+//! class whose PS4 layout differs (XFS, rTexture, rGUIMessage) also crosses to it and back; a sample of the textures converts to
 //! DDS and PNG. Without the folder each test reports `unavailable` and checks nothing. The
 //! folder is walked once (370,000 files; tens of seconds cold).
 #![expect(
@@ -13,7 +13,7 @@ use ddon_cli::verify::{self, ClassReport, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
-use ddon_schema::catalog::Format;
+use ddon_schema::catalog::{Format, Single};
 use ddon_schema::texture::Texture;
 use ddon_schema::xfs::Xfs;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 
 /// The classes of each family that must round-trip every one of their files: XFS's ten
 /// (037 E2), and every rTbl2 class with loose files that the generated table reads (037 E3a).
-const CLASSES: [(&str, usize); 3] = [("rTbl2", 141), ("XFS", 10), ("wave", 1)];
+const CLASSES: [(&str, usize); 2] = [("rTbl2", 141), ("XFS", 10)];
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.
 const TEXTURE_SAMPLE: usize = 40;
@@ -29,7 +29,7 @@ const TEXTURE_SAMPLE: usize = 40;
 /// One wave in this many is converted, each file name once.
 const WAVE_SAMPLE: usize = 40;
 
-/// The PC client's streams, `nativePC/sound` beside `rom`, of which this many are run.
+/// The PC client's streams, `nativePC/sound` beside `rom`, of which about this many are run.
 const STREAM_SAMPLE: usize = 20;
 
 /// The folder's files, walked once for every check.
@@ -82,17 +82,23 @@ fn every_loose_file_of_a_known_class_round_trips() {
             unread.class, unread.extension, unread.reason
         );
     }
-    let texture = reports.iter().find(|report| report.class == "rTexture");
-    eprintln!(
-        "conformance: rTexture: {} files, every one round-tripped",
-        texture.map_or(0, |report| report.files)
-    );
+    let classes = ["rTexture"]
+        .into_iter()
+        .chain(Single::ALL.map(Single::class));
+    for class in classes {
+        let report = reports.iter().find(|report| report.class == class);
+        let files = report.map_or(0, |report| report.files);
+        eprintln!("conformance: {class}: {files} files, every one round-tripped");
+        assert!(files > 0, "{class} has no file");
+    }
     let crossed = paths.iter().filter_map(|path| {
-        let format =
-            format_of(path).filter(|format| matches!(format, Format::Xfs(_) | Format::Texture))?;
+        let format = format_of(path).filter(|format| widths_differ(*format))?;
         let pc = std::fs::read(path).expect("the file reads");
         assert_eq!(cross(format, &pc), Ok(pc), "{}", shown(path, &rom));
-        Some(format.family())
+        Some(match format {
+            Format::Single(single) => single.class(),
+            _ => format.family(),
+        })
     });
     let mut families = std::collections::BTreeMap::<&str, usize>::new();
     for family in crossed {
@@ -149,11 +155,11 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
     assert!(failures.is_empty(), "{} failed: {shown:#?}", failures.len());
 }
 
-// A file exported as a document and imported back, its sidecar through memory.
+/// A file exported as a document and imported back, the texture's pixels through memory.
 fn through(format: Format, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
     let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
         .map_err(|error| format!("export: {error}"))?;
-    let pixels = exported.sidecar.unwrap_or_default();
+    let pixels = exported.pixels.unwrap_or_default();
     let imported = document::import(&exported.document, form, None, |_| Ok(pixels))
         .map_err(|error| format!("import: {error}"))?;
     Ok(imported.bytes)
@@ -221,7 +227,7 @@ fn a_sample_of_the_waves_converts_to_wav_and_flac_and_the_streams_are_refused() 
     };
     let waves: Vec<&PathBuf> = paths
         .iter()
-        .filter(|path| matches!(format_of(path), Some(Format::Wave)))
+        .filter(|path| matches!(format_of(path), Some(Format::Single(Single::Wave))))
         .collect();
     let mut names = std::collections::BTreeSet::new();
     let sample: Vec<&str> = waves
@@ -278,8 +284,8 @@ fn a_sample_of_the_waves_converts_to_wav_and_flac_and_the_streams_are_refused() 
     );
     assert_eq!(refused, sample.len());
     eprintln!(
-        "conformance: sound: {count} .sngw streams, {} of a sample of {} refused with the reason",
-        refused,
+        "conformance: sound: {count} .sngw streams, {refused} of a sample of {} refused with \
+         the reason",
         sample.len()
     );
 }
@@ -320,8 +326,21 @@ fn format_of(path: &Path) -> Option<Format> {
     extension.and_then(Format::by_extension)
 }
 
+/// Whether the format's PS4 layout differs from the PC's, so its files cross between them.
+fn widths_differ(format: Format) -> bool {
+    match format {
+        Format::Tbl2(_) => false,
+        Format::Xfs(_) | Format::Texture => true,
+        Format::Single(single) => single.widths_differ(),
+    }
+}
+
 /// A PC file written at the PS4 width, read there and written back at the PC width.
 fn cross(format: Format, pc: &[u8]) -> Result<Vec<u8>, ddon_schema::Error> {
+    if let Format::Single(single) = format {
+        let ps4 = single.convert(pc, Layout::Pc, Layout::Ps4)?;
+        return single.convert(&ps4, Layout::Ps4, Layout::Pc);
+    }
     if matches!(format, Format::Texture) {
         let ps4 = Texture::read(pc, Layout::Pc)?.write(Layout::Ps4)?;
         return Texture::read(&ps4, Layout::Ps4)?.write(Layout::Pc);

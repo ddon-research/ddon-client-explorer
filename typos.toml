@@ -27,3 +27,7 @@ Randam = "Randam"
 Traning = "Traning"
 Satuation = "Satuation"
 oll = "oll"
+# rGUIMessage::INDEX's `linkOffst` (DWARF; rGUIMessage.h) and rCollision::PartsInfo's
+# `pGridRegistInfo` (DWARF; rCollision.h).
+Offst = "Offst"
+Regist = "Regist"

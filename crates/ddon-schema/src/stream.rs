@@ -2,7 +2,7 @@
 //! rules (each value read whole at the cursor, `recompilation/src/MT/MtDataReader.cpp`), which
 //! every resource format here shares.
 
-use crate::Error;
+use crate::{Error, Layout};
 
 /// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
 /// past the end is [`Error::Truncated`].
@@ -62,6 +62,40 @@ impl<'a> Reader<'a> {
 
     pub(crate) fn f32(&mut self, what: &'static str) -> Result<f32, Error> {
         self.array(what).map(f32::from_le_bytes)
+    }
+
+    /// A bool stored in one byte as 0 or 1; any other value would not survive the round trip.
+    pub(crate) fn bool(&mut self, what: &'static str) -> Result<bool, Error> {
+        let at = self.at;
+        match self.u8(what)? {
+            0 => Ok(false),
+            1 => Ok(true),
+            found => Err(Error::Unexpected {
+                what,
+                at,
+                found: found.into(),
+                expected: 1,
+            }),
+        }
+    }
+
+    /// An unsigned pointer-sized word (`size_t`, `uintptr`): a `u32` in the PC layout, a `u64`
+    /// in the PS4 one.
+    pub(crate) fn word(&mut self, layout: Layout, what: &'static str) -> Result<u64, Error> {
+        match layout {
+            Layout::Pc => self.u32(what).map(u64::from),
+            Layout::Ps4 => self.u64(what),
+        }
+    }
+
+    /// A signed pointer-sized word, sign-extended from the PC layout's 32 bits.
+    pub(crate) fn signed_word(&mut self, layout: Layout, what: &'static str) -> Result<i64, Error> {
+        match layout {
+            Layout::Pc => self
+                .array(what)
+                .map(|bytes| i64::from(i32::from_le_bytes(bytes))),
+            Layout::Ps4 => self.array(what).map(i64::from_le_bytes),
+        }
     }
 
     /// A u32 in a slot `width` bytes wide (4 or 8): the bytes past the first four must be zero,
@@ -132,6 +166,41 @@ impl Writer {
 
     pub(crate) fn f32(&mut self, value: f32) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub(crate) fn bool(&mut self, value: bool) {
+        self.u8(u8::from(value));
+    }
+
+    /// An unsigned pointer-sized word; the PC layout refuses one past 32 bits.
+    pub(crate) fn word(
+        &mut self,
+        value: u64,
+        layout: Layout,
+        what: &'static str,
+    ) -> Result<(), Error> {
+        match layout {
+            Layout::Pc => self.u32(u32::try_from(value).map_err(|_| Error::Overflow { what })?),
+            Layout::Ps4 => self.u64(value),
+        }
+        Ok(())
+    }
+
+    /// A signed pointer-sized word; the PC layout refuses one past 32 bits.
+    pub(crate) fn signed_word(
+        &mut self,
+        value: i64,
+        layout: Layout,
+        what: &'static str,
+    ) -> Result<(), Error> {
+        match layout {
+            Layout::Pc => {
+                let value = i32::try_from(value).map_err(|_| Error::Overflow { what })?;
+                self.bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            Layout::Ps4 => self.bytes.extend_from_slice(&value.to_le_bytes()),
+        }
+        Ok(())
     }
 
     /// A u32 in a slot `width` bytes wide, zero-extended.

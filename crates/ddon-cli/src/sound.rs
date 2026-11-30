@@ -13,7 +13,8 @@ use crate::Failure;
 use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
 use clap::{Args, ValueEnum};
 use ddon_schema::Layout;
-use ddon_schema::wave::{self, Wave};
+use ddon_schema::catalog::Single;
+use ddon_schema::wave::Wave;
 use decode::Pcm;
 use rayon::prelude::*;
 use std::io::Write;
@@ -60,7 +61,9 @@ pub(crate) struct SoundArgs {
 
 /// `sound`'s files: the sources under a folder, each output named without its extension.
 const NAMING: Naming = Naming {
-    wanted: |path| has_extension(path, wave::EXTENSION) || has_extension(path, STREAM_EXTENSION),
+    wanted: |path| {
+        has_extension(path, Single::Wave.extension()) || has_extension(path, STREAM_EXTENSION)
+    },
     output: |relative| relative.with_extension(""),
 };
 

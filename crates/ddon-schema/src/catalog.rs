@@ -1,12 +1,21 @@
 //! Which class reads which file: a loose file's extension names its class (`getExt()`), and
 //! the class its format.
 
+use crate::collision::Collision;
+use crate::effect_anim::EffectAnim;
+use crate::effect_list::EffectList;
+use crate::gui_message::GuiMessage;
+use crate::msg_set::MsgSet;
+use crate::quest_text::QuestText;
+use crate::render_target::RenderTarget;
+use crate::sound_bank::SoundBank;
+use crate::sound_request::SoundRequest;
 use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
-use crate::wave::{self, Wave};
+use crate::wave::Wave;
 use crate::xfs::Xfs;
 use crate::{Error, Layout};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A class whose files are standalone XFS, by the format census
 /// (`resources/format-census.txt`'s `differs: 32-bit XFS` lines, m2-plan §1.8). rZone, the
@@ -54,8 +63,160 @@ pub enum Format {
     Xfs(&'static XfsClass),
     /// rTexture, MT's texture container ([`crate::texture`]).
     Texture,
-    /// rSoundSourceMSADPCM, the PC client's RIFF WAVE files ([`crate::wave`]).
+    /// A class with a module of its own (E3's batches).
+    Single(Single),
+}
+
+/// The classes with a module of their own, each its format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Single {
+    /// rSoundSourceMSADPCM, RIFF WAVE ([`crate::wave`]).
     Wave,
+    /// rEffectAnim ([`crate::effect_anim`]).
+    EffectAnim,
+    /// rGUIMessage ([`crate::gui_message`]).
+    GuiMessage,
+    /// rMsgSet ([`crate::msg_set`]).
+    MsgSet,
+    /// rSoundBank ([`crate::sound_bank`]).
+    SoundBank,
+    /// rSoundRequest ([`crate::sound_request`]).
+    SoundRequest,
+    /// rEffectList ([`crate::effect_list`]).
+    EffectList,
+    /// rCollision ([`crate::collision`]).
+    Collision,
+    /// rRenderTargetTexture ([`crate::render_target`]).
+    RenderTarget,
+    /// rQuestTextData ([`crate::quest_text`]).
+    QuestText,
+}
+
+impl Single {
+    /// Every one, in a fixed order.
+    pub const ALL: [Self; 10] = [
+        Self::Wave,
+        Self::EffectAnim,
+        Self::GuiMessage,
+        Self::MsgSet,
+        Self::SoundBank,
+        Self::SoundRequest,
+        Self::EffectList,
+        Self::Collision,
+        Self::RenderTarget,
+        Self::QuestText,
+    ];
+
+    /// The resource class's name.
+    pub const fn class(self) -> &'static str {
+        match self {
+            Self::Wave => "rSoundSourceMSADPCM",
+            Self::EffectAnim => "rEffectAnim",
+            Self::GuiMessage => "rGUIMessage",
+            Self::MsgSet => "rMsgSet",
+            Self::SoundBank => "rSoundBank",
+            Self::SoundRequest => "rSoundRequest",
+            Self::EffectList => "rEffectList",
+            Self::Collision => "rCollision",
+            Self::RenderTarget => "rRenderTargetTexture",
+            Self::QuestText => "rQuestTextData",
+        }
+    }
+
+    /// Its files' extension (`getExt()`, or the archives' for a PC-only class).
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Wave => "xsew",
+            Self::EffectAnim => "ean",
+            Self::GuiMessage => "gmd",
+            Self::MsgSet => "mss",
+            Self::SoundBank => "sbkr",
+            Self::SoundRequest => "srqr",
+            Self::EffectList => "efl",
+            Self::Collision => "sbc",
+            Self::RenderTarget => "rtex",
+            Self::QuestText => "qtd",
+        }
+    }
+
+    /// Whether its PS4 layout differs from the PC's, so a file converts between them.
+    pub const fn widths_differ(self) -> bool {
+        matches!(
+            self,
+            Self::GuiMessage | Self::SoundBank | Self::SoundRequest | Self::Collision
+        )
+    }
+
+    /// Reads `bytes`, a file of this class, in `layout`.
+    pub fn read(self, bytes: &[u8], layout: Layout) -> Result<Model, Error> {
+        Ok(match self {
+            Self::Wave => Model::Wave(Wave::read(bytes, layout)?),
+            Self::EffectAnim => Model::EffectAnim(EffectAnim::read(bytes, layout)?),
+            Self::GuiMessage => Model::GuiMessage(GuiMessage::read(bytes, layout)?),
+            Self::MsgSet => Model::MsgSet(MsgSet::read(bytes, layout)?),
+            Self::SoundBank => Model::SoundBank(SoundBank::read(bytes, layout)?),
+            Self::SoundRequest => Model::SoundRequest(SoundRequest::read(bytes, layout)?),
+            Self::EffectList => Model::EffectList(EffectList::read(bytes, layout)?),
+            Self::Collision => Model::Collision(Collision::read(bytes, layout)?),
+            Self::RenderTarget => Model::RenderTarget(RenderTarget::read(bytes, layout)?),
+            Self::QuestText => Model::QuestText(QuestText::read(bytes, layout)?),
+        })
+    }
+
+    /// Reads `bytes` in `from` and writes the model in `to`.
+    pub fn convert(self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
+        self.read(bytes, from)?.write(to)
+    }
+}
+
+/// A file of a [`Single`] class, read: its model under the module's name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Model {
+    Wave(Wave),
+    EffectAnim(EffectAnim),
+    GuiMessage(GuiMessage),
+    MsgSet(MsgSet),
+    SoundBank(SoundBank),
+    SoundRequest(SoundRequest),
+    EffectList(EffectList),
+    Collision(Collision),
+    RenderTarget(RenderTarget),
+    QuestText(QuestText),
+}
+
+impl Model {
+    /// The class the model is a file of.
+    pub const fn single(&self) -> Single {
+        match self {
+            Self::Wave(_) => Single::Wave,
+            Self::EffectAnim(_) => Single::EffectAnim,
+            Self::GuiMessage(_) => Single::GuiMessage,
+            Self::MsgSet(_) => Single::MsgSet,
+            Self::SoundBank(_) => Single::SoundBank,
+            Self::SoundRequest(_) => Single::SoundRequest,
+            Self::EffectList(_) => Single::EffectList,
+            Self::Collision(_) => Single::Collision,
+            Self::RenderTarget(_) => Single::RenderTarget,
+            Self::QuestText(_) => Single::QuestText,
+        }
+    }
+
+    /// Writes the file in `layout`.
+    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+        match self {
+            Self::Wave(model) => model.write(layout),
+            Self::EffectAnim(model) => model.write(layout),
+            Self::GuiMessage(model) => model.write(layout),
+            Self::MsgSet(model) => model.write(layout),
+            Self::SoundBank(model) => model.write(layout),
+            Self::SoundRequest(model) => model.write(layout),
+            Self::EffectList(model) => model.write(layout),
+            Self::Collision(model) => model.write(layout),
+            Self::RenderTarget(model) => model.write(layout),
+            Self::QuestText(model) => model.write(layout),
+        }
+    }
 }
 
 /// rTexture's extension.
@@ -71,15 +232,21 @@ impl Format {
             .map(Self::Tbl2)
             .or_else(|| xfs.map(Self::Xfs))
             .or_else(|| (extension == TEXTURE_EXTENSION).then_some(Self::Texture))
-            .or_else(|| (extension == wave::EXTENSION).then_some(Self::Wave))
+            .or_else(|| {
+                let mut singles = Single::ALL.into_iter();
+                singles
+                    .find(|single| single.extension() == extension)
+                    .map(Self::Single)
+            })
     }
 
-    /// Every class, the tables first, each family in its list's order, then rTexture and
-    /// rSoundSourceMSADPCM.
+    /// Every class, the tables first, each family in its list's order, then rTexture and the
+    /// classes with a module of their own.
     pub fn all() -> impl Iterator<Item = Self> {
         let tables = tbl2::CLASSES.iter().map(Self::Tbl2);
         let xfs = XFS_CLASSES.iter().map(Self::Xfs);
-        tables.chain(xfs).chain([Self::Texture, Self::Wave])
+        let singles = Single::ALL.into_iter().map(Self::Single);
+        tables.chain(xfs).chain([Self::Texture]).chain(singles)
     }
 
     /// The resource class's name.
@@ -88,7 +255,7 @@ impl Format {
             Self::Tbl2(class) => class.class,
             Self::Xfs(class) => class.class,
             Self::Texture => "rTexture",
-            Self::Wave => "rSoundSourceMSADPCM",
+            Self::Single(single) => single.class(),
         }
     }
 
@@ -98,7 +265,7 @@ impl Format {
             Self::Tbl2(_) => "rTbl2",
             Self::Xfs(_) => "XFS",
             Self::Texture => "texture",
-            Self::Wave => "wave",
+            Self::Single(_) => "class",
         }
     }
 
@@ -109,14 +276,14 @@ impl Format {
             Self::Tbl2(class) => class.write(&class.read(bytes, layout)?, layout),
             Self::Xfs(_) => Xfs::read(bytes, layout)?.write(layout),
             Self::Texture => Texture::read(bytes, layout)?.write(layout),
-            Self::Wave => Wave::read(bytes, layout)?.write(layout),
+            Self::Single(single) => single.read(bytes, layout)?.write(layout),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Format, XFS_CLASSES};
+    use super::{Format, Single, XFS_CLASSES};
     use crate::tbl2::{self, Table, Value};
     use crate::xfs::{Class, Xfs};
     use crate::{Error, Layout};
@@ -127,7 +294,8 @@ mod tests {
     #[case::an_xfs_class("fsm", Some(("rAIFSM", "XFS")))]
     #[case::the_last_xfs_class("tde", Some(("rTexDetailEdit", "XFS")))]
     #[case::a_texture("tex", Some(("rTexture", "texture")))]
-    #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", "wave")))]
+    #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", "class")))]
+    #[case::the_last_single_class("mss", Some(("rMsgSet", "class")))]
     #[case::a_container_class("zon", None)]
     #[case::unknown("arc", None)]
     #[case::empty("", None)]
@@ -145,7 +313,7 @@ mod tests {
     #[test]
     fn every_class_is_listed_once() {
         let mut classes: Vec<_> = Format::all().map(Format::class).collect();
-        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 2;
+        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 1 + Single::ALL.len();
         assert_eq!(classes.len(), expected);
         classes.sort_unstable();
         classes.dedup();

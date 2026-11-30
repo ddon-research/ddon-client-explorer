@@ -9,20 +9,20 @@
 //!   tbl2: { head: [], records: [...] }
 //! ```
 //!
-//! `data` is the schema's model under its family's name (`tbl2`, `xfs`, `texture`, `wave`).
-//! Bulk bytes go to a sidecar file beside the document: a texture's pixels (its subresources
-//! one after another as the `.tex` file holds them) and a wave's samples (its `data` chunks in
-//! order). The document names the sidecar and each part's length, so a reader of the document
-//! gets the header's values without megabytes of numbers, and the bytes stay a binary file. A
-//! float keeps its bits ([`ddon_schema`]'s `float` form: a finite value as a number, an
-//! infinity or a NaN as a string of its bits).
+//! `data` is the schema's model under its family's name (`tbl2`, `xfs`, `texture`), or for a
+//! class with a module of its own under `class` and the module's name (`class: { gui_message:
+//! … }`). A texture's
+//! pixels go to a sidecar file beside the document, its subresources one after another as the
+//! `.tex` file holds them, and the document names the sidecar and each subresource's length:
+//! a reader of the document gets the header's values without megabytes of numbers, and the
+//! pixels stay a binary file. A float keeps its bits ([`ddon_schema`]'s `float` form: a finite
+//! value as a number, an infinity or a NaN as a string of its bits).
 
 use clap::ValueEnum;
 use ddon_schema::Layout;
-use ddon_schema::catalog::Format;
+use ddon_schema::catalog::{Format, Model};
 use ddon_schema::tbl2::Table;
 use ddon_schema::texture::{Header, ShFactor, Texture};
-use ddon_schema::wave::{Chunk, Opaque, Wave, WaveFormat};
 use ddon_schema::xfs::Xfs;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -55,16 +55,6 @@ impl TextForm {
     }
 }
 
-/// The extension of the sidecar a format's document has, if it has one: `pixels` for a
-/// texture, `samples` for a wave.
-pub const fn sidecar_extension(format: Format) -> Option<&'static str> {
-    match format {
-        Format::Texture => Some("pixels"),
-        Format::Wave => Some("samples"),
-        Format::Tbl2(_) | Format::Xfs(_) => None,
-    }
-}
-
 /// Why a file did not export, or a document did not import.
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
@@ -82,14 +72,12 @@ pub enum DocumentError {
         family: &'static str,
         data: &'static str,
     },
-    #[error("the sidecar file `{0}` is not a file name beside the document")]
-    SidecarName(String),
-    #[error("the sidecar file `{file}`: {error}")]
-    SidecarRead { file: String, error: io::Error },
-    #[error("the sidecar file holds {found} bytes, not the {expected} the lengths add up to")]
-    SidecarLength { found: usize, expected: usize },
-    #[error("the document names {lengths} lengths for its {parts} data chunks")]
-    SidecarParts { lengths: usize, parts: usize },
+    #[error("the pixels' file `{0}` is not a file name beside the document")]
+    PixelsName(String),
+    #[error("the pixels' file `{file}`: {error}")]
+    PixelsRead { file: String, error: io::Error },
+    #[error("the pixels' file holds {found} bytes, not the {expected} the lengths add up to")]
+    PixelsLength { found: usize, expected: usize },
 }
 
 /// A document: the class, the layout its file was read in, and the values.
@@ -108,7 +96,9 @@ enum Data {
     Tbl2(Table),
     Xfs(Xfs),
     Texture(TextureData),
-    Wave(WaveData),
+    /// A class with a module of its own, under `class` and then the module's name.
+    #[serde(rename = "class")]
+    Single(Model),
 }
 
 impl Data {
@@ -117,7 +107,7 @@ impl Data {
             Self::Tbl2(_) => "tbl2",
             Self::Xfs(_) => "xfs",
             Self::Texture(_) => "texture",
-            Self::Wave(_) => "wave",
+            Self::Single(_) => "class",
         }
     }
 }
@@ -128,80 +118,50 @@ impl Data {
 struct TextureData {
     header: Header,
     sh_factor: Option<ShFactor>,
-    pixels: Sidecar,
+    pixels: PixelsFile,
 }
 
-/// A wave with its `data` chunks' bytes in a sidecar file: each `data` chunk of `chunks` is
-/// empty, its bytes the sidecar's part at the same place.
+/// The sidecar: its file name beside the document, and each subresource's length in it.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct WaveData {
-    format: WaveFormat,
-    chunks: Vec<Chunk>,
-    trailing: Vec<Opaque>,
-    samples: Sidecar,
-}
-
-/// A sidecar: its file name beside the document, and each part's length in it.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Sidecar {
+struct PixelsFile {
     file: String,
     lengths: Vec<usize>,
 }
 
-/// An exported file: the document, and the bytes of the sidecar file it names, if any.
+/// An exported file: the document, and a texture's pixels for the sidecar file it names.
 pub struct Exported {
     pub document: Vec<u8>,
-    pub sidecar: Option<Vec<u8>>,
+    pub pixels: Option<Vec<u8>>,
 }
 
-/// The document of `bytes`, a file of `format` in `layout`; bulk bytes go to `sidecar_file`,
-/// a file name beside the document.
+/// The document of `bytes`, a file of `format` in `layout`; a texture's pixels go to
+/// `pixels_file`, a file name beside the document.
 pub fn export(
     format: Format,
     bytes: &[u8],
     layout: Layout,
     form: TextForm,
-    sidecar_file: &str,
+    pixels_file: &str,
 ) -> Result<Exported, DocumentError> {
-    let mut sidecar = None;
-    let mut side = |parts: Vec<Vec<u8>>| {
-        let lengths = parts.iter().map(Vec::len).collect();
-        sidecar = Some(parts.concat());
-        Sidecar {
-            file: sidecar_file.to_owned(),
-            lengths,
-        }
-    };
+    let mut pixels = None;
     let data = match format {
         Format::Tbl2(class) => Data::Tbl2(class.read(bytes, layout)?),
         Format::Xfs(_) => Data::Xfs(Xfs::read(bytes, layout)?),
         Format::Texture => {
             let texture = Texture::read(bytes, layout)?;
+            let lengths = texture.subresources.iter().map(Vec::len).collect();
+            pixels = Some(texture.subresources.concat());
             Data::Texture(TextureData {
                 header: texture.header,
                 sh_factor: texture.sh_factor,
-                pixels: side(texture.subresources),
+                pixels: PixelsFile {
+                    file: pixels_file.to_owned(),
+                    lengths,
+                },
             })
         }
-        Format::Wave => {
-            let mut wave = Wave::read(bytes, layout)?;
-            let parts = wave
-                .chunks
-                .iter_mut()
-                .filter_map(|chunk| match chunk {
-                    Chunk::Data(bytes) => Some(std::mem::take(bytes)),
-                    Chunk::Sampler(_) | Chunk::Other(_) => None,
-                })
-                .collect();
-            Data::Wave(WaveData {
-                format: wave.format,
-                chunks: wave.chunks,
-                trailing: wave.trailing,
-                samples: side(parts),
-            })
-        }
+        Format::Single(single) => Data::Single(single.read(bytes, layout)?),
     };
     let document = Document {
         class: format.class().to_owned(),
@@ -218,16 +178,16 @@ pub fn export(
             .map_err(|error| DocumentError::Yaml(error.to_string()))?
             .into_bytes(),
     };
-    Ok(Exported { document, sidecar })
+    Ok(Exported { document, pixels })
 }
 
 /// The file a document holds, written in `layout` or, without one, the document's; a
-/// sidecar is read through `sidecar`, given its file name.
+/// texture's sidecar is read through `pixels`, given its file name.
 pub fn import(
     document: &[u8],
     form: TextForm,
     layout: Option<Layout>,
-    sidecar: impl FnOnce(&str) -> io::Result<Vec<u8>>,
+    pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
 ) -> Result<Imported, DocumentError> {
     let document: Document = match form {
         TextForm::Json => serde_json::from_slice(document)?,
@@ -241,13 +201,10 @@ pub fn import(
     let bytes = match (format, document.data) {
         (Format::Tbl2(class), Data::Tbl2(table)) => class.write(&table, layout)?,
         (Format::Xfs(_), Data::Xfs(xfs)) => xfs.write(layout)?,
-        (Format::Texture, Data::Texture(texture)) => Texture {
-            subresources: parts(texture.pixels, sidecar)?,
-            header: texture.header,
-            sh_factor: texture.sh_factor,
+        (Format::Texture, Data::Texture(texture)) => texture_of(texture, pixels)?.write(layout)?,
+        (Format::Single(single), Data::Single(model)) if model.single() == single => {
+            model.write(layout)?
         }
-        .write(layout)?,
-        (Format::Wave, Data::Wave(wave)) => wave_of(wave, sidecar)?.write(layout)?,
         (_, data) => {
             return Err(DocumentError::Family {
                 class: document.class,
@@ -268,73 +225,43 @@ pub struct Imported {
     pub bytes: Vec<u8>,
 }
 
-/// The wave with each empty `data` chunk given its sidecar part.
-fn wave_of(
-    data: WaveData,
-    sidecar: impl FnOnce(&str) -> io::Result<Vec<u8>>,
-) -> Result<Wave, DocumentError> {
-    let mut chunks = data.chunks;
-    let slots: Vec<&mut Vec<u8>> = chunks
-        .iter_mut()
-        .filter_map(|chunk| match chunk {
-            Chunk::Data(bytes) => Some(bytes),
-            Chunk::Sampler(_) | Chunk::Other(_) => None,
-        })
-        .collect();
-    if slots.len() != data.samples.lengths.len() {
-        return Err(DocumentError::SidecarParts {
-            lengths: data.samples.lengths.len(),
-            parts: slots.len(),
-        });
-    }
-    if slots.iter().any(|slot| !slot.is_empty()) {
-        return Err(DocumentError::Schema(ddon_schema::Error::Invalid {
-            what: "a data chunk",
-            why: "its bytes are the sidecar's, so the document's must be empty",
-        }));
-    }
-    for (slot, part) in slots.into_iter().zip(parts(data.samples, sidecar)?) {
-        *slot = part;
-    }
-    Ok(Wave {
-        format: data.format,
-        chunks,
-        trailing: data.trailing,
-    })
-}
-
-/// The sidecar's parts, read through `sidecar` and cut at the lengths.
-fn parts(
-    named: Sidecar,
-    sidecar: impl FnOnce(&str) -> io::Result<Vec<u8>>,
-) -> Result<Vec<Vec<u8>>, DocumentError> {
-    let file = named.file;
+fn texture_of(
+    data: TextureData,
+    pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
+) -> Result<Texture, DocumentError> {
+    let file = data.pixels.file;
     let bare = Path::new(&file).file_name().and_then(|name| name.to_str());
     if bare != Some(file.as_str()) || file.contains(['/', '\\']) {
-        return Err(DocumentError::SidecarName(file));
+        return Err(DocumentError::PixelsName(file));
     }
-    let bytes = sidecar(&file).map_err(|error| DocumentError::SidecarRead {
+    let bytes = pixels(&file).map_err(|error| DocumentError::PixelsRead {
         file: file.clone(),
         error,
     })?;
-    let mut lengths = named.lengths.iter();
+    let mut lengths = data.pixels.lengths.iter();
     let expected = lengths.try_fold(0usize, |sum, &length| sum.checked_add(length));
     if expected != Some(bytes.len()) {
-        return Err(DocumentError::SidecarLength {
+        return Err(DocumentError::PixelsLength {
             found: bytes.len(),
             expected: expected.unwrap_or(usize::MAX),
         });
     }
     let mut rest = bytes.as_slice();
-    Ok(named
+    let subresources = data
+        .pixels
         .lengths
         .iter()
         .map(|&length| {
-            let (part, after) = rest.split_at(length);
+            let (subresource, after) = rest.split_at(length);
             rest = after;
-            part.to_vec()
+            subresource.to_vec()
         })
-        .collect())
+        .collect();
+    Ok(Texture {
+        header: data.header,
+        sh_factor: data.sh_factor,
+        subresources,
+    })
 }
 
 /// YAML as written: strings quoted or plain, never folded into block scalars, whose line
