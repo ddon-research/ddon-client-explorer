@@ -4,7 +4,7 @@ A Rust library and command line for the files of the Dragon's Dogma Online clien
 write, extract and export its archives and resources, in the shape of SaintCoinach for
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
-**What works today:** the archive containers (E1), the schema framework (E2) and rTexture (E5).
+**What works today:** the archive containers (E1), the schema framework (E2) rTexture (E5) and the first E3 classes.
 
 - Every `.arc` of the PC client (18,918: 16,923 ARCC and 1,995 ARCS) reads and writes back byte
   for byte, and every entry (319,556) inflates to its recorded size; `extract` inflates the

@@ -1,8 +1,14 @@
 //! Which class reads which file: a loose file's extension names its class (`getExt()`), and
 //! the class its format.
 
+use crate::effect_anim::EffectAnim;
+use crate::gui_message::GuiMessage;
+use crate::msg_set::MsgSet;
+use crate::sound_bank::SoundBank;
+use crate::sound_request::SoundRequest;
 use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
+use crate::wave::Wave;
 use crate::xfs::Xfs;
 use crate::{Error, Layout};
 use serde::Serialize;
@@ -53,6 +59,92 @@ pub enum Format {
     Xfs(&'static XfsClass),
     /// rTexture, MT's texture container ([`crate::texture`]).
     Texture,
+    /// A class with a module of its own (E3's batches).
+    Single(Single),
+}
+
+/// The classes with a module of their own, each its format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Single {
+    /// rSoundSourceMSADPCM, RIFF WAVE ([`crate::wave`]).
+    Wave,
+    /// rEffectAnim ([`crate::effect_anim`]).
+    EffectAnim,
+    /// rGUIMessage ([`crate::gui_message`]).
+    GuiMessage,
+    /// rMsgSet ([`crate::msg_set`]).
+    MsgSet,
+    /// rSoundBank ([`crate::sound_bank`]).
+    SoundBank,
+    /// rSoundRequest ([`crate::sound_request`]).
+    SoundRequest,
+}
+
+impl Single {
+    /// Every one, in a fixed order.
+    pub const ALL: [Self; 6] = [
+        Self::Wave,
+        Self::EffectAnim,
+        Self::GuiMessage,
+        Self::MsgSet,
+        Self::SoundBank,
+        Self::SoundRequest,
+    ];
+
+    /// The resource class's name.
+    pub const fn class(self) -> &'static str {
+        match self {
+            Self::Wave => "rSoundSourceMSADPCM",
+            Self::EffectAnim => "rEffectAnim",
+            Self::GuiMessage => "rGUIMessage",
+            Self::MsgSet => "rMsgSet",
+            Self::SoundBank => "rSoundBank",
+            Self::SoundRequest => "rSoundRequest",
+        }
+    }
+
+    /// Its files' extension (`getExt()`, or the archives' for a PC-only class).
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Wave => "xsew",
+            Self::EffectAnim => "ean",
+            Self::GuiMessage => "gmd",
+            Self::MsgSet => "mss",
+            Self::SoundBank => "sbkr",
+            Self::SoundRequest => "srqr",
+        }
+    }
+
+    /// Whether its PS4 layout differs from the PC's, so a file converts between them.
+    pub const fn widths_differ(self) -> bool {
+        matches!(
+            self,
+            Self::GuiMessage | Self::SoundBank | Self::SoundRequest
+        )
+    }
+
+    fn round_trip(self, bytes: &[u8], layout: Layout) -> Result<Vec<u8>, Error> {
+        match self {
+            Self::Wave => Wave::read(bytes, layout)?.write(layout),
+            Self::EffectAnim => EffectAnim::read(bytes, layout)?.write(layout),
+            Self::GuiMessage => GuiMessage::read(bytes, layout)?.write(layout),
+            Self::MsgSet => MsgSet::read(bytes, layout)?.write(layout),
+            Self::SoundBank => SoundBank::read(bytes, layout)?.write(layout),
+            Self::SoundRequest => SoundRequest::read(bytes, layout)?.write(layout),
+        }
+    }
+
+    /// Reads `bytes` in `from` and writes the model in `to`.
+    pub fn convert(self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
+        match self {
+            Self::Wave => Wave::read(bytes, from)?.write(to),
+            Self::EffectAnim => EffectAnim::read(bytes, from)?.write(to),
+            Self::GuiMessage => GuiMessage::read(bytes, from)?.write(to),
+            Self::MsgSet => MsgSet::read(bytes, from)?.write(to),
+            Self::SoundBank => SoundBank::read(bytes, from)?.write(to),
+            Self::SoundRequest => SoundRequest::read(bytes, from)?.write(to),
+        }
+    }
 }
 
 /// rTexture's extension.
@@ -68,13 +160,21 @@ impl Format {
             .map(Self::Tbl2)
             .or_else(|| xfs.map(Self::Xfs))
             .or_else(|| (extension == TEXTURE_EXTENSION).then_some(Self::Texture))
+            .or_else(|| {
+                let mut singles = Single::ALL.into_iter();
+                singles
+                    .find(|single| single.extension() == extension)
+                    .map(Self::Single)
+            })
     }
 
-    /// Every class, the tables first, each family in its list's order, then rTexture.
+    /// Every class, the tables first, each family in its list's order, then rTexture and the
+    /// classes with a module of their own.
     pub fn all() -> impl Iterator<Item = Self> {
         let tables = tbl2::CLASSES.iter().map(Self::Tbl2);
         let xfs = XFS_CLASSES.iter().map(Self::Xfs);
-        tables.chain(xfs).chain([Self::Texture])
+        let singles = Single::ALL.into_iter().map(Self::Single);
+        tables.chain(xfs).chain([Self::Texture]).chain(singles)
     }
 
     /// The resource class's name.
@@ -83,6 +183,7 @@ impl Format {
             Self::Tbl2(class) => class.class,
             Self::Xfs(class) => class.class,
             Self::Texture => "rTexture",
+            Self::Single(single) => single.class(),
         }
     }
 
@@ -92,6 +193,7 @@ impl Format {
             Self::Tbl2(_) => "rTbl2",
             Self::Xfs(_) => "XFS",
             Self::Texture => "texture",
+            Self::Single(_) => "class",
         }
     }
 
@@ -102,13 +204,14 @@ impl Format {
             Self::Tbl2(class) => class.write(&class.read(bytes, layout)?, layout),
             Self::Xfs(_) => Xfs::read(bytes, layout)?.write(layout),
             Self::Texture => Texture::read(bytes, layout)?.write(layout),
+            Self::Single(single) => single.round_trip(bytes, layout),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Format, XFS_CLASSES};
+    use super::{Format, Single, XFS_CLASSES};
     use crate::tbl2::{self, Table, Value};
     use crate::xfs::{Class, Xfs};
     use crate::{Error, Layout};
@@ -119,6 +222,8 @@ mod tests {
     #[case::an_xfs_class("fsm", Some(("rAIFSM", "XFS")))]
     #[case::the_last_xfs_class("tde", Some(("rTexDetailEdit", "XFS")))]
     #[case::a_texture("tex", Some(("rTexture", "texture")))]
+    #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", "class")))]
+    #[case::the_last_single_class("mss", Some(("rMsgSet", "class")))]
     #[case::a_container_class("zon", None)]
     #[case::unknown("arc", None)]
     #[case::empty("", None)]
@@ -136,7 +241,7 @@ mod tests {
     #[test]
     fn every_class_is_listed_once() {
         let mut classes: Vec<_> = Format::all().map(Format::class).collect();
-        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 1;
+        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 1 + Single::ALL.len();
         assert_eq!(classes.len(), expected);
         classes.sort_unstable();
         classes.dedup();
