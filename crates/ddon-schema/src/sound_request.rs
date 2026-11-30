@@ -373,7 +373,11 @@ impl SoundRequest {
 fn element_members() -> (Vec<Member>, Vec<Member>) {
     let (mut head, mut tail) = (Vec::new(), Vec::new());
     for &(name, kind, at, _) in &ELEMENT_FIELDS {
-        let part = if at < ELEMENT_HEAD { &mut head } else { &mut tail };
+        let part = if at < ELEMENT_HEAD {
+            &mut head
+        } else {
+            &mut tail
+        };
         part.push(Member { name, kind });
     }
     (head, tail)

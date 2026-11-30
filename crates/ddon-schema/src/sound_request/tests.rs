@@ -14,7 +14,8 @@ fn element(bank: i32) -> RequestElement {
     let (head_members, tail_members) = element_members();
     assert_eq!(size(&head_members), Ok(ELEMENT_HEAD));
     assert_eq!(size(&tail_members), Ok(ELEMENT_TAIL));
-    let record = |bytes: &[u8], members| Record::read(&mut Reader::new(bytes), members).expect("reads");
+    let record =
+        |bytes: &[u8], members| Record::read(&mut Reader::new(bytes), members).expect("reads");
     RequestElement {
         head: record(&head, &head_members),
         bank: 0,

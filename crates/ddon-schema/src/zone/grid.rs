@@ -144,7 +144,12 @@ impl Grid {
     pub(super) fn read(reader: &mut Reader<'_>) -> Result<Self, Error> {
         let at = reader.at();
         let magic = reader.u32("cGridCollision::mMagic")?;
-        expect("cGridCollision::mMagic", at, magic.into(), GRID_MAGIC.into())?;
+        expect(
+            "cGridCollision::mMagic",
+            at,
+            magic.into(),
+            GRID_MAGIC.into(),
+        )?;
         let version = reader.u32("cGridCollision::mVersion")?;
         expect(
             "cGridCollision::mVersion",
@@ -333,8 +338,29 @@ pub(super) fn field_table() -> Vec<FieldRow> {
         row("cGridCollision", "mFlgStaticMode", "bool", 0x2d, 1, 0x131),
         row("StaticGridInfo", "mLeafNum", "u16", 0, 2, 0),
         row("StaticGridInfo", "mLeafStart", "u32", 4, 4, 4),
-        row("cGridCollisionRegistInfo", "mRegistAABBMinPos", "MtFloat3", 0, 12, 0),
-        row("cGridCollisionRegistInfo", "mRegistParam", "u32", 12, 4, 0xc),
-        row("cGridCollisionRegistInfo", "mRegistAABBMaxPos", "MtFloat3", 0x10, 12, 0x10),
+        row(
+            "cGridCollisionRegistInfo",
+            "mRegistAABBMinPos",
+            "MtFloat3",
+            0,
+            12,
+            0,
+        ),
+        row(
+            "cGridCollisionRegistInfo",
+            "mRegistParam",
+            "u32",
+            12,
+            4,
+            0xc,
+        ),
+        row(
+            "cGridCollisionRegistInfo",
+            "mRegistAABBMaxPos",
+            "MtFloat3",
+            0x10,
+            12,
+            0x10,
+        ),
     ]
 }

@@ -15,7 +15,12 @@ fn records(members: &[Member], byte: u8, count: usize) -> Vec<Record> {
 
 #[test]
 fn the_records_have_their_sizes() {
-    for (members, bytes) in [(&TRIANGLE[..], 0x20), (&VERTEX, 0x10), (&MATERIAL, 0x20), (&LEAF, 0xa)] {
+    for (members, bytes) in [
+        (&TRIANGLE[..], 0x20),
+        (&VERTEX, 0x10),
+        (&MATERIAL, 0x20),
+        (&LEAF, 0xa),
+    ] {
         assert_eq!(size(members), Ok(bytes));
     }
     assert_eq!(size(&super::NODE_QUAD), Ok(0x70));

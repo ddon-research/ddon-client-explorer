@@ -50,7 +50,10 @@ impl Kind {
             return match Self::of(base)? {
                 Self::F32 => Ok(Self::Floats(count)),
                 Self::Floats(floats) => Ok(Self::Floats(floats * count)),
-                kind => kind.int().map(|int| Self::Ints(int, count)).ok_or_else(unknown),
+                kind => kind
+                    .int()
+                    .map(|int| Self::Ints(int, count))
+                    .ok_or_else(unknown),
             };
         }
         Ok(match spelling {
@@ -65,7 +68,13 @@ impl Kind {
             "MtFloat3" => Self::Floats(3),
             "MtVector3" | "MtFloat4" => Self::Floats(4),
             "MtAABB" => Self::Floats(8),
-            "MtPoint" => Self::Ints(Int { width: 4, signed: true }, 2),
+            "MtPoint" => Self::Ints(
+                Int {
+                    width: 4,
+                    signed: true,
+                },
+                2,
+            ),
             "MtAABB4" => Self::Floats(24),
             _ => return Err(unknown()),
         })
@@ -110,7 +119,11 @@ impl Int {
         let value = i64::from_le_bytes(bytes);
         let unused = 64 - 8 * u32::try_from(self.width).unwrap_or(8);
         // Sign-extend from the type's width.
-        Ok(if self.signed { value << unused >> unused } else { value })
+        Ok(if self.signed {
+            value << unused >> unused
+        } else {
+            value
+        })
     }
 
     fn write(self, writer: &mut Writer, value: i64, what: &'static str) -> Result<(), Error> {
@@ -123,7 +136,9 @@ impl Int {
         if !(low..=high).contains(&value) {
             return Err(Error::Overflow { what });
         }
-        writer.bytes.extend_from_slice(&value.to_le_bytes()[..self.width]);
+        writer
+            .bytes
+            .extend_from_slice(&value.to_le_bytes()[..self.width]);
         Ok(())
     }
 }
@@ -279,7 +294,8 @@ fn write_value(
             }
         }
         (kind, Value::Int(value)) if kind.int().is_some() => {
-            kind.int().map_or(Ok(()), |int| int.write(writer, *value, what))?;
+            kind.int()
+                .map_or(Ok(()), |int| int.write(writer, *value, what))?;
         }
         _ => {
             return Err(Error::Invalid {
@@ -334,16 +350,46 @@ mod tests {
     use rstest::rstest;
 
     const MEMBERS: [Member; 10] = [
-        Member { name: "a", kind: "u8" },
-        Member { name: "b", kind: "s8" },
-        Member { name: "c", kind: "u16" },
-        Member { name: "d", kind: "s16" },
-        Member { name: "e", kind: "u32" },
-        Member { name: "f", kind: "s32" },
-        Member { name: "g", kind: "f32" },
-        Member { name: "h", kind: "MtEaseCurve" },
-        Member { name: "i", kind: "s16[2]" },
-        Member { name: "j", kind: "MtAABB[1]" },
+        Member {
+            name: "a",
+            kind: "u8",
+        },
+        Member {
+            name: "b",
+            kind: "s8",
+        },
+        Member {
+            name: "c",
+            kind: "u16",
+        },
+        Member {
+            name: "d",
+            kind: "s16",
+        },
+        Member {
+            name: "e",
+            kind: "u32",
+        },
+        Member {
+            name: "f",
+            kind: "s32",
+        },
+        Member {
+            name: "g",
+            kind: "f32",
+        },
+        Member {
+            name: "h",
+            kind: "MtEaseCurve",
+        },
+        Member {
+            name: "i",
+            kind: "s16[2]",
+        },
+        Member {
+            name: "j",
+            kind: "MtAABB[1]",
+        },
     ];
 
     fn bytes() -> Vec<u8> {
@@ -396,7 +442,10 @@ mod tests {
     #[case::an_array_element_past_its_width(|r: &mut Record| r.0[8].1 = Value::Ints(vec![0, 40_000]), Error::Overflow { what: "i" })]
     #[case::an_array_of_another_length(|r: &mut Record| r.0[8].1 = Value::Ints(vec![0]), Error::Invalid { what: "i", why: "its value is not one its type holds" })]
     #[case::a_curve_of_one_float(|r: &mut Record| r.0[7].1 = Value::Floats(vec![Float(1.0)]), Error::Invalid { what: "h", why: "its value is not one its type holds" })]
-    fn a_record_its_type_cannot_hold_is_refused(#[case] spoil: fn(&mut Record), #[case] expected: Error) {
+    fn a_record_its_type_cannot_hold_is_refused(
+        #[case] spoil: fn(&mut Record),
+        #[case] expected: Error,
+    ) {
         assert_eq!(spoiled(spoil), Err(expected));
     }
 

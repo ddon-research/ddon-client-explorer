@@ -107,7 +107,10 @@ fn a_model_the_file_cannot_hold_is_refused(#[case] anim: EffectAnim, #[case] exp
 fn an_animation_exports_to_json_and_back() {
     let anim = anim(1, &[1]);
     let json = serde_json::to_string(&anim).expect("serializes");
-    assert!(json.contains(r#""DefaultPatCenter":[303174162,303174162]"#), "{json}");
+    assert!(
+        json.contains(r#""DefaultPatCenter":[303174162,303174162]"#),
+        "{json}"
+    );
     assert_eq!(
         serde_json::from_str::<EffectAnim>(&json).expect("and back"),
         anim

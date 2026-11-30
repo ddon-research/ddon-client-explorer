@@ -462,7 +462,14 @@ impl Collision {
             rows.push(row("PartsInfo", name, kind, indices + at, width, 0x38 + at));
         }
         // `NodeBinaryOptimize` by DWARF's two members: `NodeCommon` holds the record's tail.
-        rows.push(row("NodeBinaryOptimize", "ChildAABB", "MtAABB[2]", 0, 0x40, 0));
+        rows.push(row(
+            "NodeBinaryOptimize",
+            "ChildAABB",
+            "MtAABB[2]",
+            0,
+            0x40,
+            0,
+        ));
         rows.push(row(
             "NodeBinaryOptimize",
             "NodeCommon",
@@ -472,7 +479,11 @@ impl Collision {
             0x40,
         ));
         let records: [(&'static str, &[Member], &[usize]); 5] = [
-            ("Triangle", &TRIANGLE, &[0, 0xc, 0x12, 0x14, 0x18, 0x1b, 0x1c]),
+            (
+                "Triangle",
+                &TRIANGLE,
+                &[0, 0xc, 0x12, 0x14, 0x18, 0x1b, 0x1c],
+            ),
             ("Vertex", &VERTEX, &[0, 4, 8, 0xc]),
             ("MaterialInfo", &MATERIAL, &[0, 4, 0x14]),
             ("Leaf", &LEAF, &[0, 4, 6, 8]),

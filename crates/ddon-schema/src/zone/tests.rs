@@ -185,7 +185,10 @@ fn group_grids() -> Zone {
     model.layout_elements = vec![element(ShapeKind::Global, None); 2];
     model.groups = vec![
         group(2, Some(registered(statics(), 2))),
-        group(1, Some(registered(Cells::Dynamic(vec![vec![], vec![3, 4]]), 1))),
+        group(
+            1,
+            Some(registered(Cells::Dynamic(vec![vec![], vec![3, 4]]), 1)),
+        ),
         group(0, None),
     ];
     model
