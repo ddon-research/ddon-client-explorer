@@ -191,18 +191,27 @@ impl Docs {
         depth: usize,
         out: &mut Vec<Entry<'a>>,
     ) {
-        if depth < MAX_BASES {
-            for base in &table.bases {
-                if let Some((base, page)) = self.type_named(base) {
-                    self.flatten(base, page, Origin::Inherited, depth + 1, out);
-                }
-            }
+        for base in &table.bases {
+            self.flatten_base(base, depth + 1, out);
         }
         out.extend(table.members.iter().map(|member| Entry {
             member,
             header: page.header.as_deref(),
             origin,
         }));
+    }
+
+    /// The members of the base `name`: its member list's, or, for a base whose page lists
+    /// none (a class that adds no fields), those of the next base its page's chain names.
+    fn flatten_base<'a>(&'a self, name: &str, depth: usize, out: &mut Vec<Entry<'a>>) {
+        if depth > MAX_BASES {
+            return;
+        }
+        if let Some((base, page)) = self.type_named(name) {
+            self.flatten(base, page, Origin::Inherited, depth, out);
+        } else if let Some(next) = self.page_of(name).and_then(|(_, page)| page.chain.get(1)) {
+            self.flatten_base(next, depth + 1, out);
+        }
     }
 }
 

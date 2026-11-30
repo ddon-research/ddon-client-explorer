@@ -40,6 +40,7 @@ A class of 32 bytes (0x20); bases `cBase`.
 | 0x10 | `mFlag` | `bool` |  | A flag. |
 | 0x10 | `pFlag` | `u8*` |  | The flag's other side of a union. |
 | 0x14, bit 0 | `mBits` | `u32 : 4` | 4 bits | A bit-field. |
+| 0x14, bit 4 | `mMore` | `u32 : 4` | 4 bits | The next bit-field of its word. |
 | 0x18 | `mCurve` | `MtEaseCurve` | 8 | A curve. |
 
 #### `rDemo::cOther`
@@ -47,6 +48,14 @@ A class of 32 bytes (0x20); bases `cBase`.
 | Offset | Field | Type | Size | Meaning |
 | --- | --- | --- | --- | --- |
 | 0x8 | `mWrong` | `s16` |  | Its type is not the header's. |
+
+#### `rDemo::cDerived`
+
+A class of 16 bytes (0x10); bases `cMiddle`.
+
+| Offset | Field | Type | Size | Meaning |
+| --- | --- | --- | --- | --- |
+| 0x8 | `mOwn` | `u32` |  | Its own, after a base that adds none. |
 
 #### `rDemo::MyDTI`
 
@@ -86,6 +95,19 @@ const BASE_PAGE: &str = "# `cBase`
 | `mBaseNo` | 0x4 | 3 |
 ";
 
+/// A data class's page that lists no fields: a base of `rDemo::cDerived` between it and
+/// `cBase`.
+const MIDDLE_PAGE: &str = "# `cMiddle`
+
+It adds no fields.
+
+## At a glance
+
+| | |
+| --- | --- |
+| Base chain | `cMiddle : cBase : MtObject` |
+";
+
 const HEADER: &str = "class rDemo : public cResource
 {
 public:
@@ -97,6 +119,7 @@ public:
         nDemo::KIND mKind;  // offset: 0xc
         bool mFlag;  // offset: 0x10
         u32 mBits : 4;  // offset: 0x14
+        u32 mMore : 4;  // offset: 0x14
         MtEaseCurve mCurve;  // offset: 0x18
     };
     struct cHidden
@@ -157,6 +180,10 @@ fn docs() -> Docs {
         (
             "reference/data-classes/cBase.md".to_owned(),
             BASE_PAGE.to_owned(),
+        ),
+        (
+            "reference/data-classes/cMiddle.md".to_owned(),
+            MIDDLE_PAGE.to_owned(),
         ),
     ])
 }
@@ -234,6 +261,29 @@ fn changed(change: fn(&mut Vec<FieldRow>)) -> Vec<FieldRow> {
     "rDemo",
     changed(|rows| rows[3].name = "mId[0]"),
     &[]
+)]
+#[case::a_base_through_one_that_adds_no_fields(
+    "rDemo",
+    changed(|rows| rows.extend([
+        row("cDerived", "mBaseNo", "u16", 2, Some(0x4)),
+        row("cDerived", "mOwn", "u32", 4, Some(0x8)),
+    ])),
+    &[]
+)]
+#[case::a_bit_field_word_matches_its_members(
+    "rDemo",
+    changed(|rows| rows[6] = row("cItem", "mBits:mMore", "u32", 4, Some(0x14))),
+    &[]
+)]
+#[case::a_bit_field_word_elided(
+    "rDemo",
+    changed(|rows| rows[6] = row("cItem", "mBits:…:mMore", "u32", 4, Some(0x14))),
+    &[]
+)]
+#[case::a_bit_field_word_naming_no_member(
+    "rDemo",
+    changed(|rows| rows[6] = row("cItem", "mBits:mNone", "u32", 4, Some(0x14))),
+    &[(Kind::SchemaOnly, Side::Docs), (Kind::PageOnly, Side::Schema), (Kind::PageOnly, Side::Schema)]
 )]
 #[case::no_page(
     "rAbsent",
@@ -346,8 +396,9 @@ fn a_page_lists_its_types_with_their_bases_and_header() {
         types,
         [
             ("rDemo", vec!["cResource"], 1),
-            ("rDemo::cItem", vec!["cBase"], 6),
+            ("rDemo::cItem", vec!["cBase"], 7),
             ("rDemo::cOther", vec![], 1),
+            ("rDemo::cDerived", vec!["cMiddle"], 1),
             ("rDemo::MyDTI", vec!["MtDTI"], 0),
         ]
     );

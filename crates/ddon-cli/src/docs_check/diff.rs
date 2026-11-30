@@ -160,7 +160,14 @@ fn compare_record(
     let named = |name: &str| entries.iter().position(|entry| entry.member.name == name);
     for row in &record.rows {
         let member = base(row.name);
-        if let Some(index) = named(member) {
+        let word = bit_fields(row, entries);
+        if let Some(&first) = word.first() {
+            for &index in &word {
+                used[index] = true;
+            }
+            order.push(first);
+            tally.matched += 1;
+        } else if let Some(index) = named(member) {
             used[index] = true;
             tally.matched += 1;
             if member == row.name {
@@ -244,6 +251,28 @@ fn page_only(entries: &[super::Entry<'_>], used: &[bool], found: &mut Vec<Found>
             ),
             side: Side::Schema,
         });
+    }
+}
+
+/// The bit-field members a row reads as one word, the row named by them joined with `:`
+/// (`frame:mode`; `disp:…:bridge` for every bit-field between): the members at the row's
+/// DWARF offset whose type is a bit-field, each part the row names among them. Empty for a
+/// row of one member, or when a part names no bit-field there.
+fn bit_fields(row: &FieldRow, entries: &[super::Entry<'_>]) -> Vec<usize> {
+    let (Some(offset), true) = (row.member_offset, row.name.contains(':')) else {
+        return Vec::new();
+    };
+    let at: Vec<usize> = (0..entries.len())
+        .filter(|&index| {
+            let member = entries[index].member;
+            member.offset == offset && member.kind.contains(" : ")
+        })
+        .collect();
+    let named = |part: &str| at.iter().any(|&index| entries[index].member.name == part);
+    if row.name.split(':').filter(|part| *part != "…").all(named) {
+        at
+    } else {
+        Vec::new()
     }
 }
 
