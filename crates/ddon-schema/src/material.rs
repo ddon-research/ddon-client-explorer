@@ -21,9 +21,10 @@
 //!
 //! The tables follow one another in every PC file (the writer computes their offsets). The
 //! data after them is kept as bytes, each material's offsets into it as the file holds them:
-//! its records hold pointers (`STATE`'s `nDraw::SHADER_STATE`, the animation lists') whose
-//! PS4 widths DWARF gives but whose placement in a PS4 file (the blocks' order and alignment)
-//! no source does. So this class reads and writes the PC layout only, and refuses the PS4 one.
+//! its records hold pointers (`STATE`'s `nDraw::SHADER_STATE`, 0xc bytes on the PC and 0x18
+//! on the PS4; the animation lists' `nDraw::Animation` records) that a crossing would widen,
+//! and this reader does not decode them yet. So this class reads and writes the PC layout
+//! only, and refuses the PS4 one.
 //! In a path the bytes after its NUL are the tool's fill (`0xcd` in most files) and are kept.
 
 use crate::stream::{Reader, Writer, bits, narrow, pack};
@@ -43,7 +44,7 @@ const PATH: usize = 64;
 /// The PS4 layout's refusal.
 pub const PS4_REFUSED: Error = Error::Invalid {
     what: "rMaterial's PS4 layout",
-    why: "no source places the state and animation data in a PS4 file",
+    why: "its state blocks and animation lists hold pointers kept as bytes",
 };
 
 /// A material file.

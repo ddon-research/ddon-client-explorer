@@ -7,6 +7,7 @@ use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
 use crate::model::ModelFile;
 use crate::msg_set::MsgSet;
+use crate::scheduler::Scheduler;
 use crate::material::Material;
 use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
@@ -99,11 +100,13 @@ pub enum Single {
     StageLayout,
     /// rMaterial ([`crate::material`]).
     Material,
+    /// rScheduler ([`crate::scheduler`]).
+    Scheduler,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -117,6 +120,7 @@ impl Single {
         Self::Model,
         Self::StageLayout,
         Self::Material,
+        Self::Scheduler,
     ];
 
     /// The resource class's name.
@@ -135,6 +139,7 @@ impl Single {
             Self::Model => "rModel",
             Self::StageLayout => "rLayout",
             Self::Material => "rMaterial",
+            Self::Scheduler => "rScheduler",
         }
     }
 
@@ -154,6 +159,7 @@ impl Single {
             Self::Model => "mod",
             Self::StageLayout => "lot",
             Self::Material => "mrl",
+            Self::Scheduler => "sdl",
         }
     }
 
@@ -181,6 +187,7 @@ impl Single {
             Self::Model => Model::Model(ModelFile::read(bytes, layout)?),
             Self::StageLayout => Model::StageLayout(StageLayout::read(bytes, layout)?),
             Self::Material => Model::Material(Material::read(bytes, layout)?),
+            Self::Scheduler => Model::Scheduler(Scheduler::read(bytes, layout)?),
         })
     }
 
@@ -207,6 +214,7 @@ pub enum Model {
     Model(ModelFile),
     StageLayout(StageLayout),
     Material(Material),
+    Scheduler(Scheduler),
 }
 
 impl Model {
@@ -226,6 +234,7 @@ impl Model {
             Self::Model(_) => Single::Model,
             Self::StageLayout(_) => Single::StageLayout,
             Self::Material(_) => Single::Material,
+            Self::Scheduler(_) => Single::Scheduler,
         }
     }
 
@@ -245,6 +254,7 @@ impl Model {
             Self::Model(model) => model.write(layout),
             Self::StageLayout(model) => model.write(layout),
             Self::Material(model) => model.write(layout),
+            Self::Scheduler(model) => model.write(layout),
         }
     }
 }

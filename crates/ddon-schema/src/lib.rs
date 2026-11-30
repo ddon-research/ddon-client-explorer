@@ -41,6 +41,7 @@ pub mod model;
 pub mod msg_set;
 pub mod quest_text;
 pub mod render_target;
+pub mod scheduler;
 pub mod sound_bank;
 pub mod sound_request;
 pub mod stage_layout;
