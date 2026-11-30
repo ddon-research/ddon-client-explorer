@@ -304,164 +304,58 @@ impl Zone {
     /// The field table of the header, the memory header, the groups, the layout elements and
     /// the grids; the contents pool's and the extensions' are XFS's.
     pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
-        let row = |record, name, kind, offset, width, member| FieldRow {
-            record,
-            name,
-            kind,
-            offset,
-            width,
-            member_offset: member,
-        };
-        let list = |record, name, kind| row(record, name, kind, None, None, None);
-        let mut rows = vec![
-            row("rZone", "DATA_MAGIC", "u32", Some(0), Some(4), None),
-            row("rZone", "DATA_VERSION", "u32", Some(4), Some(4), None),
-            row(
-                "rZone",
-                "mBroadPhaseMode",
-                "u32",
-                Some(8),
-                Some(4),
-                Some(0xec),
-            ),
-            row("rZone", "CategoryNameLen", "u32", Some(0xc), Some(4), None),
-            row(
-                "rZone",
-                "mCategoryName",
-                "char[CategoryNameLen]",
-                Some(0x10),
-                None,
-                None,
-            ),
-            row("rZone", "mCategoryDtiID", "u32", None, Some(4), Some(0x80)),
-            row(
-                "rZone",
-                "mCategoryAttribute",
-                "u32",
-                None,
-                Some(4),
-                Some(0x74),
-            ),
-            list("rZone", "mContentsPool", "XFS"),
-            list(
-                "rZone",
-                "mpGlobalLayoutIndexArray",
-                "u32[mGlobalLayoutIndexArrayNum]",
-            ),
-            list("rZone", "mpUniqueIDTable", "u32[mUniqueIDTableNum]"),
-            row(
-                "cMemoryHeader",
-                "mLayoutInfoNum",
-                "u32",
-                Some(0),
-                Some(4),
-                Some(0),
-            ),
-            row(
-                "cMemoryHeader",
-                "mGroupInfoNum",
-                "u32",
-                None,
-                Some(4),
-                Some(0x14),
-            ),
-            row(
-                "cMemoryHeader",
-                "mGlobalLayoutIndexArrayNum",
-                "u32",
-                None,
-                Some(4),
-                Some(0x10),
-            ),
-            row(
-                "cMemoryHeader",
-                "mUniqueIDTableNum",
-                "u32",
-                None,
-                Some(4),
-                Some(0x24),
-            ),
-            row(
-                "cLayoutInfo",
-                "mShapeType",
-                "u32",
-                Some(0),
-                Some(4),
-                Some(0),
-            ),
-            row(
-                "cGroupInfo",
-                "mRegisterLayoutNum",
-                "u32",
-                Some(0),
-                Some(4),
-                Some(0),
-            ),
-            row(
-                "cGroupInfo",
-                "mGlobalShapeNum",
-                "u32",
-                Some(4),
-                Some(4),
-                Some(4),
-            ),
-            row(
-                "cGridInfo",
-                "mGridRegisterNum",
-                "u32",
-                Some(0),
-                Some(4),
-                Some(0),
-            ),
-            row(
-                "cGridInfo",
-                "mGridCellNum",
-                "u32",
-                Some(4),
-                Some(4),
-                Some(4),
-            ),
-            row(
-                "cContentsPoolInfo",
-                "mContentsListNum",
-                "u32",
-                Some(0),
-                Some(4),
-                Some(0),
-            ),
-            row(
-                "cGroupManager",
-                "mIndex",
-                "u32",
-                Some(0),
-                Some(4),
-                Some(0x10),
-            ),
-            row(
-                "cGroupManager",
-                "mGroupID",
-                "s32",
-                Some(4),
-                Some(4),
-                Some(0x14),
-            ),
-            row(
-                "cGroupManager",
-                "mpLayoutIndexArray",
-                "u32[mRegisterLayoutNum]",
-                Some(8),
-                None,
-                None,
-            ),
-            list(
-                "cGroupManager",
-                "mpGlobalLayoutIndexArray",
-                "u32[mGlobalShapeNum]",
-            ),
-        ];
+        let mut rows = FIELDS.to_vec();
         rows.extend(element::field_table());
         rows.extend(grid::field_table());
         rows
+    }
+}
+
+/// The rows of the header, the memory header and the groups: record, name, type, offset in
+/// the record, width and DWARF's member offset.
+#[rustfmt::skip]
+const FIELDS: [FieldRow; 24] = [
+    row("rZone", "DATA_MAGIC", "u32", Some(0), Some(4), None),
+    row("rZone", "DATA_VERSION", "u32", Some(4), Some(4), None),
+    row("rZone", "mBroadPhaseMode", "u32", Some(8), Some(4), Some(0xec)),
+    row("rZone", "CategoryNameLen", "u32", Some(0xc), Some(4), None),
+    row("rZone", "mCategoryName", "char[CategoryNameLen]", Some(0x10), None, None),
+    row("rZone", "mCategoryDtiID", "u32", None, Some(4), Some(0x80)),
+    row("rZone", "mCategoryAttribute", "u32", None, Some(4), Some(0x74)),
+    row("rZone", "mContentsPool", "XFS", None, None, None),
+    row("rZone", "mpGlobalLayoutIndexArray", "u32[mGlobalLayoutIndexArrayNum]", None, None, None),
+    row("rZone", "mpUniqueIDTable", "u32[mUniqueIDTableNum]", None, None, None),
+    row("cMemoryHeader", "mLayoutInfoNum", "u32", Some(0), Some(4), Some(0)),
+    row("cMemoryHeader", "mGroupInfoNum", "u32", None, Some(4), Some(0x14)),
+    row("cMemoryHeader", "mGlobalLayoutIndexArrayNum", "u32", None, Some(4), Some(0x10)),
+    row("cMemoryHeader", "mUniqueIDTableNum", "u32", None, Some(4), Some(0x24)),
+    row("cLayoutInfo", "mShapeType", "u32", Some(0), Some(4), Some(0)),
+    row("cGroupInfo", "mRegisterLayoutNum", "u32", Some(0), Some(4), Some(0)),
+    row("cGroupInfo", "mGlobalShapeNum", "u32", Some(4), Some(4), Some(4)),
+    row("cGridInfo", "mGridRegisterNum", "u32", Some(0), Some(4), Some(0)),
+    row("cGridInfo", "mGridCellNum", "u32", Some(4), Some(4), Some(4)),
+    row("cContentsPoolInfo", "mContentsListNum", "u32", Some(0), Some(4), Some(0)),
+    row("cGroupManager", "mIndex", "u32", Some(0), Some(4), Some(0x10)),
+    row("cGroupManager", "mGroupID", "s32", Some(4), Some(4), Some(0x14)),
+    row("cGroupManager", "mpLayoutIndexArray", "u32[mRegisterLayoutNum]", Some(8), None, None),
+    row("cGroupManager", "mpGlobalLayoutIndexArray", "u32[mGlobalShapeNum]", None, None, None),
+];
+
+const fn row(
+    record: &'static str,
+    name: &'static str,
+    kind: &'static str,
+    offset: Option<usize>,
+    width: Option<usize>,
+    member_offset: Option<usize>,
+) -> FieldRow {
+    FieldRow {
+        record,
+        name,
+        kind,
+        offset,
+        width,
+        member_offset,
     }
 }
 
