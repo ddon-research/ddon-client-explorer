@@ -8,7 +8,8 @@
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
-use ddon_schema::sound_bank::{Bus, ELEMENT_PARAMS, Element, SoundBank};
+use ddon_schema::record::Record;
+use ddon_schema::sound_bank::{Bus, ELEMENT_PARAMS, Element, SoundBank, element_members};
 use ddon_schema::tbl2::{self, Table, Value};
 use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
 use ddon_schema::xfs::{Class, Xfs};
@@ -145,7 +146,8 @@ fn bank() -> Vec<u8> {
         elements: vec![Element {
             path: Text::from("sound\\wave"),
             dti_id: 1,
-            params: vec![0xab; ELEMENT_PARAMS],
+            params: Record::from_bytes(&[0xab; ELEMENT_PARAMS], &element_members())
+                .expect("the params read"),
         }],
         buses: vec![Bus {
             level: f32::from_bits(0xffc0_1234),

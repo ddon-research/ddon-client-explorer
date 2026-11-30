@@ -1,4 +1,6 @@
-use super::{Bus, ELEMENT_PARAMS, Element, MAGIC, Program, SoundBank, VERSION};
+use super::{Bus, ELEMENT_PARAMS, Element, MAGIC, Program, SoundBank, VERSION, element_members};
+use crate::record::{Record, size};
+use crate::stream::Reader;
 use crate::{Error, Layout, Text};
 use rstest::rstest;
 
@@ -19,7 +21,11 @@ fn element(path: &str) -> Element {
     Element {
         path: Text::from(path),
         dti_id: 0x724d_f879,
-        params: (0..200).cycle().take(ELEMENT_PARAMS).collect(),
+        params: {
+            let bytes: Vec<u8> = (0..200).cycle().take(ELEMENT_PARAMS).collect();
+            assert_eq!(size(&element_members()), Ok(ELEMENT_PARAMS));
+            Record::read(&mut Reader::new(&bytes), &element_members()).expect("reads")
+        },
     }
 }
 
@@ -96,7 +102,7 @@ fn set_u32(bytes: &mut [u8], at: usize, value: u32) {
 )]
 #[case::a_short_element(
     |mut bytes: Vec<u8>| { bytes.truncate(0x14 + 12 + 1 + 4 + 10); bytes },
-    Error::Truncated { what: "Element", at: 0x14 + 12 + 1 + 4 }
+    Error::Truncated { what: "mRandomPanRight", at: 0x14 + 12 + 1 + 4 + 10 }
 )]
 #[case::a_byte_after_the_buses(
     |mut bytes: Vec<u8>| { bytes.push(0); bytes },
@@ -145,8 +151,8 @@ fn a_long_path_and_ps4_padding_are_refused() {
     Error::Overflow { what: "Program::mpElements" }
 )]
 #[case::short_params(
-    |bank: &mut SoundBank| { bank.elements[0].params.pop(); },
-    Error::Invalid { what: "an element's params", why: "they are not Element's 0x4c bytes after mDTIID" }
+    |bank: &mut SoundBank| { bank.elements[0].params.0.pop(); },
+    Error::Invalid { what: "a record", why: "it does not hold one value per member of its type" }
 )]
 fn a_model_the_pc_layout_cannot_hold_is_refused(
     #[case] spoil: fn(&mut SoundBank),

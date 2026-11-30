@@ -16,10 +16,10 @@
 //!    - offsetof(Element, mDTIID)`: 0x58 - 8 on the PS4, 0x54 - 4 on the PC);
 //! 4. `mBusNum` `Bus`es, 8 bytes each.
 //!
-//! An element's 0x4c bytes after `mDTIID` are kept as the file holds them: DWARF's fields
-//! there are all fixed-width ([`ELEMENT_FIELDS`], the field table), so both layouts are the
-//! same bytes.
+//! An element's 0x4c bytes after `mDTIID` are read by DWARF's members ([`ELEMENT_FIELDS`],
+//! [`Record`]): all fixed-width and packed, so both layouts are the same bytes.
 
+use crate::record::{Member, Record};
 use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, Text, expect};
 use serde::{Deserialize, Serialize};
@@ -63,15 +63,14 @@ pub struct Program {
 }
 
 /// An element: its wave's path and `Element` from `mDTIID` on.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Element {
     /// The wave's path; empty for an element with no source.
     pub path: Text,
     /// `mDTIID`: the source's class.
     pub dti_id: u32,
-    /// `mOscillator` to `mFlangingTime`, [`ELEMENT_PARAMS`] bytes.
-    #[serde(with = "crate::bytes")]
-    pub params: Vec<u8>,
+    /// `mOscillator` to `mFlangingTime`, [`ELEMENT_PARAMS`] bytes, by member.
+    pub params: Record,
 }
 
 /// `rSoundBank::Bus`.
@@ -139,6 +138,11 @@ pub const ELEMENT_FIELDS: [(&str, &str, usize); 51] = [
     ("mHighKey", "u8", 0x55),
     ("mFlangingTime", "u16", 0x56),
 ];
+
+/// [`ELEMENT_FIELDS`]' names and types: an element's [`Record`].
+pub fn element_members() -> [Member; 51] {
+    ELEMENT_FIELDS.map(|(name, kind, _)| Member { name, kind })
+}
 
 /// `Program`'s first word: (name, first bit, bits).
 const PROGRAM_BITS: [(&str, u32, u32); 5] = [
@@ -214,6 +218,7 @@ impl SoundBank {
             reader.zeros(pad, "Program's padding")?;
             programs.push(Program::from_words(first, first_element, last));
         }
+        let members = element_members();
         let mut elements = Vec::new();
         for _ in 0..element_num {
             let path = reader.cstring("an element's path")?;
@@ -226,7 +231,7 @@ impl SoundBank {
             elements.push(Element {
                 path: Text::from(path),
                 dti_id: reader.u32("Element::mDTIID")?,
-                params: reader.take(ELEMENT_PARAMS, "Element")?.to_vec(),
+                params: Record::read(&mut reader, &members)?,
             });
         }
         let mut buses = Vec::new();
@@ -267,6 +272,7 @@ impl SoundBank {
             writer.u32(program.random_amount | u32::from(program.output_bus) << 24);
             writer.zeros(pad);
         }
+        let members = element_members();
         for element in &self.elements {
             let path = element.path.as_bytes();
             if path.len() >= PATH_BUFFER {
@@ -275,15 +281,9 @@ impl SoundBank {
                     why: "it is 64 bytes or more, past readString's buffer",
                 });
             }
-            if element.params.len() != ELEMENT_PARAMS {
-                return Err(Error::Invalid {
-                    what: "an element's params",
-                    why: "they are not Element's 0x4c bytes after mDTIID",
-                });
-            }
             writer.cstring(path, "an element's path")?;
             writer.u32(element.dti_id);
-            writer.bytes.extend_from_slice(&element.params);
+            element.params.write(&mut writer, &members)?;
         }
         for bus in &self.buses {
             writer.f32(bus.level);
@@ -363,9 +363,11 @@ impl SoundBank {
         ));
         rows.push(row("Element", "path", "string", Some(0), None, None));
         rows.push(row("Element", "mDTIID", "u32", None, Some(4), Some(8)));
-        for &(name, kind, member) in &ELEMENT_FIELDS {
-            rows.push(row("Element", name, kind, None, None, Some(member)));
-        }
+        rows.extend(crate::record::field_rows(
+            "Element",
+            &element_members(),
+            |index| Some(ELEMENT_FIELDS[index].2),
+        ));
         let bus = [
             ("mLevel", "f32", 0, 4),
             ("mBusNo", "u8", 4, 1),

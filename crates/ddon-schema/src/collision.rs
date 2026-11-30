@@ -23,10 +23,14 @@
 //!    `MaterialInfoNum` `MaterialInfo`s (0x20) and `TotalLeafNum` `Leaf`s (0xa), read whole; the
 //!    file ends there.
 //!
-//! The nodes, triangles, vertices, materials and leaves are pointer-free and kept as their
-//! records' bytes (the client docs' data-class pages give their fields); the header and the
-//! parts are typed.
+//! The nodes, triangles, vertices, materials and leaves are pointer-free and read by DWARF's
+//! members ([`Record`]): `NodeQuad` (`NodeQuadBase`'s status bytes, `ChildIndex[4]` and
+//! `_padding`, then `NodeAABB`, an `MtAABB4`) and `NodeBinaryOptimize` (`ChildAABB[2]`, then
+//! `NodeCommon`'s `ChildIndex[2]` and `Status` and the eleven bytes the record pads to 0x50,
+//! kept as the file holds them) in `cBVHCollision.h`; `Triangle`, `Vertex`, `Leaf` and
+//! `MaterialInfo` (its base `nCollision::ScrMaterialInfo`, `nCollision.h`) in `rCollision.h`.
 
+use crate::record::{Member, Record};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -41,11 +45,58 @@ pub const BVH_MAGIC: u32 = 0x4348_5642;
 pub const BVH_VERSION: u32 = 0x77b1_7b24;
 /// The space-division type of `cGridCollision`.
 const GRID: u32 = 2;
-/// The records' sizes: `Triangle`, `Vertex`, `MaterialInfo`, `Leaf`.
-const TRIANGLE: usize = 0x20;
-const VERTEX: usize = 0x10;
-const MATERIAL: usize = 0x20;
-const LEAF: usize = 0xa;
+/// `rCollision::Triangle` (0x20 bytes).
+pub const TRIANGLE: [Member; 7] = [
+    member("normal", "MtFloat3"),
+    member("vert_index", "u16[3]"),
+    member("material_index", "u16"),
+    member("attribute", "u32[1]"),
+    member("adjustParam", "u8[3]"),
+    member("reserved", "u8"),
+    member("PhysicsReserved", "u32"),
+];
+/// `rCollision::Vertex` (0x10 bytes).
+pub const VERTEX: [Member; 4] = [
+    member("x", "f32"),
+    member("y", "f32"),
+    member("z", "f32"),
+    member("attribute", "u32"),
+];
+/// `rCollision::MaterialInfo`, all its base's (0x20 bytes).
+pub const MATERIAL: [Member; 3] = [
+    member("attribute", "u32"),
+    member("attr", "u32[4]"),
+    member("pading", "u32[3]"),
+];
+/// `rCollision::Leaf` (0xa bytes).
+pub const LEAF: [Member; 4] = [
+    member("TriangleIndex", "u16[2]"),
+    member("CommonUseVertexIndex", "u8[2]"),
+    member("NoCommonVertexIndex", "u8[2]"),
+    member("MaterialIndex", "u16"),
+];
+/// `cBVHCollision::NodeQuad` (0x70 bytes).
+pub const NODE_QUAD: [Member; 7] = [
+    member("Status", "u8"),
+    member("Status0", "u8"),
+    member("Status1", "u8"),
+    member("Status2", "u8"),
+    member("ChildIndex", "u16[4]"),
+    member("_padding", "u32"),
+    member("NodeAABB", "MtAABB4"),
+];
+/// `cBVHCollision::NodeBinaryOptimize` (0x50 bytes): `NodeCommon`'s members and the bytes the
+/// record pads after them, which DWARF names nothing (`padding` here).
+pub const NODE_BINARY: [Member; 4] = [
+    member("ChildAABB", "MtAABB[2]"),
+    member("ChildIndex", "u16[2]"),
+    member("Status", "u8"),
+    member("padding", "u8[11]"),
+];
+
+const fn member(name: &'static str, kind: &'static str) -> Member {
+    Member { name, kind }
+}
 
 /// A collision file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,18 +115,14 @@ pub struct Collision {
     pub parts: Vec<Part>,
     /// Each part's tree, then the whole's.
     pub trees: Vec<Bvh>,
-    /// `Triangle` records, 0x20 bytes each.
-    #[serde(with = "crate::bytes")]
-    pub triangles: Vec<u8>,
-    /// `Vertex` records, 0x10 bytes each.
-    #[serde(with = "crate::bytes")]
-    pub vertices: Vec<u8>,
-    /// `MaterialInfo` records, 0x20 bytes each.
-    #[serde(with = "crate::bytes")]
-    pub materials: Vec<u8>,
-    /// `Leaf` records, 0xa bytes each.
-    #[serde(with = "crate::bytes")]
-    pub leaves: Vec<u8>,
+    /// `Triangle`s.
+    pub triangles: Vec<Record>,
+    /// `Vertex`es.
+    pub vertices: Vec<Record>,
+    /// `MaterialInfo`s.
+    pub materials: Vec<Record>,
+    /// `Leaf`s.
+    pub leaves: Vec<Record>,
 }
 
 /// `rCollision::PartsInfo`, its pointers left out (zero in the file).
@@ -109,17 +156,26 @@ pub struct Bvh {
     /// `FlgBasicAllocedMultiple` and `FlgNodeOutsideAllocateMemory` as the file holds them,
     /// and the six bytes after them.
     pub flags: [u8; 8],
-    /// `NodeNum` nodes of the type's size.
-    #[serde(with = "crate::bytes")]
-    pub nodes: Vec<u8>,
+    /// `NodeNum` nodes of the type's record; none for a type other than 1 or 2.
+    pub nodes: Vec<Record>,
 }
 
 impl Bvh {
-    /// A node's size for the tree's type: none is read for a type other than 1 or 2.
-    pub const fn node_size(&self) -> usize {
+    /// The tree's node record: `NodeQuad` for type 1, `NodeBinaryOptimize` for 2, none
+    /// otherwise.
+    pub const fn node_members(&self) -> Option<&'static [Member]> {
         match self.kind {
-            1 => 0x70,
-            2 => 0x50,
+            1 => Some(&NODE_QUAD),
+            2 => Some(&NODE_BINARY),
+            _ => None,
+        }
+    }
+
+    /// The bytes of the tree's nodes.
+    fn node_bytes(&self) -> usize {
+        match self.kind {
+            1 => 0x70 * self.nodes.len(),
+            2 => 0x50 * self.nodes.len(),
             _ => 0,
         }
     }
@@ -137,14 +193,18 @@ fn count(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-fn take(
-    reader: &mut Reader<'_>,
-    count: usize,
-    size: usize,
-    what: &'static str,
-) -> Result<Vec<u8>, Error> {
-    let length = count.checked_mul(size).ok_or(Error::Overflow { what })?;
-    reader.take(length, what).map(<[u8]>::to_vec)
+fn take(reader: &mut Reader<'_>, count: usize, members: &[Member]) -> Result<Vec<Record>, Error> {
+    let mut records = Vec::new();
+    for _ in 0..count {
+        records.push(Record::read(reader, members)?);
+    }
+    Ok(records)
+}
+
+fn put(writer: &mut Writer, records: &[Record], members: &[Member]) -> Result<(), Error> {
+    records
+        .iter()
+        .try_for_each(|record| record.write(writer, members))
 }
 
 fn read_bvh(reader: &mut Reader<'_>) -> Result<Bvh, Error> {
@@ -169,7 +229,9 @@ fn read_bvh(reader: &mut Reader<'_>) -> Result<Bvh, Error> {
         flags,
         nodes: Vec::new(),
     };
-    bvh.nodes = take(reader, count(node_num), bvh.node_size(), "BVH nodes")?;
+    if let Some(members) = bvh.node_members() {
+        bvh.nodes = take(reader, count(node_num), members)?;
+    }
     Ok(bvh)
 }
 
@@ -229,15 +291,10 @@ impl Collision {
         for _ in 0..trees_num {
             trees.push(read_bvh(&mut reader)?);
         }
-        let triangles = take(&mut reader, count(triangle_num), TRIANGLE, "Triangle")?;
-        let vertices = take(&mut reader, count(vertex_num), VERTEX, "Vertex")?;
-        let materials = take(
-            &mut reader,
-            usize::from(material_num),
-            MATERIAL,
-            "MaterialInfo",
-        )?;
-        let leaves = take(&mut reader, count(leaf_num), LEAF, "Leaf")?;
+        let triangles = take(&mut reader, count(triangle_num), &TRIANGLE)?;
+        let vertices = take(&mut reader, count(vertex_num), &VERTEX)?;
+        let materials = take(&mut reader, usize::from(material_num), &MATERIAL)?;
+        let leaves = take(&mut reader, count(leaf_num), &LEAF)?;
         reader.finish()?;
         let collision = Self {
             id_reserved,
@@ -265,7 +322,7 @@ impl Collision {
 
     /// The bytes of every tree's nodes: `BroadPhaseInsideBufferSize`.
     pub fn node_bytes(&self) -> usize {
-        self.trees.iter().map(|tree| tree.nodes.len()).sum()
+        self.trees.iter().map(Bvh::node_bytes).sum()
     }
 
     /// Writes the file in `layout`, its counts and buffer size computed.
@@ -282,27 +339,22 @@ impl Collision {
             });
         }
         for tree in &self.trees {
-            if Some(tree.nodes.len()) != count(tree.node_num).checked_mul(tree.node_size()) {
+            let nodes = if tree.node_members().is_some() {
+                count(tree.node_num)
+            } else {
+                0
+            };
+            if tree.nodes.len() != nodes {
                 return Err(Error::Invalid {
                     what: "a tree's nodes",
-                    why: "they are not NodeNum nodes of the type's size",
+                    why: "they are not NodeNum nodes, or the type reads none",
                 });
             }
         }
-        let records = |bytes: &Vec<u8>, size: usize, what| {
-            if bytes.len().is_multiple_of(size) {
-                Ok(bytes.len() / size)
-            } else {
-                Err(Error::Invalid {
-                    what,
-                    why: "its bytes are not whole records",
-                })
-            }
-        };
-        let triangles = records(&self.triangles, TRIANGLE, "Triangle")?;
-        let vertices = records(&self.vertices, VERTEX, "Vertex")?;
-        let materials = records(&self.materials, MATERIAL, "MaterialInfo")?;
-        let leaves = records(&self.leaves, LEAF, "Leaf")?;
+        let triangles = self.triangles.len();
+        let vertices = self.vertices.len();
+        let materials = self.materials.len();
+        let leaves = self.leaves.len();
         let short = |value: usize, what| u16::try_from(value).map_err(|_| Error::Overflow { what });
         let mut writer = Writer::default();
         writer.bytes.extend_from_slice(&MAGIC);
@@ -344,16 +396,14 @@ impl Collision {
             writer.u32(tree.node_num);
             writer.u32(tree.leaf_num);
             writer.bytes.extend_from_slice(&tree.flags);
-            writer.bytes.extend_from_slice(&tree.nodes);
+            if let Some(members) = tree.node_members() {
+                put(&mut writer, &tree.nodes, members)?;
+            }
         }
-        for block in [
-            &self.triangles,
-            &self.vertices,
-            &self.materials,
-            &self.leaves,
-        ] {
-            writer.bytes.extend_from_slice(block);
-        }
+        put(&mut writer, &self.triangles, &TRIANGLE)?;
+        put(&mut writer, &self.vertices, &VERTEX)?;
+        put(&mut writer, &self.materials, &MATERIAL)?;
+        put(&mut writer, &self.leaves, &LEAF)?;
         Ok(writer.bytes)
     }
 
@@ -410,6 +460,19 @@ impl Collision {
         ];
         for (name, kind, at, width) in ranges {
             rows.push(row("PartsInfo", name, kind, indices + at, width, 0x38 + at));
+        }
+        let records: [(&'static str, &[Member], &[usize]); 6] = [
+            ("Triangle", &TRIANGLE, &[0, 0xc, 0x12, 0x14, 0x18, 0x1b, 0x1c]),
+            ("Vertex", &VERTEX, &[0, 4, 8, 0xc]),
+            ("MaterialInfo", &MATERIAL, &[0, 4, 0x14]),
+            ("Leaf", &LEAF, &[0, 4, 6, 8]),
+            ("NodeQuad", &NODE_QUAD, &[0, 1, 2, 3, 4, 0xc, 0x10]),
+            ("NodeBinaryOptimize", &NODE_BINARY, &[0, 0x40, 0x44]),
+        ];
+        for (record, members, offsets) in records {
+            rows.extend(crate::record::field_rows(record, members, |index| {
+                offsets.get(index).copied()
+            }));
         }
         rows
     }

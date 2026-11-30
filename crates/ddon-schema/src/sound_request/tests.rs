@@ -1,4 +1,9 @@
-use super::{ELEMENT_HEAD, ELEMENT_TAIL, MAGIC, RequestElement, SoundRequest, Speaker, SpeakerSet};
+use super::{
+    ELEMENT_HEAD, ELEMENT_TAIL, MAGIC, RequestElement, SoundRequest, Speaker, SpeakerSet,
+    element_members,
+};
+use crate::record::{Record, size};
+use crate::stream::Reader;
 use crate::{Error, Layout, Text};
 use rstest::rstest;
 
@@ -6,11 +11,15 @@ use rstest::rstest;
 fn element(bank: i32) -> RequestElement {
     let mut head: Vec<u8> = (0..100).cycle().take(ELEMENT_HEAD).collect();
     head[0x54..0x58].copy_from_slice(&bank.to_le_bytes());
+    let (head_members, tail_members) = element_members();
+    assert_eq!(size(&head_members), Ok(ELEMENT_HEAD));
+    assert_eq!(size(&tail_members), Ok(ELEMENT_TAIL));
+    let record = |bytes: &[u8], members| Record::read(&mut Reader::new(bytes), members).expect("reads");
     RequestElement {
-        head,
+        head: record(&head, &head_members),
         bank: 0,
         package: 0,
-        tail: vec![0x11; ELEMENT_TAIL],
+        tail: record(&[0x11; ELEMENT_TAIL], &tail_members),
         speaker_set: 0,
     }
 }
@@ -133,12 +142,12 @@ fn a_malformed_file_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] ex
     Error::Invalid { what: "the bank paths", why: "there is not one per index up to the largest an element names" }
 )]
 #[case::a_short_head(
-    SoundRequest { elements: vec![RequestElement { head: vec![], ..element(-1) }], ..request(&[], &[], 0, 0) },
-    Error::Invalid { what: "an element's head", why: "it is not Element's 0x58 bytes before mpBank" }
+    SoundRequest { elements: vec![RequestElement { head: Record::default(), ..element(-1) }], ..request(&[], &[], 0, 0) },
+    Error::Invalid { what: "an element's head", why: "it holds no s32 mBankFileNameTableIndex" }
 )]
 #[case::a_short_tail(
-    SoundRequest { elements: vec![RequestElement { tail: vec![], ..element(-1) }], ..request(&[], &[], 0, 0) },
-    Error::Invalid { what: "an element's tail", why: "it is not Element's 0x20 bytes from mLFESend" }
+    SoundRequest { elements: vec![RequestElement { tail: Record::default(), ..element(-1) }], ..request(&[], &[], 0, 0) },
+    Error::Invalid { what: "a record", why: "it does not hold one value per member of its type" }
 )]
 #[case::a_pointer_past_32_bits(
     SoundRequest { elements: vec![RequestElement { bank: 1 << 32, ..element(-1) }], ..request(&[], &[], 0, 0) },

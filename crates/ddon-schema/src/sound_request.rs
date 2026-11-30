@@ -23,9 +23,10 @@
 //! | `Speaker` | 28 | 32 |
 //!
 //! No PC file has a directional curve, and `save` writes a curve in fewer bytes than the load
-//! reads, so a request with one is refused. An element's bytes outside its pointers are kept as
-//! the file holds them (DWARF's fields there are all fixed-width; the field table lists them).
+//! reads, so a request with one is refused. An element's fields outside its pointers are read
+//! by DWARF's members ([`Record`]): all fixed-width and packed, the same in both layouts.
 
+use crate::record::{Member, Record, Value};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, Text, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -38,8 +39,6 @@ pub const VERSION: u32 = 3;
 pub const ELEMENT_HEAD: usize = 0x58;
 /// `Element` from `mLFESend` to `mSpeakerSetIndex`.
 pub const ELEMENT_TAIL: usize = 0x20;
-/// `mBankFileNameTableIndex`'s offset in an element.
-const BANK_INDEX_AT: usize = 0x54;
 /// The speaker blocks' alignment from the file's start.
 const ALIGN: usize = 16;
 
@@ -58,18 +57,16 @@ pub struct SoundRequest {
 
 /// `rSoundRequest::Element`: its fixed-width fields as the file holds them and its three
 /// run-time pointers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RequestElement {
-    /// `mReqNo` to `mBankFileNameTableIndex`, [`ELEMENT_HEAD`] bytes.
-    #[serde(with = "crate::bytes")]
-    pub head: Vec<u8>,
+    /// `mReqNo` to `mBankFileNameTableIndex`, [`ELEMENT_HEAD`] bytes, by member.
+    pub head: Record,
     /// `mpBank`, a run-time slot.
     pub bank: u64,
     /// `mpPackage`, a run-time slot.
     pub package: u64,
-    /// `mLFESend` to `mSpeakerSetIndex`, [`ELEMENT_TAIL`] bytes.
-    #[serde(with = "crate::bytes")]
-    pub tail: Vec<u8>,
+    /// `mLFESend` to `mSpeakerSetIndex`, [`ELEMENT_TAIL`] bytes, by member.
+    pub tail: Record,
     /// `mpSpeakerSet`, a run-time slot.
     pub speaker_set: u64,
 }
@@ -77,8 +74,10 @@ pub struct RequestElement {
 impl RequestElement {
     /// `mBankFileNameTableIndex`: the bank's entry in the path table, -1 for none.
     pub fn bank_index(&self) -> Option<i32> {
-        let bytes = self.head.get(BANK_INDEX_AT..BANK_INDEX_AT + 4)?;
-        bytes.try_into().ok().map(i32::from_le_bytes)
+        match self.head.get("mBankFileNameTableIndex")? {
+            Value::Int(index) => i32::try_from(*index).ok(),
+            _ => None,
+        }
     }
 }
 
@@ -145,7 +144,7 @@ impl SoundRequest {
                 None => {
                     return Err(Error::Invalid {
                         what: "an element's head",
-                        why: "it is not Element's 0x58 bytes before mpBank",
+                        why: "it holds no s32 mBankFileNameTableIndex",
                     });
                 }
             }
@@ -169,13 +168,14 @@ impl SoundRequest {
         for offset in &mut offsets {
             *offset = (reader.at(), reader.word(layout, "a ReadHeader offset")?);
         }
+        let (head, tail) = element_members();
         let mut elements = Vec::new();
         for _ in 0..element_num {
             elements.push(RequestElement {
-                head: reader.take(ELEMENT_HEAD, "Element")?.to_vec(),
+                head: Record::read(&mut reader, &head)?,
                 bank: reader.word(layout, "Element::mpBank")?,
                 package: reader.word(layout, "Element::mpPackage")?,
-                tail: reader.take(ELEMENT_TAIL, "Element")?.to_vec(),
+                tail: Record::read(&mut reader, &tail)?,
                 speaker_set: reader.word(layout, "Element::mpSpeakerSet")?,
             });
         }
@@ -245,16 +245,6 @@ impl SoundRequest {
                 why: "there is not one per index up to the largest an element names",
             });
         }
-        if self
-            .elements
-            .iter()
-            .any(|element| element.tail.len() != ELEMENT_TAIL)
-        {
-            return Err(Error::Invalid {
-                what: "an element's tail",
-                why: "it is not Element's 0x20 bytes from mLFESend",
-            });
-        }
         let places = self.places(layout);
         let mut writer = Writer::default();
         writer.u32(MAGIC);
@@ -273,11 +263,12 @@ impl SoundRequest {
         ] {
             writer.word(wide(offset), layout, "a ReadHeader offset")?;
         }
+        let (head, tail) = element_members();
         for element in &self.elements {
-            writer.bytes.extend_from_slice(&element.head);
+            element.head.write(&mut writer, &head)?;
             writer.word(element.bank, layout, "Element::mpBank")?;
             writer.word(element.package, layout, "Element::mpPackage")?;
-            writer.bytes.extend_from_slice(&element.tail);
+            element.tail.write(&mut writer, &tail)?;
             writer.word(element.speaker_set, layout, "Element::mpSpeakerSet")?;
         }
         let mut offset = places.paths;
@@ -376,6 +367,16 @@ impl SoundRequest {
         rows.push(row("Speaker", "mpDirectionalCurve", signed, 24, word));
         rows
     }
+}
+
+/// [`ELEMENT_FIELDS`]' members before `mpBank` and after `mpPackage`.
+fn element_members() -> (Vec<Member>, Vec<Member>) {
+    let (mut head, mut tail) = (Vec::new(), Vec::new());
+    for &(name, kind, at, _) in &ELEMENT_FIELDS {
+        let part = if at < ELEMENT_HEAD { &mut head } else { &mut tail };
+        part.push(Member { name, kind });
+    }
+    (head, tail)
 }
 
 /// `Element`'s fixed-width fields as DWARF declares them: name, type, PS4 offset, width.

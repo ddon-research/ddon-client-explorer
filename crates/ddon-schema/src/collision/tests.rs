@@ -1,6 +1,26 @@
-use super::{BVH_MAGIC, Bvh, Collision, MAIN_VERSION, Part};
+use super::{BVH_MAGIC, Bvh, Collision, LEAF, MAIN_VERSION, MATERIAL, Part, TRIANGLE, VERTEX};
+use crate::record::{Member, Record, size};
+use crate::stream::Reader;
 use crate::{Error, Layout};
 use rstest::rstest;
+
+/// `count` records of `members`, each byte `byte`.
+fn records(members: &[Member], byte: u8, count: usize) -> Vec<Record> {
+    let bytes = vec![byte; size(members).expect("a known size") * count];
+    let mut reader = Reader::new(&bytes);
+    (0..count)
+        .map(|_| Record::read(&mut reader, members).expect("reads"))
+        .collect()
+}
+
+#[test]
+fn the_records_have_their_sizes() {
+    for (members, bytes) in [(&TRIANGLE[..], 0x20), (&VERTEX, 0x10), (&MATERIAL, 0x20), (&LEAF, 0xa)] {
+        assert_eq!(size(members), Ok(bytes));
+    }
+    assert_eq!(size(&super::NODE_QUAD), Ok(0x70));
+    assert_eq!(size(&super::NODE_BINARY), Ok(0x50));
+}
 
 fn bvh(kind: u32, node_num: u32) -> Bvh {
     let mut bvh = Bvh {
@@ -12,7 +32,9 @@ fn bvh(kind: u32, node_num: u32) -> Bvh {
         flags: [1, 0, 0, 0, 0, 0, 0, 0],
         nodes: vec![],
     };
-    bvh.nodes = vec![0x5a; bvh.node_size() * usize::try_from(node_num).expect("small")];
+    if let Some(members) = bvh.node_members() {
+        bvh.nodes = records(members, 0x5a, usize::try_from(node_num).expect("small"));
+    }
     bvh
 }
 
@@ -31,7 +53,7 @@ fn part(id: u32) -> Part {
 
 /// A mesh of `parts` parts with quad trees, a binary tree for the whole, and `records` of each
 /// record kind.
-fn mesh(parts: usize, records: usize) -> Collision {
+fn mesh(parts: usize, count: usize) -> Collision {
     let parts: Vec<Part> = (0..parts)
         .map(|id| part(u32::try_from(id).expect("few parts")))
         .collect();
@@ -46,10 +68,10 @@ fn mesh(parts: usize, records: usize) -> Collision {
         total_aabb: [0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 0.0],
         parts,
         trees,
-        triangles: vec![1; 0x20 * records],
-        vertices: vec![2; 0x10 * records],
-        materials: vec![3; 0x20 * records],
-        leaves: vec![4; 0xa * records],
+        triangles: records(&TRIANGLE, 1, count),
+        vertices: records(&VERTEX, 2, count),
+        materials: records(&MATERIAL, 3, count),
+        leaves: records(&LEAF, 4, count),
     }
 }
 
@@ -138,11 +160,11 @@ fn a_malformed_file_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] ex
 )]
 #[case::nodes_of_another_count(
     |mesh: &mut Collision| mesh.trees[0].node_num = 3,
-    Error::Invalid { what: "a tree's nodes", why: "they are not NodeNum nodes of the type's size" }
+    Error::Invalid { what: "a tree's nodes", why: "they are not NodeNum nodes, or the type reads none" }
 )]
 #[case::a_partial_record(
-    |mesh: &mut Collision| { mesh.leaves.pop(); },
-    Error::Invalid { what: "Leaf", why: "its bytes are not whole records" }
+    |mesh: &mut Collision| { mesh.leaves[0].0.pop(); },
+    Error::Invalid { what: "a record", why: "it does not hold one value per member of its type" }
 )]
 #[case::another_version(
     |mesh: &mut Collision| mesh.version = 1,
