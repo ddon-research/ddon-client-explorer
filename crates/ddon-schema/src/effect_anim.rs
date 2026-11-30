@@ -167,16 +167,14 @@ impl EffectAnim {
             row("EAN_HEADER", "OptionFlag", "u32 : 8", 12, 4),
             row("SEQ_INDEX", "SeqPatTopOffset", "u32", 0, 4),
             row("SEQ_INDEX", "SeqPatNum", "u32 : 16", 4, 4),
+            row("SEQ_INDEX", "DefaultAnimFlag", "u32 : 16", 4, 4),
+            row("SEQ_INDEX", "DefaultPatCenter", "MtPoint", 8, 8),
+            row("SEQ_INDEX", "ConPatBasePoint", "MtPoint", 0x10, 8),
+            row("SEQ_INDEX", "ConPatColNum", "u32 : 16", 0x18, 4),
+            row("SEQ_INDEX", "ConPatTotalNum", "u32 : 16", 0x18, 4),
+            row("SEQ_INDEX", "ConPatSizeW", "u32 : 16", 0x1c, 4),
+            row("SEQ_INDEX", "ConPatSizeH", "u32 : 16", 0x1c, 4),
         ];
-        let index_at = [6, 8, 0x10, 0x18, 0x1a, 0x1c, 0x1e];
-        rows.extend(
-            field_rows("SEQ_INDEX", &SEQ_INDEX, |index| index_at.get(index).copied())
-                .into_iter()
-                .map(|row| FieldRow {
-                    offset: row.offset.map(|at| at + 6),
-                    ..row
-                }),
-        );
         let pat_at = [0, 2, 4, 6, 8, 0xc, 0x10, 0x14];
         rows.extend(field_rows("SEQ_PAT", &SEQ_PAT, |index| {
             pat_at.get(index).copied()

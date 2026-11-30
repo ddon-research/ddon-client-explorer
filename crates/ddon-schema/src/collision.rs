@@ -461,13 +461,22 @@ impl Collision {
         for (name, kind, at, width) in ranges {
             rows.push(row("PartsInfo", name, kind, indices + at, width, 0x38 + at));
         }
-        let records: [(&'static str, &[Member], &[usize]); 6] = [
+        // `NodeBinaryOptimize` by DWARF's two members: `NodeCommon` holds the record's tail.
+        rows.push(row("NodeBinaryOptimize", "ChildAABB", "MtAABB[2]", 0, 0x40, 0));
+        rows.push(row(
+            "NodeBinaryOptimize",
+            "NodeCommon",
+            "cBVHCollision::NodeBinaryCommon",
+            0x40,
+            0x10,
+            0x40,
+        ));
+        let records: [(&'static str, &[Member], &[usize]); 5] = [
             ("Triangle", &TRIANGLE, &[0, 0xc, 0x12, 0x14, 0x18, 0x1b, 0x1c]),
             ("Vertex", &VERTEX, &[0, 4, 8, 0xc]),
             ("MaterialInfo", &MATERIAL, &[0, 4, 0x14]),
             ("Leaf", &LEAF, &[0, 4, 6, 8]),
             ("NodeQuad", &NODE_QUAD, &[0, 1, 2, 3, 4, 0xc, 0x10]),
-            ("NodeBinaryOptimize", &NODE_BINARY, &[0, 0x40, 0x44]),
         ];
         for (record, members, offsets) in records {
             rows.extend(crate::record::field_rows(record, members, |index| {

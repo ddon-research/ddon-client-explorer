@@ -10,7 +10,11 @@
 //! fields the class does not keep (`EFLHeader0415`, `EFLHeader1616`, `EFLHeader3218`,
 //! `EFLHeader321c`); the model keeps the file's, so the round trip gives them back.
 //!
-//! The parameter buffer is kept as its bytes, and the offsets as the header holds them. The
+//! The parameter buffer is kept as its bytes, and the offsets as the header holds them: the
+//! load copies it whole and walks none of it, so no load body states its layout. Its records
+//! are some 75 `EFL_*` structs in DWARF (`rEffectList.h:584-659`), chosen per unit by type
+//! codes and linked by offsets that the effect's run-time code (`cEffect*`, `cParticle*`)
+//! follows; decoding them by fields needs those readers (037 E3F-BYTES, left). The
 //! reconstructor's harness loads the PC files in the PS4 layout untranslated (the client docs'
 //! `explanation/resources/ps4-and-pc.md`: rEffectList is not among the 51 translated
 //! classes), so the two layouts are the same bytes.
