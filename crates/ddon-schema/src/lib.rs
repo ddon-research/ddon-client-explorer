@@ -27,25 +27,37 @@
 //! object graph; [`texture`], rTexture; E3's classes with a module each: [`wave`]
 //! (rSoundSourceMSADPCM), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
-//! [`render_target`], [`quest_text`]; [`catalog`], which class reads which file.
+//! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
+//! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
+//! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
 
 mod bytes;
 pub mod catalog;
 pub mod collision;
 pub mod effect_anim;
 pub mod effect_list;
+pub mod effect_provider;
 mod float;
 pub mod gui_message;
+mod image;
+pub mod material;
+pub mod model;
+pub mod montage;
+pub mod motion_list;
 pub mod msg_set;
+pub mod obj_collision;
 pub mod quest_text;
 pub mod render_target;
+pub mod scheduler;
 pub mod sound_bank;
 pub mod sound_request;
+pub mod stage_layout;
 pub mod stream_request;
 pub mod tbl2;
 pub mod texture;
 pub mod wave;
 pub mod xfs;
+pub mod zone;
 
 mod stream;
 

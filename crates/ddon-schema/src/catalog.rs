@@ -4,23 +4,32 @@
 use crate::collision::Collision;
 use crate::effect_anim::EffectAnim;
 use crate::effect_list::EffectList;
+use crate::effect_provider::EffectProvider;
 use crate::gui_message::GuiMessage;
+use crate::material::Material;
+use crate::model::ModelFile;
+use crate::montage::ModelMontage;
+use crate::motion_list::MotionList;
 use crate::msg_set::MsgSet;
+use crate::obj_collision::ObjCollision;
 use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
+use crate::scheduler::Scheduler;
 use crate::sound_bank::SoundBank;
 use crate::sound_request::SoundRequest;
+use crate::stage_layout::StageLayout;
 use crate::stream_request::SoundStreamRequest;
 use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
 use crate::wave::Wave;
 use crate::xfs::Xfs;
+use crate::zone::Zone;
 use crate::{Error, FieldRow, Layout};
 use serde::{Deserialize, Serialize};
 
 /// A class whose files are standalone XFS, by the format census
 /// (`resources/format-census.txt`'s `differs: 32-bit XFS` lines, m2-plan §1.8). rZone, the
-/// census's 22nd, holds its databases inside a container of its own and is E3's.
+/// census's 22nd, holds its databases inside a container of its own and is [`crate::zone`]'s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct XfsClass {
     pub class: &'static str,
@@ -93,11 +102,29 @@ pub enum Single {
     RenderTarget,
     /// rQuestTextData ([`crate::quest_text`]).
     QuestText,
+    /// rModel ([`crate::model`]).
+    Model,
+    /// rLayout ([`crate::stage_layout`]).
+    StageLayout,
+    /// rMaterial ([`crate::material`]).
+    Material,
+    /// rScheduler ([`crate::scheduler`]).
+    Scheduler,
+    /// rObjCollision ([`crate::obj_collision`]).
+    ObjCollision,
+    /// rEffectProvider ([`crate::effect_provider`]).
+    EffectProvider,
+    /// rDDOModelMontage ([`crate::montage`]).
+    ModelMontage,
+    /// rMotionList ([`crate::motion_list`]).
+    MotionList,
+    /// rZone ([`crate::zone`]).
+    Zone,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 20] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -109,6 +136,15 @@ impl Single {
         Self::Collision,
         Self::RenderTarget,
         Self::QuestText,
+        Self::Model,
+        Self::StageLayout,
+        Self::Material,
+        Self::Scheduler,
+        Self::ObjCollision,
+        Self::EffectProvider,
+        Self::ModelMontage,
+        Self::MotionList,
+        Self::Zone,
     ];
 
     /// The resource class's name.
@@ -125,6 +161,15 @@ impl Single {
             Self::Collision => "rCollision",
             Self::RenderTarget => "rRenderTargetTexture",
             Self::QuestText => "rQuestTextData",
+            Self::Model => "rModel",
+            Self::StageLayout => "rLayout",
+            Self::Material => "rMaterial",
+            Self::Scheduler => "rScheduler",
+            Self::ObjCollision => "rObjCollision",
+            Self::EffectProvider => "rEffectProvider",
+            Self::ModelMontage => "rDDOModelMontage",
+            Self::MotionList => "rMotionList",
+            Self::Zone => "rZone",
         }
     }
 
@@ -142,6 +187,15 @@ impl Single {
             Self::Collision => "sbc",
             Self::RenderTarget => "rtex",
             Self::QuestText => "qtd",
+            Self::Model => "mod",
+            Self::StageLayout => "lot",
+            Self::Material => "mrl",
+            Self::Scheduler => "sdl",
+            Self::ObjCollision => "col",
+            Self::EffectProvider => "epv",
+            Self::ModelMontage => "dmt",
+            Self::MotionList => "lmt",
+            Self::Zone => "zon",
         }
     }
 
@@ -154,6 +208,7 @@ impl Single {
                 | Self::SoundRequest
                 | Self::StreamRequest
                 | Self::Collision
+                | Self::Model
         )
     }
 
@@ -171,6 +226,15 @@ impl Single {
             Self::Collision => Model::Collision(Collision::read(bytes, layout)?),
             Self::RenderTarget => Model::RenderTarget(RenderTarget::read(bytes, layout)?),
             Self::QuestText => Model::QuestText(QuestText::read(bytes, layout)?),
+            Self::Model => Model::Model(ModelFile::read(bytes, layout)?),
+            Self::StageLayout => Model::StageLayout(StageLayout::read(bytes, layout)?),
+            Self::Material => Model::Material(Material::read(bytes, layout)?),
+            Self::Scheduler => Model::Scheduler(Scheduler::read(bytes, layout)?),
+            Self::ObjCollision => Model::ObjCollision(ObjCollision::read(bytes, layout)?),
+            Self::EffectProvider => Model::EffectProvider(EffectProvider::read(bytes, layout)?),
+            Self::ModelMontage => Model::ModelMontage(ModelMontage::read(bytes, layout)?),
+            Self::MotionList => Model::MotionList(MotionList::read(bytes, layout)?),
+            Self::Zone => Model::Zone(Zone::read(bytes, layout)?),
         })
     }
 
@@ -192,6 +256,15 @@ impl Single {
             Self::Collision => Collision::field_table(layout),
             Self::RenderTarget => RenderTarget::field_table(layout),
             Self::QuestText => QuestText::field_table(layout),
+            Self::Model => ModelFile::field_table(layout),
+            Self::StageLayout => StageLayout::field_table(layout),
+            Self::Material => Material::field_table(layout),
+            Self::Scheduler => Scheduler::field_table(layout),
+            Self::ObjCollision => ObjCollision::field_table(layout),
+            Self::EffectProvider => EffectProvider::field_table(layout),
+            Self::ModelMontage => ModelMontage::field_table(layout),
+            Self::MotionList => MotionList::field_table(layout),
+            Self::Zone => Zone::field_table(layout),
             Self::StreamRequest => return None,
         })
     }
@@ -212,6 +285,15 @@ pub enum Model {
     Collision(Collision),
     RenderTarget(RenderTarget),
     QuestText(QuestText),
+    Model(ModelFile),
+    StageLayout(StageLayout),
+    Material(Material),
+    Scheduler(Scheduler),
+    ObjCollision(ObjCollision),
+    EffectProvider(EffectProvider),
+    ModelMontage(ModelMontage),
+    MotionList(MotionList),
+    Zone(Zone),
 }
 
 impl Model {
@@ -229,6 +311,15 @@ impl Model {
             Self::Collision(_) => Single::Collision,
             Self::RenderTarget(_) => Single::RenderTarget,
             Self::QuestText(_) => Single::QuestText,
+            Self::Model(_) => Single::Model,
+            Self::StageLayout(_) => Single::StageLayout,
+            Self::Material(_) => Single::Material,
+            Self::Scheduler(_) => Single::Scheduler,
+            Self::ObjCollision(_) => Single::ObjCollision,
+            Self::EffectProvider(_) => Single::EffectProvider,
+            Self::ModelMontage(_) => Single::ModelMontage,
+            Self::MotionList(_) => Single::MotionList,
+            Self::Zone(_) => Single::Zone,
         }
     }
 
@@ -246,6 +337,15 @@ impl Model {
             Self::Collision(model) => model.write(layout),
             Self::RenderTarget(model) => model.write(layout),
             Self::QuestText(model) => model.write(layout),
+            Self::Model(model) => model.write(layout),
+            Self::StageLayout(model) => model.write(layout),
+            Self::Material(model) => model.write(layout),
+            Self::Scheduler(model) => model.write(layout),
+            Self::ObjCollision(model) => model.write(layout),
+            Self::EffectProvider(model) => model.write(layout),
+            Self::ModelMontage(model) => model.write(layout),
+            Self::MotionList(model) => model.write(layout),
+            Self::Zone(model) => model.write(layout),
         }
     }
 }
@@ -339,7 +439,7 @@ mod tests {
     #[case::a_texture("tex", Some(("rTexture", "texture")))]
     #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", "class")))]
     #[case::the_last_single_class("mss", Some(("rMsgSet", "class")))]
-    #[case::a_container_class("zon", None)]
+    #[case::a_class_without_a_source("gpl", None)]
     #[case::unknown("arc", None)]
     #[case::empty("", None)]
     fn an_extension_names_its_class_and_format(

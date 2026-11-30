@@ -64,6 +64,15 @@ impl<'a> Reader<'a> {
         self.array(what).map(f32::from_le_bytes)
     }
 
+    /// `N` consecutive `f32`s: a vector, a matrix, a bounding volume.
+    pub(crate) fn f32s<const N: usize>(&mut self, what: &'static str) -> Result<[f32; N], Error> {
+        let mut values = [0.0; N];
+        for value in &mut values {
+            *value = self.f32(what)?;
+        }
+        Ok(values)
+    }
+
     /// A bool stored in one byte as 0 or 1; any other value would not survive the round trip.
     pub(crate) fn bool(&mut self, what: &'static str) -> Result<bool, Error> {
         let at = self.at;
@@ -168,6 +177,13 @@ impl Writer {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
+    /// Consecutive `f32`s.
+    pub(crate) fn f32s(&mut self, values: &[f32]) {
+        for value in values {
+            self.f32(*value);
+        }
+    }
+
     pub(crate) fn bool(&mut self, value: bool) {
         self.u8(u8::from(value));
     }
@@ -230,4 +246,24 @@ impl Writer {
     pub(crate) fn len32(count: usize, what: &'static str) -> Result<u32, Error> {
         u32::try_from(count).map_err(|_| Error::Overflow { what })
     }
+}
+
+/// A bit field of a packed word: `width` bits from `shift` (clang lays a little-endian
+/// target's bit fields from the low bit up).
+pub(crate) const fn bits(word: u32, shift: u32, width: u32) -> u32 {
+    (word >> shift) & ((1 << width) - 1)
+}
+
+/// `value` packed in `width` bits at `shift`, refused when it does not fit.
+pub(crate) fn pack(value: u32, shift: u32, width: u32, what: &'static str) -> Result<u32, Error> {
+    if value >> width == 0 {
+        Ok(value << shift)
+    } else {
+        Err(Error::Overflow { what })
+    }
+}
+
+/// A bit field's value in its member's narrower type, which [`bits`]' mask makes fit.
+pub(crate) fn narrow<T: TryFrom<u32> + Default>(value: u32) -> T {
+    T::try_from(value).unwrap_or_default()
 }

@@ -39,7 +39,7 @@ pub use value::{ResourceRef, Value};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout};
 use serde::{Deserialize, Serialize};
-use value::{read_record, write_record};
+pub(crate) use value::{read_record, write_record};
 
 /// What one read takes from the stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
