@@ -270,6 +270,11 @@ fn changed(change: fn(&mut Vec<FieldRow>)) -> Vec<FieldRow> {
     ])),
     &[]
 )]
+#[case::a_record_whose_page_lists_no_fields(
+    "rDemo",
+    changed(|rows| rows.push(row("cMiddle", "mBaseNo", "u16", 2, Some(0x4)))),
+    &[]
+)]
 #[case::a_bit_field_word_matches_its_members(
     "rDemo",
     changed(|rows| rows[6] = row("cItem", "mBits:mMore", "u32", 4, Some(0x14))),

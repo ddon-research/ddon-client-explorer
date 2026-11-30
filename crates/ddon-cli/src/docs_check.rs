@@ -154,7 +154,7 @@ impl Docs {
 
     /// The member list of the schema's `record` in `class`: `class::record`, a base's
     /// `base::record`, `record`, or the one type whose last name is `record`; with its bases'
-    /// members before its own.
+    /// members before its own. A `record` whose page lists no fields has its bases' members.
     fn resolve(&self, class: &str, record: &str) -> Option<Resolved<'_>> {
         let chain = self
             .page_of(class)
@@ -173,7 +173,17 @@ impl Docs {
                     return None;
                 }
                 self.type_named(&first.name)
-            })?;
+            });
+        let Some(found) = found else {
+            // A class whose page lists no fields of its own: its bases' members.
+            let (_, page) = self.page_of(record)?;
+            let mut entries = Vec::new();
+            self.flatten_base(page.chain.get(1)?, 1, &mut entries);
+            return Some(Resolved {
+                entries,
+                header: page.header.as_deref(),
+            });
+        };
         let mut entries = Vec::new();
         self.flatten(found.0, found.1, Origin::Own, 0, &mut entries);
         Some(Resolved {
