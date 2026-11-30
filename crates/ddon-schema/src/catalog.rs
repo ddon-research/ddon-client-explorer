@@ -4,15 +4,17 @@
 use crate::collision::Collision;
 use crate::effect_anim::EffectAnim;
 use crate::effect_list::EffectList;
+use crate::effect_provider::EffectProvider;
 use crate::gui_message::GuiMessage;
+use crate::material::Material;
 use crate::model::ModelFile;
 use crate::msg_set::MsgSet;
-use crate::effect_provider::EffectProvider;
+use crate::motion_list::MotionList;
+use crate::montage::ModelMontage;
 use crate::obj_collision::ObjCollision;
-use crate::scheduler::Scheduler;
-use crate::material::Material;
 use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
+use crate::scheduler::Scheduler;
 use crate::sound_bank::SoundBank;
 use crate::sound_request::SoundRequest;
 use crate::stage_layout::StageLayout;
@@ -108,11 +110,15 @@ pub enum Single {
     ObjCollision,
     /// rEffectProvider ([`crate::effect_provider`]).
     EffectProvider,
+    /// rDDOModelMontage ([`crate::montage`]).
+    ModelMontage,
+    /// rMotionList ([`crate::motion_list`]).
+    MotionList,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -129,6 +135,8 @@ impl Single {
         Self::Scheduler,
         Self::ObjCollision,
         Self::EffectProvider,
+        Self::ModelMontage,
+        Self::MotionList,
     ];
 
     /// The resource class's name.
@@ -150,6 +158,8 @@ impl Single {
             Self::Scheduler => "rScheduler",
             Self::ObjCollision => "rObjCollision",
             Self::EffectProvider => "rEffectProvider",
+            Self::ModelMontage => "rDDOModelMontage",
+            Self::MotionList => "rMotionList",
         }
     }
 
@@ -172,6 +182,8 @@ impl Single {
             Self::Scheduler => "sdl",
             Self::ObjCollision => "col",
             Self::EffectProvider => "epv",
+            Self::ModelMontage => "dmt",
+            Self::MotionList => "lmt",
         }
     }
 
@@ -202,6 +214,8 @@ impl Single {
             Self::Scheduler => Model::Scheduler(Scheduler::read(bytes, layout)?),
             Self::ObjCollision => Model::ObjCollision(ObjCollision::read(bytes, layout)?),
             Self::EffectProvider => Model::EffectProvider(EffectProvider::read(bytes, layout)?),
+            Self::ModelMontage => Model::ModelMontage(ModelMontage::read(bytes, layout)?),
+            Self::MotionList => Model::MotionList(MotionList::read(bytes, layout)?),
         })
     }
 
@@ -231,6 +245,8 @@ pub enum Model {
     Scheduler(Scheduler),
     ObjCollision(ObjCollision),
     EffectProvider(EffectProvider),
+    ModelMontage(ModelMontage),
+    MotionList(MotionList),
 }
 
 impl Model {
@@ -253,6 +269,8 @@ impl Model {
             Self::Scheduler(_) => Single::Scheduler,
             Self::ObjCollision(_) => Single::ObjCollision,
             Self::EffectProvider(_) => Single::EffectProvider,
+            Self::ModelMontage(_) => Single::ModelMontage,
+            Self::MotionList(_) => Single::MotionList,
         }
     }
 
@@ -275,6 +293,8 @@ impl Model {
             Self::Scheduler(model) => model.write(layout),
             Self::ObjCollision(model) => model.write(layout),
             Self::EffectProvider(model) => model.write(layout),
+            Self::ModelMontage(model) => model.write(layout),
+            Self::MotionList(model) => model.write(layout),
         }
     }
 }

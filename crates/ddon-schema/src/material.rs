@@ -27,6 +27,7 @@
 //! only, and refuses the PS4 one.
 //! In a path the bytes after its NUL are the tool's fill (`0xcd` in most files) and are kept.
 
+use crate::image::{absolute, relative};
 use crate::stream::{Reader, Writer, bits, narrow, pack};
 use crate::{Error, FieldRow, Layout, Text, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -265,9 +266,30 @@ const FIELDS: [(&str, &str, &str, usize, usize, usize); 33] = [
     ("MATERIAL_INFO", "bsstate", "SO_HANDLE", 0xc, 4, 0x10),
     ("MATERIAL_INFO", "dsstate", "SO_HANDLE", 0x10, 4, 0x14),
     ("MATERIAL_INFO", "rsstate", "SO_HANDLE", 0x14, 4, 0x18),
-    ("MATERIAL_INFO", "state_num:…:half_lambert", "u32", 0x18, 4, 0x1c),
-    ("MATERIAL_INFO", "stencil_ref:…:deferred_lighting", "u32", 0x1c, 4, 0x20),
-    ("MATERIAL_INFO", "blend_factor", "MtFloat4", 0x20, 0x10, 0x24),
+    (
+        "MATERIAL_INFO",
+        "state_num:…:half_lambert",
+        "u32",
+        0x18,
+        4,
+        0x1c,
+    ),
+    (
+        "MATERIAL_INFO",
+        "stencil_ref:…:deferred_lighting",
+        "u32",
+        0x1c,
+        4,
+        0x20,
+    ),
+    (
+        "MATERIAL_INFO",
+        "blend_factor",
+        "MtFloat4",
+        0x20,
+        0x10,
+        0x24,
+    ),
     ("MATERIAL_INFO", "animation_bufsize", "u32", 0x30, 4, 0x34),
     ("MATERIAL_INFO", "states", "u32", 0x34, 4, 0x38),
     ("MATERIAL_INFO", "animation_list", "u32", 0x38, 4, 0x40),
@@ -282,10 +304,13 @@ fn read_texture(reader: &mut Reader<'_>) -> Result<TextureInfo, Error> {
     reader.zeros(8, "TEXTURE_INFO's pointers")?;
     if dti != 0 {
         let rpath = reader.take(PATH, "TEXTURE_INFO::rpath")?;
-        let length = rpath.iter().position(|byte| *byte == 0).ok_or(Error::Invalid {
-            what: "TEXTURE_INFO::rpath",
-            why: "it has no NUL in its 64 bytes",
-        })?;
+        let length = rpath
+            .iter()
+            .position(|byte| *byte == 0)
+            .ok_or(Error::Invalid {
+                what: "TEXTURE_INFO::rpath",
+                why: "it has no NUL in its 64 bytes",
+            })?;
         return Ok(TextureInfo::Path {
             dti,
             path: Text::from(&rpath[..length]),
@@ -345,21 +370,6 @@ fn write_texture(writer: &mut Writer, texture: &TextureInfo) -> Result<(), Error
     Ok(())
 }
 
-/// An offset into the data, `None` for 0; one before the data or past the file is refused.
-fn offset(value: u32, start: usize, end: usize, what: &'static str) -> Result<Option<u32>, Error> {
-    if value == 0 {
-        return Ok(None);
-    }
-    let at = to_usize(value);
-    if at < start || at > end {
-        return Err(Error::Invalid {
-            what,
-            why: "it does not point into the data after the material table",
-        });
-    }
-    Ok(Some(Writer::len32(at - start, what)?))
-}
-
 fn read_material(reader: &mut Reader<'_>, start: usize, end: usize) -> Result<MaterialInfo, Error> {
     let dti = reader.u32("MATERIAL_INFO::dti")?;
     let name = reader.u32("MATERIAL_INFO::name")?;
@@ -371,8 +381,8 @@ fn read_material(reader: &mut Reader<'_>, start: usize, end: usize) -> Result<Ma
     let second = reader.u32("stencil_ref")?;
     let blend_factor = reader.f32s("blend_factor")?;
     let animation_bufsize = reader.u32("animation_bufsize")?;
-    let states = offset(reader.u32("states")?, start, end, "states")?;
-    let animation_list = offset(reader.u32("animation_list")?, start, end, "animation_list")?;
+    let states = relative(reader.u32("states")?, start, end, "states")?;
+    let animation_list = relative(reader.u32("animation_list")?, start, end, "animation_list")?;
     Ok(MaterialInfo {
         dti,
         name,
@@ -437,22 +447,8 @@ fn write_material(
     );
     writer.f32s(&m.blend_factor);
     writer.u32(m.animation_bufsize);
-    for (relative, what) in [(m.states, "states"), (m.animation_list, "animation_list")] {
-        let absolute = match relative {
-            None => 0,
-            Some(relative) => {
-                let at = start.saturating_add(to_usize(relative));
-                if at > end {
-                    return Err(Error::Invalid {
-                        what,
-                        why: "it points past the data",
-                    });
-                }
-                Writer::len32(at, what)?
-            }
-        };
-        writer.u32(absolute);
-    }
+    writer.u32(absolute(m.states, start, end, "states")?);
+    writer.u32(absolute(m.animation_list, start, end, "animation_list")?);
     Ok(())
 }
 

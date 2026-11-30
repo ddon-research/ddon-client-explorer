@@ -21,6 +21,7 @@
 //! reader does not decode, so this class reads and writes the PC layout only and refuses the
 //! PS4 one.
 
+use crate::image::{absolute, relative};
 use crate::stream::{Reader, Writer, bits, narrow, pack};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
@@ -84,41 +85,6 @@ fn data_start(tracks: usize) -> Result<usize, Error> {
         })
 }
 
-/// An offset into the data, `None` for 0; one before the data or past the file is refused.
-fn offset(value: u32, start: usize, end: usize, what: &'static str) -> Result<Option<u32>, Error> {
-    if value == 0 {
-        return Ok(None);
-    }
-    let at = usize::try_from(value).unwrap_or(usize::MAX);
-    if at < start || at > end {
-        return Err(Error::Invalid {
-            what,
-            why: "it does not point into the data after the track table",
-        });
-    }
-    Ok(Some(Writer::len32(at - start, what)?))
-}
-
-/// The file offset of `relative`, an offset into the data, or 0 for none.
-fn absolute(
-    relative: Option<u32>,
-    start: usize,
-    end: usize,
-    what: &'static str,
-) -> Result<u32, Error> {
-    let Some(relative) = relative else {
-        return Ok(0);
-    };
-    let at = start.saturating_add(usize::try_from(relative).unwrap_or(usize::MAX));
-    if at > end {
-        return Err(Error::Invalid {
-            what,
-            why: "it points past the data",
-        });
-    }
-    Writer::len32(at, what)
-}
-
 impl Scheduler {
     /// Reads a `.sdl` file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
     pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
@@ -136,7 +102,7 @@ impl Scheduler {
         let base_track = reader.u32("base_track")?;
         let start = data_start(usize::from(track_num))?;
         let end = bytes.len();
-        let meta_data = offset(reader.u32("meta_data")?, start, end, "meta_data")?;
+        let meta_data = relative(reader.u32("meta_data")?, start, end, "meta_data")?;
         let mut tracks = Vec::new();
         for _ in 0..track_num {
             let packed = reader.u32("TRACK's bit fields")?;
@@ -148,8 +114,8 @@ impl Scheduler {
                 name: reader.u32("track_name")?,
                 prop_index: reader.u32("prop_index")?,
                 unit_group: reader.u64("unit_group")?,
-                key_frame: offset(reader.u32("key_frame")?, start, end, "key_frame")?,
-                key_value: offset(reader.u32("key_value")?, start, end, "key_value")?,
+                key_frame: relative(reader.u32("key_frame")?, start, end, "key_frame")?,
+                key_value: relative(reader.u32("key_value")?, start, end, "key_value")?,
             });
         }
         let data = reader.take(reader.remaining(), "the data")?.to_vec();
@@ -225,7 +191,14 @@ const FIELDS: [(&str, &str, &str, usize, usize, usize); 15] = [
     ("HEADER", "version", "u16", 4, 2, 4),
     ("HEADER", "track_num", "u16", 6, 2, 6),
     ("HEADER", "crc", "u32", 8, 4, 8),
-    ("HEADER", "frame_max:floor_frame:reserved", "u32", 0xc, 4, 0xc),
+    (
+        "HEADER",
+        "frame_max:floor_frame:reserved",
+        "u32",
+        0xc,
+        4,
+        0xc,
+    ),
     ("HEADER", "base_track", "u32", 0x10, 4, 0x10),
     ("HEADER", "meta_data", "u32", 0x14, 4, 0x18),
     ("TRACK", "track_type:prop_type:key_num", "u32", 0, 4, 0),
@@ -297,7 +270,7 @@ mod tests {
     )]
     #[case::meta_data_inside_the_tables(
         |mut b: Vec<u8>| { b[0x14] = 0x10; b },
-        Error::Invalid { what: "meta_data", why: "it does not point into the data after the track table" }
+        Error::Invalid { what: "meta_data", why: "it does not point into the data after the tables" }
     )]
     #[case::a_track_past_the_file(
         |mut b: Vec<u8>| { b[0x14..0x18].fill(0); b.truncate(0x20); b },

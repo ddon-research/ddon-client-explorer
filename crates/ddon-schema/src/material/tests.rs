@@ -97,16 +97,13 @@ fn a_material_round_trips_in_the_pc_layout(#[case] model: Material) {
 )]
 #[case::states_inside_the_tables(
     |mut b: Vec<u8>| { b[0x68 + 0x34] = 0x10; b },
-    Error::Invalid { what: "states", why: "it does not point into the data after the material table" }
+    Error::Invalid { what: "states", why: "it does not point into the data after the tables" }
 )]
 #[case::a_path_without_nul(
     |mut b: Vec<u8>| { b[0x28..0x68].fill(b'a'); b },
     Error::Invalid { what: "TEXTURE_INFO::rpath", why: "it has no NUL in its 64 bytes" }
 )]
-fn a_malformed_material_is_refused(
-    #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
-    #[case] expected: Error,
-) {
+fn a_malformed_material_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
     let model = material(vec![path("a")], vec![info(Some(0), None)]);
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(Material::read(&spoil(bytes), Layout::Pc), Err(expected));
