@@ -108,7 +108,7 @@ impl Header {
         ]
     }
 
-    fn from_words(words: [u32; 3]) -> Self {
+    pub(crate) fn from_words(words: [u32; 3]) -> Self {
         let field = |index: usize| {
             let field = BITS[index];
             let word = words[field.word - 1];
@@ -135,7 +135,7 @@ impl Header {
     }
 
     /// The three words, refusing a value its field cannot hold.
-    fn words(&self) -> Result<[u32; 3], Error> {
+    pub(crate) fn words(&self) -> Result<[u32; 3], Error> {
         let mut words = [0; 3];
         for (field, value) in BITS.iter().zip(self.values()) {
             if value > mask(field.bits) {

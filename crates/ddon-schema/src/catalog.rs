@@ -6,6 +6,8 @@ use crate::effect_anim::EffectAnim;
 use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
 use crate::msg_set::MsgSet;
+use crate::quest_text::QuestText;
+use crate::render_target::RenderTarget;
 use crate::sound_bank::SoundBank;
 use crate::sound_request::SoundRequest;
 use crate::tbl2::{self, Tbl2Class};
@@ -84,11 +86,15 @@ pub enum Single {
     EffectList,
     /// rCollision ([`crate::collision`]).
     Collision,
+    /// rRenderTargetTexture ([`crate::render_target`]).
+    RenderTarget,
+    /// rQuestTextData ([`crate::quest_text`]).
+    QuestText,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -97,6 +103,8 @@ impl Single {
         Self::SoundRequest,
         Self::EffectList,
         Self::Collision,
+        Self::RenderTarget,
+        Self::QuestText,
     ];
 
     /// The resource class's name.
@@ -110,6 +118,8 @@ impl Single {
             Self::SoundRequest => "rSoundRequest",
             Self::EffectList => "rEffectList",
             Self::Collision => "rCollision",
+            Self::RenderTarget => "rRenderTargetTexture",
+            Self::QuestText => "rQuestTextData",
         }
     }
 
@@ -124,6 +134,8 @@ impl Single {
             Self::SoundRequest => "srqr",
             Self::EffectList => "efl",
             Self::Collision => "sbc",
+            Self::RenderTarget => "rtex",
+            Self::QuestText => "qtd",
         }
     }
 
@@ -146,6 +158,8 @@ impl Single {
             Self::SoundRequest => Model::SoundRequest(SoundRequest::read(bytes, layout)?),
             Self::EffectList => Model::EffectList(EffectList::read(bytes, layout)?),
             Self::Collision => Model::Collision(Collision::read(bytes, layout)?),
+            Self::RenderTarget => Model::RenderTarget(RenderTarget::read(bytes, layout)?),
+            Self::QuestText => Model::QuestText(QuestText::read(bytes, layout)?),
         })
     }
 
@@ -167,6 +181,8 @@ pub enum Model {
     SoundRequest(SoundRequest),
     EffectList(EffectList),
     Collision(Collision),
+    RenderTarget(RenderTarget),
+    QuestText(QuestText),
 }
 
 impl Model {
@@ -181,6 +197,8 @@ impl Model {
             Self::SoundRequest(_) => Single::SoundRequest,
             Self::EffectList(_) => Single::EffectList,
             Self::Collision(_) => Single::Collision,
+            Self::RenderTarget(_) => Single::RenderTarget,
+            Self::QuestText(_) => Single::QuestText,
         }
     }
 
@@ -195,6 +213,8 @@ impl Model {
             Self::SoundRequest(model) => model.write(layout),
             Self::EffectList(model) => model.write(layout),
             Self::Collision(model) => model.write(layout),
+            Self::RenderTarget(model) => model.write(layout),
+            Self::QuestText(model) => model.write(layout),
         }
     }
 }

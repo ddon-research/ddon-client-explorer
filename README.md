@@ -20,12 +20,14 @@ rTexture (E5) and the first E3 classes.
 - E3's first batch, each class every one of its loose files byte for byte: rSoundSourceMSADPCM
   (90,483 `.xsew` RIFF waves), rEffectList (17,181 `.efl`), rEffectAnim (11,125 `.ean`),
   rSoundBank (7,175 `.sbkr`), rGUIMessage (6,840 `.gmd`), rSoundRequest (5,811 `.srqr`),
-  rMsgSet (4,655 `.mss`) and rCollision (3,350 `.sbc`); the four whose PS4 layout differs
-  (rGUIMessage, rSoundBank, rSoundRequest, rCollision) also through it and back.
+  rMsgSet (4,655 `.mss`), rCollision (3,350 `.sbc`), rRenderTargetTexture (1,773 `.rtex`) and
+  rQuestTextData (1,355 `.qtd`), 149,748 files; the four whose PS4 layout differs (rGUIMessage,
+  rSoundBank, rSoundRequest, rCollision) also through it and back.
 - `export` writes every file of a class the schema reads as a JSON or YAML document naming its
   class and layout (a texture's pixels in a sidecar `.pixels` file), and `import` writes it back:
-  96,795 of 96,795 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture)
-  come back byte for byte through each form, floats with their exact bits.
+  246,543 of 246,543 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture,
+  149,748 of E3's ten) come back byte for byte through each form, floats with their exact bits
+  and byte buffers as base64.
 - `verify` reports all of them: a line per schema class and per archive format, and exits 1
   when a file does not round-trip.
 
