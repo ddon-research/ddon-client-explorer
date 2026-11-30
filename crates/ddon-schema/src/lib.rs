@@ -39,6 +39,7 @@ pub mod gui_message;
 pub mod material;
 pub mod model;
 pub mod msg_set;
+pub mod obj_collision;
 pub mod quest_text;
 pub mod render_target;
 pub mod scheduler;

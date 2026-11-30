@@ -196,23 +196,32 @@ impl Tbl2Class {
     /// with the last record.
     pub fn read(&self, bytes: &[u8], _layout: Layout) -> Result<Table, Error> {
         let mut reader = Reader::new(bytes);
+        let table = self.read_root(&mut reader)?;
+        reader.finish()?;
+        Ok(table)
+    }
+
+    /// `loadRoot`'s reads at the reader's cursor: the version, the head, the count and the
+    /// records (a table inside another resource's file, such as rObjCollision's).
+    pub(crate) fn read_root(&self, reader: &mut Reader<'_>) -> Result<Table, Error> {
+        let at = reader.at();
         let version = reader.u32("the version")?;
         if version != self.version {
             return Err(Error::Unexpected {
                 what: "the version",
-                at: 0,
+                at,
                 found: version.into(),
                 expected: self.version.into(),
             });
         }
-        let head = read_record(self.head, &mut reader)?;
+        let head = read_record(self.head, reader)?;
         let count = reader.u32("the record count")?;
         // The count comes from the file: reserve no more than its bytes could hold.
-        let mut records = Vec::with_capacity(usize::try_from(count).unwrap_or(0).min(bytes.len()));
+        let fits = usize::try_from(count).unwrap_or(0).min(reader.remaining());
+        let mut records = Vec::with_capacity(fits);
         for _ in 0..count {
-            records.push(read_record(self.fields, &mut reader)?);
+            records.push(read_record(self.fields, reader)?);
         }
-        reader.finish()?;
         Ok(Table { head, records })
     }
 
@@ -220,13 +229,19 @@ impl Tbl2Class {
     /// values must have the class's fields' kinds.
     pub fn write(&self, table: &Table, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
+        self.write_root(table, &mut writer)?;
+        Ok(writer.bytes)
+    }
+
+    /// [`Tbl2Class::read_root`]'s writer.
+    pub(crate) fn write_root(&self, table: &Table, writer: &mut Writer) -> Result<(), Error> {
         writer.u32(self.version);
-        write_record(&table.head, self.head, &mut writer)?;
+        write_record(&table.head, self.head, writer)?;
         writer.u32(Writer::len32(table.records.len(), "the record count")?);
         for record in &table.records {
-            write_record(record, self.fields, &mut writer)?;
+            write_record(record, self.fields, writer)?;
         }
-        Ok(writer.bytes)
+        Ok(())
     }
 
     /// The field table: the file's head, then the record's fields from the record's start,

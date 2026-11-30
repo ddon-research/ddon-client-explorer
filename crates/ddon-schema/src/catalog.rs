@@ -7,6 +7,7 @@ use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
 use crate::model::ModelFile;
 use crate::msg_set::MsgSet;
+use crate::obj_collision::ObjCollision;
 use crate::scheduler::Scheduler;
 use crate::material::Material;
 use crate::quest_text::QuestText;
@@ -102,11 +103,13 @@ pub enum Single {
     Material,
     /// rScheduler ([`crate::scheduler`]).
     Scheduler,
+    /// rObjCollision ([`crate::obj_collision`]).
+    ObjCollision,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -121,6 +124,7 @@ impl Single {
         Self::StageLayout,
         Self::Material,
         Self::Scheduler,
+        Self::ObjCollision,
     ];
 
     /// The resource class's name.
@@ -140,6 +144,7 @@ impl Single {
             Self::StageLayout => "rLayout",
             Self::Material => "rMaterial",
             Self::Scheduler => "rScheduler",
+            Self::ObjCollision => "rObjCollision",
         }
     }
 
@@ -160,6 +165,7 @@ impl Single {
             Self::StageLayout => "lot",
             Self::Material => "mrl",
             Self::Scheduler => "sdl",
+            Self::ObjCollision => "col",
         }
     }
 
@@ -188,6 +194,7 @@ impl Single {
             Self::StageLayout => Model::StageLayout(StageLayout::read(bytes, layout)?),
             Self::Material => Model::Material(Material::read(bytes, layout)?),
             Self::Scheduler => Model::Scheduler(Scheduler::read(bytes, layout)?),
+            Self::ObjCollision => Model::ObjCollision(ObjCollision::read(bytes, layout)?),
         })
     }
 
@@ -215,6 +222,7 @@ pub enum Model {
     StageLayout(StageLayout),
     Material(Material),
     Scheduler(Scheduler),
+    ObjCollision(ObjCollision),
 }
 
 impl Model {
@@ -235,6 +243,7 @@ impl Model {
             Self::StageLayout(_) => Single::StageLayout,
             Self::Material(_) => Single::Material,
             Self::Scheduler(_) => Single::Scheduler,
+            Self::ObjCollision(_) => Single::ObjCollision,
         }
     }
 
@@ -255,6 +264,7 @@ impl Model {
             Self::StageLayout(model) => model.write(layout),
             Self::Material(model) => model.write(layout),
             Self::Scheduler(model) => model.write(layout),
+            Self::ObjCollision(model) => model.write(layout),
         }
     }
 }
