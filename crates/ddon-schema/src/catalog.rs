@@ -2,6 +2,7 @@
 //! the class its format.
 
 use crate::tbl2::{self, Tbl2Class};
+use crate::texture::Texture;
 use crate::xfs::Xfs;
 use crate::{Error, Layout};
 use serde::Serialize;
@@ -50,7 +51,12 @@ const fn xfs(class: &'static str, extension: &'static str) -> XfsClass {
 pub enum Format {
     Tbl2(&'static Tbl2Class),
     Xfs(&'static XfsClass),
+    /// rTexture, MT's texture container ([`crate::texture`]).
+    Texture,
 }
+
+/// rTexture's extension.
+pub const TEXTURE_EXTENSION: &str = "tex";
 
 impl Format {
     /// The class whose files have `extension` (without the dot), if this crate reads it.
@@ -61,12 +67,14 @@ impl Format {
         tbl2::by_extension(extension)
             .map(Self::Tbl2)
             .or_else(|| xfs.map(Self::Xfs))
+            .or_else(|| (extension == TEXTURE_EXTENSION).then_some(Self::Texture))
     }
 
-    /// Every class, the tables first, each family in its list's order.
+    /// Every class, the tables first, each family in its list's order, then rTexture.
     pub fn all() -> impl Iterator<Item = Self> {
         let tables = tbl2::CLASSES.iter().map(Self::Tbl2);
-        tables.chain(XFS_CLASSES.iter().map(Self::Xfs))
+        let xfs = XFS_CLASSES.iter().map(Self::Xfs);
+        tables.chain(xfs).chain([Self::Texture])
     }
 
     /// The resource class's name.
@@ -74,6 +82,7 @@ impl Format {
         match self {
             Self::Tbl2(class) => class.class,
             Self::Xfs(class) => class.class,
+            Self::Texture => "rTexture",
         }
     }
 
@@ -82,6 +91,7 @@ impl Format {
         match self {
             Self::Tbl2(_) => "rTbl2",
             Self::Xfs(_) => "XFS",
+            Self::Texture => "texture",
         }
     }
 
@@ -91,6 +101,7 @@ impl Format {
         match self {
             Self::Tbl2(class) => class.write(&class.read(bytes, layout)?, layout),
             Self::Xfs(_) => Xfs::read(bytes, layout)?.write(layout),
+            Self::Texture => Texture::read(bytes, layout)?.write(layout),
         }
     }
 }
@@ -107,6 +118,7 @@ mod tests {
     #[case::a_table("acv", Some(("rAchievement", "rTbl2")))]
     #[case::an_xfs_class("fsm", Some(("rAIFSM", "XFS")))]
     #[case::the_last_xfs_class("tde", Some(("rTexDetailEdit", "XFS")))]
+    #[case::a_texture("tex", Some(("rTexture", "texture")))]
     #[case::a_container_class("zon", None)]
     #[case::unknown("arc", None)]
     #[case::empty("", None)]
@@ -124,10 +136,11 @@ mod tests {
     #[test]
     fn every_class_is_listed_once() {
         let mut classes: Vec<_> = Format::all().map(Format::class).collect();
-        assert_eq!(classes.len(), tbl2::CLASSES.len() + XFS_CLASSES.len());
+        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 1;
+        assert_eq!(classes.len(), expected);
         classes.sort_unstable();
         classes.dedup();
-        assert_eq!(classes.len(), tbl2::CLASSES.len() + XFS_CLASSES.len());
+        assert_eq!(classes.len(), expected);
     }
 
     #[rstest]

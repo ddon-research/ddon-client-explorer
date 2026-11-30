@@ -24,10 +24,11 @@
 //!   documented format; never a guess from a sample.
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
-//! object graph; [`catalog`], which class reads which file.
+//! object graph; [`texture`], rTexture; [`catalog`], which class reads which file.
 
 pub mod catalog;
 pub mod tbl2;
+pub mod texture;
 pub mod xfs;
 
 mod stream;
@@ -136,6 +137,25 @@ impl Error {
             },
             Self::Overflow { .. } | Self::Invalid { .. } => self,
         }
+    }
+}
+
+/// The value read at `at` must be `expected`, or the file is refused.
+pub(crate) fn expect(
+    what: &'static str,
+    at: usize,
+    found: u64,
+    expected: u64,
+) -> Result<(), Error> {
+    if found == expected {
+        Ok(())
+    } else {
+        Err(Error::Unexpected {
+            what,
+            at,
+            found,
+            expected,
+        })
     }
 }
 
