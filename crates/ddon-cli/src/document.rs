@@ -1,0 +1,267 @@
+//! A file's values as a JSON or YAML document, and the file back from one byte for byte.
+//!
+//! A document names its class and layout, so `import` needs neither:
+//!
+//! ```yaml
+//! class: rAchievement
+//! layout: pc
+//! data:
+//!   tbl2: { head: [], records: [...] }
+//! ```
+//!
+//! `data` is the schema's model under its family's name (`tbl2`, `xfs`, `texture`). A texture's
+//! pixels go to a sidecar file beside the document, its subresources one after another as the
+//! `.tex` file holds them, and the document names the sidecar and each subresource's length:
+//! a reader of the document gets the header's values without megabytes of numbers, and the
+//! pixels stay a binary file. A float keeps its bits ([`ddon_schema`]'s `float` form: a finite
+//! value as a number, an infinity or a NaN as a string of its bits).
+
+use clap::ValueEnum;
+use ddon_schema::Layout;
+use ddon_schema::catalog::Format;
+use ddon_schema::tbl2::Table;
+use ddon_schema::texture::{Header, ShFactor, Texture};
+use ddon_schema::xfs::Xfs;
+use serde::{Deserialize, Serialize};
+use std::io;
+use std::path::Path;
+
+/// The text a document is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum TextForm {
+    Json,
+    Yaml,
+}
+
+impl TextForm {
+    /// The extension a document of this form has.
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Yaml => "yaml",
+        }
+    }
+
+    /// The form a document's extension names (`json`, `yaml` or `yml`, without case).
+    pub fn of(path: &Path) -> Option<Self> {
+        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+        match extension.as_str() {
+            "json" => Some(Self::Json),
+            "yaml" | "yml" => Some(Self::Yaml),
+            _ => None,
+        }
+    }
+}
+
+/// Why a file did not export, or a document did not import.
+#[derive(Debug, thiserror::Error)]
+pub enum DocumentError {
+    #[error(transparent)]
+    Schema(#[from] ddon_schema::Error),
+    #[error("the JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("the YAML: {0}")]
+    Yaml(String),
+    #[error("no class `{0}` is one the schema reads")]
+    UnknownClass(String),
+    #[error("class {class} is {family}, not the document's `{data}`")]
+    Family {
+        class: String,
+        family: &'static str,
+        data: &'static str,
+    },
+    #[error("the pixels' file `{0}` is not a file name beside the document")]
+    PixelsName(String),
+    #[error("the pixels' file `{file}`: {error}")]
+    PixelsRead { file: String, error: io::Error },
+    #[error("the pixels' file holds {found} bytes, not the {expected} the lengths add up to")]
+    PixelsLength { found: usize, expected: usize },
+}
+
+/// A document: the class, the layout its file was read in, and the values.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Document {
+    class: String,
+    layout: Layout,
+    data: Data,
+}
+
+/// The values, under their family's name.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Data {
+    Tbl2(Table),
+    Xfs(Xfs),
+    Texture(TextureData),
+}
+
+impl Data {
+    const fn family(&self) -> &'static str {
+        match self {
+            Self::Tbl2(_) => "tbl2",
+            Self::Xfs(_) => "xfs",
+            Self::Texture(_) => "texture",
+        }
+    }
+}
+
+/// A texture with its pixels in a sidecar file.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TextureData {
+    header: Header,
+    sh_factor: Option<ShFactor>,
+    pixels: PixelsFile,
+}
+
+/// The sidecar: its file name beside the document, and each subresource's length in it.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PixelsFile {
+    file: String,
+    lengths: Vec<usize>,
+}
+
+/// An exported file: the document, and a texture's pixels for the sidecar file it names.
+pub struct Exported {
+    pub document: Vec<u8>,
+    pub pixels: Option<Vec<u8>>,
+}
+
+/// The document of `bytes`, a file of `format` in `layout`; a texture's pixels go to
+/// `pixels_file`, a file name beside the document.
+pub fn export(
+    format: Format,
+    bytes: &[u8],
+    layout: Layout,
+    form: TextForm,
+    pixels_file: &str,
+) -> Result<Exported, DocumentError> {
+    let mut pixels = None;
+    let data = match format {
+        Format::Tbl2(class) => Data::Tbl2(class.read(bytes, layout)?),
+        Format::Xfs(_) => Data::Xfs(Xfs::read(bytes, layout)?),
+        Format::Texture => {
+            let texture = Texture::read(bytes, layout)?;
+            let lengths = texture.subresources.iter().map(Vec::len).collect();
+            pixels = Some(texture.subresources.concat());
+            Data::Texture(TextureData {
+                header: texture.header,
+                sh_factor: texture.sh_factor,
+                pixels: PixelsFile {
+                    file: pixels_file.to_owned(),
+                    lengths,
+                },
+            })
+        }
+    };
+    let document = Document {
+        class: format.class().to_owned(),
+        layout,
+        data,
+    };
+    let document = match form {
+        TextForm::Json => {
+            let mut text = serde_json::to_vec_pretty(&document)?;
+            text.push(b'\n');
+            text
+        }
+        TextForm::Yaml => serde_saphyr::to_string_with_options(&document, yaml_writing())
+            .map_err(|error| DocumentError::Yaml(error.to_string()))?
+            .into_bytes(),
+    };
+    Ok(Exported { document, pixels })
+}
+
+/// The file a document holds, written in `layout` or, without one, the document's; a
+/// texture's sidecar is read through `pixels`, given its file name.
+pub fn import(
+    document: &[u8],
+    form: TextForm,
+    layout: Option<Layout>,
+    pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
+) -> Result<Imported, DocumentError> {
+    let document: Document = match form {
+        TextForm::Json => serde_json::from_slice(document)?,
+        TextForm::Yaml => serde_saphyr::from_slice_with_options(document, yaml_reading())
+            .map_err(|error| DocumentError::Yaml(error.to_string()))?,
+    };
+    let format = Format::all()
+        .find(|format| format.class() == document.class)
+        .ok_or_else(|| DocumentError::UnknownClass(document.class.clone()))?;
+    let layout = layout.unwrap_or(document.layout);
+    let bytes = match (format, document.data) {
+        (Format::Tbl2(class), Data::Tbl2(table)) => class.write(&table, layout)?,
+        (Format::Xfs(_), Data::Xfs(xfs)) => xfs.write(layout)?,
+        (Format::Texture, Data::Texture(texture)) => texture_of(texture, pixels)?.write(layout)?,
+        (_, data) => {
+            return Err(DocumentError::Family {
+                class: document.class,
+                family: format.family(),
+                data: data.family(),
+            });
+        }
+    };
+    Ok(Imported {
+        class: format.class(),
+        bytes,
+    })
+}
+
+/// An imported file: its class and its bytes.
+pub struct Imported {
+    pub class: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+fn texture_of(
+    data: TextureData,
+    pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
+) -> Result<Texture, DocumentError> {
+    let file = data.pixels.file;
+    let bare = Path::new(&file).file_name().and_then(|name| name.to_str());
+    if bare != Some(file.as_str()) || file.contains(['/', '\\']) {
+        return Err(DocumentError::PixelsName(file));
+    }
+    let bytes = pixels(&file).map_err(|error| DocumentError::PixelsRead {
+        file: file.clone(),
+        error,
+    })?;
+    let mut lengths = data.pixels.lengths.iter();
+    let expected = lengths.try_fold(0usize, |sum, &length| sum.checked_add(length));
+    if expected != Some(bytes.len()) {
+        return Err(DocumentError::PixelsLength {
+            found: bytes.len(),
+            expected: expected.unwrap_or(usize::MAX),
+        });
+    }
+    let mut rest = bytes.as_slice();
+    let subresources = data
+        .pixels
+        .lengths
+        .iter()
+        .map(|&length| {
+            let (subresource, after) = rest.split_at(length);
+            rest = after;
+            subresource.to_vec()
+        })
+        .collect();
+    Ok(Texture {
+        header: data.header,
+        sh_factor: data.sh_factor,
+        subresources,
+    })
+}
+
+/// YAML as written: strings quoted or plain, never folded into block scalars, whose line
+/// breaks a reader could fold differently.
+fn yaml_writing() -> serde_saphyr::SerializerOptions {
+    serde_saphyr::ser_options! { prefer_block_scalars: false }
+}
+
+/// YAML as read: no budget, since an XFS file's objects nest deeper and hold more values than
+/// the default budget's configuration-sized limits; the document is the user's own export.
+fn yaml_reading() -> serde_saphyr::Options {
+    serde_saphyr::options! { budget: None }
+}

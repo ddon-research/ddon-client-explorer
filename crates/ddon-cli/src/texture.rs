@@ -1,18 +1,18 @@
 //! `texture <in…> --to dds|png [--mip 0] --out <dir>`: rTexture files as DDS, or as PNG with
 //! the channel transform MT's own formats need. An input folder is walked for its `.tex`
-//! files, which keep their relative paths under `<out>`.
+//! files, which keep their relative paths under `<out>`; two inputs whose outputs would be the
+//! same file are both refused.
 
 mod format;
 
 use crate::Failure;
+use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
 use clap::{Args, ValueEnum};
-use ddon_explorer::Finding;
 use ddon_schema::Layout;
 use ddon_schema::catalog::TEXTURE_EXTENSION;
 use ddon_schema::texture::Texture;
 use format::Pixels;
 use rayon::prelude::*;
-use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -46,83 +46,26 @@ pub(crate) struct TextureArgs {
     layout: Layout,
 }
 
-/// One texture to convert: where it is, and its output's path without the extension.
-struct Job {
-    input: PathBuf,
-    output: PathBuf,
-}
-
-/// One texture's conversion: its format's name, or why it failed.
-type Converted = Result<&'static str, String>;
+/// `texture`'s files: `.tex` under a folder, each output named without its extension.
+const NAMING: Naming = Naming {
+    wanted: |path| has_extension(path, TEXTURE_EXTENSION),
+    output: |relative| relative.with_extension(""),
+};
 
 pub(crate) fn run(args: &TextureArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let jobs = jobs(args).map_err(Failure::Input)?;
-    let results: Vec<(PathBuf, Converted)> = jobs
+    let plan = inputs::plan(&args.inputs, &args.out, &NAMING).map_err(Failure::Input)?;
+    let results: Vec<(PathBuf, Converted)> = plan
+        .jobs
         .par_iter()
         .map(|job| (job.input.clone(), convert(job, args)))
         .collect();
-    let mut formats = BTreeMap::<&str, usize>::new();
-    let mut findings = Vec::new();
-    for (input, result) in results {
-        match result {
-            Ok(name) => *formats.entry(name).or_default() += 1,
-            Err(what) => findings.push(Finding {
-                archive: input,
-                what,
-            }),
-        }
-    }
-    for (name, count) in &formats {
-        writeln!(out, "format\t{name}\t{count}")?;
-    }
-    writeln!(out, "converted\t{}", formats.values().sum::<usize>())?;
-    for finding in &findings {
-        writeln!(
-            out,
-            "finding\t{}\t{}",
-            finding.archive.display(),
-            finding.what
-        )?;
-    }
-    match findings.len() {
-        0 => Ok(()),
-        count => Err(Failure::Findings(count)),
-    }
-}
-
-/// Each input file, and each `.tex` file under an input folder, sorted by input path.
-fn jobs(args: &TextureArgs) -> io::Result<Vec<Job>> {
-    let mut jobs = Vec::new();
-    for input in &args.inputs {
-        if input.is_dir() {
-            for path in crate::verify::walk(input)? {
-                let extension = path.extension().and_then(|extension| extension.to_str());
-                if !extension.is_some_and(|text| text.eq_ignore_ascii_case(TEXTURE_EXTENSION)) {
-                    continue;
-                }
-                let relative = path.strip_prefix(input).unwrap_or(&path);
-                let output = args.out.join(relative).with_extension("");
-                jobs.push(Job {
-                    input: path,
-                    output,
-                });
-            }
-        } else {
-            let name = input.file_stem().unwrap_or(input.as_os_str());
-            jobs.push(Job {
-                input: input.clone(),
-                output: args.out.join(name),
-            });
-        }
-    }
-    jobs.sort_by(|a, b| a.input.cmp(&b.input));
-    Ok(jobs)
+    Summary::of(plan.refused, results).print("format", "converted", out)
 }
 
 fn convert(job: &Job, args: &TextureArgs) -> Converted {
     let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
     let texture = Texture::read(&bytes, args.layout).map_err(|error| error.to_string())?;
-    let pixels = Pixels::of(&texture).map_err(|error| error.to_string())?;
+    let pixels = Pixels::of(&texture, args.layout).map_err(|error| error.to_string())?;
     let files = match args.to {
         Target::Dds => vec![(
             with_suffix(&job.output, "dds"),
@@ -132,7 +75,7 @@ fn convert(job: &Job, args: &TextureArgs) -> Converted {
     };
     for (path, bytes) in files {
         let bytes = bytes?;
-        write(&path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+        inputs::write(&path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     Ok(pixels.format.name)
 }
@@ -164,19 +107,4 @@ fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .map_err(|error| error.to_string())?;
     Ok(bytes.into_inner())
-}
-
-/// `path` with `.suffix` appended to its name.
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".");
-    name.push(suffix);
-    PathBuf::from(name)
-}
-
-fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    std::fs::write(path, bytes)
 }

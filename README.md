@@ -16,6 +16,10 @@ Final Fantasy XIV. Windows first, pure Rust, no WSL.
 - rTexture: 81,927 of 81,927 `.tex` files round-trip byte for byte, and each also through the
   PS4 layout (64-bit subresource offsets, moved by the table's growth) and back. `texture`
   writes them as DDS, or as PNG with the channel transform MT's own `BCX_*` formats need.
+- `export` writes every file of a class the schema reads as a JSON or YAML document naming its
+  class and layout (a texture's pixels in a sidecar `.pixels` file), and `import` writes it back:
+  96,795 of 96,795 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture)
+  come back byte for byte through each form, floats with their exact bits.
 - `verify` reports all of them: a line per schema class and per archive format, and exits 1
   when a file does not round-trip.
 
@@ -48,6 +52,12 @@ ddon-client-explorer verify <rom> [--layout pc|ps4] [--recompress]
 ddon-client-explorer texture <in…> --to dds|png [--mip 0] --out <dir> [--layout pc|ps4]
                                                # .tex files (or folders of them) as DDS, or one
                                                # mip as PNG, a line per format converted
+ddon-client-explorer export <in…> --to json|yaml --out <dir> [--layout pc|ps4]
+                                               # each file of a known class as <file>.json or
+                                               # <file>.yaml, a texture's pixels in <file>.pixels
+ddon-client-explorer import <in…> --out <dir> [--layout pc|ps4]
+                                               # each document back to its file, byte for byte, in
+                                               # the document's layout or the one named
 ```
 
 Planned, in this order of phases:
@@ -55,8 +65,6 @@ Planned, in this order of phases:
 ```
 ddon-client-explorer
   extract  <rom> <out> [--keep-arc-layout]
-  export   <in…> --to json|yaml
-  import   <json|yaml…> --out <dir>      # back to binary, byte for byte
   sound    <in…> --to wav [--to flac]
   verify   <rom>                          # read, write and compare every resource file
 ```

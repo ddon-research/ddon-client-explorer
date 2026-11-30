@@ -27,6 +27,7 @@
 //! object graph; [`texture`], rTexture; [`catalog`], which class reads which file.
 
 pub mod catalog;
+mod float;
 pub mod tbl2;
 pub mod texture;
 pub mod xfs;
