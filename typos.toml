@@ -31,3 +31,8 @@ oll = "oll"
 # `pGridRegistInfo` (DWARF; rCollision.h).
 Offst = "Offst"
 Regist = "Regist"
+# rModel::PRIMITIVE_INFO's bit field `lod` (DWARF; rModel.h), cSetInfoNpc's `mIsAttand` and
+# cSetInfoEnemy's `mReturnPoint2nd` (DWARF; cSetInfoNpc.h, cSetInfoEnemy.h).
+lod = "lod"
+Attand = "Attand"
+nd = "nd"
