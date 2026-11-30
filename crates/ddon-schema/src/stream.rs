@@ -1,0 +1,159 @@
+//! Little-endian reading and writing with no alignment: `MtDataReader`'s and `MtDataWriter`'s
+//! rules (each value read whole at the cursor, `recompilation/src/MT/MtDataReader.cpp`), which
+//! every resource format here shares.
+
+use crate::Error;
+
+/// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
+/// past the end is [`Error::Truncated`].
+#[derive(Debug)]
+pub(crate) struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    pub(crate) const fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, at: 0 }
+    }
+
+    /// The cursor's offset from the start.
+    pub(crate) const fn at(&self) -> usize {
+        self.at
+    }
+
+    /// The next `count` bytes.
+    pub(crate) fn take(&mut self, count: usize, what: &'static str) -> Result<&'a [u8], Error> {
+        let bytes = self
+            .at
+            .checked_add(count)
+            .and_then(|end| self.bytes.get(self.at..end))
+            .ok_or(Error::Truncated { what, at: self.at })?;
+        self.at += count;
+        Ok(bytes)
+    }
+
+    fn array<const N: usize>(&mut self, what: &'static str) -> Result<[u8; N], Error> {
+        let mut array = [0; N];
+        array.copy_from_slice(self.take(N, what)?);
+        Ok(array)
+    }
+
+    pub(crate) fn u8(&mut self, what: &'static str) -> Result<u8, Error> {
+        self.array::<1>(what).map(|[byte]| byte)
+    }
+
+    pub(crate) fn u16(&mut self, what: &'static str) -> Result<u16, Error> {
+        self.array(what).map(u16::from_le_bytes)
+    }
+
+    pub(crate) fn u32(&mut self, what: &'static str) -> Result<u32, Error> {
+        self.array(what).map(u32::from_le_bytes)
+    }
+
+    pub(crate) fn u64(&mut self, what: &'static str) -> Result<u64, Error> {
+        self.array(what).map(u64::from_le_bytes)
+    }
+
+    pub(crate) fn f32(&mut self, what: &'static str) -> Result<f32, Error> {
+        self.array(what).map(f32::from_le_bytes)
+    }
+
+    /// A u32 in a slot `width` bytes wide (4 or 8): the bytes past the first four must be zero,
+    /// since no value here needs them.
+    pub(crate) fn u32_in(&mut self, width: usize, what: &'static str) -> Result<u32, Error> {
+        let value = self.u32(what)?;
+        self.zeros(width.saturating_sub(4), what)?;
+        Ok(value)
+    }
+
+    /// `count` bytes no field holds, which must be zero: a writer of the model writes zeros
+    /// there, so a non-zero byte would not survive the round trip.
+    pub(crate) fn zeros(&mut self, count: usize, what: &'static str) -> Result<(), Error> {
+        let start = self.at;
+        let bytes = self.take(count, what)?;
+        match bytes.iter().position(|byte| *byte != 0) {
+            Some(index) => Err(Error::NonZero {
+                what,
+                at: start + index,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// `MtDataReader::readString`'s bytes: up to the NUL, which the cursor passes.
+    pub(crate) fn cstring(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
+        let rest = self.bytes.get(self.at..).unwrap_or_default();
+        let length = rest
+            .iter()
+            .position(|byte| *byte == 0)
+            .ok_or(Error::Truncated { what, at: self.at })?;
+        let text = self.take(length, what)?;
+        self.at += 1;
+        Ok(text)
+    }
+
+    /// The end of the file: no byte may follow the last field.
+    pub(crate) fn finish(&self) -> Result<(), Error> {
+        match self.bytes.len() - self.at {
+            0 => Ok(()),
+            count => Err(Error::Trailing { at: self.at, count }),
+        }
+    }
+}
+
+/// The writer's side: values appended little-endian.
+#[derive(Debug, Default)]
+pub(crate) struct Writer {
+    pub(crate) bytes: Vec<u8>,
+}
+
+impl Writer {
+    pub(crate) fn u8(&mut self, value: u8) {
+        self.bytes.push(value);
+    }
+
+    pub(crate) fn u16(&mut self, value: u16) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub(crate) fn u32(&mut self, value: u32) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub(crate) fn u64(&mut self, value: u64) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub(crate) fn f32(&mut self, value: f32) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    /// A u32 in a slot `width` bytes wide, zero-extended.
+    pub(crate) fn u32_in(&mut self, value: u32, width: usize) {
+        self.u32(value);
+        self.zeros(width.saturating_sub(4));
+    }
+
+    pub(crate) fn zeros(&mut self, count: usize) {
+        self.bytes.resize(self.bytes.len() + count, 0);
+    }
+
+    /// A NUL-terminated string; a NUL inside would end it early on the way back, so it is refused.
+    pub(crate) fn cstring(&mut self, text: &[u8], what: &'static str) -> Result<(), Error> {
+        if text.contains(&0) {
+            return Err(Error::Invalid {
+                what,
+                why: "a string holds a NUL",
+            });
+        }
+        self.bytes.extend_from_slice(text);
+        self.bytes.push(0);
+        Ok(())
+    }
+
+    /// A count or size as the u32 the format stores.
+    pub(crate) fn len32(count: usize, what: &'static str) -> Result<u32, Error> {
+        u32::try_from(count).map_err(|_| Error::Overflow { what })
+    }
+}

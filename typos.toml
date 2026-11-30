@@ -5,3 +5,9 @@ extend-exclude = ["target", "Cargo.lock"]
 # its source, never as a wholesale ignore.
 [default.extend-words]
 DDON = "DDON"
+# rOccluderEx's extension (`getExt()`, the format census).
+oce = "oce"
+# cEvaluationTable's members (`mEvalutionCategory`…, DWARF; rEvaluationTable.h).
+Evalution = "Evalution"
+# cStatusGain's `mRequiedDogma` (DWARF; rStatusGainTable.h).
+Requied = "Requied"

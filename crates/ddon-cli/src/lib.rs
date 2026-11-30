@@ -8,6 +8,8 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+pub mod verify;
+
 /// Reads, writes and exports the files of a Dragon's Dogma Online client folder.
 #[derive(Parser, Debug)]
 #[command(name = "ddon-client-explorer", version)]
@@ -26,6 +28,15 @@ enum Command {
     },
     /// Print the client layouts every reader and writer takes, one per line.
     Layouts,
+    /// Read, write back and compare every loose file of each class the schema knows, and
+    /// report per class: files, read, round-tripped, the first failure.
+    Verify {
+        /// The client's `nativePC/rom` folder, or any folder under it.
+        rom: PathBuf,
+        /// The layout the files are in.
+        #[arg(long, default_value = "pc")]
+        layout: Layout,
+    },
 }
 
 /// Why a run did not finish.
@@ -36,6 +47,8 @@ pub enum Failure {
     Usage(clap::Error),
     /// Writing the output failed.
     Output(io::Error),
+    /// Listing the input folder failed.
+    Input(io::Error),
 }
 
 impl From<io::Error> for Failure {
@@ -51,6 +64,8 @@ pub struct Context {
     pub client_from_env: ClientFolder,
     /// How to tell a directory, for `--dir`.
     pub is_dir: fn(&std::path::Path) -> bool,
+    /// The files `verify` reads.
+    pub files: verify::Files,
 }
 
 /// Runs the command `args` names (the program name first), writing its data to `out`.
@@ -76,6 +91,10 @@ where
                 writeln!(out, "{layout}")?;
             }
         }
+        Command::Verify { rom, layout } => {
+            let reports = verify::verify(&rom, layout, &context.files).map_err(Failure::Input)?;
+            verify::print(&reports, out)?;
+        }
     }
     Ok(())
 }
@@ -83,17 +102,95 @@ where
 #[cfg(test)]
 mod tests {
     use super::{Context, Failure, run};
+    use crate::verify::Files;
     use ddon_explorer::{ClientFolder, Unavailable};
+    use ddon_schema::Layout;
+    use ddon_schema::tbl2::{Table, Value};
+    use ddon_schema::xfs::{Class, Xfs};
     use rstest::rstest;
+    use std::io;
     use std::path::{Path, PathBuf};
 
     const CLIENT: &str = "D:/client";
+    const ROM: &str = "D:/rom";
 
     fn context() -> Context {
         Context {
             client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
             is_dir: |path| path == Path::new(CLIENT),
+            files: Files {
+                walk: fake_walk,
+                read: fake_read,
+            },
         }
+    }
+
+    /// The fake client folder: one file of each outcome, and files no class reads.
+    fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
+        if root != Path::new(ROM) {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder"));
+        }
+        let files = [
+            "b/good.acv",
+            "a/bad.acv",
+            "q.fsm",
+            "unread.btb",
+            "notes.txt",
+            "noext",
+        ];
+        Ok(files.iter().map(|file| Path::new(ROM).join(file)).collect())
+    }
+
+    fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
+        let achievement = ddon_schema::tbl2::by_extension("acv").expect("rAchievement");
+        let record = [5u32, 1, 0].map(Value::U32).into_iter();
+        let record = record.chain([Value::U8(1), Value::U8(4)]).collect();
+        let table = Table {
+            records: vec![record],
+        };
+        let xfs = Xfs {
+            minor_version: 3,
+            max_object_id: 0,
+            reserved: 0,
+            objects: vec![],
+            root: Class::Null { inst: false, id: 0 },
+        };
+        let bytes = match path.file_name().and_then(|name| name.to_str()) {
+            Some("good.acv") => achievement.write(&table, Layout::Pc),
+            Some("q.fsm") => xfs.write(Layout::Pc),
+            Some("bad.acv") => Ok(vec![2, 0, 0, 0]),
+            _ => return Err(io::Error::other("unreadable")),
+        };
+        Ok(bytes.expect("the fake file writes"))
+    }
+
+    #[rstest]
+    #[case::the_header("class\tformat\tfiles\tread\tround trip\tfirst failure")]
+    #[case::a_class_with_a_refused_file(
+        "rAchievement\trTbl2\t2\t1\t1\ta/bad.acv: the record count at byte 0x4 runs past the end"
+    )]
+    #[case::an_xfs_class("rAIFSM\tXFS\t1\t1\t1\t-")]
+    #[case::an_unreadable_file("rBitTable\trTbl2\t1\t0\t0\tunread.btb: not read: unreadable")]
+    #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-")]
+    #[case::the_totals("total\t-\t4\t2\t2\t-")]
+    fn verify_reports_each_class(#[case] line: &str) {
+        let report = output(&["verify", ROM], &context());
+        assert!(report.lines().any(|found| found == line), "{report}");
+    }
+
+    #[test]
+    fn verify_of_a_folder_it_cannot_list_fails() {
+        let argv = [
+            "ddon-client-explorer",
+            "verify",
+            "D:/none",
+            "--layout",
+            "ps4",
+        ];
+        let mut out = Vec::new();
+        let failed = run(argv, &context(), &mut out);
+        assert!(matches!(failed, Err(Failure::Input(_))), "{failed:?}");
+        assert_eq!(out, Vec::<u8>::new());
     }
 
     fn output(args: &[&str], context: &Context) -> String {

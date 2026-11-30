@@ -4,9 +4,11 @@ A Rust library and command line for the files of the Dragon's Dogma Online clien
 write, extract and export its archives and resources, in the shape of SaintCoinach for
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
-**What works today:** only the skeleton. The workspace builds, its tests and checks pass, and
-the binary has two diagnostic commands (`client`, `layouts`). Nothing reads a game file yet;
-the archive containers come next (E1).
+**What works today:** the schema framework (E2). `ddon-schema` reads and writes the generic
+`rTbl2` table (38 of its 160 classes) and `MtSerializer`'s XFS (21 standalone classes) in both
+client layouts, and `verify` round-trips the client folder's loose files of those classes:
+8,032 of 8,032 byte for byte, and every XFS file also through the PS4 layout and back. The
+archive containers come next (E1).
 
 ## The crates
 
@@ -27,6 +29,7 @@ Today:
 ```
 ddon-client-explorer client [--dir <folder>]   # the client folder a run would read, or why there is none
 ddon-client-explorer layouts                   # the client layouts every reader and writer takes
+ddon-client-explorer verify <rom> [--layout pc|ps4]   # round-trip each known class's loose files, a line per class
 ```
 
 Planned, in this order of phases:
