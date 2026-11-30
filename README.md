@@ -5,7 +5,7 @@ write, extract and export its archives and resources, in the shape of SaintCoina
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
 **What works today:** the archive containers (E1), the schema framework (E2),
-rTexture (E5) and the first E3 classes.
+rTexture (E5), the first E3 classes, the JSON and YAML documents (E5B) and `sound` (E5C).
 
 - Every `.arc` of the PC client (18,918: 16,923 ARCC and 1,995 ARCS) reads and writes back byte
   for byte, and every entry (319,556) inflates to its recorded size; `extract` inflates the
@@ -34,6 +34,9 @@ rTexture (E5) and the first E3 classes.
   301,099 of 301,099 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture,
   204,304 of E3's nineteen) come back byte for byte through each form, floats with their exact bits
   and byte buffers as base64.
+- `sound` writes the rSoundSourceMSADPCM waves as WAV or FLAC (16-bit PCM, the same
+  samples ffmpeg's decoder gives); the PC's 19,274 `.sngw` streams
+  (rSoundSourceOggVorbis) are refused, since no source states their container.
 - `verify` reports all of them: a line per schema class and per archive format, and exits 1
   when a file does not round-trip.
 
@@ -72,6 +75,9 @@ ddon-client-explorer export <in…> --to json|yaml --out <dir> [--layout pc|ps4]
 ddon-client-explorer import <in…> --out <dir> [--layout pc|ps4]
                                                # each document back to its file, byte for byte, in
                                                # the document's layout or the one named
+ddon-client-explorer sound <in…> --to wav|flac --out <dir> [--layout pc|ps4]
+                                               # .xsew waves (or folders of them) as 16-bit WAV or
+                                               # FLAC, a line per encoding converted
 ```
 
 Planned, in this order of phases:
@@ -79,7 +85,6 @@ Planned, in this order of phases:
 ```
 ddon-client-explorer
   extract  <rom> <out> [--keep-arc-layout]
-  sound    <in…> --to wav [--to flac]
   verify   <rom>                          # read, write and compare every resource file
 ```
 

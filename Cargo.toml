@@ -51,6 +51,14 @@ ddsfile = "0.5"
 image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+# `sound`: WAV through hound (Apache-2.0), FLAC through flacenc's pure-Rust encoder
+# (Apache-2.0) without its threads, and Microsoft ADPCM decoded by symphonia's codec
+# (symphonia-codec-adpcm and symphonia-core, MPL-2.0).
+hound = "3.5"
+flacenc = { version = "0.5", default-features = false }
+symphonia-core = "0.6"
+symphonia-codec-adpcm = "0.6"
+
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }
 # A byte buffer's serde form in the schema's documents (base64, MIT OR Apache-2.0).

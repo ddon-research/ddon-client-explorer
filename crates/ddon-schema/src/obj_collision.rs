@@ -63,7 +63,7 @@ impl ObjCollision {
         let version = reader.u16("the version")?;
         expect("the version", 4, version.into(), VERSION.into())?;
         let dmy = reader.u16("dmy")?;
-        let index = class("coll_idx")?.read_root(&mut reader)?;
+        let index = class("coll_idx")?.read_from(&mut reader)?;
         let at = reader.at();
         let version = reader.u32("rCollNode's version")?;
         expect("rCollNode's version", at, version.into(), VERSION.into())?;
@@ -72,7 +72,7 @@ impl ObjCollision {
         let mut nodes = Vec::new();
         for _ in 0..count {
             nodes.push(CollNode {
-                geometry: geometry.read_root(&mut reader)?,
+                geometry: geometry.read_from(&mut reader)?,
                 attr: reader.u32("mAttr")?,
                 node_id: reader.u16("mNodeID")?,
                 index: reader.u16("mIndex")?,
@@ -80,7 +80,7 @@ impl ObjCollision {
                 hit_collision_flag: reader.u32("mHitCollisionFlag")?,
             });
         }
-        let attack = class("atk")?.read_root(&mut reader)?;
+        let attack = class("atk")?.read_from(&mut reader)?;
         reader.finish()?;
         Ok(Self {
             dmy,
@@ -96,19 +96,19 @@ impl ObjCollision {
         writer.u32(MAGIC);
         writer.u16(VERSION);
         writer.u16(self.dmy);
-        class("coll_idx")?.write_root(&self.index, &mut writer)?;
+        class("coll_idx")?.write_to(&self.index, &mut writer)?;
         writer.u32(VERSION.into());
         writer.u32(Writer::len32(self.nodes.len(), "rCollNode's count")?);
         let geometry = class("coll_geom")?;
         for node in &self.nodes {
-            geometry.write_root(&node.geometry, &mut writer)?;
+            geometry.write_to(&node.geometry, &mut writer)?;
             writer.u32(node.attr);
             writer.u16(node.node_id);
             writer.u16(node.index);
             writer.u32(node.col_node_flag);
             writer.u32(node.hit_collision_flag);
         }
-        class("atk")?.write_root(&self.attack, &mut writer)?;
+        class("atk")?.write_to(&self.attack, &mut writer)?;
         Ok(writer.bytes)
     }
 

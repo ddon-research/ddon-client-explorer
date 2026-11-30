@@ -83,11 +83,45 @@ pub(crate) fn rows(source: &Source) -> Result<Vec<Row>> {
         source,
         shapes: &shapes,
     };
-    Ok(source
+    let mut rows: Vec<Row> = source
         .tables
         .iter()
         .map(|(class, element)| row(&interpreter, class, element))
-        .collect())
+        .collect();
+    // A class that embeds a table reads only when that table's class does: refuse each one
+    // whose embedded class is refused, until none changes.
+    loop {
+        let read: std::collections::BTreeSet<String> = rows
+            .iter()
+            .filter(|row| row.outcome.is_ok())
+            .map(|row| row.class.clone())
+            .collect();
+        let mut changed = false;
+        for row in &mut rows {
+            let Ok(layout) = &row.outcome else { continue };
+            let mut embedded = Vec::new();
+            embedded_classes(&layout.head, &mut embedded);
+            embedded_classes(&layout.fields, &mut embedded);
+            if let Some(class) = embedded.into_iter().find(|class| !read.contains(class)) {
+                row.outcome = Err(format!("embeds `{class}`, which the schema does not read"));
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(rows);
+        }
+    }
+}
+
+/// The classes of the tables the reads embed, lists' fields included.
+fn embedded_classes(reads: &[Read], out: &mut Vec<String>) {
+    for read in reads {
+        match &read.kind {
+            interpret::Kind::Table { class } => out.push(class.clone()),
+            interpret::Kind::List { fields, .. } => embedded_classes(fields, out),
+            _ => {}
+        }
+    }
 }
 
 fn row(interpreter: &Interpreter<'_>, class: &str, element: &str) -> Row {
@@ -173,3 +207,5 @@ fn layout(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_embedded;

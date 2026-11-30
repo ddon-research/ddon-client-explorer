@@ -19,7 +19,8 @@ fn value(kind: Kind, seed: u8) -> Value {
         Kind::String => Value::String(Text::from(format!("om{seed}").as_str())),
         Kind::Resource => Value::Resource(None),
         Kind::Words => Value::Words(vec![u32::from(seed); usize::from(seed % 4)]),
-        Kind::List(_) => Value::List(vec![]),
+        // No layout field is an embedded table.
+        Kind::List(_) | Kind::Table(_) => Value::List(vec![]),
     }
 }
 
