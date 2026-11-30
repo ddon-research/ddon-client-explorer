@@ -7,19 +7,42 @@ every agent; `CLAUDE.md` imports this file.
 
 - `cargo xtask fmt | lint | test | deny | coverage | check`. `check` is the whole gate (`lint`,
   `deny`, `coverage`) and is what CI runs; a change is done when it passes.
+- `lint` runs rustfmt, clippy at `-D warnings`, ast-grep's rule tests and rules
+  (`.ast-grep/`, `sgconfig.yml`) and the 800-line pin.
+- The generators: `cargo xtask tbl2 --source <data> [--check]` and
+  `cargo xtask dti --source <docs> [--check]`.
 - Direct Cargo calls use `--locked`. The tools: `cargo install --locked cargo-deny
-  cargo-llvm-cov typos-cli`.
+  cargo-llvm-cov ast-grep`.
+
+## Architecture
+
+- Domain-driven design and hexagonal architecture. The domain is the client's formats:
+  containers and resources, their models, readers, writers and conversions. Domain code reads
+  no file, starts no process and reads no environment variable; bytes come in and bytes go out.
+- Adapters sit at the edge: the client folder, the file system, arguments and the environment
+  belong to the command line's crate, which composes the domain. A trait is a port only with
+  two real implementations or an inversion the layers need.
+- Development tooling (documentation checks, generators, gates) lives in `xtask` or `tools/`,
+  never in a crate users ship. A generator is an xtask command with `--check`, never a script.
+- A new format is a module of the domain, not a crate. A crate boundary needs a reason: a
+  different kind (pure, adapter, composition root), a dependency the domain must not carry, or
+  a rebuild cost.
+- Third-party code is a dependency (crates.io, or a git dependency on a fork whose README
+  states the patch), never a source copy in this repository.
 
 ## Rust
 
-- The newest stable release (`rust-toolchain.toml`), edition 2024, no `rust-version`.
+- A dated nightly (`rust-toolchain.toml`): the newest with clippy, rustfmt and llvm-tools on
+  Windows. Edition 2024, no `rust-version`.
 - Clippy at `-D warnings` with the workspace's lints (`Cargo.toml`). An exception is
   `#[expect(lint, reason = "…")]` at the site, never `#[allow]`; a style lint whose fix makes
   the code worse may be allowed in `[workspace.lints.clippy]` with a one-line reason.
-- No `unsafe` (`unsafe_code = "forbid"`). No `unwrap`, no `panic!`; `expect` only in tests.
+- No `unsafe` (`unsafe_code = "forbid"`). No `unwrap`, no `panic!` or `unreachable!`; `expect`
+  only in tests. A function that returns `Result` returns its error instead of panicking.
 - A binary format's widths are converted with `try_from` or a reasoned `#[expect]` on a cast;
   an offset of zero is valid, and an absent one is `None`.
-- Libraries return typed errors (`thiserror`). Diagnostics go to stderr, data to stdout.
+- Libraries return typed errors (`thiserror`). Diagnostics go to stderr, data to stdout; only
+  the command line and xtask print.
 - A collection a crate returns is ordered (`BTreeMap`, a sorted `Vec`); a `HashMap` stays a
   private lookup.
 - A group of values that travels together is a struct named for what it is; a `bool` passed as
@@ -27,10 +50,31 @@ every agent; `CLAUDE.md` imports this file.
 - No `.rs` file over 800 lines (`cargo xtask lint`): split by concept, never by position.
 - **Use libraries:** formats, hashes, compression, ciphers and textbook algorithms come from
   maintained crates. Name the crate, its version and licence in the commit; `deny.toml` holds
-  the licences an MIT project may ship.
+  the licences an MIT project may ship. Version requirements stay loose (no exact pins); the
+  lockfile holds the resolved versions.
+- **Guards fail the build and list their exceptions with reasons.** A rule's allowlist
+  (`.ast-grep/allow/<rule>.txt`) names the files it still finds, with the reason; `lint` counts
+  them, and fails on a new finding or on a listed file that is clean, so a list only shrinks.
+
+## Writing
+
+- A comment, doc string or doc page states what the code does and what the data is, as it is
+  now. It never names the project or tool a fact came from, a task, plan, phase or package id,
+  a ruling, a date, a count of files measured, or how a finding was made.
+- A layout cites its source by the header or the function that defines it (`rMaterial.h`,
+  `cTextData::load`).
+- Domain words, not provenance: "the member's offset in memory", not "the debug information's
+  member offset".
+- Counts live in a status page with their run's date; the README is an entry point (what the
+  project is, how to build, the commands, the licence).
+- History stays in git and the issue tracker; `docs/` holds no research logs.
+- The ast-grep rule `no-provenance-in-comments` refuses the commonest forms in Rust comments.
 
 ## Tests
 
+- **Placement:** tests live in each crate's `tests/` directory and drive its public API. No
+  `#[cfg(test)]` in `src/` (the ast-grep rule `no-test-module-in-src`). A private item is
+  never made `pub` for a test; test the public entry that uses it.
 - **Behaviour, not structure:** a test drives a public entry (a crate's API, the CLI's `run`)
   and checks its outcome, never a private helper or a call order.
 - **Unit over integration:** the environment, the file system and processes come in through an
@@ -44,12 +88,25 @@ every agent; `CLAUDE.md` imports this file.
   read the client folder `DDON_CLIENT_DIR` names and report `unavailable` without it, never
   passed.
 
+## Coverage
+
+- The explorer reads and writes every season 2 client file. It never refuses a file because
+  the game's own load would refuse it; a file no reader handles yet is a gap to close.
+
 ## Evidence
 
-- A file's layout comes from a source that says so (the client's code, its debug information,
-  a documented format), cited where the type is defined; never guessed from a sample.
+- A file's layout comes from a source that says so (the client's code, its headers, a
+  documented format), cited where the type is defined; never guessed from a sample.
 - A round trip is checked byte for byte. A check that did not run is `unavailable`, never
   passed.
+
+## Never
+
+- A spell checker in the gates.
+- Python helpers or generators: an xtask command instead.
+- Project-history or research folders in the repository.
+- Vendored third-party sources.
+- Exact version pins.
 
 ## Shell tools
 
