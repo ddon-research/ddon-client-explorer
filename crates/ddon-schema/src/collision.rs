@@ -8,11 +8,10 @@
 //!    its last two digits 2011120600), the two space-division types, the counts, three padding
 //!    words and `TotalAABB`;
 //! 2. `BroadPhaseInsideBufferSize` (`u32`), which sizes the load's one buffer: every PC file
-//!    holds the bytes of all the trees' nodes there (the reconstructor's harness,
-//!    `pc32/collision.rs`, 3,350 of 3,350), which the writer computes;
+//!    holds the bytes of all the trees' nodes there, which the writer computes;
 //! 3. `PartsInfoNum` `PartsInfo`s, read whole: `bv`, three pointers the load clears (zero in
 //!    every PC file), the leaf, triangle and vertex ranges and `Id`; 0x60 bytes on the PS4
-//!    (pointers of 8 bytes at 0x20) and 0x50 on the PC (of 4 bytes) (the harness);
+//!    (pointers of 8 bytes at 0x20) and 0x50 on the PC (of 4 bytes);
 //! 4. with `SpaceDivisionTypeTriangle` 0 or 1 one tree per part, then with
 //!    `SpaceDivisionTypeParts` 0 or 1 the whole's tree (`cBVHCollision::loadCore`,
 //!    `cBVHCollision.cpp:49`: its 0x40-byte `Header`, magic `BVHC` and version 0x77b17b24, then
@@ -30,6 +29,7 @@
 //! kept as the file holds them) in `cBVHCollision.h`; `Triangle`, `Vertex`, `Leaf` and
 //! `MaterialInfo` (its base `nCollision::ScrMaterialInfo`, `nCollision.h`) in `rCollision.h`.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::record::{Member, Record};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, expect, wide};
@@ -249,7 +249,7 @@ fn trees_expected(parts: usize, triangle: u32, whole: u32) -> Result<usize, Erro
 
 impl Collision {
     /// Reads a `.sbc` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let id = reader.take(4, "Id")?;
         if id[..3] != MAGIC {
@@ -326,7 +326,7 @@ impl Collision {
     }
 
     /// Writes the file in `layout`, its counts and buffer size computed.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         let trees = trees_expected(
             self.parts.len(),
             self.space_division_type_triangle,
@@ -408,7 +408,7 @@ impl Collision {
     }
 
     /// The field table of `Header` and `PartsInfo` in `layout`.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset, width, member| FieldRow {
             record,
             name,
@@ -556,3 +556,24 @@ fn write_part(writer: &mut Writer, part: &Part, layout: Layout) {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for Collision {
+    const CLASS: &'static str = "rCollision";
+    const EXTENSION: &'static str = "sbc";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(MAIN_VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for Collision {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

@@ -1,4 +1,5 @@
 use super::{GuiMessage, Index, MAGIC, MAX_HASH, VERSION};
+use crate::core::{FieldTable, Resource};
 use crate::{Error, Layout, Text};
 use rstest::rstest;
 

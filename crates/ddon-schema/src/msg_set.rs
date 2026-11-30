@@ -13,6 +13,7 @@
 //! slots the load reads, and the message count the messages of the enabled groups, which
 //! `rMsgSet::save` computes the same way; the writer computes both.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -80,7 +81,7 @@ const FIELDS: [FieldRow; 19] = [
 
 impl MsgSet {
     /// Reads a `.mss` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -113,7 +114,7 @@ impl MsgSet {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.u32(MAGIC);
         writer.u16(VERSION);
@@ -155,7 +156,7 @@ impl MsgSet {
     }
 
     /// The field table: the header, `cMsgGroup` and `cMsgData` as the file holds them.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         FIELDS.to_vec()
     }
 }
@@ -242,3 +243,24 @@ fn read_message(reader: &mut Reader<'_>) -> Result<MsgData, Error> {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for MsgSet {
+    const CLASS: &'static str = "rMsgSet";
+    const EXTENSION: &'static str = "mss";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for MsgSet {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

@@ -15,7 +15,7 @@ use crate::Failure;
 use crate::fields::{self, TableForm};
 use crate::verify::Files;
 use clap::Args;
-use ddon_schema::catalog::Format;
+use ddon_schema::catalog::{self, ClassInfo};
 use ddon_schema::{FieldRow, Layout};
 pub use diff::{Agreement, agree};
 use diff::{ReadHeader, Tally};
@@ -358,22 +358,22 @@ pub(crate) fn run(
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     // An XFS class's field table is the container's: each file carries its own classes.
-    let (xfs, formats): (Vec<Format>, Vec<Format>) = fields::select(&args.classes)?
+    let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)?
         .into_iter()
-        .partition(|format| matches!(format, Format::Xfs(_)));
+        .partition(|format| format.kind == catalog::Kind::Xfs);
     let (mut classes, mut untabled) = (Vec::new(), Vec::new());
     for format in formats {
         let Some(rows) = format.field_table(Layout::Ps4) else {
-            untabled.push(format.class());
+            untabled.push(format.class);
             continue;
         };
-        let provenance = match format {
-            Format::Tbl2(_) => Provenance::LoadData,
-            _ => Provenance::Module,
+        let provenance = match format.kind {
+            catalog::Kind::Table(_) => Provenance::LoadData,
+            catalog::Kind::Xfs | catalog::Kind::Resource(_) => Provenance::Module,
         };
         classes.push(SchemaClass {
             provenance,
-            class: format.class(),
+            class: format.class,
             rows,
         });
     }

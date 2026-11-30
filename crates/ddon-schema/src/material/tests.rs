@@ -1,4 +1,5 @@
 use super::{LutInfo, Material, MaterialInfo, TextureInfo};
+use crate::core::{FieldTable, Resource};
 use crate::{Error, Layout, Text};
 use rstest::rstest;
 

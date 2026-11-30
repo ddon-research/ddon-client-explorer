@@ -22,6 +22,7 @@
 //! to 8-byte words, the data placed to keep its PC offsets modulo 16), and a PS4 file is read
 //! through the PC image it narrows to; every PC file crosses (2,476 of 2,476).
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::image::{absolute, relative};
 use crate::pc32::scheduler::CROSSING;
 use crate::stream::{Reader, Writer, bits, narrow, pack};
@@ -82,11 +83,6 @@ fn data_start(tracks: usize) -> Result<usize, Error> {
 }
 
 impl Scheduler {
-    /// Reads a `.sdl` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        CROSSING.read(bytes, layout, Self::read_pc)
-    }
-
     /// Reads the PC layout.
     fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
@@ -129,12 +125,6 @@ impl Scheduler {
         })
     }
 
-    /// Writes the file in `layout`, the PS4 one widened from the PC image
-    /// ([`crate::pc32`]).
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        CROSSING.write(self.write_pc()?, layout)
-    }
-
     /// Writes the PC layout.
     fn write_pc(&self) -> Result<Vec<u8>, Error> {
         let start = data_start(self.tracks.len())?;
@@ -171,7 +161,7 @@ impl Scheduler {
 
     /// The field table of the PC layout's `HEADER` and `TRACK`, each field's PS4 offset from
     /// DWARF beside it.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         FIELDS
             .iter()
             .map(|&(record, name, kind, offset, width, member)| FieldRow {
@@ -212,9 +202,31 @@ const FIELDS: [(&str, &str, &str, usize, usize, usize); 15] = [
     ("KEY", "frame:mode", "u32", 0, 4, 0),
 ];
 
+impl Resource for Scheduler {
+    const CLASS: &'static str = "rScheduler";
+    const EXTENSION: &'static str = "sdl";
+    const PS4: Ps4Route = Ps4Route::ViaPc(&CROSSING);
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
+
+    fn parse(bytes: &[u8], _ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_pc(bytes)?, bytes))
+    }
+
+    fn emit(&self, _ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_pc()
+    }
+}
+
+impl FieldTable for Scheduler {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Scheduler, Track};
+    use crate::core::{FieldTable, Resource};
     use crate::{Error, Layout};
     use rstest::rstest;
 

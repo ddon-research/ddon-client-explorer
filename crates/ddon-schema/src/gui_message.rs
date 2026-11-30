@@ -15,14 +15,14 @@
 //!
 //! `INDEX` holds a name offset (`size_t`) and a link (`size_t`), and a hash node one `size_t`:
 //! the PS4's `INDEX` is 32 bytes with `padding` at 0xc (DWARF), the PC's 20 bytes without it,
-//! each `size_t` a `u32` (the reconstructor's harness, `pc32/gui_message.rs`, every PC file
-//! measured). A link or node is an entry's place in the index array, 0 for none and -1 for
+//! each `size_t` a `u32`. A link or node is an entry's place in the index array, 0 for none and -1 for
 //! entry 0 (the load compares it with `static_cast<size_t>(-1)`), so it is carried signed.
 //!
 //! The model keeps each key's name with its entry, so the writer lays the names out in the
 //! entries' order and computes each name's offset and both buffer sizes; a file whose names
 //! are laid out otherwise, or whose message buffer holds more than its messages, is refused.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, Text, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ struct Counts {
 
 impl GuiMessage {
     /// Reads a `.gmd` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -133,7 +133,7 @@ impl GuiMessage {
     }
 
     /// Writes the package in `layout`, its counts, sizes and name offsets computed.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         let expected = if self.indices.is_empty() { 0 } else { MAX_HASH };
         if self.hash_table.len() != expected {
             return Err(Error::Invalid {
@@ -190,7 +190,7 @@ impl GuiMessage {
     }
 
     /// The field table of the header, `INDEX` and `HASH_TABLE_NODE` in `layout`.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset, width, member: Option<usize>| FieldRow {
             record,
             name,
@@ -311,3 +311,24 @@ fn strings(
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for GuiMessage {
+    const CLASS: &'static str = "rGUIMessage";
+    const EXTENSION: &'static str = "gmd";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for GuiMessage {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

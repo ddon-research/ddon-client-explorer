@@ -2,6 +2,7 @@ use super::{
     Cells, ExtendedDecay, Grid, Group, LayoutElement, PS4_REFUSED, RegistInfo, Registered, Shape,
     ShapeKind, StaticGridInfo, VERSION, Zone,
 };
+use crate::core::{FieldTable, Resource};
 use crate::xfs::{Bytes, Class, ObjectType, Property, Values, Xfs};
 use crate::{Error, Layout, Text};
 use rstest::rstest;

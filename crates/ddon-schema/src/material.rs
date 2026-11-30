@@ -27,6 +27,7 @@
 //! read through the PC image it narrows to; every PC file crosses (14,122 of 14,122).
 //! In a path the bytes after its NUL are the tool's fill (`0xcd` in most files) and are kept.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::image::{absolute, relative};
 use crate::pc32::material::CROSSING;
 use crate::stream::{Reader, Writer, bits, narrow, pack};
@@ -147,11 +148,6 @@ fn data_start(textures: usize, materials: usize) -> Result<usize, Error> {
 }
 
 impl Material {
-    /// Reads a `.mrl` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        CROSSING.read(bytes, layout, Self::read_pc)
-    }
-
     /// Reads the PC layout.
     fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
@@ -191,12 +187,6 @@ impl Material {
         })
     }
 
-    /// Writes the file in `layout`, the PS4 one widened from the PC image
-    /// ([`crate::pc32`]).
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        CROSSING.write(self.write_pc()?, layout)
-    }
-
     /// Writes the PC layout.
     fn write_pc(&self) -> Result<Vec<u8>, Error> {
         let start = data_start(self.textures.len(), self.materials.len())?;
@@ -222,7 +212,7 @@ impl Material {
 
     /// The field table of the PC layout's `HEADER`, `TEXTURE_INFO`, `LUT_INFO` and
     /// `MATERIAL_INFO`, each field's PS4 offset from DWARF beside it.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         FIELDS
             .iter()
             .map(|&(record, name, kind, offset, width, member)| FieldRow {
@@ -454,3 +444,24 @@ fn write_material(
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for Material {
+    const CLASS: &'static str = "rMaterial";
+    const EXTENSION: &'static str = "mrl";
+    const PS4: Ps4Route = Ps4Route::ViaPc(&CROSSING);
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], _ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_pc(bytes)?, bytes))
+    }
+
+    fn emit(&self, _ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_pc()
+    }
+}
+
+impl FieldTable for Material {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

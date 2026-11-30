@@ -2,6 +2,7 @@ use super::{
     CurveElement, DirectionalCurve, ELEMENT_HEAD, MAGIC, SoundStreamRequest, StreamElement,
     StreamInfo,
 };
+use crate::core::Resource;
 use crate::sound_request::{Speaker, SpeakerSet};
 use crate::{Error, Layout, Text};
 use rstest::rstest;

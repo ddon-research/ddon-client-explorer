@@ -7,6 +7,7 @@
 //! `mMsgGmdIdx` (`u32` each, `cTextData::load`, `rQuestTextData.h:144`, DWARF offsets 0x8 and
 //! 0xc); `rQuestTextData::save` (line 59) writes the same. The two layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
@@ -32,7 +33,7 @@ pub struct TextData {
 
 impl QuestText {
     /// Reads a `.qtd` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -51,7 +52,7 @@ impl QuestText {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.u32(MAGIC);
         writer.u32(VERSION);
@@ -64,7 +65,7 @@ impl QuestText {
     }
 
     /// The field table: the header and `cTextData`.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, offset, member| FieldRow {
             record,
             name,
@@ -83,9 +84,31 @@ impl QuestText {
     }
 }
 
+impl Resource for QuestText {
+    const CLASS: &'static str = "rQuestTextData";
+    const EXTENSION: &'static str = "qtd";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for QuestText {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MAGIC, QuestText, TextData};
+    use crate::core::{FieldTable, Resource};
     use crate::{Error, Layout};
     use rstest::rstest;
 

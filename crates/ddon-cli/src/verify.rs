@@ -8,7 +8,7 @@ use crate::Failure;
 use ddon_container::{Cipher, Recompression};
 use ddon_explorer::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
 use ddon_schema::Layout;
-use ddon_schema::catalog::Format;
+use ddon_schema::catalog::{self, ClassInfo};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -95,30 +95,31 @@ pub fn report(
 }
 
 fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -> Vec<ClassReport> {
-    let mut reports: BTreeMap<&str, ClassReport> = Format::all()
+    let mut reports: BTreeMap<&str, ClassReport> = catalog::all()
+        .iter()
         .map(|format| {
             let report = ClassReport {
-                class: format.class(),
-                family: format.family(),
+                class: format.class,
+                family: format.family.name(),
                 files: 0,
                 read: 0,
                 round_tripped: 0,
                 first_failure: None,
             };
-            (format.class(), report)
+            (format.class, report)
         })
         .collect();
     paths.sort();
     for path in paths {
         let extension = path.extension().and_then(|extension| extension.to_str());
-        let Some(format) = extension.and_then(Format::by_extension) else {
+        let Some(format) = extension.and_then(catalog::by_extension) else {
             continue;
         };
         let outcome = match (files.read)(&path) {
             Ok(bytes) => check(format, &bytes, layout),
             Err(error) => Outcome::Refused(format!("not read: {error}")),
         };
-        let Some(report) = reports.get_mut(format.class()) else {
+        let Some(report) = reports.get_mut(format.class) else {
             continue;
         };
         report.files += 1;
@@ -142,7 +143,7 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
     reports.into_values().collect()
 }
 
-fn check(format: Format, bytes: &[u8], layout: Layout) -> Outcome {
+fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> Outcome {
     match format.round_trip(bytes, layout) {
         Ok(written) if written == bytes => Outcome::Identical,
         Ok(written) => {

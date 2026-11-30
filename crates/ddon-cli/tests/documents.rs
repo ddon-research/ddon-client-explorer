@@ -8,6 +8,7 @@
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_schema::core::Resource;
 use ddon_schema::record::Record;
 use ddon_schema::sound_bank::{Bus, ELEMENT_PARAMS, Element, SoundBank, element_members};
 use ddon_schema::tbl2::{self, Table, Value};
@@ -317,7 +318,7 @@ fn a_file_that_does_not_export_is_a_finding(
 /// The JSON document of [`cube`], edited by `edit`.
 fn texture_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
     let exported = ddon_cli::document::export(
-        ddon_schema::catalog::Format::Texture,
+        &ddon_schema::catalog::ResourceId::Texture.info(),
         &cube(),
         Layout::Pc,
         ddon_cli::document::TextForm::Json,

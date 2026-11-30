@@ -9,7 +9,7 @@ use crate::Failure;
 use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
 use clap::{Args, ValueEnum};
 use ddon_schema::Layout;
-use ddon_schema::catalog::TEXTURE_EXTENSION;
+use ddon_schema::core::Resource;
 use ddon_schema::texture::Texture;
 use format::Pixels;
 use rayon::prelude::*;
@@ -48,7 +48,7 @@ pub(crate) struct TextureArgs {
 
 /// `texture`'s files: `.tex` under a folder, each output named without its extension.
 const NAMING: Naming = Naming {
-    wanted: |path| has_extension(path, TEXTURE_EXTENSION),
+    wanted: |path| has_extension(path, Texture::EXTENSION),
     output: |relative| relative.with_extension(""),
 };
 

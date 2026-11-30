@@ -20,7 +20,8 @@
 
 use clap::ValueEnum;
 use ddon_schema::Layout;
-use ddon_schema::catalog::{Format, Model};
+use ddon_schema::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
+use ddon_schema::core::Resource;
 use ddon_schema::tbl2::Table;
 use ddon_schema::texture::{Header, ShFactor, Texture};
 use ddon_schema::xfs::Xfs;
@@ -98,7 +99,7 @@ enum Data {
     Texture(TextureData),
     /// A class with a module of its own, under `class` and then the module's name.
     #[serde(rename = "class")]
-    Single(Model),
+    Single(AnyResource),
 }
 
 impl Data {
@@ -138,17 +139,17 @@ pub struct Exported {
 /// The document of `bytes`, a file of `format` in `layout`; a texture's pixels go to
 /// `pixels_file`, a file name beside the document.
 pub fn export(
-    format: Format,
+    format: &ClassInfo,
     bytes: &[u8],
     layout: Layout,
     form: TextForm,
     pixels_file: &str,
 ) -> Result<Exported, DocumentError> {
     let mut pixels = None;
-    let data = match format {
-        Format::Tbl2(class) => Data::Tbl2(class.read(bytes, layout)?),
-        Format::Xfs(_) => Data::Xfs(Xfs::read(bytes, layout)?),
-        Format::Texture => {
+    let data = match format.kind {
+        Kind::Table(class) => Data::Tbl2(class.read(bytes, layout)?),
+        Kind::Xfs => Data::Xfs(Xfs::read(bytes, layout)?),
+        Kind::Resource(ResourceId::Texture) => {
             let texture = Texture::read(bytes, layout)?;
             let lengths = texture.subresources.iter().map(Vec::len).collect();
             pixels = Some(texture.subresources.concat());
@@ -161,10 +162,10 @@ pub fn export(
                 },
             })
         }
-        Format::Single(single) => Data::Single(single.read(bytes, layout)?),
+        Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
     };
     let document = Document {
-        class: format.class().to_owned(),
+        class: format.class.to_owned(),
         layout,
         data,
     };
@@ -194,27 +195,26 @@ pub fn import(
         TextForm::Yaml => serde_saphyr::from_slice_with_options(document, yaml_reading())
             .map_err(|error| DocumentError::Yaml(error.to_string()))?,
     };
-    let format = Format::all()
-        .find(|format| format.class() == document.class)
+    let format = catalog::by_class(&document.class)
         .ok_or_else(|| DocumentError::UnknownClass(document.class.clone()))?;
     let layout = layout.unwrap_or(document.layout);
-    let bytes = match (format, document.data) {
-        (Format::Tbl2(class), Data::Tbl2(table)) => class.write(&table, layout)?,
-        (Format::Xfs(_), Data::Xfs(xfs)) => xfs.write(layout)?,
-        (Format::Texture, Data::Texture(texture)) => texture_of(texture, pixels)?.write(layout)?,
-        (Format::Single(single), Data::Single(model)) if model.single() == single => {
-            model.write(layout)?
+    let bytes = match (format.kind, document.data) {
+        (Kind::Table(class), Data::Tbl2(table)) => class.write(&table, layout)?,
+        (Kind::Xfs, Data::Xfs(xfs)) => xfs.write(layout)?,
+        (Kind::Resource(ResourceId::Texture), Data::Texture(texture)) => {
+            texture_of(texture, pixels)?.write(layout)?
         }
+        (Kind::Resource(id), Data::Single(model)) if model.id() == id => model.write(layout)?,
         (_, data) => {
             return Err(DocumentError::Family {
                 class: document.class,
-                family: format.family(),
+                family: format.family.name(),
                 data: data.family(),
             });
         }
     };
     Ok(Imported {
-        class: format.class(),
+        class: format.class,
         bytes,
     })
 }

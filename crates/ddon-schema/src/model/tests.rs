@@ -1,4 +1,5 @@
 use super::{Boundary, Joint, ModelFile, ModelInfo, Part, Primitive, Rcn};
+use crate::core::{FieldTable, Resource};
 use crate::{Error, Layout, Text};
 use rstest::rstest;
 

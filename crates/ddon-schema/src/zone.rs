@@ -45,6 +45,7 @@ mod tests;
 pub use element::{ExtendedDecay, LayoutElement, Shape, ShapeKind};
 pub use grid::{Cells, GRID_MAGIC, GRID_VERSION, Grid, RegistInfo, Registered, StaticGridInfo};
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer};
 use crate::xfs::Xfs;
 use crate::{Error, FieldRow, Layout, Text, expect};
@@ -63,9 +64,11 @@ const WHOLE_GRID: u32 = 2;
 
 /// The PS4 layout's refusal.
 pub const PS4_REFUSED: Error = Error::Invalid {
-    what: "rZone's PS4 layout",
-    why: "no PS4 zone was compared: its contents pool is XFS in the PS4 layout",
+    what: PS4_WHAT,
+    why: PS4_WHY,
 };
+const PS4_WHAT: &str = "rZone's PS4 layout";
+const PS4_WHY: &str = "no PS4 zone was compared: its contents pool is XFS in the PS4 layout";
 
 /// A zone file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -148,10 +151,7 @@ fn write_u32s(writer: &mut Writer, values: &[u32]) {
 
 impl Zone {
     /// Reads a `.zon` file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+    fn read_file(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("DATA_MAGIC")?;
         expect("DATA_MAGIC", 0, magic.into(), MAGIC.into())?;
@@ -233,10 +233,7 @@ impl Zone {
     }
 
     /// Writes the file in the PC layout; the PS4 one is refused ([`PS4_REFUSED`]).
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if layout == Layout::Ps4 {
-            return Err(PS4_REFUSED);
-        }
+    fn write_file(&self) -> Result<Vec<u8>, Error> {
         let name = self.category_name.as_bytes();
         if name.len() >= NAME_BUFFER {
             return Err(Error::Overflow {
@@ -303,7 +300,7 @@ impl Zone {
 
     /// The field table of the header, the memory header, the groups, the layout elements and
     /// the grids; the contents pool's and the extensions' are XFS's.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let mut rows = FIELDS.to_vec();
         rows.extend(element::field_table());
         rows.extend(grid::field_table());
@@ -455,5 +452,29 @@ impl Header {
             read.grid.check(given.grid)?;
         }
         self.whole_grid.check(parts.whole_grid)
+    }
+}
+
+impl Resource for Zone {
+    const CLASS: &'static str = "rZone";
+    const EXTENSION: &'static str = "zon";
+    const PS4: Ps4Route = Ps4Route::Refused {
+        what: PS4_WHAT,
+        why: PS4_WHY,
+    };
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], _ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes)?, bytes))
+    }
+
+    fn emit(&self, _ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file()
+    }
+}
+
+impl FieldTable for Zone {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
     }
 }

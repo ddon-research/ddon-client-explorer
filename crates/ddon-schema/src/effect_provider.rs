@@ -12,6 +12,7 @@
 //! them. Every read is one of [`crate::tbl2`]'s kinds, so the file is a list of its fields;
 //! no value is a pointer, so the PC and PS4 layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer};
 use crate::tbl2::{Field, Kind, List, Value, read_record, write_record};
 use crate::{Error, FieldRow, Layout, expect};
@@ -145,7 +146,7 @@ pub const FIELDS: &[Field] = &[
 
 impl EffectProvider {
     /// Reads an `.epv` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -157,7 +158,7 @@ impl EffectProvider {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.u32(MAGIC);
         writer.u32(VERSION);
@@ -166,7 +167,7 @@ impl EffectProvider {
     }
 
     /// The field table: the header, then each list's element fields from the element's start.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let mut rows = vec![
             row("rEffectProvider", "magic", "u32", Some(0), Some(4)),
             row("rEffectProvider", "version", "u32", Some(4), Some(4)),
@@ -207,9 +208,31 @@ const fn row(
     }
 }
 
+impl Resource for EffectProvider {
+    const CLASS: &'static str = "rEffectProvider";
+    const EXTENSION: &'static str = "epv";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for EffectProvider {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ELEMENT, EffectProvider, FIELDS};
+    use crate::core::{FieldTable, Resource};
     use crate::tbl2::{Kind, Value};
     use crate::{Error, Layout, Text};
     use rstest::rstest;

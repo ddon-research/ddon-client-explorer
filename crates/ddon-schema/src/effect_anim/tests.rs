@@ -1,4 +1,5 @@
 use super::{EffectAnim, MAGIC, SEQ_INDEX, SEQ_PAT, Sequence, VERSION};
+use crate::core::{FieldTable, Resource};
 use crate::record::{Member, Record, size};
 use crate::stream::Reader;
 use crate::{Error, Layout};

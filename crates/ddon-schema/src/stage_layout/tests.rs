@@ -1,4 +1,5 @@
 use super::{KINDS, NEED_NUMS, SetInfo, StageLayout, UNKNOWN_KIND};
+use crate::core::{FieldTable, Resource};
 use crate::tbl2::{Kind, Value};
 use crate::{Error, Layout, Text};
 use rstest::rstest;

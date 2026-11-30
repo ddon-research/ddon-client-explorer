@@ -18,6 +18,7 @@
 //! Hand-written: a RIFF crate reads chunks, but none refuses what a byte-for-byte round trip
 //! cannot give back (a size that is not the file's, a pad byte that is not zero).
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -46,7 +47,7 @@ pub struct Chunk {
 
 impl Wave {
     /// Reads a `.xsew` file; RIFF has no pointer, so both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let tag = reader.u32("the RIFF tag")?;
         expect(
@@ -78,7 +79,7 @@ impl Wave {
     }
 
     /// Writes the file, every size and pad computed.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.bytes.extend_from_slice(&RIFF);
         writer.u32(0);
@@ -96,7 +97,7 @@ impl Wave {
     }
 
     /// The field table of the RIFF header and a chunk's header.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset, width| FieldRow {
             record,
             name,
@@ -156,3 +157,24 @@ fn write_chunks(writer: &mut Writer, chunks: &[Chunk]) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for Wave {
+    const CLASS: &'static str = "rSoundSourceMSADPCM";
+    const EXTENSION: &'static str = "xsew";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = None;
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for Wave {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

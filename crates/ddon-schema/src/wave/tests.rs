@@ -1,4 +1,5 @@
 use super::{Chunk, Wave};
+use crate::core::{FieldTable, Resource};
 use crate::{Error, Layout};
 use rstest::rstest;
 

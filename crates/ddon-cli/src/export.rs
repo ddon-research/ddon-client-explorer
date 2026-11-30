@@ -9,7 +9,7 @@ use crate::document::{self, TextForm};
 use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
 use ddon_schema::Layout;
-use ddon_schema::catalog::Format;
+use ddon_schema::catalog::{self, ClassInfo};
 use rayon::prelude::*;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -82,9 +82,9 @@ pub(crate) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Fail
 }
 
 /// The class whose files have `path`'s extension, without case.
-fn format_of(path: &Path) -> Option<Format> {
+fn format_of(path: &Path) -> Option<&'static ClassInfo> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    Format::by_extension(&extension)
+    catalog::by_extension(&extension)
 }
 
 fn export_one(job: &Job, args: &ExportArgs) -> Converted {
@@ -107,7 +107,7 @@ fn export_one(job: &Job, args: &ExportArgs) -> Converted {
     for (path, bytes) in files {
         inputs::write(&path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     }
-    Ok(format.class())
+    Ok(format.class)
 }
 
 fn import_one(job: &Job, layout: Option<Layout>) -> Converted {

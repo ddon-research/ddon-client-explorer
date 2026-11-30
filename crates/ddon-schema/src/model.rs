@@ -28,6 +28,7 @@
 //! give back. The vertex and index buffers and the recalculated-normal buffers are kept as
 //! bytes (their formats are the input layouts' and the shaders').
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, Text, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -285,7 +286,7 @@ impl ModelFile {
     }
 
     /// Reads a `.mod` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("magic")?;
         expect("magic", 0, magic.into(), MAGIC.into())?;
@@ -366,7 +367,7 @@ impl ModelFile {
     }
 
     /// Writes the file in `layout`, its counts and offsets computed.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         let short = |count: usize, what| u16::try_from(count).map_err(|_| Error::Overflow { what });
         if self.joint_table.len()
             != if self.joints.is_empty() {
@@ -442,7 +443,7 @@ impl ModelFile {
     }
 
     /// The field table of `MODEL_HDR` and `PRIMITIVE_INFO` in `layout`, and the fixed records.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let mut rows = header_rows(layout);
         for (record, name, kind, at, width) in RECORDS {
             rows.push(row(record, name, kind, at, width, at));
@@ -563,3 +564,24 @@ use records::{
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for ModelFile {
+    const CLASS: &'static str = "rModel";
+    const EXTENSION: &'static str = "mod";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for ModelFile {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

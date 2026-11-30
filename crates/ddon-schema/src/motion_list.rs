@@ -15,6 +15,7 @@
 //! other 545 hold four zeros the PS4 layout cannot tell from its padding, and their PS4 write
 //! is refused ([`PS4_AMBIGUOUS`]).
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::image::{absolute, relative};
 use crate::pc32::motion::CROSSING;
 use crate::stream::{Reader, Writer};
@@ -43,11 +44,6 @@ pub struct MotionList {
 }
 
 impl MotionList {
-    /// Reads a `.lmt` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        CROSSING.read(bytes, layout, Self::read_pc)
-    }
-
     /// Reads the PC layout.
     fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
@@ -62,12 +58,6 @@ impl MotionList {
             .collect::<Result<_, _>>()?;
         let data = reader.take(reader.remaining(), "the motions")?.to_vec();
         Ok(Self { motions, data })
-    }
-
-    /// Writes the file in `layout`, the PS4 one widened from the PC image
-    /// ([`crate::pc32`]).
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        CROSSING.write(self.write_pc()?, layout)
     }
 
     /// Writes the PC layout.
@@ -89,7 +79,7 @@ impl MotionList {
 
     /// The field table of the PC layout's `MOTION_LIST_HDR`, each field's PS4 offset from
     /// DWARF beside it.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let row = |name, kind, offset, width| FieldRow {
             record: "MOTION_LIST_HDR",
             name,
@@ -107,9 +97,31 @@ impl MotionList {
     }
 }
 
+impl Resource for MotionList {
+    const CLASS: &'static str = "rMotionList";
+    const EXTENSION: &'static str = "lmt";
+    const PS4: Ps4Route = Ps4Route::ViaPc(&CROSSING);
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
+
+    fn parse(bytes: &[u8], _ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_pc(bytes)?, bytes))
+    }
+
+    fn emit(&self, _ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_pc()
+    }
+}
+
+impl FieldTable for MotionList {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MotionList, PS4_AMBIGUOUS};
+    use crate::core::{FieldTable, Resource};
     use crate::{Error, Layout};
     use rstest::rstest;
 

@@ -12,8 +12,7 @@
 //! path table, the paths, zeros to 16 bytes, the speaker sets, the speakers.
 //!
 //! The widths (`ReadHeader`'s offsets are `intptr`, an element holds three pointers, a speaker
-//! set and a speaker one each) follow the reconstructor's harness (`pc32/sound_request.rs`,
-//! every PC file measured):
+//! set and a speaker one each) are:
 //!
 //! | record | PC | PS4 |
 //! |---|---|---|
@@ -26,6 +25,7 @@
 //! reads, so a request with one is refused. An element's fields outside its pointers are read
 //! by DWARF's members ([`Record`]): all fixed-width and packed, the same in both layouts.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::record::{Member, Record, Value};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, Text, expect, wide};
@@ -153,7 +153,7 @@ impl SoundRequest {
     }
 
     /// Reads a `.srqr` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("Magic")?;
         expect("Magic", 0, magic.into(), MAGIC.into())?;
@@ -238,7 +238,7 @@ impl SoundRequest {
     }
 
     /// Writes the request in `layout`, its counts, offsets and padding computed.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         if Self::banks_named(&self.elements)? != self.bank_paths.len() {
             return Err(Error::Invalid {
                 what: "the bank paths",
@@ -296,7 +296,7 @@ impl SoundRequest {
     }
 
     /// The field table of `ReadHeader`, `Element`, `SpeakerSet` and `Speaker` in `layout`.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let word = layout.pointer_width();
         let (unsigned, signed) = if word == 4 {
             ("u32", "s32")
@@ -435,3 +435,24 @@ const ELEMENT_FIELDS: [(&str, &str, usize, usize); 46] = [
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for SoundRequest {
+    const CLASS: &'static str = "rSoundRequest";
+    const EXTENSION: &'static str = "srqr";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for SoundRequest {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

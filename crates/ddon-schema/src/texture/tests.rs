@@ -1,4 +1,5 @@
 use super::{Header, MAGIC, ShFactor, TYPE_CUBE, Texture, VERSIONS};
+use crate::core::{FieldTable, Resource};
 use crate::{Error, Layout};
 use rstest::rstest;
 

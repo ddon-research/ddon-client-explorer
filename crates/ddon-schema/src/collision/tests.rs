@@ -1,4 +1,5 @@
 use super::{BVH_MAGIC, Bvh, Collision, LEAF, MAIN_VERSION, MATERIAL, Part, TRIANGLE, VERTEX};
+use crate::core::{FieldTable, Resource};
 use crate::record::{Member, Record, size};
 use crate::stream::Reader;
 use crate::{Error, Layout};

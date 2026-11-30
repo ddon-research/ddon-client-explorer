@@ -5,7 +5,7 @@
 //! `rSoundBank.h` from DWARF) reads, through an `MtDataReader`:
 //!
 //! 1. `Header`, 0x14 bytes: `mMagic` `SBKR`, `mVersion` (the load refuses another than the
-//!    class's, 4: the reconstructor's harness, every PC file), `mProgramNum`, `mElementNum`,
+//!    class's, 4), `mProgramNum`, `mElementNum`,
 //!    `mBusNum`;
 //! 2. `mProgramNum` `Program`s, each read whole: a word of bit fields, `mpElements` (the file
 //!    holds its first element's index, which the load turns into a pointer) and a word of bit
@@ -19,6 +19,7 @@
 //! An element's 0x4c bytes after `mDTIID` are read by DWARF's members ([`ELEMENT_FIELDS`],
 //! [`Record`]): all fixed-width and packed, so both layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::record::{Member, Record};
 use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, Text, expect};
@@ -199,7 +200,7 @@ fn last_byte(value: u32) -> u8 {
 
 impl SoundBank {
     /// Reads a `.sbkr` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("mMagic")?;
         expect("mMagic", 0, magic.into(), MAGIC.into())?;
@@ -252,7 +253,7 @@ impl SoundBank {
     }
 
     /// Writes the bank in `layout`, its counts computed.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.u32(MAGIC);
         writer.u32(VERSION);
@@ -295,7 +296,7 @@ impl SoundBank {
     }
 
     /// The field table of `Header`, `Program`, an element and `Bus` in `layout`.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset: Option<usize>, width, member| FieldRow {
             record,
             name,
@@ -382,3 +383,24 @@ impl SoundBank {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for SoundBank {
+    const CLASS: &'static str = "rSoundBank";
+    const EXTENSION: &'static str = "sbkr";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for SoundBank {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

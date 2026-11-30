@@ -18,6 +18,7 @@
 //! reader refuses a buffer laid out otherwise. The records are fixed-width (no pointer), so the
 //! two layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::record::{Member, Record, field_rows};
 use crate::stream::{Reader, Writer};
 use crate::{Error, FieldRow, Layout, expect, wide};
@@ -89,7 +90,7 @@ fn empty() -> Error {
 
 impl EffectAnim {
     /// Reads a `.ean` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("Magic")?;
         expect("Magic", 0, magic.into(), MAGIC.into())?;
@@ -114,7 +115,7 @@ impl EffectAnim {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         if self.sequences.is_empty() {
             return Err(empty());
         }
@@ -150,7 +151,7 @@ impl EffectAnim {
     }
 
     /// The field table of `EAN_HEADER`, `SEQ_INDEX` and `SEQ_PAT`.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset, width| FieldRow {
             record,
             name,
@@ -211,3 +212,24 @@ fn read_buffer(buffer: &[u8], seq_num: u32) -> Result<Vec<Sequence>, Error> {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for EffectAnim {
+    const CLASS: &'static str = "rEffectAnim";
+    const EXTENSION: &'static str = "ean";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for EffectAnim {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

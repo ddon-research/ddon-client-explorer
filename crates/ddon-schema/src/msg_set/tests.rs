@@ -1,4 +1,5 @@
 use super::{MAGIC, MsgData, MsgGroup, MsgSet, VERSION};
+use crate::core::{FieldTable, Resource};
 use crate::{Error, Layout};
 use rstest::rstest;
 

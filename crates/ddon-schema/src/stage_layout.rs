@@ -14,11 +14,12 @@
 //! first; `cSetInfoCharacter::load` is `cSetInfoCoord`'s. Every read is `nDDOIO`'s or
 //! `MtDataReader`'s, so [`crate::tbl2`]'s kinds read them: a bool as one byte, a string to a
 //! NUL, `cResPath` as a `u64`, a counted array as a count and its words. `cSetInfoOmRange::load`
-//! is not reconstructed; its fields are those `cSetInfoOmRange::save` writes, and no PC file
+//! is not known; its fields are those `cSetInfoOmRange::save` writes, and no PC file
 //! holds one. The member offsets are DWARF's.
 //!
 //! No record holds a pointer, so the PC and PS4 layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer};
 use crate::tbl2::{Field, Kind, Value, read_record, write_record};
 use crate::{Error, FieldRow, Layout, expect};
@@ -366,7 +367,7 @@ fn kind_of(kind: u32) -> Option<&'static SetInfoKind> {
 
 impl StageLayout {
     /// Reads a `.lot` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -393,7 +394,7 @@ impl StageLayout {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.u32(MAGIC);
         writer.u32(VERSION);
@@ -427,7 +428,7 @@ impl StageLayout {
 
     /// The field table: the header and each class's reads, in order (`offset` is the read's
     /// place where every read before it has a fixed width).
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let mut rows = vec![
             header_row("magic", "u32", 0, 4),
             header_row("version", "u32", 4, 4),
@@ -473,3 +474,24 @@ const fn header_row(
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for StageLayout {
+    const CLASS: &'static str = "rLayout";
+    const EXTENSION: &'static str = "lot";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for StageLayout {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

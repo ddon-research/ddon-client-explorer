@@ -6,7 +6,6 @@ crates/ddon-container/src/lib.rs
 crates/ddon-explorer/src/dti.rs
 crates/ddon-explorer/src/lib.rs
 crates/ddon-schema/src/bytes.rs
-crates/ddon-schema/src/catalog.rs
 crates/ddon-schema/src/collision.rs
 crates/ddon-schema/src/effect_anim.rs
 crates/ddon-schema/src/effect_list.rs

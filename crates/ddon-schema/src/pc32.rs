@@ -1,18 +1,15 @@
-//! The PS4 layouts of the classes whose records E3C keeps as PC bytes: rMaterial
+//! The PS4 layouts of the classes whose records the model keeps as PC bytes: rMaterial
 //! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage ([`montage`]) and rMotionList
 //! ([`motion`]).
 //!
 //! Each module widens a whole PC image to the PS4 layout (`to_ps4`) and narrows a PS4 image
-//! back (`to_pc`). They are the reconstructor's host translations
-//! (`crates/reconstructor-harness/src/pc32/` in ddon-dwarf-reconstructor-rust, 031
-//! plan-HOST-SERDE-1 to -4), whose PS4 layouts are DWARF's and were checked there against the
-//! PS4 build's own loads; each module's table cites its records. The PC client writes 4-byte
+//! back (`to_pc`); each module's table cites its records' headers. The PC client writes 4-byte
 //! offsets and pointers where the PS4 load reads 8-byte ones.
 //!
-//! Both directions fail closed: a PS4 byte with no PC home (a DWARF `padding` member, an
-//! implicit alignment gap, a pointer's high half) must be zero, and every offset must land
-//! where the layout says. A class reads a PS4 file by narrowing it, reading the PC image, and
-//! refusing the file unless that image widens back to it byte for byte ([`Crossing`]).
+//! Both directions fail closed: a PS4 byte with no PC home (a `padding` member, an implicit
+//! alignment gap, a pointer's high half) must be zero, and every offset must land where the
+//! layout says. A class reads a PS4 file by narrowing it, reading the PC image, and refusing
+//! the file unless that image widens back to it byte for byte ([`Crossing`]).
 
 pub(crate) mod material;
 pub(crate) mod montage;
@@ -72,9 +69,15 @@ pub(crate) const NOT_NARROWED: Error = Error::Invalid {
 };
 
 /// A class's two translations, between its whole PC and PS4 images.
-pub(crate) struct Crossing {
+pub struct Crossing {
     pub(crate) to_ps4: fn(&[u8]) -> Result<Vec<u8>, Refused>,
     pub(crate) to_pc: fn(&[u8]) -> Result<Vec<u8>, Refused>,
+}
+
+impl std::fmt::Debug for Crossing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Crossing")
+    }
 }
 
 impl Crossing {

@@ -10,6 +10,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
+use ddon_schema::core::Resource;
 use ddon_schema::wave::{Chunk, Wave};
 use rstest::rstest;
 use std::path::Path;

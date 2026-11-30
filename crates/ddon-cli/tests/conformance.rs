@@ -13,9 +13,8 @@ use ddon_cli::verify::{self, ClassReport, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
-use ddon_schema::catalog::{Format, Single};
-use ddon_schema::texture::Texture;
-use ddon_schema::xfs::Xfs;
+use ddon_schema::catalog::{self, ClassInfo, Kind, ResourceId};
+use ddon_schema::core::Family;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -82,9 +81,7 @@ fn every_loose_file_of_a_known_class_round_trips() {
             unread.class, unread.extension, unread.reason
         );
     }
-    let classes = ["rTexture"]
-        .into_iter()
-        .chain(Single::ALL.map(Single::class));
+    let classes = ResourceId::ALL.iter().map(|id| id.info().class);
     for class in classes {
         let report = reports.iter().find(|report| report.class == class);
         let files = report.map_or(0, |report| report.files);
@@ -92,11 +89,11 @@ fn every_loose_file_of_a_known_class_round_trips() {
         assert!(files > 0, "{class} has no file");
     }
     let crossed = paths.iter().filter_map(|path| {
-        let format = format_of(path).filter(|format| widths_differ(*format))?;
+        let format = format_of(path).filter(|format| widths_differ(format))?;
         let pc = std::fs::read(path).expect("the file reads");
-        let family = match format {
-            Format::Single(single) => single.class(),
-            _ => format.family(),
+        let family = match format.family {
+            Family::Class => format.class,
+            family => family.name(),
         };
         let crossed = cross(format, &pc);
         // The one named refusal: an rMotionList file whose PS4 image could not say whether
@@ -125,7 +122,7 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
     let Some((rom, paths)) = walked() else {
         return;
     };
-    let files: Vec<(&PathBuf, Format)> = paths
+    let files: Vec<(&PathBuf, &ClassInfo)> = paths
         .iter()
         .filter_map(|path| Some((path, format_of(path)?)))
         .collect();
@@ -147,9 +144,9 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
     let mut families = std::collections::BTreeMap::<&str, (usize, usize)>::new();
     let mut classes = std::collections::BTreeSet::new();
     for (_, format) in &files {
-        let family = families.entry(format.family()).or_default();
+        let family = families.entry(format.family.name()).or_default();
         family.0 += 1;
-        if classes.insert(format.class()) {
+        if classes.insert(format.class) {
             family.1 += 1;
         }
     }
@@ -166,7 +163,7 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
 }
 
 /// A file exported as a document and imported back, the texture's pixels through memory.
-fn through(format: Format, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
+fn through(format: &ClassInfo, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
     let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
         .map_err(|error| format!("export: {error}"))?;
     let pixels = exported.pixels.unwrap_or_default();
@@ -184,7 +181,9 @@ fn a_sample_of_the_textures_converts_to_dds_and_png() {
     // since the outputs share a folder.
     let textures: Vec<&PathBuf> = paths
         .iter()
-        .filter(|path| matches!(format_of(path), Some(Format::Texture)))
+        .filter(|path| {
+            format_of(path).is_some_and(|info| info.kind == Kind::Resource(ResourceId::Texture))
+        })
         .collect();
     let mut codes = std::collections::BTreeSet::new();
     let firsts = textures
@@ -237,7 +236,9 @@ fn a_sample_of_the_waves_converts_to_wav_and_flac_and_the_streams_are_refused() 
     };
     let waves: Vec<&PathBuf> = paths
         .iter()
-        .filter(|path| matches!(format_of(path), Some(Format::Single(Single::Wave))))
+        .filter(|path| {
+            format_of(path).is_some_and(|info| info.kind == Kind::Resource(ResourceId::Wave))
+        })
         .collect();
     let mut names = std::collections::BTreeSet::new();
     let sample: Vec<&str> = waves
@@ -331,32 +332,20 @@ fn format_code(path: &Path) -> u8 {
     head[at]
 }
 
-fn format_of(path: &Path) -> Option<Format> {
+fn format_of(path: &Path) -> Option<&'static ClassInfo> {
     let extension = path.extension().and_then(|extension| extension.to_str());
-    extension.and_then(Format::by_extension)
+    extension.and_then(catalog::by_extension)
 }
 
-/// Whether the format's PS4 layout differs from the PC's, so its files cross between them.
-fn widths_differ(format: Format) -> bool {
-    match format {
-        Format::Tbl2(_) => false,
-        Format::Xfs(_) | Format::Texture => true,
-        Format::Single(single) => single.widths_differ(),
-    }
+/// Whether the class's PS4 layout differs from the PC's, so its files cross between them.
+fn widths_differ(format: &ClassInfo) -> bool {
+    format.ps4.differs()
 }
 
 /// A PC file written at the PS4 width, read there and written back at the PC width.
-fn cross(format: Format, pc: &[u8]) -> Result<Vec<u8>, ddon_schema::Error> {
-    if let Format::Single(single) = format {
-        let ps4 = single.convert(pc, Layout::Pc, Layout::Ps4)?;
-        return single.convert(&ps4, Layout::Ps4, Layout::Pc);
-    }
-    if matches!(format, Format::Texture) {
-        let ps4 = Texture::read(pc, Layout::Pc)?.write(Layout::Ps4)?;
-        return Texture::read(&ps4, Layout::Ps4)?.write(Layout::Pc);
-    }
-    let ps4 = Xfs::read(pc, Layout::Pc)?.write(Layout::Ps4)?;
-    Xfs::read(&ps4, Layout::Ps4)?.write(Layout::Pc)
+fn cross(format: &ClassInfo, pc: &[u8]) -> Result<Vec<u8>, ddon_schema::Error> {
+    let ps4 = format.convert(pc, Layout::Pc, Layout::Ps4)?;
+    format.convert(&ps4, Layout::Ps4, Layout::Pc)
 }
 
 fn shown(path: &Path, rom: &Path) -> String {

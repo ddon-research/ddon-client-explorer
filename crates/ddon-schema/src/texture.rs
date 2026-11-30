@@ -8,7 +8,7 @@
 //!    `0xa000 | 157` without.
 //! 2. for a cube map (`type == TT_CUBE`, 6), `SHFACTOR`: nine `f32` each of red, green, blue;
 //! 3. `level_count × array_count` subresource offsets, each a `uintptr`: a `u32` in the PC
-//!    files, a `u64` in the PS4 ones (the reconstructor's harness, `pc32/texture.rs`).
+//!    files, a `u64` in the PS4 ones.
 //!
 //! The offsets are the file offsets of each subresource's pixels, array layer by array layer,
 //! each layer's mip levels in order; the pixels follow the table with no gap, the last running
@@ -16,6 +16,7 @@
 //! pass computes every offset from the table's width: at the PS4 width each offset moves by
 //! the table's growth.
 
+use crate::core::{Ctx, Family, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, expect, wide};
 use serde::{Deserialize, Serialize};
@@ -198,7 +199,7 @@ impl Texture {
     }
 
     /// Reads a `.tex` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -254,7 +255,7 @@ impl Texture {
     }
 
     /// Writes the texture in `layout`, its offsets computed from the table's width there.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         if self.header.is_cube() != self.sh_factor.is_some() {
             return Err(Error::Invalid {
                 what: "the SH factors",
@@ -293,7 +294,7 @@ impl Texture {
     }
 
     /// The field table of the header, the SH factors and the offset table in `layout`.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset, width| FieldRow {
             record,
             name,
@@ -344,3 +345,25 @@ fn read_sh_factor(reader: &mut Reader<'_>) -> Result<ShFactor, Error> {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for Texture {
+    const CLASS: &'static str = "rTexture";
+    const EXTENSION: &'static str = "tex";
+    const FAMILY: Family = Family::Texture;
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSIONS[0]));
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for Texture {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

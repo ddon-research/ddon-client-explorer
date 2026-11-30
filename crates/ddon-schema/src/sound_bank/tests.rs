@@ -1,4 +1,5 @@
 use super::{Bus, ELEMENT_PARAMS, Element, MAGIC, Program, SoundBank, VERSION, element_members};
+use crate::core::{FieldTable, Resource};
 use crate::record::{Record, size};
 use crate::stream::Reader;
 use crate::{Error, Layout, Text};

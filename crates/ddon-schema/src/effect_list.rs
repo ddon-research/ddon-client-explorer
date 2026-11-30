@@ -14,11 +14,11 @@
 //! load copies it whole and walks none of it, so no load body states its layout. Its records
 //! are some 75 `EFL_*` structs in DWARF (`rEffectList.h:584-659`), chosen per unit by type
 //! codes and linked by offsets that the effect's run-time code (`cEffect*`, `cParticle*`)
-//! follows; decoding them by fields needs those readers (037 E3F-BYTES, left). The
-//! reconstructor's harness loads the PC files in the PS4 layout untranslated (the client docs'
-//! `explanation/resources/ps4-and-pc.md`: rEffectList is not among the 51 translated
-//! classes), so the two layouts are the same bytes.
+//! follows; decoding them by fields needs those readers. The PC client loads its files in the
+//! PS4 layout, untranslated (rEffectList is not among the classes the PC build translates),
+//! so the two layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
@@ -73,7 +73,7 @@ const UNIT_BITS: [(&str, u32, u32); 5] = [
 
 impl EffectList {
     /// Reads a `.efl` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("Magic")?;
         expect("Magic", 0, magic.into(), MAGIC.into())?;
@@ -116,7 +116,7 @@ impl EffectList {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let values = [
             u32::from(self.unit_generator_type),
             u32::from(self.unit_move_type),
@@ -149,7 +149,7 @@ impl EffectList {
     }
 
     /// The field table of `EFL_HEADER` and the buffer.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let row = |name, kind, offset, width| FieldRow {
             record: "EFL_HEADER",
             name,
@@ -197,3 +197,24 @@ fn low_byte(value: u32) -> u8 {
 
 #[cfg(test)]
 mod tests;
+
+impl Resource for EffectList {
+    const CLASS: &'static str = "rEffectList";
+    const EXTENSION: &'static str = "efl";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for EffectList {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}

@@ -413,6 +413,7 @@ name = "ddon-schema"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "binrw",
  "rstest",
  "serde",
  "serde_json",

@@ -4,7 +4,7 @@
 
 use crate::Failure;
 use clap::{Args, ValueEnum};
-use ddon_schema::catalog::Format;
+use ddon_schema::catalog::{self, ClassInfo};
 use ddon_schema::{FieldRow, Layout};
 use serde::Serialize;
 use std::io::Write;
@@ -70,29 +70,25 @@ pub struct ClassFields {
 }
 
 /// The classes `names` names, or every class the schema reads; a name no class has is refused.
-pub fn select(names: &[String]) -> Result<Vec<Format>, Failure> {
+pub fn select(names: &[String]) -> Result<Vec<&'static ClassInfo>, Failure> {
     if names.is_empty() {
-        return Ok(Format::all().collect());
+        return Ok(catalog::all().iter().collect());
     }
     names
         .iter()
-        .map(|name| {
-            Format::all()
-                .find(|format| format.class() == name)
-                .ok_or_else(|| Failure::UnknownClass(name.clone()))
-        })
+        .map(|name| catalog::by_class(name).ok_or_else(|| Failure::UnknownClass(name.clone())))
         .collect()
 }
 
 /// `format`'s table: its PC rows in order, each with the PS4 row of the same record, name and
 /// occurrence beside it; a row only the PS4 layout has follows the row before it there.
-pub fn class_fields(format: Format) -> ClassFields {
+pub fn class_fields(format: &ClassInfo) -> ClassFields {
     let tables = format
         .field_table(Layout::Pc)
         .zip(format.field_table(Layout::Ps4));
     ClassFields {
-        class: format.class(),
-        family: format.family(),
+        class: format.class,
+        family: format.family.name(),
         fields: tables.map(|(pc, ps4)| merge(pc, ps4)),
     }
 }

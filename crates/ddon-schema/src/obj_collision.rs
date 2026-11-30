@@ -11,6 +11,7 @@
 //! `mColNodeFlag` and `mHitCollisionFlag` (`rCollNode.h`'s DWARF types), so it is read here.
 //! No record holds a pointer: the PC and PS4 layouts are the same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::stream::{Reader, Writer};
 use crate::tbl2::{self, Table, Tbl2Class};
 use crate::{Error, FieldRow, Layout, expect};
@@ -56,7 +57,7 @@ fn class(extension: &str) -> Result<&'static Tbl2Class, Error> {
 
 impl ObjCollision {
     /// Reads a `.col` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -91,7 +92,7 @@ impl ObjCollision {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
         writer.u32(MAGIC);
         writer.u16(VERSION);
@@ -114,7 +115,7 @@ impl ObjCollision {
 
     /// The field table: the header and `cCollNode`'s members after its geometry table (the
     /// three tables' fields are their [`crate::tbl2`] classes').
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let row = |record, name, kind, offset, width, member| FieldRow {
             record,
             name,
@@ -136,9 +137,31 @@ impl ObjCollision {
     }
 }
 
+impl Resource for ObjCollision {
+    const CLASS: &'static str = "rObjCollision";
+    const EXTENSION: &'static str = "col";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for ObjCollision {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CollNode, ObjCollision, VERSION};
+    use crate::core::{FieldTable, Resource};
     use crate::tbl2::Table;
     use crate::{Error, Layout};
     use rstest::rstest;

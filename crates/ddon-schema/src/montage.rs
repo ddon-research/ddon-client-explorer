@@ -16,6 +16,7 @@
 //! rule), and a PS4 file is read through the PC image it narrows to; every PC file crosses
 //! (2,038 of 2,038).
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
 use crate::image::{absolute, relative};
 use crate::pc32::montage::CROSSING;
 use crate::stream::{Reader, Writer, bits};
@@ -62,11 +63,6 @@ pub struct ModelMontage {
 }
 
 impl ModelMontage {
-    /// Reads a `.dmt` file in `layout`, a PS4 one through its PC image ([`crate::pc32`]).
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        CROSSING.read(bytes, layout, Self::read_pc)
-    }
-
     /// Reads the PC layout.
     fn read_pc(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
@@ -106,12 +102,6 @@ impl ModelMontage {
         })
     }
 
-    /// Writes the file in `layout`, the PS4 one widened from the PC image
-    /// ([`crate::pc32`]).
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        CROSSING.write(self.write_pc()?, layout)
-    }
-
     /// Writes the PC layout.
     fn write_pc(&self) -> Result<Vec<u8>, Error> {
         if self.dummy >> 31 != 0 {
@@ -143,7 +133,7 @@ impl ModelMontage {
 
     /// The field table of the PC layout's `HEADER`, each field's PS4 offset from DWARF beside
     /// it.
-    pub fn field_table(_layout: Layout) -> Vec<FieldRow> {
+    fn fields(_layout: Layout) -> Vec<FieldRow> {
         let counts = [
             "magic",
             "version",
@@ -176,9 +166,31 @@ impl ModelMontage {
     }
 }
 
+impl Resource for ModelMontage {
+    const CLASS: &'static str = "rDDOModelMontage";
+    const EXTENSION: &'static str = "dmt";
+    const PS4: Ps4Route = Ps4Route::ViaPc(&CROSSING);
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], _ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_pc(bytes)?, bytes))
+    }
+
+    fn emit(&self, _ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_pc()
+    }
+}
+
+impl FieldTable for ModelMontage {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ModelMontage;
+    use crate::core::{FieldTable, Resource};
     use crate::{Error, Layout};
     use rstest::rstest;
 

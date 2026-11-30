@@ -9,6 +9,7 @@
 //! A byte after them is refused here. The header has no pointer, so the two layouts are the
 //! same bytes.
 
+use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::stream::{Reader, Writer};
 use crate::texture::Header;
 use crate::{Error, FieldRow, Layout, expect};
@@ -27,7 +28,7 @@ pub struct RenderTarget {
 
 impl RenderTarget {
     /// Reads a `.rtex` file; both layouts are the same bytes.
-    pub fn read(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("the magic")?;
         expect("the magic", 0, magic.into(), MAGIC.into())?;
@@ -58,7 +59,7 @@ impl RenderTarget {
     }
 
     /// Writes the file; both layouts are the same bytes.
-    pub fn write(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
         self.check()?;
         let mut writer = Writer::default();
         writer.u32(MAGIC);
@@ -69,7 +70,7 @@ impl RenderTarget {
     }
 
     /// The field table: rTexture's header.
-    pub fn field_table(layout: Layout) -> Vec<FieldRow> {
+    fn fields(layout: Layout) -> Vec<FieldRow> {
         let rows = crate::texture::Texture::field_table(layout);
         rows.into_iter()
             .filter(|row| row.record == "HEADER")
@@ -77,9 +78,31 @@ impl RenderTarget {
     }
 }
 
+impl Resource for RenderTarget {
+    const CLASS: &'static str = "rRenderTargetTexture";
+    const EXTENSION: &'static str = "rtex";
+    const PS4: Ps4Route = Ps4Route::Same;
+    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
+}
+
+impl FieldTable for RenderTarget {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        Self::fields(layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MAGIC, RenderTarget, VERSION};
+    use crate::core::{FieldTable, Resource};
     use crate::texture::Header;
     use crate::{Error, Layout};
     use rstest::rstest;

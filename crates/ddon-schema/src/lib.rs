@@ -1,6 +1,8 @@
 //! The resource file types of Dragon's Dogma Online.
 //!
-//! Each class family gets its module; E3's class batches follow the same conventions.
+//! Each class family gets its module, and every module follows the same conventions. The
+//! [`core`] module holds what they share: the binary building blocks, the [`core::Resource`]
+//! trait each class implements, and its PS4 route.
 //!
 //! # The conventions
 //!
@@ -19,12 +21,12 @@
 //! - **A field table** ([`FieldRow`]): each format describes its records' fields, with each
 //!   one's name, type, offset and width in a given layout, for the documentation check and the
 //!   view that shows a file's values beside its schema.
-//! - **Cited facts.** Each layout names its source where it is defined: the reconstruction's
-//!   `load` and `save` bodies (`recompilation/src/…` in ddon-data-s2), DWARF's members, or a
-//!   documented format; never a guess from a sample.
+//! - **Cited layouts.** Each layout cites, where it is defined, the header or function that
+//!   defines it (`rMaterial.h`, `cTextData::load`) or a documented format; never a guess from
+//!   a sample.
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
-//! object graph; [`texture`], rTexture; E3's classes with a module each: [`wave`]
+//! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
 //! (rSoundSourceMSADPCM), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
@@ -34,16 +36,13 @@
 // Test code fails by panicking; these leave with the tests when they move to `tests/`.
 #![cfg_attr(
     test,
-    expect(
-        clippy::unreachable,
-        clippy::unwrap_in_result,
-        reason = "test code fails by panicking"
-    )
+    expect(clippy::unwrap_in_result, reason = "test code fails by panicking")
 )]
 
 mod bytes;
 pub mod catalog;
 pub mod collision;
+pub mod core;
 pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
@@ -154,6 +153,9 @@ pub enum Error {
         what: &'static str,
         why: &'static str,
     },
+    /// A binary record's refusal: its reason, at its position where the read knows it.
+    #[error("{why}{}", at.map_or_else(String::new, |at| format!(" at byte 0x{at:x}")))]
+    Binary { at: Option<usize>, why: String },
 }
 
 impl Error {
@@ -174,6 +176,10 @@ impl Error {
                 at: at + by,
                 found,
                 expected,
+            },
+            Self::Binary { at, why } => Self::Binary {
+                at: at.map(|at| at + by),
+                why,
             },
             Self::Overflow { .. } | Self::Invalid { .. } => self,
         }

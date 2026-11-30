@@ -29,6 +29,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::core::{Ctx, Parsed, Ps4Route, Resource};
 use crate::sound_request::{Speaker, SpeakerSet};
 use crate::stream::{Reader, Writer};
 use crate::{Error, Layout, Text, expect, wide};
@@ -186,7 +187,7 @@ impl SoundStreamRequest {
     }
 
     /// Reads a `.stqr` file in `layout`.
-    pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
+    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let widths = Widths::of(layout);
         let mut reader = Reader::new(bytes);
         let magic = reader.u32("Magic")?;
@@ -263,7 +264,7 @@ impl SoundStreamRequest {
     }
 
     /// Writes the request in `layout`, its counts, offsets and padding computed.
-    pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
+    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         if self
             .elements
             .iter()
@@ -446,4 +447,19 @@ const fn signed(value: u32) -> i32 {
 /// An `s32` field written as its four bytes.
 const fn unsigned(value: i32) -> u32 {
     u32::from_le_bytes(value.to_le_bytes())
+}
+
+impl Resource for SoundStreamRequest {
+    const CLASS: &'static str = "rSoundStreamRequest";
+    const EXTENSION: &'static str = "stqr";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(VERSION);
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        self.write_file(ctx.layout)
+    }
 }
