@@ -31,6 +31,42 @@ is right, and the other side gets the item.
   another record's field, may fill it, and the load body decides. Those 92 rows, and the two
   records with no page, are resolved by hand below.
 
+## E4C: after the schema's fixes and the pages' hand-written forms
+
+The report below is E4's. E4C (037 B18) fixed the schema's side and taught `docs-check` the
+forms the pages use by hand. Over ddon-data-s2 `88b929f32` (E4B's docs fixes), the command
+went from 199 disagreements to 55:
+
+| Kind | Before: schema, docs, unresolved | After: schema, docs, unresolved |
+| --- | --- | --- |
+| record missing | 0, 1, 0 | 0, 1, 0 |
+| page only | 17, 0, 92 | 0, 0, 50 |
+| order | 50, 0, 0 | 4, 0, 0 |
+| type | 0, 39, 0 | 0, 0, 0 |
+
+- **Types:** the bit-field rows give their widths (`u32 : 4`), `rSoundBank::Header::mMagic` is
+  `s32`, and the rTbl2 generator types a read stored in a `bool` member as a bool
+  (`cSpotItemData`).
+- **Order:** rSoundRequest's `Element` lists `mpBank` and `mpPackage` in member order.
+- **Names:** rEffectProvider's reads name the members they fill (`mpEffectList[0]`,
+  `mEffectParam.mSetType`, `mInfo.mpEffectIndex`; `mpEffectElement:mEffectElementNum` for a list
+  and its count). rMsgSet's group count is `mMsgData`.
+- **The pages' forms:** a member whose Meaning begins "*Not in the file:*" (or whose Read is "not
+  read") is no page-only disagreement. A layout page's Read column, chained by its "In the file"
+  paragraph ("its own reads → `cSetInfoCoord`'s reads"), gives a record's read order. So does each
+  table, paragraph or list of "Inner workings" that names the members in turn, where
+  "`a` to `b`" is a range.
+- **Left:** the 4 orders are the pages' items. rAttackParam's and rEventParam's statements name
+  members by shorthand (`SpeedZ`, the `cOmList` entries), and cSetInfoOmDoor and
+  cSetInfoOmOneWay lack `mQuestFlag` and `mQuestID`. `cCollNode` has no member list. The 50 page-only
+  rows need the schema to tie a field of one record to the member of another that it fills
+  (EFL_HEADER's and EAN_HEADER's fields to rEffectList's and rEffectAnim's members, rTexture's
+  SHFACTOR, rScheduler's TRACKs, rSoundBank's element path, rObjCollision's three tables). Or
+  they need the rTbl2 generator to follow a setter or a packing expression into the members
+  (rOcdStatusParamRes's `set…()` 10, rMagicChantParam's `time` 3, rCharacterEditColorDef,
+  rEmblemColorTable, rStageMap's `nArray`). rMaterial's 3 PS4 padding words and rZone's 11
+  members of its byte body need their own rows.
+
 ## The 94 unresolved, read from the load bodies
 
 The rows the command leaves unresolved, from each class's `load` or `loadData` in
