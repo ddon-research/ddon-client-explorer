@@ -8,9 +8,9 @@ use crate::effect_provider::EffectProvider;
 use crate::gui_message::GuiMessage;
 use crate::material::Material;
 use crate::model::ModelFile;
-use crate::msg_set::MsgSet;
-use crate::motion_list::MotionList;
 use crate::montage::ModelMontage;
+use crate::motion_list::MotionList;
+use crate::msg_set::MsgSet;
 use crate::obj_collision::ObjCollision;
 use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
@@ -22,12 +22,13 @@ use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
 use crate::wave::Wave;
 use crate::xfs::Xfs;
+use crate::zone::Zone;
 use crate::{Error, Layout};
 use serde::{Deserialize, Serialize};
 
 /// A class whose files are standalone XFS, by the format census
 /// (`resources/format-census.txt`'s `differs: 32-bit XFS` lines, m2-plan §1.8). rZone, the
-/// census's 22nd, holds its databases inside a container of its own and is E3's.
+/// census's 22nd, holds its databases inside a container of its own and is [`crate::zone`]'s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct XfsClass {
     pub class: &'static str,
@@ -114,11 +115,13 @@ pub enum Single {
     ModelMontage,
     /// rMotionList ([`crate::motion_list`]).
     MotionList,
+    /// rZone ([`crate::zone`]).
+    Zone,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -137,6 +140,7 @@ impl Single {
         Self::EffectProvider,
         Self::ModelMontage,
         Self::MotionList,
+        Self::Zone,
     ];
 
     /// The resource class's name.
@@ -160,6 +164,7 @@ impl Single {
             Self::EffectProvider => "rEffectProvider",
             Self::ModelMontage => "rDDOModelMontage",
             Self::MotionList => "rMotionList",
+            Self::Zone => "rZone",
         }
     }
 
@@ -184,6 +189,7 @@ impl Single {
             Self::EffectProvider => "epv",
             Self::ModelMontage => "dmt",
             Self::MotionList => "lmt",
+            Self::Zone => "zon",
         }
     }
 
@@ -216,6 +222,7 @@ impl Single {
             Self::EffectProvider => Model::EffectProvider(EffectProvider::read(bytes, layout)?),
             Self::ModelMontage => Model::ModelMontage(ModelMontage::read(bytes, layout)?),
             Self::MotionList => Model::MotionList(MotionList::read(bytes, layout)?),
+            Self::Zone => Model::Zone(Zone::read(bytes, layout)?),
         })
     }
 
@@ -247,6 +254,7 @@ pub enum Model {
     EffectProvider(EffectProvider),
     ModelMontage(ModelMontage),
     MotionList(MotionList),
+    Zone(Zone),
 }
 
 impl Model {
@@ -271,6 +279,7 @@ impl Model {
             Self::EffectProvider(_) => Single::EffectProvider,
             Self::ModelMontage(_) => Single::ModelMontage,
             Self::MotionList(_) => Single::MotionList,
+            Self::Zone(_) => Single::Zone,
         }
     }
 
@@ -295,6 +304,7 @@ impl Model {
             Self::EffectProvider(model) => model.write(layout),
             Self::ModelMontage(model) => model.write(layout),
             Self::MotionList(model) => model.write(layout),
+            Self::Zone(model) => model.write(layout),
         }
     }
 }
@@ -376,7 +386,7 @@ mod tests {
     #[case::a_texture("tex", Some(("rTexture", "texture")))]
     #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", "class")))]
     #[case::the_last_single_class("mss", Some(("rMsgSet", "class")))]
-    #[case::a_container_class("zon", None)]
+    #[case::a_class_without_a_source("gpl", None)]
     #[case::unknown("arc", None)]
     #[case::empty("", None)]
     fn an_extension_names_its_class_and_format(

@@ -54,6 +54,7 @@ pub mod tbl2;
 pub mod texture;
 pub mod wave;
 pub mod xfs;
+pub mod zone;
 
 mod stream;
 
