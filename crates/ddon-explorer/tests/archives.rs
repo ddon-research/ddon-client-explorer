@@ -144,7 +144,16 @@ fn every_archive_is_counted_by_kind(
         (Some(ArcKind::Ciphered), ciphered),
         (Some(ArcKind::Ids), arcs),
     ]);
-    assert_eq!(report.kinds, kinds);
+    let mut tallies = report.kinds.clone();
+    let first_failure = tallies
+        .get_mut(&None)
+        .and_then(|tally| tally.first_failure.take())
+        .expect("the unreadable files have a first failure");
+    assert!(
+        first_failure.starts_with("d.arc: malformed record"),
+        "{first_failure}"
+    );
+    assert_eq!(tallies, kinds);
     let findings: Vec<(&Path, &str)> = report
         .findings
         .iter()

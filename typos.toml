@@ -12,3 +12,7 @@ ect = "ect" # rEmblemColorTable
 fnd = "fnd" # rFurnitureData
 ned = "ned" # rNpcEditData
 oce = "oce" # rOccluderEx
+# cEvaluationTable's members (`mEvalutionCategory`…, DWARF; rEvaluationTable.h).
+Evalution = "Evalution"
+# cStatusGain's `mRequiedDogma` (DWARF; rStatusGainTable.h).
+Requied = "Requied"

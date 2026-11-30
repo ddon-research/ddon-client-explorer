@@ -4,10 +4,16 @@ A Rust library and command line for the files of the Dragon's Dogma Online clien
 write, extract and export its archives and resources, in the shape of SaintCoinach for
 Final Fantasy XIV. Windows first, pure Rust, no WSL.
 
-**What works today:** the archive containers (E1). Every `.arc` of the PC client (18,918:
-16,923 ARCC and 1,995 ARCS) reads and writes back byte for byte, and every entry (319,556)
-inflates to its recorded size. `extract` inflates the entries into a folder; `verify` checks
-every archive. The resource schemas come next (E2).
+**What works today:** the archive containers (E1) and the schema framework (E2).
+
+- Every `.arc` of the PC client (18,918: 16,923 ARCC and 1,995 ARCS) reads and writes back byte
+  for byte, and every entry (319,556) inflates to its recorded size; `extract` inflates the
+  entries into a folder.
+- `ddon-schema` reads and writes the generic `rTbl2` table (38 of its 160 classes) and
+  `MtSerializer`'s XFS (21 standalone classes) in both client layouts: 8,032 of 8,032 loose files
+  of those classes round-trip byte for byte, and every XFS file also through the PS4 layout and
+  back.
+- `verify` reports both: a line per schema class and per archive format.
 
 ## The crates
 
@@ -30,10 +36,11 @@ ddon-client-explorer client [--dir <folder>]   # the client folder a run would r
 ddon-client-explorer layouts                   # the client layouts every reader and writer takes
 ddon-client-explorer extract <rom> <out> [--filter glob]
                                                # every entry inflated to <out>/<archive>/<path>.<ext>
-ddon-client-explorer verify <rom> [--recompress]
-                                               # every archive read, written and compared; a report
-                                               # per format; --recompress counts the entries a
-                                               # level-6 rewrite reproduces
+ddon-client-explorer verify <rom> [--layout pc|ps4] [--recompress]
+                                               # round-trip each known class's loose files and every
+                                               # archive, a line per class and per archive format;
+                                               # --recompress counts the entries a level-6 rewrite
+                                               # reproduces
 ```
 
 Planned, in this order of phases:

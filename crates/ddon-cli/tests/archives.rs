@@ -5,6 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_container::{Archive, Cipher, Ciphering, Entry, EntryName, IdList, ResourceArchive};
 use ddon_explorer::{ClientFolder, Unavailable};
@@ -56,6 +57,10 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
     let context = Context {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
     };
     let mut out = Vec::new();
     let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());
@@ -68,25 +73,47 @@ fn text(path: &Path) -> &str {
 }
 
 #[rstest]
-#[case::without_recompression(&[][..], "ARCC\t1\t1\t0\t0\t2\t2\t-\nARCS\t1\t1\t0\t0\t0\t0\t-\n")]
-#[case::with_recompression(&["--recompress"][..], "ARCC\t1\t1\t0\t0\t2\t2\t2\nARCS\t1\t1\t0\t0\t0\t0\t0\n")]
-fn verify_reports_each_format(#[case] flags: &[&str], #[case] rows: &str) {
+#[case::without_recompression(&[][..], "ARCC\t2\t2\t-\nARCS\t0\t0\t-\n")]
+#[case::with_recompression(&["--recompress"][..], "ARCC\t2\t2\t2\nARCS\t0\t0\t0\n")]
+fn verify_reports_each_archive_format_beside_the_classes(
+    #[case] flags: &[&str],
+    #[case] entries: &str,
+) {
     let root = client(false);
     let mut args = vec!["verify", text(root.path())];
     args.extend(flags);
     let (result, output) = run_args(&args);
     assert!(result.is_ok(), "{output}");
-    let header = "format\tfiles\tidentical\tdiffers\trefused\tentries\tinflated\treproduced\n";
-    assert_eq!(output, format!("{header}{rows}"));
+    for line in [
+        "rArchive\tARCC\t1\t1\t1\t-",
+        "rArchive\tARCS\t1\t1\t1\t-",
+        "total\t-\t2\t2\t2\t-",
+    ] {
+        assert!(
+            output.lines().any(|found| found == line),
+            "{line}: {output}"
+        );
+    }
+    let archives = output
+        .split_once("archive format\tentries\tinflated\treproduced\n")
+        .map(|(_, rest)| rest);
+    assert_eq!(archives, Some(entries), "{output}");
 }
 
 #[test]
-fn verify_lists_what_it_finds_and_fails() {
+fn verify_lists_what_it_finds() {
     let root = client(true);
     let (result, output) = run_args(&["verify", text(root.path())]);
-    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
-    assert!(output.contains("unknown\t1\t0\t0\t1\t"), "{output}");
-    assert!(output.contains("finding\tbad.arc\t"), "{output}");
+    assert!(result.is_ok(), "{output}");
+    let unknown = output
+        .lines()
+        .find(|line| line.starts_with("rArchive\tunknown\t"))
+        .expect("a row for the unreadable archive");
+    assert!(
+        unknown.starts_with("rArchive\tunknown\t1\t0\t0\tbad.arc: "),
+        "{unknown}"
+    );
+    assert!(output.contains("\nfinding\tbad.arc\t"), "{output}");
 }
 
 #[rstest]

@@ -19,9 +19,9 @@ globset.workspace = true
 rayon.workspace = true
 ddon-explorer.workspace = true
 ddon-schema.workspace = true
+walkdir.workspace = true
 
 [dev-dependencies]
-ddon-explorer.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
 

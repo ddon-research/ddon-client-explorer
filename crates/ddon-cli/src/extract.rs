@@ -37,10 +37,7 @@ struct Extracted {
 }
 
 pub(crate) fn run(args: &ExtractArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let archives = archive_paths(&args.rom).map_err(|error| Failure::Files {
-        path: args.rom.clone(),
-        error,
-    })?;
+    let archives = archive_paths(&args.rom).map_err(Failure::Input)?;
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let results: Vec<Extracted> = archives
         .par_iter()

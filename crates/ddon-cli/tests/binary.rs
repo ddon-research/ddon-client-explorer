@@ -9,6 +9,7 @@ use std::process::Command;
 #[case::layouts(&["layouts"], Some(0), "pc\nps4\n")]
 #[case::client_unset(&["client"], Some(0), "unavailable: DDON_CLIENT_DIR is not set\n")]
 #[case::no_command(&[], Some(2), "")]
+#[case::verify_of_no_folder(&["verify", "Z:/no/such/folder"], Some(1), "")]
 #[case::help(&["--help"], Some(0), "Reads, writes")]
 fn the_binary_exits_and_prints_as_the_command_says(
     #[case] args: &[&str],

@@ -1,14 +1,45 @@
 //! The resource file types of Dragon's Dogma Online.
 //!
-//! Each class family gets its module (E2 and E3); every type reads and writes both client
-//! layouts through a [`Layout`] argument. Today the crate holds only that argument.
+//! Each class family gets its module; E3's class batches follow the same conventions.
+//!
+//! # The conventions
+//!
+//! - **A [`Layout`] argument.** Every reader and writer takes the client layout it reads or
+//!   writes: the PC client's 32-bit files or the PS4 client's 64-bit ones. A model is the same
+//!   for both, so reading one layout and writing the other converts a file; where a layout
+//!   cannot hold a value, the writer refuses it ([`Error::Overflow`]).
+//! - **Fail closed, byte for byte.** A reader refuses what its writer would not give back:
+//!   a non-zero byte no field holds ([`Error::NonZero`]), bytes after the last field
+//!   ([`Error::Trailing`]), a version the game refuses. So `write(read(f)) == f` for every
+//!   file a reader accepts, and the writer's layout pass computes every offset, count and size
+//!   from the model instead of keeping them.
+//! - **serde on every model type** (`Serialize` and `Deserialize`): the values a file holds
+//!   export to JSON or YAML and import back. A schema's static description (its classes and
+//!   fields, `&'static` tables) is `Serialize` only.
+//! - **A field table** ([`FieldRow`]): each format describes its records' fields, with each
+//!   one's name, type, offset and width in a given layout, for the documentation check and the
+//!   view that shows a file's values beside its schema.
+//! - **Cited facts.** Each layout names its source where it is defined: the reconstruction's
+//!   `load` and `save` bodies (`recompilation/src/…` in ddon-data-s2), DWARF's members, or a
+//!   documented format; never a guess from a sample.
+//!
+//! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
+//! object graph; [`catalog`], which class reads which file.
 
+pub mod catalog;
+pub mod tbl2;
+pub mod xfs;
+
+mod stream;
+
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
 /// The client build a file was written for: the two differ in pointer width and in some
 /// classes' fields, so every reader and writer takes one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Layout {
     /// The Windows client.
     Pc,
@@ -25,6 +56,14 @@ impl Layout {
         match self {
             Self::Pc => "pc",
             Self::Ps4 => "ps4",
+        }
+    }
+
+    /// A pointer's width in bytes: the PC client is 32-bit, the PS4 client 64-bit.
+    pub const fn pointer_width(self) -> usize {
+        match self {
+            Self::Pc => 4,
+            Self::Ps4 => 8,
         }
     }
 }
@@ -51,9 +90,115 @@ impl FromStr for Layout {
     }
 }
 
+/// Why a file was refused, or a model could not be written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    #[error("{what} at byte 0x{at:x} runs past the end")]
+    Truncated { what: &'static str, at: usize },
+    #[error("{what}: byte 0x{at:x}, which no field holds, is not zero")]
+    NonZero { what: &'static str, at: usize },
+    #[error("{count} bytes follow the last field, from byte 0x{at:x}")]
+    Trailing { at: usize, count: usize },
+    #[error("{what} at byte 0x{at:x} is 0x{found:x}, not 0x{expected:x}")]
+    Unexpected {
+        what: &'static str,
+        at: usize,
+        found: u64,
+        expected: u64,
+    },
+    #[error("{what} does not fit the layout's width")]
+    Overflow { what: &'static str },
+    #[error("{what}: {why}")]
+    Invalid {
+        what: &'static str,
+        why: &'static str,
+    },
+}
+
+impl Error {
+    /// The error with its byte offset moved by `by`: a part read on its own (a database, an
+    /// archive entry) reports its offsets from the file's start.
+    pub(crate) fn moved(self, by: usize) -> Self {
+        match self {
+            Self::Truncated { what, at } => Self::Truncated { what, at: at + by },
+            Self::NonZero { what, at } => Self::NonZero { what, at: at + by },
+            Self::Trailing { at, count } => Self::Trailing { at: at + by, count },
+            Self::Unexpected {
+                what,
+                at,
+                found,
+                expected,
+            } => Self::Unexpected {
+                what,
+                at: at + by,
+                found,
+                expected,
+            },
+            Self::Overflow { .. } | Self::Invalid { .. } => self,
+        }
+    }
+}
+
+/// A count or offset in an error's `u64`: a `usize` fits on every target this builds for.
+pub(crate) fn wide(value: usize) -> u64 {
+    u64::try_from(value).unwrap_or(u64::MAX)
+}
+
+/// Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client
+/// writes some names in code page 932), so that writing it back gives the same bytes.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Text {
+    Utf8(String),
+    Bytes(Vec<u8>),
+}
+
+impl Text {
+    /// The bytes as written, without a terminator.
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Utf8(text) => text.as_bytes(),
+            Self::Bytes(bytes) => bytes,
+        }
+    }
+}
+
+impl From<&[u8]> for Text {
+    fn from(bytes: &[u8]) -> Self {
+        match std::str::from_utf8(bytes) {
+            Ok(text) => Self::Utf8(text.to_owned()),
+            Err(_) => Self::Bytes(bytes.to_vec()),
+        }
+    }
+}
+
+impl From<&str> for Text {
+    fn from(text: &str) -> Self {
+        Self::Utf8(text.to_owned())
+    }
+}
+
+/// One row of a format's field table: a field of one of its records, in one layout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FieldRow {
+    /// The record the field belongs to: the file's header, or a record type's name.
+    pub record: &'static str,
+    /// The field's name, as its source spells it.
+    pub name: &'static str,
+    /// The field's type: `u32`, `f32`, `vector3`, `string`, …
+    pub kind: &'static str,
+    /// Its offset from the record's start in the file, where every field before it has a fixed
+    /// width; `None` after one that has not.
+    pub offset: Option<usize>,
+    /// Its width in the file, `None` for a variable one (a string, a counted list).
+    pub width: Option<usize>,
+    /// Its offset in the class in memory (DWARF's member offset), where the source gives one.
+    pub member_offset: Option<usize>,
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Layout, UnknownLayout};
+    use super::{Layout, Text, UnknownLayout};
     use rstest::rstest;
 
     #[rstest]
@@ -74,5 +219,17 @@ mod tests {
         for layout in Layout::ALL {
             assert_eq!(layout.to_string().parse::<Layout>(), Ok(layout));
         }
+    }
+
+    #[rstest]
+    #[case::empty(b"", Text::Utf8(String::new()))]
+    #[case::ascii(b"mSeqNo", Text::Utf8("mSeqNo".to_owned()))]
+    #[case::code_page_932(&[0x94, 0xad], Text::Bytes(vec![0x94, 0xad]))]
+    fn text_keeps_its_bytes(#[case] bytes: &[u8], #[case] expected: Text) {
+        let text = Text::from(bytes);
+        assert_eq!(text, expected);
+        assert_eq!(text.as_bytes(), bytes);
+        let json = serde_json::to_string(&text).expect("text serializes");
+        assert_eq!(serde_json::from_str::<Text>(&json).expect("and back"), text);
     }
 }

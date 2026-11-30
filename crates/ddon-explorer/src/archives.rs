@@ -5,6 +5,7 @@ use crate::dti::extension_of;
 use ddon_container::{ArcKind, ArchiveCheck, Cipher, Recompression, ResourceInfo, RoundTrip};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
+use std::fmt;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
@@ -79,6 +80,8 @@ pub struct Tally {
     pub inflated: usize,
     /// When measured: entries whose recompressed content is their stored bytes.
     pub reproduced: Option<usize>,
+    /// The first archive of this kind, in the order checked, with a finding, and the finding.
+    pub first_failure: Option<String>,
 }
 
 /// Something a check found wrong, in one archive.
@@ -117,17 +120,18 @@ impl ArchiveReport {
             archive: archive.to_path_buf(),
             what,
         };
+        let mut found = Vec::new();
         match check.round_trip {
             RoundTrip::Identical => tally.identical += 1,
             RoundTrip::Differs { offset } => {
                 tally.differs += 1;
-                self.findings.push(finding(format!(
+                found.push(finding(format!(
                     "written back, differs at offset {offset:#x}"
                 )));
             }
             RoundTrip::Refused(error) => {
                 tally.refused += 1;
-                self.findings.push(finding(error.to_string()));
+                found.push(finding(error.to_string()));
             }
         }
         if let Some(not_reproduced) = check.not_reproduced {
@@ -136,22 +140,36 @@ impl ArchiveReport {
             self.kept_streams
                 .extend(not_reproduced.into_iter().map(finding));
         }
-        self.findings.extend(
+        found.extend(
             check
                 .failures
                 .into_iter()
                 .map(|failure| finding(format!("{}: {}", failure.path, failure.error))),
         );
+        if tally.first_failure.is_none() {
+            tally.first_failure = found.first().map(Finding::to_string);
+        }
+        self.findings.extend(found);
     }
 
     fn add_unreadable(&mut self, archive: &Path, error: &io::Error) {
         let tally = self.kinds.entry(None).or_default();
         tally.files += 1;
         tally.refused += 1;
-        self.findings.push(Finding {
+        let finding = Finding {
             archive: archive.to_path_buf(),
             what: format!("not read: {error}"),
-        });
+        };
+        if tally.first_failure.is_none() {
+            tally.first_failure = Some(finding.to_string());
+        }
+        self.findings.push(finding);
+    }
+}
+
+impl fmt::Display for Finding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.archive.display(), self.what)
     }
 }
 
