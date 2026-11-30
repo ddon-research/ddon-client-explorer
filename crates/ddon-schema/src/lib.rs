@@ -36,6 +36,7 @@ pub mod effect_anim;
 pub mod effect_list;
 mod float;
 pub mod gui_message;
+pub mod model;
 pub mod msg_set;
 pub mod quest_text;
 pub mod render_target;

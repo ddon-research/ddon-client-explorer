@@ -5,6 +5,7 @@ use crate::collision::Collision;
 use crate::effect_anim::EffectAnim;
 use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
+use crate::model::ModelFile;
 use crate::msg_set::MsgSet;
 use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
@@ -90,11 +91,13 @@ pub enum Single {
     RenderTarget,
     /// rQuestTextData ([`crate::quest_text`]).
     QuestText,
+    /// rModel ([`crate::model`]).
+    Model,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -105,6 +108,7 @@ impl Single {
         Self::Collision,
         Self::RenderTarget,
         Self::QuestText,
+        Self::Model,
     ];
 
     /// The resource class's name.
@@ -120,6 +124,7 @@ impl Single {
             Self::Collision => "rCollision",
             Self::RenderTarget => "rRenderTargetTexture",
             Self::QuestText => "rQuestTextData",
+            Self::Model => "rModel",
         }
     }
 
@@ -136,6 +141,7 @@ impl Single {
             Self::Collision => "sbc",
             Self::RenderTarget => "rtex",
             Self::QuestText => "qtd",
+            Self::Model => "mod",
         }
     }
 
@@ -143,7 +149,11 @@ impl Single {
     pub const fn widths_differ(self) -> bool {
         matches!(
             self,
-            Self::GuiMessage | Self::SoundBank | Self::SoundRequest | Self::Collision
+            Self::GuiMessage
+                | Self::SoundBank
+                | Self::SoundRequest
+                | Self::Collision
+                | Self::Model
         )
     }
 
@@ -160,6 +170,7 @@ impl Single {
             Self::Collision => Model::Collision(Collision::read(bytes, layout)?),
             Self::RenderTarget => Model::RenderTarget(RenderTarget::read(bytes, layout)?),
             Self::QuestText => Model::QuestText(QuestText::read(bytes, layout)?),
+            Self::Model => Model::Model(ModelFile::read(bytes, layout)?),
         })
     }
 
@@ -183,6 +194,7 @@ pub enum Model {
     Collision(Collision),
     RenderTarget(RenderTarget),
     QuestText(QuestText),
+    Model(ModelFile),
 }
 
 impl Model {
@@ -199,6 +211,7 @@ impl Model {
             Self::Collision(_) => Single::Collision,
             Self::RenderTarget(_) => Single::RenderTarget,
             Self::QuestText(_) => Single::QuestText,
+            Self::Model(_) => Single::Model,
         }
     }
 
@@ -215,6 +228,7 @@ impl Model {
             Self::Collision(model) => model.write(layout),
             Self::RenderTarget(model) => model.write(layout),
             Self::QuestText(model) => model.write(layout),
+            Self::Model(model) => model.write(layout),
         }
     }
 }

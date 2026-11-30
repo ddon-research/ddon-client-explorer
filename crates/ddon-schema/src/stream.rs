@@ -64,6 +64,15 @@ impl<'a> Reader<'a> {
         self.array(what).map(f32::from_le_bytes)
     }
 
+    /// `N` consecutive `f32`s: a vector, a matrix, a bounding volume.
+    pub(crate) fn f32s<const N: usize>(&mut self, what: &'static str) -> Result<[f32; N], Error> {
+        let mut values = [0.0; N];
+        for value in &mut values {
+            *value = self.f32(what)?;
+        }
+        Ok(values)
+    }
+
     /// A bool stored in one byte as 0 or 1; any other value would not survive the round trip.
     pub(crate) fn bool(&mut self, what: &'static str) -> Result<bool, Error> {
         let at = self.at;
@@ -166,6 +175,13 @@ impl Writer {
 
     pub(crate) fn f32(&mut self, value: f32) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    /// Consecutive `f32`s.
+    pub(crate) fn f32s(&mut self, values: &[f32]) {
+        for value in values {
+            self.f32(*value);
+        }
     }
 
     pub(crate) fn bool(&mut self, value: bool) {
