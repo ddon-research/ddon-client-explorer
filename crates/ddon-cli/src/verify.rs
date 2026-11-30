@@ -45,6 +45,16 @@ pub struct Report {
     pub archives: ArchiveReport,
 }
 
+impl Report {
+    /// The files that did not round-trip and the archives' findings: what makes `verify`
+    /// exit 1. An entry that only keeps its stored stream is not one.
+    pub fn failures(&self) -> usize {
+        let classes = self.classes.iter();
+        let files: usize = classes.map(|class| class.files - class.round_tripped).sum();
+        files + self.archives.findings.len()
+    }
+}
+
 /// What happened to one file.
 enum Outcome {
     Identical,

@@ -101,10 +101,10 @@ fn verify_reports_each_archive_format_beside_the_classes(
 }
 
 #[test]
-fn verify_lists_what_it_finds() {
+fn verify_lists_what_it_finds_and_fails() {
     let root = client(true);
     let (result, output) = run_args(&["verify", text(root.path())]);
-    assert!(result.is_ok(), "{output}");
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
     let unknown = output
         .lines()
         .find(|line| line.starts_with("rArchive\tunknown\t"))

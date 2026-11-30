@@ -35,7 +35,8 @@ enum Command {
     Extract(extract::ExtractArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every
     /// archive, and report per class and per archive format: files, read, round-tripped, the
-    /// first failure; then the archives' entries and what each check found.
+    /// first failure; then the archives' entries and what each check found. Exits 1 when a
+    /// file did not round-trip or an archive has a finding.
     Verify {
         /// The client's `nativePC/rom` folder, or any folder under it.
         rom: PathBuf,
@@ -130,6 +131,10 @@ where
             };
             let report = verify::report(&rom, layout, recompression, &context.files)?;
             verify::print(&report, out)?;
+            match report.failures() {
+                0 => {}
+                failures => return Err(Failure::Findings(failures)),
+            }
         }
     }
     Ok(())
@@ -149,6 +154,8 @@ mod tests {
 
     const CLIENT: &str = "D:/client";
     const ROM: &str = "D:/rom";
+    /// A folder whose every file round-trips.
+    const GOOD: &str = "D:/good";
 
     fn context() -> Context {
         Context {
@@ -163,18 +170,19 @@ mod tests {
 
     /// The fake client folder: one file of each outcome, and files no class reads.
     fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
-        if root != Path::new(ROM) {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder"));
-        }
-        let files = [
-            "b/good.acv",
-            "a/bad.acv",
-            "q.fsm",
-            "unread.btb",
-            "notes.txt",
-            "noext",
-        ];
-        Ok(files.iter().map(|file| Path::new(ROM).join(file)).collect())
+        let files: &[&str] = match root.to_str() {
+            Some(ROM) => &[
+                "b/good.acv",
+                "a/bad.acv",
+                "q.fsm",
+                "unread.btb",
+                "notes.txt",
+                "noext",
+            ],
+            Some(GOOD) => &["b/good.acv", "q.fsm", "notes.txt"],
+            _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
+        };
+        Ok(files.iter().map(|file| root.join(file)).collect())
     }
 
     fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
@@ -210,8 +218,26 @@ mod tests {
     #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-")]
     #[case::the_totals("total\t-\t4\t2\t2\t-")]
     fn verify_reports_each_class(#[case] line: &str) {
-        let report = output(&["verify", ROM], &context());
+        let (_, report) = outcome(&["verify", ROM], &context());
         assert!(report.lines().any(|found| found == line), "{report}");
+    }
+
+    #[rstest]
+    #[case::every_file_round_trips(GOOD, None, "total\t-\t2\t2\t2\t-")]
+    #[case::two_files_fail(ROM, Some(2), "total\t-\t4\t2\t2\t-")]
+    fn verify_fails_when_a_file_does_not_round_trip(
+        #[case] rom: &str,
+        #[case] findings: Option<usize>,
+        #[case] totals: &str,
+    ) {
+        let (result, report) = outcome(&["verify", rom], &context());
+        let found = match result {
+            Ok(()) => None,
+            Err(Failure::Findings(found)) => Some(found),
+            Err(other) => unreachable!("verify failed otherwise: {other}"),
+        };
+        assert_eq!(found, findings);
+        assert!(report.lines().any(|found| found == totals), "{report}");
     }
 
     #[test]
@@ -229,11 +255,17 @@ mod tests {
         assert_eq!(out, Vec::<u8>::new());
     }
 
-    fn output(args: &[&str], context: &Context) -> String {
+    fn outcome(args: &[&str], context: &Context) -> (Result<(), Failure>, String) {
         let mut out = Vec::new();
         let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());
-        assert!(run(argv, context, &mut out).is_ok(), "{args:?} failed");
-        String::from_utf8(out).expect("the output is UTF-8")
+        let result = run(argv, context, &mut out);
+        (result, String::from_utf8(out).expect("the output is UTF-8"))
+    }
+
+    fn output(args: &[&str], context: &Context) -> String {
+        let (result, out) = outcome(args, context);
+        assert!(result.is_ok(), "{args:?} failed: {result:?}");
+        out
     }
 
     #[rstest]
