@@ -23,10 +23,16 @@ rTexture (E5) and the first E3 classes.
   rMsgSet (4,655 `.mss`), rCollision (3,350 `.sbc`), rRenderTargetTexture (1,773 `.rtex`) and
   rQuestTextData (1,355 `.qtd`), 149,748 files; the four whose PS4 layout differs (rGUIMessage,
   rSoundBank, rSoundRequest, rCollision) also through it and back.
+- E3's second batch, the same way: rMaterial (14,122 `.mrl`), rModel (14,048 `.mod`), rLayout
+  (13,648 `.lot`), rZone (3,141 `.zon`), rScheduler (2,476 `.sdl`), rDDOModelMontage (2,038
+  `.dmt`), rEffectProvider (1,882 `.epv`), rMotionList (1,818 `.lmt`) and rObjCollision (1,383
+  `.col`), 54,556 files; rModel also through the PS4 layout and back. rMaterial, rScheduler,
+  rDDOModelMontage, rMotionList and rZone keep their pointer-bearing data as bytes and read the
+  PC layout only.
 - `export` writes every file of a class the schema reads as a JSON or YAML document naming its
   class and layout (a texture's pixels in a sidecar `.pixels` file), and `import` writes it back:
-  246,543 of 246,543 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture,
-  149,748 of E3's ten) come back byte for byte through each form, floats with their exact bits
+  301,099 of 301,099 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture,
+  204,304 of E3's nineteen) come back byte for byte through each form, floats with their exact bits
   and byte buffers as base64.
 - `verify` reports all of them: a line per schema class and per archive format, and exits 1
   when a file does not round-trip.
