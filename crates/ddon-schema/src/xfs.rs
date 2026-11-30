@@ -194,18 +194,30 @@ impl Xfs {
     /// Reads a file in `layout`.
     pub fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
-        let xfs = Self::read_database(&mut reader, layout)?;
-        let root = values::read_root(&mut reader, &xfs.objects, layout)?;
+        let xfs = Self::read_from(&mut reader, layout)?;
         reader.finish()?;
-        Ok(Self { root, ..xfs })
+        Ok(xfs)
     }
 
     /// Writes the file in `layout`.
     pub fn write(&self, layout: Layout) -> Result<Vec<u8>, Error> {
         let mut writer = Writer::default();
-        self.write_database(&mut writer, layout)?;
-        values::write_root(&mut writer, &self.root, &self.objects, layout)?;
+        self.write_to(&mut writer, layout)?;
         Ok(writer.bytes)
+    }
+
+    /// Reads one graph where `reader` stands and leaves it after the root, for a class that
+    /// holds a graph inside its own stream (`MtSerializer::deserializeBinary` on its reader).
+    pub(crate) fn read_from(reader: &mut Reader<'_>, layout: Layout) -> Result<Self, Error> {
+        let xfs = Self::read_database(reader, layout)?;
+        let root = values::read_root(reader, &xfs.objects, layout)?;
+        Ok(Self { root, ..xfs })
+    }
+
+    /// Writes the graph after what `writer` holds (`MtSerializer::serializeBinary`).
+    pub(crate) fn write_to(&self, writer: &mut Writer, layout: Layout) -> Result<(), Error> {
+        self.write_database(writer, layout)?;
+        values::write_root(writer, &self.root, &self.objects, layout)
     }
 
     /// The header and the database; the root is left `Null` for the value stream's reader.

@@ -60,6 +60,10 @@ impl<'a> Reader<'a> {
         self.array(what).map(u64::from_le_bytes)
     }
 
+    pub(crate) fn s32(&mut self, what: &'static str) -> Result<i32, Error> {
+        self.array(what).map(i32::from_le_bytes)
+    }
+
     pub(crate) fn f32(&mut self, what: &'static str) -> Result<f32, Error> {
         self.array(what).map(f32::from_le_bytes)
     }
@@ -170,6 +174,10 @@ impl Writer {
     }
 
     pub(crate) fn u64(&mut self, value: u64) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub(crate) fn s32(&mut self, value: i32) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
