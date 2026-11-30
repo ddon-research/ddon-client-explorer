@@ -247,3 +247,23 @@ impl Writer {
         u32::try_from(count).map_err(|_| Error::Overflow { what })
     }
 }
+
+/// A bit field of a packed word: `width` bits from `shift` (clang lays a little-endian
+/// target's bit fields from the low bit up).
+pub(crate) const fn bits(word: u32, shift: u32, width: u32) -> u32 {
+    (word >> shift) & ((1 << width) - 1)
+}
+
+/// `value` packed in `width` bits at `shift`, refused when it does not fit.
+pub(crate) fn pack(value: u32, shift: u32, width: u32, what: &'static str) -> Result<u32, Error> {
+    if value >> width == 0 {
+        Ok(value << shift)
+    } else {
+        Err(Error::Overflow { what })
+    }
+}
+
+/// A bit field's value in its member's narrower type, which [`bits`]' mask makes fit.
+pub(crate) fn narrow<T: TryFrom<u32> + Default>(value: u32) -> T {
+    T::try_from(value).unwrap_or_default()
+}

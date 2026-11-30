@@ -2,26 +2,8 @@
 //! boundaries, and the recalculated-normal data, each read and written in a layout.
 
 use super::{Boundary, JOINT_TABLE, Joint, NAME, Part, Primitive, Rcn, primitive_size};
-use crate::stream::{Reader, Writer};
+use crate::stream::{Reader, Writer, bits, narrow, pack};
 use crate::{Error, Layout, Text};
-
-/// A field's bits of a packed word, `width` bits from `shift`.
-const fn bits(word: u32, shift: u32, width: u32) -> u32 {
-    (word >> shift) & ((1 << width) - 1)
-}
-
-/// `value` packed in `width` bits at `shift`, refused when it does not fit.
-fn pack(value: u32, shift: u32, width: u32, what: &'static str) -> Result<u32, Error> {
-    if value >> width == 0 {
-        Ok(value << shift)
-    } else {
-        Err(Error::Overflow { what })
-    }
-}
-
-fn narrow<T: TryFrom<u32> + Default>(value: u32) -> T {
-    T::try_from(value).unwrap_or_default()
-}
 
 pub(super) fn to_usize(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)

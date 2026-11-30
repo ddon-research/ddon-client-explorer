@@ -7,6 +7,7 @@ use crate::effect_list::EffectList;
 use crate::gui_message::GuiMessage;
 use crate::model::ModelFile;
 use crate::msg_set::MsgSet;
+use crate::material::Material;
 use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
 use crate::sound_bank::SoundBank;
@@ -96,11 +97,13 @@ pub enum Single {
     Model,
     /// rLayout ([`crate::stage_layout`]).
     StageLayout,
+    /// rMaterial ([`crate::material`]).
+    Material,
 }
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
@@ -113,6 +116,7 @@ impl Single {
         Self::QuestText,
         Self::Model,
         Self::StageLayout,
+        Self::Material,
     ];
 
     /// The resource class's name.
@@ -130,6 +134,7 @@ impl Single {
             Self::QuestText => "rQuestTextData",
             Self::Model => "rModel",
             Self::StageLayout => "rLayout",
+            Self::Material => "rMaterial",
         }
     }
 
@@ -148,6 +153,7 @@ impl Single {
             Self::QuestText => "qtd",
             Self::Model => "mod",
             Self::StageLayout => "lot",
+            Self::Material => "mrl",
         }
     }
 
@@ -174,6 +180,7 @@ impl Single {
             Self::QuestText => Model::QuestText(QuestText::read(bytes, layout)?),
             Self::Model => Model::Model(ModelFile::read(bytes, layout)?),
             Self::StageLayout => Model::StageLayout(StageLayout::read(bytes, layout)?),
+            Self::Material => Model::Material(Material::read(bytes, layout)?),
         })
     }
 
@@ -199,6 +206,7 @@ pub enum Model {
     QuestText(QuestText),
     Model(ModelFile),
     StageLayout(StageLayout),
+    Material(Material),
 }
 
 impl Model {
@@ -217,6 +225,7 @@ impl Model {
             Self::QuestText(_) => Single::QuestText,
             Self::Model(_) => Single::Model,
             Self::StageLayout(_) => Single::StageLayout,
+            Self::Material(_) => Single::Material,
         }
     }
 
@@ -235,6 +244,7 @@ impl Model {
             Self::QuestText(model) => model.write(layout),
             Self::Model(model) => model.write(layout),
             Self::StageLayout(model) => model.write(layout),
+            Self::Material(model) => model.write(layout),
         }
     }
 }
