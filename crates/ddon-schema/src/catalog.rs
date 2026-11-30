@@ -14,7 +14,7 @@ use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
 use crate::wave::Wave;
 use crate::xfs::Xfs;
-use crate::{Error, Layout};
+use crate::{Error, FieldRow, Layout};
 use serde::{Deserialize, Serialize};
 
 /// A class whose files are standalone XFS, by the format census
@@ -167,6 +167,22 @@ impl Single {
     pub fn convert(self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
         self.read(bytes, from)?.write(to)
     }
+
+    /// Its field table in `layout`.
+    pub fn field_table(self, layout: Layout) -> Vec<FieldRow> {
+        match self {
+            Self::Wave => Wave::field_table(layout),
+            Self::EffectAnim => EffectAnim::field_table(layout),
+            Self::GuiMessage => GuiMessage::field_table(layout),
+            Self::MsgSet => MsgSet::field_table(layout),
+            Self::SoundBank => SoundBank::field_table(layout),
+            Self::SoundRequest => SoundRequest::field_table(layout),
+            Self::EffectList => EffectList::field_table(layout),
+            Self::Collision => Collision::field_table(layout),
+            Self::RenderTarget => RenderTarget::field_table(layout),
+            Self::QuestText => QuestText::field_table(layout),
+        }
+    }
 }
 
 /// A file of a [`Single`] class, read: its model under the module's name.
@@ -266,6 +282,17 @@ impl Format {
             Self::Xfs(_) => "XFS",
             Self::Texture => "texture",
             Self::Single(_) => "class",
+        }
+    }
+
+    /// The class's field table in `layout`: its records' fields in the order the file holds
+    /// them (an XFS class's is the container's, since each file carries its own classes).
+    pub fn field_table(self, layout: Layout) -> Vec<FieldRow> {
+        match self {
+            Self::Tbl2(class) => class.field_table(layout),
+            Self::Xfs(_) => Xfs::field_table(layout),
+            Self::Texture => Texture::field_table(layout),
+            Self::Single(single) => single.field_table(layout),
         }
     }
 
