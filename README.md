@@ -10,10 +10,10 @@ rTexture (E5), the first E3 classes, the JSON and YAML documents (E5B) and `soun
 - Every `.arc` of the PC client (18,918: 16,923 ARCC and 1,995 ARCS) reads and writes back byte
   for byte, and every entry (319,556) inflates to its recorded size; `extract` inflates the
   entries into a folder.
-- `ddon-schema` reads and writes the generic `rTbl2` table (38 of its 160 classes) and
-  `MtSerializer`'s XFS (21 standalone classes) in both client layouts: 8,032 of 8,032 loose files
-  of those classes round-trip byte for byte, and every XFS file also through the PS4 layout and
-  back.
+- `ddon-schema` reads and writes the generic `rTbl2` table (156 classes, 153 of them with loose
+  files; 5 more listed unread, each with its reason) and `MtSerializer`'s XFS (21 standalone
+  classes) in both client layouts: 16,375 of 16,375 loose files of those classes (11,694 rTbl2,
+  4,681 XFS) round-trip byte for byte, and every XFS file also through the PS4 layout and back.
 - rTexture: 81,927 of 81,927 `.tex` files round-trip byte for byte, and each also through the
   PS4 layout (64-bit subresource offsets, moved by the table's growth) and back. `texture`
   writes them as DDS, or as PNG with the channel transform MT's own `BCX_*` formats need.
@@ -22,7 +22,8 @@ rTexture (E5), the first E3 classes, the JSON and YAML documents (E5B) and `soun
   rSoundBank (7,175 `.sbkr`), rGUIMessage (6,840 `.gmd`), rSoundRequest (5,811 `.srqr`),
   rMsgSet (4,655 `.mss`), rCollision (3,350 `.sbc`), rRenderTargetTexture (1,773 `.rtex`) and
   rQuestTextData (1,355 `.qtd`), 149,748 files; the four whose PS4 layout differs (rGUIMessage,
-  rSoundBank, rSoundRequest, rCollision) also through it and back.
+  rSoundBank, rSoundRequest, rCollision) also through it and back; and rSoundStreamRequest
+  (1,323 `.stqr`), also through the PS4 layout and back.
 - E3's second batch, the same way: rMaterial (14,122 `.mrl`), rModel (14,048 `.mod`), rLayout
   (13,648 `.lot`), rZone (3,141 `.zon`), rScheduler (2,476 `.sdl`), rDDOModelMontage (2,038
   `.dmt`), rEffectProvider (1,882 `.epv`), rMotionList (1,818 `.lmt`) and rObjCollision (1,383
@@ -31,8 +32,8 @@ rTexture (E5), the first E3 classes, the JSON and YAML documents (E5B) and `soun
   PC layout only.
 - `export` writes every file of a class the schema reads as a JSON or YAML document naming its
   class and layout (a texture's pixels in a sidecar `.pixels` file), and `import` writes it back:
-  301,099 of 301,099 loose files (10,187 rTbl2 of 142 classes, 4,681 XFS of 21, 81,927 rTexture,
-  204,304 of E3's nineteen) come back byte for byte through each form, floats with their exact bits
+  303,929 of 303,929 loose files (11,694 rTbl2 of 153 classes, 4,681 XFS of 21, 81,927 rTexture,
+  205,627 of E3's twenty) come back byte for byte through each form, floats with their exact bits
   and byte buffers as base64.
 - `sound` writes the rSoundSourceMSADPCM waves as WAV or FLAC (16-bit PCM, the same
   samples ffmpeg's decoder gives); the PC's 19,274 `.sngw` streams
