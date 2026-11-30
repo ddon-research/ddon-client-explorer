@@ -24,12 +24,13 @@
 //!   documented format; never a guess from a sample.
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
-//! object graph; [`texture`], rTexture; [`catalog`], which class reads which file.
+//! object graph; [`texture`], rTexture; [`wave`], rSoundSourceMSADPCM's RIFF WAVE; [`catalog`], which class reads which file.
 
 pub mod catalog;
 mod float;
 pub mod tbl2;
 pub mod texture;
+pub mod wave;
 pub mod xfs;
 
 mod stream;

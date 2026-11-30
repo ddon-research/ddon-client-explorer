@@ -10,6 +10,7 @@ use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::tbl2::{self, Table, Value};
 use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
+use ddon_schema::wave::{Chunk, Extension, Opaque, Wave, WaveFormat};
 use ddon_schema::xfs::{Class, Xfs};
 use ddon_schema::{Layout, Text};
 use rstest::rstest;
@@ -137,6 +138,27 @@ fn cube() -> Vec<u8> {
     texture.write(Layout::Pc).expect("the texture writes")
 }
 
+/// A wave of two `data` chunks, one of an odd length, and a chunk after the RIFF form.
+fn voice() -> Vec<u8> {
+    let wave = Wave {
+        format: WaveFormat {
+            tag: 1,
+            channels: 1,
+            sample_rate: 8_000,
+            byte_rate: 16_000,
+            block_align: 2,
+            bits_per_sample: 16,
+            extension: Extension::None,
+        },
+        chunks: vec![Chunk::Data(vec![1, 2, 3]), Chunk::Data(vec![4, 5])],
+        trailing: vec![Opaque {
+            id: "ver.".to_owned(),
+            bytes: vec![1, 0, 0, 0],
+        }],
+    };
+    wave.write(Layout::Pc).expect("the wave writes")
+}
+
 /// The input folder: a file of each family, and one no class reads.
 fn inputs(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let files = [
@@ -147,6 +169,7 @@ fn inputs(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             xfs().write(Layout::Pc).expect("the XFS writes"),
         ),
         ("deep/cube.tex", cube()),
+        ("voice.xsew", voice()),
     ];
     let files: Vec<_> = files
         .into_iter()
@@ -181,9 +204,12 @@ fn a_file_of_each_family_imports_back_byte_for_byte(#[case] form: &str) {
     ];
     let (result, output) = run_args(&args);
     assert!(result.is_ok(), "{output}");
-    let classes = "class\trAdjustParam\t1\nclass\trQuestList\t1\nclass\trTbl2ChatMacro\t1\n\
+    let classes = "class\trAdjustParam\t1\nclass\trQuestList\t1\n\
+                   class\trSoundSourceMSADPCM\t1\nclass\trTbl2ChatMacro\t1\n\
                    class\trTexture\t1\n";
-    assert_eq!(output, format!("{classes}exported\t4\n"));
+    assert_eq!(output, format!("{classes}exported\t5\n"));
+    let samples = std::fs::read(documents.join("voice.xsew.samples")).expect("the samples");
+    assert_eq!(samples, [1, 2, 3, 4, 5]);
     assert!(documents.join(format!("deep/strings.tcm.{form}")).is_file());
     let pixels = std::fs::read(documents.join("deep/cube.tex.pixels")).expect("the pixels");
     assert_eq!(
@@ -192,7 +218,7 @@ fn a_file_of_each_family_imports_back_byte_for_byte(#[case] form: &str) {
     );
     let (result, output) = run_args(&["import", text(&documents), "--out", text(&back)]);
     assert!(result.is_ok(), "{output}");
-    assert_eq!(output, format!("{classes}imported\t4\n"));
+    assert_eq!(output, format!("{classes}imported\t5\n"));
     for (path, bytes) in files {
         let relative = path.strip_prefix(&input).expect("under the input");
         let imported = std::fs::read(back.join(relative)).expect("the file is written");
@@ -293,14 +319,27 @@ fn a_file_that_does_not_export_is_a_finding(
 
 /// The JSON document of [`cube`], edited by `edit`.
 fn texture_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+    edited_document(ddon_schema::catalog::Format::Texture, &cube(), edit)
+}
+
+/// The JSON document of [`voice`], edited by `edit`.
+fn wave_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+    edited_document(ddon_schema::catalog::Format::Wave, &voice(), edit)
+}
+
+fn edited_document(
+    format: ddon_schema::catalog::Format,
+    bytes: &[u8],
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> Vec<u8> {
     let exported = ddon_cli::document::export(
-        ddon_schema::catalog::Format::Texture,
-        &cube(),
+        format,
+        bytes,
         Layout::Pc,
         ddon_cli::document::TextForm::Json,
         "t.tex.pixels",
     )
-    .expect("the cube exports");
+    .expect("the file exports");
     let mut document: serde_json::Value = serde_json::from_slice(&exported.document).expect("JSON");
     edit(&mut document);
     serde_json::to_vec(&document).expect("serializes")
@@ -327,22 +366,32 @@ fn texture_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
 #[case::pixels_outside_the_folder(
     "t.tex.json",
     texture_document(|document| document["data"]["texture"]["pixels"]["file"] = "../t.pixels".into()),
-    "the pixels' file `../t.pixels` is not a file name beside the document"
+    "the sidecar file `../t.pixels` is not a file name beside the document"
 )]
 #[case::no_pixels_file(
     "t.tex.json",
     texture_document(|document| document["data"]["texture"]["pixels"]["file"] = "none.pixels".into()),
-    "the pixels' file `none.pixels`: "
+    "the sidecar file `none.pixels`: "
 )]
 #[case::pixels_of_another_length(
     "t.tex.json",
     texture_document(|document| document["data"]["texture"]["pixels"]["lengths"][0] = 9.into()),
-    "the pixels' file holds 48 bytes, not the 49 the lengths add up to"
+    "the sidecar file holds 48 bytes, not the 49 the lengths add up to"
 )]
 #[case::a_float_no_f32_holds(
     "t.tex.json",
     texture_document(|document| document["data"]["texture"]["sh_factor"]["r"][0] = "nan".into()),
     "`nan` is not an f32's spelling"
+)]
+#[case::lengths_not_the_data_chunks(
+    "w.xsew.json",
+    wave_document(|document| document["data"]["wave"]["samples"]["lengths"] = serde_json::json!([5])),
+    "the document names 1 lengths for its 2 data chunks"
+)]
+#[case::data_bytes_in_the_document(
+    "w.xsew.json",
+    wave_document(|document| document["data"]["wave"]["chunks"][0]["data"] = serde_json::json!([1])),
+    "its bytes are the sidecar's, so the document's must be empty"
 )]
 #[case::not_a_document("t.tex.txt", b"{}".to_vec(), "a document is a `.json`, `.yaml` or `.yml` file")]
 fn a_document_that_does_not_import_is_a_finding(

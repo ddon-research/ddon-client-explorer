@@ -3,6 +3,7 @@
 
 use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
+use crate::wave::{self, Wave};
 use crate::xfs::Xfs;
 use crate::{Error, Layout};
 use serde::Serialize;
@@ -53,6 +54,8 @@ pub enum Format {
     Xfs(&'static XfsClass),
     /// rTexture, MT's texture container ([`crate::texture`]).
     Texture,
+    /// rSoundSourceMSADPCM, the PC client's RIFF WAVE files ([`crate::wave`]).
+    Wave,
 }
 
 /// rTexture's extension.
@@ -68,13 +71,15 @@ impl Format {
             .map(Self::Tbl2)
             .or_else(|| xfs.map(Self::Xfs))
             .or_else(|| (extension == TEXTURE_EXTENSION).then_some(Self::Texture))
+            .or_else(|| (extension == wave::EXTENSION).then_some(Self::Wave))
     }
 
-    /// Every class, the tables first, each family in its list's order, then rTexture.
+    /// Every class, the tables first, each family in its list's order, then rTexture and
+    /// rSoundSourceMSADPCM.
     pub fn all() -> impl Iterator<Item = Self> {
         let tables = tbl2::CLASSES.iter().map(Self::Tbl2);
         let xfs = XFS_CLASSES.iter().map(Self::Xfs);
-        tables.chain(xfs).chain([Self::Texture])
+        tables.chain(xfs).chain([Self::Texture, Self::Wave])
     }
 
     /// The resource class's name.
@@ -83,6 +88,7 @@ impl Format {
             Self::Tbl2(class) => class.class,
             Self::Xfs(class) => class.class,
             Self::Texture => "rTexture",
+            Self::Wave => "rSoundSourceMSADPCM",
         }
     }
 
@@ -92,6 +98,7 @@ impl Format {
             Self::Tbl2(_) => "rTbl2",
             Self::Xfs(_) => "XFS",
             Self::Texture => "texture",
+            Self::Wave => "wave",
         }
     }
 
@@ -102,6 +109,7 @@ impl Format {
             Self::Tbl2(class) => class.write(&class.read(bytes, layout)?, layout),
             Self::Xfs(_) => Xfs::read(bytes, layout)?.write(layout),
             Self::Texture => Texture::read(bytes, layout)?.write(layout),
+            Self::Wave => Wave::read(bytes, layout)?.write(layout),
         }
     }
 }
@@ -119,6 +127,7 @@ mod tests {
     #[case::an_xfs_class("fsm", Some(("rAIFSM", "XFS")))]
     #[case::the_last_xfs_class("tde", Some(("rTexDetailEdit", "XFS")))]
     #[case::a_texture("tex", Some(("rTexture", "texture")))]
+    #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", "wave")))]
     #[case::a_container_class("zon", None)]
     #[case::unknown("arc", None)]
     #[case::empty("", None)]
@@ -136,7 +145,7 @@ mod tests {
     #[test]
     fn every_class_is_listed_once() {
         let mut classes: Vec<_> = Format::all().map(Format::class).collect();
-        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 1;
+        let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + 2;
         assert_eq!(classes.len(), expected);
         classes.sort_unstable();
         classes.dedup();

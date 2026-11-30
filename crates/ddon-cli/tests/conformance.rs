@@ -10,7 +10,7 @@
 
 use ddon_cli::document::{self, TextForm};
 use ddon_cli::verify::{self, ClassReport, Files};
-use ddon_cli::{Context, run};
+use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
 use ddon_schema::catalog::Format;
@@ -21,10 +21,16 @@ use std::sync::OnceLock;
 
 /// The classes of each family that must round-trip every one of their files: XFS's ten
 /// (037 E2), and every rTbl2 class with loose files that the generated table reads (037 E3a).
-const CLASSES: [(&str, usize); 2] = [("rTbl2", 141), ("XFS", 10)];
+const CLASSES: [(&str, usize); 3] = [("rTbl2", 141), ("XFS", 10), ("wave", 1)];
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.
 const TEXTURE_SAMPLE: usize = 40;
+
+/// One wave in this many is converted, each file name once.
+const WAVE_SAMPLE: usize = 40;
+
+/// The PC client's streams, `nativePC/sound` beside `rom`, of which this many are run.
+const STREAM_SAMPLE: usize = 20;
 
 /// The folder's files, walked once for every check.
 static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
@@ -82,7 +88,8 @@ fn every_loose_file_of_a_known_class_round_trips() {
         texture.map_or(0, |report| report.files)
     );
     let crossed = paths.iter().filter_map(|path| {
-        let format = format_of(path).filter(|format| !matches!(format, Format::Tbl2(_)))?;
+        let format =
+            format_of(path).filter(|format| matches!(format, Format::Xfs(_) | Format::Texture))?;
         let pc = std::fs::read(path).expect("the file reads");
         assert_eq!(cross(format, &pc), Ok(pc), "{}", shown(path, &rom));
         Some(format.family())
@@ -142,11 +149,11 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
     assert!(failures.is_empty(), "{} failed: {shown:#?}", failures.len());
 }
 
-/// A file exported as a document and imported back, the texture's pixels through memory.
+// A file exported as a document and imported back, its sidecar through memory.
 fn through(format: Format, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
     let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
         .map_err(|error| format!("export: {error}"))?;
-    let pixels = exported.pixels.unwrap_or_default();
+    let pixels = exported.sidecar.unwrap_or_default();
     let imported = document::import(&exported.document, form, None, |_| Ok(pixels))
         .map_err(|error| format!("import: {error}"))?;
     Ok(imported.bytes)
@@ -205,6 +212,92 @@ fn a_sample_of_the_textures_converts_to_dds_and_png() {
         let converted = format!("converted\t{}", sample.len());
         assert!(output.lines().any(|line| line == converted), "{output}");
     }
+}
+
+#[test]
+fn a_sample_of_the_waves_converts_to_wav_and_flac_and_the_streams_are_refused() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let waves: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| matches!(format_of(path), Some(Format::Wave)))
+        .collect();
+    let mut names = std::collections::BTreeSet::new();
+    let sample: Vec<&str> = waves
+        .iter()
+        .step_by(WAVE_SAMPLE)
+        .filter(|path| names.insert(path.file_name().map(std::ffi::OsStr::to_ascii_lowercase)))
+        .map(|path| path.to_str().expect("a UTF-8 client path"))
+        .collect();
+    let out = tempfile::tempdir().expect("a temporary folder");
+    let out = out.path().to_str().expect("a UTF-8 temporary path");
+    for target in ["wav", "flac"] {
+        let mut argv = vec!["sound"];
+        argv.extend(&sample);
+        argv.extend(["--to", target, "--out", out]);
+        let (result, output) = run_cli(&argv);
+        assert!(result.is_ok(), "{target} under {}: {output}", rom.display());
+        for line in output.lines() {
+            eprintln!("conformance: sound --to {target}: {line}");
+        }
+        let converted = format!("converted\t{}", sample.len());
+        assert!(output.lines().any(|line| line == converted), "{output}");
+    }
+    let streams = rom.parent().map(|native| native.join("sound"));
+    let Some(streams) = streams.filter(|folder| folder.is_dir()) else {
+        eprintln!("conformance: streams unavailable (no nativePC/sound beside rom)");
+        return;
+    };
+    let mut streams: Vec<PathBuf> = verify::walk(&streams)
+        .expect("the streams list")
+        .into_iter()
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "sngw")
+        })
+        .collect();
+    streams.sort();
+    let count = streams.len();
+    let sample: Vec<&str> = streams
+        .iter()
+        .step_by((count / STREAM_SAMPLE).max(1))
+        .map(|path| path.to_str().expect("a UTF-8 client path"))
+        .collect();
+    let mut argv = vec!["sound"];
+    argv.extend(&sample);
+    argv.extend(["--to", "wav", "--out", out]);
+    let (result, output) = run_cli(&argv);
+    let refused = output
+        .lines()
+        .filter(|line| line.contains("rSoundSourceOggVorbis (.sngw): refused"))
+        .count();
+    assert!(
+        matches!(result, Err(Failure::Findings(found)) if found == sample.len()),
+        "{output}"
+    );
+    assert_eq!(refused, sample.len());
+    eprintln!(
+        "conformance: sound: {count} .sngw streams, {} of a sample of {} refused with the reason",
+        refused,
+        sample.len()
+    );
+}
+
+/// The CLI run over the real file system.
+fn run_cli(args: &[&str]) -> (Result<(), Failure>, String) {
+    let context = Context {
+        client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
+    };
+    let mut output = Vec::new();
+    let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());
+    let result = run(argv, &context, &mut output);
+    (result, String::from_utf8(output).expect("UTF-8"))
 }
 
 /// A texture's format code, read from its header alone: the byte the `format` bit field of

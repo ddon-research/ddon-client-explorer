@@ -19,6 +19,9 @@ allow = [
     # zlib-bitexact-rs, forked under `vendor/`: zlib level 6 bit for bit.
     "BSD-3-Clause",
     "MIT",
+    # symphonia's Microsoft ADPCM codec (symphonia-codec-adpcm, symphonia-core): file-level
+    # copyleft on its own sources, which this project uses unchanged.
+    "MPL-2.0",
     "Unicode-3.0",
     "Unlicense",
 ]
