@@ -179,9 +179,9 @@ impl Single {
         self.read(bytes, from)?.write(to)
     }
 
-    /// Its field table in `layout`.
-    pub fn field_table(self, layout: Layout) -> Vec<FieldRow> {
-        match self {
+    /// Its field table in `layout`, `None` for a class whose module has none yet.
+    pub fn field_table(self, layout: Layout) -> Option<Vec<FieldRow>> {
+        Some(match self {
             Self::Wave => Wave::field_table(layout),
             Self::EffectAnim => EffectAnim::field_table(layout),
             Self::GuiMessage => GuiMessage::field_table(layout),
@@ -192,7 +192,8 @@ impl Single {
             Self::Collision => Collision::field_table(layout),
             Self::RenderTarget => RenderTarget::field_table(layout),
             Self::QuestText => QuestText::field_table(layout),
-        }
+            Self::StreamRequest => return None,
+        })
     }
 }
 
@@ -300,12 +301,13 @@ impl Format {
     }
 
     /// The class's field table in `layout`: its records' fields in the order the file holds
-    /// them (an XFS class's is the container's, since each file carries its own classes).
-    pub fn field_table(self, layout: Layout) -> Vec<FieldRow> {
+    /// them (an XFS class's is the container's, since each file carries its own classes);
+    /// `None` for a class whose module has none yet.
+    pub fn field_table(self, layout: Layout) -> Option<Vec<FieldRow>> {
         match self {
-            Self::Tbl2(class) => class.field_table(layout),
-            Self::Xfs(_) => Xfs::field_table(layout),
-            Self::Texture => Texture::field_table(layout),
+            Self::Tbl2(class) => Some(class.field_table(layout)),
+            Self::Xfs(_) => Some(Xfs::field_table(layout)),
+            Self::Texture => Some(Texture::field_table(layout)),
             Self::Single(single) => single.field_table(layout),
         }
     }

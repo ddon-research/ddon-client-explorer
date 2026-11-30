@@ -239,6 +239,8 @@ pub struct Report {
     /// The XFS classes left out: their table is the container's, and each file carries its
     /// own classes' layouts.
     pub xfs: usize,
+    /// The classes whose module has no field table yet, left out.
+    pub untabled: Vec<&'static str>,
     /// The schema's rows matched to a page member, and those of the file alone.
     pub matched: usize,
     pub file_only: usize,
@@ -298,6 +300,7 @@ pub fn compare(classes: &[SchemaClass], docs: &Docs, header: ReadHeader<'_>) -> 
         classes: classes.len(),
         with_page,
         xfs: 0,
+        untabled: Vec::new(),
         matched: tally.matched,
         file_only: tally.file_only,
         pages: docs.class_pages().count(),
@@ -315,17 +318,22 @@ pub(crate) fn run(
     let (xfs, formats): (Vec<Format>, Vec<Format>) = fields::select(&args.classes)?
         .into_iter()
         .partition(|format| matches!(format, Format::Xfs(_)));
-    let classes: Vec<SchemaClass> = formats
-        .into_iter()
-        .map(|format| SchemaClass {
-            provenance: match format {
-                Format::Tbl2(_) => Provenance::LoadData,
-                _ => Provenance::Module,
-            },
+    let (mut classes, mut untabled) = (Vec::new(), Vec::new());
+    for format in formats {
+        let Some(rows) = format.field_table(Layout::Ps4) else {
+            untabled.push(format.class());
+            continue;
+        };
+        let provenance = match format {
+            Format::Tbl2(_) => Provenance::LoadData,
+            _ => Provenance::Module,
+        };
+        classes.push(SchemaClass {
+            provenance,
             class: format.class(),
-            rows: format.field_table(Layout::Ps4),
-        })
-        .collect();
+            rows,
+        });
+    }
     let mut texts = Vec::new();
     for path in (files.walk)(&args.docs).map_err(Failure::Input)? {
         if path.extension().is_none_or(|extension| extension != "md") {
@@ -344,6 +352,7 @@ pub(crate) fn run(
     };
     let report = Report {
         xfs: xfs.len(),
+        untabled,
         ..compare(&classes, &docs, &header)
     };
     match args.format {
@@ -385,6 +394,12 @@ fn print_counts(report: &Report, out: &mut impl Write) -> std::io::Result<()> {
         out,
         "| XFS classes left out (each file carries its classes) | {} |",
         report.xfs
+    )?;
+    let untabled = report.untabled.join(", ");
+    let count = report.untabled.len();
+    writeln!(
+        out,
+        "| Classes with no field table yet, left out | {count} {untabled} |"
     )?;
     writeln!(
         out,

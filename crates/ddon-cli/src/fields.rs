@@ -65,7 +65,8 @@ pub struct Field {
 pub struct ClassFields {
     pub class: &'static str,
     pub family: &'static str,
-    pub fields: Vec<Field>,
+    /// `None` for a class whose module has no field table yet.
+    pub fields: Option<Vec<Field>>,
 }
 
 /// The classes `names` names, or every class the schema reads; a name no class has is refused.
@@ -86,12 +87,18 @@ pub fn select(names: &[String]) -> Result<Vec<Format>, Failure> {
 /// `format`'s table: its PC rows in order, each with the PS4 row of the same record, name and
 /// occurrence beside it; a row only the PS4 layout has follows the row before it there.
 pub fn class_fields(format: Format) -> ClassFields {
-    let pc = format.field_table(Layout::Pc);
-    let mut ps4: Vec<Option<FieldRow>> = format
-        .field_table(Layout::Ps4)
-        .into_iter()
-        .map(Some)
-        .collect();
+    let tables = format
+        .field_table(Layout::Pc)
+        .zip(format.field_table(Layout::Ps4));
+    ClassFields {
+        class: format.class(),
+        family: format.family(),
+        fields: tables.map(|(pc, ps4)| merge(pc, ps4)),
+    }
+}
+
+fn merge(pc: Vec<FieldRow>, ps4: Vec<FieldRow>) -> Vec<Field> {
+    let mut ps4: Vec<Option<FieldRow>> = ps4.into_iter().map(Some).collect();
     // Each field with the index of its PS4 row.
     let mut fields: Vec<(Field, Option<usize>)> = Vec::new();
     for row in pc {
@@ -115,11 +122,7 @@ pub fn class_fields(format: Format) -> ClassFields {
     for (index, field) in fields.iter_mut().enumerate() {
         field.order = index + 1;
     }
-    ClassFields {
-        class: format.class(),
-        family: format.family(),
-        fields,
-    }
+    fields
 }
 
 fn field(pc: Option<&FieldRow>, ps4: Option<&FieldRow>) -> Field {
@@ -173,12 +176,16 @@ pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure
 fn print_md(table: &ClassFields, out: &mut impl Write) -> std::io::Result<()> {
     writeln!(out, "## {} ({})", table.class, table.family)?;
     writeln!(out)?;
+    let Some(fields) = &table.fields else {
+        writeln!(out, "No field table in the schema yet.")?;
+        return writeln!(out);
+    };
     writeln!(
         out,
         "| # | Record | Field | Type | Offset (PC / PS4) | Width (PC / PS4) | Member | Source |"
     )?;
     writeln!(out, "| --- | --- | --- | --- | --- | --- | --- | --- |")?;
-    for field in &table.fields {
+    for field in fields {
         let kind = match (field.kind.pc, field.kind.ps4) {
             (Some(pc), Some(ps4)) if pc == ps4 => format!("`{pc}`"),
             (pc, ps4) => format!("`{}` / `{}`", pc.unwrap_or("-"), ps4.unwrap_or("-")),
