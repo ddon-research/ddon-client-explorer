@@ -10,6 +10,7 @@ use crate::quest_text::QuestText;
 use crate::render_target::RenderTarget;
 use crate::sound_bank::SoundBank;
 use crate::sound_request::SoundRequest;
+use crate::stream_request::SoundStreamRequest;
 use crate::tbl2::{self, Tbl2Class};
 use crate::texture::Texture;
 use crate::wave::Wave;
@@ -82,6 +83,8 @@ pub enum Single {
     SoundBank,
     /// rSoundRequest ([`crate::sound_request`]).
     SoundRequest,
+    /// rSoundStreamRequest ([`crate::stream_request`]).
+    StreamRequest,
     /// rEffectList ([`crate::effect_list`]).
     EffectList,
     /// rCollision ([`crate::collision`]).
@@ -94,13 +97,14 @@ pub enum Single {
 
 impl Single {
     /// Every one, in a fixed order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Wave,
         Self::EffectAnim,
         Self::GuiMessage,
         Self::MsgSet,
         Self::SoundBank,
         Self::SoundRequest,
+        Self::StreamRequest,
         Self::EffectList,
         Self::Collision,
         Self::RenderTarget,
@@ -116,6 +120,7 @@ impl Single {
             Self::MsgSet => "rMsgSet",
             Self::SoundBank => "rSoundBank",
             Self::SoundRequest => "rSoundRequest",
+            Self::StreamRequest => "rSoundStreamRequest",
             Self::EffectList => "rEffectList",
             Self::Collision => "rCollision",
             Self::RenderTarget => "rRenderTargetTexture",
@@ -132,6 +137,7 @@ impl Single {
             Self::MsgSet => "mss",
             Self::SoundBank => "sbkr",
             Self::SoundRequest => "srqr",
+            Self::StreamRequest => "stqr",
             Self::EffectList => "efl",
             Self::Collision => "sbc",
             Self::RenderTarget => "rtex",
@@ -143,7 +149,11 @@ impl Single {
     pub const fn widths_differ(self) -> bool {
         matches!(
             self,
-            Self::GuiMessage | Self::SoundBank | Self::SoundRequest | Self::Collision
+            Self::GuiMessage
+                | Self::SoundBank
+                | Self::SoundRequest
+                | Self::StreamRequest
+                | Self::Collision
         )
     }
 
@@ -156,6 +166,7 @@ impl Single {
             Self::MsgSet => Model::MsgSet(MsgSet::read(bytes, layout)?),
             Self::SoundBank => Model::SoundBank(SoundBank::read(bytes, layout)?),
             Self::SoundRequest => Model::SoundRequest(SoundRequest::read(bytes, layout)?),
+            Self::StreamRequest => Model::StreamRequest(SoundStreamRequest::read(bytes, layout)?),
             Self::EffectList => Model::EffectList(EffectList::read(bytes, layout)?),
             Self::Collision => Model::Collision(Collision::read(bytes, layout)?),
             Self::RenderTarget => Model::RenderTarget(RenderTarget::read(bytes, layout)?),
@@ -179,6 +190,7 @@ pub enum Model {
     MsgSet(MsgSet),
     SoundBank(SoundBank),
     SoundRequest(SoundRequest),
+    StreamRequest(SoundStreamRequest),
     EffectList(EffectList),
     Collision(Collision),
     RenderTarget(RenderTarget),
@@ -195,6 +207,7 @@ impl Model {
             Self::MsgSet(_) => Single::MsgSet,
             Self::SoundBank(_) => Single::SoundBank,
             Self::SoundRequest(_) => Single::SoundRequest,
+            Self::StreamRequest(_) => Single::StreamRequest,
             Self::EffectList(_) => Single::EffectList,
             Self::Collision(_) => Single::Collision,
             Self::RenderTarget(_) => Single::RenderTarget,
@@ -211,6 +224,7 @@ impl Model {
             Self::MsgSet(model) => model.write(layout),
             Self::SoundBank(model) => model.write(layout),
             Self::SoundRequest(model) => model.write(layout),
+            Self::StreamRequest(model) => model.write(layout),
             Self::EffectList(model) => model.write(layout),
             Self::Collision(model) => model.write(layout),
             Self::RenderTarget(model) => model.write(layout),
