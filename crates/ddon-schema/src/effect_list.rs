@@ -15,7 +15,7 @@
 //! `explanation/resources/ps4-and-pc.md`: rEffectList is not among the 51 translated
 //! classes), so the two layouts are the same bytes.
 
-use crate::stream::{Reader, Writer};
+use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
 
@@ -162,7 +162,7 @@ impl EffectList {
             row("ListNum", "u32 : 16", 0x10, 4),
             row("JointNum", "u32 : 16", 0x10, 4),
         ];
-        rows.extend(UNIT_BITS.map(|(name, _, _)| row(name, "u32 bit field", 0x14, 4)));
+        rows.extend(UNIT_BITS.map(|(name, _, width)| row(name, u32_bit_field(width), 0x14, 4)));
         rows.push(row("EFLHeader3218", "u32", 0x18, 4));
         rows.push(row("EFLHeader321c", "u32", 0x1c, 4));
         let offsets = [

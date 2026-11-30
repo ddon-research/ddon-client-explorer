@@ -285,6 +285,16 @@ fn changed(change: fn(&mut Vec<FieldRow>)) -> Vec<FieldRow> {
     changed(|rows| rows[6] = row("cItem", "mBits:…:mMore", "u32", 4, Some(0x14))),
     &[]
 )]
+#[case::one_read_filling_two_members(
+    "rDemo",
+    changed(|rows| rows[4] = row("cItem", "mKind:mFlag", "u32", 4, None)),
+    &[]
+)]
+#[case::one_read_naming_no_member(
+    "rDemo",
+    changed(|rows| rows[4] = row("cItem", "mKind:mNone", "u32", 4, None)),
+    &[(Kind::PageOnly, Side::Unresolved)]
+)]
 #[case::a_bit_field_word_naming_no_member(
     "rDemo",
     changed(|rows| rows[6] = row("cItem", "mBits:mNone", "u32", 4, Some(0x14))),
@@ -415,6 +425,7 @@ fn a_page_lists_its_types_with_their_bases_and_header() {
             name: "mBits".to_owned(),
             kind: "u32 : 4".to_owned(),
             size: Some("4 bits".to_owned()),
+            read: pages::Read::Unstated,
         }
     );
     assert!(page.unparsed.is_empty(), "{:?}", page.unparsed);
@@ -514,6 +525,8 @@ fn a_header_gives_each_member_its_type_and_offset() {
 #[case::another_scalar("u8", "bool", Agreement::Differs)]
 #[case::a_bool_from_four_bytes_against_a_word("bool32", "u32", Agreement::Differs)]
 #[case::a_bit_field_against_a_word("u32 : 4", "u32", Agreement::Differs)]
+#[case::a_bool_into_a_one_bit_field("bool32", "u32 : 1", Agreement::Same)]
+#[case::a_bool_against_a_wider_bit_field("bool32", "u32 : 2", Agreement::Differs)]
 #[case::a_word_against_a_bit_field("u32", "u32 : 4", Agreement::Differs)]
 #[case::an_enum("u32", "nDemo::KIND", Agreement::NotComparable)]
 #[case::a_form_against_another("vector3", "MtVector4", Agreement::NotComparable)]

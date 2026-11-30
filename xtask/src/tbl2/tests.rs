@@ -130,6 +130,9 @@ fn item_fields() -> Vec<Read> {
 #[case::a_read_call("    pData->mID = in.readS32();\n", vec![read("mID", Kind::S32, Some(0xc))])]
 #[case::a_bool_by_its_type("    nDDOIO::readData(in, pData->mOn);\n", vec![read("mOn", Kind::Bool, Some(0x18))])]
 #[case::a_wide_bool("    pData->mOn = in.readU32() != 0;\n", vec![read("mOn", Kind::Bool32, Some(0x18))])]
+#[case::a_byte_stored_in_a_bool("    pData->mOn = in.readU8();\n", vec![read("mOn", Kind::Bool, Some(0x18))])]
+#[case::a_word_stored_in_a_bool("    pData->mOn = in.readU32();\n", vec![read("mOn", Kind::Bool32, Some(0x18))])]
+#[case::a_signed_read_stored_in_a_bool("    pData->mOn = in.readS32();\n", vec![read("mOn", Kind::S32, Some(0x18))])]
 #[case::a_bit_set_through_an_alias(
     "    nDDOIO::readData(in, pData->mFlags);\n",
     vec![read("mFlags", Kind::Words, Some(0x20))]

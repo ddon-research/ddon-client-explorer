@@ -65,7 +65,8 @@ const FIELDS: [FieldRow; 19] = [
     field("cMsgGroup", "mGroupNameSerial", "u32", 8, 4, Some(0x14)),
     field("cMsgGroup", "mGroupType", "u32", 12, 4, Some(0xc)),
     field("cMsgGroup", "mNameDispOff", "bool", 16, 1, Some(0x18)),
-    field("cMsgGroup", "message count", "u32", 17, 4, None),
+    // `mMsgData`: its count, then its `cMsgData` records.
+    field("cMsgGroup", "mMsgData", "list", 17, 4, None),
     field("cMsgData", "mMsgSerial", "u32", 0, 4, Some(0x8)),
     field("cMsgData", "mGmdIndex", "u32", 4, 4, Some(0xc)),
     field("cMsgData", "mMsgType", "u32", 8, 4, Some(0x10)),

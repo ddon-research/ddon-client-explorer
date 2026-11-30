@@ -108,6 +108,8 @@ pub struct Finding {
 /// The client docs' pages, read, with their types by name and their titles.
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_read;
 
 #[derive(Debug, Default)]
 pub struct Docs {
@@ -182,6 +184,8 @@ impl Docs {
             return Some(Resolved {
                 entries,
                 header: page.header.as_deref(),
+                read_chain: &page.read_chain,
+                statements: self.statements(class, page),
             });
         };
         let mut entries = Vec::new();
@@ -189,7 +193,20 @@ impl Docs {
         Some(Resolved {
             entries,
             header: found.1.header.as_deref(),
+            read_chain: &found.1.read_chain,
+            statements: self.statements(class, found.1),
         })
+    }
+
+    /// The statements of the reads' order on the class's page and on the record's.
+    fn statements<'a>(&'a self, class: &str, page: &'a Page) -> Vec<&'a [String]> {
+        let own = self.page_of(class).map(|(_, own)| own);
+        let pages = own
+            .into_iter()
+            .chain((!own.is_some_and(|own| std::ptr::eq(own, page))).then_some(page));
+        pages
+            .flat_map(|page| page.statements.iter().map(Vec::as_slice))
+            .collect()
     }
 
     /// `table`'s members after its bases', each with the header its page names.
@@ -206,6 +223,7 @@ impl Docs {
         }
         out.extend(table.members.iter().map(|member| Entry {
             member,
+            owner: &table.name,
             header: page.header.as_deref(),
             origin,
         }));
@@ -238,6 +256,8 @@ enum Origin {
 /// One member a record's type holds, with the header its page names.
 struct Entry<'a> {
     member: &'a Member,
+    /// The type whose member list holds it.
+    owner: &'a str,
     header: Option<&'a str>,
     origin: Origin,
 }
@@ -247,6 +267,10 @@ struct Resolved<'a> {
     entries: Vec<Entry<'a>>,
     /// The header the type's own page names.
     header: Option<&'a str>,
+    /// The types whose reads the record is, in the file's order, from its page.
+    read_chain: &'a [String],
+    /// The class's and the record's statements of the reads' order.
+    statements: Vec<&'a [String]>,
 }
 
 /// The whole report.

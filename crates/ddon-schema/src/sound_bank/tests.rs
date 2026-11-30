@@ -173,3 +173,21 @@ fn a_bank_exports_to_json_and_back() {
     assert_eq!((pointer.offset, pointer.kind), (Some(8), "u64"));
     assert!(table.iter().any(|row| row.name == "mFlangingTime"));
 }
+
+#[rstest]
+#[case::the_signed_magic("Header", "mMagic", "s32")]
+#[case::a_count("Header", "mVersion", "u32")]
+#[case::a_wide_bit_field("Program", "mProgramNumber", "u32 : 16")]
+#[case::a_one_bit_field("Program", "mMonophonic", "u32 : 1")]
+fn the_field_table_types_each_member_as_dwarf_does(
+    #[case] record: &str,
+    #[case] name: &str,
+    #[case] kind: &str,
+) {
+    let table = SoundBank::field_table(Layout::Ps4);
+    let row = table
+        .iter()
+        .find(|row| (row.record, row.name) == (record, name))
+        .expect("the member's row");
+    assert_eq!(row.kind, kind);
+}

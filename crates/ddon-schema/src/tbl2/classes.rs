@@ -272,8 +272,8 @@ pub static CLASSES: &[Tbl2Class] = &[
             f("mSpotId", U32, Some(0x8)),
             list("mItemArray", "cSpotItemData", Some(0x10),
                 &[
-                    f("mItemId", U32, Some(0x8)), f("mIsFeature", U8, Some(0xc)),
-                    f("mIsCannotPawnTake", U8, Some(0xd)),
+                    f("mItemId", U32, Some(0x8)), f("mIsFeature", Bool, Some(0xc)),
+                    f("mIsCannotPawnTake", Bool, Some(0xd)),
                 ]),
             list("mEnemyArray", "cSpotEnemyData", Some(0x30),
                 &[

@@ -169,3 +169,20 @@ fn a_request_exports_to_json_and_back_with_its_field_table() {
         assert_eq!(lfe.offset, Some(at), "{layout}");
     }
 }
+
+#[rstest]
+#[case::pc(Layout::Pc)]
+#[case::ps4(Layout::Ps4)]
+fn the_element_rows_follow_the_file_order(#[case] layout: Layout) {
+    let table = SoundRequest::field_table(layout);
+    let offsets: Vec<usize> = table
+        .iter()
+        .filter(|row| row.record == "Element")
+        .filter_map(|row| row.offset)
+        .collect();
+    assert!(offsets.is_sorted(), "{layout}: {offsets:x?}");
+    let names: Vec<&str> = table.iter().map(|row| row.name).collect();
+    let at = |name| names.iter().position(|n| *n == name).expect("a row");
+    assert_eq!(at("mpPackage"), at("mpBank") + 1);
+    assert_eq!(at("mLFESend"), at("mpPackage") + 1);
+}

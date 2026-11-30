@@ -421,7 +421,11 @@ impl Interpreter<'_> {
         }
         if let Some(found) = shapes.assign_read.captures(line) {
             let place = self.place(frame, &found[1])?;
-            let kind = read_kind(&found[3], found.get(4).is_some())
+            // A read stored in a `bool` member is converted to it (`mIsFeature =
+            // r.readU8();`): a bool of the read's width.
+            let into_bool =
+                place.ty.as_deref() == Some("bool") && matches!(&found[3], "U8" | "U32");
+            let kind = read_kind(&found[3], found.get(4).is_some() || into_bool)
                 .ok_or_else(|| format!("`{line}`: an unknown read"))?;
             state.out.push(Read {
                 name: place.name,

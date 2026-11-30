@@ -130,7 +130,7 @@ fn the_field_table_lists_the_load_order() {
             "mGroupNameSerial",
             "mGroupType",
             "mNameDispOff",
-            "message count"
+            "mMsgData"
         ]
     );
 }

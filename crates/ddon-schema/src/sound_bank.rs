@@ -20,7 +20,7 @@
 //! there are all fixed-width ([`ELEMENT_FIELDS`], the field table), so both layouts are the
 //! same bytes.
 
-use crate::stream::{Reader, Writer};
+use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, Text, expect};
 use serde::{Deserialize, Serialize};
 
@@ -306,12 +306,13 @@ impl SoundBank {
         };
         let word = layout.pointer_width();
         let mut rows = vec![];
-        for (at, name) in [
-            "mMagic",
-            "mVersion",
-            "mProgramNum",
-            "mElementNum",
-            "mBusNum",
+        // DWARF declares `mMagic` an `s32`, the counts `u32`.
+        for (at, (name, kind)) in [
+            ("mMagic", "s32"),
+            ("mVersion", "u32"),
+            ("mProgramNum", "u32"),
+            ("mElementNum", "u32"),
+            ("mBusNum", "u32"),
         ]
         .into_iter()
         .enumerate()
@@ -319,17 +320,17 @@ impl SoundBank {
             rows.push(row(
                 "Header",
                 name,
-                "u32",
+                kind,
                 Some(at * 4),
                 Some(4),
                 Some(at * 4),
             ));
         }
-        for (name, _, _) in PROGRAM_BITS {
+        for (name, _, width) in PROGRAM_BITS {
             rows.push(row(
                 "Program",
                 name,
-                "u32 bit field",
+                u32_bit_field(width),
                 Some(0),
                 Some(4),
                 Some(0),

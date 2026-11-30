@@ -16,7 +16,7 @@
 //! pass computes every offset from the table's width: at the PS4 width each offset moves by
 //! the table's growth.
 
-use crate::stream::{Reader, Writer};
+use crate::stream::{Reader, Writer, u32_bit_field};
 use crate::{Error, FieldRow, Layout, expect, wide};
 use serde::{Deserialize, Serialize};
 
@@ -303,10 +303,15 @@ impl Texture {
             member_offset: Some(offset),
         };
         let mut rows = vec![row("HEADER", "magic", "u32", 0, 4)];
-        rows.extend(
-            BITS.iter()
-                .map(|field| row("HEADER", field.name, "u32 bit field", field.word * 4, 4)),
-        );
+        rows.extend(BITS.iter().map(|field| {
+            row(
+                "HEADER",
+                field.name,
+                u32_bit_field(field.bits),
+                field.word * 4,
+                4,
+            )
+        }));
         for (index, name) in ["r", "g", "b"].into_iter().enumerate() {
             rows.push(row("SHFACTOR", name, "f32[9]", index * 0x24, 0x24));
         }

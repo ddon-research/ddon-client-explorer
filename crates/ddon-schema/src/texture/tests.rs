@@ -206,3 +206,16 @@ fn the_field_table_names_the_offset_width(
     assert_eq!((last.kind, last.width), (kind, Some(width)));
     assert_eq!(rows[0].name, "magic");
 }
+
+#[rstest]
+#[case::the_widest("version", "u32 : 16")]
+#[case::a_middle_one("width", "u32 : 13")]
+#[case::one_bit("use_vtf", "u32 : 1")]
+fn the_field_table_gives_each_bit_field_its_width(#[case] name: &str, #[case] kind: &str) {
+    let rows = Texture::field_table(Layout::Ps4);
+    let row = rows
+        .iter()
+        .find(|row| row.name == name)
+        .expect("the bit field's row");
+    assert_eq!(row.kind, kind);
+}

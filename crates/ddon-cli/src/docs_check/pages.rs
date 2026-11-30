@@ -4,6 +4,12 @@
 //! `Type` columns (and `Size`), or the line "No data members.". The page's "Header" row names
 //! the reconstruction's header the types are declared in. A section whose list cannot be read
 //! makes the page unparsed, with the reason; no field is ever taken from prose.
+//!
+//! What the page says of the file: a member whose `Meaning` begins "*Not in the file:*" (or
+//! whose `Read` is "not read") is not in it; a `Read` cell `3: …` is the member's place among
+//! its type's own reads; an "In the file" paragraph "its own reads → [`cBase`]'s reads" orders
+//! the types' reads; and each table and paragraph of the "Inner workings" section is a
+//! statement of the reads' order, the members it names in turn.
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
@@ -18,6 +24,19 @@ pub struct Member {
     pub kind: String,
     /// The `Size` column, as written: `32`, `24 bits`, or `None` when empty.
     pub size: Option<String>,
+    /// What the page says of the member in the file.
+    pub read: Read,
+}
+
+/// What a page says of a member in the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    /// Nothing.
+    Unstated,
+    /// Its place among its type's own reads, from the `Read` column (`3: 3 × f32`).
+    Place(u32),
+    /// Not in it: a `Meaning` beginning "Not in the file", or a `Read` of "not read".
+    NotInFile,
 }
 
 /// One type's member list on a page.
@@ -42,6 +61,12 @@ pub struct Page {
     pub types: Vec<TypeTable>,
     /// Why a section's member list could not be read, one reason per section.
     pub unparsed: Vec<String>,
+    /// The types whose reads a record is, in the file's order, from the "In the file"
+    /// paragraph ("its own reads → `cBase`'s reads"); "its own" is the title's type.
+    pub read_chain: Vec<String>,
+    /// Each table and paragraph of "Inner workings": the code it names, in turn (a table's
+    /// `Field` or `Member` column, a paragraph's code spans).
+    pub statements: Vec<Vec<String>>,
 }
 
 /// A table cell's content: its text with code spans' text in place, the code spans alone and
@@ -51,6 +76,33 @@ struct Cell {
     text: String,
     code: Vec<String>,
     link: Option<String>,
+    spans: Spans,
+}
+
+/// The code spans of a stretch of text in turn, with [`RANGE`] between two that "to" joins
+/// (`` `mFireResist_pri` to `mDarkResist_pri` ``).
+#[derive(Debug, Default)]
+struct Spans {
+    code: Vec<String>,
+    /// The text since the last code span.
+    between: String,
+}
+
+/// The mark of a range between two code spans: every member read between them.
+pub const RANGE: &str = "…";
+
+impl Spans {
+    fn push(&mut self, text: &str, code: bool) {
+        if !code {
+            self.between.push_str(text);
+            return;
+        }
+        if !self.code.is_empty() && self.between.trim() == "to" {
+            self.code.push(RANGE.to_owned());
+        }
+        self.code.push(text.to_owned());
+        self.between.clear();
+    }
 }
 
 impl Cell {
@@ -75,9 +127,13 @@ struct Reader {
     page: Page,
     section: Option<Section>,
     heading: Option<(HeadingLevel, Cell)>,
+    /// The current second-level heading's text.
+    part: String,
     rows: Vec<Vec<Cell>>,
     cell: Option<Cell>,
     paragraph: Option<Cell>,
+    /// The outermost list's code spans, and how deep the lists open now are.
+    list: Option<(usize, Spans)>,
 }
 
 /// Reads a page's text.
@@ -110,6 +166,11 @@ impl Reader {
             Event::End(TagEnd::Table) => self.table_end(),
             Event::Start(Tag::Paragraph) => self.paragraph = Some(Cell::default()),
             Event::End(TagEnd::Paragraph) => self.paragraph_end(),
+            Event::Start(Tag::List(_)) => match &mut self.list {
+                Some((depth, _)) => *depth += 1,
+                None => self.list = Some((1, Spans::default())),
+            },
+            Event::End(TagEnd::List(_)) => self.list_end(),
             Event::Start(Tag::Link { dest_url, .. }) => {
                 if let Some(cell) = self.target() {
                     cell.link.get_or_insert_with(|| dest_url.to_string());
@@ -131,13 +192,18 @@ impl Reader {
     }
 
     fn text(&mut self, text: &str, code: bool) {
+        if let Some((_, list)) = &mut self.list {
+            list.push(text, code);
+        }
         if let Some(paragraph) = &mut self.paragraph {
+            paragraph.spans.push(text, code);
             paragraph.text.push_str(text);
             if code {
                 paragraph.code.push(text.to_owned());
             }
         }
         if let Some(cell) = self.target() {
+            cell.spans.push(text, code);
             cell.text.push_str(text);
             if code {
                 cell.code.push(text.to_owned());
@@ -150,6 +216,11 @@ impl Reader {
             return;
         };
         let text = cell.text.trim();
+        match level {
+            HeadingLevel::H1 => self.part.clear(),
+            HeadingLevel::H2 => text.clone_into(&mut self.part),
+            _ => {}
+        }
         let only_code = cell.code.len() == 1 && cell.code[0].trim() == text;
         let name = match level {
             HeadingLevel::H1 => {
@@ -178,10 +249,32 @@ impl Reader {
         });
     }
 
+    /// A whole list of "Inner workings", its items in turn, is one statement of the order.
+    fn list_end(&mut self) {
+        match &mut self.list {
+            Some((depth, _)) if *depth > 1 => *depth -= 1,
+            Some(_) => {
+                if let Some((_, spans)) = self.list.take()
+                    && self.part == INNER_WORKINGS
+                {
+                    self.page.statements.push(spans.code);
+                }
+            }
+            None => {}
+        }
+    }
+
     fn paragraph_end(&mut self) {
         let Some(paragraph) = self.paragraph.take() else {
             return;
         };
+        match self.part.as_str() {
+            INNER_WORKINGS => self.page.statements.push(paragraph.spans.code.clone()),
+            "In the file" if self.page.read_chain.is_empty() => {
+                self.page.read_chain = read_chain(&paragraph.text, self.page.title.as_deref());
+            }
+            _ => {}
+        }
         let Some(section) = &mut self.section else {
             return;
         };
@@ -203,6 +296,17 @@ impl Reader {
         let Some((head, body)) = rows.split_first() else {
             return;
         };
+        if self.part == INNER_WORKINGS
+            && let Some(at) = head
+                .iter()
+                .position(|cell| matches!(cell.text.trim(), "Field" | "Member"))
+        {
+            let named = body
+                .iter()
+                .filter_map(|row| row.get(at))
+                .flat_map(|cell| cell.spans.code.iter().cloned());
+            self.page.statements.push(named.collect());
+        }
         if let [first, second, ..] = head.as_slice()
             && first.value().is_empty()
             && second.value().is_empty()
@@ -273,11 +377,13 @@ fn members(head: &[Cell], body: &[Vec<Cell>]) -> Result<Vec<Member>, String> {
             "the table's columns are {names:?}, not Offset, Field and Type"
         ));
     };
-    let size = column("Size");
+    let (size, read, meaning) = (column("Size"), column("Read"), column("Meaning"));
     body.iter()
         .enumerate()
         .map(|(index, row)| {
             let cell = |at: usize| row.get(at).map_or("", Cell::value);
+            let text =
+                |at: Option<usize>| at.and_then(|at| row.get(at)).map_or("", |c| c.text.trim());
             let (at, bit) = parse_offset(cell(offset)).ok_or_else(|| {
                 format!("row {}'s offset `{}` is not `0x…`", index + 1, cell(offset))
             })?;
@@ -292,7 +398,39 @@ fn members(head: &[Cell], body: &[Vec<Cell>]) -> Result<Vec<Member>, String> {
                 name: name.to_owned(),
                 kind: cell(kind).to_owned(),
                 size: size.map(str::to_owned),
+                read: parse_read(text(read), text(meaning)),
             })
+        })
+        .collect()
+}
+
+/// The section whose tables and paragraphs state the reads' order.
+const INNER_WORKINGS: &str = "Inner workings";
+
+/// What a row's `Read` and `Meaning` cells say of the member in the file.
+fn parse_read(read: &str, meaning: &str) -> Read {
+    if read == "not read" || meaning.starts_with("Not in the file") {
+        return Read::NotInFile;
+    }
+    read.split_once(':')
+        .and_then(|(place, _)| place.trim().parse().ok())
+        .map_or(Read::Unstated, Read::Place)
+}
+
+/// The types an "In the file" paragraph reads in turn, split at its arrows: "its own reads"
+/// is `title`'s, "`cBase`'s reads" is `cBase`'s. Empty when the paragraph has no arrow.
+fn read_chain(text: &str, title: Option<&str>) -> Vec<String> {
+    if !text.contains('→') {
+        return Vec::new();
+    }
+    text.split('→')
+        .filter_map(|part| {
+            if part.contains("its own reads") {
+                return title.map(str::to_owned);
+            }
+            let (before, _) = part.split_once("'s reads")?;
+            let name = before.split_whitespace().next_back()?;
+            Some(name.trim_matches('`').to_owned())
         })
         .collect()
 }

@@ -344,12 +344,14 @@ impl SoundRequest {
         for (at, name) in offsets.into_iter().enumerate() {
             rows.push(row("ReadHeader", name, signed, 0x20 + at * word, word));
         }
-        for &(name, kind, at, width) in &ELEMENT_FIELDS {
-            let at = if at < ELEMENT_HEAD {
-                at
-            } else {
-                at - 0x68 + ELEMENT_HEAD + 2 * word
-            };
+        // In member order: the head, the two run-time slots, the tail.
+        let (head, tail) = ELEMENT_FIELDS.split_at(
+            ELEMENT_FIELDS
+                .iter()
+                .position(|&(_, _, at, _)| at >= ELEMENT_HEAD)
+                .unwrap_or(ELEMENT_FIELDS.len()),
+        );
+        for &(name, kind, at, width) in head {
             rows.push(row("Element", name, kind, at, width));
         }
         rows.push(row("Element", "mpBank", unsigned, ELEMENT_HEAD, word));
@@ -360,6 +362,10 @@ impl SoundRequest {
             ELEMENT_HEAD + word,
             word,
         ));
+        for &(name, kind, at, width) in tail {
+            let at = at - 0x68 + ELEMENT_HEAD + 2 * word;
+            rows.push(row("Element", name, kind, at, width));
+        }
         let set_at = ELEMENT_HEAD + 2 * word + ELEMENT_TAIL;
         rows.push(row("Element", "mpSpeakerSet", unsigned, set_at, word));
         rows.push(row("SpeakerSet", "mCoordinate", "u32", 0, 4));

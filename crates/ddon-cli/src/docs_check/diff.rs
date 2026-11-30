@@ -1,6 +1,7 @@
 //! The comparison of one class's field table with the docs' member lists, both ways, and the
 //! side the headers support for each disagreement.
 
+use super::pages::{RANGE, Read};
 use super::sources::Header;
 use super::{Docs, Finding, Kind, Origin, Provenance, Resolved, SchemaClass, Side};
 use ddon_schema::FieldRow;
@@ -207,25 +208,84 @@ fn compare_record(
             tally.file_only += 1;
         }
     }
-    if order.windows(2).any(|pair| pair[0] > pair[1]) {
-        let names = |indices: &[usize]| {
-            let names: Vec<&str> = indices
-                .iter()
-                .map(|&i| entries[i].member.name.as_str())
-                .collect();
-            names.join(", ")
-        };
-        let mut page_order = order.clone();
-        page_order.sort_unstable();
+    let page_order = read_places(&order, resolved).unwrap_or_else(|| {
+        let mut member_order = order.clone();
+        member_order.sort_unstable();
+        member_order
+    });
+    let names = |indices: &[usize]| -> Vec<&str> {
+        indices
+            .iter()
+            .map(|&i| entries[i].member.name.as_str())
+            .collect()
+    };
+    let read = names(&order);
+    if order != page_order && !resolved.statements.iter().any(|said| states(said, &read)) {
         found.push(Found {
             kind: Kind::Order,
-            schema: names(&order),
-            page: names(&page_order),
+            schema: read.join(", "),
+            page: names(&page_order).join(", "),
             side: Side::Schema,
         });
     }
     page_only(entries, &used, found);
     tally
+}
+
+/// The page's order of the entries `order` holds, by its `Read` column: each type's reads in
+/// the order its "In the file" paragraph chains them (the record's own alone without one), and
+/// each type's members by their place. `None` when an entry has no place there.
+fn read_places(order: &[usize], resolved: &Resolved<'_>) -> Option<Vec<usize>> {
+    let entries = &resolved.entries;
+    let first = entries.get(*order.first()?)?;
+    let alone = [first.owner.to_owned()];
+    let chain = match resolved.read_chain {
+        [] => &alone[..],
+        chain => chain,
+    };
+    let mut keyed = order
+        .iter()
+        .map(|&index| {
+            let entry = &entries[index];
+            let Read::Place(place) = entry.member.read else {
+                return None;
+            };
+            let at = chain.iter().position(|name| name == entry.owner)?;
+            Some(((at, place), index))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    keyed.sort_unstable();
+    Some(keyed.into_iter().map(|(_, index)| index).collect())
+}
+
+/// Whether a statement of the reads' order names `read` in turn: the members it names first,
+/// in its order (`mRate[3]` names `mRate`), are `read` exactly, where a range (`` `mA` to
+/// `mD` ``) stands for every member read between its ends.
+fn states(said: &[String], read: &[&str]) -> bool {
+    let mut at = 0;
+    let mut range = false;
+    for code in said {
+        if code == RANGE {
+            range = true;
+            continue;
+        }
+        let member = base(code.trim());
+        let Some(place) = read.iter().position(|name| *name == member) else {
+            range = false;
+            continue;
+        };
+        if place < at {
+            // Named again after its first mention.
+            range = false;
+            continue;
+        }
+        if place > at && !range {
+            return false;
+        }
+        at = place + 1;
+        range = false;
+    }
+    at == read.len()
 }
 
 /// The record type's own members the file does not hold. A member at the offset of one the
@@ -237,8 +297,12 @@ fn page_only(entries: &[super::Entry<'_>], used: &[bool], found: &mut Vec<Found>
         .filter(|(_, used)| **used)
         .map(|(entry, _)| entry.member.offset)
         .collect();
+    // A member the page itself says is not in the file agrees with the schema.
     let unread = entries.iter().zip(used).filter(|(entry, used)| {
-        !**used && entry.origin == Origin::Own && !held.contains(&entry.member.offset)
+        !**used
+            && entry.origin == Origin::Own
+            && entry.member.read != Read::NotInFile
+            && !held.contains(&entry.member.offset)
     });
     for (entry, _) in unread {
         let member = entry.member;
@@ -257,10 +321,24 @@ fn page_only(entries: &[super::Entry<'_>], used: &[bool], found: &mut Vec<Found>
 /// The bit-field members a row reads as one word, the row named by them joined with `:`
 /// (`frame:mode`; `disp:…:bridge` for every bit-field between): the members at the row's
 /// DWARF offset whose type is a bit-field, each part the row names among them. Empty for a
-/// row of one member, or when a part names no bit-field there.
+/// row of one member, or when a part names no bit-field there. A row with no DWARF offset so
+/// named is one read that fills each member it names (`mpElement:mElementNum`, a list and its
+/// count; `mHp:mHpCheck`, a value and its copy): those members, when each part names one.
 fn bit_fields(row: &FieldRow, entries: &[super::Entry<'_>]) -> Vec<usize> {
-    let (Some(offset), true) = (row.member_offset, row.name.contains(':')) else {
+    if !row.name.contains(':') {
         return Vec::new();
+    }
+    let Some(offset) = row.member_offset else {
+        let parts: Option<Vec<usize>> = row
+            .name
+            .split(':')
+            .map(|part| {
+                entries
+                    .iter()
+                    .position(|entry| entry.member.name == base(part))
+            })
+            .collect();
+        return parts.unwrap_or_default();
     };
     let at: Vec<usize> = (0..entries.len())
         .filter(|&index| {
@@ -384,10 +462,10 @@ const SCALARS: [&str; 11] = [
 
 /// Whether the schema's `kind` agrees with a member's declared `page` type: the same scalar,
 /// or a read the schema names by its form (`vector3` for an `MtVector3`, `string` for an
-/// `MtString`, `bool32` for a `bool` read from four bytes).
+/// `MtString`, `bool32` for a `bool` read from four bytes, a bool for a one-bit field).
 pub fn agree(kind: &str, page: &str) -> Agreement {
     let (kind, page) = (kind.trim(), page.trim());
-    if kind == page {
+    if kind == page || (matches!(kind, "bool" | "bool32") && page.ends_with(" : 1")) {
         return Agreement::Same;
     }
     let bits = |text: &str| text.contains(" : ");
