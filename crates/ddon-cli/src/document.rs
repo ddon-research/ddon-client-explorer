@@ -9,9 +9,10 @@
 //!   tbl2: { achievement: { V2: { head: null, records: [{ id: 1, … }] } } }
 //! ```
 //!
-//! `data` is the schema's model under its family's name (`xfs`, `texture`), or for an rTbl2
-//! class or a class with a module of its own under `tbl2` or `class` and the class's type
-//! (`class: { gui_message: … }`), each version under its own name. A texture's
+//! `data` is a texture's model under `texture`, or for an rTbl2 class, a standalone XFS class
+//! or a class with a module of its own under `tbl2`, `xfs` or `class` and the class's type
+//! (`class: { gui_message: … }`, `xfs: { quest_list: { V15: … } }`), each version under its own
+//! name. A texture's
 //! pixels go to a sidecar file beside the document, its subresources one after another as the
 //! `.tex` file holds them, and the document names the sidecar and each subresource's length:
 //! a reader of the document gets the header's values without megabytes of numbers, and the
@@ -23,7 +24,6 @@ use ddon_schema::Layout;
 use ddon_schema::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
 use ddon_schema::core::{Family, Resource};
 use ddon_schema::texture::{Header, ShFactor, Texture};
-use ddon_schema::xfs::Xfs;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::Path;
@@ -95,7 +95,8 @@ struct Document {
 enum Data {
     /// An rTbl2 class, under `tbl2` and then the class's type.
     Tbl2(AnyResource),
-    Xfs(Xfs),
+    /// A standalone XFS class, under `xfs` and then the class's type.
+    Xfs(AnyResource),
     Texture(TextureData),
     /// A class with a module of its own, under `class` and then the module's name.
     #[serde(rename = "class")]
@@ -147,7 +148,6 @@ pub fn export(
 ) -> Result<Exported, DocumentError> {
     let mut pixels = None;
     let data = match format.kind {
-        Kind::Xfs => Data::Xfs(Xfs::read(bytes, layout)?),
         Kind::Resource(ResourceId::Texture) => {
             let texture = Texture::read(bytes, layout)?;
             let lengths = texture.subresources.iter().map(Vec::len).collect();
@@ -162,6 +162,7 @@ pub fn export(
             })
         }
         Kind::Resource(id) if format.family == Family::Tbl2 => Data::Tbl2(id.read(bytes, layout)?),
+        Kind::Resource(id) if format.family == Family::Xfs => Data::Xfs(id.read(bytes, layout)?),
         Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
     };
     let document = Document {
@@ -199,7 +200,6 @@ pub fn import(
         .ok_or_else(|| DocumentError::UnknownClass(document.class.clone()))?;
     let layout = layout.unwrap_or(document.layout);
     let bytes = match (format.kind, document.data) {
-        (Kind::Xfs, Data::Xfs(xfs)) => xfs.write(layout)?,
         (Kind::Resource(ResourceId::Texture), Data::Texture(texture)) => {
             texture_of(texture, pixels)?.write(layout)?
         }
@@ -208,8 +208,13 @@ pub fn import(
         {
             model.write(layout)?
         }
+        (Kind::Resource(id), Data::Xfs(model))
+            if format.family == Family::Xfs && model.id() == id =>
+        {
+            model.write(layout)?
+        }
         (Kind::Resource(id), Data::Single(model))
-            if format.family != Family::Tbl2 && model.id() == id =>
+            if !matches!(format.family, Family::Tbl2 | Family::Xfs) && model.id() == id =>
         {
             model.write(layout)?
         }
