@@ -37,6 +37,7 @@ thiserror.workspace = true
 ddon-explorer.workspace = true
 ddon-schema.workspace = true
 walkdir.workspace = true
+which.workspace = true
 
 [dev-dependencies]
 jsonschema.workspace = true

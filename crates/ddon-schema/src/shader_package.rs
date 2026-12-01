@@ -29,6 +29,8 @@
 //! The body is the programs, each list's in its order, one after another. The shaders
 //! (`nDraw::SHADER`, whose PC form is not the PS4's) are kept as bytes. The writer lays the
 
+pub mod program;
+
 use crate::core::model;
 use crate::core::{
     Bits, Ctx, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, Ps4Zeros, Resource, Rest,
