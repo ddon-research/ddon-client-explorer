@@ -3,7 +3,7 @@
 //! with the channel transform MT's own `BCX_*` formats need.
 
 use ddon_client::Layout;
-use ddon_client::texture::Image;
+use ddon_client::texture::{Header, Image};
 use image::RgbaImage;
 use image_dds::{ImageFormat, Surface};
 
@@ -191,8 +191,54 @@ impl MtFormat {
         FORMATS.into_iter().find(|format| format.code == code)
     }
 
+    /// The format a header names, if `texture` converts it in `layout`.
+    pub(crate) fn of_header(header: &Header, layout: Layout) -> Result<Self, ConvertError> {
+        let format = Self::of(header.format).ok_or(ConvertError::Format(header.format))?;
+        if let (Layout::Ps4, Some(gnm)) = (layout, format.ps4_block) {
+            return Err(ConvertError::Ps4Block {
+                name: format.name,
+                gnm,
+            });
+        }
+        Ok(format)
+    }
+
+    /// `surface`'s subresources as the file stores them: its data (DDS's order, each array
+    /// layer's mip levels in turn, no row padding) cut into its levels, each row padded to the
+    /// format's pitch.
+    pub(crate) fn stored<T: AsRef<[u8]>>(
+        self,
+        surface: &Surface<T>,
+    ) -> Result<Vec<Vec<u8>>, ConvertError> {
+        let data = surface.data.as_ref();
+        let levels = (0..surface.mipmaps)
+            .map(|level| self.level(surface, level))
+            .collect::<Result<Vec<_>, _>>()?;
+        let layer: usize = levels.iter().map(Level::unpadded_size).sum();
+        let expected = layer.saturating_mul(usize::try_from(surface.layers).unwrap_or(usize::MAX));
+        let mismatch = ConvertError::DdsData {
+            found: data.len(),
+            expected,
+        };
+        if data.len() != expected {
+            return Err(mismatch);
+        }
+        let mut rest = data;
+        let mut subresources = Vec::new();
+        for _ in 0..surface.layers {
+            for level in &levels {
+                let (rows, tail) = rest
+                    .split_at_checked(level.unpadded_size())
+                    .ok_or_else(|| mismatch.clone())?;
+                subresources.push(level.padded(rows));
+                rest = tail;
+            }
+        }
+        Ok(subresources)
+    }
+
     /// How mip `level` of one array layer is stored (`calcBufferSize`, times the depth).
-    fn level(self, surface: &Surface<Vec<u8>>, level: u32) -> Result<Level, ConvertError> {
+    pub(crate) fn level<T>(self, surface: &Surface<T>, level: u32) -> Result<Level, ConvertError> {
         let dimension = |value| usize::try_from(image_dds::mip_dimension(value, level));
         let (Ok(width), Ok(height), Ok(depth)) = (
             dimension(surface.width),
@@ -225,7 +271,7 @@ impl MtFormat {
 
 /// One subresource's storage: `rows` rows of `row` bytes of pixels, each `pitch` bytes apart
 /// (an uncompressed format's rows padded to four bytes, which a DDS row is not).
-struct Level {
+pub(crate) struct Level {
     row: usize,
     pitch: usize,
     rows: usize,
@@ -237,6 +283,11 @@ impl Level {
         self.pitch * self.rows
     }
 
+    /// The bytes the subresource's rows take without their padding.
+    pub(crate) fn unpadded_size(&self) -> usize {
+        self.row * self.rows
+    }
+
     /// The subresource's rows without their padding; `stored` holds [`Level::stored`] bytes.
     fn unpadded<'a>(&self, stored: &'a [u8]) -> impl Iterator<Item = &'a [u8]> {
         let row = self.row;
@@ -244,11 +295,25 @@ impl Level {
             .chunks(self.pitch.max(1))
             .map(move |chunk| chunk.get(..row).unwrap_or(chunk))
     }
+
+    /// The subresource as stored: each row of `unpadded` ([`Level::unpadded_size`] bytes)
+    /// followed by zeros up to the pitch.
+    pub(crate) fn padded(&self, unpadded: &[u8]) -> Vec<u8> {
+        if self.row == self.pitch {
+            return unpadded.to_vec();
+        }
+        let mut stored = Vec::with_capacity(self.stored());
+        for row in unpadded.chunks(self.row.max(1)) {
+            stored.extend_from_slice(row);
+            stored.resize(stored.len() + self.pitch - row.len(), 0);
+        }
+        stored
+    }
 }
 
 /// Why a texture does not convert.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum ConvertError {
+pub enum ConvertError {
     #[error("format {0} is not one `texture` converts")]
     Format(u8),
     #[error("the texture has no pixels (a zero width, height, depth, layer or level count)")]
@@ -269,8 +334,51 @@ pub(crate) enum ConvertError {
     },
     #[error("mip {mip} is past the texture's {levels} levels")]
     Mip { mip: u32, levels: u32 },
+    #[error("version 0x{0:x} has no layout here: its file is kept as bytes")]
+    Version(u16),
+    #[error("the DDS's format is {found:?}, not the {expected:?} {name} is stored as")]
+    DdsFormat {
+        found: ImageFormat,
+        expected: ImageFormat,
+        name: &'static str,
+    },
+    #[error("{found} {what} for the texture's {expected} layers")]
+    Layers {
+        found: usize,
+        what: &'static str,
+        expected: u8,
+    },
+    #[error("the DDS is a cube map and the texture is not")]
+    Cube,
+    #[error("the texture is a cube map and the DDS is not")]
+    NotCube,
+    #[error("the DDS holds {found} bytes of pixels, its levels take {expected}")]
+    DdsData { found: usize, expected: usize },
+    #[error("layer {layer}'s PNG is {found}, not the texture's {expected}")]
+    PngSize {
+        layer: usize,
+        found: Extent,
+        expected: Extent,
+    },
+    #[error("a volume texture (depth {0}) has no PNG route: import it from a DDS")]
+    Volume(u16),
+    #[error("{0} has no encoder here: import it from a DDS")]
+    NoEncoder(&'static str),
     #[error("{0}")]
     Codec(String),
+}
+
+/// An image's width and height in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    pub width: u32,
+    pub height: u32,
+}
+
+impl std::fmt::Display for Extent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}×{}", self.width, self.height)
+    }
 }
 
 /// A texture's pixels as one surface, every subresource checked against its format's size.
@@ -284,13 +392,7 @@ impl Pixels {
     /// taken out.
     pub(crate) fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
         let header = &texture.header;
-        let format = MtFormat::of(header.format).ok_or(ConvertError::Format(header.format))?;
-        if let (Layout::Ps4, Some(gnm)) = (layout, format.ps4_block) {
-            return Err(ConvertError::Ps4Block {
-                name: format.name,
-                gnm,
-            });
-        }
+        let format = MtFormat::of_header(header, layout)?;
         let mut surface = Surface {
             width: u32::from(header.width),
             height: u32::from(header.height),
@@ -361,7 +463,7 @@ impl Pixels {
     }
 }
 
-fn codec(error: impl std::fmt::Display) -> ConvertError {
+pub(crate) fn codec(error: impl std::fmt::Display) -> ConvertError {
     ConvertError::Codec(error.to_string())
 }
 
@@ -386,6 +488,29 @@ pub(crate) fn transform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
                 clamp(luma + orange - purple),
                 clamp(luma + purple),
                 clamp(luma - orange - purple),
+                alpha,
+            ]
+        }
+    }
+}
+
+/// One image pixel back to the channels `transform` reads: the inverse of what [`transform`]
+/// applies. GRAYSCALE keeps only green, so its grey goes into red, green and blue.
+pub(crate) fn untransform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
+    let [red, green, blue, alpha] = rgba;
+    match transform {
+        Transform::None => rgba,
+        Transform::Grayscale => [green, green, green, alpha],
+        Transform::NormalXy => [u8::MAX, green, u8::MAX, red],
+        Transform::YCoCg => {
+            let (red, green, blue) = (f32::from(red), f32::from(green), f32::from(blue));
+            let orange = (red - blue) / 2.0;
+            let luma = (red + 2.0 * green + blue) / 4.0;
+            let purple = (2.0 * green - red - blue) / 4.0;
+            [
+                clamp(orange + 128.0),
+                clamp(luma),
+                clamp(purple + 128.0),
                 alpha,
             ]
         }
