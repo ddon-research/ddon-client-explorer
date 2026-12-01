@@ -17,4 +17,3 @@ crates/ddon-schema/src/record.rs
 crates/ddon-schema/src/render_target.rs
 crates/ddon-schema/src/scheduler.rs
 crates/ddon-schema/src/texture.rs
-crates/ddon-schema/src/zone.rs

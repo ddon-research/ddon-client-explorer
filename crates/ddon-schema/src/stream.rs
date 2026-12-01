@@ -57,10 +57,6 @@ impl<'a> Reader<'a> {
         Ok(array)
     }
 
-    pub(crate) fn u8(&mut self, what: &'static str) -> Result<u8, Error> {
-        self.array::<1>(what).map(|[byte]| byte)
-    }
-
     pub(crate) fn u16(&mut self, what: &'static str) -> Result<u16, Error> {
         self.array(what).map(u16::from_le_bytes)
     }
@@ -71,10 +67,6 @@ impl<'a> Reader<'a> {
 
     pub(crate) fn u64(&mut self, what: &'static str) -> Result<u64, Error> {
         self.array(what).map(u64::from_le_bytes)
-    }
-
-    pub(crate) fn s32(&mut self, what: &'static str) -> Result<i32, Error> {
-        self.array(what).map(i32::from_le_bytes)
     }
 
     pub(crate) fn f32(&mut self, what: &'static str) -> Result<f32, Error> {
@@ -88,21 +80,6 @@ impl<'a> Reader<'a> {
             *value = self.f32(what)?;
         }
         Ok(values)
-    }
-
-    /// A bool stored in one byte as 0 or 1; any other value would not survive the round trip.
-    pub(crate) fn bool(&mut self, what: &'static str) -> Result<bool, Error> {
-        let at = self.at;
-        match self.u8(what)? {
-            0 => Ok(false),
-            1 => Ok(true),
-            found => Err(Error::Unexpected {
-                what,
-                at,
-                found: found.into(),
-                expected: 1,
-            }),
-        }
     }
 
     /// An unsigned pointer-sized word (`size_t`, `uintptr`): a `u32` in the PC layout, a `u64`
@@ -169,10 +146,6 @@ impl Writer {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    pub(crate) fn s32(&mut self, value: i32) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
     pub(crate) fn f32(&mut self, value: f32) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
@@ -182,10 +155,6 @@ impl Writer {
         for value in values {
             self.f32(*value);
         }
-    }
-
-    pub(crate) fn bool(&mut self, value: bool) {
-        self.u8(u8::from(value));
     }
 
     /// An unsigned pointer-sized word; the PC layout refuses one past 32 bits.

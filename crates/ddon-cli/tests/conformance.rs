@@ -25,7 +25,7 @@ const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 21)];
 
 /// The classes besides the rTbl2 tables and the standalone XFS classes whose files are counted
 /// by version status.
-const VERSIONED: [&str; 11] = [
+const VERSIONED: [&str; 12] = [
     "rEffectAnim",
     "rEffectList",
     "rEffectProvider",
@@ -37,6 +37,7 @@ const VERSIONED: [&str; 11] = [
     "rSoundRequest",
     "rSoundStreamRequest",
     "rStageAdjoinList",
+    "rZone",
 ];
 
 /// The classes whose PS4 layout is the PC's that also cross to it and back.

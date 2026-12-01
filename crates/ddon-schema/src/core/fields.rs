@@ -130,6 +130,17 @@ impl FieldType for SignedWord {
     }
 }
 
+/// A field the file holds only where another field says so: `T`'s kind, of variable width.
+impl<T: FieldType> FieldType for Option<T> {
+    fn kind(ctx: Ctx) -> &'static str {
+        T::kind(ctx)
+    }
+
+    fn width(_: Ctx) -> Option<usize> {
+        None
+    }
+}
+
 /// None wide in the PC layout, so the PC's field table has no row for it.
 impl<const N: usize> FieldType for Ps4Zeros<N> {
     fn kind(_: Ctx) -> &'static str {
