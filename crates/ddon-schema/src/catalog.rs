@@ -175,6 +175,7 @@ crate::tbl2::with_tables! {
     EffectProvider(crate::effect_provider::EffectProvider) table;
     ModelMontage(crate::montage::ModelMontage) table;
     MotionList(crate::motion_list::MotionList) table;
+    StageAdjoinList(crate::stage_adjoin::StageAdjoinList) table;
     Zone(crate::zone::Zone) table;
 }
 

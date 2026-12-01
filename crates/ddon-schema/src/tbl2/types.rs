@@ -1,7 +1,6 @@
 //! The values an rTbl2 record's reads take, as binrw types: `MtDataReader`'s and
 //! `nDDOIO::readData`'s forms, each refusing what its write would not give back.
 
-use super::ResourceRef;
 use crate::core::{Ctx, FieldTable, FieldType, position, refused, stream_end};
 use crate::{Error, FieldRow, Layout, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian};
@@ -151,6 +150,13 @@ impl BinWrite for Text {
             .map_err(binrw::Error::Io)?;
         writer.write_all(&[0]).map_err(binrw::Error::Io)
     }
+}
+
+/// A resource a `res_ptr` names: its class's name and its path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceRef {
+    pub class: Text,
+    pub path: Text,
 }
 
 /// `res_ptr<T>`: a class name to a NUL and, when it is not empty, the path to a NUL; `None`

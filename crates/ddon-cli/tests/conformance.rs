@@ -24,17 +24,22 @@ use std::sync::OnceLock;
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
 
 /// The classes besides the rTbl2 tables whose files are counted by version status.
-const VERSIONED: [&str; 9] = [
+const VERSIONED: [&str; 11] = [
     "rEffectAnim",
     "rEffectList",
     "rEffectProvider",
     "rGUIMessage",
+    "rLayout",
     "rMsgSet",
     "rQuestTextData",
     "rSoundBank",
     "rSoundRequest",
     "rSoundStreamRequest",
+    "rStageAdjoinList",
 ];
+
+/// The classes whose PS4 layout is the PC's that also cross to it and back.
+const SAME_CROSSED: [&str; 2] = ["rLayout", "rStageAdjoinList"];
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.
 const TEXTURE_SAMPLE: usize = 40;
@@ -108,7 +113,8 @@ fn every_loose_file_of_a_known_class_round_trips() {
         assert!(files > 0, "{class} has no file");
     }
     let crossed = paths.iter().filter_map(|path| {
-        let format = format_of(path).filter(|format| widths_differ(format))?;
+        let format = format_of(path)
+            .filter(|format| widths_differ(format) || SAME_CROSSED.contains(&format.class))?;
         let pc = std::fs::read(path).expect("the file reads");
         let family = match format.family {
             Family::Class => format.class,
