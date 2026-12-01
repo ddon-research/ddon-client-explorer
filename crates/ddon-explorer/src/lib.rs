@@ -9,10 +9,10 @@ mod dti;
 mod dti_table;
 
 pub use archives::{
-    ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_path,
-    verify_archives,
+    ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
+    entry_path, verify_archives,
 };
-pub use dti::{DtiClass, class_of, extension_of};
+pub use dti::{DtiClass, class_of, extension_of, type_id_of};
 
 use std::ffi::OsString;
 use std::fmt;

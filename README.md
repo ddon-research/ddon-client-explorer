@@ -32,7 +32,9 @@ this repository.
 |---|---|
 | `client [--dir <folder>]` | Prints the client folder a run would read, or why there is none. |
 | `layouts` | Prints the client layouts every reader and writer takes. |
-| `extract <rom> <out> [--filter <glob>]` | Inflates every archive entry, one folder per archive. |
+| `extract <rom\|arc> <out> [--filter <glob>]` | Inflates every archive entry, one folder per archive; unfiltered, each archive's manifest (`<archive>.arc.json`) goes beside its folder. |
+| `pack <folder> --manifest <arc.json> --out <arc>` | Writes an archive from an extracted folder and its manifest; an entry with no `type_id` takes its class from its file's extension. |
+| `replace <arc> <entry> <file> --out <arc>` | Writes an archive with one entry's content replaced, its cipher kept. |
 | `verify <rom> [--layout pc\|ps4] [--recompress]` | Reads, writes back and compares every known file and archive; exits 1 when one does not round-trip. |
 | `texture <in…> --to dds\|png --out <dir>` | Converts rTexture files to DDS, or one mip to PNG. |
 | `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves to WAV or FLAC. |

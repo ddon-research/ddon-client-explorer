@@ -1,7 +1,9 @@
-//! `extract <rom> <out> [--filter glob]`: every archive entry under the client folder, inflated
-//! into `<out>`, one folder per archive.
+//! `extract <rom> <out> [--filter glob]`: every archive entry under the client folder, or of
+//! one archive, inflated into `<out>`, one folder per archive. Without a filter each archive's
+//! manifest goes beside its folder, so `pack` can write the archive again.
 
 use crate::Failure;
+use crate::pack::{Manifest, manifest_path};
 use clap::Args;
 use ddon_container::{Archive, Cipher};
 use ddon_explorer::{Finding, archive_paths, entry_path};
@@ -13,9 +15,10 @@ use std::path::{Path, PathBuf};
 /// The arguments of `extract`.
 #[derive(Args, Debug)]
 pub(crate) struct ExtractArgs {
-    /// The client folder (`nativePC/rom`) or any folder of `.arc` files.
+    /// The client folder (`nativePC/rom`), any folder of `.arc` files, or one `.arc` file.
     rom: PathBuf,
-    /// Where the entries go: `<archive path without .arc>/<entry path>.<extension>`.
+    /// Where the entries go: `<archive path without .arc>/<entry path>.<extension>`, and
+    /// without `--filter` the manifest at `<archive path>.json`.
     out: PathBuf,
     /// Only the entries whose output path, relative to `<out>` with `/` separators, matches
     /// this glob (for example `**/*.tex` or `stage/**`).
@@ -37,11 +40,17 @@ struct Extracted {
 }
 
 pub(crate) fn run(args: &ExtractArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let archives = archive_paths(&args.rom).map_err(Failure::Input)?;
+    let (root, archives) = match (args.rom.is_file(), args.rom.parent(), args.rom.file_name()) {
+        (true, Some(parent), Some(name)) => (parent.to_path_buf(), vec![PathBuf::from(name)]),
+        _ => (
+            args.rom.clone(),
+            archive_paths(&args.rom).map_err(Failure::Input)?,
+        ),
+    };
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let results: Vec<Extracted> = archives
         .par_iter()
-        .map(|archive| extract_archive(args, archive, &cipher))
+        .map(|archive| extract_archive(args, &root, archive, &cipher))
         .collect();
     let mut entries = 0;
     let mut findings = Vec::new();
@@ -66,13 +75,13 @@ pub(crate) fn run(args: &ExtractArgs, out: &mut impl Write) -> Result<(), Failur
     }
 }
 
-fn extract_archive(args: &ExtractArgs, archive: &Path, cipher: &Cipher) -> Extracted {
+fn extract_archive(args: &ExtractArgs, root: &Path, archive: &Path, cipher: &Cipher) -> Extracted {
     let mut extracted = Extracted::default();
     let finding = |what: String| Finding {
         archive: archive.to_path_buf(),
         what,
     };
-    let parsed = std::fs::read(args.rom.join(archive))
+    let parsed = std::fs::read(root.join(archive))
         .map_err(|error| format!("not read: {error}"))
         .and_then(|bytes| Archive::read(&bytes, cipher).map_err(|error| error.to_string()));
     let resources = match parsed {
@@ -104,6 +113,20 @@ fn extract_archive(args: &ExtractArgs, archive: &Path, cipher: &Cipher) -> Extra
             Err(what) => extracted
                 .findings
                 .push(finding(format!("{slashed}: {what}"))),
+        }
+    }
+    if args.filter.is_none() {
+        let written = Manifest::of(&resources)
+            .to_json()
+            .map_err(|error| error.to_string())
+            .and_then(|json| {
+                crate::inputs::write(&manifest_path(&args.out, archive), json.as_bytes())
+                    .map_err(|error| error.to_string())
+            });
+        if let Err(what) = written {
+            extracted
+                .findings
+                .push(finding(format!("the manifest: {what}")));
         }
     }
     extracted

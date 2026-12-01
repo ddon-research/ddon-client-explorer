@@ -11,6 +11,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+mod archive;
 mod support;
 
 use ddon_cli::document::{self, TextForm};

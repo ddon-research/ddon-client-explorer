@@ -132,13 +132,17 @@ fn a_missing_folder_fails_naming_it(#[case] command: &str, #[case] outputs: usiz
 const ICON: (&str, &[u8]) = ("stage/st0100/ui/icon.tex", b"texture bytes");
 const TABLE: (&str, &[u8]) = ("stage/st0100/param/table.ajp", b"table bytes");
 
+/// The manifest `extract` writes beside the folder of an unfiltered extraction.
+const MANIFEST: &str = "stage/st0100.arc.json";
+
 #[rstest]
-#[case::everything(None, &[ICON, TABLE][..])]
-#[case::textures(Some("**/*.tex"), &[ICON][..])]
-#[case::nothing(Some("none/**"), &[][..])]
+#[case::everything(None, &[ICON, TABLE][..], &[MANIFEST][..])]
+#[case::textures(Some("**/*.tex"), &[ICON][..], &[][..])]
+#[case::nothing(Some("none/**"), &[][..], &[][..])]
 fn extract_writes_the_entries_the_filter_takes(
     #[case] filter: Option<&str>,
     #[case] written: &[(&str, &[u8])],
+    #[case] manifests: &[&str],
 ) {
     let count = written.len();
     let root = client(false);
@@ -156,8 +160,11 @@ fn extract_writes_the_entries_the_filter_takes(
             expected
         );
     }
+    for manifest in manifests {
+        assert!(out.path().join(manifest).is_file(), "{manifest}");
+    }
     let files = walk_files(out.path());
-    assert_eq!(files, count);
+    assert_eq!(files, count + manifests.len());
 }
 
 fn walk_files(root: &Path) -> usize {
