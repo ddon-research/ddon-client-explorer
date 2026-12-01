@@ -187,20 +187,63 @@ impl FieldRows {
         self.push(name, kind, T::width(self.ctx), member_offset);
     }
 
-    /// The rows of `T`, a record that continues this one: each at its offset from the current
-    /// one. The rows after it have no offset, since `T`'s width is not known here.
+    /// The rows of `T`, a record that continues this one: its own rows (those of its first
+    /// row's record) each at its offset from the current one, its elements' rows as they are.
+    /// The rows after it have no offset, since `T`'s width is not known here.
     pub fn nested<T: FieldTable>(&mut self) {
-        let start = self.offset;
-        self.rows
-            .extend(T::field_table(self.ctx.layout).into_iter().map(|row| {
-                FieldRow {
-                    offset: start
-                        .zip(row.offset)
-                        .and_then(|(start, offset)| start.checked_add(offset)),
-                    ..row
-                }
-            }));
+        self.continued_by(T::field_table(self.ctx.layout));
         self.offset = None;
+    }
+
+    /// The rows of `T`, a fixed record held among the fields, placed as [`Self::nested`]
+    /// places them; the offset then moves to the end of the last of `T`'s own rows, or to
+    /// none when one of them has no offset or width.
+    pub fn record<T: FieldTable>(&mut self) {
+        let start = self.offset;
+        let end = self.continued_by(T::field_table(self.ctx.layout));
+        self.offset = start
+            .zip(end)
+            .and_then(|(start, end)| start.checked_add(end));
+    }
+
+    /// Appends `rows`, a record's own rows (those of its first row's record) moved to the
+    /// current offset and its elements' rows as they are; the end of its own rows.
+    fn continued_by(&mut self, rows: Vec<FieldRow>) -> Option<usize> {
+        let start = self.offset;
+        let own = rows.first().map(|row| row.record);
+        let mut end = Some(0usize);
+        for row in rows {
+            if Some(row.record) != own {
+                self.rows.push(row);
+                continue;
+            }
+            let row_end = row.offset.zip(row.width);
+            end = end
+                .zip(row_end)
+                .and_then(|(end, (offset, width))| Some(end.max(offset.checked_add(width)?)));
+            self.rows.push(FieldRow {
+                offset: start
+                    .zip(row.offset)
+                    .and_then(|(start, offset)| start.checked_add(offset)),
+                ..row
+            });
+        }
+        end
+    }
+
+    /// A word of bit fields of type `T`: one row per `(name, kind)`, each at the word's offset
+    /// with its width, which the offset then moves past once.
+    pub fn bits<T: FieldType>(
+        &mut self,
+        fields: &[(&'static str, &'static str)],
+        member_offset: Option<usize>,
+    ) {
+        let start = self.offset;
+        let width = T::width(self.ctx);
+        for (name, kind) in fields {
+            self.offset = start;
+            self.push(name, kind, width, member_offset);
+        }
     }
 
     /// The rows of `T`, the element of a list among the fields, each at its offset from the

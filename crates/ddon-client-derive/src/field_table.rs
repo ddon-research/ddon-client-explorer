@@ -49,6 +49,17 @@ impl Table {
     }
 }
 
+/// The records whose rows follow a record's for one of its fields.
+#[derive(Default)]
+enum Elements {
+    #[default]
+    None,
+    /// `elements`: the field's list's element type.
+    Own,
+    /// `elements = "A, B"`: the types it names.
+    Named(Vec<Type>),
+}
+
 /// A field's `#[field(…)]`.
 #[derive(Default)]
 struct FieldAttrs {
@@ -57,7 +68,12 @@ struct FieldAttrs {
     kind: Option<String>,
     member_offset: Option<LitInt>,
     skip: bool,
-    elements: bool,
+    /// The types whose rows follow the record's.
+    elements: Elements,
+    /// `record`: the field's type is a record whose rows continue this one's.
+    record: bool,
+    /// `bits = "Name:24, …"`: the word's bit fields, each with its width in bits.
+    bits: Option<LitStr>,
 }
 
 impl FieldAttrs {
@@ -68,8 +84,20 @@ impl FieldAttrs {
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("skip") {
                     field.skip = true;
+                } else if meta.path.is_ident("record") {
+                    field.record = true;
                 } else if meta.path.is_ident("elements") {
-                    field.elements = true;
+                    if meta.input.peek(syn::Token![=]) {
+                        let types = meta.value()?.parse::<LitStr>()?;
+                        let types = types.parse_with(
+                            syn::punctuated::Punctuated::<Type, syn::Token![,]>::parse_terminated,
+                        )?;
+                        field.elements = Elements::Named(types.into_iter().collect());
+                    } else {
+                        field.elements = Elements::Own;
+                    }
+                } else if meta.path.is_ident("bits") {
+                    field.bits = Some(meta.value()?.parse()?);
                 } else if meta.path.is_ident("member_offset") {
                     field.member_offset = Some(meta.value()?.parse()?);
                 } else if meta.path.is_ident("name") {
@@ -78,7 +106,8 @@ impl FieldAttrs {
                     field.kind = Some(meta.value()?.parse::<LitStr>()?.value());
                 } else {
                     return Err(meta.error(
-                        "field takes name = \"…\", kind = \"…\", member_offset = …, skip and elements",
+                        "field takes name = \"…\", kind = \"…\", member_offset = …, bits = \"…\", \
+                         skip, record and elements",
                     ));
                 }
                 Ok(())
@@ -164,10 +193,14 @@ fn fields(fields: &Fields) -> syn::Result<TokenStream> {
         if let Some(row) = row(field)? {
             rows.push(row);
         }
-        if FieldAttrs::of(&field.attrs)?.elements {
-            let element = element(&field.ty).ok_or_else(|| {
+        let types = match FieldAttrs::of(&field.attrs)?.elements {
+            Elements::None => vec![],
+            Elements::Own => vec![element(&field.ty).cloned().ok_or_else(|| {
                 syn::Error::new_spanned(&field.ty, "an elements field is a list of a record type")
-            })?;
+            })?],
+            Elements::Named(types) => types,
+        };
+        for element in types {
             elements.push(quote!(rows.elements::<#element>();));
         }
     }
@@ -193,6 +226,34 @@ fn row(field: &Field) -> syn::Result<Option<TokenStream>> {
     if attrs.skip {
         return Ok(None);
     }
+    let ty = &field.ty;
+    if attrs.record {
+        return Ok(Some(quote!(rows.record::<#ty>();)));
+    }
+    let member_offset = attrs.member_offset.as_ref().map_or_else(
+        || quote!(::core::option::Option::None),
+        |offset| quote!(::core::option::Option::Some(#offset)),
+    );
+    if let Some(bits) = &attrs.bits {
+        let base = quote!(#ty).to_string();
+        let mut fields = Vec::new();
+        for part in bits.value().split(',') {
+            let parsed = part.split_once(':').and_then(|(name, width)| {
+                let width = width.trim().parse::<u32>().ok()?;
+                Some((name.trim().to_owned(), format!("{base} : {width}")))
+            });
+            let Some((name, kind)) = parsed else {
+                return Err(syn::Error::new_spanned(
+                    bits,
+                    "bits lists each field as Name:width, separated by commas",
+                ));
+            };
+            fields.push(quote!((#name, #kind)));
+        }
+        return Ok(Some(
+            quote!(rows.bits::<#ty>(&[#(#fields),*], #member_offset);),
+        ));
+    }
     let name = match (&attrs.name, &field.ident) {
         (Some(name), _) => name.clone(),
         (None, Some(ident)) => ident.to_string().trim_start_matches("r#").to_owned(),
@@ -203,12 +264,7 @@ fn row(field: &Field) -> syn::Result<Option<TokenStream>> {
             ));
         }
     };
-    let member_offset = attrs.member_offset.as_ref().map_or_else(
-        || quote!(::core::option::Option::None),
-        |offset| quote!(::core::option::Option::Some(#offset)),
-    );
     let kind = attrs.kind.as_deref();
-    let ty = &field.ty;
     let row = match (sequence(ty), kind) {
         (Some(Sequence::List), Some(kind)) => {
             quote!(rows.push(#name, #kind, ::core::option::Option::None, #member_offset);)

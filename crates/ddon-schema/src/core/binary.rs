@@ -333,7 +333,41 @@ pub fn count<T: TryFrom<usize>>(len: usize, what: &'static str) -> Result<T, Err
     T::try_from(len).map_err(|_| Error::Overflow { what })
 }
 
-// Every byte to the end of the file: a version with no cited layout yet, kept as it is so the
+/// A bit field of a value: a field `#[field(bits)]` word's part, as a `#[br(calc)]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bits {
+    /// The field's name.
+    pub name: &'static str,
+    /// Its value.
+    pub value: u32,
+    /// Its width in bits.
+    pub width: u32,
+}
+
+/// The word of `fields` packed from the lowest bit up (a `#[bw(try_calc)]`), refused as an
+/// overflow of the first field whose value does not fit its width or the word.
+pub fn pack_bits(fields: &[Bits]) -> Result<u32, Error> {
+    let mut word = 0u32;
+    let mut shift = 0u32;
+    for field in fields {
+        let fits = field.value.checked_shr(field.width).unwrap_or(0) == 0;
+        if !fits || shift.saturating_add(field.width) > 32 {
+            return Err(Error::Overflow { what: field.name });
+        }
+        word |= field.value.checked_shl(shift).unwrap_or(0);
+        shift += field.width;
+    }
+    Ok(word)
+}
+
+/// The bit field of `word` `width` bits wide from bit `shift` (a `#[br(calc)]`); every field a
+/// word holds fits the type its model gives it, which is at least `width` bits wide.
+pub fn bit_field<T: TryFrom<u32> + Default>(word: u32, shift: u32, width: u32) -> T {
+    let mask = 1u32.checked_shl(width).map_or(u32::MAX, |bit| bit - 1);
+    T::try_from(word.checked_shr(shift).unwrap_or(0) & mask).unwrap_or_default()
+}
+
+/// Every byte to the end of the file: a version with no cited layout yet, kept as it is so the
 /// file still writes back byte for byte.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

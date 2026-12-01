@@ -7,9 +7,6 @@ crates/ddon-explorer/src/dti.rs
 crates/ddon-explorer/src/lib.rs
 crates/ddon-schema/src/bytes.rs
 crates/ddon-schema/src/collision.rs
-crates/ddon-schema/src/effect_anim.rs
-crates/ddon-schema/src/effect_list.rs
-crates/ddon-schema/src/effect_provider.rs
 crates/ddon-schema/src/float.rs
 crates/ddon-schema/src/gui_message.rs
 crates/ddon-schema/src/lib.rs
