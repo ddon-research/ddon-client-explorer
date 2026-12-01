@@ -36,6 +36,8 @@ blowfish = "0.10"
 byteorder = "1.5"
 flate2 = "1.1"
 adler2 = "2.0"
+# IEEE half-precision vertex values (half, MIT OR Apache-2.0).
+half = "2.7"
 # The Ogg page checksum of a sound stream (crc, MIT OR Apache-2.0).
 crc = "3.4"
 # zlib's level-6 deflate, bit for bit: zlib-bitexact-rs 0.131.1 (BSD-3-Clause) with a

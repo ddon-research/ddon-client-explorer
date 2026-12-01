@@ -489,6 +489,7 @@ dependencies = [
  "binrw",
  "crc",
  "ddon-client-derive",
+ "half",
  "rstest",
  "schemars",
  "serde",
