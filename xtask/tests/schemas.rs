@@ -93,10 +93,13 @@ fn write_leaves_exactly_the_current_schemas(#[case] committed: Option<&[(&str, &
 }
 
 #[test]
-fn every_class_has_a_schema_titled_with_its_name() {
+fn every_class_and_the_mod_manifest_have_a_schema() {
     let rendered = schemas::render().expect("the schemas render");
     let classes = ddon_schema::catalog::all();
-    assert_eq!(rendered.len(), classes.len());
+    assert_eq!(rendered.len(), classes.len() + 1);
+    let manifest = &rendered[&format!("{}{SUFFIX}", schemas::MOD_MANIFEST)];
+    let manifest: serde_json::Value = serde_json::from_str(manifest).expect("JSON");
+    assert_eq!(manifest["title"], "ModManifest");
     for info in classes {
         let text = &rendered[&format!("{}{SUFFIX}", info.class)];
         let schema: serde_json::Value = serde_json::from_str(text).expect("JSON");

@@ -149,7 +149,10 @@ fn import_one(job: &Job, layout: Option<Layout>) -> Converted {
 }
 
 /// The file the document at `path` holds, written in memory in `layout` or the document's.
-fn read_document(path: &Path, layout: Option<Layout>) -> Result<document::Imported, String> {
+pub(crate) fn read_document(
+    path: &Path,
+    layout: Option<Layout>,
+) -> Result<document::Imported, String> {
     let form = TextForm::of(path)
         .ok_or_else(|| "a document is a `.json`, `.yaml` or `.yml` file".to_owned())?;
     let bytes = std::fs::read(path).map_err(|error| format!("not read: {error}"))?;

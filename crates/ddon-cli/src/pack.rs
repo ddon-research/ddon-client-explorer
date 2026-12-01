@@ -148,29 +148,51 @@ pub(crate) fn replace(args: &ReplaceArgs, out: &mut impl Write) -> Result<(), Fa
         Ok(Archive::Ids(_)) => return Err(refused("an ARCS file holds ids, not entries".into())),
         Err(error) => return Err(refused(error.to_string())),
     };
-    let wanted: PathBuf = args
-        .entry
-        .split(['/', '\\'])
-        .filter(|part| !part.is_empty())
-        .collect();
-    let mut matching = archive.entries.iter_mut().filter(|entry| {
-        entry_file(
-            &entry.info().path_text(),
-            &extension_of(entry.info().type_id),
-        )
-        .is_ok_and(|file| file == wanted)
-    });
-    let (Some(entry), None) = (matching.next(), matching.next()) else {
-        return Err(refused(format!(
-            "no single entry is `{}`; `extract` names each entry's file",
-            args.entry
-        )));
-    };
+    let entry = entry_named(&mut archive, &args.entry).map_err(refused)?;
     let data = std::fs::read(&args.file).map_err(Failure::Input)?;
     entry
         .set_content(&data)
         .map_err(|error| refused(format!("{}: {error}", args.entry)))?;
     write_archive(&mut archive, &args.out, out)
+}
+
+/// The entry of `archive` whose file `extract` names `name` inside the archive's folder:
+/// `<path>.<extension>`, with `/` or `\` separators.
+pub(crate) fn entry_named<'a>(
+    archive: &'a mut ResourceArchive,
+    name: &str,
+) -> Result<&'a mut Entry, String> {
+    let wanted: PathBuf = name
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty())
+        .collect();
+    let mut matching = archive
+        .entries
+        .iter_mut()
+        .filter(|entry| entry_file_of(entry).is_ok_and(|file| file == wanted));
+    match (matching.next(), matching.next()) {
+        (Some(entry), None) => Ok(entry),
+        _ => Err(format!(
+            "no single entry is `{name}`; `extract` names each entry's file"
+        )),
+    }
+}
+
+/// Where `extract` writes `entry` inside its archive's folder.
+pub(crate) fn entry_file_of(entry: &Entry) -> Result<PathBuf, ddon_explorer::EscapingPath> {
+    entry_file(
+        &entry.info().path_text(),
+        &extension_of(entry.info().type_id),
+    )
+}
+
+/// The file of `archive`, laid out again, under the PC cipher.
+pub(crate) fn archive_bytes(archive: &mut ResourceArchive) -> Result<Vec<u8>, String> {
+    let cipher = Cipher::pc().map_err(|error| error.to_string())?;
+    archive.relayout().map_err(|error| error.to_string())?;
+    Archive::Resources(archive.clone())
+        .write(&cipher)
+        .map_err(|error| error.to_string())
 }
 
 /// Lays `archive` out again, writes it to `path` under the PC cipher and reports its entries.
@@ -179,14 +201,8 @@ fn write_archive(
     path: &Path,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
-    let cipher = Cipher::pc().map_err(Failure::Container)?;
-    let refused = |error: ddon_container::ContainerError| {
-        Failure::Refused(format!("{}: {error}", path.display()))
-    };
-    archive.relayout().map_err(refused)?;
-    let bytes = Archive::Resources(archive.clone())
-        .write(&cipher)
-        .map_err(refused)?;
+    let bytes = archive_bytes(archive)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))?;
     inputs::write(path, &bytes).map_err(Failure::Output)?;
     writeln!(out, "entries\t{}", archive.entries.len())?;
     Ok(())

@@ -1,6 +1,7 @@
 //! `cargo xtask schemas [--check]`: writes each class's document schema into the CLI's
-//! `schemas` folder, `<class>.schema.json`, or checks that the committed folder is what it
-//! writes: no schema missing, different or left over.
+//! `schemas` folder, `<class>.schema.json`, and the mod manifest's, `mod.schema.json`, or
+//! checks that the committed folder is what it writes: no schema missing, different or left
+//! over.
 
 use crate::generated::Mode;
 use anyhow::{Context as _, Result, bail};
@@ -18,7 +19,7 @@ pub fn run(root: &Path, mode: Mode) -> Result<()> {
     let files = render()?;
     sync(&root.join(FOLDER), &files, mode)?;
     eprintln!(
-        "schemas: {} classes, {FOLDER} {}",
+        "schemas: {} files, {FOLDER} {}",
         files.len(),
         match mode {
             Mode::Write => "written",
@@ -28,15 +29,22 @@ pub fn run(root: &Path, mode: Mode) -> Result<()> {
     Ok(())
 }
 
-/// Each class's schema as indented JSON, by file name.
+/// The name of the mod manifest's schema, beside the classes'.
+pub const MOD_MANIFEST: &str = "mod";
+
+/// Each class's schema and the mod manifest's, as indented JSON, by file name.
 pub fn render() -> Result<BTreeMap<String, String>> {
     ddon_cli::document::json_schemas()
         .into_iter()
-        .map(|(class, schema)| {
+        .chain(std::iter::once((
+            MOD_MANIFEST,
+            ddon_cli::modding::manifest_schema(),
+        )))
+        .map(|(name, schema)| {
             let mut text = serde_json::to_string_pretty(&schema)
-                .with_context(|| format!("writing {class}'s schema"))?;
+                .with_context(|| format!("writing {name}'s schema"))?;
             text.push('\n');
-            Ok((format!("{class}{SUFFIX}"), text))
+            Ok((format!("{name}{SUFFIX}"), text))
         })
         .collect()
 }
