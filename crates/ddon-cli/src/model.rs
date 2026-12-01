@@ -3,19 +3,25 @@
 //! textures as PNG images beside it, and a `.ddon.json` sidecar ([`Sidecar`]) of what glTF has
 //! no place for.
 //!
-//! The vertices decode through the effect file's input layouts: `--effect`, or the client
-//! folder's `usershader/DDOShaderPackage.mfx` beside its `rom`. A texture's path is looked up
-//! under `--tex-root`, or else under each folder above the material file in turn, as
+//! `model import <.gltf|.glb> --sidecar <.ddon.json> [--effect <.mfx>] --out <.mod>`: the model
+//! built again from the two, byte for byte where neither was edited.
+//!
+//! The vertices decode and encode through the effect file's input layouts: `--effect`, or the
+//! client folder's `usershader/DDOShaderPackage.mfx` beside its `rom`. A texture's path is
+//! looked up under `--tex-root`, or else under each folder above the material file in turn, as
 //! `<folder>/<path>.tex`.
 
 mod attributes;
 mod document;
 mod export;
+mod import;
+mod invert;
 mod sidecar;
 mod textures;
 
 pub use sidecar::{
-    ElementMap, FORMAT, Gap, MaterialMap, PrimitiveMap, Quantisation, Replaced, Sidecar, TextureMap,
+    ElementMap, FORMAT, Gap, Kept, MaterialMap, PrimitiveMap, Quantisation, Replaced, Sidecar,
+    TextureMap,
 };
 
 use crate::Failure;
@@ -39,6 +45,26 @@ pub(crate) enum ModelCommand {
     /// textures as PNG images beside it and a `.ddon.json` sidecar of what glTF has no place
     /// for; then list each primitive that was not exported, and exit 1 on any.
     Export(ExportArgs),
+    /// Build a model again from a glTF document `model export` wrote and its `.ddon.json`
+    /// sidecar, as edited: byte for byte where neither was; then list what the import changed.
+    Import(ImportArgs),
+}
+
+/// The arguments of `model import`.
+#[derive(Args, Debug)]
+pub(crate) struct ImportArgs {
+    /// The `.gltf` or `.glb` file.
+    document: PathBuf,
+    /// The `.ddon.json` sidecar `model export` wrote beside it.
+    #[arg(long)]
+    sidecar: PathBuf,
+    /// The effect file whose input layouts the vertices are written through; without it, the
+    /// client folder's.
+    #[arg(long)]
+    effect: Option<PathBuf>,
+    /// The `.mod` file to write.
+    #[arg(long)]
+    out: PathBuf,
 }
 
 /// The arguments of `model export`.
@@ -110,27 +136,58 @@ pub fn export(
     export::export(source, container, name)
 }
 
+/// What an import reads: the glTF document, its sidecar, the effect file its layouts are in,
+/// and the files its buffers' URIs name.
+pub struct ImportSource<'a> {
+    /// The `.gltf` or `.glb` file's bytes.
+    pub document: &'a [u8],
+    pub sidecar: &'a Sidecar,
+    pub effect: &'a Effect,
+    /// A buffer's bytes by the URI the document names, or why there are none.
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+}
+
+/// An imported model and what the import changed beyond the values the document gives.
+#[derive(Debug)]
+pub struct Imported {
+    pub model: Model,
+    pub notes: Vec<String>,
+}
+
+/// Why a model could not be imported.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ImportError(pub String);
+
+/// The model of `source`'s document and sidecar.
+pub fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError> {
+    import::import(source)
+}
+
 pub(crate) fn run(
     command: &ModelCommand,
     context: &crate::Context,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
-    let ModelCommand::Export(args) = command;
+    match command {
+        ModelCommand::Export(args) => run_export(args, context, out),
+        ModelCommand::Import(args) => run_import(args, context, out),
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Failure> {
+    std::fs::read(path).map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
+}
+
+/// The effect file `effect` names, or the client folder's.
+fn effect_file(
+    effect: Option<&Path>,
+    context: &crate::Context,
+    layout: Layout,
+) -> Result<(PathBuf, Shader), Failure> {
     let refused = |what: String| Failure::Refused(what);
-    let read = |path: &Path| {
-        std::fs::read(path).map_err(|error| refused(format!("{}: {error}", path.display())))
-    };
-    let model = match ModelFile::read(&read(&args.model)?, args.layout) {
-        Ok(ModelFile::V210(model)) => model,
-        Ok(ModelFile::Unknown { version, .. }) => {
-            return Err(refused(format!(
-                "model version {version} has no layout here"
-            )));
-        }
-        Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
-    };
-    let effect_path = match (&args.effect, &context.client_from_env) {
-        (Some(path), _) => path.clone(),
+    let effect_path = match (effect, &context.client_from_env) {
+        (Some(path), _) => path.to_path_buf(),
         (None, ddon_explorer::ClientFolder::Available(rom)) => {
             rom.parent().unwrap_or(rom).join(EFFECT)
         }
@@ -140,8 +197,66 @@ pub(crate) fn run(
             )));
         }
     };
-    let shader = Shader::read(&read(&effect_path)?, args.layout)
+    let shader = Shader::read(&read(&effect_path)?, layout)
         .map_err(|error| refused(format!("{}: {error}", effect_path.display())))?;
+    Ok((effect_path, shader))
+}
+
+fn run_import(
+    args: &ImportArgs,
+    context: &crate::Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let refused = |what: String| Failure::Refused(what);
+    let sidecar: Sidecar = serde_json::from_slice(&read(&args.sidecar)?)
+        .map_err(|error| refused(format!("{}: {error}", args.sidecar.display())))?;
+    let (effect_path, shader) = effect_file(args.effect.as_deref(), context, sidecar.layout)?;
+    let Some(effect) = shader.effect() else {
+        return Err(refused(format!(
+            "{}: an effect file version with no layout here",
+            effect_path.display()
+        )));
+    };
+    let folder = args.document.parent().unwrap_or_else(|| Path::new(""));
+    let buffer = |uri: &str| {
+        let file = folder.join(uri.split(['\\', '/']).collect::<PathBuf>());
+        std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))
+    };
+    let document = read(&args.document)?;
+    let source = ImportSource {
+        document: &document,
+        sidecar: &sidecar,
+        effect,
+        buffer: &buffer,
+    };
+    let imported = import(&source).map_err(|error| refused(error.0))?;
+    let bytes = ModelFile::V210(imported.model)
+        .write(sidecar.layout)
+        .map_err(|error| refused(format!("the model does not write: {error}")))?;
+    inputs::write(&args.out, &bytes).map_err(Failure::Output)?;
+    writeln!(out, "wrote\t{}", args.out.display())?;
+    for note in &imported.notes {
+        writeln!(out, "note\t{note}")?;
+    }
+    Ok(())
+}
+
+fn run_export(
+    args: &ExportArgs,
+    context: &crate::Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let refused = |what: String| Failure::Refused(what);
+    let model = match ModelFile::read(&read(&args.model)?, args.layout) {
+        Ok(ModelFile::V210(model)) => model,
+        Ok(ModelFile::Unknown { version, .. }) => {
+            return Err(refused(format!(
+                "model version {version} has no layout here"
+            )));
+        }
+        Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
+    };
+    let (effect_path, shader) = effect_file(args.effect.as_deref(), context, args.layout)?;
     let Some(effect) = shader.effect() else {
         return Err(refused(format!(
             "{}: an effect file version with no layout here",

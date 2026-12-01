@@ -8,7 +8,7 @@
 //! |---|---|---|
 //! | `Position` 0 | `POSITION` | three floats, a normalised integer scaled by the model's quantisation |
 //! | `Normal` 0 | `NORMAL` | three floats of unit length |
-//! | `Tangent` 0 | `TANGENT` | three floats of unit length and the sign of the fourth |
+//! | `Tangent` 0 | `TANGENT`, `_TANGENT_W` | three floats of unit length and the sign of the fourth; and the fourth as stored |
 //! | `TexCoord` / `Texcoord` n | `TEXCOORD_k`, k its rank among the sets | two floats |
 //! | `VertexColor`, `VertexAlpha`, `Color` 0 | `COLOR_0` | four normalised bytes, the stored units of the byte formats; four floats for another format |
 //! | `Joint`, `Weight` 0 | `JOINTS_0`, `WEIGHTS_0` (and `_1` past four) | the weighted joints, a joint named twice once, their weights scaled to sum to 1; and `_JOINT`, `_WEIGHT`, the stored values |
@@ -246,7 +246,7 @@ impl Attribute {
 
 /// The vertices of a float attribute whose values glTF cannot hold, replaced: a value that is
 /// not finite by 0, a normal or tangent of no length by +Z or +X.
-fn replace_unheld(attribute: &mut Attribute) -> Vec<Replaced> {
+pub(super) fn replace_unheld(attribute: &mut Attribute) -> Vec<Replaced> {
     let direction = match attribute.semantic {
         Semantic::Normals => Some([0.0, 0.0, 1.0]),
         Semantic::Tangents => Some([1.0, 0.0, 0.0]),
@@ -327,7 +327,12 @@ fn kind_attributes(
             float(Semantic::Normals, 3, values)
         }
         Kind::Tangent => {
-            let values = gathered(sname, *sindex)?
+            let all = gathered(sname, *sindex)?;
+            let fourth: Vec<Vec<f32>> = all
+                .iter()
+                .filter_map(|vertex| vertex.get(3).map(|w| vec![*w]))
+                .collect();
+            let values = all
                 .into_iter()
                 .flat_map(|vertex| {
                     let [x, y, z] = unit(take::<3>(&vertex));
@@ -339,7 +344,11 @@ fn kind_attributes(
                     [x, y, z, sign]
                 })
                 .collect();
-            float(Semantic::Tangents, 4, values)
+            let mut attributes = vec![float(Semantic::Tangents, 4, values)];
+            if fourth.len() == vertices.count && !fourth.is_empty() {
+                attributes.extend(custom("TANGENT_W", &fourth));
+            }
+            return Ok(attributes);
         }
         Kind::TexCoord(set) => {
             let values = gathered(sname, *sindex)?
@@ -404,7 +413,7 @@ fn take<const N: usize>(values: &[f32]) -> [f32; N] {
 }
 
 /// `vector` scaled to unit length; a zero vector stays as it is.
-fn unit([x, y, z]: [f32; 3]) -> [f32; 3] {
+pub(super) fn unit([x, y, z]: [f32; 3]) -> [f32; 3] {
     let length = (x * x + y * y + z * z).sqrt();
     if length > 0.0 && length.is_finite() {
         [x / length, y / length, z / length]
@@ -413,7 +422,7 @@ fn unit([x, y, z]: [f32; 3]) -> [f32; 3] {
     }
 }
 
-fn is_normalised_integer(format: Format) -> bool {
+pub(super) fn is_normalised_integer(format: Format) -> bool {
     matches!(
         format,
         Format::S16N | Format::U16N | Format::S8N | Format::U8N
@@ -501,7 +510,7 @@ fn stored_unit(format: Format, value: f32) -> f32 {
     clippy::cast_sign_loss,
     reason = "a unit clamped to 0..=1 and scaled to 0..=255"
 )]
-fn byte(unit: f32) -> u8 {
+pub(super) fn byte(unit: f32) -> u8 {
     (unit.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
