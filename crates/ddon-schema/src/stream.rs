@@ -195,19 +195,3 @@ impl Writer {
         u32::try_from(count).map_err(|_| Error::Overflow { what })
     }
 }
-
-/// The field-table type of a `u32` bit field `width` bits wide, as DWARF's declaration spells
-/// it (`u32 : 4`); a width past 32 is no `u32` bit field.
-pub(crate) const fn u32_bit_field(width: u32) -> &'static str {
-    const KINDS: [&str; 32] = [
-        "u32 : 1", "u32 : 2", "u32 : 3", "u32 : 4", "u32 : 5", "u32 : 6", "u32 : 7", "u32 : 8",
-        "u32 : 9", "u32 : 10", "u32 : 11", "u32 : 12", "u32 : 13", "u32 : 14", "u32 : 15",
-        "u32 : 16", "u32 : 17", "u32 : 18", "u32 : 19", "u32 : 20", "u32 : 21", "u32 : 22",
-        "u32 : 23", "u32 : 24", "u32 : 25", "u32 : 26", "u32 : 27", "u32 : 28", "u32 : 29",
-        "u32 : 30", "u32 : 31", "u32 : 32",
-    ];
-    match width {
-        1..=32 => KINDS[width as usize - 1],
-        _ => "u32 bit field",
-    }
-}
