@@ -52,7 +52,7 @@ pub(crate) fn table(rows: &[Row]) -> String {
     out.push_str("        resources! {\n            $($resources)*\n");
     for (row, ..) in &readable {
         let name = &module.class_names[&row.class];
-        let _ = writeln!(out, "            {name}(crate::tbl2::{name}) table;");
+        let _ = writeln!(out, "            {name}(crate::tbl2::{name});");
     }
     out.push_str("        }\n    };\n}\n\npub(crate) use with_tables;\n");
     out

@@ -1,152 +1,212 @@
-//! rTexture (`.tex`): MT Framework's own texture container, 81,927 loose files on the PC client.
+//! rTexture (`.tex`): MT Framework's own texture container.
 //!
-//! `rTexture::load` (`recompilation/src/XFramework/rTexture.cpp:38`, its types in `rTexture.h`
-//! from DWARF) reads, through an `MtDataReader`:
+//! `rTexture::load` (its types in `rTexture.h`) reads, through an `MtDataReader`:
 //!
-//! 1. `HEADER`, 16 bytes: the magic `TEX\0` and three `u32` words of bit fields ([`BITS`]);
-//!    the load refuses a version other than `getDataVersion()`, `0x2000 | 157` with sRGB and
-//!    `0xa000 | 157` without.
+//! 1. `HEADER`, 16 bytes: the magic `TEX\0` and three `u32` words of bit fields, `version:16,
+//!    attr:8, prebias:4, type:4`, then `level_count:6, width:13, height:13`, then
+//!    `array_count:8, format:8, depth:13, auto_resize:1, render_target:1, use_vtf:1`. The
+//!    version is the first word's low half, so it is read as the `u16` after the magic and
+//!    selects the layout: `getDataVersion()` is `0x2000 | DATA_VERSION` (157) with sRGB, the
+//!    season 2 build's, and `0xa000 | DATA_VERSION` without, the same layout.
 //! 2. for a cube map (`type == TT_CUBE`, 6), `SHFACTOR`: nine `f32` each of red, green, blue;
 //! 3. `level_count × array_count` subresource offsets, each a `uintptr`: a `u32` in the PC
 //!    files, a `u64` in the PS4 ones.
 //!
 //! The offsets are the file offsets of each subresource's pixels, array layer by array layer,
-//! each layer's mip levels in order; the pixels follow the table with no gap, the last running
-//! to the end of the file. The model keeps the pixels per subresource, so the writer's layout
-//! pass computes every offset from the table's width: at the PS4 width each offset moves by
-//! the table's growth.
+//! each layer's mip levels in order; the pixels follow the table with no gap, each running to
+//! the next offset and the last to the end of the file. The model keeps the pixels per
+//! subresource, so the writer computes every offset from the table's width: at the PS4 width
+//! each offset moves by the table's growth.
 
-use crate::core::{Ctx, Family, FieldTable, Parsed, Ps4Route, Resource, version16};
-use crate::stream::{Reader, Writer, u32_bit_field};
-use crate::{Error, FieldRow, Layout, expect, wide};
+use crate::Error;
+use crate::core::{
+    Bits, Ctx, Family, FieldTable, Ps4Route, Rest, Word, at, bit_field, pack_bits, position,
+    refused, resource, stream_end,
+};
+use binrw::{BinRead, BinResult, BinWrite, binrw};
 use serde::{Deserialize, Serialize};
+use std::io::Read;
 
 /// `HEADER::magic`, `TEX\0`.
 pub const MAGIC: u32 = 0x0058_4554;
-/// `rTexture::DATA_VERSION`.
-const DATA_VERSION: u16 = 157;
-/// The versions `getDataVersion()` returns: with sRGB, then without.
-pub const VERSIONS: [u16; 2] = [0x2000 | DATA_VERSION, 0xa000 | DATA_VERSION];
+/// `getDataVersion()` with sRGB, the version the season 2 build loads.
+pub const VERSION: u16 = 0x209d;
+/// `getDataVersion()` without sRGB.
+pub const VERSION_LINEAR: u16 = 0xa09d;
 /// `nDraw::TT_CUBE`: the type whose file holds the spherical-harmonics factors.
 pub const TYPE_CUBE: u8 = 6;
-/// `sizeof(HEADER)`.
-const HEADER_SIZE: usize = 16;
 
-/// `rTexture::HEADER`'s bit fields after the magic, in declaration order.
+/// The refusal of a model whose SH factors do not follow its type.
+pub const SH_FACTOR_TYPE: Error = Error::Invalid {
+    what: "the SH factors",
+    why: "a cube map holds them and no other type does",
+};
+
+/// The refusal of a model whose subresources are not the header's count.
+pub const SUBRESOURCE_COUNT: Error = Error::Invalid {
+    what: "the subresources",
+    why: "their count is not level_count × array_count",
+};
+
+/// A texture file: `HEADER::magic`, then the version that selects its layout.
+#[resource(
+    class = "rTexture",
+    ext = "tex",
+    magic = 0x0058_4554_u32,
+    ps4 = Ps4Route::Direct,
+    season2 = V209d,
+    family = Family::Texture
+)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[field_table(record = "HEADER", version_kind = "u32 : 16")]
+pub enum Texture {
+    /// [`VERSION`], with sRGB: the version the season 2 build loads.
+    #[brw(magic = 0x209du16)]
+    V209d(#[brw(args_raw = ctx)] Image),
+    /// [`VERSION_LINEAR`], without sRGB: the same layout, so the same rows.
+    #[field(skip)]
+    #[brw(magic = 0xa09du16)]
+    Va09d(#[brw(args_raw = ctx)] Image),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u16, bytes: Rest },
+}
+
+impl Texture {
+    /// The image of a version with a layout; `None` for one kept as bytes.
+    pub const fn image(&self) -> Option<&Image> {
+        match self {
+            Self::V209d(image) | Self::Va09d(image) => Some(image),
+            Self::Unknown { .. } => None,
+        }
+    }
+}
+
+/// One version's header after the version, a cube map's SH factors and each subresource's
+/// pixels.
+#[derive(FieldTable)]
+#[field_table(record = "HEADER")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Image {
+    #[field(record)]
+    pub header: Header,
+    /// Present exactly when the header's type is [`TYPE_CUBE`].
+    #[field(skip, elements = "ShFactor")]
+    #[br(if(header.is_cube()))]
+    #[bw(assert(header.is_cube() == sh_factor.is_some(), SH_FACTOR_TYPE))]
+    pub sh_factor: Option<ShFactor>,
+    /// `level_count × array_count` pixel blocks, layer by layer, each layer's levels in order.
+    #[field(name = "subresource_ofs", kind = "uintptr[level_count × array_count]")]
+    #[br(parse_with = read_subresources, args(header.subresource_count(), ctx))]
+    #[bw(write_with = write_subresources, args(header.subresource_count(), ctx))]
+    pub subresources: Vec<Vec<u8>>,
+}
+
+impl Image {
+    /// The pixels of mip `level` of array layer `layer`, if the file has them.
+    pub fn subresource(&self, layer: usize, level: usize) -> Option<&[u8]> {
+        let levels = usize::from(self.header.level_count);
+        if level >= levels {
+            return None;
+        }
+        let index = layer.checked_mul(levels)?.checked_add(level)?;
+        self.subresources.get(index).map(Vec::as_slice)
+    }
+}
+
+/// `rTexture::HEADER`'s bit fields after the version, each at its word's offset in memory.
+#[derive(FieldTable)]
+#[field_table(record = "HEADER")]
+#[binrw]
+#[brw(little)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Header {
-    pub version: u16,
+    #[field(bits = "attr:8, prebias:4, type:4", kind = "u32", member_offset = 4)]
+    #[br(temp)]
+    #[bw(try_calc = half(&[
+        Bits { name: "attr", value: (*attr).into(), width: 8 },
+        Bits { name: "prebias", value: (*prebias).into(), width: 4 },
+        Bits { name: "type", value: (*kind).into(), width: 4 },
+    ]))]
+    first: u16,
+    #[field(skip)]
+    #[br(calc = bit_field(first.into(), 0, 8))]
+    #[bw(ignore)]
     pub attr: u8,
     /// The mip levels the stored width, height and depth are shifted right by.
+    #[field(skip)]
+    #[br(calc = bit_field(first.into(), 8, 4))]
+    #[bw(ignore)]
     pub prebias: u8,
     /// `nDraw::TEXTURE_TYPE`: 2 for 2D, [`TYPE_CUBE`] for a cube map.
+    #[field(skip)]
+    #[br(calc = bit_field(first.into(), 12, 4))]
+    #[bw(ignore)]
     #[serde(rename = "type")]
     pub kind: u8,
+    #[field(bits = "level_count:6, width:13, height:13", member_offset = 8)]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "level_count", value: (*level_count).into(), width: 6 },
+        Bits { name: "width", value: (*width).into(), width: 13 },
+        Bits { name: "height", value: (*height).into(), width: 13 },
+    ]))]
+    second: u32,
+    #[field(skip)]
+    #[br(calc = bit_field(second, 0, 6))]
+    #[bw(ignore)]
     pub level_count: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(second, 6, 13))]
+    #[bw(ignore)]
     pub width: u16,
+    #[field(skip)]
+    #[br(calc = bit_field(second, 19, 13))]
+    #[bw(ignore)]
     pub height: u16,
+    #[field(
+        bits = "array_count:8, format:8, depth:13, auto_resize:1, render_target:1, use_vtf:1",
+        member_offset = 0xc
+    )]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "array_count", value: (*array_count).into(), width: 8 },
+        Bits { name: "format", value: (*format).into(), width: 8 },
+        Bits { name: "depth", value: (*depth).into(), width: 13 },
+        Bits { name: "auto_resize", value: (*auto_resize).into(), width: 1 },
+        Bits { name: "render_target", value: (*render_target).into(), width: 1 },
+        Bits { name: "use_vtf", value: (*use_vtf).into(), width: 1 },
+    ]))]
+    third: u32,
+    #[field(skip)]
+    #[br(calc = bit_field(third, 0, 8))]
+    #[bw(ignore)]
     pub array_count: u8,
     /// `nDraw::FORMAT_TYPE`.
+    #[field(skip)]
+    #[br(calc = bit_field(third, 8, 8))]
+    #[bw(ignore)]
     pub format: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(third, 16, 13))]
+    #[bw(ignore)]
     pub depth: u16,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(third, 29, 1) != 0)]
+    #[bw(ignore)]
     pub auto_resize: bool,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(third, 30, 1) != 0)]
+    #[bw(ignore)]
     pub render_target: bool,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(third, 31, 1) != 0)]
+    #[bw(ignore)]
     pub use_vtf: bool,
 }
 
-/// One bit field of the header: its word (1 to 3, after the magic), first bit and width.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct BitField {
-    pub name: &'static str,
-    pub word: usize,
-    pub shift: u32,
-    pub bits: u32,
-}
-
-const fn bits(name: &'static str, word: usize, shift: u32, bits: u32) -> BitField {
-    BitField {
-        name,
-        word,
-        shift,
-        bits,
-    }
-}
-
-/// `rTexture::HEADER`'s fields after the magic, as DWARF declares them.
-pub const BITS: [BitField; 13] = [
-    bits("version", 1, 0, 16),
-    bits("attr", 1, 16, 8),
-    bits("prebias", 1, 24, 4),
-    bits("type", 1, 28, 4),
-    bits("level_count", 2, 0, 6),
-    bits("width", 2, 6, 13),
-    bits("height", 2, 19, 13),
-    bits("array_count", 3, 0, 8),
-    bits("format", 3, 8, 8),
-    bits("depth", 3, 16, 13),
-    bits("auto_resize", 3, 29, 1),
-    bits("render_target", 3, 30, 1),
-    bits("use_vtf", 3, 31, 1),
-];
-
 impl Header {
-    /// The fields' values in [`BITS`]'s order.
-    fn values(&self) -> [u32; 13] {
-        [
-            u32::from(self.version),
-            u32::from(self.attr),
-            u32::from(self.prebias),
-            u32::from(self.kind),
-            u32::from(self.level_count),
-            u32::from(self.width),
-            u32::from(self.height),
-            u32::from(self.array_count),
-            u32::from(self.format),
-            u32::from(self.depth),
-            u32::from(self.auto_resize),
-            u32::from(self.render_target),
-            u32::from(self.use_vtf),
-        ]
-    }
-
-    pub(crate) fn from_words(words: [u32; 3]) -> Self {
-        let field = |index: usize| {
-            let field = BITS[index];
-            let word = words[field.word - 1];
-            (word >> field.shift) & mask(field.bits)
-        };
-        // Each field is masked to at most 16 bits, so every narrowing below is exact.
-        let small = |index| u8::try_from(field(index)).unwrap_or(u8::MAX);
-        let wide = |index| u16::try_from(field(index)).unwrap_or(u16::MAX);
-        Self {
-            version: wide(0),
-            attr: small(1),
-            prebias: small(2),
-            kind: small(3),
-            level_count: small(4),
-            width: wide(5),
-            height: wide(6),
-            array_count: small(7),
-            format: small(8),
-            depth: wide(9),
-            auto_resize: field(10) != 0,
-            render_target: field(11) != 0,
-            use_vtf: field(12) != 0,
-        }
-    }
-
-    /// The three words, refusing a value its field cannot hold.
-    pub(crate) fn words(&self) -> Result<[u32; 3], Error> {
-        let mut words = [0; 3];
-        for (field, value) in BITS.iter().zip(self.values()) {
-            if value > mask(field.bits) {
-                return Err(Error::Overflow { what: field.name });
-            }
-            words[field.word - 1] |= value << field.shift;
-        }
-        Ok(words)
-    }
-
     /// The subresources the table lists: `level_count × array_count`.
     pub fn subresource_count(&self) -> usize {
         usize::from(self.level_count) * usize::from(self.array_count)
@@ -158,212 +218,103 @@ impl Header {
     }
 }
 
-const fn mask(bits: u32) -> u32 {
-    if bits >= 32 {
-        u32::MAX
-    } else {
-        (1 << bits) - 1
-    }
+/// The first word's upper half, packed as [`pack_bits`] packs a word.
+fn half(fields: &[Bits]) -> Result<u16, Error> {
+    let word = pack_bits(fields)?;
+    u16::try_from(word).map_err(|_| Error::Overflow {
+        what: "the header's first word",
+    })
 }
 
 /// `rTexture::SHFACTOR`, 0x6c bytes: a cube map's spherical-harmonics coefficients.
+#[derive(FieldTable)]
+#[field_table(record = "SHFACTOR")]
+#[binrw]
+#[brw(little)]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShFactor {
+    #[field(kind = "f32[9]", member_offset = 0)]
     #[serde(with = "crate::float::array")]
     pub r: [f32; 9],
+    #[field(kind = "f32[9]", member_offset = 0x24)]
     #[serde(with = "crate::float::array")]
     pub g: [f32; 9],
+    #[field(kind = "f32[9]", member_offset = 0x48)]
     #[serde(with = "crate::float::array")]
     pub b: [f32; 9],
 }
 
-/// A texture: its header, a cube map's SH factors, and each subresource's pixels.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Texture {
-    pub header: Header,
-    /// Present exactly when the header's type is [`TYPE_CUBE`].
-    pub sh_factor: Option<ShFactor>,
-    /// `level_count × array_count` pixel blocks, layer by layer, each layer's levels in order.
-    pub subresources: Vec<Vec<u8>>,
+/// The offset table and the pixels: `count` pointer-width offsets, each the file position its
+/// subresource starts at, the first right after the table; each subresource runs to the next
+/// offset, the last to the end of the file.
+#[binrw::parser(reader, endian)]
+fn read_subresources(count: usize, ctx: Ctx) -> BinResult<Vec<Vec<u8>>> {
+    let mut offsets = Vec::new();
+    for _ in 0..count {
+        let at = position(reader)?;
+        offsets.push((at, Word::read_options(reader, endian, ctx)?.0));
+    }
+    let end = stream_end(reader)?;
+    let nexts = offsets.iter().skip(1).map(|&(_, offset)| offset);
+    let mut subresources = Vec::with_capacity(offsets.len());
+    for (&(at_offset, offset), next) in offsets.iter().zip(nexts.chain([end])) {
+        let pos = position(reader)?;
+        if offset != pos {
+            return Err(refused(
+                at_offset,
+                Error::Unexpected {
+                    what: "a subresource offset",
+                    at: at(at_offset),
+                    found: offset,
+                    expected: pos,
+                },
+            ));
+        }
+        if next < offset {
+            return Err(refused(
+                at_offset,
+                Error::Invalid {
+                    what: "the subresource offsets",
+                    why: "they decrease",
+                },
+            ));
+        }
+        if next > end {
+            return Err(refused(
+                pos,
+                Error::Truncated {
+                    what: "a subresource",
+                    at: at(pos),
+                },
+            ));
+        }
+        let mut pixels = Vec::new();
+        reader
+            .take(next - offset)
+            .read_to_end(&mut pixels)
+            .map_err(binrw::Error::Io)?;
+        subresources.push(pixels);
+    }
+    Ok(subresources)
 }
 
-impl Texture {
-    /// The pixels of mip `level` of array layer `layer`, if the file has them.
-    pub fn subresource(&self, layer: usize, level: usize) -> Option<&[u8]> {
-        let levels = usize::from(self.header.level_count);
-        if level >= levels {
-            return None;
-        }
-        let index = layer.checked_mul(levels)?.checked_add(level)?;
-        self.subresources.get(index).map(Vec::as_slice)
+/// The offset table, each offset the running file position from the table's end, then the
+/// pixels.
+#[binrw::writer(writer, endian)]
+fn write_subresources(subresources: &Vec<Vec<u8>>, count: usize, ctx: Ctx) -> BinResult<()> {
+    let pos = position(writer)?;
+    if subresources.len() != count {
+        return Err(refused(pos, SUBRESOURCE_COUNT));
     }
-
-    /// Reads a `.tex` file in `layout`.
-    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
-        let magic = reader.u32("the magic")?;
-        expect("the magic", 0, magic.into(), MAGIC.into())?;
-        let words = [
-            reader.u32("the header")?,
-            reader.u32("the header")?,
-            reader.u32("the header")?,
-        ];
-        let header = Header::from_words(words);
-        if !VERSIONS.contains(&header.version) {
-            return Err(Error::Unexpected {
-                what: "the version",
-                at: 4,
-                found: header.version.into(),
-                expected: VERSIONS[0].into(),
-            });
-        }
-        let sh_factor = if header.is_cube() {
-            Some(read_sh_factor(&mut reader)?)
-        } else {
-            None
-        };
-        let count = header.subresource_count();
-        let mut offsets = Vec::with_capacity(count);
-        for _ in 0..count {
-            let at = reader.at();
-            let offset = match layout {
-                Layout::Pc => u64::from(reader.u32("a subresource offset")?),
-                Layout::Ps4 => reader.u64("a subresource offset")?,
-            };
-            let offset = usize::try_from(offset).map_err(|_| Error::Invalid {
-                what: "a subresource offset",
-                why: "it does not fit this machine's addresses",
-            })?;
-            offsets.push((at, offset));
-        }
-        let mut subresources = Vec::with_capacity(count);
-        let ends = offsets.iter().skip(1).map(|(_, offset)| *offset);
-        for (&(at, offset), end) in offsets.iter().zip(ends.chain([bytes.len()])) {
-            expect("a subresource offset", at, wide(offset), wide(reader.at()))?;
-            let length = end.checked_sub(offset).ok_or(Error::Invalid {
-                what: "the subresource offsets",
-                why: "they decrease",
-            })?;
-            subresources.push(reader.take(length, "a subresource")?.to_vec());
-        }
-        reader.finish()?;
-        Ok(Self {
-            header,
-            sh_factor,
-            subresources,
-        })
+    let wide = |len: usize| u64::try_from(len).unwrap_or(u64::MAX);
+    let table = wide(count).saturating_mul(wide(ctx.pointer_width()));
+    let mut offset = pos.saturating_add(table);
+    for subresource in subresources {
+        Word(offset).write_options(writer, endian, ctx)?;
+        offset = offset.saturating_add(wide(subresource.len()));
     }
-
-    /// Writes the texture in `layout`, its offsets computed from the table's width there.
-    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if self.header.is_cube() != self.sh_factor.is_some() {
-            return Err(Error::Invalid {
-                what: "the SH factors",
-                why: "a cube map holds them and no other type does",
-            });
-        }
-        if self.subresources.len() != self.header.subresource_count() {
-            return Err(Error::Invalid {
-                what: "the subresources",
-                why: "their count is not level_count × array_count",
-            });
-        }
-        let mut writer = Writer::default();
-        writer.u32(MAGIC);
-        for word in self.header.words()? {
-            writer.u32(word);
-        }
-        if let Some(sh_factor) = &self.sh_factor {
-            for value in sh_factor.r.iter().chain(&sh_factor.g).chain(&sh_factor.b) {
-                writer.f32(*value);
-            }
-        }
-        let table = self.subresources.len() * layout.pointer_width();
-        let mut offset = writer.bytes.len() + table;
-        for subresource in &self.subresources {
-            match layout {
-                Layout::Pc => writer.u32(Writer::len32(offset, "a subresource offset")?),
-                Layout::Ps4 => writer.u64(wide(offset)),
-            }
-            offset += subresource.len();
-        }
-        for subresource in &self.subresources {
-            writer.bytes.extend_from_slice(subresource);
-        }
-        Ok(writer.bytes)
+    for subresource in subresources {
+        writer.write_all(subresource).map_err(binrw::Error::Io)?;
     }
-
-    /// The field table of the header, the SH factors and the offset table in `layout`.
-    fn fields(layout: Layout) -> Vec<FieldRow> {
-        let row = |record, name, kind, offset, width| FieldRow {
-            record,
-            name,
-            kind,
-            offset: Some(offset),
-            width: Some(width),
-            member_offset: Some(offset),
-        };
-        let mut rows = vec![row("HEADER", "magic", "u32", 0, 4)];
-        rows.extend(BITS.iter().map(|field| {
-            row(
-                "HEADER",
-                field.name,
-                u32_bit_field(field.bits),
-                field.word * 4,
-                4,
-            )
-        }));
-        for (index, name) in ["r", "g", "b"].into_iter().enumerate() {
-            rows.push(row("SHFACTOR", name, "f32[9]", index * 0x24, 0x24));
-        }
-        let offset = match layout {
-            Layout::Pc => "u32",
-            Layout::Ps4 => "u64",
-        };
-        rows.push(FieldRow {
-            record: "rTexture",
-            name: "subresource_ofs",
-            kind: offset,
-            offset: Some(HEADER_SIZE),
-            width: Some(layout.pointer_width()),
-            member_offset: None,
-        });
-        rows
-    }
-}
-
-fn read_sh_factor(reader: &mut Reader<'_>) -> Result<ShFactor, Error> {
-    let mut channels = [[0.0; 9]; 3];
-    for channel in &mut channels {
-        for value in channel.iter_mut() {
-            *value = reader.f32("the SH factors")?;
-        }
-    }
-    let [r, g, b] = channels;
-    Ok(ShFactor { r, g, b })
-}
-
-#[cfg(test)]
-mod tests;
-
-impl Resource for Texture {
-    const CLASS: &'static str = "rTexture";
-    const EXTENSION: &'static str = "tex";
-    const FAMILY: Family = Family::Texture;
-    const PS4: Ps4Route = Ps4Route::Direct;
-    const SEASON2_VERSION: Option<u32> = Some(version16(VERSIONS[0]));
-
-    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
-    }
-
-    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
-    }
-}
-
-impl FieldTable for Texture {
-    fn field_table(layout: Layout) -> Vec<FieldRow> {
-        Self::fields(layout)
-    }
+    Ok(())
 }

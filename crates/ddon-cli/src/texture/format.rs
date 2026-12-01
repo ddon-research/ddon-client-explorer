@@ -3,7 +3,7 @@
 //! with the channel transform MT's own `BCX_*` formats need.
 
 use ddon_schema::Layout;
-use ddon_schema::texture::Texture;
+use ddon_schema::texture::Image;
 use image::RgbaImage;
 use image_dds::{ImageFormat, Surface};
 
@@ -282,7 +282,7 @@ pub(crate) struct Pixels {
 impl Pixels {
     /// The texture's pixels, read from a file in `layout`, with each uncompressed row's padding
     /// taken out.
-    pub(crate) fn of(texture: &Texture, layout: Layout) -> Result<Self, ConvertError> {
+    pub(crate) fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
         let header = &texture.header;
         let format = MtFormat::of(header.format).ok_or(ConvertError::Format(header.format))?;
         if let (Layout::Ps4, Some(gnm)) = (layout, format.ps4_block) {

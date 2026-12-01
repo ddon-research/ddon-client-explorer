@@ -28,13 +28,16 @@
 //!
 //! The body is the programs, each list's in its order, one after another. The shaders
 //! (`nDraw::SHADER`, whose PC form is not the PS4's) are kept as bytes. The writer lays the
-//! lists and the body out again and computes every count, pointer, `pcode` and `codesize`, so
-//! a program can be replaced and the package written again.
 
-use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, VersionStatus};
-use crate::stream::{Reader, Writer, bits, narrow, pack};
-use crate::{Error, FieldRow, Layout, expect, wide};
+use crate::core::{
+    Bits, Ctx, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, Ps4Zeros, Resource, Rest,
+    VersionStatus, Word, bit_field, emit_binrw, pack_bits, parse_binrw, position, refused,
+};
+use crate::shader::{count_at, expect_at, read_bytes};
+use crate::{Error, FieldRow, Layout, wide};
+use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Seek, Write};
 
 /// `magic`, `SPK\0`.
 pub const MAGIC: u32 = 0x004b_5053;
@@ -46,25 +49,30 @@ pub const TABLE_SIZE: usize = 4096;
 /// What a refusal names for a program whose `codesize` runs past the body.
 pub const PROGRAM_PAST_BODY: &str = "a program";
 
-/// A shader package: its `shader_version`, then the version that selects its layout.
+/// A shader package: `magic`, `shader_version`, then the version that selects its layout.
+#[binrw]
+#[brw(little, magic = 0x004b_5053_u32, import_raw(ctx: Ctx))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShaderPackage {
     /// `shader_version`, the effect file's.
     pub shader_version: u32,
+    #[brw(args_raw = ctx)]
     pub data: PackageData,
 }
 
 /// The file after `shader_version`.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum PackageData {
-    /// `version` 36, which the season 2 build loads.
-    V36(Package),
+    /// `rShaderPackage::DATA_VERSION`, the version the season 2 build loads.
+    #[brw(magic = 36u16)]
+    V36(#[brw(args_raw = ctx)] Package),
     /// Another version, with no layout here, kept as bytes.
     Unknown {
+        #[br(assert(version != VERSION, KNOWN_VERSION))]
         version: u16,
-        #[serde(with = "crate::bytes")]
-        bytes: Vec<u8>,
+        bytes: Rest,
     },
 }
 
@@ -133,51 +141,20 @@ pub struct ShaderTable {
 
 /// The core's seven list pointers, in the file's order.
 const LISTS: usize = 7;
-
-impl ShaderPackage {
-    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
-        let magic = reader.u32("magic")?;
-        expect("magic", 0, magic.into(), MAGIC.into())?;
-        let shader_version = reader.u32("shader_version")?;
-        let version = reader.u16("version")?;
-        let data = if version == VERSION {
-            PackageData::V36(Package::read(&mut reader, layout)?)
-        } else {
-            let rest = reader.take(reader.remaining(), "the file")?;
-            PackageData::Unknown {
-                version,
-                bytes: rest.to_vec(),
-            }
-        };
-        Ok(Self {
-            shader_version,
-            data,
-        })
-    }
-
-    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        let mut writer = Writer::default();
-        writer.u32(MAGIC);
-        writer.u32(self.shader_version);
-        match &self.data {
-            PackageData::V36(package) => {
-                writer.u16(VERSION);
-                package.write(&mut writer, layout)?;
-            }
-            PackageData::Unknown { version, bytes } => {
-                if *version == VERSION {
-                    return Err(crate::core::KNOWN_VERSION);
-                }
-                writer.u16(*version);
-                writer.bytes.extend_from_slice(bytes);
-            }
-        }
-        Ok(writer.bytes)
-    }
-}
+/// The lists' names, in the file's order.
+const LIST_NAMES: [&str; LISTS] = [
+    "params",
+    "resources",
+    "ia_list",
+    "vs_list",
+    "ps_list",
+    "gs_list",
+    "tables",
+];
 
 /// The header's counts and sizes after `version`.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 struct Counts {
     shader_num: u16,
     vs_num: u16,
@@ -187,11 +164,49 @@ struct Counts {
     table_num: u32,
     resource_num: u32,
     body_size: u32,
-    body_offset: u64,
+    #[brw(args_raw = ctx)]
+    body_offset: Word,
+}
+
+/// The header's bytes after `version`, to `body_offset` (0x16 bytes and a pointer).
+const COUNTS: u64 = 0x16;
+
+/// `nDraw::SHADER_INPUT` as the file holds it.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct InputRecord {
+    layouts: [u32; 4],
+    crc: u32,
+    #[brw(args_raw = ctx)]
+    padding: Ps4Zeros<4>,
+    /// `playout`, which the load fills: 0 in the file.
+    #[brw(args_raw = ctx)]
+    playout: Word,
+}
+
+/// `nDraw::SHADER_CODE` as the file holds it.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct CodeRecord {
+    /// `reserved:1`, `compiled:1`, `regcount:8`, `codesize:22`.
+    bits: u32,
+    crc: u32,
+    #[brw(args_raw = ctx)]
+    pcode: Word,
+}
+
+/// `rShaderPackage::SHADER_TABLE` as the file holds it.
+#[binrw]
+#[brw(little)]
+struct TableRecord {
+    id: u64,
+    next: u32,
+    /// `index:31`, `conflict:1`.
+    bits: u32,
 }
 
 /// `nDraw::SHADER_INPUT`'s width in `layout`.
-const fn input_width(layout: Layout) -> usize {
+const fn input_width(layout: Layout) -> u64 {
     match layout {
         Layout::Pc => 0x18,
         Layout::Ps4 => 0x20,
@@ -199,85 +214,99 @@ const fn input_width(layout: Layout) -> usize {
 }
 
 /// `nDraw::SHADER_CODE`'s width in `layout`.
-const fn code_width(layout: Layout) -> usize {
+const fn code_width(layout: Layout) -> u64 {
     match layout {
         Layout::Pc => 0xc,
         Layout::Ps4 => 0x10,
     }
 }
 
-/// A `SHADER_CODE` as the file holds it.
+/// `SHADER_TABLE`'s width.
+const TABLE_WIDTH: u64 = 0x10;
+
+/// A `SHADER_CODE` as the file holds it, with where its `pcode` is.
 struct Code {
     program: Program,
-    size: usize,
-    at: usize,
+    size: u64,
+    at: u64,
     pcode: u64,
 }
 
-impl Package {
-    fn read(reader: &mut Reader<'_>, layout: Layout) -> Result<Self, Error> {
-        let counts = Counts {
-            shader_num: reader.u16("shader_num")?,
-            vs_num: reader.u16("vs_num")?,
-            ps_num: reader.u16("ps_num")?,
-            gs_num: reader.u16("gs_num")?,
-            ia_num: reader.u16("ia_num")?,
-            table_num: reader.u32("table_num")?,
-            resource_num: reader.u32("resource_num")?,
-            body_size: reader.u32("body_size")?,
-            body_offset: reader.word(layout, "body_offset")?,
-        };
-        let core = reader.at();
-        let width = layout.pointer_width();
+impl BinRead for Package {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, ctx: Ctx) -> BinResult<Self> {
+        let counts = Counts::read_le_args(reader, ctx)?;
+        let core = position(reader)?;
+        let width = wide(ctx.pointer_width());
         let mut lists = [0u64; LISTS];
         for list in &mut lists {
-            *list = reader.word(layout, "a core list")?;
+            *list = Word::read_le_args(reader, ctx)?.0;
         }
         let mut buckets = Vec::with_capacity(TABLE_SIZE);
         for _ in 0..TABLE_SIZE {
-            buckets.push(reader.word(layout, "ptable")?);
+            buckets.push(Word::read_le_args(reader, ctx)?.0);
         }
-        let [params, resources, ia, vs, ps, gs, tables] = lists;
-        let shaders_end = to_usize(params).saturating_add(core);
-        let shaders = reader
-            .take(shaders_end.saturating_sub(reader.at()), "the shaders")?
-            .to_vec();
-        let list = |slot: usize| core + width * slot;
-        expect("params", list(0), params, wide(reader.at() - core))?;
-        let params_end = to_usize(resources).saturating_add(core);
-        let params = reader
-            .take(params_end.saturating_sub(reader.at()), "the parameters")?
-            .to_vec();
-        expect("resources", list(1), resources, wide(reader.at() - core))?;
+        let [params, resources, ..] = lists;
+        // Each list starts where the one before it ends, at the offset the core holds for it.
+        let placed = |reader: &mut R, slot: usize| -> BinResult<()> {
+            let here = position(reader)?;
+            expect_at(
+                LIST_NAMES[slot],
+                core + width * wide(slot),
+                lists[slot],
+                here.saturating_sub(core),
+            )
+        };
+        let here = position(reader)?;
+        let shaders = read_bytes(
+            reader,
+            core.saturating_add(params).saturating_sub(here),
+            "the shaders",
+        )?;
+        placed(reader, 0)?;
+        let here = position(reader)?;
+        let params = read_bytes(
+            reader,
+            core.saturating_add(resources).saturating_sub(here),
+            "the parameters",
+        )?;
+        placed(reader, 1)?;
         let mut handles = Vec::new();
         for _ in 0..counts.resource_num {
-            handles.push(reader.u32("a resource")?);
+            handles.push(u32::read_le(reader)?);
         }
-        expect("ia_list", list(2), ia, wide(reader.at() - core))?;
-        let mut inputs = Vec::with_capacity(counts.ia_num.into());
+        placed(reader, 2)?;
+        let mut inputs = Vec::new();
         for _ in 0..counts.ia_num {
-            inputs.push(read_input(reader, layout)?);
+            let record = InputRecord::read_le_args(reader, ctx)?;
+            expect_at("playout", position(reader)? - width, record.playout.0, 0)?;
+            inputs.push(ShaderInput {
+                layouts: record.layouts,
+                crc: record.crc,
+            });
         }
         let mut codes = Vec::new();
-        for (slot, pointer, count) in [
-            (3, vs, counts.vs_num),
-            (4, ps, counts.ps_num),
-            (5, gs, counts.gs_num),
-        ] {
-            let name = ["vs_list", "ps_list", "gs_list"][slot - 3];
-            expect(name, list(slot), pointer, wide(reader.at() - core))?;
-            let mut programs = Vec::with_capacity(count.into());
+        for (slot, count) in [(3, counts.vs_num), (4, counts.ps_num), (5, counts.gs_num)] {
+            placed(reader, slot)?;
+            let mut programs = Vec::new();
             for _ in 0..count {
-                programs.push(read_code(reader, layout)?);
+                programs.push(read_code(reader, ctx)?);
             }
             codes.push(programs);
         }
-        expect("tables", list(6), tables, wide(reader.at() - core))?;
-        let mut entries = Vec::new();
+        placed(reader, 6)?;
+        let mut tables = Vec::new();
         for _ in 0..counts.table_num {
-            entries.push(read_table(reader)?);
+            let record = TableRecord::read_le(reader)?;
+            tables.push(ShaderTable {
+                id: record.id,
+                next: record.next,
+                index: bit_field(record.bits, 0, 31),
+                conflict: bit_field::<u8>(record.bits, 31, 1) != 0,
+            });
         }
-        expect("body_offset", 0x20, counts.body_offset, wide(reader.at()))?;
+        expect_at("body_offset", 0x20, counts.body_offset.0, position(reader)?)?;
         let mut lists = read_body(reader, codes, counts.body_size)?.into_iter();
         Ok(Self {
             shader_num: counts.shader_num,
@@ -289,161 +318,178 @@ impl Package {
             vertex: lists.next().unwrap_or_default(),
             pixel: lists.next().unwrap_or_default(),
             geometry: lists.next().unwrap_or_default(),
-            tables: entries,
+            tables,
         })
-    }
-
-    fn write(&self, writer: &mut Writer, layout: Layout) -> Result<(), Error> {
-        let width = layout.pointer_width();
-        if self.buckets.len() != TABLE_SIZE {
-            return Err(Error::Invalid {
-                what: "ptable",
-                why: "it has 4096 buckets",
-            });
-        }
-        let core_at = 0x20 + width;
-        let lists_at = core_at;
-        let shaders_at = lists_at + LISTS * width + TABLE_SIZE * width;
-        let params = shaders_at + self.shaders.len() - core_at;
-        let resources = params + self.params.len();
-        let ia = resources + 4 * self.resources.len();
-        let vs = ia + input_width(layout) * self.inputs.len();
-        let ps = vs + code_width(layout) * self.vertex.len();
-        let gs = ps + code_width(layout) * self.pixel.len();
-        let tables = gs + code_width(layout) * self.geometry.len();
-        let body_offset = core_at + tables + 16 * self.tables.len();
-        let programs = || self.vertex.iter().chain(&self.pixel).chain(&self.geometry);
-        let body_size: usize = programs().map(|program| program.code.len()).sum();
-        writer.u16(self.shader_num);
-        writer.u16(crate::core::count(self.vertex.len(), "vs_num")?);
-        writer.u16(crate::core::count(self.pixel.len(), "ps_num")?);
-        writer.u16(crate::core::count(self.geometry.len(), "gs_num")?);
-        writer.u16(crate::core::count(self.inputs.len(), "ia_num")?);
-        writer.u32(Writer::len32(self.tables.len(), "table_num")?);
-        writer.u32(Writer::len32(self.resources.len(), "resource_num")?);
-        writer.u32(Writer::len32(body_size, "body_size")?);
-        writer.word(wide(body_offset), layout, "body_offset")?;
-        for list in [params, resources, ia, vs, ps, gs, tables] {
-            writer.word(wide(list), layout, "a core list")?;
-        }
-        for bucket in &self.buckets {
-            writer.word(*bucket, layout, "ptable")?;
-        }
-        writer.bytes.extend_from_slice(&self.shaders);
-        writer.bytes.extend_from_slice(&self.params);
-        for handle in &self.resources {
-            writer.u32(*handle);
-        }
-        for input in &self.inputs {
-            for handle in input.layouts {
-                writer.u32(handle);
-            }
-            writer.u32(input.crc);
-            if layout == Layout::Ps4 {
-                writer.zeros(4);
-            }
-            writer.word(0, layout, "playout")?;
-        }
-        let mut pcode = 0usize;
-        for program in programs() {
-            let size = u32::try_from(program.code.len())
-                .map_err(|_| Error::Overflow { what: "codesize" })?;
-            writer.u32(
-                u32::from(program.reserved)
-                    | (u32::from(program.compiled) << 1)
-                    | (u32::from(program.regcount) << 2)
-                    | pack(size, 10, 22, "codesize")?,
-            );
-            writer.u32(program.crc);
-            writer.word(wide(pcode), layout, "pcode")?;
-            pcode += program.code.len();
-        }
-        for table in &self.tables {
-            writer.u64(table.id);
-            writer.u32(table.next);
-            writer.u32(
-                pack(table.index, 0, 31, "a table's index")? | (u32::from(table.conflict) << 31),
-            );
-        }
-        for program in programs() {
-            writer.bytes.extend_from_slice(&program.code);
-        }
-        Ok(())
     }
 }
 
-fn read_table(reader: &mut Reader<'_>) -> Result<ShaderTable, Error> {
-    let id = reader.u64("a table's id")?;
-    let next = reader.u32("a table's next")?;
-    let word = reader.u32("a table's index and conflict")?;
-    Ok(ShaderTable {
-        id,
-        next,
-        index: bits(word, 0, 31),
-        conflict: bits(word, 31, 1) != 0,
+fn read_code<R: Read + Seek>(reader: &mut R, ctx: Ctx) -> BinResult<Code> {
+    let record = CodeRecord::read_le_args(reader, ctx)?;
+    Ok(Code {
+        program: Program {
+            reserved: bit_field::<u8>(record.bits, 0, 1) != 0,
+            compiled: bit_field::<u8>(record.bits, 1, 1) != 0,
+            regcount: bit_field(record.bits, 2, 8),
+            crc: record.crc,
+            code: Vec::new(),
+        },
+        size: bit_field::<u32>(record.bits, 10, 22).into(),
+        at: position(reader)? - wide(ctx.pointer_width()),
+        pcode: record.pcode.0,
     })
 }
 
 /// The body: each list's programs in turn, each at the `pcode` its entry names, `body_size`
 /// bytes in all.
-fn read_body(
-    reader: &mut Reader<'_>,
+fn read_body<R: Read + Seek>(
+    reader: &mut R,
     codes: Vec<Vec<Code>>,
     body_size: u32,
-) -> Result<Vec<Vec<Program>>, Error> {
-    let mut offset = 0usize;
+) -> BinResult<Vec<Vec<Program>>> {
+    let mut offset = 0u64;
     let mut lists = Vec::with_capacity(codes.len());
     for programs in codes {
         let mut read = Vec::with_capacity(programs.len());
         for mut code in programs {
-            expect("pcode", code.at, code.pcode, wide(offset))?;
-            code.program.code = reader.take(code.size, PROGRAM_PAST_BODY)?.to_vec();
+            expect_at("pcode", code.at, code.pcode, offset)?;
+            code.program.code = read_bytes(reader, code.size, PROGRAM_PAST_BODY)?;
             offset += code.size;
             read.push(code.program);
         }
         lists.push(read);
     }
-    expect("body_size", 0x1c, body_size.into(), wide(offset))?;
+    expect_at("body_size", 0x1c, body_size.into(), offset)?;
     Ok(lists)
 }
 
-fn read_input(reader: &mut Reader<'_>, layout: Layout) -> Result<ShaderInput, Error> {
-    let mut layouts = [0; 4];
-    for handle in &mut layouts {
-        *handle = reader.u32("an input's layout")?;
+impl BinWrite for Package {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, ctx: Ctx) -> BinResult<()> {
+        let layout = ctx.layout;
+        let width = wide(ctx.pointer_width());
+        let start = position(writer)?;
+        if self.buckets.len() != TABLE_SIZE {
+            return Err(refused(
+                start,
+                Error::Invalid {
+                    what: "ptable",
+                    why: "it has 4096 buckets",
+                },
+            ));
+        }
+        let core = start + COUNTS + width;
+        let shaders = wide(LISTS + TABLE_SIZE) * width;
+        let params = shaders + wide(self.shaders.len());
+        let resources = params + wide(self.params.len());
+        let ia = resources + 4 * wide(self.resources.len());
+        let vs = ia + input_width(layout) * wide(self.inputs.len());
+        let ps = vs + code_width(layout) * wide(self.vertex.len());
+        let gs = ps + code_width(layout) * wide(self.pixel.len());
+        let tables = gs + code_width(layout) * wide(self.geometry.len());
+        let body_offset = core + tables + TABLE_WIDTH * wide(self.tables.len());
+        let body_size: usize = self.programs().map(|program| program.code.len()).sum();
+        Counts {
+            shader_num: self.shader_num,
+            vs_num: count_at(writer, self.vertex.len(), "vs_num")?,
+            ps_num: count_at(writer, self.pixel.len(), "ps_num")?,
+            gs_num: count_at(writer, self.geometry.len(), "gs_num")?,
+            ia_num: count_at(writer, self.inputs.len(), "ia_num")?,
+            table_num: count_at(writer, self.tables.len(), "table_num")?,
+            resource_num: count_at(writer, self.resources.len(), "resource_num")?,
+            body_size: count_at(writer, body_size, "body_size")?,
+            body_offset: Word(body_offset),
+        }
+        .write_le_args(writer, ctx)?;
+        for list in [params, resources, ia, vs, ps, gs, tables] {
+            Word(list).write_le_args(writer, ctx)?;
+        }
+        for bucket in &self.buckets {
+            Word(*bucket).write_le_args(writer, ctx)?;
+        }
+        writer.write_all(&self.shaders).map_err(binrw::Error::Io)?;
+        writer.write_all(&self.params).map_err(binrw::Error::Io)?;
+        self.resources.write_le(writer)?;
+        for input in &self.inputs {
+            InputRecord {
+                layouts: input.layouts,
+                crc: input.crc,
+                padding: Ps4Zeros,
+                playout: Word(0),
+            }
+            .write_le_args(writer, ctx)?;
+        }
+        let mut pcode = 0u64;
+        for program in self.programs() {
+            write_code(writer, program, pcode, ctx)?;
+            pcode += wide(program.code.len());
+        }
+        for table in &self.tables {
+            let here = position(writer)?;
+            let bits = pack_bits(&[
+                Bits {
+                    name: "a table's index",
+                    value: table.index,
+                    width: 31,
+                },
+                Bits {
+                    name: "a table's conflict",
+                    value: table.conflict.into(),
+                    width: 1,
+                },
+            ])
+            .map_err(|error| refused(here, error))?;
+            TableRecord {
+                id: table.id,
+                next: table.next,
+                bits,
+            }
+            .write_le(writer)?;
+        }
+        for program in self.programs() {
+            writer.write_all(&program.code).map_err(binrw::Error::Io)?;
+        }
+        Ok(())
     }
-    let crc = reader.u32("an input's crc")?;
-    if layout == Layout::Ps4 {
-        reader.zeros(4, "an input's padding")?;
-    }
-    let at = reader.at();
-    let playout = reader.word(layout, "playout")?;
-    expect("playout", at, playout, 0)?;
-    Ok(ShaderInput { layouts, crc })
 }
 
-fn read_code(reader: &mut Reader<'_>, layout: Layout) -> Result<Code, Error> {
-    let word = reader.u32("a program's bit fields")?;
-    let crc = reader.u32("a program's crc")?;
-    let at = reader.at();
-    let pcode = reader.word(layout, "pcode")?;
-    Ok(Code {
-        program: Program {
-            reserved: bits(word, 0, 1) != 0,
-            compiled: bits(word, 1, 1) != 0,
-            regcount: narrow(bits(word, 2, 8)),
-            crc,
-            code: Vec::new(),
+fn write_code<W: Write + Seek>(
+    writer: &mut W,
+    program: &Program,
+    pcode: u64,
+    ctx: Ctx,
+) -> BinResult<()> {
+    let here = position(writer)?;
+    let size: u32 = count_at(writer, program.code.len(), "codesize")?;
+    let bits = pack_bits(&[
+        Bits {
+            name: "reserved",
+            value: program.reserved.into(),
+            width: 1,
         },
-        size: to_usize(bits(word, 10, 22).into()),
-        at,
-        pcode,
-    })
-}
-
-/// A file offset as a `usize`, saturating where it cannot be one.
-fn to_usize(value: u64) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
+        Bits {
+            name: "compiled",
+            value: program.compiled.into(),
+            width: 1,
+        },
+        Bits {
+            name: "regcount",
+            value: program.regcount.into(),
+            width: 8,
+        },
+        Bits {
+            name: "codesize",
+            value: size,
+            width: 22,
+        },
+    ])
+    .map_err(|error| refused(here, error))?;
+    CodeRecord {
+        bits,
+        crc: program.crc,
+        pcode: Word(pcode),
+    }
+    .write_le_args(writer, ctx)
 }
 
 impl ShaderPackage {
@@ -484,11 +530,11 @@ impl Resource for ShaderPackage {
     const SEASON2_VERSION: Option<u32> = Some(crate::core::version16(VERSION));
 
     fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
+        parse_binrw(bytes, ctx, Self::CLASS)
     }
 
     fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
+        emit_binrw(self, ctx)
     }
 
     fn version_status(&self) -> VersionStatus {

@@ -145,7 +145,7 @@ fn resolve(effect: &Effect, paths: &[PathBuf]) -> (usize, usize) {
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
     {
         let bytes = std::fs::read(path).expect("the model reads");
-        let Ok(model) = ModelFile::read(&bytes, Layout::Pc) else {
+        let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
             continue;
         };
         for primitive in &model.primitives {

@@ -37,6 +37,9 @@
 //! `nDraw::OBJECT`. Those bytes hold file offsets for their own place, so the writer puts such
 //! an object back where it was read, in the layout it was read in, and refuses to move it.
 //!
+//! `magic` and `major_version` are read as one six-byte magic, so a file of another major
+//! version is refused; a file of another minor version is kept as bytes ([`Shader::Unknown`]).
+//!
 //! The writer lays every object out again, computes each pointer and count, and writes the
 //! string pool it was read with, each name not in it added at its end. A name is written as
 //! the first place in the pool that holds its text and a NUL, where the reader also requires it.
@@ -45,12 +48,16 @@ pub(crate) mod fields;
 mod pool;
 mod records;
 
-use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, VersionStatus};
-use crate::stream::{Reader, Writer};
-use crate::{Error, FieldRow, Layout, Text, expect, wide};
+use crate::core::{
+    Bits, Ctx, FieldTable, Ps4Route, Rest, Word, at, bit_field, count, pack_bits, position,
+    refused, resource, stream_end,
+};
+use crate::{Error, FieldRow, Layout, Text, wide};
+use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 /// `magic`, `MFX\0`.
 pub const MAGIC: u32 = 0x0058_464d;
@@ -89,25 +96,22 @@ pub const KEPT_MOVED: Error = Error::Invalid {
     why: "its bytes hold file offsets for the place and layout it was read at, so it cannot move",
 };
 
-/// An effect file: its `major_version`, then the minor version that selects its layout.
+/// An effect file: `magic` and `major_version` (0x4035, the only one the load reads), then the
+/// minor version that selects its layout.
+#[resource(
+    class = "rShader2",
+    ext = "mfx",
+    magic = b"MFX\0\x35\x40",
+    ps4 = Ps4Route::Direct,
+    season2 = V33
+)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Shader {
-    pub major_version: u16,
-    pub data: ShaderData,
-}
-
-/// The file after its versions.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ShaderData {
-    /// `major_version` 0x4035 and `minor_version` 33, which the season 2 build loads.
-    V33(Effect),
-    /// Another version, with no layout here, kept as bytes.
-    Unknown {
-        version: u16,
-        #[serde(with = "crate::bytes")]
-        bytes: Vec<u8>,
-    },
+pub enum Shader {
+    /// `rShader2::MINOR_VERSION`, the version the season 2 build loads.
+    #[brw(magic = 33u16)]
+    V33(#[brw(args_raw = ctx)] Effect),
+    /// Another minor version, with no layout here, kept as bytes.
+    Unknown { version: u16, bytes: Rest },
 }
 
 /// Version 33's header after the versions, its objects and its string pool.
@@ -171,17 +175,17 @@ pub struct Kept {
 impl Shader {
     /// The effect file's objects and pool, `None` for a version kept as bytes.
     pub const fn effect(&self) -> Option<&Effect> {
-        match &self.data {
-            ShaderData::V33(effect) => Some(effect),
-            ShaderData::Unknown { .. } => None,
+        match self {
+            Self::V33(effect) => Some(effect),
+            Self::Unknown { .. } => None,
         }
     }
 
     /// The effect file's objects and pool to change, `None` for a version kept as bytes.
     pub const fn effect_mut(&mut self) -> Option<&mut Effect> {
-        match &mut self.data {
-            ShaderData::V33(effect) => Some(effect),
-            ShaderData::Unknown { .. } => None,
+        match self {
+            Self::V33(effect) => Some(effect),
+            Self::Unknown { .. } => None,
         }
     }
 }
@@ -228,151 +232,119 @@ impl Effect {
     }
 }
 
-impl Shader {
-    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
-        let magic = reader.u32("magic")?;
-        expect("magic", 0, magic.into(), MAGIC.into())?;
-        let major_version = reader.u16("major_version")?;
-        let minor_version = reader.u16("minor_version")?;
-        if (major_version, minor_version) != (MAJOR_VERSION, MINOR_VERSION) {
-            let rest = reader.take(reader.remaining(), "the file")?;
-            return Ok(Self {
-                major_version,
-                data: ShaderData::Unknown {
-                    version: minor_version,
-                    bytes: rest.to_vec(),
-                },
-            });
+impl Effect {
+    /// The value of the word after the first object's `hash` in the PS4 layout, which every
+    /// object's must equal; 0 in the PC layout or a file with no object.
+    fn first_padding<R: Read + Seek>(reader: &mut R, offsets: &[u64], ctx: Ctx) -> BinResult<u32> {
+        let Some(first) = offsets.iter().find(|offset| **offset != 0) else {
+            return Ok(0);
+        };
+        if ctx.layout == Layout::Pc {
+            return Ok(0);
         }
-        let effect = Effect::read(&mut reader, bytes, layout)?;
-        Ok(Self {
-            major_version,
-            data: ShaderData::V33(effect),
-        })
-    }
-
-    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        let mut writer = Writer::default();
-        writer.u32(MAGIC);
-        writer.u16(self.major_version);
-        match &self.data {
-            ShaderData::V33(effect) => {
-                if self.major_version != MAJOR_VERSION {
-                    return Err(Error::Invalid {
-                        what: "major_version",
-                        why: "version 33's layout is that of major version 0x4035",
-                    });
-                }
-                writer.u16(MINOR_VERSION);
-                effect.write(&mut writer, layout)?;
-            }
-            ShaderData::Unknown { version, bytes } => {
-                if (self.major_version, *version) == (MAJOR_VERSION, MINOR_VERSION) {
-                    return Err(crate::core::KNOWN_VERSION);
-                }
-                writer.u16(*version);
-                writer.bytes.extend_from_slice(bytes);
-            }
-        }
-        Ok(writer.bytes)
+        let here = position(reader)?;
+        seek(reader, first.saturating_add(0x1c))?;
+        let fill = u32::read_le(reader)?;
+        seek(reader, here)?;
+        Ok(fill)
     }
 }
 
-impl Effect {
-    fn read(reader: &mut Reader<'_>, bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let shader_version = reader.u32("shader_version")?;
-        let object_num = reader.u32("object_num")?;
-        let pool_at = reader.word(layout, "string_pool")?;
-        let count =
-            usize::try_from(object_num).map_err(|_| Error::Overflow { what: "object_num" })?;
-        let mut offsets = Vec::with_capacity(count.min(reader.remaining()));
-        for _ in 0..count {
-            offsets.push(reader.word(layout, "pobjects")?);
+impl BinRead for Effect {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, ctx: Ctx) -> BinResult<Self> {
+        let shader_version = u32::read_le(reader)?;
+        let object_num = u32::read_le(reader)?;
+        let Word(pool_at) = Word::read_le_args(reader, ctx)?;
+        let table = position(reader)?;
+        let mut offsets = Vec::new();
+        for _ in 0..object_num {
+            offsets.push(Word::read_le_args(reader, ctx)?.0);
         }
-        let pool_start = usize::try_from(pool_at).unwrap_or(usize::MAX);
-        let pool = Pool::new(bytes.get(pool_start..).ok_or(Error::Truncated {
-            what: "the string pool",
-            at: pool_start,
-        })?);
+        let objects_at = position(reader)?;
+        let end = stream_end(reader)?;
+        if pool_at > end {
+            return Err(refused(
+                0x10,
+                Error::Truncated {
+                    what: "the string pool",
+                    at: at(pool_at),
+                },
+            ));
+        }
+        seek(reader, pool_at)?;
+        let bytes = read_bytes(reader, end - pool_at, "the string pool")?;
+        seek(reader, objects_at)?;
+        let pool = Pool::new(&bytes);
         let index = pool.index();
-        let ends = object_ends(&offsets, pool_at);
-        let fill = first_padding(bytes, &offsets, layout);
+        let fill = Self::first_padding(reader, &offsets, ctx)?;
         let place = records::Place {
-            layout,
+            ctx,
             pool: &pool,
             index: &index,
             fill,
         };
+        let ends = object_ends(&offsets, pool_at);
+        let width = wide(ctx.pointer_width());
         let mut objects = Vec::with_capacity(offsets.len());
-        for (slot, offset) in offsets.iter().enumerate() {
+        for ((slot, offset), end) in (0u64..).zip(&offsets).zip(ends) {
             if *offset == 0 {
                 objects.push(None);
                 continue;
             }
-            let at = reader.at();
-            expect(
-                "an object's offset",
-                0x10 + layout.pointer_width() * (slot + 1),
-                *offset,
-                wide(at),
-            )?;
-            let end = usize::try_from(ends[slot]).unwrap_or(usize::MAX);
-            let object = read_object(reader, end, place)?;
-            objects.push(Some(object));
+            let here = position(reader)?;
+            expect_at("an object's offset", table + width * slot, *offset, here)?;
+            objects.push(Some(read_object(reader, end, place)?));
         }
-        expect("string_pool", 0x10, pool_at, wide(reader.at()))?;
-        reader.take(reader.remaining(), "the string pool")?;
+        let here = position(reader)?;
+        expect_at("string_pool", 0x10, pool_at, here)?;
+        seek(reader, end)?;
         Ok(Self {
             shader_version,
             objects,
-            string_pool: pool.bytes().to_vec(),
+            string_pool: bytes,
             fill,
         })
     }
+}
 
-    fn write(&self, writer: &mut Writer, layout: Layout) -> Result<(), Error> {
+impl BinWrite for Effect {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, ctx: Ctx) -> BinResult<()> {
         let mut pool = pool::Builder::new(&self.string_pool);
         let out = records::Out {
-            layout,
+            ctx,
             fill: self.fill,
         };
-        writer.u32(self.shader_version);
-        let count = Writer::len32(self.objects.len(), "object_num")?;
-        writer.u32(count);
-        let width = layout.pointer_width();
-        let table = writer.bytes.len();
-        writer.zeros(width * (self.objects.len() + 1));
+        self.shader_version.write_le(writer)?;
+        let count: u32 = count_at(writer, self.objects.len(), "object_num")?;
+        count.write_le(writer)?;
+        let table = position(writer)?;
+        let width = ctx.pointer_width();
+        writer
+            .write_all(&vec![0; width * (self.objects.len() + 1)])
+            .map_err(binrw::Error::Io)?;
         let mut offsets = Vec::with_capacity(self.objects.len());
         for object in &self.objects {
             match object {
                 None => offsets.push(0),
                 Some(object) => {
-                    offsets.push(wide(writer.bytes.len()));
+                    offsets.push(position(writer)?);
                     write_object(writer, object, out, &mut pool)?;
                 }
             }
         }
-        let pool_at = wide(writer.bytes.len());
-        writer.bytes.extend_from_slice(pool.bytes());
-        let mut header = Writer::default();
-        header.word(pool_at, layout, "string_pool")?;
+        let pool_at = position(writer)?;
+        writer.write_all(pool.bytes()).map_err(binrw::Error::Io)?;
+        let end = position(writer)?;
+        seek(writer, table)?;
+        Word(pool_at).write_le_args(writer, ctx)?;
         for offset in offsets {
-            header.word(offset, layout, "pobjects")?;
+            Word(offset).write_le_args(writer, ctx)?;
         }
-        writer.bytes[table..table + header.bytes.len()].copy_from_slice(&header.bytes);
-        Ok(())
-    }
-}
-
-/// The PS4 layout's padding value: the word after the first object's `hash`; 0 in the PC
-/// layout or a file with no object.
-fn first_padding(bytes: &[u8], offsets: &[u64], layout: Layout) -> u32 {
-    let first = offsets.iter().find(|offset| **offset != 0);
-    let at = first.and_then(|offset| usize::try_from(*offset).ok());
-    match (layout, at.and_then(|at| bytes.get(at + 0x1c..at + 0x20))) {
-        (Layout::Ps4, Some(word)) => u32::from_le_bytes([word[0], word[1], word[2], word[3]]),
-        _ => 0,
+        seek(writer, end)
     }
 }
 
@@ -389,157 +361,217 @@ fn object_ends(offsets: &[u64], pool_at: u64) -> Vec<u64> {
     ends
 }
 
-/// The fields of `nDraw::OBJECT` but its name pointers.
-struct ObjectHeader {
-    kind: u8,
-    attr: u16,
-    annotation_num: u16,
-    sindex: u16,
-    index: u16,
+/// `nDraw::OBJECT` as the file holds it: names and annotations as offsets, the bit fields as
+/// words.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct ObjectRecord {
+    #[brw(args_raw = ctx)]
+    name: Word,
+    #[brw(args_raw = ctx)]
+    sname: Word,
+    /// `type:6`, `attr:16`, `annotation_num:10`.
+    bits: u32,
+    /// `sindex:16`, `index:16`.
+    slots: u32,
     hash: u32,
-    annotations: u64,
+    /// `padding1`, in the PS4 layout only.
+    #[brw(if(ctx.layout == Layout::Ps4))]
+    padding: u32,
+    #[brw(args_raw = ctx)]
+    annotations: Word,
 }
 
-fn read_object(
-    reader: &mut Reader<'_>,
-    end: usize,
+fn read_object<R: Read + Seek>(
+    reader: &mut R,
+    end: u64,
     place: records::Place<'_, '_>,
-) -> Result<Object, Error> {
-    let records::Place {
-        layout,
-        pool,
-        index,
-        fill,
-    } = place;
-    let at = reader.at();
-    let name = pool.name(reader, layout, index, "an object's name")?;
-    let sname = pool.name(reader, layout, index, "an object's sname")?;
-    let bits = reader.u32("an object's type, attr and annotation_num")?;
-    let slots = reader.u32("an object's sindex and index")?;
-    let hash = reader.u32("an object's hash")?;
-    if layout == Layout::Ps4 {
-        records::read_padding(reader, fill, "an object's padding")?;
+) -> BinResult<Object> {
+    let ctx = place.ctx;
+    let at_object = position(reader)?;
+    let record = ObjectRecord::read_le_args(reader, ctx)?;
+    let width = wide(ctx.pointer_width());
+    let name = place.name(record.name.0, at_object, "an object's name")?;
+    let sname = place.name(record.sname.0, at_object + width, "an object's sname")?;
+    if ctx.layout == Layout::Ps4 {
+        expect_at(
+            "an object's padding",
+            at_object + 2 * width + 12,
+            record.padding.into(),
+            place.fill.into(),
+        )?;
     }
-    let header = ObjectHeader {
-        kind: crate::stream::narrow(crate::stream::bits(bits, 0, 6)),
-        attr: crate::stream::narrow(crate::stream::bits(bits, 6, 16)),
-        annotation_num: crate::stream::narrow(crate::stream::bits(bits, 22, 10)),
-        sindex: crate::stream::narrow(crate::stream::bits(slots, 0, 16)),
-        index: crate::stream::narrow(crate::stream::bits(slots, 16, 16)),
-        hash,
-        annotations: reader.word(layout, "an object's annotations")?,
-    };
-    let plain = header.annotation_num == 0 && header.annotations == 0;
-
-    let body = match header.kind {
+    let annotation_num: u16 = bit_field(record.bits, 22, 10);
+    let plain = annotation_num == 0 && record.annotations.0 == 0;
+    let kind: u8 = bit_field(record.bits, 0, 6);
+    let body = match kind {
         INPUTLAYOUT if plain => ObjectBody::InputLayout(InputLayout::read(reader, place)?),
         CBUFFER if plain => ObjectBody::ConstantBuffer(ConstantBuffer::read(reader, place)?),
         _ => {
-            let length = end.checked_sub(reader.at()).ok_or(Error::Truncated {
-                what: "an object",
-                at,
-            })?;
+            let here = position(reader)?;
+            if end < here {
+                return Err(refused(
+                    at_object,
+                    Error::Truncated {
+                        what: "an object",
+                        at: at(at_object),
+                    },
+                ));
+            }
             ObjectBody::Kept(Kept {
-                layout,
-                at: wide(at),
-                annotation_num: header.annotation_num,
-                annotations: header.annotations,
-                bytes: reader.take(length, "an object")?.to_vec(),
+                layout: ctx.layout,
+                at: at_object,
+                annotation_num,
+                annotations: record.annotations.0,
+                bytes: read_bytes(reader, end - here, "an object")?,
             })
         }
     };
-    if reader.at() != end {
-        return Err(Error::Invalid {
-            what: "an object",
-            why: "it ends before the next object starts",
-        });
+    if position(reader)? != end {
+        return Err(refused(
+            at_object,
+            Error::Invalid {
+                what: "an object",
+                why: "it ends before the next object starts",
+            },
+        ));
     }
     Ok(Object {
         name,
         sname,
-        kind: header.kind,
-        attr: header.attr,
-        sindex: header.sindex,
-        index: header.index,
-        hash: header.hash,
+        kind,
+        attr: bit_field(record.bits, 6, 16),
+        sindex: bit_field(record.slots, 0, 16),
+        index: bit_field(record.slots, 16, 16),
+        hash: record.hash,
         body,
     })
 }
 
-fn write_object(
-    writer: &mut Writer,
+fn write_object<W: Write + Seek>(
+    writer: &mut W,
     object: &Object,
     out: records::Out,
     pool: &mut pool::Builder,
-) -> Result<(), Error> {
-    let records::Out { layout, fill } = out;
-    let at = wide(writer.bytes.len());
-    let (annotation_num, annotations) = match &object.body {
+) -> BinResult<()> {
+    let at_object = position(writer)?;
+    let (annotation_num, annotations, expected) = match &object.body {
         ObjectBody::Kept(kept) => {
-            if kept.at != at || kept.layout != layout {
-                return Err(KEPT_MOVED);
+            if kept.at != at_object || kept.layout != out.ctx.layout {
+                return Err(refused(at_object, KEPT_MOVED));
             }
-            (kept.annotation_num, kept.annotations)
+            (kept.annotation_num, kept.annotations, None)
         }
-        ObjectBody::InputLayout(_) | ObjectBody::ConstantBuffer(_) => (0, 0),
-    };
-    let expected = match &object.body {
-        ObjectBody::InputLayout(_) => Some(INPUTLAYOUT),
-        ObjectBody::ConstantBuffer(_) => Some(CBUFFER),
-        ObjectBody::Kept(_) => None,
+        ObjectBody::InputLayout(_) => (0, 0, Some(INPUTLAYOUT)),
+        ObjectBody::ConstantBuffer(_) => (0, 0, Some(CBUFFER)),
     };
     if expected.is_some_and(|kind| kind != object.kind) {
-        return Err(Error::Invalid {
-            what: "an object's type",
-            why: "it is not the kind its body is",
-        });
+        return Err(refused(
+            at_object,
+            Error::Invalid {
+                what: "an object's type",
+                why: "it is not the kind its body is",
+            },
+        ));
     }
-    pool.write_name(writer, object.name.as_ref(), layout, "an object's name")?;
-    pool.write_name(writer, object.sname.as_ref(), layout, "an object's sname")?;
-    let bits = crate::stream::pack(object.kind.into(), 0, 6, "an object's type")?
-        | crate::stream::pack(object.attr.into(), 6, 16, "an object's attr")?
-        | crate::stream::pack(annotation_num.into(), 22, 10, "an object's annotation_num")?;
-    writer.u32(bits);
-    writer.u32(u32::from(object.sindex) | (u32::from(object.index) << 16));
-    writer.u32(object.hash);
-    if layout == Layout::Ps4 {
-        writer.u32(fill);
-    }
-    writer.word(annotations, layout, "an object's annotations")?;
+    let bits = pack_bits(&[
+        Bits {
+            name: "an object's type",
+            value: object.kind.into(),
+            width: 6,
+        },
+        Bits {
+            name: "an object's attr",
+            value: object.attr.into(),
+            width: 16,
+        },
+        Bits {
+            name: "an object's annotation_num",
+            value: annotation_num.into(),
+            width: 10,
+        },
+    ])
+    .map_err(|error| refused(at_object, error))?;
+    let record = ObjectRecord {
+        name: Word(
+            pool.offset(object.name.as_ref(), "an object's name")
+                .map_err(|error| refused(at_object, error))?,
+        ),
+        sname: Word(
+            pool.offset(object.sname.as_ref(), "an object's sname")
+                .map_err(|error| refused(at_object, error))?,
+        ),
+        bits,
+        slots: u32::from(object.sindex) | (u32::from(object.index) << 16),
+        hash: object.hash,
+        padding: out.fill,
+        annotations: Word(annotations),
+    };
+    record.write_le_args(writer, out.ctx)?;
     match &object.body {
         ObjectBody::InputLayout(input) => input.write(writer, out, pool),
         ObjectBody::ConstantBuffer(buffer) => buffer.write(writer, out, pool),
-        ObjectBody::Kept(kept) => {
-            writer.bytes.extend_from_slice(&kept.bytes);
-            Ok(())
-        }
+        ObjectBody::Kept(kept) => writer.write_all(&kept.bytes).map_err(binrw::Error::Io),
     }
+}
+
+/// The refusal at `at` unless `found` is `expected`.
+pub(crate) fn expect_at(
+    what: &'static str,
+    at_field: u64,
+    found: u64,
+    expected: u64,
+) -> BinResult<()> {
+    if found == expected {
+        Ok(())
+    } else {
+        Err(refused(
+            at_field,
+            Error::Unexpected {
+                what,
+                at: at(at_field),
+                found,
+                expected,
+            },
+        ))
+    }
+}
+
+/// `count` bytes at the stream's position, `what`, refused where the stream ends first.
+pub(crate) fn read_bytes<R: Read + Seek>(
+    reader: &mut R,
+    count: u64,
+    what: &'static str,
+) -> BinResult<Vec<u8>> {
+    let here = position(reader)?;
+    if here.saturating_add(count) > stream_end(reader)? {
+        return Err(refused(here, Error::Truncated { what, at: at(here) }));
+    }
+    let mut bytes = vec![0; at(count)];
+    reader.read_exact(&mut bytes).map_err(binrw::Error::Io)?;
+    Ok(bytes)
+}
+
+/// The stream moved to `to`.
+pub(crate) fn seek<S: Seek>(stream: &mut S, to: u64) -> BinResult<()> {
+    stream
+        .seek(SeekFrom::Start(to))
+        .map(|_| ())
+        .map_err(binrw::Error::Io)
+}
+
+/// `len` as a count field, refused at the stream's position when `T` cannot hold it.
+pub(crate) fn count_at<T: TryFrom<usize>, S: Seek>(
+    stream: &mut S,
+    len: usize,
+    what: &'static str,
+) -> BinResult<T> {
+    let here = position(stream)?;
+    count(len, what).map_err(|error| refused(here, error))
 }
 
 impl FieldTable for Shader {
     fn field_table(layout: Layout) -> Vec<FieldRow> {
         fields::effect(layout)
-    }
-}
-
-impl Resource for Shader {
-    const CLASS: &'static str = "rShader2";
-    const EXTENSION: &'static str = "mfx";
-    const PS4: Ps4Route = Ps4Route::Direct;
-    const SEASON2_VERSION: Option<u32> = Some(crate::core::version16(MINOR_VERSION));
-
-    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
-    }
-
-    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
-    }
-
-    fn version_status(&self) -> VersionStatus {
-        match &self.data {
-            ShaderData::V33(_) => VersionStatus::Season2,
-            ShaderData::Unknown { version, .. } => VersionStatus::Unknown((*version).into()),
-        }
     }
 }

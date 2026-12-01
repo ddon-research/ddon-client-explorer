@@ -15,7 +15,7 @@ mod support;
 use ddon_schema::core::{Resource, VersionStatus};
 use ddon_schema::shader::{
     self, ConstantBuffer, Effect, InputElement, InputLayout, Kept, Object, ObjectBody, Shader,
-    ShaderData, Variable,
+    Variable,
 };
 use ddon_schema::{Error, Layout, Text};
 use rstest::rstest;
@@ -80,27 +80,24 @@ fn effect() -> Shader {
         variables: vec![fog, variable("fNear", 1, None)],
         initial_values: vec![0, 0x3f80_0000, 7],
     };
-    Shader {
-        major_version: shader::MAJOR_VERSION,
-        data: ShaderData::V33(Effect {
-            shader_version: 0x4363_cdf4,
-            objects: vec![
-                None,
-                Some(object(
-                    "IATest",
-                    shader::INPUTLAYOUT,
-                    ObjectBody::InputLayout(layout),
-                )),
-                Some(object(
-                    "CBTest",
-                    shader::CBUFFER,
-                    ObjectBody::ConstantBuffer(buffer),
-                )),
-            ],
-            string_pool: POOL.to_vec(),
-            fill: 0,
-        }),
-    }
+    Shader::V33(Effect {
+        shader_version: 0x4363_cdf4,
+        objects: vec![
+            None,
+            Some(object(
+                "IATest",
+                shader::INPUTLAYOUT,
+                ObjectBody::InputLayout(layout),
+            )),
+            Some(object(
+                "CBTest",
+                shader::CBUFFER,
+                ObjectBody::ConstantBuffer(buffer),
+            )),
+        ],
+        string_pool: POOL.to_vec(),
+        fill: 0,
+    })
 }
 
 /// The pool `effect`'s names give, from one that holds only `IATest`.

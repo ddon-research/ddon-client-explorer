@@ -3,37 +3,56 @@
 //! annotations and initial values.
 
 use super::pool::{Builder, Pool, PoolIndex};
-use crate::stream::{Reader, Writer, bits, narrow, pack};
-use crate::{Error, Layout, Text, expect, wide};
+use super::{count_at, expect_at, seek};
+use crate::core::{Align, Bits, Ctx, Ps4Zeros, Word, at, bit_field, pack_bits, position, refused};
+use crate::{Error, Text, wide};
+use binrw::{BinRead, BinResult, BinWrite, binrw};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Seek, Write};
 
 /// Where a record is read: the layout and the string pool its names are in.
 #[derive(Clone, Copy)]
 pub(super) struct Place<'p, 'a> {
-    pub(super) layout: Layout,
+    pub(super) ctx: Ctx,
     pub(super) pool: &'p Pool<'a>,
     pub(super) index: &'p PoolIndex<'a>,
     /// The value of the word after an object's `hash` in the PS4 layout.
     pub(super) fill: u32,
 }
 
+impl Place<'_, '_> {
+    /// The text of the name at pool offset `offset`, which the file holds at `at_field`.
+    pub(super) fn name(
+        &self,
+        offset: u64,
+        at_field: u64,
+        what: &'static str,
+    ) -> BinResult<Option<Text>> {
+        self.pool
+            .name(self.index, offset, at(at_field), what)
+            .map_err(|error| refused(at_field, error))
+    }
+}
+
 /// How a record is written.
 #[derive(Clone, Copy)]
 pub(super) struct Out {
-    pub(super) layout: Layout,
+    pub(super) ctx: Ctx,
     /// The value of the word after an object's `hash` in the PS4 layout.
     pub(super) fill: u32,
 }
 
-/// The word after an object's `hash` in the PS4 layout, which must hold the file's `fill`.
-pub(super) fn read_padding(
-    reader: &mut Reader<'_>,
-    fill: u32,
+/// The offset `name` is written as, refused at the stream's position.
+fn name_offset<W: Seek>(
+    writer: &mut W,
+    pool: &mut Builder,
+    name: Option<&Text>,
     what: &'static str,
-) -> Result<(), Error> {
-    let at = reader.at();
-    let word = reader.u32(what)?;
-    expect(what, at, word.into(), fill.into())
+) -> BinResult<Word> {
+    let here = position(writer)?;
+    pool.offset(name, what)
+        .map(Word)
+        .map_err(|error| refused(here, error))
 }
 
 /// An input layout: the vertex stride and its elements.
@@ -103,191 +122,266 @@ pub struct Variable {
 impl InputElement {
     /// The element's word of bit fields, refused where a value does not fit its width.
     pub fn bits(&self) -> Result<u32, Error> {
-        Ok(pack(self.sindex.into(), 0, 6, "sindex")?
-            | pack(self.format.into(), 6, 5, "format")?
-            | pack(self.count.into(), 11, 7, "count")?
-            | pack(self.start.into(), 18, 4, "start")?
-            | pack(self.offset.into(), 22, 9, "offset")?
-            | pack(self.instance.into(), 31, 1, "instance")?)
+        pack_bits(&[
+            Bits {
+                name: "sindex",
+                value: self.sindex.into(),
+                width: 6,
+            },
+            Bits {
+                name: "format",
+                value: self.format.into(),
+                width: 5,
+            },
+            Bits {
+                name: "count",
+                value: self.count.into(),
+                width: 7,
+            },
+            Bits {
+                name: "start",
+                value: self.start.into(),
+                width: 4,
+            },
+            Bits {
+                name: "offset",
+                value: self.offset.into(),
+                width: 9,
+            },
+            Bits {
+                name: "instance",
+                value: self.instance.into(),
+                width: 1,
+            },
+        ])
     }
 
     /// The element of `sname` with the fields of `word`.
     pub fn from_bits(sname: Option<Text>, word: u32) -> Self {
         Self {
             sname,
-            sindex: narrow(bits(word, 0, 6)),
-            format: narrow(bits(word, 6, 5)),
-            count: narrow(bits(word, 11, 7)),
-            start: narrow(bits(word, 18, 4)),
-            offset: narrow(bits(word, 22, 9)),
-            instance: bits(word, 31, 1) != 0,
+            sindex: bit_field(word, 0, 6),
+            format: bit_field(word, 6, 5),
+            count: bit_field(word, 11, 7),
+            start: bit_field(word, 18, 4),
+            offset: bit_field(word, 22, 9),
+            instance: bit_field::<u8>(word, 31, 1) != 0,
         }
     }
 }
 
+/// An input layout's head: `element_num`, `stride`, and the pointer the load fills.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct LayoutHead {
+    element_num: u16,
+    stride: u16,
+    #[brw(args_raw = ctx)]
+    padding: Ps4Zeros<4>,
+    #[brw(args_raw = ctx)]
+    elements: Word,
+}
+
+/// `nDraw::INPUT_ELEMENT` as the file holds it.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct ElementRecord {
+    #[brw(args_raw = ctx)]
+    sname: Word,
+    /// `sindex:6`, `format:5`, `count:7`, `start:4`, `offset:9`, `instance:1`.
+    bits: u32,
+    #[brw(args_raw = ctx)]
+    padding: Ps4Zeros<4>,
+}
+
 impl InputLayout {
-    pub(super) fn read(reader: &mut Reader<'_>, place: Place<'_, '_>) -> Result<Self, Error> {
-        let count = reader.u16("element_num")?;
-        let stride = reader.u16("stride")?;
-        if place.layout == Layout::Ps4 {
-            reader.zeros(4, "an input layout's padding")?;
+    pub(super) fn read<R: Read + Seek>(reader: &mut R, place: Place<'_, '_>) -> BinResult<Self> {
+        let ctx = place.ctx;
+        let head = LayoutHead::read_le_args(reader, ctx)?;
+        let pointer_at = position(reader)? - wide(ctx.pointer_width());
+        expect_at("an input layout's elements", pointer_at, head.elements.0, 0)?;
+        let mut elements = Vec::new();
+        for _ in 0..head.element_num {
+            let element_at = position(reader)?;
+            let record = ElementRecord::read_le_args(reader, ctx)?;
+            let sname = place.name(record.sname.0, element_at, "an element's sname")?;
+            elements.push(InputElement::from_bits(sname, record.bits));
         }
-        let at = reader.at();
-        let pointer = reader.word(place.layout, "an input layout's elements")?;
-        expect("an input layout's elements", at, pointer, 0)?;
-        let mut elements = Vec::with_capacity(usize::from(count));
-        for _ in 0..count {
-            let sname = place
-                .pool
-                .name(reader, place.layout, place.index, "an element's sname")?;
-            let word = reader.u32("an element's bit fields")?;
-            if place.layout == Layout::Ps4 {
-                reader.zeros(4, "an element's padding")?;
-            }
-            elements.push(InputElement::from_bits(sname, word));
-        }
-        Ok(Self { stride, elements })
+        Ok(Self {
+            stride: head.stride,
+            elements,
+        })
     }
 
-    pub(super) fn write(
+    pub(super) fn write<W: Write + Seek>(
         &self,
-        writer: &mut Writer,
+        writer: &mut W,
         out: Out,
         pool: &mut Builder,
-    ) -> Result<(), Error> {
-        let count: u16 = crate::core::count(self.elements.len(), "element_num")?;
-        writer.u16(count);
-        writer.u16(self.stride);
-        if out.layout == Layout::Ps4 {
-            writer.zeros(4);
+    ) -> BinResult<()> {
+        LayoutHead {
+            element_num: count_at(writer, self.elements.len(), "element_num")?,
+            stride: self.stride,
+            padding: Ps4Zeros,
+            elements: Word(0),
         }
-        writer.word(0, out.layout, "an input layout's elements")?;
+        .write_le_args(writer, out.ctx)?;
         for element in &self.elements {
-            pool.write_name(
-                writer,
-                element.sname.as_ref(),
-                out.layout,
-                "an element's sname",
-            )?;
-            writer.u32(element.bits()?);
-            if out.layout == Layout::Ps4 {
-                writer.zeros(4);
+            let here = position(writer)?;
+            ElementRecord {
+                sname: name_offset(writer, pool, element.sname.as_ref(), "an element's sname")?,
+                bits: element.bits().map_err(|error| refused(here, error))?,
+                padding: Ps4Zeros,
             }
+            .write_le_args(writer, out.ctx)?;
         }
         Ok(())
     }
 }
 
-/// The alignment of a constant buffer's initial values from the file's start.
-const INITIAL_VALUES_ALIGN: usize = 16;
+/// A constant buffer's head: its size in words, its variable count, its id, and the pointers
+/// to its variables and its initial values.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct BufferHead {
+    size: u16,
+    variable_num: u16,
+    id: u32,
+    #[brw(args_raw = ctx)]
+    variables: Word,
+    #[brw(args_raw = ctx)]
+    initial_values: Word,
+}
 
 impl ConstantBuffer {
-    pub(super) fn read(reader: &mut Reader<'_>, place: Place<'_, '_>) -> Result<Self, Error> {
-        let size = reader.u16("a constant buffer's size")?;
-        let count = reader.u16("a constant buffer's variable count")?;
-        let id = reader.u32("a constant buffer's id")?;
-        let variables_at = reader.at();
-        let variables = reader.word(place.layout, "a constant buffer's variables")?;
-        let values_at = reader.at();
-        let values = reader.word(place.layout, "a constant buffer's initial values")?;
-        let start = wide(reader.at());
-        expect(
+    pub(super) fn read<R: Read + Seek>(reader: &mut R, place: Place<'_, '_>) -> BinResult<Self> {
+        let ctx = place.ctx;
+        let head_at = position(reader)?;
+        let head = BufferHead::read_le_args(reader, ctx)?;
+        let start = position(reader)?;
+        let variables_at = head_at + 8;
+        let values_at = variables_at + wide(ctx.pointer_width());
+        let expected = if head.variable_num == 0 { 0 } else { start };
+        expect_at(
             "a constant buffer's variables",
             variables_at,
-            variables,
-            if count == 0 { 0 } else { start },
+            head.variables.0,
+            expected,
         )?;
-        let variables = Variable::read_list(reader, place, count.into())?;
-        let aligned = reader.at().next_multiple_of(INITIAL_VALUES_ALIGN);
-        expect(
+        let variables = Variable::read_list(reader, place, head.variable_num.into())?;
+        let aligned = position(reader)?.next_multiple_of(16);
+        expect_at(
             "a constant buffer's initial values",
             values_at,
-            values,
-            wide(aligned),
+            head.initial_values.0,
+            aligned,
         )?;
-        reader.zeros(
-            aligned - reader.at(),
-            "the padding before a constant buffer's initial values",
-        )?;
-        let initial_values = words(reader, size.into(), "a constant buffer's initial values")?;
+        Align::<16>::read_le(reader)?;
+        let initial_values = words(reader, head.size.into())?;
         Ok(Self {
-            id,
+            id: head.id,
             variables,
             initial_values,
         })
     }
 
-    pub(super) fn write(
+    pub(super) fn write<W: Write + Seek>(
         &self,
-        writer: &mut Writer,
+        writer: &mut W,
         out: Out,
         pool: &mut Builder,
-    ) -> Result<(), Error> {
-        let size: u16 = crate::core::count(self.initial_values.len(), "a constant buffer's size")?;
-        let count: u16 =
-            crate::core::count(self.variables.len(), "a constant buffer's variable count")?;
-        writer.u16(size);
-        writer.u16(count);
-        writer.u32(self.id);
-        let width = out.layout.pointer_width();
-        let start = writer.bytes.len() + 2 * width;
-        let variables = if count == 0 { 0 } else { wide(start) };
-        writer.word(variables, out.layout, "a constant buffer's variables")?;
-        let values_slot = writer.bytes.len();
-        writer.zeros(width);
-        Variable::write_list(&self.variables, writer, out, pool)?;
-        let aligned = writer.bytes.len().next_multiple_of(INITIAL_VALUES_ALIGN);
-        writer.zeros(aligned - writer.bytes.len());
-        let mut slot = Writer::default();
-        slot.word(
-            wide(aligned),
-            out.layout,
-            "a constant buffer's initial values",
+    ) -> BinResult<()> {
+        let ctx = out.ctx;
+        let width = wide(ctx.pointer_width());
+        let head_at = position(writer)?;
+        let variable_num: u16 = count_at(
+            writer,
+            self.variables.len(),
+            "a constant buffer's variable count",
         )?;
-        writer.bytes[values_slot..values_slot + width].copy_from_slice(&slot.bytes);
+        let start = head_at + 8 + 2 * width;
+        BufferHead {
+            size: count_at(
+                writer,
+                self.initial_values.len(),
+                "a constant buffer's size",
+            )?,
+            variable_num,
+            id: self.id,
+            variables: Word(if variable_num == 0 { 0 } else { start }),
+            initial_values: Word(0),
+        }
+        .write_le_args(writer, ctx)?;
+        Variable::write_list(&self.variables, writer, out, pool)?;
+        Align::<16>.write_le(writer)?;
+        let aligned = position(writer)?;
+        seek(writer, head_at + 8 + width)?;
+        Word(aligned).write_le_args(writer, ctx)?;
+        seek(writer, aligned)?;
         for value in &self.initial_values {
-            writer.u32(*value);
+            value.write_le(writer)?;
         }
         Ok(())
     }
 }
 
 /// `count` 32-bit words.
-fn words(reader: &mut Reader<'_>, count: usize, what: &'static str) -> Result<Vec<u32>, Error> {
-    let mut words = Vec::with_capacity(count.min(reader.remaining() / 4));
+fn words<R: Read + Seek>(reader: &mut R, count: usize) -> BinResult<Vec<u32>> {
+    let mut words = Vec::new();
     for _ in 0..count {
-        words.push(reader.u32(what)?);
+        words.push(u32::read_le(reader)?);
     }
     Ok(words)
 }
 
-/// A variable's record, with its pointers as the file holds them.
+/// `nDraw::VARIABLE` as the file holds it.
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+struct VariableRecord {
+    #[brw(args_raw = ctx)]
+    name: Word,
+    /// `attr:19`, `ctype:3`, `size:10`.
+    first: u32,
+    type_info: u32,
+    #[brw(args_raw = ctx)]
+    sname: Word,
+    /// `sindex:8`, `offset:10`, `svalue:6`, `annotation_num:8`.
+    second: u32,
+    #[brw(args_raw = ctx)]
+    padding: Ps4Zeros<4>,
+    #[brw(args_raw = ctx)]
+    annotations: Word,
+    #[brw(args_raw = ctx)]
+    initial_values: Word,
+}
+
+/// A variable's record, with its pointers and where the file holds them.
 struct Record {
     variable: Variable,
     annotation_num: u8,
-    annotations_at: usize,
+    annotations_at: u64,
     annotations: u64,
-    values_at: usize,
+    values_at: u64,
     values: u64,
 }
 
 impl Variable {
     /// `count` records, then each one's annotations and initial values in turn.
-    fn read_list(
-        reader: &mut Reader<'_>,
+    fn read_list<R: Read + Seek>(
+        reader: &mut R,
         place: Place<'_, '_>,
         count: usize,
-    ) -> Result<Vec<Self>, Error> {
-        let mut records = Vec::with_capacity(count.min(reader.remaining()));
+    ) -> BinResult<Vec<Self>> {
+        let mut records = Vec::new();
         for _ in 0..count {
             records.push(Self::read_record(reader, place)?);
         }
         let mut variables = Vec::with_capacity(records.len());
         for mut record in records {
-            let start = wide(reader.at());
+            let start = position(reader)?;
             let annotation_num = usize::from(record.annotation_num);
             let expected = if annotation_num == 0 { 0 } else { start };
-            expect(
+            expect_at(
                 "a variable's annotations",
                 record.annotations_at,
                 record.annotations,
@@ -295,128 +389,156 @@ impl Variable {
             )?;
             record.variable.annotations = Self::read_list(reader, place, annotation_num)?;
             if record.values != 0 {
-                expect(
+                expect_at(
                     "a variable's initial values",
                     record.values_at,
                     record.values,
-                    wide(reader.at()),
+                    position(reader)?,
                 )?;
                 let size = usize::from(record.variable.size);
-                record.variable.initial_values =
-                    Some(words(reader, size, "a variable's initial values")?);
+                record.variable.initial_values = Some(words(reader, size)?);
             }
             variables.push(record.variable);
         }
         Ok(variables)
     }
 
-    fn read_record(reader: &mut Reader<'_>, place: Place<'_, '_>) -> Result<Record, Error> {
-        let name = place
-            .pool
-            .name(reader, place.layout, place.index, "a variable's name")?;
-        let first = reader.u32("a variable's attr, ctype and size")?;
-        let type_info = reader.u32("a variable's type")?;
-        let sname = place
-            .pool
-            .name(reader, place.layout, place.index, "a variable's sname")?;
-        let second = reader.u32("a variable's sindex, offset, svalue and annotation_num")?;
-        if place.layout == Layout::Ps4 {
-            reader.zeros(4, "a variable's padding")?;
-        }
-        let annotations_at = reader.at();
-        let annotations = reader.word(place.layout, "a variable's annotations")?;
-        let values_at = reader.at();
-        let values = reader.word(place.layout, "a variable's initial values")?;
+    fn read_record<R: Read + Seek>(reader: &mut R, place: Place<'_, '_>) -> BinResult<Record> {
+        let width = wide(place.ctx.pointer_width());
+        let record_at = position(reader)?;
+        let record = VariableRecord::read_le_args(reader, place.ctx)?;
+        let values_at = position(reader)? - width;
+        let name = place.name(record.name.0, record_at, "a variable's name")?;
+        let sname = place.name(record.sname.0, record_at + width + 8, "a variable's sname")?;
         Ok(Record {
             variable: Self {
                 name,
-                attr: bits(first, 0, 19),
-                ctype: narrow(bits(first, 19, 3)),
-                size: narrow(bits(first, 22, 10)),
-                type_info,
+                attr: bit_field(record.first, 0, 19),
+                ctype: bit_field(record.first, 19, 3),
+                size: bit_field(record.first, 22, 10),
+                type_info: record.type_info,
                 sname,
-                sindex: narrow(bits(second, 0, 8)),
-                offset: narrow(bits(second, 8, 10)),
-                svalue: narrow(bits(second, 18, 6)),
+                sindex: bit_field(record.second, 0, 8),
+                offset: bit_field(record.second, 8, 10),
+                svalue: bit_field(record.second, 18, 6),
                 annotations: Vec::new(),
                 initial_values: None,
             },
-            annotation_num: narrow(bits(second, 24, 8)),
-            annotations_at,
-            annotations,
+            annotation_num: bit_field(record.second, 24, 8),
+            annotations_at: values_at - width,
+            annotations: record.annotations.0,
             values_at,
-            values,
+            values: record.initial_values.0,
         })
     }
 
-    fn write_list(
-        variables: &[Self],
-        writer: &mut Writer,
+    fn write_record<W: Write + Seek>(
+        &self,
+        writer: &mut W,
         out: Out,
         pool: &mut Builder,
-    ) -> Result<(), Error> {
-        let width = out.layout.pointer_width();
+    ) -> BinResult<()> {
+        let here = position(writer)?;
+        let annotation_num: u8 = count_at(
+            writer,
+            self.annotations.len(),
+            "a variable's annotation_num",
+        )?;
+        let first = pack_bits(&[
+            Bits {
+                name: "a variable's attr",
+                value: self.attr,
+                width: 19,
+            },
+            Bits {
+                name: "a variable's ctype",
+                value: self.ctype.into(),
+                width: 3,
+            },
+            Bits {
+                name: "a variable's size",
+                value: self.size.into(),
+                width: 10,
+            },
+        ]);
+        let second = pack_bits(&[
+            Bits {
+                name: "a variable's sindex",
+                value: self.sindex.into(),
+                width: 8,
+            },
+            Bits {
+                name: "a variable's offset",
+                value: self.offset.into(),
+                width: 10,
+            },
+            Bits {
+                name: "a variable's svalue",
+                value: self.svalue.into(),
+                width: 6,
+            },
+            Bits {
+                name: "a variable's annotation_num",
+                value: annotation_num.into(),
+                width: 8,
+            },
+        ]);
+        VariableRecord {
+            name: name_offset(writer, pool, self.name.as_ref(), "a variable's name")?,
+            first: first.map_err(|error| refused(here, error))?,
+            type_info: self.type_info,
+            sname: name_offset(writer, pool, self.sname.as_ref(), "a variable's sname")?,
+            second: second.map_err(|error| refused(here, error))?,
+            padding: Ps4Zeros,
+            annotations: Word(0),
+            initial_values: Word(0),
+        }
+        .write_le_args(writer, out.ctx)
+    }
+
+    fn write_list<W: Write + Seek>(
+        variables: &[Self],
+        writer: &mut W,
+        out: Out,
+        pool: &mut Builder,
+    ) -> BinResult<()> {
+        let width = wide(out.ctx.pointer_width());
         let mut slots = Vec::with_capacity(variables.len());
         for variable in variables {
-            pool.write_name(
-                writer,
-                variable.name.as_ref(),
-                out.layout,
-                "a variable's name",
-            )?;
-            writer.u32(
-                pack(variable.attr, 0, 19, "a variable's attr")?
-                    | pack(variable.ctype.into(), 19, 3, "a variable's ctype")?
-                    | pack(variable.size.into(), 22, 10, "a variable's size")?,
-            );
-            writer.u32(variable.type_info);
-            pool.write_name(
-                writer,
-                variable.sname.as_ref(),
-                out.layout,
-                "a variable's sname",
-            )?;
-            let annotation_num: u8 =
-                crate::core::count(variable.annotations.len(), "a variable's annotation_num")?;
-            writer.u32(
-                u32::from(variable.sindex)
-                    | pack(variable.offset.into(), 8, 10, "a variable's offset")?
-                    | pack(variable.svalue.into(), 18, 6, "a variable's svalue")?
-                    | (u32::from(annotation_num) << 24),
-            );
-            if out.layout == Layout::Ps4 {
-                writer.zeros(4);
-            }
-            slots.push(writer.bytes.len());
-            writer.zeros(2 * width);
+            variable.write_record(writer, out, pool)?;
+            slots.push(position(writer)? - 2 * width);
         }
         for (variable, slot) in variables.iter().zip(slots) {
             let annotations = if variable.annotations.is_empty() {
                 0
             } else {
-                wide(writer.bytes.len())
+                position(writer)?
             };
             Self::write_list(&variable.annotations, writer, out, pool)?;
             let values = match &variable.initial_values {
                 None => 0,
                 Some(values) => {
+                    let values_at = position(writer)?;
                     if values.len() != usize::from(variable.size) {
-                        return Err(Error::Invalid {
-                            what: "a variable's initial values",
-                            why: "their count is not the variable's size",
-                        });
+                        return Err(refused(
+                            values_at,
+                            Error::Invalid {
+                                what: "a variable's initial values",
+                                why: "their count is not the variable's size",
+                            },
+                        ));
                     }
-                    let at = wide(writer.bytes.len());
                     for value in values {
-                        writer.u32(*value);
+                        value.write_le(writer)?;
                     }
-                    at
+                    values_at
                 }
             };
-            let mut pointers = Writer::default();
-            pointers.word(annotations, out.layout, "a variable's annotations")?;
-            pointers.word(values, out.layout, "a variable's initial values")?;
-            writer.bytes[slot..slot + 2 * width].copy_from_slice(&pointers.bytes);
+            let end = position(writer)?;
+            seek(writer, slot)?;
+            Word(annotations).write_le_args(writer, out.ctx)?;
+            Word(values).write_le_args(writer, out.ctx)?;
+            seek(writer, end)?;
         }
         Ok(())
     }

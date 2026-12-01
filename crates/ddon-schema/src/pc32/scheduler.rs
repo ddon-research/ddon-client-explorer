@@ -1,8 +1,6 @@
-//! rScheduler (`.sdl`, 2,476 PC files), ported from the reconstructor's `pc32/scheduler.rs`
-//! (031 plan-HOST-SERDE-3). The PS4 layout is DWARF's
-//! (`shared/rScheduler.h`); the load (0x11dee90, `orbis-objdump`, a lead) adds the header's
+//! rScheduler (`.sdl`). The layouts are `rScheduler.h`'s; `rScheduler::load` adds the header's
 //! address to `meta_data`, the meta block's to a track's name, and the header's to its
-//! `key_frame` and `key_value` (track types 6 to 16, by its jump table at 0x11df198; types 1 and
+//! `key_frame` and `key_value` (track types 6 to 16, by the switch on `track_type`; types 1 and
 //! 5 move only the name, 2 and 3 the name and the DTI id at +0x10, 4 nothing). A
 //! `TYPE_RESOURCE` (13) track's values are 8-byte offsets into the meta block, and a
 //! `TYPE_STRING` (14) track's too:
@@ -13,7 +11,7 @@
 //! | `TRACK` | 0x20: name u32 +8, the union u32 +0xc, `unit_group` +0x10, `key_frame` u32 +0x18, `key_value` u32 +0x1c | 0x30: name +8, the union +0x10, `unit_group` +0x18, `key_frame` +0x20, `key_value` +0x28 |
 //! | a resource track's values | `key_num` u32 | `key_num` u64 |
 //!
-//! Every PC file (2,476 measured) holds the header, the tracks, the key data (each `key_value`
+//! A PC file holds the header, the tracks, the key data (each `key_value`
 //! at a 16-byte boundary) and the meta block last. The key data and the meta block are carried
 //! as they are, but for each resource track's values, which widen: the PS4 side then pads them
 //! with zero bytes so that everything after them keeps its place modulo 16 (the PC size rounded

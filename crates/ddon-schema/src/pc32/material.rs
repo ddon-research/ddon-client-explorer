@@ -1,7 +1,6 @@
-//! rMaterial (`.mrl`, 14,122 PC files), ported from the reconstructor's `pc32/material.rs`
-//! (031 plan-HOST-SERDE-1 to -3). The layouts are DWARF's (`shared/rMaterial.h`,
-//! `nDrawMaterial.h`) for the PS4 side and the research report's (every file measured) for the
-//! PC side:
+//! rMaterial (`.mrl`) between the PC and PS4 layouts. The layouts are `rMaterial.h`'s and
+//! `nDrawMaterial.h`'s records: the PS4 build's with 8-byte pointers and the padding before
+//! them, the PC build's with 4-byte pointers and none:
 //!
 //! | record | PC | PS4 |
 //! |---|---|---|
@@ -17,15 +16,15 @@
 //!
 //! The blocks follow the records in file order. On the PC a state block starts at the next
 //! 16-byte boundary and an animation block straight after the block before it; the file ends at
-//! the 16-byte boundary after a last state block and straight after a last animation block
-//! (every animation file). On the PS4 every block starts at the next 16-byte boundary and the
-//! file ends at the one after its last block. Each side writes its own zero padding by its rule,
-//! and a gap that is not that padding is refused.
+//! the 16-byte boundary after a last state block and straight after a last animation block. On
+//! the PS4 every block starts at the next 16-byte boundary and the file ends at the one after
+//! its last block. Each side writes its own zero padding by its rule, and a gap that is not that
+//! padding is refused.
 //!
-//! 13 of pd006's files hold bytes after an animation block, ending in 16 to 32 bytes of 0xcd
-//! fill, which their last PARAM runs into past `animation_bufsize`. Each side carries those
-//! bytes, up to the gap's last 0xcd, straight after the block, so the PARAM reads the same bytes
-//! on both, and places the next block (or the file's end) by its rule after them.
+//! A file may hold bytes after an animation block, ending in 16 to 32 bytes of 0xcd fill, which
+//! its last PARAM runs into past `animation_bufsize`. Each side carries those bytes, up to the
+//! gap's last 0xcd, straight after the block, so the PARAM reads the same bytes on both, and
+//! places the next block (or the file's end) by its rule after them.
 
 mod animation;
 
@@ -34,7 +33,7 @@ use super::{Refused, put, signed, slice, u32_at, wide_at, zeros};
 /// The class's two translations.
 pub(crate) const CROSSING: super::Crossing = super::Crossing { to_ps4, to_pc };
 
-/// `HEADER::magic`, `MRL\0`, and the version every PC file holds.
+/// `HEADER::magic`, `MRL\0`, and `rMaterial::DATA_VERSION`.
 const MAGIC: u32 = 0x004c_524d;
 const VERSION: u32 = 34;
 /// `HEADER`'s five leading u32s (magic, version, material_num, texture_num, shader_version).
@@ -56,7 +55,7 @@ const STATE_NUM: u32 = 0xfff;
 const OFFSET_TYPE: u32 = 1;
 /// The blocks' and the file's alignment.
 const ALIGN: usize = 16;
-/// The fill byte pd006's files hold after an animation block.
+/// The fill byte after an animation block.
 const FILL: u8 = 0xcd;
 
 /// One side's layout.

@@ -2,8 +2,7 @@
 //! holds the text and a NUL is the one a name is written at, so a name reads back to the same
 //! offset.
 
-use crate::stream::{Reader, Writer};
-use crate::{Error, Layout, Text, wide};
+use crate::{Error, Text, wide};
 use std::collections::HashMap;
 
 /// The pool's bytes as read.
@@ -19,10 +18,6 @@ impl<'a> Pool<'a> {
         Self { bytes }
     }
 
-    pub(super) const fn bytes(&self) -> &'a [u8] {
-        self.bytes
-    }
-
     pub(super) fn index(&self) -> PoolIndex<'a> {
         let mut index = HashMap::new();
         for_each_suffix(self.bytes, 0, |text, at| {
@@ -31,17 +26,16 @@ impl<'a> Pool<'a> {
         PoolIndex(index)
     }
 
-    /// A name's offset at the reader, and its text: `None` for 0; refused where the offset is
-    /// not the first that holds its text, since the writer would write that one.
+    /// The text of the name at pool offset `offset`, which the file holds at `at`: `None` for
+    /// 0; refused where the offset is not the first that holds its text, since the writer would
+    /// write that one.
     pub(super) fn name(
         &self,
-        reader: &mut Reader<'_>,
-        layout: Layout,
         index: &PoolIndex<'_>,
+        offset: u64,
+        at: usize,
         what: &'static str,
     ) -> Result<Option<Text>, Error> {
-        let at = reader.at();
-        let offset = reader.word(layout, what)?;
         if offset == 0 {
             return Ok(None);
         }
@@ -53,7 +47,14 @@ impl<'a> Pool<'a> {
             .ok_or(Error::Truncated { what, at })?;
         let text = &rest[..length];
         let first = index.0.get(text).copied().unwrap_or(offset);
-        crate::expect(what, at, offset, first)?;
+        if offset != first {
+            return Err(Error::Unexpected {
+                what,
+                at,
+                found: offset,
+                expected: first,
+            });
+        }
         Ok(Some(Text::from(text)))
     }
 }
@@ -119,17 +120,5 @@ impl Builder {
             index.entry(text.to_vec()).or_insert(at);
         });
         Ok(wide(start))
-    }
-
-    /// A name's offset, written pointer-wide.
-    pub(super) fn write_name(
-        &mut self,
-        writer: &mut Writer,
-        name: Option<&Text>,
-        layout: Layout,
-        what: &'static str,
-    ) -> Result<(), Error> {
-        let offset = self.offset(name, what)?;
-        writer.word(offset, layout, what)
     }
 }

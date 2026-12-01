@@ -6,6 +6,7 @@ use super::binary::{
     Zeros,
 };
 use crate::{FieldRow, Layout};
+use std::collections::BTreeSet;
 
 /// A class's field table: its records' fields in the order the file holds them.
 pub trait FieldTable {
@@ -126,6 +127,17 @@ impl FieldType for SignedWord {
 
     fn width(ctx: Ctx) -> Option<usize> {
         Some(ctx.pointer_width())
+    }
+}
+
+/// A field the file holds only where another field says so: `T`'s kind, of variable width.
+impl<T: FieldType> FieldType for Option<T> {
+    fn kind(ctx: Ctx) -> &'static str {
+        T::kind(ctx)
+    }
+
+    fn width(_: Ctx) -> Option<usize> {
+        None
     }
 }
 
@@ -262,20 +274,27 @@ impl FieldRows {
     }
 
     /// Appends `rows`, a record's own rows (those of its first row's record) moved to the
-    /// current offset and its elements' rows as they are; the end of its own rows.
+    /// current offset and its elements' rows as they are; the end of its own rows. A record
+    /// the table already lists (a base several classes share) is listed once.
     fn continued_by(&mut self, rows: Vec<FieldRow>) -> Option<usize> {
         let start = self.offset;
         let own = rows.first().map(|row| row.record);
+        let listed = self.listed();
         let mut end = Some(0usize);
         for row in rows {
             if Some(row.record) != own {
-                self.rows.push(row);
+                if !listed.contains(row.record) {
+                    self.rows.push(row);
+                }
                 continue;
             }
             let row_end = row.offset.zip(row.width);
             end = end
                 .zip(row_end)
                 .and_then(|(end, (offset, width))| Some(end.max(offset.checked_add(width)?)));
+            if listed.contains(row.record) {
+                continue;
+            }
             self.rows.push(FieldRow {
                 offset: start
                     .zip(row.offset)
@@ -302,9 +321,23 @@ impl FieldRows {
     }
 
     /// The rows of `T`, the element of a list among the fields, each at its offset from the
-    /// element's start.
+    /// element's start; a record the table already lists is listed once.
     pub fn elements<T: FieldTable>(&mut self) {
-        self.rows.extend(T::field_table(self.ctx.layout));
+        let listed = self.listed();
+        self.rows.extend(
+            T::field_table(self.ctx.layout)
+                .into_iter()
+                .filter(|row| !listed.contains(row.record)),
+        );
+    }
+
+    /// The records of the rows so far, but the table's own, whose rows continue.
+    fn listed(&self) -> BTreeSet<&'static str> {
+        self.rows
+            .iter()
+            .map(|row| row.record)
+            .filter(|&record| record != self.record)
+            .collect()
     }
 
     /// The rows.

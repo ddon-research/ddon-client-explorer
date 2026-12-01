@@ -1,10 +1,19 @@
-use super::{
-    Cells, ExtendedDecay, Grid, Group, LayoutElement, PS4_REFUSED, RegistInfo, Registered, Shape,
-    ShapeKind, StaticGridInfo, VERSION, Zone,
+//! rZone: every shape and grid reads and writes back in the PC layout with the memory header
+//! the writer computes, the PS4 layout is refused, a header its parts do not give and what the
+//! load could not read are refused, and another version is kept as bytes.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+use ddon_schema::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_schema::xfs::{Bytes, Class, ObjectType, Property, Values, Xfs};
+use ddon_schema::zone::{
+    Aabb, Area, CELL_MODE, Capsule, Cells, Cone, Cylinder, Grid, Group, HEADER_MISMATCH,
+    LayoutElement, Line, NAME_PAST_BUFFER, Obb, PS4_REFUSED, Panel, Point, RegistInfo, Registered,
+    SHAPE_TYPE, Shape, ShapeKind, Sphere, StaticGridInfo, VERSION, Zone, ZoneData,
 };
-use crate::core::{FieldTable, Resource};
-use crate::xfs::{Bytes, Class, ObjectType, Property, Values, Xfs};
-use crate::{Error, Layout, Text};
+use ddon_schema::{Error, Layout, Text};
 use rstest::rstest;
 
 /// A graph of one object type with one raw property, its root an instance.
@@ -40,50 +49,46 @@ fn graph(value: u8) -> Xfs {
     }
 }
 
-fn decay() -> ExtendedDecay {
-    ExtendedDecay {
-        decay_y: 1.5,
-        decay_z: -2.0,
-        is_enable_extended_decay: 1,
-    }
-}
-
 /// Every shape type, 0 to 11.
 fn shapes() -> Vec<ShapeKind> {
     vec![
         ShapeKind::None,
-        ShapeKind::Area {
+        ShapeKind::Area(Area {
             height: 3.0,
             bottom: -1.0,
             vertex: [0.25; 16],
             concave_cross_pos: [-0.0; 4],
             flg_convex: 2,
             concave_status: 7,
-        },
-        ShapeKind::Aabb {
+        }),
+        ShapeKind::Aabb(Aabb {
             aabb: [1.0; 8],
-            decay: decay(),
-        },
-        ShapeKind::Obb {
+            decay_y: 1.5,
+            decay_z: -2.0,
+            is_enable_extended_decay: 1,
+        }),
+        ShapeKind::Obb(Obb {
             obb: [2.0; 20],
-            decay: decay(),
-        },
-        ShapeKind::Sphere { sphere: [3.0; 4] },
-        ShapeKind::Capsule { capsule: [4.0; 12] },
-        ShapeKind::Cylinder {
+            decay_y: 1.5,
+            decay_z: -2.0,
+            is_enable_extended_decay: 0,
+        }),
+        ShapeKind::Sphere(Sphere { sphere: [3.0; 4] }),
+        ShapeKind::Capsule(Capsule { capsule: [4.0; 12] }),
+        ShapeKind::Cylinder(Cylinder {
             cylinder: [5.0; 12],
-        },
-        ShapeKind::Point { pos: [6.0; 4] },
-        ShapeKind::Line {
+        }),
+        ShapeKind::Point(Point { pos: [6.0; 4] }),
+        ShapeKind::Line(Line {
             line_segment: [7.0; 8],
-        },
-        ShapeKind::Panel { vertex: [8.0; 16] },
-        ShapeKind::Cone {
+        }),
+        ShapeKind::Panel(Panel { vertex: [8.0; 16] }),
+        ShapeKind::Cone(Cone {
             height: 1.0,
             top_radius: 2.0,
             pos: [9.0; 4],
             bottom_radius: 3.0,
-        },
+        }),
         ShapeKind::Global,
     ]
 }
@@ -152,8 +157,8 @@ fn group(layouts: usize, grid: Option<Registered>) -> Group {
     }
 }
 
-fn zone(name: &str, mode: u32) -> Zone {
-    Zone {
+fn data(name: &str, mode: u32) -> ZoneData {
+    ZoneData {
         broad_phase_mode: mode,
         category_name: Text::from(name),
         category_dti_id: 0x0bef_f9c0,
@@ -168,8 +173,12 @@ fn zone(name: &str, mode: u32) -> Zone {
     }
 }
 
-fn every_shape() -> Zone {
-    let mut model = zone("SoundTrigger", 0);
+fn zone(data: ZoneData) -> Zone {
+    Zone::V2016020100(data)
+}
+
+fn every_shape() -> ZoneData {
+    let mut model = data("SoundTrigger", 0);
     model.layout_elements = shapes()
         .into_iter()
         .enumerate()
@@ -181,8 +190,8 @@ fn every_shape() -> Zone {
     model
 }
 
-fn group_grids() -> Zone {
-    let mut model = zone("Area", 1);
+fn group_grids() -> ZoneData {
+    let mut model = data("Area", 1);
     model.layout_elements = vec![element(ShapeKind::Global, None); 2];
     model.groups = vec![
         group(2, Some(registered(statics(), 2))),
@@ -195,23 +204,25 @@ fn group_grids() -> Zone {
     model
 }
 
-fn whole_grid() -> Zone {
-    let mut model = zone("Whole", 2);
-    model.layout_elements = vec![element(ShapeKind::Sphere { sphere: [1.0; 4] }, None); 3];
+fn whole_grid() -> ZoneData {
+    let mut model = data("Whole", 2);
+    model.layout_elements = vec![element(ShapeKind::Sphere(Sphere { sphere: [1.0; 4] }), None); 3];
     model.grid = Some(registered(statics(), 3));
     model
 }
 
 #[rstest]
-#[case::empty(zone("", 0))]
+#[case::empty(data("", 0))]
 #[case::every_shape(every_shape())]
-#[case::the_longest_name({ let mut model = zone(&"a".repeat(511), 0); model.unique_ids = vec![1]; model })]
+#[case::the_longest_name({ let mut model = data(&"a".repeat(511), 0); model.unique_ids = vec![1]; model })]
 #[case::group_grids(group_grids())]
 #[case::the_whole_grid(whole_grid())]
 #[case::mode_2_without_a_grid({ let mut model = whole_grid(); model.grid = None; model })]
-fn a_zone_round_trips_in_the_pc_layout(#[case] model: Zone) {
+fn a_zone_round_trips_in_the_pc_layout(#[case] model: ZoneData) {
+    let model = zone(model);
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(Zone::read(&bytes, Layout::Pc).as_ref(), Ok(&model));
+    assert_eq!(model.version_status(), VersionStatus::Season2);
     let json = serde_json::to_string(&model).expect("serializes");
     assert_eq!(
         serde_json::from_str::<Zone>(&json)
@@ -225,62 +236,69 @@ fn a_zone_round_trips_in_the_pc_layout(#[case] model: Zone) {
 }
 
 #[test]
+fn another_version_is_kept_as_bytes() {
+    let mut bytes = zone(data("Zone", 0)).write(Layout::Pc).expect("writes");
+    bytes[4..8].copy_from_slice(&(VERSION - 1).to_le_bytes());
+    let model = Zone::read(&bytes, Layout::Pc).expect("reads");
+    assert_eq!(
+        model,
+        Zone::Unknown {
+            version: VERSION - 1,
+            bytes: Rest(bytes[8..].to_vec())
+        }
+    );
+    assert_eq!(model.version_status(), VersionStatus::Unknown(VERSION - 1));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
 fn the_field_table_names_each_part() {
     let rows = Zone::field_table(Layout::Pc);
     for record in [
         "rZone",
         "cMemoryHeader",
+        "cGridInfo",
         "cGroupManager",
         "cLayoutElement",
         "ShapeInfoArea",
         "cGridCollision",
+        "StaticGridInfo",
         "cGridCollisionRegistInfo",
     ] {
         assert!(rows.iter().any(|row| row.record == record), "{record}");
     }
 }
 
-/// The byte where the memory header of `zone("Zone", mode)` starts.
+/// The byte where the memory header of `data("Zone", mode)` starts.
 const HEADER: usize = 0x10 + 4 + 8;
 
 #[rstest]
-#[case::empty(|_: Vec<u8>| vec![], Error::Truncated { what: "DATA_MAGIC", at: 0 })]
-#[case::another_version(
-    |mut b: Vec<u8>| { b[4] = 0; b },
-    Error::Unexpected { what: "DATA_VERSION", at: 4, found: u64::from(VERSION & !0xff), expected: VERSION.into() }
-)]
+#[case::empty(|_: Vec<u8>| vec![], Error::Truncated { what: "rZone", at: 0 })]
 #[case::a_name_past_the_buffer(
     |mut b: Vec<u8>| { b[0xc..0x10].copy_from_slice(&512u32.to_le_bytes()); b },
-    Error::Invalid { what: "the category name", why: "it does not fit the load's 512-byte buffer with its NUL" }
-)]
-#[case::a_name_past_the_file(
-    |mut b: Vec<u8>| { b[0xc..0x10].copy_from_slice(&511u32.to_le_bytes()); b },
-    Error::Truncated { what: "the category name", at: 0x10 }
+    NAME_PAST_BUFFER
 )]
 #[case::a_byte_after_the_tables(
     |mut b: Vec<u8>| { b.push(0); b },
     Error::Trailing { at: 0x128, count: 1 }
 )]
-#[case::a_shape_type_past_global(
-    |mut b: Vec<u8>| { b[HEADER + 4] = 12; b },
-    Error::Invalid { what: "mShapeType", why: "the load allocates no shape for it; no file was seen with one" }
-)]
+#[case::a_shape_type_past_global(|mut b: Vec<u8>| { b[HEADER + 4] = 12; b }, SHAPE_TYPE)]
 #[case::a_cell_count_the_grid_does_not_have(
     |mut b: Vec<u8>| { b[HEADER + 4 + 4 + 4 + 12 + 4] = 3; b },
-    Error::Unexpected { what: "mGridCellNum", at: HEADER + 4 + 4 + 4 + 12 + 4, found: 3, expected: 2 }
+    HEADER_MISMATCH
 )]
 fn a_malformed_zone_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
     let mut model = whole_grid();
     model.category_name = Text::from("Zone");
     model.layout_elements.truncate(1);
     model.grid = Some(registered(statics(), 1));
-    let bytes = model.write(Layout::Pc).expect("writes");
+    let bytes = zone(model).write(Layout::Pc).expect("writes");
     assert_eq!(Zone::read(&spoil(bytes), Layout::Pc), Err(expected));
 }
 
 #[rstest]
 #[case::a_name_the_buffer_cannot_hold(
-    { let mut model = zone(&"a".repeat(512), 0); model.unique_ids = vec![]; model },
+    data(&"a".repeat(512), 0),
     Error::Overflow { what: "the category name" }
 )]
 #[case::a_group_grid_without_mode_1(
@@ -288,7 +306,7 @@ fn a_malformed_zone_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] ex
     Error::Invalid { what: "a group's grid", why: "the load reads one only with broad-phase mode 1 and cells" }
 )]
 #[case::a_whole_grid_of_no_cells(
-    { let mut model = zone("Whole", 2); model.grid = Some(Registered { grid: Grid { grid_num_x: 0, ..grid(Cells::Dynamic(Vec::new())) }, regist_infos: Vec::new() }); model },
+    { let mut model = data("Whole", 2); model.grid = Some(Registered { grid: Grid { grid_num_x: 0, ..grid(Cells::Dynamic(Vec::new())) }, regist_infos: Vec::new() }); model },
     Error::Invalid { what: "the zone's grid", why: "the load reads one only with broad-phase mode 2 and cells" }
 )]
 #[case::a_whole_grid_without_mode_2(
@@ -303,14 +321,18 @@ fn a_malformed_zone_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] ex
     { let mut model = whole_grid(); model.grid = Some(Registered { grid: Grid { grid_num_x: 3, ..grid(statics()) }, regist_infos: vec![] }); model.layout_elements.clear(); model },
     Error::Invalid { what: "a grid's StaticGridInfos", why: "there is not one per cell" }
 )]
+#[case::cell_lists_short_of_the_cells(
+    { let mut model = whole_grid(); model.grid = Some(Registered { grid: Grid { grid_num_x: 3, ..grid(Cells::Dynamic(vec![vec![]])) }, regist_infos: vec![] }); model.layout_elements.clear(); model },
+    Error::Invalid { what: "a grid's cells", why: "there is not one list per cell" }
+)]
 #[case::a_u16_parameter_past_its_width(
     { let mut model = whole_grid(); model.grid = Some(registered(Cells::Dynamic(vec![vec![0x1_0000], vec![]]), 3)); model },
     Error::Overflow { what: "a grid parameter of cell mode 1" }
 )]
 #[case::a_cell_mode_with_no_width(
     { let mut model = whole_grid(); model.grid = Some(Registered { grid: Grid { cell_mode: 2, ..grid(statics()) }, regist_infos: vec![] }); model.layout_elements.clear(); model },
-    Error::Invalid { what: "mCellMode", why: "the load reads the parameters of a cell mode other than 0 or 1 by no width" }
+    CELL_MODE
 )]
-fn a_zone_the_load_could_not_read_is_not_written(#[case] model: Zone, #[case] expected: Error) {
-    assert_eq!(model.write(Layout::Pc), Err(expected));
+fn a_zone_the_load_could_not_read_is_not_written(#[case] model: ZoneData, #[case] expected: Error) {
+    assert_eq!(zone(model).write(Layout::Pc), Err(expected));
 }

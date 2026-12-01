@@ -1,5 +1,5 @@
-//! A material's animation block (031 plan-HOST-SERDE-2): `nDraw::Animation`'s `ANIMATION_LIST`,
-//! its `ANIMATION` records and the data they point into (DWARF, `shared/nDrawMaterial.h`):
+//! A material's animation block: `nDraw::Animation`'s `ANIMATION_LIST`, its `ANIMATION` records
+//! and the data they point into (`nDrawMaterial.h`):
 //!
 //! | record | PC | PS4 |
 //! |---|---|---|
@@ -7,17 +7,16 @@
 //! | `ANIMATION` | length, bits, cbuffers u32 +8, crc +0xc, `params[p]` u32 +0x10 | cbuffers +8, crc +0x10, `padding` +0x14, `params[p]` +0x18 |
 //!
 //! `bits` holds `param_num` (bits 2..18) and `cbuffer_num` (bits 18..32). Every offset in the
-//! block is from the list's start: `rMaterial::loadEnd` (0x11d3bf0, `orbis-objdump`, a lead)
-//! adds the list's address to `animations[i]`, to `cbuffers` and to `params[j]`, and leaves a
-//! zero offset null. The rest of the block (the cbuffer handles and the PARAMs) holds no pointer
-//! in any PC file (no `PARAM_TEX` or `PARAM_SAMPLER` among the 596 files' params), so it is
-//! carried as it is; a `PARAM_TEX`, whose `KEY_TEX::value` widens, is refused.
+//! block is from the list's start: `rMaterial::loadEnd` adds the list's address to
+//! `animations[i]`, to `cbuffers` and to `params[j]`, and leaves a zero offset null. The rest of
+//! the block (the cbuffer handles and the PARAMs) is carried as it is, which holds for every
+//! PARAM but a `PARAM_TEX`, whose `KEY_TEX::value` widens: one is refused.
 //!
 //! An offset moves by the growth of the records before it and by the padding before them; one
 //! inside a record or its padding is refused. An `ANIMATION` holds pointers, so on the PS4 it
 //! starts at a multiple of 8 from the block's start. Where the object just before it (a cbuffer
 //! array or a PARAM, each of a size its counts give) ends 4 bytes short of that, the PS4 side
-//! puts 4 zero bytes there and the PC side none (13 PC files). An `ANIMATION` after any other
+//! puts 4 zero bytes there and the PC side none. An `ANIMATION` after any other
 //! bytes gets no padding, so one that would leave its alignment is refused.
 
 use std::collections::BTreeMap;
@@ -34,7 +33,7 @@ const KEY_NUM_SHIFT: u32 = 8;
 /// `TYPE_TEX`, whose keys hold pointers.
 const PARAM_TEX: u32 = 3;
 
-/// A PARAM's size from its type and key count (DWARF's `PARAM_*` and `KEY_*` structs): `None`
+/// A PARAM's size from its type and key count (`nDrawMaterial.h`'s `PARAM_*` and `KEY_*`): `None`
 /// for a type whose size this translation does not know (`TYPE_TEXCOORD2`).
 fn param_size(kind: u32, keys: usize) -> Option<usize> {
     let (head, key) = match kind {
