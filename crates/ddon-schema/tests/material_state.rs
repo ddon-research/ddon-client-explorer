@@ -1,9 +1,5 @@
 //! rMaterial's shader states read from a material's state block, and a material found by the
 //! hash of its name.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
 use ddon_schema::Text;
 use ddon_schema::core::{RelOffset, Rest};
