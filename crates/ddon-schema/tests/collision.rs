@@ -52,12 +52,12 @@ fn part(id: u32) -> Part {
         bvh: Word(0),
         grid: Word(0),
         grid_regist_info: Word(0),
-        leaf_index: 1,
-        leaf_num: 2,
-        triangle_index: 3,
-        triangle_num: 4,
-        vertex_index: 5,
-        vertex_num: 6,
+        leaf_index: Some(0),
+        leaf_num: 0,
+        triangle_index: Some(0),
+        triangle_num: 0,
+        vertex_index: Some(0),
+        vertex_num: 0,
         id,
     }
 }
@@ -271,4 +271,97 @@ fn the_field_table_takes_the_layout_width(#[case] layout: Layout, #[case] leaf_i
     assert_eq!(row(&rows, "Header", "TotalAABB").offset, Some(0x30));
     let common = row(&rows, "NodeBinaryOptimize", "NodeCommon");
     assert_eq!((common.offset, common.width), (Some(0x40), Some(0x10)));
+}
+
+/// The mesh's parts with their range starts left out.
+fn strip_parts(mesh: &mut Mesh) {
+    for part in &mut mesh.parts {
+        part.leaf_index = None;
+        part.triangle_index = None;
+        part.vertex_index = None;
+    }
+}
+
+/// Whether each part of a mesh read back starts its ranges where the one before it ends,
+/// inside the lists.
+fn parts_hold(mesh: &Mesh) -> bool {
+    let (mut leaf, mut triangle, mut vertex) = (0u32, 0u32, 0u32);
+    for part in &mesh.parts {
+        if (part.leaf_index, part.triangle_index, part.vertex_index)
+            != (Some(leaf), Some(triangle), Some(vertex))
+        {
+            return false;
+        }
+        leaf += u32::from(part.leaf_num);
+        triangle += u32::from(part.triangle_num);
+        vertex += u32::from(part.vertex_num);
+    }
+    [
+        (leaf, mesh.leaves.len()),
+        (triangle, mesh.triangles.len()),
+        (vertex, mesh.vertices.len()),
+    ]
+    .into_iter()
+    .all(|(end, len)| usize::try_from(end).is_ok_and(|end| end <= len))
+}
+
+/// Three parts of one leaf, one triangle and one vertex each, over three of each.
+fn ranged() -> Mesh {
+    let mut mesh = body(3, 3);
+    for part in &mut mesh.parts {
+        (part.leaf_num, part.triangle_num, part.vertex_num) = (1, 1, 1);
+    }
+    strip_parts(&mut mesh);
+    mesh
+}
+
+#[rstest]
+#[case::grow_a_part(|mesh: &mut Mesh| {
+    mesh.parts[0].leaf_num = 2;
+    mesh.leaves.push(mesh.leaves[0]);
+}, None)]
+#[case::remove_a_part(|mesh: &mut Mesh| { mesh.parts.remove(0); mesh.trees.remove(0); }, None)]
+#[case::a_leaf_range_one_past_the_leaves(
+    |mesh: &mut Mesh| mesh.parts[2].leaf_num = 2,
+    Some(Error::Field {
+        record: "the parts' leaf".to_owned(),
+        field: "ranges",
+        why: "hold 4 items, past the 3 the list holds".to_owned(),
+    })
+)]
+#[case::a_triangle_index_that_disagrees(
+    |mesh: &mut Mesh| mesh.parts[1].triangle_index = Some(0),
+    Some(Error::Field {
+        record: "part 1".to_owned(),
+        field: "TriangleIndex",
+        why: "is 0, not the computed 1".to_owned(),
+    })
+)]
+fn an_edited_mesh_writes_part_ranges_it_can_follow(
+    #[case] edit: fn(&mut Mesh),
+    #[case] refused: Option<Error>,
+) {
+    let mut mesh = ranged();
+    edit(&mut mesh);
+    let written = with(mesh).write(Layout::Pc);
+    match refused {
+        Some(refused) => assert_eq!(written, Err(refused)),
+        None => {
+            match Collision::read(&written.expect("writes"), Layout::Pc).map(|read| read.version) {
+                Ok(CollisionVersion::V2011120600(read)) => assert!(parts_hold(&read), "{read:?}"),
+                other => assert!(other.is_err(), "reads back as version 2011120600"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_mesh_without_its_part_starts_writes_the_same_bytes() {
+    let bytes = with(ranged()).write(Layout::Pc).expect("writes");
+    let mut read = Collision::read(&bytes, Layout::Pc).expect("reads");
+    if let CollisionVersion::V2011120600(mesh) = &mut read.version {
+        assert!(parts_hold(mesh));
+        strip_parts(mesh);
+    }
+    assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }

@@ -227,19 +227,19 @@ fn an_edited_package_writes_a_file_whose_lookup_finds_every_key(
 #[rstest]
 #[case::an_index_past_the_messages(
     |package: &mut Package| package.indices[0].index = KEYS + 1,
-    Error::Key {
-        key: "KEY_0".to_owned(),
+    Error::Field {
+        record: "the key KEY_0".to_owned(),
         field: "index",
         why: format!("is {}, past the package's {} messages", KEYS + 1, KEYS + 1),
     }
 )]
 #[case::a_hash_a_that_disagrees(
     |package: &mut Package| package.indices[2].hash_a = package.indices[2].hash_a.map(|hash| hash ^ 1),
-    Error::Key {
-        key: "KEY_2".to_owned(),
+    Error::Field {
+        record: "the key KEY_2".to_owned(),
         field: "hashA",
         why: format!(
-            "is {}, not the {} its name gives",
+            "is {}, not the computed {}",
             jamcrc(b"KEY_2", 2) ^ 1,
             jamcrc(b"KEY_2", 2)
         ),
@@ -247,19 +247,19 @@ fn an_edited_package_writes_a_file_whose_lookup_finds_every_key(
 )]
 #[case::a_hash_b_that_disagrees(
     |package: &mut Package| package.indices[2].hash_b = Some(0),
-    Error::Key {
-        key: "KEY_2".to_owned(),
+    Error::Field {
+        record: "the key KEY_2".to_owned(),
         field: "hashB",
-        why: format!("is 0, not the {} its name gives", jamcrc(b"KEY_2", 3)),
+        why: format!("is 0, not the computed {}", jamcrc(b"KEY_2", 3)),
     }
 )]
 #[case::a_renamed_key_with_its_old_hashes(
     |package: &mut Package| package.indices[0].name = Text::from("RENAMED"),
-    Error::Key {
-        key: "RENAMED".to_owned(),
+    Error::Field {
+        record: "the key RENAMED".to_owned(),
         field: "hashA",
         why: format!(
-            "is {}, not the {} its name gives",
+            "is {}, not the computed {}",
             jamcrc(b"KEY_0", 2),
             jamcrc(b"RENAMED", 2)
         ),
@@ -267,10 +267,10 @@ fn an_edited_package_writes_a_file_whose_lookup_finds_every_key(
 )]
 #[case::a_flag_no_other_key_explains(
     |package: &mut Package| package.indices[1].same_hash_different_name = Some(true),
-    Error::Key {
-        key: "KEY_1".to_owned(),
+    Error::Field {
+        record: "the key KEY_1".to_owned(),
         field: "isSameHashDiffName",
-        why: "is true, not the false its name gives".to_owned(),
+        why: "is true, not the computed false".to_owned(),
     }
 )]
 #[case::links_without_the_table(
@@ -285,8 +285,8 @@ fn an_edited_package_writes_a_file_whose_lookup_finds_every_key(
         let (_, chain) = long_chain(package);
         package.indices[chain[0]].link = Some(0);
     },
-    Error::Key {
-        key: "KEY_?".to_owned(),
+    Error::Field {
+        record: "the key KEY_?".to_owned(),
         field: "linkOffst",
         why: "leaves it out of its bucket's chain".to_owned(),
     }
@@ -301,13 +301,13 @@ fn an_edit_a_derived_field_disagrees_with_is_refused(
     match (&refused, &expected) {
         // The key left out is whichever followed the chain's first.
         (
-            Err(Error::Key { field, why, .. }),
-            Error::Key {
-                key,
+            Err(Error::Field { field, why, .. }),
+            Error::Field {
+                record: key,
                 field: expected_field,
                 why: expected_why,
             },
-        ) if key == "KEY_?" => assert_eq!((field, why), (expected_field, expected_why)),
+        ) if key == "the key KEY_?" => assert_eq!((field, why), (expected_field, expected_why)),
         _ => assert_eq!(refused, Err(expected)),
     }
 }

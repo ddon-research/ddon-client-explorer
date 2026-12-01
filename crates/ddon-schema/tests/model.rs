@@ -58,9 +58,13 @@ fn primitive(boundaries: usize) -> Primitive {
 /// A model of `joints` joints, `primitives` primitives of two boundaries each, an index buffer
 /// of `indices` indices and recalculated normals or not.
 fn body(joints: u8, primitives: usize, indices: usize, rcn: bool) -> Model {
+    let parts: Vec<Primitive> = (0..primitives).map(|_| primitive(2)).collect();
+    // The header's totals: the primitives' vertices, and their indices three to a polygon.
+    let vertex_num = parts.iter().map(|part| u32::from(part.vertex_num)).sum();
+    let polygon_num = parts.iter().map(|part| part.index_num).sum::<u32>() / 3;
     Model {
-        vertex_num: 3,
-        polygon_num: 1,
+        vertex_num: Some(vertex_num),
+        polygon_num: Some(polygon_num),
         texture_num: 0,
         bounding_sphere: [0.0, 1.0, 2.0, 3.0],
         bounding_box: [-1.0, -1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0],
@@ -94,7 +98,7 @@ fn body(joints: u8, primitives: usize, indices: usize, rcn: bool) -> Model {
             MaterialName(Text::from("mat_00")),
             MaterialName(Text::Bytes(vec![0x94, 0xad])),
         ],
-        primitives: (0..primitives).map(|_| primitive(2)).collect(),
+        primitives: parts,
         vertices: vec![0x11; 0x40],
         indices: vec![0x22; 2 * indices],
         rcn: rcn.then(|| Rcn {
@@ -253,4 +257,71 @@ fn the_field_table_takes_the_layout_width(
     let connect = row(&rows, "PRIMITIVE_INFO", "connect_id");
     assert_eq!((connect.offset, connect.kind), (Some(0x24), "u32 : 16"));
     assert_eq!(row(&rows, "JOINT_INFO", "parent").kind, "u32 : 8");
+}
+
+#[rstest]
+#[case::add_a_primitive(|model: &mut Model| {
+    model.vertex_num = None;
+    model.polygon_num = None;
+    model.primitives.push(primitive(0));
+}, None)]
+#[case::remove_a_primitive(|model: &mut Model| {
+    model.vertex_num = None;
+    model.polygon_num = None;
+    model.primitives.pop();
+}, None)]
+#[case::a_vertex_total_that_disagrees(
+    |model: &mut Model| model.vertex_num = Some(1),
+    Some(Error::Field {
+        record: "MODEL_HDR".to_owned(),
+        field: "vertex_num",
+        why: "is 1, not the computed 600".to_owned(),
+    })
+)]
+#[case::a_polygon_total_that_disagrees(
+    |model: &mut Model| model.polygon_num = Some(0),
+    Some(Error::Field {
+        record: "MODEL_HDR".to_owned(),
+        field: "polygon_num",
+        why: "is 0, not the computed 2".to_owned(),
+    })
+)]
+fn an_edited_model_writes_totals_of_its_primitives(
+    #[case] edit: fn(&mut Model),
+    #[case] refused: Option<Error>,
+) {
+    let mut model = body(1, 2, 3, false);
+    edit(&mut model);
+    let written = ModelFile::V210(model).write(Layout::Pc);
+    match refused {
+        Some(refused) => assert_eq!(written, Err(refused)),
+        None => match ModelFile::read(&written.expect("writes"), Layout::Pc) {
+            Ok(ModelFile::V210(read)) => {
+                let vertices: u32 = read
+                    .primitives
+                    .iter()
+                    .map(|p| u32::from(p.vertex_num))
+                    .sum();
+                let indices: u32 = read.primitives.iter().map(|p| p.index_num).sum();
+                assert_eq!(
+                    (read.vertex_num, read.polygon_num),
+                    (Some(vertices), Some(indices / 3))
+                );
+            }
+            other => assert!(other.is_err(), "reads back as version 210"),
+        },
+    }
+}
+
+#[test]
+fn a_model_without_its_totals_writes_the_same_bytes() {
+    let bytes = model(1, 2, 3, false).write(Layout::Pc).expect("writes");
+    let mut read = match ModelFile::read(&bytes, Layout::Pc) {
+        Ok(ModelFile::V210(read)) => Some(read),
+        _ => None,
+    }
+    .expect("the model reads back");
+    read.vertex_num = None;
+    read.polygon_num = None;
+    assert_eq!(ModelFile::V210(read).write(Layout::Pc), Ok(bytes));
 }

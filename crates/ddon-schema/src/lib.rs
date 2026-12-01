@@ -152,10 +152,11 @@ pub enum Error {
         what: &'static str,
         why: &'static str,
     },
-    /// A named key whose field disagrees with what its name or its package gives.
-    #[error("the key {key}: {field} {why}")]
-    Key {
-        key: String,
+    /// A record whose field disagrees with what the rest of the model gives, or names past
+    /// the list it indexes.
+    #[error("{record}: {field} {why}")]
+    Field {
+        record: String,
         field: &'static str,
         why: String,
     },
@@ -187,7 +188,7 @@ impl Error {
                 at: at.map(|at| at + by),
                 why,
             },
-            Self::Overflow { .. } | Self::Invalid { .. } | Self::Key { .. } => self,
+            Self::Overflow { .. } | Self::Invalid { .. } | Self::Field { .. } => self,
         }
     }
 }

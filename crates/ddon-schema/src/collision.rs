@@ -34,9 +34,9 @@ pub use records::{
 use crate::Error;
 use crate::core::{
     Ctx, FieldTable, FieldType, KNOWN_VERSION, Parsed, Ps4Route, Resource, Rest, VersionStatus,
-    Zeros, count, emit_binrw, parse_binrw,
+    Zeros, count, derived, emit_binrw, parse_binrw, position, refused, starts,
 };
-use binrw::binrw;
+use binrw::{BinResult, BinWrite, binrw};
 use serde::{Deserialize, Serialize};
 
 /// `Version`, the version the season 2 build loads.
@@ -159,9 +159,11 @@ pub struct Mesh {
     #[br(temp)]
     #[bw(try_calc = count(node_bytes(trees), "BroadPhaseInsideBufferSize"))]
     buffer_size: u32,
+    /// The parts, each holding consecutive ranges of the leaves, the triangles and the
+    /// vertices: a part's ranges start where the part before it ends.
     #[field(skip, elements)]
     #[br(count = parts_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_parts, args(ctx, Lists { leaves: leaves.len(), triangles: triangles.len(), vertices: vertices.len() }))]
     pub parts: Vec<Part>,
     /// Each part's tree, then the whole's.
     #[field(skip, elements = "NodeBinaryOptimize, NodeQuad")]
@@ -220,4 +222,53 @@ impl Resource for Collision {
             CollisionVersion::Unknown { version, .. } => VersionStatus::Unknown(version),
         }
     }
+}
+
+/// The lengths of the lists the parts hold ranges of.
+#[derive(Clone, Copy)]
+struct Lists {
+    leaves: usize,
+    triangles: usize,
+    vertices: usize,
+}
+
+/// The parts, each one's range starts computed from the counts before it, or checked.
+#[binrw::writer(writer, endian)]
+#[expect(
+    clippy::ptr_arg,
+    reason = "binrw's writer takes the field by reference"
+)]
+fn write_parts(parts: &Vec<Part>, ctx: Ctx, lists: Lists) -> BinResult<()> {
+    let pos = position(writer)?;
+    let starts_of = |count: fn(&Part) -> u16, len: usize, list: &'static str| {
+        starts(parts.iter().map(|part| count(part).into()), len, list)
+            .map_err(|error| refused(pos, error))
+    };
+    let leaves = starts_of(|part| part.leaf_num, lists.leaves, "the parts' leaf")?;
+    let triangles = starts_of(
+        |part| part.triangle_num,
+        lists.triangles,
+        "the parts' triangle",
+    )?;
+    let vertices = starts_of(|part| part.vertex_num, lists.vertices, "the parts' vertex")?;
+    for (at, part) in parts.iter().enumerate() {
+        let check = |field: &'static str, given: Option<u32>, start: u64| {
+            derived(
+                || format!("part {at}"),
+                field,
+                given,
+                u32::try_from(start).unwrap_or(u32::MAX),
+            )
+            .map(Some)
+            .map_err(|error| refused(pos, error))
+        };
+        Part {
+            leaf_index: check("LeafIndex", part.leaf_index, leaves[at])?,
+            triangle_index: check("TriangleIndex", part.triangle_index, triangles[at])?,
+            vertex_index: check("VertexIndex", part.vertex_index, vertices[at])?,
+            ..*part
+        }
+        .write_options(writer, endian, ctx)?;
+    }
+    Ok(())
 }

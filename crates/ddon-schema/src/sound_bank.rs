@@ -16,12 +16,16 @@
 //!
 //! An element's fields after `mDTIID` are all fixed-width and packed, so both layouts are the
 //! same bytes; each field's member offset is its offset in `Element` on the PS4.
+//!
+//! The programs' element ranges are consecutive: a program's first element is where the one
+//! before it ends. A document may leave `first_element` out for the writer to compute, and the
+//! writer checks a given one; the ranges must fit in the element list.
 
 use crate::Error;
 use crate::Text;
 use crate::core::{
-    Bits, Computed, Ctx, FieldTable, Ps4Route, Ps4Zeros, Rest, Word, bit_field, count, pack_bits,
-    resource,
+    Bits, Computed, Ctx, FieldTable, Ps4Route, Ps4Zeros, Ranged, Rest, Word, bit_field, count,
+    pack_bits, resource, write_ranged,
 };
 use binrw::binrw;
 use serde::{Deserialize, Serialize};
@@ -74,7 +78,7 @@ pub struct Bank {
     bus_num: u32,
     #[field(name = "mpProgramArray", kind = "Program[mProgramNum]", elements)]
     #[br(count = program_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_ranged, args(ctx, elements.len()))]
     pub programs: Vec<Program>,
     #[field(name = "mpElementArray", kind = "Element[mElementNum]", elements)]
     #[br(count = element_num)]
@@ -134,10 +138,17 @@ pub struct Program {
     #[br(temp, args_raw = ctx)]
     #[bw(calc = Computed::new(Ps4Zeros, ctx))]
     first_pad: Computed<Ps4Zeros<4>>,
-    /// `mpElements` as the file holds it: the index of the program's first element.
     #[field(name = "mpElements", member_offset = 8)]
-    #[brw(args_raw = ctx)]
-    pub first_element: Word,
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(first_element.unwrap_or_default(), ctx))]
+    first: Computed<Word>,
+    /// `mpElements` as the file holds it: the index of the program's first element, where the
+    /// program before it ends. Left out, the writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(first.value))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_element: Option<Word>,
     #[field(bits = "mRandomAmount:24, mOutputBus:8", member_offset = 0x10)]
     #[br(temp)]
     #[bw(try_calc = pack_bits(&[
@@ -298,4 +309,29 @@ pub struct Bus {
     pub padding: u8,
     #[field(name = "mPitch", member_offset = 6)]
     pub pitch: i16,
+}
+
+impl Ranged for Program {
+    const RECORD: &'static str = "program";
+    const FIELD: &'static str = "mpElements";
+    type First = Word;
+
+    fn count(&self) -> u64 {
+        self.element_num.into()
+    }
+
+    fn first(&self) -> Option<Word> {
+        self.first_element
+    }
+
+    fn encode(start: u64, _: u64) -> Word {
+        Word(start)
+    }
+
+    fn with_first(&self, first: Word) -> Self {
+        Self {
+            first_element: Some(first),
+            ..*self
+        }
+    }
 }
