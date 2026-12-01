@@ -17,7 +17,7 @@
 //! subresource's length, under the texture's version: a reader of the document gets the
 //! header's values without megabytes of numbers, and the pixels stay a binary file. A texture
 //! of a version with no layout keeps its bytes in the document and has no sidecar. A float
-//! keeps its bits ([`ddon_schema`]'s `float` form: a finite value as a number, an infinity or a
+//! keeps its bits ([`ddon_client`]'s `float` form: a finite value as a number, an infinity or a
 //! NaN as a string of its bits).
 
 mod schema;
@@ -25,10 +25,10 @@ mod schema;
 pub use schema::json_schemas;
 
 use clap::ValueEnum;
-use ddon_schema::Layout;
-use ddon_schema::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
-use ddon_schema::core::{Family, Resource, Rest};
-use ddon_schema::texture::{Header, Image, ShFactor, Texture};
+use ddon_client::Layout;
+use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
+use ddon_client::core::{Family, Resource, Rest};
+use ddon_client::texture::{Header, Image, ShFactor, Texture};
 use schemars::JsonSchema;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -66,7 +66,7 @@ impl TextForm {
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
     #[error(transparent)]
-    Schema(#[from] ddon_schema::Error),
+    Schema(#[from] ddon_client::Error),
     #[error("the JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("the YAML: {0}")]

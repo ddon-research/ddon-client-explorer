@@ -1,4 +1,4 @@
-//! `cargo xtask tbl2 --source <ddon-data-s2> [--check]`: writes `ddon-schema`'s rTbl2 class table
+//! `cargo xtask tbl2 --source <ddon-data-s2> [--check]`: writes `ddon-client`'s rTbl2 class table
 //! from a C++ source tree's headers and `loadData` bodies, or checks that the committed one is
 //! what it writes.
 //!
@@ -19,7 +19,7 @@ use std::path::Path;
 use xtask::generated::{self, Mode, Target};
 
 /// Where the table goes, under the workspace root.
-pub(crate) const TABLE: &str = "crates/ddon-schema/src/tbl2/classes.rs";
+pub(crate) const TABLE: &str = "crates/ddon-client/src/tbl2/classes.rs";
 
 /// One class's row: what the schema reads, or why it cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]

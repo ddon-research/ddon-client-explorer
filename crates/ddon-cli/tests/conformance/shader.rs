@@ -6,11 +6,11 @@
 
 use crate::support::{FamilyInfo, run_cli, walked};
 use ddon_container::{Archive, Cipher};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::model::ModelFile;
-use ddon_schema::shader::{Effect, ObjectBody, Shader};
-use ddon_schema::shader_package::ShaderPackage;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::model::ModelFile;
+use ddon_client::shader::{Effect, ObjectBody, Shader};
+use ddon_client::shader_package::ShaderPackage;
 use std::path::{Path, PathBuf};
 
 /// The shader classes' files lie beside `rom`, and this module reads them.

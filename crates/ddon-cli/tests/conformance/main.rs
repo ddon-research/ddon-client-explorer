@@ -17,9 +17,9 @@ mod support;
 
 use ddon_cli::document::{self, TextForm};
 use ddon_cli::verify::{self, ClassReport, Files};
-use ddon_schema::Layout;
-use ddon_schema::catalog::{ClassInfo, Kind, ResourceId};
-use ddon_schema::core::{Family, VersionStatus};
+use ddon_client::Layout;
+use ddon_client::catalog::{ClassInfo, Kind, ResourceId};
+use ddon_client::core::{Family, VersionStatus};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use support::{FamilyInfo, WALKED, cross, format_of, shown, walked, widths_differ};
@@ -74,7 +74,7 @@ fn every_loose_file_of_a_known_class_round_trips() {
         );
         assert!(whole.len() >= least, "{family}: {}", whole.len());
     }
-    for unread in ddon_schema::tbl2::UNREAD {
+    for unread in ddon_client::tbl2::UNREAD {
         eprintln!(
             "conformance: rTbl2 unread: {} (.{}): {}",
             unread.class, unread.extension, unread.reason
@@ -109,7 +109,7 @@ fn every_loose_file_of_a_known_class_round_trips() {
         let crossed = cross(format, &pc);
         // The one named refusal: an rMotionList file whose PS4 image could not say whether
         // four zeros are its data or the PS4's padding.
-        if crossed == Err(ddon_schema::motion_list::PS4_AMBIGUOUS) {
+        if crossed == Err(ddon_client::motion_list::PS4_AMBIGUOUS) {
             return Some((
                 family,
                 "were refused by the PS4 writer, which could not give them back",

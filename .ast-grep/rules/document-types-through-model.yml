@@ -3,7 +3,7 @@ message: "A type a document holds takes `#[model]` rather than deriving `Deseria
 language: rust
 severity: error
 files:
-  - "crates/ddon-schema/src/**/*.rs"
+  - "crates/ddon-client/src/**/*.rs"
 rule:
   kind: identifier
   regex: '^Deserialize$'

@@ -4,7 +4,7 @@
 use super::{Read, refused};
 use crate::model::ImportError;
 use crate::model::sidecar::Sidecar;
-use ddon_schema::model::{Model, Primitive};
+use ddon_client::model::{Model, Primitive};
 use std::ops::Range;
 
 /// The stored indices of a primitive whose first vertex is `vertex_ofs`.

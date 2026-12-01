@@ -7,14 +7,14 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
+use ddon_client::core::Resource;
+use ddon_client::sound_bank::SoundBank;
+use ddon_client::tbl2::types::F32;
+use ddon_client::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl2ChatMacro};
+use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
+use ddon_client::xfs::{Class, QuestList, Xfs, XfsFile};
+use ddon_client::{Layout, Text};
 use ddon_explorer::{ClientFolder, Unavailable};
-use ddon_schema::core::Resource;
-use ddon_schema::sound_bank::SoundBank;
-use ddon_schema::tbl2::types::F32;
-use ddon_schema::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl2ChatMacro};
-use ddon_schema::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
-use ddon_schema::xfs::{Class, QuestList, Xfs, XfsFile};
-use ddon_schema::{Layout, Text};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -315,7 +315,7 @@ fn a_file_that_does_not_export_is_a_finding(
 /// The JSON document of [`cube`], edited by `edit`.
 fn texture_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
     let exported = ddon_cli::document::export(
-        &ddon_schema::catalog::ResourceId::Texture.info(),
+        &ddon_client::catalog::ResourceId::Texture.info(),
         &cube(),
         Layout::Pc,
         ddon_cli::document::TextForm::Json,

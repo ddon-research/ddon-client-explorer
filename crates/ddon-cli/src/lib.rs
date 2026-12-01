@@ -20,9 +20,9 @@ mod sound;
 mod texture;
 
 use clap::{Parser, Subcommand};
+use ddon_client::Layout;
 use ddon_container::Recompression;
 use ddon_explorer::ClientFolder;
-use ddon_schema::Layout;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -218,11 +218,11 @@ where
 mod tests {
     use super::{Context, Failure, run};
     use crate::verify::Files;
+    use ddon_client::Layout;
+    use ddon_client::core::Resource;
+    use ddon_client::tbl2::{Achievement, CAchievementData, Tbl2Body};
+    use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
     use ddon_explorer::{ClientFolder, Unavailable};
-    use ddon_schema::Layout;
-    use ddon_schema::core::Resource;
-    use ddon_schema::tbl2::{Achievement, CAchievementData, Tbl2Body};
-    use ddon_schema::xfs::{AiFsm, Class, Xfs, XfsFile};
     use rstest::rstest;
     use std::io;
     use std::path::{Path, PathBuf};

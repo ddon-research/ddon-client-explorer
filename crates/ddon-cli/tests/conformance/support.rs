@@ -4,9 +4,9 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
+use ddon_client::Layout;
+use ddon_client::catalog::{self, ClassInfo};
 use ddon_explorer::{ClientFolder, Unavailable};
-use ddon_schema::Layout;
-use ddon_schema::catalog::{self, ClassInfo};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -63,7 +63,7 @@ pub(crate) fn widths_differ(format: &ClassInfo) -> bool {
 }
 
 /// A PC file written at the PS4 width, read there and written back at the PC width.
-pub(crate) fn cross(format: &ClassInfo, pc: &[u8]) -> Result<Vec<u8>, ddon_schema::Error> {
+pub(crate) fn cross(format: &ClassInfo, pc: &[u8]) -> Result<Vec<u8>, ddon_client::Error> {
     let ps4 = format.convert(pc, Layout::Pc, Layout::Ps4)?;
     format.convert(&ps4, Layout::Ps4, Layout::Pc)
 }
@@ -95,7 +95,7 @@ pub(crate) fn run_cli(args: &[&str]) -> (Result<(), Failure>, String) {
 
 /// A file's model with its derived ranges and totals left out, written: `None` for another
 /// version.
-pub(crate) type Stripped = fn(&[u8]) -> Option<Result<Vec<u8>, ddon_schema::Error>>;
+pub(crate) type Stripped = fn(&[u8]) -> Option<Result<Vec<u8>, ddon_client::Error>>;
 
 /// Every file of each class, its model written with its derived ranges and totals left out
 /// for the writer to compute, writes back byte for byte.

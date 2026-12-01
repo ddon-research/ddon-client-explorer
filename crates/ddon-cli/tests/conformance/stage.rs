@@ -3,9 +3,9 @@
 //! back byte for byte with its derived ranges left out.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped};
-use ddon_schema::Layout;
-use ddon_schema::collision::{Collision, CollisionVersion};
-use ddon_schema::core::Resource;
+use ddon_client::Layout;
+use ddon_client::collision::{Collision, CollisionVersion};
+use ddon_client::core::Resource;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[

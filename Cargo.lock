@@ -449,9 +449,9 @@ dependencies = [
  "base16ct",
  "base64",
  "clap",
+ "ddon-client",
  "ddon-container",
  "ddon-explorer",
- "ddon-schema",
  "ddsfile",
  "flacenc",
  "globset",
@@ -476,6 +476,22 @@ dependencies = [
  "thiserror 2.0.21",
  "walkdir",
  "which",
+]
+
+[[package]]
+name = "ddon-client"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "binrw",
+ "crc",
+ "ddon-client-derive",
+ "half",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -512,22 +528,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",
-]
-
-[[package]]
-name = "ddon-schema"
-version = "0.1.0"
-dependencies = [
- "base64",
- "binrw",
- "crc",
- "ddon-client-derive",
- "half",
- "rstest",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1992,7 +1992,7 @@ dependencies = [
  "anyhow",
  "clap",
  "ddon-cli",
- "ddon-schema",
+ "ddon-client",
  "pulldown-cmark",
  "regex",
  "rstest",

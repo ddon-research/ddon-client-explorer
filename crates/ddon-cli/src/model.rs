@@ -27,11 +27,11 @@ pub use sidecar::{
 use crate::Failure;
 use crate::inputs;
 use clap::{Args, Subcommand};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::material::{Material, Materials};
-use ddon_schema::model::{Model, ModelFile};
-use ddon_schema::shader::{Effect, Shader};
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::material::{Material, Materials};
+use ddon_client::model::{Model, ModelFile};
+use ddon_client::shader::{Effect, Shader};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 

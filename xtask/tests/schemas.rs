@@ -95,7 +95,7 @@ fn write_leaves_exactly_the_current_schemas(#[case] committed: Option<&[(&str, &
 #[test]
 fn every_class_and_the_mod_manifest_have_a_schema() {
     let rendered = schemas::render().expect("the schemas render");
-    let classes = ddon_schema::catalog::all();
+    let classes = ddon_client::catalog::all();
     assert_eq!(rendered.len(), classes.len() + 1);
     let manifest = &rendered[&format!("{}{SUFFIX}", schemas::MOD_MANIFEST)];
     let manifest: serde_json::Value = serde_json::from_str(manifest).expect("JSON");

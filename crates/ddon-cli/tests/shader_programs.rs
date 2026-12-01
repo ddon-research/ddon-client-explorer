@@ -8,10 +8,10 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::shader_package::{self, Package, PackageData, Program, ShaderPackage};
 use ddon_explorer::{ClientFolder, Unavailable};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::shader_package::{self, Package, PackageData, Program, ShaderPackage};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

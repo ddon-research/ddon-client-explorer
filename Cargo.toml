@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "crates/ddon-client-derive",
-    "crates/ddon-schema",
+    "crates/ddon-client",
     "crates/ddon-container",
     "crates/ddon-explorer",
     "crates/ddon-cli",
@@ -20,7 +20,7 @@ repository = "https://github.com/ddon-research/ddon-client-explorer"
 publish = false
 
 [workspace.dependencies]
-ddon-schema = { path = "crates/ddon-schema" }
+ddon-client = { path = "crates/ddon-client" }
 ddon-client-derive = { path = "crates/ddon-client-derive" }
 ddon-explorer = { path = "crates/ddon-explorer" }
 ddon-container = { path = "crates/ddon-container" }

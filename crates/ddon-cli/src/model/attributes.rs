@@ -19,8 +19,8 @@
 //! [`Mapped::replaced`].
 
 use super::sidecar::{ElementMap, Replaced};
-use ddon_schema::model::Model;
-use ddon_schema::model::vertex::{ElementValues, Format, Influence, Vertices};
+use ddon_client::model::Model;
+use ddon_client::model::vertex::{ElementValues, Format, Influence, Vertices};
 use gltf::json::mesh::Semantic;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;

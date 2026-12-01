@@ -7,10 +7,10 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
+use ddon_client::Layout;
+use ddon_client::core::{Resource, Rest};
+use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
 use ddon_explorer::{ClientFolder, Unavailable};
-use ddon_schema::Layout;
-use ddon_schema::core::{Resource, Rest};
-use ddon_schema::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;

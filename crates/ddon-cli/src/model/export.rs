@@ -15,7 +15,7 @@ use super::sidecar::{
 };
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
-use ddon_schema::model::{Joint, Model, Primitive};
+use ddon_client::model::{Joint, Model, Primitive};
 use gltf::json::accessor::{ComponentType, Type};
 use gltf::json::mesh::{Mode, Semantic};
 use gltf::json::validation::Checked;
@@ -226,7 +226,7 @@ fn glb(root: &gltf::json::Root, bin: &[u8]) -> Result<Vec<u8>, ExportError> {
 
 /// The name of the input layout `primitive`'s handle names.
 fn layout_name(source: &Source<'_>, primitive: &Primitive) -> Option<String> {
-    let index = usize::try_from(primitive.inputlayout & ddon_schema::model::vertex::HANDLE_INDEX);
+    let index = usize::try_from(primitive.inputlayout & ddon_client::model::vertex::HANDLE_INDEX);
     let object = source.effect.objects.get(index.ok()?)?.as_ref()?;
     let name = object.name.as_ref()?;
     Some(String::from_utf8_lossy(name.as_bytes()).into_owned())

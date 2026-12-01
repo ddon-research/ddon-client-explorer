@@ -1,7 +1,7 @@
 //! `docs-check`'s comparison over synthetic pages and headers: each disagreement with the
 //! side the header supports, the report's counts, and how a page and a header are read.
 
-use ddon_schema::FieldRow;
+use ddon_client::FieldRow;
 use rstest::rstest;
 use xtask::docs_check::pages::{self, Member};
 use xtask::docs_check::sources::Header;

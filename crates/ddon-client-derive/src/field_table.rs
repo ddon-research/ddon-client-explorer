@@ -156,20 +156,20 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
     };
     let record = &table.record;
     let (param, layout) = if table.pinned_pc {
-        (quote!(_layout), quote!(::ddon_schema::Layout::Pc))
+        (quote!(_layout), quote!(::ddon_client::Layout::Pc))
     } else {
         (quote!(layout), quote!(layout))
     };
     let name = &input.ident;
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
     Ok(quote! {
-        impl #impl_generics ::ddon_schema::core::FieldTable for #name #type_generics
+        impl #impl_generics ::ddon_client::core::FieldTable for #name #type_generics
         #where_clause
         {
             fn field_table(
-                #param: ::ddon_schema::Layout,
-            ) -> ::std::vec::Vec<::ddon_schema::FieldRow> {
-                let mut rows = ::ddon_schema::core::FieldRows::new(#layout, #record);
+                #param: ::ddon_client::Layout,
+            ) -> ::std::vec::Vec<::ddon_client::FieldRow> {
+                let mut rows = ::ddon_client::core::FieldRows::new(#layout, #record);
                 #body
                 rows.finish()
             }
@@ -283,7 +283,7 @@ fn row(field: &Field) -> syn::Result<Option<TokenStream>> {
             quote!(rows.push(#name, #kind, ::core::option::Option::None, #member_offset);)
         }
         (Some(Sequence::Array(element, len)), Some(kind)) => quote! {
-            let width = <#element as ::ddon_schema::core::FieldType>::width(rows.ctx())
+            let width = <#element as ::ddon_client::core::FieldType>::width(rows.ctx())
                 .and_then(|width| width.checked_mul(#len));
             rows.push(#name, #kind, width, #member_offset);
         },

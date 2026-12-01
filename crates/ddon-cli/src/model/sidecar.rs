@@ -10,8 +10,8 @@
 //! bytes no primitive covers, and each texture a material names with the file it was written to
 //! or why it was not.
 
-use ddon_schema::Layout;
-use ddon_schema::model::Model;
+use ddon_client::Layout;
+use ddon_client::model::Model;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

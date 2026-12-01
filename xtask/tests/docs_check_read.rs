@@ -1,7 +1,7 @@
 //! What the pages say of the file by hand: a member not in it, the `Read` column's places, the
 //! "In the file" chain of a record's reads and the "Inner workings" statements of the order.
 
-use ddon_schema::FieldRow;
+use ddon_client::FieldRow;
 use rstest::rstest;
 use xtask::docs_check::{Docs, Kind, Provenance, SchemaClass, Side, compare};
 

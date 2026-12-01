@@ -45,7 +45,7 @@ enum Task {
     Coverage,
     /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests): the whole gate.
     Check,
-    /// Writes ddon-schema's rTbl2 class table from a C++ source tree's headers and
+    /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
     Tbl2 {
         /// The ddon-data-s2 checkout (its `recompilation/src`).

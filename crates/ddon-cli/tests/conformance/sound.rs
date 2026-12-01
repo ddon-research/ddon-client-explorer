@@ -6,13 +6,13 @@
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, format_of, run_cli};
 use crate::support::{shown, walked};
 use ddon_cli::verify;
-use ddon_schema::Layout;
-use ddon_schema::catalog::{Kind, ResourceId};
-use ddon_schema::core::Resource;
-use ddon_schema::sound_bank::SoundBank;
-use ddon_schema::sound_request::SoundRequest;
-use ddon_schema::sound_source_ogg::OggVorbis;
-use ddon_schema::stream_request::SoundStreamRequest;
+use ddon_client::Layout;
+use ddon_client::catalog::{Kind, ResourceId};
+use ddon_client::core::Resource;
+use ddon_client::sound_bank::SoundBank;
+use ddon_client::sound_request::SoundRequest;
+use ddon_client::sound_source_ogg::OggVorbis;
+use ddon_client::stream_request::SoundStreamRequest;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -135,7 +135,7 @@ fn every_stream_reads_writes_back_and_its_pages_check() {
         .par_iter()
         .map(|path| {
             let bytes = std::fs::read(path).expect("the stream reads");
-            let failed = |error: ddon_schema::Error| format!("{}: {error}", shown(path, &rom));
+            let failed = |error: ddon_client::Error| format!("{}: {error}", shown(path, &rom));
             let stream = OggVorbis::read(&bytes, Layout::Pc).map_err(failed)?;
             let pages = stream.checked_pages().map_err(failed)?;
             if stream.write(Layout::Pc).map_err(failed)? != bytes {
