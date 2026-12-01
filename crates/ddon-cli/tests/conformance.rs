@@ -19,11 +19,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The classes of each family that must round-trip every one of their files: XFS's ten, and
+// The classes of each family that must round-trip every one of their files: the 21 XFS ones, and
 /// every rTbl2 class with loose files that the generated table reads.
-const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
+const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 21)];
 
-/// The classes besides the rTbl2 tables whose files are counted by version status.
+/// The classes besides the rTbl2 tables and the standalone XFS classes whose files are counted
+/// by version status.
 const VERSIONED: [&str; 11] = [
     "rCollision",
     "rEffectAnim",
@@ -100,9 +101,10 @@ fn every_loose_file_of_a_known_class_round_trips() {
     for ((group, status), count) in version_statuses(paths) {
         eprintln!("conformance: {group} version status: {status} {count}");
     }
-    // Every class but the tables, of which a few have no loose file, has its files.
+    // Every class but the tables and the standalone XFS classes, of which a few have no loose
+    // file, has its files.
     let classes = ResourceId::ALL.iter().map(|id| id.info());
-    let classes = classes.filter(|info| info.family != Family::Tbl2);
+    let classes = classes.filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs));
     for class in classes.map(|info| info.class) {
         let report = reports.iter().find(|report| report.class == class);
         let files = report.map_or(0, |report| report.files);
@@ -193,14 +195,12 @@ fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str),
         };
         let group = if info.family == Family::Tbl2 {
             "rTbl2"
-        } else if VERSIONED.contains(&info.class) {
+        } else if info.family == Family::Xfs || VERSIONED.contains(&info.class) {
             info.class
         } else {
             continue;
         };
-        let Kind::Resource(id) = info.kind else {
-            continue;
-        };
+        let Kind::Resource(id) = info.kind;
         let bytes = std::fs::read(path).expect("the file reads");
         let model = id
             .read(&bytes, Layout::Pc)
