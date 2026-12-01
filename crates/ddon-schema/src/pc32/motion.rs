@@ -1,7 +1,5 @@
-//! rMotionList (`.lmt`, 1,818 PC files), ported from the reconstructor's `pc32/motion.rs`
-//! (031 plan-HOST-SERDE-3 and -4). The PS4 layout is DWARF's
-//! (`shared/rMotionList.h`, `nMotion.h`); the load (0x11d8af0, `orbis-objdump`, a lead) adds the
-//! header's address to each non-zero offset it follows: `pmotion[i]`, a motion's `param`, each
+//! rMotionList (`.lmt`). The layouts are `rMotionList.h`'s and `nMotion.h`'s;
+//! `rMotionList::load` adds the header's address to each non-zero offset it follows: `pmotion[i]`, a motion's `param`, each
 //! MOTION_PARAM's `pparam` and (its type outside 0, 1, 2, 3, 6, 8 and 9, the mask 0x34f)
 //! `pparamex`, `seq_info` and its four SEQUENCE_INFOs' `seq`, and `kf_info` and its `kf_num`
 //! KEYFRAME_INFOs' `key`. A motion whose `duplicate` bits are set shares that part with an
@@ -20,8 +18,8 @@
 //! alignment: MOTION_INFO 16, the others 4 on the PC and 8 on the PS4) is placed by that rule on
 //! each side with zero padding; one after carried bytes keeps its distance from them, and is
 //! refused when that leaves it off its alignment. Carried bytes that end in the four zeros a
-//! PS4 padding would be go into a host note ([`PcNote`], 031 plan-HOST-SERDE-4): the PS4 image
-//! stays exactly the PS4 layout.
+//! PS4 padding would be go into a note beside the image ([`PcNote`]): the PS4 image stays
+//! exactly the PS4 layout.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,11 +41,8 @@ pub(crate) const CROSSING: super::Crossing = super::Crossing {
 
 /// Why a PC file whose carried bytes end in four zeros just before a record that the PS4 layout
 /// aligns to 8 bytes is refused: its PS4 image would hold the same bytes as the PC file without
-/// those zeros. 545 of the 1,818 PC files; the reconstructor's host keeps such a record's
-/// ordinal in a note beside the image, which a PS4 file has no room for, and found no load fact
-/// that tells the two apart (031 plan-HOST-SERDE-3's receipt). A search over the readings
-/// (E3E's scratch measure) gave 11 of them back; for 164 it found another PC image of the same
-/// PS4 image, and it ran out of its budget on the rest.
+/// those zeros. The note beside the image keeps such a record's ordinal, which a PS4 file has
+/// no room for, and `rMotionList::load` reads nothing that tells the two apart.
 pub(crate) const AMBIGUOUS_WHY: &str =
     "carried zeros before a motion record, which the PS4 layout cannot tell from its padding";
 
@@ -193,7 +188,7 @@ enum Zeros {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct PcNote(pub(crate) BTreeSet<usize>);
 
-/// A PS4 image with the host's note of its PC file.
+// A PS4 image with the note of its PC file beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Ps4Motion {
     pub(crate) image: Vec<u8>,

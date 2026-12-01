@@ -282,8 +282,6 @@ pub struct Report {
     /// The XFS classes left out: their table is the container's, and each file carries its
     /// own classes' layouts.
     pub xfs: usize,
-    /// The classes whose module has no field table yet, left out.
-    pub untabled: Vec<&'static str>,
     /// The schema's rows matched to a page member, and those of the file alone.
     pub matched: usize,
     pub file_only: usize,
@@ -343,7 +341,6 @@ pub fn compare(classes: &[SchemaClass], docs: &Docs, header: ReadHeader<'_>) -> 
         classes: classes.len(),
         with_page,
         xfs: 0,
-        untabled: Vec::new(),
         matched: tally.matched,
         file_only: tally.file_only,
         pages: docs.class_pages().count(),
@@ -361,12 +358,9 @@ pub(crate) fn run(
     let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)?
         .into_iter()
         .partition(|format| format.family == ddon_schema::core::Family::Xfs);
-    let (mut classes, mut untabled) = (Vec::new(), Vec::new());
+    let mut classes = Vec::new();
     for format in formats {
-        let Some(rows) = format.field_table(Layout::Ps4) else {
-            untabled.push(format.class);
-            continue;
-        };
+        let rows = format.field_table(Layout::Ps4);
         let provenance = if format.family == ddon_schema::core::Family::Tbl2 {
             Provenance::LoadData
         } else {
@@ -396,7 +390,6 @@ pub(crate) fn run(
     };
     let report = Report {
         xfs: xfs.len(),
-        untabled,
         ..compare(&classes, &docs, &header)
     };
     match args.format {
@@ -438,12 +431,6 @@ fn print_counts(report: &Report, out: &mut impl Write) -> std::io::Result<()> {
         out,
         "| XFS classes left out (each file carries its classes) | {} |",
         report.xfs
-    )?;
-    let untabled = report.untabled.join(", ");
-    let count = report.untabled.len();
-    writeln!(
-        out,
-        "| Classes with no field table yet, left out | {count} {untabled} |"
     )?;
     writeln!(
         out,

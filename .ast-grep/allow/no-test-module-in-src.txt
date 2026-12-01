@@ -8,5 +8,3 @@ crates/ddon-explorer/src/lib.rs
 crates/ddon-schema/src/bytes.rs
 crates/ddon-schema/src/float.rs
 crates/ddon-schema/src/lib.rs
-crates/ddon-schema/src/montage.rs
-crates/ddon-schema/src/scheduler.rs
