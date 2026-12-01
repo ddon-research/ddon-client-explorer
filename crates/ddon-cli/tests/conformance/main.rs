@@ -1,0 +1,213 @@
+//! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): every
+//! loose file of each class the schema knows reads, writes back byte for byte, and a file of a
+//! class whose PS4 layout differs (XFS, rTexture, rGUIMessage…) also crosses to it and back, but
+//! for the rMotionList files its PS4 writer refuses by name; every loose file imports back from
+//! its JSON and YAML export. Each family's own checks are in its module, with what it adds to
+//! these (its classes counted by version status, crossed, or read beside `rom`). Without the
+//! folder each test reports `unavailable` and checks nothing. The folder is walked once
+//! (370,000 files; tens of seconds cold).
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+mod support;
+
+use ddon_cli::document::{self, TextForm};
+use ddon_cli::verify::{self, ClassReport, Files};
+use ddon_schema::Layout;
+use ddon_schema::catalog::{ClassInfo, Kind, ResourceId};
+use ddon_schema::core::{Family, VersionStatus};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use support::{FamilyInfo, WALKED, cross, format_of, shown, walked, widths_differ};
+
+/// The families, each a module of its own, and what each adds to the whole folder's checks.
+macro_rules! families {
+    ($($family:ident),* $(,)?) => {
+        $(mod $family;)*
+
+        /// What each family adds to the whole folder's checks, in the reports' order.
+        const FAMILIES: &[&FamilyInfo] = &[$(&$family::FAMILY),*];
+    };
+}
+
+families!(
+    tbl2, xfs, effect, model, motion, shader, sound, stage, text, texture,
+);
+
+/// Each family's classes the whole folder's checks read through `field`.
+fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static str> {
+    FAMILIES
+        .iter()
+        .flat_map(|family| field(family))
+        .copied()
+        .collect()
+}
+
+#[test]
+fn every_loose_file_of_a_known_class_round_trips() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let files = Files {
+        walk: |_| Ok(WALKED.get().cloned().unwrap_or_default()),
+        read: |path| std::fs::read(path),
+    };
+    let reports = verify::verify(&rom, Layout::Pc, &files).expect("the folder lists");
+    let failed: Vec<&ClassReport> = reports
+        .iter()
+        .filter(|report| report.round_tripped != report.files)
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+    for (family, least) in FAMILIES.iter().filter_map(|family| family.least) {
+        let whole = reports
+            .iter()
+            .filter(|report| report.family == family && report.files > 0)
+            .collect::<Vec<_>>();
+        let files: usize = whole.iter().map(|report| report.files).sum();
+        eprintln!(
+            "conformance: {family}: {} classes, {files} files, every one round-tripped",
+            whole.len()
+        );
+        assert!(whole.len() >= least, "{family}: {}", whole.len());
+    }
+    for unread in ddon_schema::tbl2::UNREAD {
+        eprintln!(
+            "conformance: rTbl2 unread: {} (.{}): {}",
+            unread.class, unread.extension, unread.reason
+        );
+    }
+    for ((group, status), count) in version_statuses(paths) {
+        eprintln!("conformance: {group} version status: {status} {count}");
+    }
+    // Every class but the tables, the standalone XFS classes (of which a few have no loose
+    // file) and those whose files lie beside `rom` has its files.
+    let beside_rom = classes(|family| family.beside_rom);
+    let classes_with_files = ResourceId::ALL
+        .iter()
+        .map(|id| id.info())
+        .filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs))
+        .filter(|info| !beside_rom.contains(&info.class));
+    for class in classes_with_files.map(|info| info.class) {
+        let report = reports.iter().find(|report| report.class == class);
+        let files = report.map_or(0, |report| report.files);
+        eprintln!("conformance: {class}: {files} files, every one round-tripped");
+        assert!(files > 0, "{class} has no file");
+    }
+    let same_crossed = classes(|family| family.same_crossed);
+    let crossed = paths.iter().filter_map(|path| {
+        let format = format_of(path)
+            .filter(|format| widths_differ(format) || same_crossed.contains(&format.class))?;
+        let pc = std::fs::read(path).expect("the file reads");
+        let family = match format.family {
+            Family::Class => format.class,
+            family => family.name(),
+        };
+        let crossed = cross(format, &pc);
+        // The one named refusal: an rMotionList file whose PS4 image could not say whether
+        // four zeros are its data or the PS4's padding.
+        if crossed == Err(ddon_schema::motion_list::PS4_AMBIGUOUS) {
+            return Some((
+                family,
+                "were refused by the PS4 writer, which could not give them back",
+            ));
+        }
+        assert_eq!(crossed, Ok(pc), "{}", shown(path, &rom));
+        Some((family, "crossed PC to PS4 to PC"))
+    });
+    let mut families = BTreeMap::<(&str, &str), usize>::new();
+    for key in crossed {
+        *families.entry(key).or_default() += 1;
+    }
+    for ((family, outcome), count) in families {
+        eprintln!("conformance: {count} {family} files {outcome}");
+    }
+}
+
+#[test]
+fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
+    use rayon::prelude::*;
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let files: Vec<(&PathBuf, &ClassInfo)> = paths
+        .iter()
+        .filter_map(|path| Some((path, format_of(path)?)))
+        .collect();
+    // Each file is read once and goes through both forms.
+    let rom = rom.as_path();
+    let failures: Vec<String> = files
+        .par_iter()
+        .flat_map_iter(|&(path, format)| {
+            let bytes = std::fs::read(path).expect("the file reads");
+            [TextForm::Json, TextForm::Yaml]
+                .into_iter()
+                .filter_map(move |form| match through(format, &bytes, form) {
+                    Ok(back) if back == bytes => None,
+                    Ok(_) => Some(format!("{form:?} {}: differs", shown(path, rom))),
+                    Err(error) => Some(format!("{form:?} {}: {error}", shown(path, rom))),
+                })
+        })
+        .collect();
+    let mut families = BTreeMap::<&str, (usize, usize)>::new();
+    let mut classes = std::collections::BTreeSet::new();
+    for (_, format) in &files {
+        let family = families.entry(format.family.name()).or_default();
+        family.0 += 1;
+        if classes.insert(format.class) {
+            family.1 += 1;
+        }
+    }
+    for (family, (count, classes)) in families {
+        eprintln!("conformance: export: {family}: {classes} classes, {count} files");
+    }
+    eprintln!(
+        "conformance: export: {} files, each through JSON and YAML: {} failures",
+        files.len(),
+        failures.len()
+    );
+    let shown = &failures[..failures.len().min(20)];
+    assert!(failures.is_empty(), "{} failed: {shown:#?}", failures.len());
+}
+
+/// The rTbl2 files, and those of each XFS class and each family's versioned class, counted by
+/// version status.
+fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str), usize> {
+    let versioned = classes(|family| family.versioned);
+    let mut statuses = BTreeMap::new();
+    for path in paths {
+        let Some(info) = format_of(path) else {
+            continue;
+        };
+        let group = if info.family == Family::Tbl2 {
+            "rTbl2"
+        } else if info.family == Family::Xfs || versioned.contains(&info.class) {
+            info.class
+        } else {
+            continue;
+        };
+        let Kind::Resource(id) = info.kind;
+        let bytes = std::fs::read(path).expect("the file reads");
+        let model = id
+            .read(&bytes, Layout::Pc)
+            .expect("the file read once already");
+        let status = match model.version_status() {
+            VersionStatus::Season2 => "season2",
+            VersionStatus::Other(_) => "other",
+            VersionStatus::Unknown(_) => "unknown",
+        };
+        *statuses.entry((group, status)).or_default() += 1;
+    }
+    statuses
+}
+
+/// A file exported as a document and imported back, the texture's pixels through memory.
+fn through(format: &ClassInfo, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
+    let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
+        .map_err(|error| format!("export: {error}"))?;
+    let pixels = exported.pixels.unwrap_or_default();
+    let imported = document::import(&exported.document, form, None, |_| Ok(pixels))
+        .map_err(|error| format!("import: {error}"))?;
+    Ok(imported.bytes)
+}
