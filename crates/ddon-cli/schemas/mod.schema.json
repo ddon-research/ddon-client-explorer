@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "ModFile": {
+      "additionalProperties": false,
+      "description": "One edited file: its document, the entry it replaces, and the entry it was made from.",
+      "properties": {
+        "archive": {
+          "description": "The archive, relative to the client's `rom` folder, `/`-separated.",
+          "type": "string"
+        },
+        "base_sha256": {
+          "description": "The SHA-256 of the entry's content in the client the mod is made from, in hex.",
+          "type": "string"
+        },
+        "document": {
+          "description": "The document, relative to the mod's folder, `/`-separated.",
+          "type": "string"
+        },
+        "entry": {
+          "description": "The entry, as `extract` names its file inside the archive's folder:\n`<path>.<extension>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "document",
+        "archive",
+        "entry",
+        "base_sha256"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A mod's manifest: the client build it is made for, and each edited file.",
+  "properties": {
+    "client": {
+      "description": "The client build the mod is made for, as the client names its version (`02030004`).",
+      "type": "string"
+    },
+    "files": {
+      "description": "The edited files, each replacing one archive entry.",
+      "items": {
+        "$ref": "#/$defs/ModFile"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "client",
+    "files"
+  ],
+  "title": "ModManifest",
+  "type": "object"
+}

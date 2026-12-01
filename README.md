@@ -39,6 +39,8 @@ this repository.
 | `extract <rom\|arc> <out> [--filter <glob>]` | Inflates every archive entry, one folder per archive; unfiltered, each archive's manifest (`<archive>.arc.json`) goes beside its folder. |
 | `pack <folder> --manifest <arc.json> --out <arc>` | Writes an archive from an extracted folder and its manifest; an entry with no `type_id` takes its class from its file's extension. |
 | `replace <arc> <entry> <file> --out <arc>` | Writes an archive with one entry's content replaced, its cipher kept. |
+| `mod build <mod> --client <rom> --out <dir>` | Checks each document of a mod, verifies the client's entry against the manifest's SHA-256, and writes each edited archive into `<dir>`; exits 1 naming each problem, writing nothing. |
+| `mod diff <arc\|dir> --base <rom> --out <mod> --client-build <build> [--to json\|yaml]` | Writes the mod that rebuilds edited archives: each entry that differs from the client's as a document, and the manifest (`mod.json`; its schema is `crates/ddon-cli/schemas/mod.schema.json`). |
 | `verify <rom> [--layout pc\|ps4] [--recompress]` | Reads, writes back and compares every known file and archive; exits 1 when one does not round-trip. |
 | `texture <in…> --to dds\|png --out <dir>` | Converts rTexture files to DDS, or one mip to PNG. |
 | `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves to WAV or FLAC. |

@@ -46,6 +46,10 @@ zlib-bitexact-rs = { git = "https://github.com/ddon-research/zlib-bitexact-rs", 
 # The CLI: `--filter` globs (globset, Unlicense OR MIT) and one archive per thread (rayon,
 # MIT OR Apache-2.0); its tests' scratch folders (tempfile, MIT OR Apache-2.0).
 globset = "0.4"
+# A mod's base files are named by their SHA-256 (sha2, MIT OR Apache-2.0), written in hex
+# (base16ct, Apache-2.0 OR MIT).
+sha2 = "0.11"
+base16ct = { version = "1.0", features = ["alloc"] }
 rayon = "1.12"
 tempfile = "3.27"
 

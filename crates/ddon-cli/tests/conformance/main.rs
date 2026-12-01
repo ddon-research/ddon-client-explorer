@@ -12,6 +12,7 @@
 )]
 
 mod archive;
+mod modding;
 mod support;
 
 use ddon_cli::document::{self, TextForm};

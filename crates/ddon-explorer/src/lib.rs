@@ -10,7 +10,7 @@ mod dti_table;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
-    entry_path, verify_archives,
+    entry_path, relative_path, verify_archives,
 };
 pub use dti::{DtiClass, class_of, extension_of, type_id_of};
 

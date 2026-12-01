@@ -46,6 +46,17 @@ pub fn entry_path(archive: &Path, info: &ResourceInfo) -> Result<PathBuf, Escapi
 /// Where an entry whose record's path is `path` extracts to inside its archive's folder: the
 /// path's `\` and `/` separators as folders, then `.extension`.
 pub fn entry_file(path: &str, extension: &str) -> Result<PathBuf, EscapingPath> {
+    let mut relative = relative_path(path)?;
+    let mut file = relative.file_name().unwrap_or_default().to_os_string();
+    file.push(".");
+    file.push(extension);
+    relative.set_file_name(file);
+    Ok(relative)
+}
+
+/// `path`, its `\` and `/` separators as folders, as a path that stays inside the folder it
+/// is joined to: relative, with no `..`, and naming a file.
+pub fn relative_path(path: &str) -> Result<PathBuf, EscapingPath> {
     let mut parts = Vec::new();
     for part in path
         .split(['\\', '/'])
@@ -61,9 +72,6 @@ pub fn entry_file(path: &str, extension: &str) -> Result<PathBuf, EscapingPath> 
         return Err(EscapingPath(path.to_owned()));
     };
     let mut relative: PathBuf = folders.iter().collect();
-    let mut file = file.to_os_string();
-    file.push(".");
-    file.push(extension);
     relative.push(file);
     Ok(relative)
 }
