@@ -2,8 +2,8 @@
 //! rules (each value read whole at the cursor, `recompilation/src/MT/MtDataReader.cpp`), which
 //! every resource format here shares.
 
+use crate::Error;
 use crate::core::{Ctx, Parsed, emit_binrw, parse_binrw};
-use crate::{Error, Layout};
 use binrw::{BinRead, BinWrite};
 
 /// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
@@ -105,29 +105,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// An unsigned pointer-sized word (`size_t`, `uintptr`): a `u32` in the PC layout, a `u64`
-    /// in the PS4 one.
-    pub(crate) fn word(&mut self, layout: Layout, what: &'static str) -> Result<u64, Error> {
-        match layout {
-            Layout::Pc => self.u32(what).map(u64::from),
-            Layout::Ps4 => self.u64(what),
-        }
-    }
-
-    /// `count` bytes no field holds, which must be zero: a writer of the model writes zeros
-    /// there, so a non-zero byte would not survive the round trip.
-    pub(crate) fn zeros(&mut self, count: usize, what: &'static str) -> Result<(), Error> {
-        let start = self.at;
-        let bytes = self.take(count, what)?;
-        match bytes.iter().position(|byte| *byte != 0) {
-            Some(index) => Err(Error::NonZero {
-                what,
-                at: start + index,
-            }),
-            None => Ok(()),
-        }
-    }
-
     /// `MtDataReader::readString`'s bytes: up to the NUL, which the cursor passes.
     pub(crate) fn cstring(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
         let rest = self.bytes.get(self.at..).unwrap_or_default();
@@ -200,24 +177,6 @@ impl Writer {
         self.u8(u8::from(value));
     }
 
-    /// An unsigned pointer-sized word; the PC layout refuses one past 32 bits.
-    pub(crate) fn word(
-        &mut self,
-        value: u64,
-        layout: Layout,
-        what: &'static str,
-    ) -> Result<(), Error> {
-        match layout {
-            Layout::Pc => self.u32(u32::try_from(value).map_err(|_| Error::Overflow { what })?),
-            Layout::Ps4 => self.u64(value),
-        }
-        Ok(())
-    }
-
-    pub(crate) fn zeros(&mut self, count: usize) {
-        self.bytes.resize(self.bytes.len() + count, 0);
-    }
-
     /// A NUL-terminated string; a NUL inside would end it early on the way back, so it is refused.
     pub(crate) fn cstring(&mut self, text: &[u8], what: &'static str) -> Result<(), Error> {
         if text.contains(&0) {
@@ -237,12 +196,6 @@ impl Writer {
     }
 }
 
-/// A bit field of a packed word: `width` bits from `shift` (clang lays a little-endian
-/// target's bit fields from the low bit up).
-pub(crate) const fn bits(word: u32, shift: u32, width: u32) -> u32 {
-    (word >> shift) & ((1 << width) - 1)
-}
-
 /// The field-table type of a `u32` bit field `width` bits wide, as DWARF's declaration spells
 /// it (`u32 : 4`); a width past 32 is no `u32` bit field.
 pub(crate) const fn u32_bit_field(width: u32) -> &'static str {
@@ -257,18 +210,4 @@ pub(crate) const fn u32_bit_field(width: u32) -> &'static str {
         1..=32 => KINDS[width as usize - 1],
         _ => "u32 bit field",
     }
-}
-
-/// `value` packed in `width` bits at `shift`, refused when it does not fit.
-pub(crate) fn pack(value: u32, shift: u32, width: u32, what: &'static str) -> Result<u32, Error> {
-    if value >> width == 0 {
-        Ok(value << shift)
-    } else {
-        Err(Error::Overflow { what })
-    }
-}
-
-/// A bit field's value in its member's narrower type, which [`bits`]' mask makes fit.
-pub(crate) fn narrow<T: TryFrom<u32> + Default>(value: u32) -> T {
-    T::try_from(value).unwrap_or_default()
 }

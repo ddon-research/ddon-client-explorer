@@ -33,12 +33,6 @@
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
 
-// Test code fails by panicking; these leave with the tests when they move to `tests/`.
-#![cfg_attr(
-    test,
-    expect(clippy::unwrap_in_result, reason = "test code fails by panicking")
-)]
-
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_schema;
 
@@ -51,7 +45,6 @@ pub mod effect_list;
 pub mod effect_provider;
 mod float;
 pub mod gui_message;
-mod image;
 pub mod material;
 pub mod model;
 pub mod montage;
@@ -60,7 +53,6 @@ pub mod msg_set;
 pub mod obj_collision;
 mod pc32;
 pub mod quest_text;
-pub mod record;
 pub mod render_target;
 pub mod scheduler;
 pub mod sound_bank;
