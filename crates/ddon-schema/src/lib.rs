@@ -27,17 +27,11 @@
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
 //! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
-//! (rSoundSourceMSADPCM), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
+//! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
-
-// Test code fails by panicking; these leave with the tests when they move to `tests/`.
-#![cfg_attr(
-    test,
-    expect(clippy::unwrap_in_result, reason = "test code fails by panicking")
-)]
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_schema;
@@ -60,11 +54,11 @@ pub mod msg_set;
 pub mod obj_collision;
 mod pc32;
 pub mod quest_text;
-pub mod record;
 pub mod render_target;
 pub mod scheduler;
 pub mod sound_bank;
 pub mod sound_request;
+pub mod sound_source_ogg;
 pub mod stage_layout;
 pub mod stream_request;
 pub mod tbl2;

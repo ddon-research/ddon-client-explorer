@@ -1,8 +1,10 @@
 //! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): every
 //! loose file of each class the schema knows reads, writes back byte for byte, and a file of a
 //! class whose PS4 layout differs (XFS, rTexture, rGUIMessage…) also crosses to it and back, but for the rMotionList files its PS4 writer refuses by name; a sample of the textures converts to
-//! DDS and PNG. Without the folder each test reports `unavailable` and checks nothing. The
-//! folder is walked once (370,000 files; tens of seconds cold).
+//! DDS and PNG, a sample of the waves to WAV and FLAC. The streams beside `rom`
+//! (`nativePC/sound`) each read, write back byte for byte and have every Ogg page checked, and a
+//! sample of them decodes to WAV. Without the folder each test reports `unavailable` and checks
+//! nothing. The folder is walked once (370,000 files; tens of seconds cold).
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -14,7 +16,8 @@ use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, ClassInfo, Kind, ResourceId};
-use ddon_schema::core::{Family, VersionStatus};
+use ddon_schema::core::{Family, Resource, VersionStatus};
+use ddon_schema::sound_source_ogg::OggVorbis;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -25,12 +28,14 @@ const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 21)];
 
 /// The classes besides the rTbl2 tables and the standalone XFS classes whose files are counted
 /// by version status.
-const VERSIONED: [&str; 11] = [
+const VERSIONED: [&str; 13] = [
+    "rCollision",
     "rEffectAnim",
     "rEffectList",
     "rEffectProvider",
     "rGUIMessage",
     "rMaterial",
+    "rModel",
     "rMsgSet",
     "rObjCollision",
     "rQuestTextData",
@@ -44,9 +49,8 @@ const TEXTURE_SAMPLE: usize = 40;
 
 /// One wave in this many is converted, each file name once.
 const WAVE_SAMPLE: usize = 40;
-
-/// The PC client's streams, `nativePC/sound` beside `rom`, of which about this many are run.
-const STREAM_SAMPLE: usize = 20;
+// One stream in this many is decoded.
+const STREAM_SAMPLE: usize = 100;
 
 /// The folder's files, walked once for every check.
 static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
@@ -105,6 +109,8 @@ fn every_loose_file_of_a_known_class_round_trips() {
     // file, has its files.
     let classes = ResourceId::ALL.iter().map(|id| id.info());
     let classes = classes.filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs));
+    // The streams lie beside `rom`, under `nativePC/sound`: `every_stream_reads_writes_back_and_its_pages_check`.
+    let classes = classes.filter(|info| info.class != OggVorbis::CLASS);
     for class in classes.map(|info| info.class) {
         let report = reports.iter().find(|report| report.class == class);
         let files = report.map_or(0, |report| report.files);
@@ -282,7 +288,7 @@ fn a_sample_of_the_textures_converts_to_dds_and_png() {
 }
 
 #[test]
-fn a_sample_of_the_waves_converts_to_wav_and_flac_and_the_streams_are_refused() {
+fn a_sample_of_the_waves_converts_to_wav_and_flac() {
     let Some((rom, paths)) = walked() else {
         return;
     };
@@ -313,43 +319,130 @@ fn a_sample_of_the_waves_converts_to_wav_and_flac_and_the_streams_are_refused() 
         let converted = format!("converted\t{}", sample.len());
         assert!(output.lines().any(|line| line == converted), "{output}");
     }
-    let streams = rom.parent().map(|native| native.join("sound"));
-    let Some(streams) = streams.filter(|folder| folder.is_dir()) else {
+}
+
+/// The PC client's streams, `nativePC/sound` beside `rom`, sorted; `None` (reported
+/// `unavailable`) without that folder.
+fn streams(rom: &Path) -> Option<Vec<PathBuf>> {
+    let folder = rom.parent().map(|native| native.join("sound"));
+    let Some(folder) = folder.filter(|folder| folder.is_dir()) else {
         eprintln!("conformance: streams unavailable (no nativePC/sound beside rom)");
-        return;
+        return None;
     };
-    let mut streams: Vec<PathBuf> = verify::walk(&streams)
+    let mut streams: Vec<PathBuf> = verify::walk(&folder)
         .expect("the streams list")
         .into_iter()
         .filter(|path| {
             path.extension()
-                .is_some_and(|extension| extension == "sngw")
+                .is_some_and(|extension| extension == OggVorbis::EXTENSION)
         })
         .collect();
     streams.sort();
-    let count = streams.len();
+    Some(streams)
+}
+
+#[test]
+fn every_stream_reads_writes_back_and_its_pages_check() {
+    use rayon::prelude::*;
+    let Some((rom, _)) = walked() else {
+        return;
+    };
+    let Some(streams) = streams(&rom) else {
+        return;
+    };
+    let checked: Vec<Result<([u8; 4], usize), String>> = streams
+        .par_iter()
+        .map(|path| {
+            let bytes = std::fs::read(path).expect("the stream reads");
+            let failed = |error: ddon_schema::Error| format!("{}: {error}", shown(path, &rom));
+            let stream = OggVorbis::read(&bytes, Layout::Pc).map_err(failed)?;
+            let pages = stream.checked_pages().map_err(failed)?;
+            if stream.write(Layout::Pc).map_err(failed)? != bytes {
+                return Err(format!("{}: differs", shown(path, &rom)));
+            }
+            Ok((stream.key, pages))
+        })
+        .collect();
+    let mut keys = BTreeMap::<String, usize>::new();
+    let mut pages = 0;
+    let mut failures = Vec::new();
+    for result in checked {
+        match result {
+            Ok((key, count)) => {
+                *keys
+                    .entry(String::from_utf8_lossy(&key).into_owned())
+                    .or_default() += 1;
+                pages += count;
+            }
+            Err(failure) => failures.push(failure),
+        }
+    }
+    for (key, count) in &keys {
+        eprintln!("conformance: rSoundSourceOggVorbis key {key:?}: {count} files");
+    }
+    eprintln!(
+        "conformance: rSoundSourceOggVorbis: {} files, {pages} pages, every CRC-32 checked: {} \
+         failures",
+        streams.len(),
+        failures.len()
+    );
+    let shown = &failures[..failures.len().min(20)];
+    assert!(failures.is_empty(), "{} failed: {shown:#?}", failures.len());
+    assert!(!streams.is_empty(), "no stream under nativePC/sound");
+}
+
+#[test]
+fn a_sample_of_the_streams_decodes_to_wav() {
+    let Some((rom, _)) = walked() else {
+        return;
+    };
+    let Some(streams) = streams(&rom) else {
+        return;
+    };
+    let mut names = std::collections::BTreeSet::new();
     let sample: Vec<&str> = streams
         .iter()
-        .step_by((count / STREAM_SAMPLE).max(1))
+        .step_by(STREAM_SAMPLE)
+        .filter(|path| names.insert(path.file_name().map(std::ffi::OsStr::to_ascii_lowercase)))
         .map(|path| path.to_str().expect("a UTF-8 client path"))
         .collect();
+    let out = tempfile::tempdir().expect("a temporary folder");
     let mut argv = vec!["sound"];
     argv.extend(&sample);
-    argv.extend(["--to", "wav", "--out", out]);
+    let folder = out.path().to_str().expect("a UTF-8 temporary path");
+    argv.extend(["--to", "wav", "--out", folder]);
     let (result, output) = run_cli(&argv);
-    let refused = output
-        .lines()
-        .filter(|line| line.contains("rSoundSourceOggVorbis (.sngw): refused"))
-        .count();
-    assert!(
-        matches!(result, Err(Failure::Findings(found)) if found == sample.len()),
-        "{output}"
-    );
-    assert_eq!(refused, sample.len());
+    assert!(result.is_ok(), "{output}");
+    let converted = format!("converted\t{}", sample.len());
+    assert!(output.lines().any(|line| line == converted), "{output}");
+    let mut shapes = BTreeMap::<(u32, u16), (usize, u64)>::new();
+    let (mut shortest, mut longest) = (u64::MAX, 0);
+    for path in &sample {
+        let name = Path::new(path).with_extension("wav");
+        let name = name.file_name().expect("a file name");
+        let wav = hound::WavReader::open(out.path().join(name)).expect("the WAV reads");
+        let spec = wav.spec();
+        let frames = u64::from(wav.duration());
+        assert!(frames > 0, "{path}: no sample");
+        let shape = shapes.entry((spec.sample_rate, spec.channels)).or_default();
+        shape.0 += 1;
+        shape.1 += frames;
+        let millis = frames * 1000 / u64::from(spec.sample_rate);
+        shortest = shortest.min(millis);
+        longest = longest.max(millis);
+    }
+    for ((rate, channels), (count, frames)) in shapes {
+        eprintln!(
+            "conformance: sound .sngw: {count} streams at {rate} Hz, {channels} channels, \
+             {} s in all",
+            frames / u64::from(rate)
+        );
+    }
     eprintln!(
-        "conformance: sound: {count} .sngw streams, {refused} of a sample of {} refused with \
-         the reason",
-        sample.len()
+        "conformance: sound .sngw: {} of {} streams (one in {STREAM_SAMPLE}, each name once) \
+         decoded to WAV, {shortest} ms to {longest} ms",
+        sample.len(),
+        streams.len()
     );
 }
 
