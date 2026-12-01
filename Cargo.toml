@@ -98,7 +98,7 @@ walkdir = "2.5"
 # The rTbl2 table generator reads a C++ source tree's statements by their shapes (regex,
 # MIT OR Apache-2.0).
 regex = "1.13"
-# `docs-check` reads the client docs' class pages as CommonMark with GFM tables (pulldown-cmark,
+# `cargo xtask docs-check` reads the client docs' class pages as CommonMark with GFM tables (pulldown-cmark,
 # MIT) and their headers' member declarations by their shape (regex).
 pulldown-cmark = { version = "0.13", default-features = false }
 

@@ -23,6 +23,10 @@ cargo-llvm-cov ast-grep`.
 Each class's document has a JSON Schema in `crates/ddon-cli/schemas/<class>.schema.json`, for an
 editor to check a document as it is written; `cargo xtask schemas` writes them.
 
+For whoever maintains the client docs, `cargo xtask docs-check --docs <docs> [--sources <data>]
+[--json] [<class>…]` compares each class's field table with the docs' class pages and the
+headers they name, and lists each disagreement with the side the header supports.
+
 ## Commands
 
 The client folder comes from an argument or from `DDON_CLIENT_DIR`; no game file is part of
