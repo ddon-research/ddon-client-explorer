@@ -14,11 +14,8 @@
 
 use super::{HashNode, Index, IndexEntry, MAX_HASH};
 use crate::Error;
-use crate::core::{Bits, Ps4Zeros, SignedWord, Word, derived, pack_bits};
+use crate::core::{Bits, JAMCRC, Ps4Zeros, SignedWord, Word, derived, pack_bits};
 use std::collections::{BTreeMap, BTreeSet};
-
-/// jamcrc: CRC-32 with its final inversion left out.
-const JAMCRC: crc::Crc<u32> = crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC);
 
 /// The keys as the file holds them: their `INDEX` records and the hash table's nodes.
 pub(super) struct Keys {

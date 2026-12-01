@@ -1,0 +1,247 @@
+//! `model export <.mod> [--effect <.mfx>] [--mrl <.mrl>] [--tex-root <dir>] --out <.gltf|.glb>`:
+//! a model as a glTF 2.0 document, with its skeleton as a skin, its materials and their
+//! textures as PNG images beside it, and a `.ddon.json` sidecar ([`Sidecar`]) of what glTF has
+//! no place for.
+//!
+//! The vertices decode through the effect file's input layouts: `--effect`, or the client
+//! folder's `usershader/DDOShaderPackage.mfx` beside its `rom`. A texture's path is looked up
+//! under `--tex-root`, or else under each folder above the material file in turn, as
+//! `<folder>/<path>.tex`.
+
+mod attributes;
+mod document;
+mod export;
+mod sidecar;
+mod textures;
+
+pub use sidecar::{
+    ElementMap, FORMAT, Gap, MaterialMap, PrimitiveMap, Quantisation, Replaced, Sidecar, TextureMap,
+};
+
+use crate::Failure;
+use crate::inputs;
+use clap::{Args, Subcommand};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::material::{Material, Materials};
+use ddon_schema::model::{Model, ModelFile};
+use ddon_schema::shader::{Effect, Shader};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// The effect file under a client's native folder.
+const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
+
+/// `model`'s subcommands.
+#[derive(Subcommand, Debug)]
+pub(crate) enum ModelCommand {
+    /// Write a model as a glTF document (`.gltf` with a `.bin` buffer, or one `.glb`), its
+    /// textures as PNG images beside it and a `.ddon.json` sidecar of what glTF has no place
+    /// for; then list each primitive that was not exported, and exit 1 on any.
+    Export(ExportArgs),
+}
+
+/// The arguments of `model export`.
+#[derive(Args, Debug)]
+pub(crate) struct ExportArgs {
+    /// The `.mod` file.
+    model: PathBuf,
+    /// The effect file whose input layouts the vertices are read through; without it, the
+    /// client folder's.
+    #[arg(long)]
+    effect: Option<PathBuf>,
+    /// The material file whose materials and textures the model's material names find.
+    #[arg(long)]
+    mrl: Option<PathBuf>,
+    /// The folder the material file's texture paths are under; without it, the nearest
+    /// folder above the material file that holds the texture.
+    #[arg(long)]
+    tex_root: Option<PathBuf>,
+    /// The file to write: `.gltf` or `.glb`.
+    #[arg(long)]
+    out: PathBuf,
+    /// The layout the files are in.
+    #[arg(long, default_value = "pc")]
+    layout: Layout,
+}
+
+/// The file a glTF document is written as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Container {
+    /// A `.gltf` JSON document with its buffer in a `.bin` file beside it.
+    Gltf,
+    /// A `.glb` file holding the document and its buffer.
+    Glb,
+}
+
+/// What an export reads: the model, the effect file its layouts are in, its materials, and its
+/// textures by the paths the materials name.
+pub struct Source<'a> {
+    pub model: &'a Model,
+    pub layout: Layout,
+    pub effect: &'a Effect,
+    pub materials: Option<&'a Materials>,
+    /// A texture's `.tex` file by the path a material names, or why there is none.
+    pub texture: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+}
+
+/// An exported model: the document, the `.bin` buffer of a `.gltf` file, the PNG images by
+/// file name and the sidecar.
+#[derive(Debug)]
+pub struct Exported {
+    pub document: Vec<u8>,
+    pub buffer: Option<Vec<u8>>,
+    pub images: Vec<(String, Vec<u8>)>,
+    pub sidecar: Sidecar,
+}
+
+/// Why a model could not be exported at all.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ExportError(pub String);
+
+/// The model of `source` as a glTF document named `name` (the file name without its
+/// extension), which the buffer, images and sidecar are named after.
+pub fn export(
+    source: &Source<'_>,
+    container: Container,
+    name: &str,
+) -> Result<Exported, ExportError> {
+    export::export(source, container, name)
+}
+
+pub(crate) fn run(
+    command: &ModelCommand,
+    context: &crate::Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let ModelCommand::Export(args) = command;
+    let refused = |what: String| Failure::Refused(what);
+    let read = |path: &Path| {
+        std::fs::read(path).map_err(|error| refused(format!("{}: {error}", path.display())))
+    };
+    let model = match ModelFile::read(&read(&args.model)?, args.layout) {
+        Ok(ModelFile::V210(model)) => model,
+        Ok(ModelFile::Unknown { version, .. }) => {
+            return Err(refused(format!(
+                "model version {version} has no layout here"
+            )));
+        }
+        Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
+    };
+    let effect_path = match (&args.effect, &context.client_from_env) {
+        (Some(path), _) => path.clone(),
+        (None, ddon_explorer::ClientFolder::Available(rom)) => {
+            rom.parent().unwrap_or(rom).join(EFFECT)
+        }
+        (None, ddon_explorer::ClientFolder::Unavailable(reason)) => {
+            return Err(refused(format!(
+                "no effect file: name one with --effect, or a client folder ({reason})"
+            )));
+        }
+    };
+    let shader = Shader::read(&read(&effect_path)?, args.layout)
+        .map_err(|error| refused(format!("{}: {error}", effect_path.display())))?;
+    let Some(effect) = shader.effect() else {
+        return Err(refused(format!(
+            "{}: an effect file version with no layout here",
+            effect_path.display()
+        )));
+    };
+    let materials = match &args.mrl {
+        Some(path) => match Material::read(&read(path)?, args.layout) {
+            Ok(Material::V34(materials)) => Some(materials),
+            Ok(Material::Unknown { version, .. }) => {
+                return Err(refused(format!(
+                    "material version {version} has no layout here"
+                )));
+            }
+            Err(error) => return Err(refused(format!("{}: {error}", path.display()))),
+        },
+        None => None,
+    };
+    let roots = texture_roots(args);
+    let texture = |path: &str| texture_file(&roots, path);
+    let source = Source {
+        model: &model,
+        layout: args.layout,
+        effect,
+        materials: materials.as_ref(),
+        texture: &texture,
+    };
+    let container = if inputs::has_extension(&args.out, "glb") {
+        Container::Glb
+    } else {
+        Container::Gltf
+    };
+    let name = args
+        .out
+        .file_stem()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+    let exported = export(&source, container, &name).map_err(|error| refused(error.0))?;
+    write_files(&args.out, &name, &exported, out)
+}
+
+/// The exported files beside `out`, then a line for each and for each primitive not exported.
+fn write_files(
+    out_path: &Path,
+    name: &str,
+    exported: &Exported,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let folder = out_path.parent().unwrap_or_else(|| Path::new(""));
+    let sidecar = serde_json::to_vec_pretty(&exported.sidecar)
+        .map_err(|error| Failure::Refused(format!("the sidecar does not write: {error}")))?;
+    let mut files = vec![(out_path.to_path_buf(), exported.document.as_slice())];
+    if let Some(buffer) = &exported.buffer {
+        files.push((folder.join(format!("{name}.bin")), buffer.as_slice()));
+    }
+    for (file, bytes) in &exported.images {
+        files.push((folder.join(file), bytes.as_slice()));
+    }
+    files.push((folder.join(format!("{name}.ddon.json")), sidecar.as_slice()));
+    for (path, bytes) in files {
+        inputs::write(&path, bytes).map_err(Failure::Output)?;
+        writeln!(out, "wrote\t{}", path.display())?;
+    }
+    let mut refused = 0;
+    for (index, primitive) in exported.sidecar.primitives.iter().enumerate() {
+        if let Some(why) = &primitive.refused {
+            writeln!(out, "finding\tprimitive {index}\t{why}")?;
+            refused += 1;
+        }
+    }
+    for material in &exported.sidecar.materials {
+        for texture in &material.textures {
+            if let Some(why) = &texture.missing {
+                writeln!(out, "missing\t{}\t{}\t{why}", material.name, texture.path)?;
+            }
+        }
+    }
+    match refused {
+        0 => Ok(()),
+        count => Err(Failure::Findings(count)),
+    }
+}
+
+/// The folders a texture's path is looked up under, in order.
+fn texture_roots(args: &ExportArgs) -> Vec<PathBuf> {
+    if let Some(root) = &args.tex_root {
+        return vec![root.clone()];
+    }
+    args.mrl.as_deref().map_or_else(Vec::new, |mrl| {
+        mrl.ancestors().skip(1).map(Path::to_path_buf).collect()
+    })
+}
+
+/// The `.tex` file of `path` under the first root that holds it.
+fn texture_file(roots: &[PathBuf], path: &str) -> Result<Vec<u8>, String> {
+    let relative: PathBuf = path.split(['\\', '/']).collect();
+    for root in roots {
+        let file = inputs::with_suffix(&root.join(&relative), "tex");
+        if file.is_file() {
+            return std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()));
+        }
+    }
+    Err(format!("no {path}.tex under the texture root"))
+}

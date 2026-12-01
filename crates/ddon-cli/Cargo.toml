@@ -13,10 +13,12 @@ name = "ddon-client-explorer"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 ddon-container.workspace = true
 ddsfile.workspace = true
 globset.workspace = true
+gltf.workspace = true
 image.workspace = true
 image_dds.workspace = true
 rayon.workspace = true

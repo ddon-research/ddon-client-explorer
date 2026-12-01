@@ -25,3 +25,6 @@ pub(crate) use derived::{Ranged, derived, index_in, starts, write_checked, write
 pub use error::{emit_binrw, parse_binrw};
 pub use fields::{FieldRows, FieldTable, FieldType};
 pub use resource::{Family, KNOWN_VERSION, Parsed, Ps4Route, Resource, VersionStatus, version16};
+
+/// jamcrc, CRC-32 with its final inversion left out: `MtCRC::getCRC(name, 0xffffffff)`.
+pub(crate) const JAMCRC: crc::Crc<u32> = crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC);

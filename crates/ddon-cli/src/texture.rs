@@ -3,7 +3,7 @@
 //! files, which keep their relative paths under `<out>`; two inputs whose outputs would be the
 //! same file are both refused.
 
-mod format;
+pub(crate) mod format;
 
 use crate::Failure;
 use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
@@ -109,7 +109,7 @@ fn png_files(output: &Path, pixels: &Pixels, mip: u32) -> Vec<(PathBuf, Result<V
         .collect()
 }
 
-fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
     let mut bytes = io::Cursor::new(Vec::new());
     image
         .write_to(&mut bytes, image::ImageFormat::Png)

@@ -62,6 +62,10 @@ ddsfile = "0.5"
 image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+# `model export`: glTF 2.0 documents and GLB containers through gltf and its gltf-json
+# (MIT OR Apache-2.0), with names and extras and without its importer.
+gltf = { version = "1.4", default-features = false, features = ["names", "extras", "utils"] }
+
 # `sound`: WAV through hound (Apache-2.0), FLAC through flacenc's pure-Rust encoder
 # (Apache-2.0) without its threads, and Microsoft ADPCM decoded by symphonia's codec
 # (symphonia-codec-adpcm and symphonia-core, MPL-2.0); Ogg Vorbis streams read by symphonia-format-ogg

@@ -1,0 +1,146 @@
+//! The `.ddon.json` beside an exported glTF file: what the glTF document has no place for, so
+//! that the model file can be built again from the two.
+//!
+//! It holds the whole model but its vertex and index buffers, whose values the glTF document
+//! holds: the header's values, the joints and joint table, the parts, the material names, every
+//! primitive's fields and boundaries and the recalculated-normal data (the joints' matrices as
+//! stored, where glTF's nodes and inverse bind matrices hold them with their last row exactly
+//! 0, 0, 0, 1). Beside them: how the positions scale, each primitive's elements and the glTF
+//! attribute each went to, the values glTF cannot hold, the buffer
+//! bytes no primitive covers, and each texture a material names with the file it was written to
+//! or why it was not.
+
+use ddon_schema::Layout;
+use ddon_schema::model::Model;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The sidecar's `format` value.
+pub const FORMAT: &str = "ddon-model-gltf";
+
+/// What the glTF document of a model has no place for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sidecar {
+    /// [`FORMAT`].
+    pub format: String,
+    /// The layout the model was read in.
+    pub layout: Layout,
+    /// The model, its `vertices` and `indices` left empty.
+    pub model: Model,
+    /// How the positions the glTF document holds were scaled from the stored values.
+    pub quantisation: Quantisation,
+    /// Each primitive, in the model's order.
+    pub primitives: Vec<PrimitiveMap>,
+    /// The vertex buffer's bytes no primitive's vertices cover.
+    pub vertex_gaps: Vec<Gap>,
+    /// The index buffer's bytes no primitive's indices cover.
+    pub index_gaps: Vec<Gap>,
+    /// Each material, by the model's material names, with the textures its states name.
+    pub materials: Vec<MaterialMap>,
+}
+
+/// A position stored as a normalised integer is `offset + value * scale`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Quantisation {
+    pub offset: [f32; 3],
+    pub scale: f32,
+}
+
+/// A primitive's place in the glTF document and its elements.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrimitiveMap {
+    /// Its mesh's and node's index in the glTF document; `None` where it was not exported.
+    pub mesh: Option<usize>,
+    pub node: Option<usize>,
+    /// The name of the input layout its handle names.
+    pub input_layout: Option<String>,
+    /// Each element of that layout and the attribute that holds its values.
+    pub elements: Vec<ElementMap>,
+    /// What an index of the glTF document adds to give the stored one: `vertex_ofs`.
+    pub index_offset: u32,
+    /// Why the primitive was not exported, where it was not.
+    pub refused: Option<String>,
+    /// The values glTF cannot hold (a float that is not finite, a normal or tangent of no
+    /// length), by attribute: each vertex's values as they were before glTF's replaced them.
+    pub replaced: BTreeMap<String, Vec<Replaced>>,
+}
+
+/// A vertex's values of an attribute before they were replaced, as `f32` bit patterns.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replaced {
+    pub vertex: usize,
+    pub bits: Vec<u32>,
+}
+
+/// An input element and the glTF attribute that holds its values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ElementMap {
+    pub sname: String,
+    pub sindex: u8,
+    /// Its format's name (`F32`, `S16N`…).
+    pub format: String,
+    pub count: u8,
+    pub start: u8,
+    pub offset: u16,
+    /// The attribute (`POSITION`, `_OCCLUSION`…), or `None` where its values are another
+    /// element's, whose bytes it shares.
+    pub attribute: Option<String>,
+}
+
+/// Bytes of a buffer at an offset.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gap {
+    pub offset: usize,
+    #[serde(with = "base64_bytes")]
+    pub bytes: Vec<u8>,
+}
+
+/// A material by the model's name and what the material file gave for it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialMap {
+    pub name: String,
+    /// Its index in the material file, `None` without one or where no material has its name.
+    pub material: Option<usize>,
+    /// The material's class, by DTI id.
+    pub dti: Option<u32>,
+    pub textures: Vec<TextureMap>,
+}
+
+/// A texture a material's state names.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextureMap {
+    /// The effect-file object the state sets (`tAlbedoMap`…).
+    pub slot: String,
+    /// The texture's path as the material file holds it.
+    pub path: String,
+    /// The PNG it was written to, beside the glTF file.
+    pub file: Option<String>,
+    /// Why it was not written, where it was not.
+    pub missing: Option<String>,
+}
+
+/// Bytes as standard base64.
+mod base64_bytes {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD.decode(text).map_err(serde::de::Error::custom)
+    }
+}
