@@ -18,11 +18,11 @@
 //! trip cannot give back (a size that is not the file's, a pad byte that is not zero).
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{
     FieldTable, Magic, Ps4Route, Zeros, count, position, refused, resource, stream_end,
 };
 use binrw::{BinRead, BinResult, binrw};
-use serde::{Deserialize, Serialize};
 
 /// `RIFF`.
 pub const RIFF: [u8; 4] = *b"RIFF";
@@ -36,7 +36,8 @@ const WAVE_WORD: u32 = u32::from_le_bytes(WAVE);
 #[resource(class = "rSoundSourceMSADPCM", ext = "xsew", ps4 = Ps4Route::Same)]
 #[derive(FieldTable)]
 #[field_table(record = "RIFF")]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wave {
     #[field(name = "ckID", kind = "char[4]")]
     #[br(temp)]
@@ -65,7 +66,8 @@ pub struct Wave {
 #[field_table(record = "chunk")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chunk {
     #[field(name = "ckID", kind = "char[4]")]
     pub id: [u8; 4],

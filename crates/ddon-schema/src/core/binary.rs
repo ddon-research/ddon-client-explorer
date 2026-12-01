@@ -1,9 +1,9 @@
 //! The binary building blocks of a resource's records, as binrw types: each reads and writes
 //! itself and refuses, with its position, a value its write would not give back.
 
+use crate::core::model;
 use crate::{Error, Layout};
 use binrw::{BinRead, BinResult, BinWrite, Endian};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 /// What a record's read and write take: the client layout of the file.
@@ -43,7 +43,8 @@ pub(crate) fn at(pos: u64) -> usize {
 
 /// A fixed little- or big-endian `u32` a file starts with (`'LMT\0'` is `0x00544d4c`): read
 /// and refused unless it is `M`, written as `M`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Magic<const M: u32>;
 
 impl<const M: u32> BinRead for Magic<M> {
@@ -88,7 +89,8 @@ macro_rules! version {
         /// A resource whose files hold several versions makes each one a variant that starts
         /// with its own version, and a raw variant last for a version with no layout yet: a
         /// mismatch here moves the read on to the next variant.
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[model]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
         pub struct $name<const V: $int>;
 
         impl<const V: $int> BinRead for $name<V> {
@@ -145,7 +147,8 @@ version!(
 
 /// A pointer-width word: a `u32` in a PC file, a `u64` in a PS4 file. A value past `u32` is
 /// refused when written in the PC layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct Word(pub u64);
 
@@ -190,7 +193,8 @@ impl BinWrite for Word {
 /// A signed pointer-width word: an `s32` in a PC file, an `s64` in a PS4 file, carried
 /// sign-extended so that -1 crosses as -1. A value past `s32` is refused when written in the PC
 /// layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct SignedWord(pub i64);
 
@@ -291,7 +295,8 @@ fn write_zeros<W: Write>(writer: &mut W, count: usize) -> BinResult<()> {
 
 /// `N` bytes of padding the PS4 layout has and the PC layout lacks: on the PS4 read as
 /// [`Zeros`] are, on the PC nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Ps4Zeros<const N: usize>;
 
 impl<const N: usize> BinRead for Ps4Zeros<N> {
@@ -322,7 +327,8 @@ impl<const N: usize> BinWrite for Ps4Zeros<N> {
 }
 
 /// `N` bytes no field holds: read and refused unless each is zero, written as zeros.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Zeros<const N: usize>;
 
 impl<const N: usize> BinRead for Zeros<N> {
@@ -343,7 +349,8 @@ impl<const N: usize> BinWrite for Zeros<N> {
 
 /// The zero bytes from the stream's position to the next multiple of `N` from the file's
 /// start: read and refused unless each is zero, written as zeros.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Align<const N: u64>;
 
 /// The bytes from `pos` to the next multiple of `n`.
@@ -383,7 +390,8 @@ pub struct Place {
 /// Where a block starts: read as no bytes, refused unless the stream is at the offset the
 /// header holds for it ([`Place`]); written as no bytes, since the writer computes the
 /// header's offsets from the blocks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Placed;
 
 impl BinRead for Placed {
@@ -443,7 +451,8 @@ impl RelBounds {
 /// pointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the
 /// offset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that
 /// points before the data or past its end is refused.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct RelOffset(pub Option<u32>);
 
@@ -565,7 +574,8 @@ pub fn bit_field<T: TryFrom<u32> + Default>(word: u32, shift: u32, width: u32) -
 
 /// Every byte to the end of the file: a version with no cited layout yet, kept as it is so the
 /// file still writes back byte for byte.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct Rest(#[serde(with = "crate::bytes")] pub Vec<u8>);
 

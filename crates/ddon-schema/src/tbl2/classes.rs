@@ -5,16 +5,16 @@
 
 use super::Unread;
 use super::types::{self as t, Tbl2Body, table_rows};
-use crate::core::{Family, FieldTable, Ps4Route, Rest, resource};
+use crate::core::{Family, FieldTable, Ps4Route, Rest, model, resource};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// `rAIPawnActNoSwitch`'s reads, in the load's order.
 #[derive(FieldTable)]
 #[field_table(record = "rAIPawnActNoSwitch")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AIPawnActNoSwitchHead {
     #[field(name = "magic")]
     pub magic: u32,
@@ -25,7 +25,8 @@ pub struct AIPawnActNoSwitchHead {
 #[field_table(record = "cAIPawnActNoSwitch")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAIPawnActNoSwitch {
     #[field(name = "mEmActNo", member_offset = 0x8)]
     pub em_act_no: u32,
@@ -38,7 +39,8 @@ pub struct CAIPawnActNoSwitch {
 // DD_ONLINE/prog/rAIPawnActNoSwitch.cpp, DD_ONLINE/prog/rAIPawnActNoSwitch.h, DD_ONLINE/prog/rAIPawnActNoSwitch.cpp
 /// `rAIPawnActNoSwitch` (`.pas`): a table of `cAIPawnActNoSwitch`.
 #[resource(class = "rAIPawnActNoSwitch", ext = "pas", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnActNoSwitch {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 5u32)]
@@ -58,7 +60,8 @@ impl FieldTable for AIPawnActNoSwitch {
 #[field_table(record = "cAIPawnAutoWordNode")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAIPawnAutoWordNode {
     #[field(name = "mAutoWordSituationID", member_offset = 0x8)]
     pub auto_word_situation_id: u32,
@@ -75,7 +78,8 @@ pub struct CAIPawnAutoWordNode {
 // DD_ONLINE/prog/rAIPawnAutoWordTbl.cpp, DD_ONLINE/prog/rAIPawnAutoWordTbl.h
 /// `rAIPawnAutoWordTbl` (`.paw`): a table of `cAIPawnAutoWordNode`.
 #[resource(class = "rAIPawnAutoWordTbl", ext = "paw", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnAutoWordTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -95,7 +99,8 @@ impl FieldTable for AIPawnAutoWordTbl {
 #[field_table(record = "rAIPawnEmParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AIPawnEmParamHead {
     #[field(name = "mDistance", member_offset = 0x7c)]
     pub distance: t::F32,
@@ -110,7 +115,8 @@ pub struct AIPawnEmParamHead {
 #[field_table(record = "cAIPawnEmNode")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAIPawnEmNode {
     #[field(name = "mEmStatusNo", member_offset = 0x8)]
     pub em_status_no: u32,
@@ -141,7 +147,8 @@ pub struct CAIPawnEmNode {
 // DD_ONLINE/prog/rAIPawnEmParam.cpp, DD_ONLINE/prog/rAIPawnEmParam.h, DD_ONLINE/prog/rAIPawnEmParam.cpp
 /// `rAIPawnEmParam` (`.pep`): a table of `cAIPawnEmNode`.
 #[resource(class = "rAIPawnEmParam", ext = "pep", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnEmParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
@@ -161,7 +168,8 @@ impl FieldTable for AIPawnEmParam {
 #[field_table(record = "cAIPawnOrderParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAIPawnOrderParam {
     #[field(name = "mID", member_offset = 0x8)]
     pub id: u32,
@@ -188,7 +196,8 @@ pub struct CAIPawnOrderParam {
 // DD_ONLINE/prog/rAIPawnOrder.cpp, DD_ONLINE/prog/rAIPawnOrder.h, DD_ONLINE/prog/rAIPawnOrder.cpp
 /// `rAIPawnOrder` (`.pao`): a table of `cAIPawnOrderParam`.
 #[resource(class = "rAIPawnOrder", ext = "pao", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnOrder {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
@@ -208,7 +217,8 @@ impl FieldTable for AIPawnOrder {
 #[field_table(record = "rAIPawnSkillParamTbl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AIPawnSkillParamTblHead {
     #[field(name = "magic")]
     pub magic: u32,
@@ -219,7 +229,8 @@ pub struct AIPawnSkillParamTblHead {
 #[field_table(record = "cAIPawnSkillParamNode")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAIPawnSkillParamNode {
     #[field(name = "mJob", member_offset = 0x8)]
     pub job: i32,
@@ -248,7 +259,8 @@ pub struct CAIPawnSkillParamNode {
 // DD_ONLINE/prog/rAIPawnSkillParam.cpp, DD_ONLINE/prog/rAIPawnSkillParam.h, DD_ONLINE/prog/rAIPawnSkillParam.cpp
 /// `rAIPawnSkillParamTbl` (`.aps`): a table of `cAIPawnSkillParamNode`.
 #[resource(class = "rAIPawnSkillParamTbl", ext = "aps", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V6)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnSkillParamTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 6u32)]
@@ -268,7 +280,8 @@ impl FieldTable for AIPawnSkillParamTbl {
 #[field_table(record = "cAchievementData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAchievementData {
     #[field(name = "mID", member_offset = 0x8)]
     pub id: u32,
@@ -285,7 +298,8 @@ pub struct CAchievementData {
 // DD_ONLINE/prog/rAchievement.cpp, DD_ONLINE/prog/rAchievement.h
 /// `rAchievement` (`.acv`): a table of `cAchievementData`.
 #[resource(class = "rAchievement", ext = "acv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Achievement {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -305,7 +319,8 @@ impl FieldTable for Achievement {
 #[field_table(record = "cAchievementHeaderData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAchievementHeaderData {
     #[field(name = "mNum", member_offset = 0x8)]
     pub num: u32,
@@ -314,7 +329,8 @@ pub struct CAchievementHeaderData {
 // DD_ONLINE/prog/rAchievement.cpp, DD_ONLINE/prog/rAchievement.h
 /// `rAchievementHeader` (`.ach`): a table of `cAchievementHeaderData`.
 #[resource(class = "rAchievementHeader", ext = "ach", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AchievementHeader {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -334,7 +350,8 @@ impl FieldTable for AchievementHeader {
 #[field_table(record = "cAdjLimitParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAdjLimitParam {
     #[field(name = "mGuardAtkAdjMax, mGuardAtkAdjMin", kind = "f32[2][5]", member_offset = 0x8)]
     pub guard_atk_adj_max_guard_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
@@ -387,7 +404,8 @@ pub struct CAdjLimitParam {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rAdjLimitParam` (`.alp`): a table of `cAdjLimitParam`.
 #[resource(class = "rAdjLimitParam", ext = "alp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AdjLimitParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 5u32)]
@@ -407,7 +425,8 @@ impl FieldTable for AdjLimitParam {
 #[field_table(record = "cAdjustParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAdjustParam {
     #[field(name = "mParam", member_offset = 0x8)]
     pub param: t::F32,
@@ -416,7 +435,8 @@ pub struct CAdjustParam {
 // DD_ONLINE/prog/rAdjustParam.cpp, DD_ONLINE/prog/rAdjustParam.h
 /// `rAdjustParam` (`.ajp`): a table of `cAdjustParam`.
 #[resource(class = "rAdjustParam", ext = "ajp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AdjustParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -436,7 +456,8 @@ impl FieldTable for AdjustParam {
 #[field_table(record = "cAnimalData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAnimalData {
     #[field(name = "mPos", kind = "vector3", member_offset = 0x10)]
     pub pos: t::Array<t::F32, 3>,
@@ -447,7 +468,8 @@ pub struct CAnimalData {
 // DD_ONLINE/prog/rAnimalData.cpp, DD_ONLINE/prog/rAnimalData.h
 /// `rAnimalData` (`.aml`): a table of `cAnimalData`.
 #[resource(class = "rAnimalData", ext = "aml", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AnimalData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 0u32)]
@@ -467,7 +489,8 @@ impl FieldTable for AnimalData {
 #[field_table(record = "cAreaMasterRankData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAreaMasterRankData {
     #[field(name = "mMsgGroupSerial", member_offset = 0x8)]
     pub msg_group_serial: u32,
@@ -480,7 +503,8 @@ pub struct CAreaMasterRankData {
 // DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
 /// `rAreaMasterRankData` (`.amr`): a table of `cAreaMasterRankData`.
 #[resource(class = "rAreaMasterRankData", ext = "amr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AreaMasterRankData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -500,7 +524,8 @@ impl FieldTable for AreaMasterRankData {
 #[field_table(record = "cAreaMasterSpotData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAreaMasterSpotData {
     #[field(name = "mSpotId", member_offset = 0x8)]
     pub spot_id: u32,
@@ -531,7 +556,8 @@ pub struct CAreaMasterSpotData {
 // DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
 /// `rAreaMasterSpotData` (`.ams`): a table of `cAreaMasterSpotData`.
 #[resource(class = "rAreaMasterSpotData", ext = "ams", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AreaMasterSpotData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 7u32)]
@@ -551,7 +577,8 @@ impl FieldTable for AreaMasterSpotData {
 #[field_table(record = "cSpotItemData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CSpotItemData {
     #[field(name = "mItemId", member_offset = 0x8)]
     pub item_id: u32,
@@ -566,7 +593,8 @@ pub struct CSpotItemData {
 #[field_table(record = "cSpotEnemyData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CSpotEnemyData {
     #[field(name = "mEnemyGroupId", member_offset = 0x8)]
     pub enemy_group_id: u32,
@@ -583,7 +611,8 @@ pub struct CSpotEnemyData {
 #[field_table(record = "cAreaMasterSpotDetailData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAreaMasterSpotDetailData {
     #[field(name = "mSpotId", member_offset = 0x8)]
     pub spot_id: u32,
@@ -596,7 +625,8 @@ pub struct CAreaMasterSpotDetailData {
 // DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
 /// `rAreaMasterSpotDetailData` (`.amsd`): a table of `cAreaMasterSpotDetailData`.
 #[resource(class = "rAreaMasterSpotDetailData", ext = "amsd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AreaMasterSpotDetailData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -616,7 +646,8 @@ impl FieldTable for AreaMasterSpotDetailData {
 #[field_table(record = "cAttackParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CAttackParam {
     #[field(name = "mIndex", member_offset = 0x8)]
     pub index: u16,
@@ -811,7 +842,8 @@ pub struct CAttackParam {
 // DD_ONLINE/prog/rAttackParam.cpp, DD_ONLINE/prog/rAttackParam.h, DD_ONLINE/prog/rAttackParam.cpp
 /// `rAttackParam` (`.atk`): a table of `cAttackParam`.
 #[resource(class = "rAttackParam", ext = "atk", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V110)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AttackParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
@@ -831,7 +863,8 @@ impl FieldTable for AttackParam {
 #[field_table(record = "cBakeJoint")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CBakeJoint {
     #[field(name = "mBake", member_offset = 0x8)]
     pub bake: t::Bool,
@@ -842,7 +875,8 @@ pub struct CBakeJoint {
 // DD_ONLINE/prog/rBakeJoint.cpp, DD_ONLINE/prog/rBakeJoint.h, DD_ONLINE/prog/rBakeJoint.cpp
 /// `rBakeJoint` (`.bjt`): a table of `cBakeJoint`.
 #[resource(class = "rBakeJoint", ext = "bjt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BakeJoint {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -862,7 +896,8 @@ impl FieldTable for BakeJoint {
 #[field_table(record = "cBitTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CBitTable {
     #[field(name = "mBitData", member_offset = 0x8)]
     pub bit_data: u64,
@@ -873,7 +908,8 @@ pub struct CBitTable {
 // DD_ONLINE/prog/rBitTable.cpp, DD_ONLINE/prog/rBitTable.h
 /// `rBitTable` (`.btb`): a table of `cBitTable`.
 #[resource(class = "rBitTable", ext = "btb", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BitTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -893,7 +929,8 @@ impl FieldTable for BitTable {
 #[field_table(record = "cBlowSaveEmLvParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CBlowSaveEmLvParam {
     #[field(name = "mKeyLv", member_offset = 0x8)]
     pub key_lv: u32,
@@ -904,7 +941,8 @@ pub struct CBlowSaveEmLvParam {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rBlowSaveEmLvParam` (`.blow_save`): a table of `cBlowSaveEmLvParam`.
 #[resource(class = "rBlowSaveEmLvParam", ext = "blow_save", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BlowSaveEmLvParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -924,7 +962,8 @@ impl FieldTable for BlowSaveEmLvParam {
 #[field_table(record = "cCalcDamageAtdmAdj")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCalcDamageAtdmAdj {
     #[field(name = "mAtdmRate", member_offset = 0x8)]
     pub atdm_rate: t::F32,
@@ -935,7 +974,8 @@ pub struct CCalcDamageAtdmAdj {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rCalcDamageAtdmAdj` (`.cda`): a table of `cCalcDamageAtdmAdj`.
 #[resource(class = "rCalcDamageAtdmAdj", ext = "cda", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CalcDamageAtdmAdj {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -955,7 +995,8 @@ impl FieldTable for CalcDamageAtdmAdj {
 #[field_table(record = "cCalcDamageAtdmAdjRate")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCalcDamageAtdmAdjRate {
     #[field(name = "mKeyValue", member_offset = 0x8)]
     pub key_value: t::F32,
@@ -966,7 +1007,8 @@ pub struct CCalcDamageAtdmAdjRate {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rCalcDamageAtdmAdjRate` (`.cdarate`): a table of `cCalcDamageAtdmAdjRate`.
 #[resource(class = "rCalcDamageAtdmAdjRate", ext = "cdarate", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CalcDamageAtdmAdjRate {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -986,7 +1028,8 @@ impl FieldTable for CalcDamageAtdmAdjRate {
 #[field_table(record = "cCalcDamageLvAdj")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCalcDamageLvAdj {
     #[field(name = "mLvDiff", member_offset = 0x8)]
     pub lv_diff: i16,
@@ -997,7 +1040,8 @@ pub struct CCalcDamageLvAdj {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rCalcDamageLvAdj` (`.cdl`): a table of `cCalcDamageLvAdj`.
 #[resource(class = "rCalcDamageLvAdj", ext = "cdl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V17)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CalcDamageLvAdj {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 17u32)]
@@ -1017,7 +1061,8 @@ impl FieldTable for CalcDamageLvAdj {
 #[field_table(record = "cCatchInfoParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCatchInfoParam {
     #[field(name = "mCatchType", member_offset = 0x8)]
     pub catch_type: u32,
@@ -1044,7 +1089,8 @@ pub struct CCatchInfoParam {
 // DD_ONLINE/prog/rCatchInfoParam.cpp, DD_ONLINE/prog/rCatchInfoParam.h
 /// `rCatchInfoParam` (`.cip`): a table of `cCatchInfoParam`.
 #[resource(class = "rCatchInfoParam", ext = "cip", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V18)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CatchInfoParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 18u32)]
@@ -1064,7 +1110,8 @@ impl FieldTable for CatchInfoParam {
 #[field_table(record = "cCaughtDamageRateReference")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCaughtDamageRateReference {
     #[field(name = "mReferenceIndex", member_offset = 0x8)]
     pub reference_index: u32,
@@ -1073,7 +1120,8 @@ pub struct CCaughtDamageRateReference {
 // DD_ONLINE/prog/rCaughtDamageRateRefTbl.cpp, DD_ONLINE/prog/rCaughtDamageRateRefTbl.h
 /// `rCaughtDamageRateRefTbl` (`.cdrr`): a table of `cCaughtDamageRateReference`.
 #[resource(class = "rCaughtDamageRateRefTbl", ext = "cdrr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CaughtDamageRateRefTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -1093,7 +1141,8 @@ impl FieldTable for CaughtDamageRateRefTbl {
 #[field_table(record = "cCaughtDamageRate")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCaughtDamageRate {
     #[field(name = "mDamageRate", member_offset = 0x8)]
     pub damage_rate: t::F32,
@@ -1102,7 +1151,8 @@ pub struct CCaughtDamageRate {
 // DD_ONLINE/prog/rCaughtDamageRateTbl.cpp, DD_ONLINE/prog/rCaughtDamageRateTbl.h
 /// `rCaughtDamageRateTbl` (`.cdrt`): a table of `cCaughtDamageRate`.
 #[resource(class = "rCaughtDamageRateTbl", ext = "cdrt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CaughtDamageRateTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -1122,7 +1172,8 @@ impl FieldTable for CaughtDamageRateTbl {
 #[field_table(record = "cCaughtInfoParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCaughtInfoParam {
     #[field(name = "mCatchType", member_offset = 0x8)]
     pub catch_type: u32,
@@ -1137,7 +1188,8 @@ pub struct CCaughtInfoParam {
 // DD_ONLINE/prog/rCaughtInfoParam.cpp, DD_ONLINE/prog/rCaughtInfoParam.h
 /// `rCaughtInfoParam` (`.caip`): a table of `cCaughtInfoParam`.
 #[resource(class = "rCaughtInfoParam", ext = "caip", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CaughtInfoParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
@@ -1157,7 +1209,8 @@ impl FieldTable for CaughtInfoParam {
 #[field_table(record = "cCharacterEditCameraParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditCameraParam {
     #[field(name = "mName", member_offset = 0x8)]
     pub name: crate::Text,
@@ -1200,7 +1253,8 @@ pub struct CCharacterEditCameraParam {
 // DD_ONLINE/prog/rCharacterEditCameraParam.cpp, DD_ONLINE/prog/rCharacterEditCameraParam.h
 /// `rCharacterEditCameraParam` (`.cecp`): a table of `cCharacterEditCameraParam`.
 #[resource(class = "rCharacterEditCameraParam", ext = "cecp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditCameraParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -1220,7 +1274,8 @@ impl FieldTable for CharacterEditCameraParam {
 #[field_table(record = "cCharacterEditColorDef")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditColorDef {
     #[field(name = "mIconNo", member_offset = 0x8)]
     pub icon_no: u32,
@@ -1251,7 +1306,8 @@ pub struct CCharacterEditColorDef {
 // DD_ONLINE/prog/rCharacterEditColorDef.cpp, DD_ONLINE/prog/rCharacterEditColorDef.h
 /// `rCharacterEditColorDef` (`.edt_color_def`): a table of `cCharacterEditColorDef`.
 #[resource(class = "rCharacterEditColorDef", ext = "edt_color_def", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditColorDef {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
@@ -1271,7 +1327,8 @@ impl FieldTable for CharacterEditColorDef {
 #[field_table(record = "cCharacterEditModelPalette")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditModelPalette {
     #[field(name = "mIconNo", member_offset = 0x8)]
     pub icon_no: u32,
@@ -1290,7 +1347,8 @@ pub struct CCharacterEditModelPalette {
 // DD_ONLINE/prog/rCharacterEditModelPalette.cpp, DD_ONLINE/prog/rCharacterEditModelPalette.h, DD_ONLINE/prog/rCharacterEditModelPalette.cpp
 /// `rCharacterEditModelPalette` (`.edt_mod_pal`): a table of `cCharacterEditModelPalette`.
 #[resource(class = "rCharacterEditModelPalette", ext = "edt_mod_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditModelPalette {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
@@ -1310,7 +1368,8 @@ impl FieldTable for CharacterEditModelPalette {
 #[field_table(record = "cCharacterEditMuscle")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditMuscle {
     #[field(name = "mFatP", kind = "vector3", member_offset = 0x10)]
     pub fat_p: t::Array<t::F32, 3>,
@@ -1323,7 +1382,8 @@ pub struct CCharacterEditMuscle {
 // DD_ONLINE/prog/rCharacterEditMuscle.cpp, DD_ONLINE/prog/rCharacterEditMuscle.h
 /// `rCharacterEditMuscle` (`.edt_muscle`): a table of `cCharacterEditMuscle`.
 #[resource(class = "rCharacterEditMuscle", ext = "edt_muscle", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditMuscle {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -1343,7 +1403,8 @@ impl FieldTable for CharacterEditMuscle {
 #[field_table(record = "cCharacterEditPresetPalette")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditPresetPalette {
     #[field(name = "mIconNo", member_offset = 0x8)]
     pub icon_no: u32,
@@ -1360,7 +1421,8 @@ pub struct CCharacterEditPresetPalette {
 // DD_ONLINE/prog/rCharacterEditPresetPalette.cpp, DD_ONLINE/prog/rCharacterEditPresetPalette.h, DD_ONLINE/prog/rCharacterEditPresetPalette.cpp
 /// `rCharacterEditPresetPalette` (`.edt_pset_pal`): a table of `cCharacterEditPresetPalette`.
 #[resource(class = "rCharacterEditPresetPalette", ext = "edt_pset_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditPresetPalette {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
@@ -1380,7 +1442,8 @@ impl FieldTable for CharacterEditPresetPalette {
 #[field_table(record = "cCharacterEditTexturePalette")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditTexturePalette {
     #[field(name = "mIconNo", member_offset = 0x8)]
     pub icon_no: u32,
@@ -1399,7 +1462,8 @@ pub struct CCharacterEditTexturePalette {
 // DD_ONLINE/prog/rCharacterEditTexturePalette.cpp, DD_ONLINE/prog/rCharacterEditTexturePalette.h, DD_ONLINE/prog/rCharacterEditTexturePalette.cpp
 /// `rCharacterEditTexturePalette` (`.edt_tex_pal`): a table of `cCharacterEditTexturePalette`.
 #[resource(class = "rCharacterEditTexturePalette", ext = "edt_tex_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditTexturePalette {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
@@ -1419,7 +1483,8 @@ impl FieldTable for CharacterEditTexturePalette {
 #[field_table(record = "cCharacterEditVoicePalette")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCharacterEditVoicePalette {
     #[field(name = "mIconNo", member_offset = 0x8)]
     pub icon_no: u32,
@@ -1438,7 +1503,8 @@ pub struct CCharacterEditVoicePalette {
 // DD_ONLINE/prog/rCharacterEditVoicePalette.cpp, DD_ONLINE/prog/rCharacterEditVoicePalette.h, DD_ONLINE/prog/rCharacterEditVoicePalette.cpp
 /// `rCharacterEditVoicePalette` (`.edt_voice_pal`): a table of `cCharacterEditVoicePalette`.
 #[resource(class = "rCharacterEditVoicePalette", ext = "edt_voice_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditVoicePalette {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
@@ -1458,7 +1524,8 @@ impl FieldTable for CharacterEditVoicePalette {
 #[field_table(record = "cChildRegionStatusParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CChildRegionStatusParam {
     #[field(name = "mNo", member_offset = 0x8)]
     pub no: u32,
@@ -1529,7 +1596,8 @@ pub struct CChildRegionStatusParam {
 // DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
 /// `rChildRegionStatusParam` (`.crs`): a table of `cChildRegionStatusParam`.
 #[resource(class = "rChildRegionStatusParam", ext = "crs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V65)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ChildRegionStatusParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 65u32)]
@@ -1551,7 +1619,8 @@ embedded!(ChildRegionStatusParam);
 #[field_table(record = "cChildRegionStatusParamList")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CChildRegionStatusParamList {
     #[field(name = "mpChildRegion", member_offset = 0x18)]
     #[brw(args_raw = crate::core::Ctx::new(crate::Layout::Pc))]
@@ -1567,7 +1636,8 @@ pub struct CChildRegionStatusParamList {
 // DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
 /// `rChildRegionStatusParamList` (`.rsl`): a table of `cChildRegionStatusParamList`.
 #[resource(class = "rChildRegionStatusParamList", ext = "rsl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V65)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ChildRegionStatusParamList {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 65u32)]
@@ -1587,7 +1657,8 @@ impl FieldTable for ChildRegionStatusParamList {
 #[field_table(record = "cCollGeom")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCollGeom {
     #[field(name = "mShape", member_offset = 0x8)]
     pub shape: u8,
@@ -1634,7 +1705,8 @@ pub struct CCollGeom {
 // DD_ONLINE/prog/rCollGeom.cpp, DD_ONLINE/prog/rCollGeom.h
 /// `rCollGeom` (`.coll_geom`): a table of `cCollGeom`.
 #[resource(class = "rCollGeom", ext = "coll_geom", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V110)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CollGeom {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
@@ -1654,7 +1726,8 @@ impl FieldTable for CollGeom {
 #[field_table(record = "cCollIndex")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCollIndex {
     #[field(name = "mNode", member_offset = 0x8)]
     pub node: i16,
@@ -1669,7 +1742,8 @@ pub struct CCollIndex {
 // DD_ONLINE/prog/rCollIndex.cpp, DD_ONLINE/prog/rCollIndex.h
 /// `rCollIndex` (`.coll_idx`): a table of `cCollIndex`.
 #[resource(class = "rCollIndex", ext = "coll_idx", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V110)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CollIndex {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
@@ -1689,7 +1763,8 @@ impl FieldTable for CollIndex {
 #[field_table(record = "cCraftCapPassData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCraftCapPassData {
     #[field(name = "mRecipeId", member_offset = 0x8)]
     pub recipe_id: u32,
@@ -1708,7 +1783,8 @@ pub struct CCraftCapPassData {
 // DD_ONLINE/prog/rCraftCapPass.cpp, DD_ONLINE/prog/rCraftCapPass.h
 /// `rCraftCapPass` (`.ccp`): a table of `cCraftCapPassData`.
 #[resource(class = "rCraftCapPass", ext = "ccp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CraftCapPass {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -1728,7 +1804,8 @@ impl FieldTable for CraftCapPass {
 #[field_table(record = "cCraftElementExpData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCraftElementExpData {
     #[field(name = "mExp", member_offset = 0x8)]
     pub exp: u64,
@@ -1739,7 +1816,8 @@ pub struct CCraftElementExpData {
 // DD_ONLINE/prog/rCraftElementExp.cpp, DD_ONLINE/prog/rCraftElementExp.h
 /// `rCraftElementExp` (`.cee`): a table of `cCraftElementExpData`.
 #[resource(class = "rCraftElementExp", ext = "cee", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CraftElementExp {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -1759,7 +1837,8 @@ impl FieldTable for CraftElementExp {
 #[field_table(record = "cCraftQualityData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCraftQualityData {
     #[field(name = "mItemNo", member_offset = 0x8)]
     pub item_no: u32,
@@ -1774,7 +1853,8 @@ pub struct CCraftQualityData {
 // DD_ONLINE/prog/rCraftQuality.cpp, DD_ONLINE/prog/rCraftQuality.h
 /// `rCraftQuality` (`.cqr`): a table of `cCraftQualityData`.
 #[resource(class = "rCraftQuality", ext = "cqr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CraftQuality {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -1794,7 +1874,8 @@ impl FieldTable for CraftQuality {
 #[field_table(record = "cCraftSkillCostData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCraftSkillCostData {
     #[field(name = "mTotal", member_offset = 0x8)]
     pub total: u32,
@@ -1811,7 +1892,8 @@ pub struct CCraftSkillCostData {
 // DD_ONLINE/prog/rCraftSkillCost.cpp, DD_ONLINE/prog/rCraftSkillCost.h
 /// `rCraftSkillCost` (`.ckc`): a table of `cCraftSkillCostData`.
 #[resource(class = "rCraftSkillCost", ext = "ckc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CraftSkillCost {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -1831,7 +1913,8 @@ impl FieldTable for CraftSkillCost {
 #[field_table(record = "cCraftSkillSpdData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCraftSkillSpdData {
     #[field(name = "mSpdRate1", member_offset = 0x8)]
     pub spd_rate1: u32,
@@ -1842,7 +1925,8 @@ pub struct CCraftSkillSpdData {
 // DD_ONLINE/prog/rCraftSkillSpd.cpp, DD_ONLINE/prog/rCraftSkillSpd.h
 /// `rCraftSkillSpd` (`.cks`): a table of `cCraftSkillSpdData`.
 #[resource(class = "rCraftSkillSpd", ext = "cks", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CraftSkillSpd {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -1862,7 +1946,8 @@ impl FieldTable for CraftSkillSpd {
 #[field_table(record = "cCraftUpGradeExpData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCraftUpGradeExpData {
     #[field(name = "mExpMax", member_offset = 0x8)]
     pub exp_max: u64,
@@ -1871,7 +1956,8 @@ pub struct CCraftUpGradeExpData {
 // DD_ONLINE/prog/rCraftUpGradeExp.cpp, DD_ONLINE/prog/rCraftUpGradeExp.h
 /// `rCraftUpGradeExp` (`.cuex`): a table of `cCraftUpGradeExpData`.
 #[resource(class = "rCraftUpGradeExp", ext = "cuex", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CraftUpGradeExp {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -1891,7 +1977,8 @@ impl FieldTable for CraftUpGradeExp {
 #[field_table(record = "cCustomShlLimit")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CCustomShlLimit {
     #[field(name = "mLimitId", member_offset = 0x8)]
     pub limit_id: i32,
@@ -1906,7 +1993,8 @@ pub struct CCustomShlLimit {
 // DD_ONLINE/prog/rShlLimit.cpp, DD_ONLINE/prog/rShlLimit.h
 /// `rCustimShlLimit` (`.csl`): a table of `cCustomShlLimit`.
 #[resource(class = "rCustimShlLimit", ext = "csl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CustimShlLimit {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -1926,7 +2014,8 @@ impl FieldTable for CustimShlLimit {
 #[field_table(record = "cDamageSaveEmLvParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CDamageSaveEmLvParam {
     #[field(name = "mKeyLv", member_offset = 0x8)]
     pub key_lv: u32,
@@ -1941,7 +2030,8 @@ pub struct CDamageSaveEmLvParam {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rDamageSaveEmLvParam` (`.damage_save`): a table of `cDamageSaveEmLvParam`.
 #[resource(class = "rDamageSaveEmLvParam", ext = "damage_save", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DamageSaveEmLvParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -1961,7 +2051,8 @@ impl FieldTable for DamageSaveEmLvParam {
 #[field_table(record = "cDamageSpecialAdj")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CDamageSpecialAdj {
     #[field(name = "mDamageRate", member_offset = 0x8)]
     pub damage_rate: t::F32,
@@ -1970,7 +2061,8 @@ pub struct CDamageSpecialAdj {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rDamageSpecialAdj` (`.damage_spAdj`): a table of `cDamageSpecialAdj`.
 #[resource(class = "rDamageSpecialAdj", ext = "damage_spAdj", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DamageSpecialAdj {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -1990,7 +2082,8 @@ impl FieldTable for DamageSpecialAdj {
 #[field_table(record = "cDmJobAdjParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CDmJobAdjParam {
     #[field(name = "mJobType", member_offset = 0x8)]
     pub job_type: u32,
@@ -2029,7 +2122,8 @@ pub struct CDmJobAdjParam {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rDmJobAdjParam` (`.dja`): a table of `cDmJobAdjParam`.
 #[resource(class = "rDmJobAdjParam", ext = "dja", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DmJobAdjParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
@@ -2049,7 +2143,8 @@ impl FieldTable for DmJobAdjParam {
 #[field_table(record = "cDmJobPawnAdjParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CDmJobPawnAdjParam {
     #[field(name = "mJobType", member_offset = 0x8)]
     pub job_type: u32,
@@ -2064,7 +2159,8 @@ pub struct CDmJobPawnAdjParam {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rDmJobPawnAdjParam` (`.dja_pawn`): a table of `cDmJobPawnAdjParam`.
 #[resource(class = "rDmJobPawnAdjParam", ext = "dja_pawn", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DmJobPawnAdjParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -2084,7 +2180,8 @@ impl FieldTable for DmJobPawnAdjParam {
 #[field_table(record = "cDmLvPawnAdjParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CDmLvPawnAdjParam {
     #[field(name = "mKeyLv", member_offset = 0x8)]
     pub key_lv: u32,
@@ -2097,7 +2194,8 @@ pub struct CDmLvPawnAdjParam {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rDmLvPawnAdjParam` (`.cdl_pawn`): a table of `cDmLvPawnAdjParam`.
 #[resource(class = "rDmLvPawnAdjParam", ext = "cdl_pawn", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DmLvPawnAdjParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -2117,7 +2215,8 @@ impl FieldTable for DmLvPawnAdjParam {
 #[field_table(record = "cDmVecWeightParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CDmVecWeightParam {
     #[field(name = "mWeight", member_offset = 0x8)]
     pub weight: t::F32,
@@ -2134,7 +2233,8 @@ pub struct CDmVecWeightParam {
 // DD_ONLINE/prog/rDmVecWeightParam.cpp, DD_ONLINE/prog/rDmVecWeightParam.h
 /// `rDmVecWeightParam` (`.dvw`): a table of `cDmVecWeightParam`.
 #[resource(class = "rDmVecWeightParam", ext = "dvw", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DmVecWeightParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -2154,7 +2254,8 @@ impl FieldTable for DmVecWeightParam {
 #[field_table(record = "cEmBaseInfoSv")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmBaseInfoSv {
     #[field(name = "mEnemyID", member_offset = 0x8)]
     pub enemy_id: u32,
@@ -2165,7 +2266,8 @@ pub struct CEmBaseInfoSv {
 // DD_ONLINE/prog/rEmBaseInfoSv.cpp, DD_ONLINE/prog/rEmBaseInfoSv.h
 /// `rEmBaseInfoSv` (`.ebi_sv`): a table of `cEmBaseInfoSv`.
 #[resource(class = "rEmBaseInfoSv", ext = "ebi_sv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V8)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmBaseInfoSv {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 8u32)]
@@ -2185,7 +2287,8 @@ impl FieldTable for EmBaseInfoSv {
 #[field_table(record = "cEmDamageDirInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmDamageDirInfo {
     #[field(name = "mEmCategory", member_offset = 0x8)]
     pub em_category: u32,
@@ -2208,7 +2311,8 @@ pub struct CEmDamageDirInfo {
 // DD_ONLINE/prog/rEmDamageDirInfo.cpp, DD_ONLINE/prog/rEmDamageDirInfo.h
 /// `rEmDamageDirInfo` (`.edv`): a table of `cEmDamageDirInfo`.
 #[resource(class = "rEmDamageDirInfo", ext = "edv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmDamageDirInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -2228,7 +2332,8 @@ impl FieldTable for EmDamageDirInfo {
 #[field_table(record = "cEmDmgTimerTbl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmDmgTimerTbl {
     #[field(name = "mType", member_offset = 0x8)]
     pub type_: u32,
@@ -2239,7 +2344,8 @@ pub struct CEmDmgTimerTbl {
 // DD_ONLINE/prog/rEmDmgTimerTbl.cpp, DD_ONLINE/prog/rEmDmgTimerTbl.h
 /// `rEmDmgTimerTbl` (`.dtt`): a table of `cEmDmgTimerTbl`.
 #[resource(class = "rEmDmgTimerTbl", ext = "dtt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmDmgTimerTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -2259,7 +2365,8 @@ impl FieldTable for EmDmgTimerTbl {
 #[field_table(record = "cEmLvUpParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmLvUpParam {
     #[field(name = "mLv", member_offset = 0x8)]
     pub lv: u32,
@@ -2298,7 +2405,8 @@ pub struct CEmLvUpParam {
 // DD_ONLINE/prog/rEmLvUpParam.cpp, DD_ONLINE/prog/rEmLvUpParam.h
 /// `rEmLvUpParam` (`.lup`): a table of `cEmLvUpParam`.
 #[resource(class = "rEmLvUpParam", ext = "lup", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmLvUpParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 7u32)]
@@ -2318,7 +2426,8 @@ impl FieldTable for EmLvUpParam {
 #[field_table(record = "cEmScaleTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmScaleTable {
     #[field(name = "mBoneNo", member_offset = 0x8)]
     pub bone_no: u32,
@@ -2331,7 +2440,8 @@ pub struct CEmScaleTable {
 // DD_ONLINE/prog/rEmScaleTable.cpp, DD_ONLINE/prog/rEmScaleTable.h
 /// `rEmScaleTable` (`.esl`): a table of `cEmScaleTable`.
 #[resource(class = "rEmScaleTable", ext = "esl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V257)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmScaleTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 257u32)]
@@ -2351,7 +2461,8 @@ impl FieldTable for EmScaleTable {
 #[field_table(record = "cEmScrAdjust")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmScrAdjust {
     #[field(name = "mRadius", member_offset = 0x8)]
     pub radius: t::F32,
@@ -2366,7 +2477,8 @@ pub struct CEmScrAdjust {
 // DD_ONLINE/prog/rEmScrAdjust.cpp, DD_ONLINE/prog/rEmScrAdjust.h
 /// `rEmScrAdjust` (`.em_scr_adj`): a table of `cEmScrAdjust`.
 #[resource(class = "rEmScrAdjust", ext = "em_scr_adj", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmScrAdjust {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -2386,7 +2498,8 @@ impl FieldTable for EmScrAdjust {
 #[field_table(record = "cEmSoundTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmSoundTable {
     #[field(name = "mIdx", member_offset = 0x8)]
     pub idx: u32,
@@ -2409,7 +2522,8 @@ pub struct CEmSoundTable {
 // DD_ONLINE/prog/rEmSoundTable.cpp, DD_ONLINE/prog/rEmSoundTable.h
 /// `rEmSoundTable` (`.esn`): a table of `cEmSoundTable`.
 #[resource(class = "rEmSoundTable", ext = "esn", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V261)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmSoundTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 261u32)]
@@ -2429,7 +2543,8 @@ impl FieldTable for EmSoundTable {
 #[field_table(record = "cEmStatusAdj")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmStatusAdj {
     #[field(name = "mDamageAtkAdj", member_offset = 0x8)]
     pub damage_atk_adj: t::F32,
@@ -2446,7 +2561,8 @@ pub struct CEmStatusAdj {
 // DD_ONLINE/prog/rEmStatusAdj.cpp, DD_ONLINE/prog/rEmStatusAdj.h
 /// `rEmStatusAdj` (`.esa`): a table of `cEmStatusAdj`.
 #[resource(class = "rEmStatusAdj", ext = "esa", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmStatusAdj {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -2466,7 +2582,8 @@ impl FieldTable for EmStatusAdj {
 #[field_table(record = "cEmWarpParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmWarpParam {
     #[field(name = "mWarpDist", kind = "f32[3]", member_offset = 0x8)]
     pub warp_dist: t::Array<t::F32, 3>,
@@ -2479,7 +2596,8 @@ pub struct CEmWarpParam {
 // DD_ONLINE/prog/rEmWarpParam.cpp, DD_ONLINE/prog/rEmWarpParam.h
 /// `rEmWarpParam` (`.ewp`): a table of `cEmWarpParam`.
 #[resource(class = "rEmWarpParam", ext = "ewp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmWarpParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -2499,7 +2617,8 @@ impl FieldTable for EmWarpParam {
 #[field_table(record = "cEmWeakSafe")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmWeakSafe {
     #[field(name = "mParentJntNo", member_offset = 0x8)]
     pub parent_jnt_no: i32,
@@ -2518,7 +2637,8 @@ pub struct CEmWeakSafe {
 // DD_ONLINE/prog/rEmWeakSafe.cpp, DD_ONLINE/prog/rEmWeakSafe.h
 /// `rEmWeakSafe` (`.wallmaria`): a table of `cEmWeakSafe`.
 #[resource(class = "rEmWeakSafe", ext = "wallmaria", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmWeakSafe {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -2538,7 +2658,8 @@ impl FieldTable for EmWeakSafe {
 #[field_table(record = "cEmWorkRateTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmWorkRateTable {
     #[field(name = "mWorkRate", member_offset = 0x8)]
     pub work_rate: t::F32,
@@ -2549,7 +2670,8 @@ pub struct CEmWorkRateTable {
 // DD_ONLINE/prog/rEmWorkRateTable.cpp, DD_ONLINE/prog/rEmWorkRateTable.h
 /// `rEmWorkRateTable` (`.ewk`): a table of `cEmWorkRateTable`.
 #[resource(class = "rEmWorkRateTable", ext = "ewk", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V258)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmWorkRateTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 258u32)]
@@ -2569,7 +2691,8 @@ impl FieldTable for EmWorkRateTable {
 #[field_table(record = "cEmblemColorTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEmblemColorTable {
     #[field(name = "rr")]
     pub rr: i32,
@@ -2584,7 +2707,8 @@ pub struct CEmblemColorTable {
 // DD_ONLINE/prog/rEmblemColorTable.cpp, DD_ONLINE/prog/rEmblemColorTable.h
 /// `rEmblemColorTable` (`.ect`): a table of `cEmblemColorTable`.
 #[resource(class = "rEmblemColorTable", ext = "ect", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EmblemColorTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -2604,7 +2728,8 @@ impl FieldTable for EmblemColorTable {
 #[field_table(record = "cEnemyBloodStain")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyBloodStain {
     #[field(name = "mBloodStainType", member_offset = 0x8)]
     pub blood_stain_type: i32,
@@ -2625,7 +2750,8 @@ pub struct CEnemyBloodStain {
 // DD_ONLINE/prog/rEnemyBloodStain.cpp, DD_ONLINE/prog/rEnemyBloodStain.h
 /// `rEnemyBloodStain` (`.ebs`): a table of `cEnemyBloodStain`.
 #[resource(class = "rEnemyBloodStain", ext = "ebs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyBloodStain {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -2645,7 +2771,8 @@ impl FieldTable for EnemyBloodStain {
 #[field_table(record = "cEnemyGroup::cEmList")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyGroupCEmList {
     #[field(name = "mEmId", member_offset = 0x8)]
     pub em_id: u32,
@@ -2656,7 +2783,8 @@ pub struct CEnemyGroupCEmList {
 #[field_table(record = "cEnemyGroup")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyGroup {
     #[field(name = "mEnemyGroupId", member_offset = 0x8)]
     pub enemy_group_id: u32,
@@ -2669,7 +2797,8 @@ pub struct CEnemyGroup {
 // DD_ONLINE/prog/rEnemyGroup.cpp, DD_ONLINE/prog/rEnemyGroup.h
 /// `rEnemyGroup` (`.emg`): a table of `cEnemyGroup`.
 #[resource(class = "rEnemyGroup", ext = "emg", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyGroup {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -2689,7 +2818,8 @@ impl FieldTable for EnemyGroup {
 #[field_table(record = "cEnemyLocalEstTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyLocalEstTable {
     #[field(name = "mIdx", member_offset = 0x8)]
     pub idx: u32,
@@ -2714,7 +2844,8 @@ pub struct CEnemyLocalEstTable {
 // DD_ONLINE/prog/rEnemyLocalEst.cpp, DD_ONLINE/prog/rEnemyLocalEst.h
 /// `rEnemyLocalEst` (`.ele`): a table of `cEnemyLocalEstTable`.
 #[resource(class = "rEnemyLocalEst", ext = "ele", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V259)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyLocalEst {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 259u32)]
@@ -2734,7 +2865,8 @@ impl FieldTable for EnemyLocalEst {
 #[field_table(record = "cEnemyLocalShelTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyLocalShelTable {
     #[field(name = "mIdx", member_offset = 0x8)]
     pub idx: u32,
@@ -2749,7 +2881,8 @@ pub struct CEnemyLocalShelTable {
 // DD_ONLINE/prog/rEnemyLocalShelTable.cpp, DD_ONLINE/prog/rEnemyLocalShelTable.h
 /// `rEnemyLocalShelTable` (`.esh`): a table of `cEnemyLocalShelTable`.
 #[resource(class = "rEnemyLocalShelTable", ext = "esh", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V260)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyLocalShelTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 260u32)]
@@ -2769,7 +2902,8 @@ impl FieldTable for EnemyLocalShelTable {
 #[field_table(record = "cEnemyMaterialTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyMaterialTable {
     #[field(name = "mIdx", member_offset = 0x8)]
     pub idx: u32,
@@ -2788,7 +2922,8 @@ pub struct CEnemyMaterialTable {
 // DD_ONLINE/prog/rEnemyMaterialTable.cpp, DD_ONLINE/prog/rEnemyMaterialTable.h
 /// `rEnemyMaterialTable` (`.ema`): a table of `cEnemyMaterialTable`.
 #[resource(class = "rEnemyMaterialTable", ext = "ema", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V260)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyMaterialTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 260u32)]
@@ -2808,7 +2943,8 @@ impl FieldTable for EnemyMaterialTable {
 #[field_table(record = "rEnemyReactResEx")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EnemyReactResExHead {
     #[field(name = "mOverallConditionsType", member_offset = 0x7c)]
     pub overall_conditions_type: u32,
@@ -2917,7 +3053,8 @@ pub struct EnemyReactResExHead {
 #[field_table(record = "cEnemyReactRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyReactRes {
     #[field(name = "mCountStart", member_offset = 0x8)]
     pub count_start: u32,
@@ -2934,7 +3071,8 @@ pub struct CEnemyReactRes {
 // DD_ONLINE/prog/rEnemyReactResEx.cpp, DD_ONLINE/prog/rEnemyReactResEx.h, DD_ONLINE/prog/rEnemyReactResEx.cpp
 /// `rEnemyReactResEx` (`.era`): a table of `cEnemyReactRes`.
 #[resource(class = "rEnemyReactResEx", ext = "era", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V6)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyReactResEx {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 6u32)]
@@ -2954,7 +3092,8 @@ impl FieldTable for EnemyReactResEx {
 #[field_table(record = "cEnemyStatusChange")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEnemyStatusChange {
     #[field(name = "mGroupNo", member_offset = 0x8)]
     pub group_no: u32,
@@ -2987,7 +3126,8 @@ pub struct CEnemyStatusChange {
 // DD_ONLINE/prog/rEnemyStatusChange.cpp, DD_ONLINE/prog/rEnemyStatusChange.h
 /// `rEnemyStatusChange` (`.est`): a table of `cEnemyStatusChange`.
 #[resource(class = "rEnemyStatusChange", ext = "est", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EnemyStatusChange {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
@@ -3007,7 +3147,8 @@ impl FieldTable for EnemyStatusChange {
 #[field_table(record = "cEquipPreset")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEquipPreset {
     #[field(name = "mItemId", member_offset = 0x8)]
     pub item_id: u32,
@@ -3016,7 +3157,8 @@ pub struct CEquipPreset {
 // DD_ONLINE/prog/rEquipPreset.cpp, DD_ONLINE/prog/rEquipPreset.h, DD_ONLINE/prog/rEquipPreset.cpp
 /// `rEquipPreset` (`.equip_preset`): a table of `cEquipPreset`.
 #[resource(class = "rEquipPreset", ext = "equip_preset", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EquipPreset {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 7u32)]
@@ -3036,7 +3178,8 @@ impl FieldTable for EquipPreset {
 #[field_table(record = "cEquipPresetPalette")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEquipPresetPalette {
     #[field(name = "mIconNo", member_offset = 0x8)]
     pub icon_no: u32,
@@ -3055,7 +3198,8 @@ pub struct CEquipPresetPalette {
 // DD_ONLINE/prog/rEquipPresetPalette.cpp, DD_ONLINE/prog/rEquipPresetPalette.h
 /// `rEquipPresetPalette` (`.epp`): a table of `cEquipPresetPalette`.
 #[resource(class = "rEquipPresetPalette", ext = "epp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EquipPresetPalette {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
@@ -3075,7 +3219,8 @@ impl FieldTable for EquipPresetPalette {
 #[field_table(record = "cErosionInfoRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CErosionInfoRes {
     #[field(name = "mRegenerateTimer", kind = "f32[4]", member_offset = 0x8)]
     pub regenerate_timer: t::Array<t::F32, 4>,
@@ -3086,7 +3231,8 @@ pub struct CErosionInfoRes {
 // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
 /// `rErosionInfoRes` (`.reg_info`): a table of `cErosionInfoRes`.
 #[resource(class = "rErosionInfoRes", ext = "reg_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErosionInfoRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -3106,7 +3252,8 @@ impl FieldTable for ErosionInfoRes {
 #[field_table(record = "cErosionRegionRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CErosionRegionRes {
     #[field(name = "mRegionCategory", member_offset = 0x8)]
     pub region_category: i32,
@@ -3139,7 +3286,8 @@ pub struct CErosionRegionRes {
 // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
 /// `rErosionRegion` (`.reg_ersion`): a table of `cErosionRegionRes`.
 #[resource(class = "rErosionRegion", ext = "reg_ersion", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V6)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErosionRegion {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 6u32)]
@@ -3159,7 +3307,8 @@ impl FieldTable for ErosionRegion {
 #[field_table(record = "cErosionRegionScaleChange")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CErosionRegionScaleChange {
     #[field(name = "mInitScale", kind = "vector3", member_offset = 0x10)]
     pub init_scale: t::Array<t::F32, 3>,
@@ -3170,7 +3319,8 @@ pub struct CErosionRegionScaleChange {
 // DD_ONLINE/prog/rErosionRegionScaleChange.cpp, DD_ONLINE/prog/rErosionRegionScaleChange.h
 /// `rErosionRegionScaleChange` (`.scl_change`): a table of `cErosionRegionScaleChange`.
 #[resource(class = "rErosionRegionScaleChange", ext = "scl_change", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErosionRegionScaleChange {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3190,7 +3340,8 @@ impl FieldTable for ErosionRegionScaleChange {
 #[field_table(record = "cErosionShakeConvert")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CErosionShakeConvert {
     #[field(name = "mKeyShakesRate", member_offset = 0x8)]
     pub key_shakes_rate: t::F32,
@@ -3201,7 +3352,8 @@ pub struct CErosionShakeConvert {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rErosionShakeConvert` (`.ero_addTime`): a table of `cErosionShakeConvert`.
 #[resource(class = "rErosionShakeConvert", ext = "ero_addTime", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErosionShakeConvert {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3221,7 +3373,8 @@ impl FieldTable for ErosionShakeConvert {
 #[field_table(record = "cErosionSmallInfoRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CErosionSmallInfoRes {
     #[field(name = "mCancelTimer", member_offset = 0x8)]
     pub cancel_timer: t::F32,
@@ -3238,7 +3391,8 @@ pub struct CErosionSmallInfoRes {
 // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
 /// `rErosionSmallInfoRes` (`.eroSmall_info`): a table of `cErosionSmallInfoRes`.
 #[resource(class = "rErosionSmallInfoRes", ext = "eroSmall_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErosionSmallInfoRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -3258,7 +3412,8 @@ impl FieldTable for ErosionSmallInfoRes {
 #[field_table(record = "cErosionSuperInfoRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CErosionSuperInfoRes {
     #[field(name = "mCorepointType", member_offset = 0x8)]
     pub corepoint_type: i32,
@@ -3273,7 +3428,8 @@ pub struct CErosionSuperInfoRes {
 // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
 /// `rErosionSuperInfoRes` (`.eroSuper_info`): a table of `cErosionSuperInfoRes`.
 #[resource(class = "rErosionSuperInfoRes", ext = "eroSuper_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ErosionSuperInfoRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -3293,7 +3449,8 @@ impl FieldTable for ErosionSuperInfoRes {
 #[field_table(record = "cEvaluationTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEvaluationTable {
     #[field(name = "mEvalutionCategory", member_offset = 0x8)]
     pub evalution_category: u32,
@@ -3310,7 +3467,8 @@ pub struct CEvaluationTable {
 // DD_ONLINE/prog/rEvaluationTable.cpp, DD_ONLINE/prog/rEvaluationTable.h
 /// `rEvaluationTable` (`.evl`): a table of `cEvaluationTable`.
 #[resource(class = "rEvaluationTable", ext = "evl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EvaluationTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -3330,7 +3488,8 @@ impl FieldTable for EvaluationTable {
 #[field_table(record = "cEventParam::cOmList")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEventParamCOmList {
     #[field(name = "mOmId", member_offset = 0x8)]
     pub om_id: u32,
@@ -3349,7 +3508,8 @@ pub struct CEventParamCOmList {
 #[field_table(record = "cEventParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CEventParam {
     #[field(name = "mType", member_offset = 0x8)]
     pub type_: u16,
@@ -3382,7 +3542,8 @@ pub struct CEventParam {
 // DD_ONLINE/prog/rEventParam.cpp, DD_ONLINE/prog/rEventParam.h
 /// `rEventParam` (`.evp`): a table of `cEventParam`.
 #[resource(class = "rEventParam", ext = "evp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V18)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EventParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 18u32)]
@@ -3402,7 +3563,8 @@ impl FieldTable for EventParam {
 #[field_table(record = "cFacialEditJointPreset")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CFacialEditJointPreset {
     #[field(name = "mJntNo", member_offset = 0x8)]
     pub jnt_no: i32,
@@ -3417,7 +3579,8 @@ pub struct CFacialEditJointPreset {
 // DD_ONLINE/prog/rFacialEditJointPreset.cpp, DD_ONLINE/prog/rFacialEditJointPreset.h
 /// `rFacialEditJointPreset` (`.fedt_jntpreset`): a table of `cFacialEditJointPreset`.
 #[resource(class = "rFacialEditJointPreset", ext = "fedt_jntpreset", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FacialEditJointPreset {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -3437,7 +3600,8 @@ impl FieldTable for FacialEditJointPreset {
 #[field_table(record = "cFatAdjust")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CFatAdjust {
     #[field(name = "mThreshold", member_offset = 0x8)]
     pub threshold: t::F32,
@@ -3450,7 +3614,8 @@ pub struct CFatAdjust {
 // DD_ONLINE/prog/rFatAdjust.cpp, DD_ONLINE/prog/rFatAdjust.h
 /// `rFatAdjust` (`.fat_adjust`): a table of `cFatAdjust`.
 #[resource(class = "rFatAdjust", ext = "fat_adjust", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FatAdjust {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -3470,7 +3635,8 @@ impl FieldTable for FatAdjust {
 #[field_table(record = "cFurnitureData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CFurnitureData {
     #[field(name = "mOmId", member_offset = 0x8)]
     pub om_id: u32,
@@ -3483,7 +3649,8 @@ pub struct CFurnitureData {
 // DD_ONLINE/prog/rFurnitureData.cpp, DD_ONLINE/prog/rFurnitureData.h
 /// `rFurnitureData` (`.fnd`): a table of `cFurnitureData`.
 #[resource(class = "rFurnitureData", ext = "fnd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FurnitureData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -3503,7 +3670,8 @@ impl FieldTable for FurnitureData {
 #[field_table(record = "cFurnitureGroup")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CFurnitureGroup {
     #[field(name = "mID", member_offset = 0x8)]
     pub id: u32,
@@ -3518,7 +3686,8 @@ pub struct CFurnitureGroup {
 // DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
 /// `rFurnitureGroup` (`.fng`): a table of `cFurnitureGroup`.
 #[resource(class = "rFurnitureGroup", ext = "fng", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FurnitureGroup {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3538,7 +3707,8 @@ impl FieldTable for FurnitureGroup {
 #[field_table(record = "cFurnitureItem")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CFurnitureItem {
     #[field(name = "mItemId", member_offset = 0x8)]
     pub item_id: u32,
@@ -3551,7 +3721,8 @@ pub struct CFurnitureItem {
 // DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
 /// `rFurnitureItem` (`.fni`): a table of `cFurnitureItem`.
 #[resource(class = "rFurnitureItem", ext = "fni", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FurnitureItem {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3571,7 +3742,8 @@ impl FieldTable for FurnitureItem {
 #[field_table(record = "cFurnitureLayout")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CFurnitureLayout {
     #[field(name = "mID", member_offset = 0x8)]
     pub id: u32,
@@ -3588,7 +3760,8 @@ pub struct CFurnitureLayout {
 // DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
 /// `rFurnitureLayout` (`.fnl`): a table of `cFurnitureLayout`.
 #[resource(class = "rFurnitureLayout", ext = "fnl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum FurnitureLayout {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3608,7 +3781,8 @@ impl FieldTable for FurnitureLayout {
 #[field_table(record = "cGUIDogmaOrbRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CGUIDogmaOrbRes {
     #[field(name = "mElementId", member_offset = 0x8)]
     pub element_id: u32,
@@ -3627,7 +3801,8 @@ pub struct CGUIDogmaOrbRes {
 // DD_ONLINE/prog/rGUIDogmaOrb.cpp, DD_ONLINE/prog/rGUIDogmaOrb.h
 /// `rGUIDogmaOrb` (`.dgm`): a table of `cGUIDogmaOrbRes`.
 #[resource(class = "rGUIDogmaOrb", ext = "dgm", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum GUIDogmaOrb {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3647,7 +3822,8 @@ impl FieldTable for GUIDogmaOrb {
 #[field_table(record = "cGatheringItem")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CGatheringItem {
     #[field(name = "mItemNo", member_offset = 0x8)]
     pub item_no: u32,
@@ -3658,7 +3834,8 @@ pub struct CGatheringItem {
 // DD_ONLINE/prog/rGatheringItem.cpp, DD_ONLINE/prog/rGatheringItem.h
 /// `rGatheringItem` (`.gat`): a table of `cGatheringItem`.
 #[resource(class = "rGatheringItem", ext = "gat", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum GatheringItem {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3678,7 +3855,8 @@ impl FieldTable for GatheringItem {
 #[field_table(record = "rHeadCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct HeadCtrlHead {
     #[field(name = "mBaseJntNo", member_offset = 0x7c)]
     pub base_jnt_no: i32,
@@ -3711,7 +3889,8 @@ pub struct HeadCtrlHead {
 #[field_table(record = "cHeadCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CHeadCtrl {
     #[field(name = "mJntNo", member_offset = 0x8)]
     pub jnt_no: i32,
@@ -3736,7 +3915,8 @@ pub struct CHeadCtrl {
 // DD_ONLINE/prog/rHeadCtrl.cpp, DD_ONLINE/prog/rHeadCtrl.h, DD_ONLINE/prog/rHeadCtrl.cpp
 /// `rHeadCtrl` (`.head_ctrl`): a table of `cHeadCtrl`.
 #[resource(class = "rHeadCtrl", ext = "head_ctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum HeadCtrl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -3756,7 +3936,8 @@ impl FieldTable for HeadCtrl {
 #[field_table(record = "cHumanEnemyCustomSkill")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CHumanEnemyCustomSkill {
     #[field(name = "mId", member_offset = 0x8)]
     pub id: u32,
@@ -3781,7 +3962,8 @@ pub struct CHumanEnemyCustomSkill {
 // DD_ONLINE/prog/rHumanEnemyCustomSkill.cpp, DD_ONLINE/prog/rHumanEnemyCustomSkill.h
 /// `rHumanEnemyCustomSkill` (`.hmcs`): a table of `cHumanEnemyCustomSkill`.
 #[resource(class = "rHumanEnemyCustomSkill", ext = "hmcs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyCustomSkill {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -3801,7 +3983,8 @@ impl FieldTable for HumanEnemyCustomSkill {
 #[field_table(record = "cHumanEnemyEquip")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CHumanEnemyEquip {
     #[field(name = "mId", member_offset = 0x8)]
     pub id: u32,
@@ -3830,7 +4013,8 @@ pub struct CHumanEnemyEquip {
 // DD_ONLINE/prog/rHumanEnemyEquip.cpp, DD_ONLINE/prog/rHumanEnemyEquip.h
 /// `rHumanEnemyEquip` (`.hmeq`): a table of `cHumanEnemyEquip`.
 #[resource(class = "rHumanEnemyEquip", ext = "hmeq", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyEquip {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -3850,7 +4034,8 @@ impl FieldTable for HumanEnemyEquip {
 #[field_table(record = "cHumanEnemyParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CHumanEnemyParam {
     #[field(name = "mLv_pri", member_offset = 0x8)]
     pub lv_pri: u16,
@@ -3951,7 +4136,8 @@ pub struct CHumanEnemyParam {
 // DD_ONLINE/prog/rHumanEnemyParam.cpp, DD_ONLINE/prog/rHumanEnemyParam.h
 /// `rHumanEnemyParam` (`.hmeparam`): a table of `cHumanEnemyParam`.
 #[resource(class = "rHumanEnemyParam", ext = "hmeparam", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V10)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 10u32)]
@@ -3971,7 +4157,8 @@ impl FieldTable for HumanEnemyParam {
 #[field_table(record = "cHumanEnemyPreset")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CHumanEnemyPreset {
     #[field(name = "mId", member_offset = 0x8)]
     pub id: u32,
@@ -3992,7 +4179,8 @@ pub struct CHumanEnemyPreset {
 // DD_ONLINE/prog/rHumanEnemyPreset.cpp, DD_ONLINE/prog/rHumanEnemyPreset.h
 /// `rHumanEnemyPreset` (`.hmpre`): a table of `cHumanEnemyPreset`.
 #[resource(class = "rHumanEnemyPreset", ext = "hmpre", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyPreset {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 7u32)]
@@ -4012,7 +4200,8 @@ impl FieldTable for HumanEnemyPreset {
 #[field_table(record = "rIKCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IKCtrlHead {
     #[field(name = "mCnsIKResPath_RArm", member_offset = 0x80)]
     pub cns_ik_res_path_r_arm: u64,
@@ -4039,7 +4228,8 @@ pub struct IKCtrlHead {
 #[field_table(record = "cIKCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CIKCtrl {
     #[field(name = "mDummy", member_offset = 0x8)]
     pub dummy: u32,
@@ -4048,7 +4238,8 @@ pub struct CIKCtrl {
 // DD_ONLINE/prog/rIKCtrl.cpp, DD_ONLINE/prog/rIKCtrl.h, DD_ONLINE/prog/rIKCtrl.cpp
 /// `rIKCtrl` (`.ikctrl`): a table of `cIKCtrl`.
 #[resource(class = "rIKCtrl", ext = "ikctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum IKCtrl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -4068,7 +4259,8 @@ impl FieldTable for IKCtrl {
 #[field_table(record = "nJobParam::cJobInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NJobParamCJobInfo {
     #[field(name = "mLv_pri", member_offset = 0x8)]
     pub lv_pri: u16,
@@ -4165,7 +4357,8 @@ pub struct NJobParamCJobInfo {
 // DD_ONLINE/prog/cContextPlayerInfo.cpp, DD_ONLINE/prog/nJobParam.h
 /// `rJobBaseParam` (`.jobbase`): a table of `nJobParam::cJobInfo`.
 #[resource(class = "rJobBaseParam", ext = "jobbase", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V263)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JobBaseParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 263u32)]
@@ -4185,7 +4378,8 @@ impl FieldTable for JobBaseParam {
 #[field_table(record = "cIncreaseParam2")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CIncreaseParam2 {
     #[field(name = "mLv", member_offset = 0x8)]
     pub lv: u32,
@@ -4202,7 +4396,8 @@ pub struct CIncreaseParam2 {
 // DD_ONLINE/prog/rJobLevelUpTbl.cpp, DD_ONLINE/prog/rJobLevelUpTbl.h
 /// `rJobLevelUpTbl2` (`.jlt2`): a table of `cIncreaseParam2`.
 #[resource(class = "rJobLevelUpTbl2", ext = "jlt2", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JobLevelUpTbl2 {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -4222,7 +4417,8 @@ impl FieldTable for JobLevelUpTbl2 {
 #[field_table(record = "cJobMasterCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CJobMasterCtrl {
     #[field(name = "mJobId", member_offset = 0x8)]
     pub job_id: u32,
@@ -4247,7 +4443,8 @@ pub struct CJobMasterCtrl {
 // DD_ONLINE/prog/rJobMasterCtrl.cpp, DD_ONLINE/prog/rJobMasterCtrl.h
 /// `rJobMasterCtrl` (`.jmc`): a table of `cJobMasterCtrl`.
 #[resource(class = "rJobMasterCtrl", ext = "jmc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JobMasterCtrl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -4267,7 +4464,8 @@ impl FieldTable for JobMasterCtrl {
 #[field_table(record = "cJointEx2")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CJointEx2 {
     #[field(name = "mJntNo", member_offset = 0x8)]
     pub jnt_no: u8,
@@ -4292,7 +4490,8 @@ pub struct CJointEx2 {
 // DD_ONLINE/prog/rJointEx2.cpp, DD_ONLINE/prog/rJointEx2.h, DD_ONLINE/prog/rJointEx2.cpp
 /// `rJointEx2` (`.jex2`): a table of `cJointEx2`.
 #[resource(class = "rJointEx2", ext = "jex2", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JointEx2 {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -4312,7 +4511,8 @@ impl FieldTable for JointEx2 {
 #[field_table(record = "cJointInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CJointInfo {
     #[field(name = "mJntNo", member_offset = 0x8)]
     pub jnt_no: u16,
@@ -4329,7 +4529,8 @@ pub struct CJointInfo {
 // DD_ONLINE/prog/rJointInfo.cpp, DD_ONLINE/prog/rJointInfo.h
 /// `rJointInfo` (`.jnt_info`): a table of `cJointInfo`.
 #[resource(class = "rJointInfo", ext = "jnt_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V259)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JointInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 259u32)]
@@ -4349,7 +4550,8 @@ impl FieldTable for JointInfo {
 #[field_table(record = "cJointOrder")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CJointOrder2 {
     #[field(name = "mpJointTable[i]")]
     pub mp_joint_table_i: u8,
@@ -4360,7 +4562,8 @@ pub struct CJointOrder2 {
 #[field_table(record = "cJointOrder")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CJointOrder {
     #[field(name = "mNum", member_offset = 0x8, elements)]
     pub num: t::List<CJointOrder2>,
@@ -4369,7 +4572,8 @@ pub struct CJointOrder {
 // DD_ONLINE/prog/rJointOrder.cpp, DD_ONLINE/prog/rJointOrder.h, DD_ONLINE/prog/rJointOrder.cpp
 /// `rJointOrder` (`.jnt_order`): a table of `cJointOrder`.
 #[resource(class = "rJointOrder", ext = "jnt_order", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JointOrder {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -4389,7 +4593,8 @@ impl FieldTable for JointOrder {
 #[field_table(record = "cJumpParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CJumpParam {
     #[field(name = "mSpeedY", member_offset = 0x8)]
     pub speed_y: t::F32,
@@ -4410,7 +4615,8 @@ pub struct CJumpParam {
 // DD_ONLINE/prog/rJumpParamTbl.cpp, DD_ONLINE/prog/rJumpParamTbl.h
 /// `rJumpParamTbl` (`.jmp`): a table of `cJumpParam`.
 #[resource(class = "rJumpParamTbl", ext = "jmp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum JumpParamTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -4430,7 +4636,8 @@ impl FieldTable for JumpParamTbl {
 #[field_table(record = "nKeyConfigTextTable::cKeyText")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NKeyConfigTextTableCKeyText {
     #[field(name = "mKeyCustom", member_offset = 0x8)]
     pub key_custom: u32,
@@ -4445,7 +4652,8 @@ pub struct NKeyConfigTextTableCKeyText {
 // DD_ONLINE/prog/rKeyConfigTextTable.cpp, DD_ONLINE/prog/rKeyConfigTextTable.h
 /// `rKeyConfigTextTable` (`.kctt`): a table of `nKeyConfigTextTable::cKeyText`.
 #[resource(class = "rKeyConfigTextTable", ext = "kctt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum KeyConfigTextTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -4465,7 +4673,8 @@ impl FieldTable for KeyConfigTextTable {
 #[field_table(record = "cKeyCustomParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CKeyCustomParam {
     #[field(name = "mKbc", member_offset = 0x8)]
     pub kbc: u16,
@@ -4492,7 +4701,8 @@ pub struct CKeyCustomParam {
 // DD_ONLINE/prog/rKeyCustomParam.cpp, DD_ONLINE/prog/rKeyCustomParam.h
 /// `rKeyCustomParam` (`.kcp`): a table of `cKeyCustomParam`.
 #[resource(class = "rKeyCustomParam", ext = "kcp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V21)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum KeyCustomParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 21u32)]
@@ -4512,7 +4722,8 @@ impl FieldTable for KeyCustomParam {
 #[field_table(record = "cLargeCameraParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CLargeCameraParam {
     #[field(name = "mEmId", member_offset = 0x8)]
     pub em_id: u32,
@@ -4529,7 +4740,8 @@ pub struct CLargeCameraParam {
 // DD_ONLINE/prog/rLargeCameraParam.cpp, DD_ONLINE/prog/rLargeCameraParam.h
 /// `rLargeCameraParam` (`.lcp`): a table of `cLargeCameraParam`.
 #[resource(class = "rLargeCameraParam", ext = "lcp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LargeCameraParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -4549,7 +4761,8 @@ impl FieldTable for LargeCameraParam {
 #[field_table(record = "cLayoutPreset")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CLayoutPreset {
     #[field(name = "mKeyword", member_offset = 0x8)]
     pub keyword: crate::Text,
@@ -4562,7 +4775,8 @@ pub struct CLayoutPreset {
 // DD_ONLINE/prog/rLayoutPreset.cpp, DD_ONLINE/prog/rLayoutPreset.h
 /// `rLayoutPreset` (`.lop`): a table of `cLayoutPreset`.
 #[resource(class = "rLayoutPreset", ext = "lop", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LayoutPreset {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 5u32)]
@@ -4582,7 +4796,8 @@ impl FieldTable for LayoutPreset {
 #[field_table(record = "rLegCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LegCtrlHead {
     #[field(name = "mDisablePS3", member_offset = 0x7c)]
     pub disable_ps3: t::Bool,
@@ -4633,7 +4848,8 @@ pub struct LegCtrlHead {
 #[field_table(record = "cLegCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CLegCtrl {
     #[field(name = "mValue", member_offset = 0x8)]
     pub value: u32,
@@ -4642,7 +4858,8 @@ pub struct CLegCtrl {
 // DD_ONLINE/prog/rLegCtrl.cpp, DD_ONLINE/prog/rLegCtrl.h, DD_ONLINE/prog/rLegCtrl.cpp
 /// `rLegCtrl` (`.leg_ctrl`): a table of `cLegCtrl`.
 #[resource(class = "rLegCtrl", ext = "leg_ctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V12)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LegCtrl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 12u32)]
@@ -4662,7 +4879,8 @@ impl FieldTable for LegCtrl {
 #[field_table(record = "cMagicChantParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CMagicChantParam {
     #[field(name = "mChantMot", member_offset = 0x8)]
     pub chant_mot: u32,
@@ -4869,7 +5087,8 @@ pub struct CMagicChantParam {
 // DD_ONLINE/prog/rMagicChantParam.cpp, DD_ONLINE/prog/rMagicChantParam.h
 /// `rMagicChantParam` (`.chant`): a table of `cMagicChantParam`.
 #[resource(class = "rMagicChantParam", ext = "chant", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V17)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MagicChantParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 17u32)]
@@ -4889,7 +5108,8 @@ impl FieldTable for MagicChantParam {
 #[field_table(record = "cMagicCommandWord")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CMagicCommandWord {
     #[field(name = "mWord", kind = "s32[32]")]
     pub word: t::Array<i32, 32>,
@@ -4898,7 +5118,8 @@ pub struct CMagicCommandWord {
 // DD_ONLINE/prog/rMagicCommandWord.cpp, DD_ONLINE/prog/rMagicCommandWord.h
 /// `rMagicCommandWord` (`.mcw`): a table of `cMagicCommandWord`.
 #[resource(class = "rMagicCommandWord", ext = "mcw", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MagicCommandWord {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -4918,7 +5139,8 @@ impl FieldTable for MagicCommandWord {
 #[field_table(record = "cMotionFilter")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CMotionFilter {
     #[field(name = "mMin", member_offset = 0x8)]
     pub min: t::F32,
@@ -4931,7 +5153,8 @@ pub struct CMotionFilter {
 // DD_ONLINE/prog/rMotionFilter.cpp, DD_ONLINE/prog/rMotionFilter.h
 /// `rMotionFilter` (`.mot_filter`): a table of `cMotionFilter`.
 #[resource(class = "rMotionFilter", ext = "mot_filter", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MotionFilter {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -4951,7 +5174,8 @@ impl FieldTable for MotionFilter {
 #[field_table(record = "cMotionParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CMotionParam {
     #[field(name = "mInterFrame", member_offset = 0x8)]
     pub inter_frame: t::F32,
@@ -4966,7 +5190,8 @@ pub struct CMotionParam {
 // DD_ONLINE/prog/rMotionParam.cpp, DD_ONLINE/prog/rMotionParam.h
 /// `rMotionParam` (`.motparam`): a table of `cMotionParam`.
 #[resource(class = "rMotionParam", ext = "motparam", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V21)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MotionParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 21u32)]
@@ -4986,7 +5211,8 @@ impl FieldTable for MotionParam {
 #[field_table(record = "cMyRoomActParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CMyRoomActParam {
     #[field(name = "mPos.x", member_offset = 0x10)]
     pub pos_x: t::F32,
@@ -5033,7 +5259,8 @@ pub struct CMyRoomActParam {
 // DD_ONLINE/prog/rMyRoomActParam.cpp, DD_ONLINE/prog/rMyRoomActParam.h
 /// `rMyRoomActParam` (`.mra`): a table of `cMyRoomActParam`.
 #[resource(class = "rMyRoomActParam", ext = "mra", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V14)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MyRoomActParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 14u32)]
@@ -5053,7 +5280,8 @@ impl FieldTable for MyRoomActParam {
 #[field_table(record = "cNamedParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CNamedParam {
     #[field(name = "mID", member_offset = 0x8)]
     pub id: u32,
@@ -5108,7 +5336,8 @@ pub struct CNamedParam {
 // DD_ONLINE/prog/rNamedParam.cpp, DD_ONLINE/prog/rNamedParam.h
 /// `rNamedParam` (`.ndp`): a table of `cNamedParam`.
 #[resource(class = "rNamedParam", ext = "ndp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NamedParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 5u32)]
@@ -5128,7 +5357,8 @@ impl FieldTable for NamedParam {
 #[field_table(record = "cNpcConstItem")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CNpcConstItem {
     #[field(name = "mMTag", member_offset = 0x8)]
     pub m_tag: u32,
@@ -5139,7 +5369,8 @@ pub struct CNpcConstItem {
 // DD_ONLINE/prog/rNpcConstItem.cpp, DD_ONLINE/prog/rNpcConstItem.h
 /// `rNpcConstItem` (`.nci`): a table of `cNpcConstItem`.
 #[resource(class = "rNpcConstItem", ext = "nci", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NpcConstItem {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -5159,7 +5390,8 @@ impl FieldTable for NpcConstItem {
 #[field_table(record = "cNpcCustomSkill")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CNpcCustomSkill {
     #[field(name = "mThinkId", member_offset = 0x8)]
     pub think_id: u32,
@@ -5186,7 +5418,8 @@ pub struct CNpcCustomSkill {
 // DD_ONLINE/prog/rNpcCustomSkill.cpp, DD_ONLINE/prog/rNpcCustomSkill.h
 /// `rNpcCustomSkill` (`.ncs`): a table of `cNpcCustomSkill`.
 #[resource(class = "rNpcCustomSkill", ext = "ncs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NpcCustomSkill {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 5u32)]
@@ -5206,7 +5439,8 @@ impl FieldTable for NpcCustomSkill {
 #[field_table(record = "cNpcIsNoSetPS3")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CNpcIsNoSetPS3 {
     #[field(name = "mStageNo", member_offset = 0x8)]
     pub stage_no: u16,
@@ -5221,7 +5455,8 @@ pub struct CNpcIsNoSetPS3 {
 // DD_ONLINE/prog/rNpcIsNoSetPS3.cpp, DD_ONLINE/prog/rNpcIsNoSetPS3.h
 /// `rNpcIsNoSetPS3` (`.nsp`): a table of `cNpcIsNoSetPS3`.
 #[resource(class = "rNpcIsNoSetPS3", ext = "nsp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NpcIsNoSetPS3 {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -5241,7 +5476,8 @@ impl FieldTable for NpcIsNoSetPS3 {
 #[field_table(record = "cNpcIsUseJobParamEx")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CNpcIsUseJobParamEx {
     #[field(name = "mStageNo", member_offset = 0x8)]
     pub stage_no: u16,
@@ -5256,7 +5492,8 @@ pub struct CNpcIsUseJobParamEx {
 // DD_ONLINE/prog/rNpcIsUseJobParamEx.cpp, DD_ONLINE/prog/rNpcIsUseJobParamEx.h
 /// `rNpcIsUseJobParamEx` (`.ujp`): a table of `cNpcIsUseJobParamEx`.
 #[resource(class = "rNpcIsUseJobParamEx", ext = "ujp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NpcIsUseJobParamEx {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -5276,7 +5513,8 @@ impl FieldTable for NpcIsUseJobParamEx {
 #[field_table(record = "cNpcMeetingPlace")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CNpcMeetingPlace {
     #[field(name = "mNpcId", member_offset = 0x8)]
     pub npc_id: u32,
@@ -5289,7 +5527,8 @@ pub struct CNpcMeetingPlace {
 // DD_ONLINE/prog/rNpcMeetingPlace.cpp, DD_ONLINE/prog/rNpcMeetingPlace.h
 /// `rNpcMeetingPlace` (`.nmp`): a table of `cNpcMeetingPlace`.
 #[resource(class = "rNpcMeetingPlace", ext = "nmp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum NpcMeetingPlace {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 0u32)]
@@ -5309,7 +5548,8 @@ impl FieldTable for NpcMeetingPlace {
 #[field_table(record = "cOcdElectricParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct COcdElectricParam {
     #[field(name = "mJointNo", member_offset = 0x8)]
     pub joint_no: i32,
@@ -5318,7 +5558,8 @@ pub struct COcdElectricParam {
 // DD_ONLINE/prog/rOcdElectricParam.cpp, DD_ONLINE/prog/rOcdElectricParam.h
 /// `rOcdElectricParam` (`.eoc`): a table of `cOcdElectricParam`.
 #[resource(class = "rOcdElectricParam", ext = "eoc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OcdElectricParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -5338,7 +5579,8 @@ impl FieldTable for OcdElectricParam {
 #[field_table(record = "cOcdImmuneParamRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct COcdImmuneParamRes {
     #[field(name = "mOcdUID", member_offset = 0x8)]
     pub ocd_uid: u32,
@@ -5351,7 +5593,8 @@ pub struct COcdImmuneParamRes {
 // DD_ONLINE/prog/rOcdParam.cpp, DD_ONLINE/prog/cOcdParamRes.h
 /// `rOcdImmuneParamRes` (`.oIp`): a table of `cOcdImmuneParamRes`.
 #[resource(class = "rOcdImmuneParamRes", ext = "oIp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V23)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OcdImmuneParamRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 23u32)]
@@ -5371,7 +5614,8 @@ impl FieldTable for OcdImmuneParamRes {
 #[field_table(record = "cOcdIrAdj")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct COcdIrAdj {
     #[field(name = "mLv", member_offset = 0x8)]
     pub lv: u32,
@@ -5382,7 +5626,8 @@ pub struct COcdIrAdj {
 // DD_ONLINE/prog/rOcdIrAdj.cpp, DD_ONLINE/prog/rOcdIrAdj.h
 /// `rOcdIrAdj` (`.ir_adj`): a table of `cOcdIrAdj`.
 #[resource(class = "rOcdIrAdj", ext = "ir_adj", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OcdIrAdj {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -5402,7 +5647,8 @@ impl FieldTable for OcdIrAdj {
 #[field_table(record = "cOcdIrAdjPL")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct COcdIrAdjPL {
     #[field(name = "mItemLank", member_offset = 0x8)]
     pub item_lank: u32,
@@ -5413,7 +5659,8 @@ pub struct COcdIrAdjPL {
 // DD_ONLINE/prog/rOcdIrAdj.cpp, DD_ONLINE/prog/rOcdIrAdj.h
 /// `rOcdIrAdjPL` (`.ir_adj_pl`): a table of `cOcdIrAdjPL`.
 #[resource(class = "rOcdIrAdjPL", ext = "ir_adj_pl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OcdIrAdjPL {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -5433,7 +5680,8 @@ impl FieldTable for OcdIrAdjPL {
 #[field_table(record = "cOcdPriorityParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct COcdPriorityParam {
     #[field(name = "mOcdUID", member_offset = 0x8)]
     pub ocd_uid: u32,
@@ -5462,7 +5710,8 @@ pub struct COcdPriorityParam {
 // DD_ONLINE/prog/rOcdPriority.cpp, DD_ONLINE/prog/cOcdPriority.h
 /// `rOcdPriorityParam` (`.opp`): a table of `cOcdPriorityParam`.
 #[resource(class = "rOcdPriorityParam", ext = "opp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V23)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OcdPriorityParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 23u32)]
@@ -5482,7 +5731,8 @@ impl FieldTable for OcdPriorityParam {
 #[field_table(record = "cOcdStatusParamRes")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct COcdStatusParamRes {
     #[field(name = "mOcdUID", member_offset = 0x8)]
     pub ocd_uid: u32,
@@ -5507,7 +5757,8 @@ pub struct COcdStatusParamRes {
 // DD_ONLINE/prog/rOcdParam.cpp, DD_ONLINE/prog/cOcdParamRes.h
 /// `rOcdStatusParamRes` (`.osp`): a table of `cOcdStatusParamRes`.
 #[resource(class = "rOcdStatusParamRes", ext = "osp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V23)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OcdStatusParamRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 23u32)]
@@ -5527,7 +5778,8 @@ impl FieldTable for OcdStatusParamRes {
 #[field_table(record = "cParentRegionStatusParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CParentRegionStatusParam {
     #[field(name = "mNo", member_offset = 0x8)]
     pub no: u32,
@@ -5577,7 +5829,8 @@ pub struct CParentRegionStatusParam {
 // DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
 /// `rParentRegionStatusParam` (`.prs`): a table of `cParentRegionStatusParam`.
 #[resource(class = "rParentRegionStatusParam", ext = "prs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V65)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ParentRegionStatusParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 65u32)]
@@ -5597,7 +5850,8 @@ impl FieldTable for ParentRegionStatusParam {
 #[field_table(record = "cPartnerReactParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CPartnerReactParam {
     #[field(name = "mIsNmlAct", member_offset = 0x8)]
     pub is_nml_act: t::Bool,
@@ -5616,7 +5870,8 @@ pub struct CPartnerReactParam {
 // DD_ONLINE/prog/rPartnerReactParam.cpp, DD_ONLINE/prog/rPartnerReactParam.h
 /// `rPartnerReactParam` (`.ppr`): a table of `cPartnerReactParam`.
 #[resource(class = "rPartnerReactParam", ext = "ppr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PartnerReactParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -5636,7 +5891,8 @@ impl FieldTable for PartnerReactParam {
 #[field_table(record = "cPartsCtrlTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CPartsCtrlTable {
     #[field(name = "mPartsKeyNo", member_offset = 0x8)]
     pub parts_key_no: i32,
@@ -5647,7 +5903,8 @@ pub struct CPartsCtrlTable {
 // DD_ONLINE/prog/rPartsCtrlTable.cpp, DD_ONLINE/prog/rPartsCtrlTable.h
 /// `rPartsCtrlTable` (`.ptc`): a table of `cPartsCtrlTable`.
 #[resource(class = "rPartsCtrlTable", ext = "ptc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PartsCtrlTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -5667,7 +5924,8 @@ impl FieldTable for PartsCtrlTable {
 #[field_table(record = "cPlayerExpTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CPlayerExpTable {
     #[field(name = "mNeedExp", member_offset = 0x8)]
     pub need_exp: u32,
@@ -5678,7 +5936,8 @@ pub struct CPlayerExpTable {
 // DD_ONLINE/prog/rPlayerExpTable.cpp, DD_ONLINE/prog/rPlayerExpTable.h
 /// `rPlayerExpTable` (`.exp`): a table of `cPlayerExpTable`.
 #[resource(class = "rPlayerExpTable", ext = "exp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PlayerExpTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -5698,7 +5957,8 @@ impl FieldTable for PlayerExpTable {
 #[field_table(record = "cPrologueHmStatus")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CPrologueHmStatus {
     #[field(name = "mJob", member_offset = 0x8)]
     pub job: u8,
@@ -5739,7 +5999,8 @@ pub struct CPrologueHmStatus {
 // DD_ONLINE/prog/rPrologueHmStatus.cpp, DD_ONLINE/prog/rPrologueHmStatus.h
 /// `rPrologueHmStatus` (`.phs`): a table of `cPrologueHmStatus`.
 #[resource(class = "rPrologueHmStatus", ext = "phs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PrologueHmStatus {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 0u32)]
@@ -5759,7 +6020,8 @@ impl FieldTable for PrologueHmStatus {
 #[field_table(record = "cPushRate")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CPushRate {
     #[field(name = "mRate", kind = "f32[6]", member_offset = 0x8)]
     pub rate: t::Array<t::F32, 6>,
@@ -5768,7 +6030,8 @@ pub struct CPushRate {
 // DD_ONLINE/prog/rPushRate.cpp, DD_ONLINE/prog/rPushRate.h
 /// `rPushRate` (`.push_rate`): a table of `cPushRate`.
 #[resource(class = "rPushRate", ext = "push_rate", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PushRate {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -5788,7 +6051,8 @@ impl FieldTable for PushRate {
 #[field_table(record = "cQuestHistoryData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CQuestHistoryData {
     #[field(name = "mQuestId", member_offset = 0x8)]
     pub quest_id: u32,
@@ -5801,7 +6065,8 @@ pub struct CQuestHistoryData {
 // DD_ONLINE/prog/rQuestHistoryData.cpp, DD_ONLINE/prog/rQuestHistoryData.h
 /// `rQuestHistoryData` (`.qhd`): a table of `cQuestHistoryData`.
 #[resource(class = "rQuestHistoryData", ext = "qhd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum QuestHistoryData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -5821,7 +6086,8 @@ impl FieldTable for QuestHistoryData {
 #[field_table(record = "cQuestSequence")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CQuestSequence {
     #[field(name = "mSeqNo", member_offset = 0x8)]
     pub seq_no: u32,
@@ -5832,7 +6098,8 @@ pub struct CQuestSequence {
 // DD_ONLINE/prog/rQuestSequenceList.cpp, DD_ONLINE/prog/rQuestSequenceList.h
 /// `rQuestSequenceList` (`.qsq`): a table of `cQuestSequence`.
 #[resource(class = "rQuestSequenceList", ext = "qsq", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum QuestSequenceList {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -5852,7 +6119,8 @@ impl FieldTable for QuestSequenceList {
 #[field_table(record = "cRage")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CRage {
     #[field(name = "mStatusStartHpPer", member_offset = 0xc)]
     pub status_start_hp_per: u32,
@@ -5867,7 +6135,8 @@ pub struct CRage {
 // DD_ONLINE/prog/cpEnemyThink.cpp, DD_ONLINE/prog/cpEnemyThink.h
 /// `rRageTable` (`.rag`): a table of `cRage`.
 #[resource(class = "rRageTable", ext = "rag", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V257)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RageTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 257u32)]
@@ -5887,7 +6156,8 @@ impl FieldTable for RageTable {
 #[field_table(record = "cReaction")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CReaction {
     #[field(name = "mReactTrigger.mTrigger", member_offset = 0xb8)]
     pub react_trigger_trigger: u32,
@@ -5980,7 +6250,8 @@ pub struct CReaction {
 // DD_ONLINE/prog/rReaction.cpp, DD_ONLINE/prog/rReaction.h
 /// `rReaction` (`.rac`): a table of `cReaction`.
 #[resource(class = "rReaction", ext = "rac", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V13)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Reaction {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 13u32)]
@@ -6000,7 +6271,8 @@ impl FieldTable for Reaction {
 #[field_table(record = "cRegionBreakInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CRegionBreakInfo {
     #[field(name = "mLockOffJointID", member_offset = 0xc)]
     pub lock_off_joint_id: i32,
@@ -6013,7 +6285,8 @@ pub struct CRegionBreakInfo {
 // DD_ONLINE/prog/rRegionBreakInfo.cpp, DD_ONLINE/prog/rRegionBreakInfo.h
 /// `rRegionBreakInfo` (`.erb`): a table of `cRegionBreakInfo`.
 #[resource(class = "rRegionBreakInfo", ext = "erb", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RegionBreakInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -6035,7 +6308,8 @@ embedded!(RegionBreakInfo);
 #[field_table(record = "cReplaceWardGmdList")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CReplaceWardGmdList {
     #[field(name = "mGmdResPath", member_offset = 0x8)]
     pub gmd_res_path: u64,
@@ -6044,7 +6318,8 @@ pub struct CReplaceWardGmdList {
 // DD_ONLINE/prog/rReplaceWardGmdList.cpp, DD_ONLINE/prog/rReplaceWardGmdList.h
 /// `rReplaceWardGmdList` (`.repgmdlist`): a table of `cReplaceWardGmdList`.
 #[resource(class = "rReplaceWardGmdList", ext = "repgmdlist", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ReplaceWardGmdList {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -6064,7 +6339,8 @@ impl FieldTable for ReplaceWardGmdList {
 #[field_table(record = "cRoomWearParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CRoomWearParam {
     #[field(name = "mItem", member_offset = 0x8)]
     pub item: u32,
@@ -6103,7 +6379,8 @@ pub struct CRoomWearParam {
 // DD_ONLINE/prog/rRoomWearParam.cpp, DD_ONLINE/prog/rRoomWearParam.h
 /// `rRoomWearParam` (`.rwr`): a table of `cRoomWearParam`.
 #[resource(class = "rRoomWearParam", ext = "rwr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RoomWearParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -6123,7 +6400,8 @@ impl FieldTable for RoomWearParam {
 #[field_table(record = "rShakeCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ShakeCtrlHead {
     #[field(name = "mFrame", member_offset = 0x7c)]
     pub frame: t::F32,
@@ -6138,7 +6416,8 @@ pub struct ShakeCtrlHead {
 #[field_table(record = "cShakeCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CShakeCtrl {
     #[field(name = "mJntNo", member_offset = 0x8)]
     pub jnt_no: i32,
@@ -6163,7 +6442,8 @@ pub struct CShakeCtrl {
 // DD_ONLINE/prog/rShakeCtrl.cpp, DD_ONLINE/prog/rShakeCtrl.h, DD_ONLINE/prog/rShakeCtrl.cpp
 /// `rShakeCtrl` (`.shake_ctrl`): a table of `cShakeCtrl`.
 #[resource(class = "rShakeCtrl", ext = "shake_ctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShakeCtrl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
@@ -6183,7 +6463,8 @@ impl FieldTable for ShakeCtrl {
 #[field_table(record = "cShlLimit")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CShlLimit {
     #[field(name = "mShlMaxNum", member_offset = 0x8)]
     pub shl_max_num: u32,
@@ -6196,7 +6477,8 @@ pub struct CShlLimit {
 // DD_ONLINE/prog/rShlLimit.cpp, DD_ONLINE/prog/rShlLimit.h
 /// `rShlLimit` (`.slm`): a table of `cShlLimit`.
 #[resource(class = "rShlLimit", ext = "slm", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShlLimit {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -6216,7 +6498,8 @@ impl FieldTable for ShlLimit {
 #[field_table(record = "cShotReqInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CShotReqInfo {
     #[field(name = "mShotGroup", member_offset = 0x8)]
     pub shot_group: u32,
@@ -6239,7 +6522,8 @@ pub struct CShotReqInfo {
 // DD_ONLINE/prog/rShotReqInfo.cpp, DD_ONLINE/prog/rShotReqInfo.h
 /// `rShotReqInfo` (`.sri`): a table of `cShotReqInfo`.
 #[resource(class = "rShotReqInfo", ext = "sri", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShotReqInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
@@ -6259,7 +6543,8 @@ impl FieldTable for ShotReqInfo {
 #[field_table(record = "cShotReqInfo2")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CShotReqInfo2 {
     #[field(name = "mData.elems[0].mIsUse")]
     pub data_elems_0_is_use: t::Bool,
@@ -6356,7 +6641,8 @@ pub struct CShotReqInfo2 {
 // DD_ONLINE/prog/rShotReqInfo2.cpp, DD_ONLINE/prog/rShotReqInfo2.h
 /// `rShotReqInfo2` (`.sri2`): a table of `cShotReqInfo2`.
 #[resource(class = "rShotReqInfo2", ext = "sri2", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShotReqInfo2 {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
@@ -6376,7 +6662,8 @@ impl FieldTable for ShotReqInfo2 {
 #[field_table(record = "cShrinkBlowValue")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CShrinkBlowValue {
     #[field(name = "mDamageType", member_offset = 0x8)]
     pub damage_type: u32,
@@ -6395,7 +6682,8 @@ pub struct CShrinkBlowValue {
 // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
 /// `rShrinkBlowValue` (`.sbv`): a table of `cShrinkBlowValue`.
 #[resource(class = "rShrinkBlowValue", ext = "sbv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ShrinkBlowValue {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -6415,7 +6703,8 @@ impl FieldTable for ShrinkBlowValue {
 #[field_table(record = "cSndPitchLimitData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CSndPitchLimitData {
     #[field(name = "mVoiceType", member_offset = 0x8)]
     pub voice_type: u32,
@@ -6430,7 +6719,8 @@ pub struct CSndPitchLimitData {
 // DD_ONLINE/prog/rSndPitchLimit.cpp, DD_ONLINE/prog/rSndPitchLimit.h
 /// `rSndPitchLimit` (`.spl`): a table of `cSndPitchLimitData`.
 #[resource(class = "rSndPitchLimit", ext = "spl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SndPitchLimit {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -6450,7 +6740,8 @@ impl FieldTable for SndPitchLimit {
 #[field_table(record = "cSoundOptData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CSoundOptData {
     #[field(name = "mCategory", member_offset = 0x8)]
     pub category: u32,
@@ -6463,7 +6754,8 @@ pub struct CSoundOptData {
 // DD_ONLINE/prog/rSoundOptData.cpp, DD_ONLINE/prog/rSoundOptData.h
 /// `rSoundOptData` (`.sot`): a table of `cSoundOptData`.
 #[resource(class = "rSoundOptData", ext = "sot", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SoundOptData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -6483,7 +6775,8 @@ impl FieldTable for SoundOptData {
 #[field_table(record = "cSoundParamOfs")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CSoundParamOfs {
     #[field(name = "mVolume", member_offset = 0x8)]
     pub volume: t::F32,
@@ -6520,7 +6813,8 @@ pub struct CSoundParamOfs {
 // DD_ONLINE/prog/rSoundParamOfs.cpp, DD_ONLINE/prog/rSoundParamOfs.h
 /// `rSoundParamOfs` (`.spo`): a table of `cSoundParamOfs`.
 #[resource(class = "rSoundParamOfs", ext = "spo", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SoundParamOfs {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
@@ -6540,7 +6834,8 @@ impl FieldTable for SoundParamOfs {
 #[field_table(record = "cStageMap::cParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CStageMapCParam {
     #[field(name = "mAreaNo", member_offset = 0x8)]
     pub area_no: u32,
@@ -6557,7 +6852,8 @@ pub struct CStageMapCParam {
 #[field_table(record = "cStageMap")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CStageMap {
     #[field(name = "mStageNo", member_offset = 0x8)]
     pub stage_no: u16,
@@ -6574,7 +6870,8 @@ pub struct CStageMap {
 // DD_ONLINE/prog/rStageMap.cpp, DD_ONLINE/prog/rStageMap.h
 /// `rStageMap` (`.smp`): a table of `cStageMap`.
 #[resource(class = "rStageMap", ext = "smp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StageMap {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -6594,7 +6891,8 @@ impl FieldTable for StageMap {
 #[field_table(record = "cStageToSpot")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CStageToSpot {
     #[field(name = "mStageNo", member_offset = 0x8)]
     pub stage_no: u32,
@@ -6607,7 +6905,8 @@ pub struct CStageToSpot {
 // DD_ONLINE/prog/rStageToSpot.cpp, DD_ONLINE/prog/rStageToSpot.h
 /// `rStageToSpot` (`.sts`): a table of `cStageToSpot`.
 #[resource(class = "rStageToSpot", ext = "sts", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StageToSpot {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 0u32)]
@@ -6627,7 +6926,8 @@ impl FieldTable for StageToSpot {
 #[field_table(record = "cStartPosArea")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CStartPosArea {
     #[field(name = "mStartPosNo", member_offset = 0x8)]
     pub start_pos_no: u16,
@@ -6638,7 +6938,8 @@ pub struct CStartPosArea {
 // DD_ONLINE/prog/rStartPosArea.cpp, DD_ONLINE/prog/rStartPosArea.h
 /// `rStartPosArea` (`.sta`): a table of `cStartPosArea`.
 #[resource(class = "rStartPosArea", ext = "sta", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StartPosArea {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 0u32)]
@@ -6658,7 +6959,8 @@ impl FieldTable for StartPosArea {
 #[field_table(record = "cStatusCheck")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CStatusCheck {
     #[field(name = "mGroup", member_offset = 0x8)]
     pub group: i32,
@@ -6679,7 +6981,8 @@ pub struct CStatusCheck {
 // DD_ONLINE/prog/rStatusCheck.cpp, DD_ONLINE/prog/rStatusCheck.h
 /// `rStatusCheck` (`.sck`): a table of `cStatusCheck`.
 #[resource(class = "rStatusCheck", ext = "sck", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StatusCheck {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
@@ -6699,7 +7002,8 @@ impl FieldTable for StatusCheck {
 #[field_table(record = "cStatusGain")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CStatusGain {
     #[field(name = "mRequiedDogma", member_offset = 0x8)]
     pub requied_dogma: u32,
@@ -6710,7 +7014,8 @@ pub struct CStatusGain {
 // DD_ONLINE/prog/rStatusGainTable.cpp, DD_ONLINE/prog/rStatusGainTable.h
 /// `rStatusGainTable` (`.sg_tbl`): a table of `cStatusGain`.
 #[resource(class = "rStatusGainTable", ext = "sg_tbl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V257)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StatusGainTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 257u32)]
@@ -6730,7 +7035,8 @@ impl FieldTable for StatusGainTable {
 #[field_table(record = "cTargetCursorOffset")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CTargetCursorOffset {
     #[field(name = "mId", member_offset = 0x8)]
     pub id: u32,
@@ -6743,7 +7049,8 @@ pub struct CTargetCursorOffset {
 // DD_ONLINE/prog/rTargetCursorOffset.cpp, DD_ONLINE/prog/rTargetCursorOffset.h
 /// `rTargetCursorOffset` (`.tco`): a table of `cTargetCursorOffset`.
 #[resource(class = "rTargetCursorOffset", ext = "tco", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V272)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TargetCursorOffset {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 272u32)]
@@ -6763,7 +7070,8 @@ impl FieldTable for TargetCursorOffset {
 #[field_table(record = "cTbl2ChatMacro")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CTbl2ChatMacro {
     #[field(name = "mMacro", member_offset = 0x8)]
     pub macro_: crate::Text,
@@ -6776,7 +7084,8 @@ pub struct CTbl2ChatMacro {
 // DD_ONLINE/prog/rTbl2ChatMacro.cpp, DD_ONLINE/prog/rTbl2ChatMacro.h
 /// `rTbl2ChatMacro` (`.tcm`): a table of `cTbl2ChatMacro`.
 #[resource(class = "rTbl2ChatMacro", ext = "tcm", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Tbl2ChatMacro {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 256u32)]
@@ -6796,7 +7105,8 @@ impl FieldTable for Tbl2ChatMacro {
 #[field_table(record = "cVfxLightInfluence")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CVfxLightInfluence {
     #[field(name = "mLightIntensity", member_offset = 0x8)]
     pub light_intensity: t::F32,
@@ -6819,7 +7129,8 @@ pub struct CVfxLightInfluence {
 // DD_ONLINE/prog/sEffectExt.cpp, DD_ONLINE/prog/sEffectExt.h
 /// `rVfxLightInfluence` (`.eli`): a table of `cVfxLightInfluence`.
 #[resource(class = "rVfxLightInfluence", ext = "eli", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum VfxLightInfluence {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -6839,7 +7150,8 @@ impl FieldTable for VfxLightInfluence {
 #[field_table(record = "cWarpLocation")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWarpLocation {
     #[field(name = "mId", member_offset = 0x8)]
     pub id: u32,
@@ -6864,7 +7176,8 @@ pub struct CWarpLocation {
 // DD_ONLINE/prog/rWarpLocation.cpp, DD_ONLINE/prog/rWarpLocation.h
 /// `rWarpLocation` (`.wal`): a table of `cWarpLocation`.
 #[resource(class = "rWarpLocation", ext = "wal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V352)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WarpLocation {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 352u32)]
@@ -6884,7 +7197,8 @@ impl FieldTable for WarpLocation {
 #[field_table(record = "cWeaponOffset")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWeaponOffset {
     #[field(name = "mConstType", member_offset = 0x8)]
     pub const_type: u32,
@@ -6925,7 +7239,8 @@ pub struct CWeaponOffset {
 // DD_ONLINE/prog/rWeaponOffset.cpp, DD_ONLINE/prog/rWeaponOffset.h
 /// `rWeaponOffset` (`.wpn_ofs`): a table of `cWeaponOffset`.
 #[resource(class = "rWeaponOffset", ext = "wpn_ofs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WeaponOffset {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -6945,7 +7260,8 @@ impl FieldTable for WeaponOffset {
 #[field_table(record = "cWeaponResTable")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWeaponResTable {
     #[field(name = "mMTag", member_offset = 0xc)]
     pub m_tag: u32,
@@ -6972,7 +7288,8 @@ pub struct CWeaponResTable {
 // DD_ONLINE/prog/rWeaponResTable.cpp, DD_ONLINE/prog/rWeaponResTable.h
 /// `rWeaponResTable` (`.wrt`): a table of `cWeaponResTable`.
 #[resource(class = "rWeaponResTable", ext = "wrt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WeaponResTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
@@ -6992,7 +7309,8 @@ impl FieldTable for WeaponResTable {
 #[field_table(record = "cWeatherFogInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWeatherFogInfo {
     #[field(name = "mTime", member_offset = 0x8)]
     pub time: u32,
@@ -7009,7 +7327,8 @@ pub struct CWeatherFogInfo {
 // DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
 /// `rWeatherFogInfo` (`.wtf`): a table of `cWeatherFogInfo`.
 #[resource(class = "rWeatherFogInfo", ext = "wtf", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WeatherFogInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
@@ -7029,7 +7348,8 @@ impl FieldTable for WeatherFogInfo {
 #[field_table(record = "cWeatherParamEfcInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWeatherParamEfcInfo {
     #[field(name = "mWeatherID", member_offset = 0x8)]
     pub weather_id: i32,
@@ -7040,7 +7360,8 @@ pub struct CWeatherParamEfcInfo {
 // DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
 /// `rWeatherParamEfcInfo` (`.wte`): a table of `cWeatherParamEfcInfo`.
 #[resource(class = "rWeatherParamEfcInfo", ext = "wte", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WeatherParamEfcInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]
@@ -7060,7 +7381,8 @@ impl FieldTable for WeatherParamEfcInfo {
 #[field_table(record = "cWeatherCloudModel")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWeatherCloudModel {
     #[field(name = "mpModel", member_offset = 0x8)]
     pub mp_model: t::ResPtr,
@@ -7085,7 +7407,8 @@ pub struct CWeatherCloudModel {
 #[field_table(record = "cWeatherParamInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWeatherParamInfo {
     #[field(name = "mWeatherParam.mSunColor", kind = "vector3", member_offset = 0x20)]
     pub weather_param_sun_color: t::Array<t::F32, 3>,
@@ -7138,7 +7461,8 @@ pub struct CWeatherParamInfo {
 // DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
 /// `rWeatherParamInfoTbl` (`.wtl`): a table of `cWeatherParamInfo`.
 #[resource(class = "rWeatherParamInfoTbl", ext = "wtl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V12)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WeatherParamInfoTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 12u32)]
@@ -7158,7 +7482,8 @@ impl FieldTable for WeatherParamInfoTbl {
 #[field_table(record = "cWepCateResTbl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CWepCateResTbl {
     #[field(name = "mCategory", member_offset = 0x8)]
     pub category: u32,
@@ -7173,7 +7498,8 @@ pub struct CWepCateResTbl {
 // DD_ONLINE/prog/rWepCateResTbl.cpp, DD_ONLINE/prog/rWepCateResTbl.h
 /// `rWepCateResTbl` (`.wcrt`): a table of `cWepCateResTbl`.
 #[resource(class = "rWepCateResTbl", ext = "wcrt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WepCateResTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 1u32)]

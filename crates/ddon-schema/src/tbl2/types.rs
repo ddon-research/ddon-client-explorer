@@ -1,12 +1,15 @@
 //! The values an rTbl2 record's reads take, as binrw types: `MtDataReader`'s and
 //! `nDDOIO::readData`'s forms, each refusing what its write would not give back.
 
+use crate::core::model;
 use crate::core::{Ctx, FieldTable, FieldType, position, refused, stream_end};
 use crate::{Error, FieldRow, Layout, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::ser::{SerializeTuple, Serializer};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::fmt;
 use std::io::{Read, Seek, Write};
 use std::marker::PhantomData;
@@ -61,10 +64,25 @@ impl<'de> Deserialize<'de> for F32 {
     }
 }
 
+impl JsonSchema for F32 {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "F32".into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        crate::float::json_schema(generator)
+    }
+}
+
 macro_rules! boolean {
     ($name:ident, $int:ty, $doc:literal) => {
         #[doc = $doc]
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[model]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
         #[serde(transparent)]
         pub struct $name(pub bool);
 
@@ -153,7 +171,8 @@ impl BinWrite for Text {
 }
 
 /// A resource a `res_ptr` names: its class's name and its path.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResourceRef {
     pub class: Text,
     pub path: Text,
@@ -161,7 +180,8 @@ pub struct ResourceRef {
 
 /// `res_ptr<T>`: a class name to a NUL and, when it is not empty, the path to a NUL; `None`
 /// where the file names no resource.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct ResPtr(pub Option<ResourceRef>);
 
@@ -205,7 +225,8 @@ impl BinWrite for ResPtr {
 }
 
 /// `cBitSet<N>`: a `u32` word count and the words; the writer counts the words it holds.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct Words(pub Vec<u32>);
 
@@ -237,7 +258,8 @@ impl BinWrite for Words {
 }
 
 /// A counted list: a `u32` count and its records.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 #[serde(transparent)]
 pub struct List<T>(pub Vec<T>);
 
@@ -364,6 +386,25 @@ impl<'de, T: Deserialize<'de>, const N: usize> Deserialize<'de> for Array<T, N> 
     }
 }
 
+impl<T: JsonSchema, const N: usize> JsonSchema for Array<T, N> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        format!("Array_{N}_{}", T::schema_name()).into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "array",
+            "items": generator.subschema_for::<T>(),
+            "minItems": N,
+            "maxItems": N
+        })
+    }
+}
+
 /// Several arrays of `N` elements read in turn, element 0 of each of the `K` arrays, then
 /// element 1 of each, and so on: one contiguous read of `[[T; K]; N]`.
 pub type Interleaved<T, const K: usize, const N: usize> = Array<Array<T, K>, N>;
@@ -377,7 +418,8 @@ impl<T: Copy, const K: usize, const N: usize> Interleaved<T, K, N> {
 
 /// `rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),
 /// a `u32` count and the records.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tbl2Body<H, R> {
     pub head: H,
     pub records: Vec<R>,

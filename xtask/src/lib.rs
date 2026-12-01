@@ -4,3 +4,4 @@
 pub mod dti;
 pub mod generated;
 pub mod guards;
+pub mod schemas;

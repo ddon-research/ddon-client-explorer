@@ -1,0 +1,235 @@
+{
+  "$defs": {
+    "CJointEx2": {
+      "additionalProperties": false,
+      "description": "`cJointEx2`'s reads, in the load's order.",
+      "properties": {
+        "axis": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jnt_no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit_axis": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "limit_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "ref_jnt_no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_add": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "twist_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "jnt_no",
+        "ref_jnt_no",
+        "axis",
+        "limit_axis",
+        "rate",
+        "twist_rate",
+        "rot_add",
+        "limit_min",
+        "limit_max"
+      ],
+      "type": "object"
+    },
+    "JointEx2": {
+      "description": "`rJointEx2` (`.jex2`): a table of `cJointEx2`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V3": {
+              "$ref": "#/$defs/Tbl2Body96"
+            }
+          },
+          "required": [
+            "V3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body96": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CJointEx2"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rJointEx2"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "joint_ex2": {
+              "$ref": "#/$defs/JointEx2"
+            }
+          },
+          "required": [
+            "joint_ex2"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rJointEx2",
+  "type": "object"
+}

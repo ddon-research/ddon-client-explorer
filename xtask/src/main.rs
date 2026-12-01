@@ -42,7 +42,7 @@ enum Task {
     Deny,
     /// The tests, instrumented, with 80% line coverage for the workspace and each crate.
     Coverage,
-    /// `lint`, `deny` and `coverage` (which runs the tests): the whole gate.
+    /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests): the whole gate.
     Check,
     /// Writes ddon-schema's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
@@ -51,6 +51,12 @@ enum Task {
         #[arg(long)]
         source: PathBuf,
         /// Checks that the committed table is what the sources give, writing nothing.
+        #[arg(long)]
+        check: bool,
+    },
+    /// Writes each class's document JSON Schema into the CLI's `schemas` folder.
+    Schemas {
+        /// Checks that the committed schemas are what the schema crate gives, writing nothing.
         #[arg(long)]
         check: bool,
     },
@@ -84,10 +90,16 @@ fn run(task: Task) -> Result<()> {
         Task::Test => cargo(&root, &["test", "--workspace", "--locked"]),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
         Task::Coverage => coverage::run(&root),
-        Task::Check => [Task::Lint, Task::Deny, Task::Coverage]
-            .into_iter()
-            .try_for_each(run),
+        Task::Check => [
+            Task::Schemas { check: true },
+            Task::Lint,
+            Task::Deny,
+            Task::Coverage,
+        ]
+        .into_iter()
+        .try_for_each(run),
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
+        Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
     }
 }

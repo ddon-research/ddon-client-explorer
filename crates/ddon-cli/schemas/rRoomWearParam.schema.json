@@ -1,0 +1,247 @@
+{
+  "$defs": {
+    "CRoomWearParam": {
+      "additionalProperties": false,
+      "description": "`cRoomWearParam`'s reads, in the load's order.",
+      "properties": {
+        "aa_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "aa_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ab_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ab_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ac_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ac_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ah_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ah_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "al_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "al_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type_": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wb_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wb_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wl_m": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wl_w": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item",
+        "type_",
+        "ah_m",
+        "ab_m",
+        "wb_m",
+        "aa_m",
+        "al_m",
+        "wl_m",
+        "ac_m",
+        "ah_w",
+        "ab_w",
+        "wb_w",
+        "aa_w",
+        "al_w",
+        "wl_w",
+        "ac_w"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "RoomWearParam": {
+      "description": "`rRoomWearParam` (`.rwr`): a table of `cRoomWearParam`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V1": {
+              "$ref": "#/$defs/Tbl2Body134"
+            }
+          },
+          "required": [
+            "V1"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Tbl2Body134": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CRoomWearParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rRoomWearParam"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "room_wear_param": {
+              "$ref": "#/$defs/RoomWearParam"
+            }
+          },
+          "required": [
+            "room_wear_param"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rRoomWearParam",
+  "type": "object"
+}

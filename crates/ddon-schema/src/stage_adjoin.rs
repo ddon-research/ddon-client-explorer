@@ -19,10 +19,10 @@
 //! The writer computes every count from the lists it holds. No value is a pointer, so the PC
 //! and PS4 layouts are the same bytes.
 
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, resource};
 use crate::tbl2::types::{Array, F32, List};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// An adjoin list file: the magic, then the version that selects its layout.
 #[resource(
@@ -32,7 +32,8 @@ use serde::{Deserialize, Serialize};
     ps4 = Ps4Route::Same,
     season2 = V4
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rStageAdjoinList")]
 pub enum StageAdjoinList {
     /// The version the season 2 build loads.
@@ -50,7 +51,8 @@ pub enum StageAdjoinList {
 #[field_table(record = "rStageAdjoinList")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AdjoinList {
     #[field(name = "mStageNo", member_offset = 0xb0)]
     pub stage_no: u16,
@@ -65,7 +67,8 @@ pub struct AdjoinList {
 #[field_table(record = "rStageAdjoinList::cAdjoinInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AdjoinInfo {
     /// `mIndex`: each `cIndex::mIndex`, an index into `mJumpPosition`.
     #[field(name = "mIndex", member_offset = 0x8)]
@@ -83,7 +86,8 @@ pub struct AdjoinInfo {
 #[field_table(record = "rStageAdjoinList::cJumpPosition")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct JumpPosition {
     #[field(name = "mPos", kind = "vector3", member_offset = 0x10)]
     pub pos: Array<F32, 3>,
@@ -98,7 +102,8 @@ pub struct JumpPosition {
 #[field_table(record = "rStageAdjoinList version 3")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AdjoinListV3 {
     #[field(name = "mStageNo")]
     pub stage_no: i32,
@@ -111,7 +116,8 @@ pub struct AdjoinListV3 {
 #[field_table(record = "rStageAdjoinList::cAdjoinInfo version 3")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AdjoinInfoV3 {
     #[field(name = "mDestinationStageNo")]
     pub destination_stage_no: i32,

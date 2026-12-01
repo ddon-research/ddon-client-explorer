@@ -30,6 +30,7 @@ mod records;
 
 pub use records::{Boundary, Joint, MaterialName, ModelInfo, Part, Primitive, Rcn};
 
+use crate::core::model;
 use crate::core::{
     Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Rest, Word, count,
     derived, resource,
@@ -37,7 +38,6 @@ use crate::core::{
 use crate::{Error, Layout};
 use binrw::binrw;
 use records::{read_joints, read_primitives, write_joints, write_primitives};
-use serde::{Deserialize, Serialize};
 
 /// `mJointTable`'s length.
 const JOINT_TABLE: usize = 256;
@@ -87,7 +87,8 @@ pub const MAP_VERTEX_BASES: Error = Error::Invalid {
     ps4 = Ps4Route::Direct,
     season2 = V210
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "MODEL_HDR")]
 pub enum ModelFile {
     /// `rModel::DATA_VERSION`, the version the season 2 build loads.
@@ -102,7 +103,8 @@ pub enum ModelFile {
 #[field_table(record = "MODEL_HDR")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Model {
     #[field(member_offset = 6)]
     #[br(temp)]

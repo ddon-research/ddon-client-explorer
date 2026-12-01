@@ -14,9 +14,9 @@
 pub mod set_info;
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 use set_info::{
     Enemy, GeneralPoint, Npc, Om, OmBadStatus, OmBlock, OmBoard, OmBowlOfLife, OmBreakTarget,
     OmCtrl, OmDoor, OmElfSw, OmEx, OmFall, OmGather, OmHakuryuu, OmHeal, OmLadder, OmLever, OmNav,
@@ -43,7 +43,8 @@ pub const UNKNOWN_KIND: Error = Error::Invalid {
     ps4 = Ps4Route::Same,
     season2 = V117
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rLayout")]
 pub enum StageLayout {
     /// The version the season 2 build loads.
@@ -58,7 +59,8 @@ pub enum StageLayout {
 #[field_table(record = "rLayout")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SetInfos {
     /// `mSetInfoNeedNums`: the records the load reserves per `SET_INFO_ALLOC` slot, kept as
     /// the file holds them; a file may hold records of a kind whose slot is 0.
@@ -78,7 +80,8 @@ pub struct SetInfos {
 #[field_table(record = "rLayout::SetInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SetInfo {
     #[field(name = "mID")]
     pub id: i32,
@@ -98,7 +101,8 @@ pub struct SetInfo {
 #[field_table(record = "rLayout::SetInfo", version = "kind")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Info {
     #[brw(magic = 0i32)]
     Om(Om),

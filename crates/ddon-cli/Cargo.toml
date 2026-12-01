@@ -26,8 +26,10 @@ symphonia-core.workspace = true
 symphonia-codec-adpcm.workspace = true
 symphonia-format-ogg.workspace = true
 symphonia-codec-vorbis.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde-saphyr.workspace = true
+serde_path_to_error.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 ddon-explorer.workspace = true
@@ -37,6 +39,7 @@ regex.workspace = true
 walkdir.workspace = true
 
 [dev-dependencies]
+jsonschema.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
 

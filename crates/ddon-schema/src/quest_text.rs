@@ -6,9 +6,9 @@
 //! `mType` and `mMsgGmdIdx` (`u32` each, `cTextData::load`, `rQuestTextData.h`, at 0x8 and
 //! 0xc in memory); `rQuestTextData::save` writes the same. The two layouts are the same bytes.
 
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// A quest text file: the magic, then the version that selects its layout.
 #[resource(
@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
     ps4 = Ps4Route::Same,
     season2 = V2
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "rQuestTextData")]
 pub enum QuestText {
     /// The version the season 2 build loads.
@@ -33,7 +34,8 @@ pub enum QuestText {
 #[field_table(record = "rQuestTextData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Texts {
     #[br(temp)]
     #[bw(try_calc = count(texts.len(), "the count"))]
@@ -49,7 +51,8 @@ pub struct Texts {
 #[field_table(record = "cTextData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextData {
     /// `mType`.
     #[field(name = "mType", member_offset = 0x8)]

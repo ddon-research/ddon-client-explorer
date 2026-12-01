@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "OggVorbis": {
+      "additionalProperties": false,
+      "description": "A sound stream: its key and its Ogg stream after the first capture pattern.",
+      "properties": {
+        "key": {
+          "description": "The key, in place of the first page's capture pattern.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "stream": {
+          "contentEncoding": "base64",
+          "description": "The Ogg stream from its fifth byte, decoded.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "stream"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rSoundSourceOggVorbis"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "ogg_vorbis": {
+              "$ref": "#/$defs/OggVorbis"
+            }
+          },
+          "required": [
+            "ogg_vorbis"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rSoundSourceOggVorbis",
+  "type": "object"
+}

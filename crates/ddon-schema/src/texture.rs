@@ -19,12 +19,12 @@
 //! each offset moves by the table's growth.
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{
     Bits, Ctx, Family, FieldTable, Ps4Route, Rest, Word, at, bit_field, pack_bits, position,
     refused, resource, stream_end,
 };
 use binrw::{BinRead, BinResult, BinWrite, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::Read;
 
 /// `HEADER::magic`, `TEX\0`.
@@ -57,7 +57,8 @@ pub const SUBRESOURCE_COUNT: Error = Error::Invalid {
     season2 = V209d,
     family = Family::Texture
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "HEADER", version_kind = "u32 : 16")]
 pub enum Texture {
     /// [`VERSION`], with sRGB: the version the season 2 build loads.
@@ -87,7 +88,8 @@ impl Texture {
 #[field_table(record = "HEADER")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     #[field(record)]
     pub header: Header,
@@ -120,7 +122,8 @@ impl Image {
 #[field_table(record = "HEADER")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Header {
     #[field(bits = "attr:8, prebias:4, type:4", kind = "u32", member_offset = 4)]
     #[br(temp)]
@@ -231,7 +234,8 @@ fn half(fields: &[Bits]) -> Result<u16, Error> {
 #[field_table(record = "SHFACTOR")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShFactor {
     #[field(kind = "f32[9]", member_offset = 0)]
     #[serde(with = "crate::float::array")]

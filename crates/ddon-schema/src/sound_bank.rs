@@ -23,12 +23,12 @@
 
 use crate::Error;
 use crate::Text;
+use crate::core::model;
 use crate::core::{
     Bits, Computed, Ctx, FieldTable, Ps4Route, Ps4Zeros, Ranged, Rest, Word, bit_field, count,
     pack_bits, resource, write_ranged,
 };
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// `readString`'s buffer: a path and its terminator.
 const PATH_BUFFER: usize = 64;
@@ -47,7 +47,8 @@ pub const LONG_PATH: Error = Error::Invalid {
     ps4 = Ps4Route::Direct,
     season2 = V4
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "Header", magic = "mMagic", version = "mVersion")]
 pub enum SoundBank {
     /// `Header::mVersion`, the version the season 2 build loads.
@@ -62,7 +63,8 @@ pub enum SoundBank {
 #[field_table(record = "Header")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bank {
     #[field(name = "mProgramNum", member_offset = 8)]
     #[br(temp)]
@@ -94,7 +96,8 @@ pub struct Bank {
 #[field_table(record = "Program")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Program {
     #[field(
         bits = "mProgramNumber:16, mMonophonic:1, mElementNum:10, mHistoricalRandom:1, mPadding:4",
@@ -177,7 +180,8 @@ pub struct Program {
 #[field_table(record = "Element")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Element {
     /// The wave's path; empty for an element with no source.
     #[field(name = "path")]
@@ -298,7 +302,8 @@ pub struct Element {
 #[field_table(record = "Bus")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bus {
     #[field(name = "mLevel", member_offset = 0)]
     #[serde(with = "crate::float")]

@@ -1,0 +1,557 @@
+{
+  "$defs": {
+    "Bytes": {
+      "description": "A property's `bytes`: a pointer-sized type's is the layout's pointer width.",
+      "oneOf": [
+        {
+          "enum": [
+            "pointer"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fixed": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "fixed"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Class": {
+      "description": "An object in the value stream.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A null pointer: `type` is `OBJECTDATA_NULL`; the word's other bits as written.",
+          "properties": {
+            "null": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "inst": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "inst",
+                "id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "null"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An object read before: `inst` is 0.",
+          "properties": {
+            "reference": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "object": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "object",
+                "id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "reference"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An object's contents: `object` indexes the database's types, and each entry of\n`properties` holds the values of that type's property record at the same place.",
+          "properties": {
+            "instance": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "object": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "properties": {
+                  "items": {
+                    "$ref": "#/$defs/Values"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "object",
+                "id",
+                "properties"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "instance"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "ObjectType": {
+      "additionalProperties": false,
+      "description": "`MtSerializer::OBJECTDATA`: a class and the properties the file holds for it.",
+      "properties": {
+        "dti": {
+          "description": "`id`: the class's DTI id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init": {
+          "description": "`init`, bit 15 of `param32`.",
+          "type": "boolean"
+        },
+        "properties": {
+          "description": "`prop[]`, `prop_num` of them.",
+          "items": {
+            "$ref": "#/$defs/Property"
+          },
+          "type": "array"
+        },
+        "reserved": {
+          "description": "`reserved`, bits 16-31 of `param32`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dti",
+        "init",
+        "reserved",
+        "properties"
+      ],
+      "type": "object"
+    },
+    "Property": {
+      "additionalProperties": false,
+      "description": "`MtSerializer::PROPERTYDATA`: one property of an object type.",
+      "properties": {
+        "attr": {
+          "description": "`attr`, bits 8-15.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Bytes",
+          "description": "`bytes`, bits 16-30: a value's size."
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disable": {
+          "description": "`disable`, bit 31.",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "`type`, bits 0-7 of `param32`: `MtProperty::TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "`name`, from the string pool."
+        },
+        "offset": {
+          "description": "The words after `param32` as the file holds them: `offset` and `count`, and the low\nwords of `setter` and `setcount` (zero in what the PS4 writes).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "setcount": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "setter": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "attr",
+        "bytes",
+        "disable",
+        "offset",
+        "count",
+        "setter",
+        "setcount"
+      ],
+      "type": "object"
+    },
+    "PropertyRef": {
+      "additionalProperties": false,
+      "description": "A TYPE_PROPERTY value: a `CLASSDATA` word and, unless its object is null, the property's\ntype and name (`readStaticProperty`: `readU8`, `readString`).",
+      "properties": {
+        "classdata": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PropertyTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "classdata"
+      ],
+      "type": "object"
+    },
+    "PropertyTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "SoundAttributeSe": {
+      "$ref": "#/$defs/XfsFile",
+      "description": "rSoundAttributeSe (`.aser`)."
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "Values": {
+      "description": "One property's values, by its type.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "TYPE_CLASS and TYPE_CLASSREF: objects.",
+          "properties": {
+            "classes": {
+              "items": {
+                "$ref": "#/$defs/Class"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "classes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_STRING and TYPE_CSTRING: strings to a NUL.",
+          "properties": {
+            "strings": {
+              "items": {
+                "$ref": "#/$defs/Text"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "strings"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_PROPERTY and TYPE_PROPERTYLIST: references to another object's property.",
+          "properties": {
+            "properties": {
+              "items": {
+                "$ref": "#/$defs/PropertyRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "properties"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_CUSTOM: each value's parameter strings, a byte's count of them.",
+          "properties": {
+            "custom": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Text"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "custom"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every other type: `count` values of the record's `bytes` each, as written.",
+          "properties": {
+            "raw": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "items": {
+                    "format": "uint8",
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "count": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "count",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "raw"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Xfs": {
+      "additionalProperties": false,
+      "description": "A major version 15 graph after `major_version`: the header's own fields, the object types\nand the root object. A class that holds a graph inside its own stream holds this.",
+      "properties": {
+        "max_object_id": {
+          "description": "`HEADER::max_object_id`: the object slots the reader allocates.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minor_version": {
+          "description": "`HEADER::minor_version`: the class's data version.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "objects": {
+          "description": "The database's object types, in their table's order (`CLASSDATA::type` indexes them).",
+          "items": {
+            "$ref": "#/$defs/ObjectType"
+          },
+          "type": "array"
+        },
+        "reserved": {
+          "description": "`HEADER::reserved`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "root": {
+          "$ref": "#/$defs/Class",
+          "description": "The root object, read by `readClass`."
+        }
+      },
+      "required": [
+        "minor_version",
+        "max_object_id",
+        "reserved",
+        "objects",
+        "root"
+      ],
+      "type": "object"
+    },
+    "XfsFile": {
+      "description": "A standalone XFS file: the magic, then the major version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`MtSerializer::MAJOR_VERSION`, the major `deserializeBinary` reads.",
+          "properties": {
+            "V15": {
+              "$ref": "#/$defs/Xfs"
+            }
+          },
+          "required": [
+            "V15"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another major version, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rSoundAttributeSe"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "xfs": {
+          "additionalProperties": false,
+          "properties": {
+            "sound_attribute_se": {
+              "$ref": "#/$defs/SoundAttributeSe"
+            }
+          },
+          "required": [
+            "sound_attribute_se"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "xfs"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rSoundAttributeSe",
+  "type": "object"
+}

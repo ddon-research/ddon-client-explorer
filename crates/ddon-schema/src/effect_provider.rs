@@ -12,10 +12,10 @@
 //! PC and PS4 layouts are the same bytes.
 
 use crate::Text;
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, resource};
 use crate::tbl2::types::{Array, Bool32, F32, List, Words};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// An effect provider file: the magic, then the version that selects its layout.
 #[resource(
@@ -25,7 +25,8 @@ use serde::{Deserialize, Serialize};
     ps4 = Ps4Route::Same,
     season2 = V20
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rEffectProvider")]
 pub enum EffectProvider {
     /// `EP_VERSION`, the version the season 2 build loads.
@@ -40,7 +41,8 @@ pub enum EffectProvider {
 #[field_table(record = "rEffectProvider")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Info {
     #[field(name = "mInfo.mpEffectIndex", elements)]
     pub effect_indices: List<EffectIndex>,
@@ -55,7 +57,8 @@ pub struct Info {
 #[field_table(record = "rEffectProvider::EffectIndex")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EffectIndex {
     #[field(name = "mpEffectElement:mEffectElementNum", elements)]
     pub elements: List<EffectElement>,
@@ -67,7 +70,8 @@ pub struct EffectIndex {
 #[field_table(record = "rEffectProvider::EffectElement")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EffectElement {
     #[field(name = "EffectReleaseVer")]
     pub effect_release_ver: u32,
@@ -162,7 +166,8 @@ pub struct EffectElement {
 #[field_table(record = "rEffectProvider::EffectMotSyncParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EffectMotSyncParam {
     #[field(name = "mMotionNo")]
     pub motion_no: u32,
@@ -189,7 +194,8 @@ pub struct EffectMotSyncParam {
 #[field_table(record = "rEffectProvider::EffectEventParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectEventParam {
     #[field(name = "mEventWorkNo")]
     pub event_work_no: u32,

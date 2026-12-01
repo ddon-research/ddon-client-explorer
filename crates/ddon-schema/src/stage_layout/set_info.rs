@@ -5,10 +5,10 @@
 //! Each member's offset is its offset in the class in memory.
 
 use crate::Text;
+use crate::core::model;
 use crate::core::{Ctx, FieldTable, FieldType};
 use crate::tbl2::types::{Array, Bool, F32, Words};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// `cSetInfoCoord::load` (`cSetInfoCoord.cpp`): where a unit stands. `cSetInfoCharacter`'s
 /// `load` is this one.
@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 #[field_table(record = "cSetInfoCoord")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Coord {
     #[field(name = "mName", member_offset = 0x8)]
     pub name: Text,
@@ -37,7 +38,8 @@ pub struct Coord {
 #[field_table(record = "cSetInfoOm")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Om {
     #[field(name = "mDisableEffect", member_offset = 0x44)]
     pub disable_effect: Bool,
@@ -88,7 +90,8 @@ pub struct Om {
 #[field_table(record = "cSetInfoEnemy")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Enemy {
     #[field(name = "mGroup", member_offset = 0x48)]
     pub group: i32,
@@ -110,7 +113,8 @@ pub struct Enemy {
 #[field_table(record = "cSetInfoNpc")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Npc {
     #[field(name = "mNpcId", member_offset = 0x44)]
     pub npc_id: i32,
@@ -152,7 +156,8 @@ pub struct Npc {
 #[field_table(record = "cSetInfoGeneralPoint")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct GeneralPoint {
     #[field(record)]
     pub coord: Coord,
@@ -181,7 +186,8 @@ macro_rules! om_kind {
         #[field_table(record = $record)]
         #[binrw]
         #[brw(little)]
-        #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+        #[model]
+        #[derive(Clone, Debug, Default, PartialEq)]
         pub struct $name {
             $(
                 $(#[$field_doc])*
@@ -347,7 +353,8 @@ om_kind! {
 #[field_table(record = "cSetInfoOmCtrl")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OmCtrl {
     #[field(name = "mKeyItemNo", member_offset = 0x70)]
     pub key_item_no: u32,
@@ -375,7 +382,8 @@ pub struct OmCtrl {
 #[field_table(record = "cSetInfoOmCtrl::cLinkParam")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LinkParam {
     #[field(name = "mKind", member_offset = 0x8)]
     pub kind: u16,

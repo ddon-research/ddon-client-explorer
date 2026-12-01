@@ -1,0 +1,808 @@
+{
+  "$defs": {
+    "Bvh": {
+      "additionalProperties": false,
+      "description": "A `cBVHCollision`: its header's own fields and its nodes.",
+      "properties": {
+        "aabb": {
+          "description": "The tree's box, the file's value kept.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "flags": {
+          "description": "`FlgBasicAllocedMultiple` and `FlgNodeOutsideAllocateMemory` as the file holds them,\nand the six bytes after them.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "leaf_num": {
+          "description": "`LeafNum`, the file's value kept.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodes": {
+          "$ref": "#/$defs/Nodes"
+        },
+        "padding": {
+          "description": "The word at 0xc, before `aabb`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "padding",
+        "aabb",
+        "leaf_num",
+        "flags",
+        "nodes"
+      ],
+      "type": "object"
+    },
+    "Collision": {
+      "additionalProperties": false,
+      "description": "A collision file: `Id`, then the version that selects its layout.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/CollisionVersion"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "type": "object"
+    },
+    "CollisionVersion": {
+      "description": "The versions after `Id`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`Version`, the version the season 2 build loads. A file of it whose trees' header has\nanother magic or version is refused, since its layout is not cited here.",
+          "properties": {
+            "V2011120600": {
+              "$ref": "#/$defs/Mesh"
+            }
+          },
+          "required": [
+            "V2011120600"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Id": {
+      "description": "`Id`: `SBC`, then a byte the load does not check, kept.",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Leaf": {
+      "additionalProperties": false,
+      "description": "`rCollision::Leaf`.",
+      "properties": {
+        "common_use_vertex_index": {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "material_index": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "no_common_vertex_index": {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "triangle_index": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "triangle_index",
+        "common_use_vertex_index",
+        "no_common_vertex_index",
+        "material_index"
+      ],
+      "type": "object"
+    },
+    "MaterialInfo": {
+      "additionalProperties": false,
+      "description": "`rCollision::MaterialInfo`: its base `nCollision::ScrMaterialInfo`'s members (`nCollision.h`).",
+      "properties": {
+        "attr": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "attribute": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pading": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "attribute",
+        "attr",
+        "pading"
+      ],
+      "type": "object"
+    },
+    "Mesh": {
+      "additionalProperties": false,
+      "description": "Version 2011120600's header after `Version`, and the mesh.",
+      "properties": {
+        "leaves": {
+          "items": {
+            "$ref": "#/$defs/Leaf"
+          },
+          "type": "array"
+        },
+        "materials": {
+          "items": {
+            "$ref": "#/$defs/MaterialInfo"
+          },
+          "type": "array"
+        },
+        "parts": {
+          "description": "The parts, each holding consecutive ranges of the leaves, the triangles and the\nvertices: a part's ranges start where the part before it ends.",
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "type": "array"
+        },
+        "space_division_type_parts": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "space_division_type_triangle": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_aabb": {
+          "description": "`TotalAABB`: `MtAABB`'s minimum and maximum, each four floats; the file's value kept.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "total_modify_num": {
+          "description": "`TotalModifyNum`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trees": {
+          "description": "Each part's tree, then the whole's.",
+          "items": {
+            "$ref": "#/$defs/Bvh"
+          },
+          "type": "array"
+        },
+        "triangles": {
+          "items": {
+            "$ref": "#/$defs/Triangle"
+          },
+          "type": "array"
+        },
+        "vertices": {
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "space_division_type_parts",
+        "space_division_type_triangle",
+        "total_modify_num",
+        "total_aabb",
+        "parts",
+        "trees",
+        "triangles",
+        "vertices",
+        "materials",
+        "leaves"
+      ],
+      "type": "object"
+    },
+    "NodeBinaryOptimize": {
+      "additionalProperties": false,
+      "description": "`cBVHCollision::NodeBinaryOptimize`: `ChildAABB[2]`, then `NodeCommon`.",
+      "properties": {
+        "child_aabb": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "common": {
+          "$ref": "#/$defs/NodeCommon"
+        }
+      },
+      "required": [
+        "child_aabb",
+        "common"
+      ],
+      "type": "object"
+    },
+    "NodeCommon": {
+      "additionalProperties": false,
+      "description": "`cBVHCollision::NodeBinaryCommon`'s members, and the bytes the record pads after them to\n0x50, kept as the file holds them.",
+      "properties": {
+        "child_index": {
+          "description": "`ChildIndex[2]`.",
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "padding": {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 11,
+          "minItems": 11,
+          "type": "array"
+        },
+        "status": {
+          "description": "`Status`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "child_index",
+        "status",
+        "padding"
+      ],
+      "type": "object"
+    },
+    "NodeQuad": {
+      "additionalProperties": false,
+      "description": "`cBVHCollision::NodeQuad`: `NodeQuadBase`'s status bytes, `ChildIndex[4]` and `_padding`,\nthen `NodeAABB`.",
+      "properties": {
+        "child_index": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "node_aabb": {
+          "description": "`NodeAABB`: `MtAABB4`, four boxes by axis.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "padding": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status0": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status1": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status2": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "status0",
+        "status1",
+        "status2",
+        "child_index",
+        "padding",
+        "node_aabb"
+      ],
+      "type": "object"
+    },
+    "Nodes": {
+      "description": "A tree's nodes, of the record its `type` names.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Type 1: `NodeNum` `NodeQuad`s.",
+          "properties": {
+            "Quad": {
+              "items": {
+                "$ref": "#/$defs/NodeQuad"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Quad"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 2: `NodeNum` `NodeBinaryOptimize`s.",
+          "properties": {
+            "Binary": {
+              "items": {
+                "$ref": "#/$defs/NodeBinaryOptimize"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Binary"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another type, which reads no node: the type and `NodeNum` as the file holds them.",
+          "properties": {
+            "Other": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "node_num": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "kind",
+                "node_num"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Other"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Part": {
+      "additionalProperties": false,
+      "description": "`rCollision::PartsInfo`.",
+      "properties": {
+        "bv": {
+          "description": "`bv`: `MtAABB`'s minimum and maximum, each four floats; the file's value kept.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "bvh": {
+          "$ref": "#/$defs/Word",
+          "description": "`pBvh`, a run-time slot the load clears."
+        },
+        "grid": {
+          "$ref": "#/$defs/Word",
+          "description": "`pGrid`, a run-time slot the load clears."
+        },
+        "grid_regist_info": {
+          "$ref": "#/$defs/Word",
+          "description": "`pGridRegistInfo`, a run-time slot the load clears."
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "leaf_index": {
+          "description": "`LeafIndex`: where the part's range starts, where the part before it ends. Left out, the\nwriter computes it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "leaf_num": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "triangle_index": {
+          "description": "`TriangleIndex`: where the part's range starts, where the part before it ends. Left out, the\nwriter computes it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "triangle_num": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_index": {
+          "description": "`VertexIndex`: where the part's range starts, where the part before it ends. Left out, the\nwriter computes it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "vertex_num": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bv",
+        "bvh",
+        "grid",
+        "grid_regist_info",
+        "leaf_num",
+        "triangle_num",
+        "vertex_num",
+        "id"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Triangle": {
+      "additionalProperties": false,
+      "description": "`rCollision::Triangle`.",
+      "properties": {
+        "adjust_param": {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "attribute": {
+          "description": "`attribute[1]`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "material_index": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "normal": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "physics_reserved": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vert_index": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "normal",
+        "vert_index",
+        "material_index",
+        "attribute",
+        "adjust_param",
+        "reserved",
+        "physics_reserved"
+      ],
+      "type": "object"
+    },
+    "Vertex": {
+      "additionalProperties": false,
+      "description": "`rCollision::Vertex`.",
+      "properties": {
+        "attribute": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z",
+        "attribute"
+      ],
+      "type": "object"
+    },
+    "Word": {
+      "description": "A pointer-width word: a `u32` in a PC file, a `u64` in a PS4 file. A value past `u32` is\nrefused when written in the PC layout.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rCollision"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "collision": {
+              "$ref": "#/$defs/Collision"
+            }
+          },
+          "required": [
+            "collision"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rCollision",
+  "type": "object"
+}

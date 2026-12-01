@@ -28,13 +28,13 @@ pub use classes::{
 };
 pub use values::{Class, PropertyRef, PropertyTarget, Root, Values};
 
+use crate::core::model;
 use crate::core::{
     Ctx, FieldTable, KNOWN_VERSION, Magic, Rest, Version16, VersionStatus, position, refused,
 };
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, BinWrite, binrw};
 use database::{Plan, read_database, write_database};
-use serde::{Deserialize, Serialize};
 
 /// `HEADER::magic`, `XFS\0`.
 pub const MAGIC: u32 = 0x0053_4658;
@@ -49,7 +49,8 @@ const POINTER_TYPES: [u8; 4] = [1, 2, 14, 128];
 #[field_table(record = "HEADER", version = "major_version")]
 #[binrw]
 #[brw(little, magic = 0x0053_4658_u32, import_raw(ctx: Ctx))]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq)]
 pub enum XfsFile {
     /// `MtSerializer::MAJOR_VERSION`, the major `deserializeBinary` reads.
     #[brw(magic = 15u16)]
@@ -81,7 +82,8 @@ impl XfsFile {
 #[field_table(record = "HEADER")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Xfs {
     /// `HEADER::minor_version`: the class's data version.
     pub minor_version: u16,
@@ -117,7 +119,8 @@ pub struct Xfs {
 }
 
 /// `MtSerializer::OBJECTDATA`: a class and the properties the file holds for it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectType {
     /// `id`: the class's DTI id.
     pub dti: u32,
@@ -130,7 +133,8 @@ pub struct ObjectType {
 }
 
 /// `MtSerializer::PROPERTYDATA`: one property of an object type.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Property {
     /// `name`, from the string pool.
     pub name: Text,
@@ -151,7 +155,8 @@ pub struct Property {
 }
 
 /// A property's `bytes`: a pointer-sized type's is the layout's pointer width.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Bytes {
     Pointer,

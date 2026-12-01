@@ -8,10 +8,10 @@
 //! record of its type: a `u32` count and that many values, read by the property's type.
 
 use super::{Bytes, ObjectType, POINTER_TYPES};
+use crate::core::model;
 use crate::core::{Ctx, Word, position, refused, stream_end};
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 /// `CLASSDATA::type` of a null object (`OBJECTDATA_NULL`).
@@ -21,7 +21,8 @@ const NULL: u16 = 0x7fff;
 const DEPTH: usize = 256;
 
 /// An object in the value stream.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Class {
     /// A null pointer: `type` is `OBJECTDATA_NULL`; the word's other bits as written.
@@ -38,7 +39,8 @@ pub enum Class {
 }
 
 /// One property's values, by its type.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Values {
     /// TYPE_CLASS and TYPE_CLASSREF: objects.
@@ -55,13 +57,15 @@ pub enum Values {
 
 /// A TYPE_PROPERTY value: a `CLASSDATA` word and, unless its object is null, the property's
 /// type and name (`readStaticProperty`: `readU8`, `readString`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertyRef {
     pub classdata: u32,
     pub target: Option<PropertyTarget>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertyTarget {
     pub kind: u8,
     pub name: Text,

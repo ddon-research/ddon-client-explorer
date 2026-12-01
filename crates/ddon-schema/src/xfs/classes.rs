@@ -3,17 +3,18 @@
 //! graphs inside a container of its own and is [`crate::zone`]'s.
 
 use super::XfsFile;
+use crate::core::model;
 use crate::core::{
     Ctx, Family, FieldTable, Parsed, Ps4Route, Resource, VersionStatus, emit_binrw, parse_binrw,
 };
 use crate::{Error, FieldRow, Layout};
-use serde::{Deserialize, Serialize};
 
 /// One newtype per class over [`XfsFile`]: the class, its extension, and its season 2 minor.
 macro_rules! classes {
     ($($(#[$doc:meta])* $name:ident => $class:literal, $ext:literal, $minor:literal;)*) => {$(
         $(#[$doc])*
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+        #[model]
+        #[derive(Debug, Clone, PartialEq)]
         #[serde(transparent)]
         pub struct $name(pub XfsFile);
 

@@ -20,6 +20,9 @@ target\release\ddon-client-explorer.exe --help
 The checks CI runs are `cargo xtask check`; they need `cargo install --locked cargo-deny
 cargo-llvm-cov ast-grep`.
 
+Each class's document has a JSON Schema in `crates/ddon-cli/schemas/<class>.schema.json`, for an
+editor to check a document as it is written; `cargo xtask schemas` writes them.
+
 ## Commands
 
 The client folder comes from an argument or from `DDON_CLIENT_DIR`; no game file is part of
@@ -35,6 +38,7 @@ this repository.
 | `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves to WAV or FLAC. |
 | `export <in…> --to json\|yaml --out <dir>` | Writes each file of a known class as a document naming its class and layout. |
 | `import <in…> --out <dir>` | Writes each document back to its file, byte for byte. |
+| `check <in…> [--layout pc\|ps4]` | Reads each document and writes its file in memory only; exits 1 naming each problem and the place in the document it is at. |
 | `fields [<class>…]` | Prints each class's field table: name, type, offset and width in both layouts. |
 
 `ddon-client-explorer <command> --help` gives each command's options.

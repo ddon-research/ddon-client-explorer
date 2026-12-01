@@ -1,0 +1,16 @@
+id: document-types-through-model
+valid:
+  - '#[model] #[derive(Clone, Debug)] pub struct S { pub a: u8 }'
+  - '#[derive(Debug, Serialize)] pub struct Row { pub a: u8 }'
+  - 'impl<''de> Deserialize<''de> for F32 { fn deserialize<D: Deserializer<''de>>(d: D) -> Result<Self, D::Error> { todo!() } }'
+  - 'mod tests { #[derive(Debug, Serialize, Deserialize)] struct One(f32); }'
+  - '#[doc = "derive(Deserialize)"] struct S(u8);'
+invalid:
+  - '#[derive(Clone, Serialize, Deserialize)] pub struct S { pub a: u8 }'
+  - '#[derive(serde::Deserialize)] pub enum E { A }'
+  - '#[cfg_attr(feature = "x", derive(Deserialize))] struct S(u8);'
+  - |
+    mod records {
+        #[derive(Deserialize)]
+        pub struct R { pub a: u8 }
+    }

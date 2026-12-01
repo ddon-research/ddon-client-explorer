@@ -12,11 +12,11 @@
 //! An embedded table has no length of its own, so one of a version with no layout here could
 //! only be kept by reading to the end of the file: it is refused, naming the table.
 
+use crate::core::model;
 use crate::core::{Ctx, FieldTable, KNOWN_VERSION, Ps4Route, Rest, resource};
 use crate::tbl2::{AttackParam, CollGeom, CollIndex, Tbl2Body, embedded};
 use crate::{Error, Layout};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// The context the embedded tables are read and written in: both layouts are the same bytes.
 const TABLES: Ctx = Ctx::new(Layout::Pc);
@@ -37,7 +37,8 @@ const fn other_version(what: &'static str) -> Error {
     ps4 = Ps4Route::Same,
     season2 = V110
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rObjCollision")]
 pub enum ObjCollision {
     /// `rObjCollision::DATA_VERSION`, the version the season 2 build loads.
@@ -52,7 +53,8 @@ pub enum ObjCollision {
 #[field_table(record = "rObjCollision")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CollisionTables {
     /// The `u16` after the version (`dmy`), which the load does not use.
     pub dmy: u16,
@@ -79,7 +81,8 @@ pub struct CollisionTables {
 /// records.
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CollNodes {
     /// rCollNode's `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
@@ -97,7 +100,8 @@ pub enum CollNodes {
 #[field_table(record = "cCollNode")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CollNode {
     /// rCollGeom's table.
     #[field(name = "mpCollGeom")]

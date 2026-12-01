@@ -1,0 +1,189 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "CEnemyLocalEstTable": {
+      "additionalProperties": false,
+      "description": "`cEnemyLocalEstTable`'s reads, in the load's order.",
+      "properties": {
+        "bit_contrl_command": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bit_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "check_bit": {
+          "$ref": "#/$defs/Bool"
+        },
+        "control_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "control_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idx": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_always": {
+          "$ref": "#/$defs/Bool"
+        },
+        "set_up_off": {
+          "$ref": "#/$defs/Bool"
+        },
+        "status": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "idx",
+        "bit_no",
+        "status",
+        "check_bit",
+        "play_always",
+        "control_type",
+        "control_index",
+        "bit_contrl_command",
+        "set_up_off"
+      ],
+      "type": "object"
+    },
+    "EnemyLocalEst": {
+      "description": "`rEnemyLocalEst` (`.ele`): a table of `cEnemyLocalEstTable`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V259": {
+              "$ref": "#/$defs/Tbl2Body64"
+            }
+          },
+          "required": [
+            "V259"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body64": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CEnemyLocalEstTable"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rEnemyLocalEst"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "enemy_local_est": {
+              "$ref": "#/$defs/EnemyLocalEst"
+            }
+          },
+          "required": [
+            "enemy_local_est"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rEnemyLocalEst",
+  "type": "object"
+}

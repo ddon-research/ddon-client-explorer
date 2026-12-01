@@ -24,6 +24,7 @@ ddon-schema = { path = "crates/ddon-schema" }
 ddon-client-derive = { path = "crates/ddon-client-derive" }
 ddon-explorer = { path = "crates/ddon-explorer" }
 ddon-container = { path = "crates/ddon-container" }
+ddon-cli = { path = "crates/ddon-cli" }
 
 # The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR
 # Apache-2.0), Blowfish (MIT OR Apache-2.0) with byteorder's little-endian words (Unlicense
@@ -75,10 +76,17 @@ quote = "1.0"
 syn = { version = "2.0", features = ["full"] }
 # Typed errors in the libraries (MIT OR Apache-2.0).
 thiserror = "2.0"
-# The schema types' export and import (MIT OR Apache-2.0).
+# The schema types' export and import (MIT OR Apache-2.0), the place in a document a value
+# was refused at (serde_path_to_error, MIT OR Apache-2.0), and the documents' JSON Schema
+# (schemars, MIT).
 serde = { version = "1.0", features = ["derive"] }
+serde_path_to_error = "0.1"
+schemars = "1.2"
 # Test case tables, one named row per input class (MIT OR Apache-2.0).
 rstest = { version = "0.29", default-features = false }
+# Tests: a document checked against its class's JSON Schema (jsonschema, MIT), without its
+# network and file resolvers.
+jsonschema = { version = "0.64", default-features = false }
 # xtask only: its error context, the coverage report and the file walk (MIT OR Apache-2.0;
 # serde_json MIT OR Apache-2.0; walkdir Unlicense OR MIT).
 anyhow = "1.0"

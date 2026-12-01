@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "The repository's checks and generators: cargo xtask fmt | lint | test | deny | coverage | check | tbl2 | dti"
+description = "The repository's checks and generators: cargo xtask fmt | lint | test | deny | coverage | check | tbl2 | dti | schemas"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -10,12 +10,14 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+ddon-cli.workspace = true
 clap.workspace = true
 serde_json.workspace = true
 walkdir.workspace = true
 regex.workspace = true
 
 [dev-dependencies]
+ddon-schema.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
 

@@ -42,13 +42,13 @@ pub use grid::{
     CELL_MODE, Cells, GRID_MAGIC, GRID_VERSION, Grid, RegistInfo, Registered, StaticGridInfo,
 };
 
+use crate::core::model;
 use crate::core::{Ctx, FieldTable, Ps4Route, Rest, count, resource};
 use crate::xfs::{Xfs, read_graph, write_graph};
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, binrw};
 use element::SHAPE_TYPES;
 use grid::GridInfo;
-use serde::{Deserialize, Serialize};
 
 /// `DATA_MAGIC`, `zon\0`.
 pub const MAGIC: u32 = 7_237_498;
@@ -94,7 +94,8 @@ pub const HEADER_MISMATCH: Error = Error::Invalid {
     ps4 = Ps4Route::Refused { what: PS4_WHAT, why: PS4_WHY },
     season2 = V2016020100
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rZone", magic = "DATA_MAGIC", version = "DATA_VERSION")]
 #[expect(
     clippy::large_enum_variant,
@@ -113,7 +114,8 @@ pub enum Zone {
 #[field_table(record = "rZone")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ZoneData {
     /// `mBroadPhaseMode`: 1 gives each group a grid, 2 the whole zone one.
     #[field(name = "mBroadPhaseMode", member_offset = 0xec)]
@@ -186,7 +188,8 @@ pub struct ZoneData {
 #[binrw]
 #[brw(little)]
 #[br(import(register_layout_num: u32, global_shape_num: u32, grid_cells: bool))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     #[field(name = "mIndex", member_offset = 0x10)]
     pub index: u32,

@@ -202,10 +202,31 @@ fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str),
     statuses
 }
 
-/// A file exported as a document and imported back, the texture's pixels through memory.
+/// Each class's document schema, compiled.
+static SCHEMAS: std::sync::LazyLock<BTreeMap<&'static str, jsonschema::Validator>> =
+    std::sync::LazyLock::new(|| {
+        document::json_schemas()
+            .into_iter()
+            .map(|(class, schema)| {
+                let validator = jsonschema::validator_for(&schema).expect("the schema compiles");
+                (class, validator)
+            })
+            .collect()
+    });
+
+/// A file exported as a document, its JSON form checked against its class's schema, and
+/// imported back, the texture's pixels through memory.
 fn through(format: &ClassInfo, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
     let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
         .map_err(|error| format!("export: {error}"))?;
+    if form == TextForm::Json {
+        let value: serde_json::Value =
+            serde_json::from_slice(&exported.document).map_err(|error| error.to_string())?;
+        let schema = SCHEMAS.get(format.class).ok_or("no schema")?;
+        schema
+            .validate(&value)
+            .map_err(|error| format!("schema: {} at {}", error, error.instance_path()))?;
+    }
     let pixels = exported.pixels.unwrap_or_default();
     let imported = document::import(&exported.document, form, None, |_| Ok(pixels))
         .map_err(|error| format!("import: {error}"))?;

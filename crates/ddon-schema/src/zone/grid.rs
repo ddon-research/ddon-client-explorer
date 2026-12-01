@@ -15,10 +15,10 @@
 //! given one ([`CELL_MODE`]).
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{FieldTable, Magic, Version32, count, position, refused};
 use crate::tbl2::types::Bool;
 use binrw::{BinRead, BinResult, BinWrite, binrw};
-use serde::{Deserialize, Serialize};
 
 /// `cGridCollision::MAGIC`, `grco`.
 pub const GRID_MAGIC: u32 = 0x6f63_7267;
@@ -46,7 +46,8 @@ const CELL_LISTS: Error = Error::Invalid {
 #[field_table(record = "cGridCollision")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Grid {
     #[field(name = "mMagic", member_offset = 0x8)]
     #[br(temp)]
@@ -84,7 +85,8 @@ pub struct Grid {
 #[brw(little)]
 #[br(import(is_static: bool, cells: usize, cell_mode: u8))]
 #[bw(import(cells: usize, cell_mode: u8))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Cells {
     /// `mFlgStaticMode` set: one `StaticGridInfo` per cell and the parameters they range over
@@ -112,7 +114,8 @@ pub enum Cells {
 #[field_table(record = "StaticGridInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StaticGridInfo {
     #[field(name = "mLeafNum", member_offset = 0)]
     pub leaf_num: u16,
@@ -128,7 +131,8 @@ pub struct StaticGridInfo {
 #[field_table(record = "cGridCollisionRegistInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegistInfo {
     #[field(name = "mRegistAABBMinPos", kind = "MtFloat3", member_offset = 0)]
     #[serde(with = "crate::float::array")]
@@ -144,7 +148,8 @@ pub struct RegistInfo {
 #[binrw]
 #[brw(little)]
 #[br(import(count: u32))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Registered {
     pub grid: Grid,
     #[br(count = count)]

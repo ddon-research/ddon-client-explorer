@@ -20,12 +20,18 @@
 //! keeps its bits ([`ddon_schema`]'s `float` form: a finite value as a number, an infinity or a
 //! NaN as a string of its bits).
 
+mod schema;
+
+pub use schema::json_schemas;
+
 use clap::ValueEnum;
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
 use ddon_schema::core::{Family, Resource, Rest};
 use ddon_schema::texture::{Header, Image, ShFactor, Texture};
-use serde::{Deserialize, Serialize};
+use schemars::JsonSchema;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::io;
 use std::path::Path;
 
@@ -82,7 +88,7 @@ pub enum DocumentError {
 }
 
 /// A document: the class, the layout its file was read in, and the values.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Document {
     class: String,
@@ -91,8 +97,8 @@ struct Document {
 }
 
 /// The values, under their family's name.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase", deny_unknown_fields)]
 enum Data {
     /// An rTbl2 class, under `tbl2` and then the class's type.
     Tbl2(AnyResource),
@@ -116,7 +122,8 @@ impl Data {
 }
 
 /// A texture under its version's name, as the schema's [`Texture`] names it.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 enum TextureData {
     V209d(ImageData),
     Va09d(ImageData),
@@ -157,7 +164,7 @@ impl TextureData {
 }
 
 /// A texture's image with its pixels in a sidecar file.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ImageData {
     header: Header,
@@ -166,7 +173,7 @@ struct ImageData {
 }
 
 /// The sidecar: its file name beside the document, and each subresource's length in it.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct PixelsFile {
     file: String,
@@ -225,7 +232,7 @@ pub fn import(
     layout: Option<Layout>,
     pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
 ) -> Result<Imported, DocumentError> {
-    let document: Document = match form {
+    let Located(document): Located<Document> = match form {
         TextForm::Json => serde_json::from_slice(document)?,
         TextForm::Yaml => serde_saphyr::from_slice_with_options(document, yaml_reading())
             .map_err(|error| DocumentError::Yaml(error.to_string()))?,
@@ -264,6 +271,18 @@ pub fn import(
         class: format.class,
         bytes,
     })
+}
+
+/// A value read from a document, refused naming the place in the document it was read at:
+/// the keys and indices from the root, `data.tbl2.achievement.V2.records[3].id`.
+struct Located<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Located<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        serde_path_to_error::deserialize(deserializer)
+            .map(Self)
+            .map_err(|error| D::Error::custom(format!("{}: {}", error.path(), error.inner())))
+    }
 }
 
 /// An imported file: its class and its bytes.

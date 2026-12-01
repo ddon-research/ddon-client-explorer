@@ -1,7 +1,8 @@
 //! `export <in…> --to json|yaml --out <dir> [--layout pc|ps4]` writes each file of a class the
 //! schema reads as a document ([`crate::document`]); `import <in…> --out <dir> [--layout
 //! pc|ps4]` writes each document's file back, byte for byte, in the document's layout or the
-//! one named. An input folder is walked for the files each command takes, which keep their
+//! one named; `check <in…> [--layout pc|ps4]` reads each document and writes its file in
+//! memory only, so a document's mistakes show before any write. An input folder is walked for the files each command takes, which keep their
 //! path under `<out>`; two inputs whose outputs would be the same file are both refused.
 
 use crate::Failure;
@@ -46,6 +47,17 @@ pub(crate) struct ImportArgs {
     layout: Option<Layout>,
 }
 
+/// The arguments of `check`.
+#[derive(Args, Debug)]
+pub(crate) struct CheckArgs {
+    /// `.json`, `.yaml` or `.yml` documents, or folders to walk for them.
+    #[arg(required = true)]
+    inputs: Vec<PathBuf>,
+    /// The layout to check the file's writing in; without it, the one each document names.
+    #[arg(long)]
+    layout: Option<Layout>,
+}
+
 /// The extension of the sidecar holding a texture's pixels.
 const PIXELS_EXTENSION: &str = "pixels";
 
@@ -59,6 +71,12 @@ const EXPORTED: Naming = Naming {
 const IMPORTED: Naming = Naming {
     wanted: |path| TextForm::of(path).is_some(),
     output: |relative| relative.with_extension(""),
+};
+
+/// `check`'s files: each document, named as itself, since nothing is written.
+const CHECKED: Naming = Naming {
+    wanted: |path| TextForm::of(path).is_some(),
+    output: Path::to_path_buf,
 };
 
 pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
@@ -79,6 +97,19 @@ pub(crate) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Fail
         .map(|job| (job.input.clone(), import_one(job, args.layout)))
         .collect();
     Summary::of(plan.refused, results).print("class", "imported", out)
+}
+
+pub(crate) fn check(args: &CheckArgs, out: &mut impl Write) -> Result<(), Failure> {
+    let plan = inputs::plan(&args.inputs, Path::new(""), &CHECKED).map_err(Failure::Input)?;
+    let results: Vec<(PathBuf, Converted)> = plan
+        .jobs
+        .par_iter()
+        .map(|job| {
+            let imported = read_document(&job.input, args.layout);
+            (job.input.clone(), imported.map(|imported| imported.class))
+        })
+        .collect();
+    Summary::of(plan.refused, results).print_total("checked", out)
 }
 
 /// The class whose files have `path`'s extension, without case.
@@ -111,14 +142,18 @@ fn export_one(job: &Job, args: &ExportArgs) -> Converted {
 }
 
 fn import_one(job: &Job, layout: Option<Layout>) -> Converted {
-    let form = TextForm::of(&job.input)
-        .ok_or_else(|| "a document is a `.json`, `.yaml` or `.yml` file".to_owned())?;
-    let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
-    let folder = job.input.parent().unwrap_or(Path::new(""));
-    let pixels = |name: &str| std::fs::read(folder.join(name));
-    let imported =
-        document::import(&bytes, form, layout, pixels).map_err(|error| error.to_string())?;
+    let imported = read_document(&job.input, layout)?;
     inputs::write(&job.output, &imported.bytes)
         .map_err(|error| format!("{}: {error}", job.output.display()))?;
     Ok(imported.class)
+}
+
+/// The file the document at `path` holds, written in memory in `layout` or the document's.
+fn read_document(path: &Path, layout: Option<Layout>) -> Result<document::Imported, String> {
+    let form = TextForm::of(path)
+        .ok_or_else(|| "a document is a `.json`, `.yaml` or `.yml` file".to_owned())?;
+    let bytes = std::fs::read(path).map_err(|error| format!("not read: {error}"))?;
+    let folder = path.parent().unwrap_or(Path::new(""));
+    let pixels = |name: &str| std::fs::read(folder.join(name));
+    document::import(&bytes, form, layout, pixels).map_err(|error| error.to_string())
 }

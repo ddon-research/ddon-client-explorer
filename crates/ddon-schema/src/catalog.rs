@@ -3,9 +3,10 @@
 //! classes with a module of their own are listed once, in `resources!`'s table, which gives
 //! their [`AnyResource`] and the dispatch to each class's [`Resource`] read and write.
 
+use crate::core::model;
 use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus};
 use crate::{Error, FieldRow, Layout};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::sync::LazyLock;
 
 /// A class this crate reads.
@@ -45,7 +46,8 @@ macro_rules! resources {
 
         /// A file of a class with its own [`Resource`], read: its model under the class's
         /// variant.
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+        #[model]
+        #[derive(Debug, Clone, PartialEq)]
         #[serde(rename_all = "snake_case")]
         pub enum AnyResource {
             $($variant($ty),)*

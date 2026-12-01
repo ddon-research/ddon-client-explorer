@@ -60,6 +60,10 @@ enum Command {
     /// Write each document `export` wrote back to its file, byte for byte; then list the files
     /// per class and each document that failed.
     Import(export::ImportArgs),
+    /// Read each document and write its file in memory only, through every check the writer
+    /// makes; then print how many documents are clean, and each problem with the place in the
+    /// document it is at. Exits 1 when a document has one.
+    Check(export::CheckArgs),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -162,6 +166,7 @@ where
         Command::Texture(args) => texture::run(&args, out)?,
         Command::Export(args) => export::export(&args, out)?,
         Command::Import(args) => export::import(&args, out)?,
+        Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::DocsCheck(args) => docs_check::run(&args, &context.files, out)?,

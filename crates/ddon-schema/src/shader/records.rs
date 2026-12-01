@@ -4,10 +4,10 @@
 
 use super::pool::{Builder, Pool, PoolIndex};
 use super::{count_at, expect_at, seek};
+use crate::core::model;
 use crate::core::{Align, Bits, Ctx, Ps4Zeros, Word, at, bit_field, pack_bits, position, refused};
 use crate::{Error, Text, wide};
 use binrw::{BinRead, BinResult, BinWrite, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, Write};
 
 /// Where a record is read: the layout and the string pool its names are in.
@@ -56,7 +56,8 @@ fn name_offset<W: Seek>(
 }
 
 /// An input layout: the vertex stride and its elements.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputLayout {
     /// `stride`: a vertex's size in bytes.
     pub stride: u16,
@@ -64,7 +65,8 @@ pub struct InputLayout {
 }
 
 /// `nDraw::INPUT_ELEMENT`: a vertex attribute's semantic and where and how it is stored.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputElement {
     /// `sname`: the semantic (`Position`, `Normal`, `TexCoord`…).
     pub sname: Option<Text>,
@@ -83,7 +85,8 @@ pub struct InputElement {
 }
 
 /// A constant buffer: its variables and the initial values of its words.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConstantBuffer {
     /// The word after the size and count, which identifies the buffer.
     pub id: u32,
@@ -93,7 +96,8 @@ pub struct ConstantBuffer {
 }
 
 /// `nDraw::VARIABLE`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Variable {
     pub name: Option<Text>,
     /// `attr`, 19 bits.

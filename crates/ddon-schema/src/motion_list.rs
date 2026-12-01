@@ -14,10 +14,10 @@
 //! zeros the PS4 layout cannot tell from its padding has no PS4 write ([`PS4_AMBIGUOUS`]).
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{Ctx, FieldTable, Ps4Route, RelBounds, RelOffset, Rest, count, resource};
 use crate::pc32::motion::CROSSING;
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// The refusal of a PS4 write that no PS4 reader could give back (see the module's text).
 pub const PS4_AMBIGUOUS: Error = Error::Invalid {
@@ -33,7 +33,8 @@ pub const PS4_AMBIGUOUS: Error = Error::Invalid {
     ps4 = Ps4Route::ViaPc(&CROSSING),
     season2 = V67
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "MOTION_LIST_HDR", layout = "pc")]
 pub enum MotionList {
     /// `rMotionList::DATA_VERSION`, the version the season 2 build loads.
@@ -48,7 +49,8 @@ pub enum MotionList {
 #[field_table(record = "MOTION_LIST_HDR", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Motions {
     #[field(member_offset = 6)]
     #[br(temp)]

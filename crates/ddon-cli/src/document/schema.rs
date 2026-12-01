@@ -1,0 +1,124 @@
+//! Each class's document as a JSON Schema (draft 2020-12), for an editor to check a document as
+//! it is written: the class's name, the layout, and the class's values under its family's
+//! name, with the definitions they use.
+
+use super::{Document, TextureData};
+use ddon_schema::catalog::{AnyResource, ResourceId};
+use ddon_schema::core::Family;
+use schemars::generate::SchemaSettings;
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+
+/// Every class's document schema, by class name.
+pub fn json_schemas() -> BTreeMap<&'static str, Value> {
+    let mut generator = SchemaSettings::draft2020_12()
+        .for_deserialize()
+        .into_generator();
+    let mut document = generator.root_schema_for::<Document>().to_value();
+    if let Some(object) = document.as_object_mut() {
+        object.remove("$defs");
+    }
+    let texture = generator.subschema_for::<TextureData>().to_value();
+    let any = generator.subschema_for::<AnyResource>().to_value();
+    let definitions = generator.take_definitions(true);
+    let variants = referenced(&any, &definitions)
+        .and_then(|any| any.get("oneOf"))
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    ResourceId::ALL
+        .iter()
+        .zip(variants)
+        .map(|(id, variant)| {
+            let info = id.info();
+            let data = match (id, info.family) {
+                (ResourceId::Texture, _) => family("texture", &texture),
+                (_, Family::Tbl2) => family("tbl2", variant),
+                (_, Family::Xfs) => family("xfs", variant),
+                _ => family("class", variant),
+            };
+            (
+                info.class,
+                class_schema(&document, info.class, data, &definitions),
+            )
+        })
+        .collect()
+}
+
+/// The values under the family's name in a document's `data`.
+fn family(name: &str, values: &Value) -> Value {
+    json!({
+        "type": "object",
+        "properties": { name: values },
+        "required": [name],
+        "additionalProperties": false,
+    })
+}
+
+/// The document schema of `class`: [`Document`]'s, its class the one name and its `data`
+/// `data`, with the definitions it reaches.
+fn class_schema(
+    document: &Value,
+    class: &str,
+    data: Value,
+    definitions: &Map<String, Value>,
+) -> Value {
+    let mut schema = document.clone();
+    if let Some(object) = schema.as_object_mut() {
+        object.insert("title".to_owned(), Value::from(class));
+        object.remove("description");
+        if let Some(properties) = object.get_mut("properties").and_then(Value::as_object_mut) {
+            properties.insert("class".to_owned(), json!({ "const": class }));
+            properties.insert("data".to_owned(), data);
+        }
+        let mut reached = Map::new();
+        let mut pending = refs(&Value::Object(object.clone()));
+        while let Some(name) = pending.pop() {
+            if reached.contains_key(&name) {
+                continue;
+            }
+            if let Some(definition) = definitions.get(&name) {
+                pending.extend(refs(definition));
+                reached.insert(name, definition.clone());
+            }
+        }
+        reached.sort_keys();
+        object.insert("$defs".to_owned(), Value::Object(reached));
+    }
+    schema
+}
+
+/// The definition a `$ref` schema names, or the schema itself when it is not one.
+fn referenced<'a>(schema: &'a Value, definitions: &'a Map<String, Value>) -> Option<&'a Value> {
+    match schema.get("$ref").and_then(Value::as_str) {
+        Some(reference) => definitions.get(reference.strip_prefix(DEFINITIONS)?),
+        None => Some(schema),
+    }
+}
+
+const DEFINITIONS: &str = "#/$defs/";
+
+/// The definitions `value` names by `$ref`, outside its own `$defs`.
+fn refs(value: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut pending = vec![value];
+    while let Some(value) = pending.pop() {
+        match value {
+            Value::Object(object) => {
+                for (key, value) in object {
+                    match (key.as_str(), value) {
+                        ("$ref", Value::String(reference)) => {
+                            if let Some(name) = reference.strip_prefix(DEFINITIONS) {
+                                found.push(name.to_owned());
+                            }
+                        }
+                        ("$defs", _) => {}
+                        _ => pending.push(value),
+                    }
+                }
+            }
+            Value::Array(items) => pending.extend(items),
+            _ => {}
+        }
+    }
+    found
+}

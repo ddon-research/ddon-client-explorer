@@ -1,0 +1,769 @@
+{
+  "$defs": {
+    "Boundary": {
+      "additionalProperties": false,
+      "description": "`rModel::BOUNDARY_INFO`.",
+      "properties": {
+        "aabb": {
+          "description": "`MtAABB`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "joint": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "obb": {
+          "description": "`MtOBB`: its matrix and its extent (four floats).",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "reserved": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sphere": {
+          "description": "`MtSphere`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "joint",
+        "reserved",
+        "sphere",
+        "aabb",
+        "obb"
+      ],
+      "type": "object"
+    },
+    "Joint": {
+      "additionalProperties": false,
+      "description": "`rModel::JOINT_INFO`, with the joint's two matrices, which the file holds after every\njoint's `JOINT_INFO`.",
+      "properties": {
+        "inverse": {
+          "description": "The inverse bind matrix (`mImat`).",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "local": {
+          "description": "The local matrix (`mLmat`).",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "parent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "reserved": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symmetry": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "no",
+        "parent",
+        "symmetry",
+        "reserved",
+        "radius",
+        "length",
+        "offset",
+        "local",
+        "inverse"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "MaterialName": {
+      "$ref": "#/$defs/Text",
+      "description": "`rModel::MATERIAL_NAME`: a name, its NUL and zeros to 128 bytes."
+    },
+    "Model": {
+      "additionalProperties": false,
+      "description": "Version 210's header after `version`, and its sections.",
+      "properties": {
+        "bounding_box": {
+          "description": "`bounding_box`: `MtAABB`, its minimum and maximum, four floats each; the file's value\nkept.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "bounding_sphere": {
+          "description": "`bounding_sphere`: `MtSphere`, a centre and a radius; the file's value kept.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "indices": {
+          "contentEncoding": "base64",
+          "description": "The index buffer, `index_num` `u16`s.",
+          "type": "string"
+        },
+        "joint_table": {
+          "contentEncoding": "base64",
+          "description": "`mJointTable`: 256 bytes with joints, none without.",
+          "type": "string"
+        },
+        "joints": {
+          "description": "The joints, each with its two matrices.",
+          "items": {
+            "$ref": "#/$defs/Joint"
+          },
+          "type": "array"
+        },
+        "materials": {
+          "description": "`MATERIAL_NAME::name`s.",
+          "items": {
+            "$ref": "#/$defs/MaterialName"
+          },
+          "type": "array"
+        },
+        "model_info": {
+          "$ref": "#/$defs/ModelInfo"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/Part2"
+          },
+          "type": "array"
+        },
+        "polygon_num": {
+          "description": "`polygon_num`: the primitives' indices together, three to a polygon. Left out, the\nwriter computes it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "primitives": {
+          "description": "The primitives, each with its boundaries.",
+          "items": {
+            "$ref": "#/$defs/Primitive"
+          },
+          "type": "array"
+        },
+        "rcn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rcn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The recalculated-normal data, `None` where its triangle count is 0."
+        },
+        "texture_num": {
+          "description": "`texture_num`, the file's value kept.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_num": {
+          "description": "`vertex_num`: the primitives' vertices together. Left out, the writer computes it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "vertices": {
+          "contentEncoding": "base64",
+          "description": "The vertex buffer, `vertexbuf_size` bytes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "texture_num",
+        "bounding_sphere",
+        "bounding_box",
+        "model_info",
+        "joints",
+        "joint_table",
+        "parts",
+        "materials",
+        "primitives",
+        "vertices",
+        "indices"
+      ],
+      "type": "object"
+    },
+    "ModelFile": {
+      "description": "A model file: `magic`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`rModel::DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V210": {
+              "$ref": "#/$defs/Model"
+            }
+          },
+          "required": [
+            "V210"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ModelInfo": {
+      "additionalProperties": false,
+      "description": "`rModel::MODEL_INFO`.",
+      "properties": {
+        "light_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lowdist": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "memory": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "middist": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "reserved": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "middist",
+        "lowdist",
+        "light_group",
+        "memory",
+        "reserved"
+      ],
+      "type": "object"
+    },
+    "Part2": {
+      "additionalProperties": false,
+      "description": "`rModel::PARTS_INFO`.",
+      "properties": {
+        "boundary": {
+          "description": "`boundary`: `MtSphere`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "no",
+        "reserved",
+        "boundary"
+      ],
+      "type": "object"
+    },
+    "Primitive": {
+      "additionalProperties": false,
+      "description": "`rModel::PRIMITIVE_INFO`, its words of bit fields apart, with its boundaries, which the file\nholds after every primitive.",
+      "properties": {
+        "alphapri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "binormal_flip": {
+          "type": "boolean"
+        },
+        "boundaries": {
+          "description": "Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default\nboundaries, which [`read_primitives`] replaces with the file's.",
+          "items": {
+            "$ref": "#/$defs/Boundary"
+          },
+          "type": "array"
+        },
+        "boundary": {
+          "$ref": "#/$defs/Word",
+          "description": "`boundary`, a run-time slot the load sets to the primitive's first boundary."
+        },
+        "bridge": {
+          "type": "boolean"
+        },
+        "connect_id": {
+          "description": "`connect_id`, which the load computes again; kept as the file holds it.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disp": {
+          "type": "boolean"
+        },
+        "draw_mode": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "envelope": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index_base": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index_num": {
+          "description": "The primitive's index count, the file's value kept.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index_ofs": {
+          "description": "The primitive's first index, the file's value kept.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inputlayout": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lod": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "material_no": {
+          "description": "12 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_index": {
+          "description": "The highest index used, the file's value kept.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_index": {
+          "description": "The lowest index used, the file's value kept.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parts_no": {
+          "description": "12 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shape": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "boolean"
+        },
+        "topology": {
+          "description": "6 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_base": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_num": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_ofs": {
+          "description": "The primitive's first vertex, the file's value kept.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_stride": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weight_num": {
+          "description": "5 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "draw_mode",
+        "vertex_num",
+        "parts_no",
+        "material_no",
+        "lod",
+        "disp",
+        "shape",
+        "sort",
+        "weight_num",
+        "alphapri",
+        "vertex_stride",
+        "topology",
+        "binormal_flip",
+        "bridge",
+        "vertex_ofs",
+        "vertex_base",
+        "inputlayout",
+        "index_ofs",
+        "index_num",
+        "index_base",
+        "envelope",
+        "connect_id",
+        "min_index",
+        "max_index",
+        "boundary",
+        "boundaries"
+      ],
+      "type": "object"
+    },
+    "Rcn": {
+      "additionalProperties": false,
+      "description": "The recalculated-normal data (`RECALCNORMAL_INFO`'s file part), after its triangle count.",
+      "properties": {
+        "height": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "map_vertex_base": {
+          "description": "`map_vertex_base`, one per primitive.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "triangle_num": {
+          "description": "`triangle_num`, not 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "triangles": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "vertex_to_index": {
+          "contentEncoding": "base64",
+          "type": "string"
+        },
+        "width": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "triangle_num",
+        "width",
+        "height",
+        "map_vertex_base",
+        "triangles",
+        "vertex_to_index"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "Word": {
+      "description": "A pointer-width word: a `u32` in a PC file, a `u64` in a PS4 file. A value past `u32` is\nrefused when written in the PC layout.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rModel"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelFile"
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rModel",
+  "type": "object"
+}

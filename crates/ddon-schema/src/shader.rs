@@ -48,6 +48,7 @@ pub(crate) mod fields;
 mod pool;
 mod records;
 
+use crate::core::model;
 use crate::core::{
     Bits, Ctx, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, Resource, Rest, VersionStatus, Word,
     at, bit_field, count, emit_binrw, pack_bits, parse_binrw, position, refused, stream_end,
@@ -57,7 +58,6 @@ use crate::{Error, FieldRow, Layout, Text, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 /// `magic`, `MFX\0`.
@@ -101,7 +101,8 @@ pub const KEPT_MOVED: Error = Error::Invalid {
 /// its layout.
 #[binrw]
 #[brw(little, magic = b"MFX\0", import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Shader {
     /// `major_version` 0x4035 and `rShader2::MINOR_VERSION` 33, the versions the season 2
     /// build loads.
@@ -141,7 +142,8 @@ impl Resource for Shader {
 }
 
 /// Version 33's header after the versions, its objects and its string pool.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Effect {
     /// `shader_version`, which every shader package and material must match.
     pub shader_version: u32,
@@ -156,7 +158,8 @@ pub struct Effect {
 }
 
 /// An object: `nDraw::OBJECT` and what its kind adds.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Object {
     pub name: Option<Text>,
     pub sname: Option<Text>,
@@ -173,7 +176,8 @@ pub struct Object {
 }
 
 /// What follows an object's `nDraw::OBJECT`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ObjectBody {
     InputLayout(InputLayout),
@@ -183,7 +187,8 @@ pub enum ObjectBody {
 }
 
 /// An object kept as bytes, with the place and layout its offsets hold for.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Kept {
     /// The layout it was read in.
     pub layout: Layout,
