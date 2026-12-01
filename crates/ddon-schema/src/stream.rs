@@ -105,20 +105,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// `count` bytes no field holds, which must be zero: a writer of the model writes zeros
-    /// there, so a non-zero byte would not survive the round trip.
-    pub(crate) fn zeros(&mut self, count: usize, what: &'static str) -> Result<(), Error> {
-        let start = self.at;
-        let bytes = self.take(count, what)?;
-        match bytes.iter().position(|byte| *byte != 0) {
-            Some(index) => Err(Error::NonZero {
-                what,
-                at: start + index,
-            }),
-            None => Ok(()),
-        }
-    }
-
     /// `MtDataReader::readString`'s bytes: up to the NUL, which the cursor passes.
     pub(crate) fn cstring(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
         let rest = self.bytes.get(self.at..).unwrap_or_default();
@@ -189,10 +175,6 @@ impl Writer {
 
     pub(crate) fn bool(&mut self, value: bool) {
         self.u8(u8::from(value));
-    }
-
-    pub(crate) fn zeros(&mut self, count: usize) {
-        self.bytes.resize(self.bytes.len() + count, 0);
     }
 
     /// A NUL-terminated string; a NUL inside would end it early on the way back, so it is refused.
