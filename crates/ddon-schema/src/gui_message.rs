@@ -20,15 +20,19 @@
 //! The model keeps each key's name with its entry, so the writer lays the names out in the
 //! entries' order and computes each name's offset and both buffer sizes; a file whose names
 //! are laid out otherwise, or whose message buffer holds more than its messages, is refused.
+//! A key's hashes, its flag, its link and the hash table derive from the names ([`keys`]): a
+//! document may leave them out for the writer to compute, and those it gives are checked.
 //! The strings are kept as their bytes (UTF-8 where they are, code page 932 otherwise).
 
 use crate::core::{
-    Bits, Ctx, FieldTable, Ps4Route, Ps4Zeros, Rest, SignedWord, Word, bit_field, count, pack_bits,
-    position, refused, resource, stream_end,
+    Ctx, FieldTable, Ps4Route, Ps4Zeros, Rest, SignedWord, Word, bit_field, count, position,
+    refused, resource, stream_end,
 };
 use crate::{Error, Text};
 use binrw::{BinResult, BinWrite, binrw};
 use serde::{Deserialize, Serialize};
+
+mod keys;
 
 /// `rGUIMessage::MAX_HASH`: the hash table's buckets.
 pub const MAX_HASH: usize = 256;
@@ -97,11 +101,17 @@ pub struct Package {
     #[bw(ignore)]
     entries: Vec<IndexEntry>,
     /// `mpHashTable`'s nodes as the file holds them: [`MAX_HASH`] of them when there is a key,
-    /// none otherwise (the load reads the table only with `mIndexNum` non-zero).
+    /// none otherwise (the load reads the table only with `mIndexNum` non-zero). Left out, the
+    /// writer computes it with the keys' links.
     #[field(name = "mpHashTable", kind = "HASH_TABLE_NODE[256]")]
-    #[br(count = if index_num == 0 { 0 } else { MAX_HASH }, args { inner: ctx })]
-    #[bw(write_with = write_keys, args(ctx, indices))]
-    pub hash_table: Vec<HashNode>,
+    #[br(
+        count = if index_num == 0 { 0 } else { MAX_HASH },
+        args { inner: ctx },
+        map = |table: Vec<HashNode>| Some(table)
+    )]
+    #[bw(write_with = write_keys, args(ctx, indices, messages.len()))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_table: Option<Vec<HashNode>>,
     /// `mpIndex`, the named keys, each with its name from the name buffer.
     #[field(name = "mpIndexNameBuffer", kind = "u8[mIndexNameBufferSize]")]
     #[br(parse_with = read_indices, args(entries, index_name_buffer_size))]
@@ -113,21 +123,28 @@ pub struct Package {
     pub messages: Vec<Text>,
 }
 
-/// `rGUIMessage::INDEX`: one key.
+/// `rGUIMessage::INDEX`: one key. Its hashes, its flag and its link derive from the names: each
+/// is computed when left out and checked when given.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Index {
-    /// `index`, 31 bits: the message the key names.
+    /// `index`, 31 bits: the message the key names, below the package's message count.
     pub index: u32,
-    /// `isSameHashDiffName`, bit 31.
-    pub same_hash_different_name: bool,
-    /// `hashA`.
-    pub hash_a: u32,
-    /// `hashB`.
-    pub hash_b: u32,
+    /// `isSameHashDiffName`, bit 31: another key of the bucket has both hashes under another
+    /// name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_hash_different_name: Option<bool>,
+    /// `hashA`: jamcrc over the name twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_a: Option<u32>,
+    /// `hashB`: jamcrc over the name three times.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_b: Option<u32>,
     /// The key, from the name buffer at the entry's `offset`.
     pub name: Text,
-    /// `linkOffst`: the next entry of the same bucket, 0 for none, -1 for entry 0.
-    pub link: i64,
+    /// `linkOffst`: the next entry of the same bucket, 0 for none, -1 for entry 0. Given with
+    /// the hash table, or left out with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<i64>,
 }
 
 /// `rGUIMessage::INDEX` as the file holds it.
@@ -179,44 +196,6 @@ fn strings_size<'a>(
 ) -> Result<u32, Error> {
     let size = texts.map(|text| text.as_bytes().len() + 1).sum();
     count(size, what)
-}
-
-/// Each key's `INDEX`, its name's offset laid out in the keys' order; refused when the hash
-/// table is not [`MAX_HASH`] nodes with a key and none without.
-fn entries(indices: &[Index], hash_table: &[HashNode]) -> Result<Vec<IndexEntry>, Error> {
-    let expected = if indices.is_empty() { 0 } else { MAX_HASH };
-    if hash_table.len() != expected {
-        return Err(Error::Invalid {
-            what: "the hash table",
-            why: "it has 256 nodes when there is a key and none otherwise",
-        });
-    }
-    let mut offset = 0u64;
-    let mut entries = Vec::with_capacity(indices.len());
-    for index in indices {
-        let bits = pack_bits(&[
-            Bits {
-                name: "INDEX::index",
-                value: index.index,
-                width: 31,
-            },
-            Bits {
-                name: "INDEX::isSameHashDiffName",
-                value: index.same_hash_different_name.into(),
-                width: 1,
-            },
-        ])?;
-        entries.push(IndexEntry {
-            bits,
-            hash_a: index.hash_a,
-            hash_b: index.hash_b,
-            padding: Ps4Zeros,
-            offset: Word(offset),
-            link: SignedWord(index.link),
-        });
-        offset += u64::try_from(index.name.as_bytes().len()).unwrap_or(u64::MAX) + 1;
-    }
-    Ok(entries)
 }
 
 /// The `size` bytes from the reader's place, refused as truncated past the stream's end.
@@ -326,11 +305,11 @@ fn read_indices(entries: Vec<IndexEntry>, size: u32) -> BinResult<Vec<Index>> {
         offset += u64::try_from(name.as_bytes().len()).unwrap_or(u64::MAX) + 1;
         indices.push(Index {
             index: bit_field(entry.bits, 0, 31),
-            same_hash_different_name: bit_field::<u32>(entry.bits, 31, 1) != 0,
-            hash_a: entry.hash_a,
-            hash_b: entry.hash_b,
+            same_hash_different_name: Some(bit_field::<u32>(entry.bits, 31, 1) != 0),
+            hash_a: Some(entry.hash_a),
+            hash_b: Some(entry.hash_b),
             name,
-            link: entry.link.0,
+            link: Some(entry.link.0),
         });
     }
     Ok(indices)
@@ -345,15 +324,26 @@ fn write_names(indices: &Vec<Index>) -> BinResult<()> {
     Ok(())
 }
 
-/// The keys' `INDEX` records, then the hash table's nodes.
+/// The keys' `INDEX` records, then the hash table's nodes, their derived fields computed or
+/// checked against the names.
 #[binrw::writer(writer, endian)]
-fn write_keys(hash_table: &Vec<HashNode>, ctx: Ctx, indices: &[Index]) -> BinResult<()> {
+#[expect(
+    clippy::ref_option,
+    reason = "binrw's writer takes the field by reference"
+)]
+fn write_keys(
+    hash_table: &Option<Vec<HashNode>>,
+    ctx: Ctx,
+    indices: &[Index],
+    messages: usize,
+) -> BinResult<()> {
     let pos = position(writer)?;
-    let entries = entries(indices, hash_table).map_err(|error| refused(pos, error))?;
-    for entry in &entries {
+    let keys = keys::keys(indices, hash_table.as_deref(), messages)
+        .map_err(|error| refused(pos, error))?;
+    for entry in &keys.entries {
         entry.write_options(writer, endian, ctx)?;
     }
-    for node in hash_table {
+    for node in &keys.table {
         node.write_options(writer, endian, ctx)?;
     }
     Ok(())

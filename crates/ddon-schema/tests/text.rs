@@ -5,8 +5,8 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_schema::core::{FieldTable, Resource, Rest, SignedWord, VersionStatus};
-use ddon_schema::gui_message::{GuiMessage, HashNode, Index, MAX_HASH, Package};
+use ddon_schema::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_schema::gui_message::{GuiMessage, Index, MAX_HASH, Package};
 use ddon_schema::msg_set::{Groups, MsgData, MsgGroup, MsgSet, Slot};
 use ddon_schema::quest_text::{QuestText, TextData, Texts};
 use ddon_schema::tbl2::types::Bool;
@@ -34,44 +34,34 @@ fn set_u32(mut bytes: Vec<u8>, at: usize, value: u32) -> Vec<u8> {
     bytes
 }
 
-fn index(at: u32, name: &str, link: i64) -> Index {
-    Index {
-        index: at,
-        same_hash_different_name: at % 2 == 1,
-        hash_a: 0x1234_5678 ^ at,
-        hash_b: 0xdead_beef ^ at,
-        name: Text::from(name),
-        link,
-    }
-}
-
-/// A package of `keys` keys and `messages` messages; a key's link is -1 (entry 0) for the
-/// second, 0 for the others, and the hash table points at entry 0 and entry 1.
+/// A package of `keys` keys `KEY_n` naming message `n` of `messages`, as it reads back: its
+/// derived fields, which the writer computes from the names, filled in.
 fn contents(keys: u32, messages: usize) -> Package {
-    let indices: Vec<Index> = (0..keys)
-        .map(|at| index(at, &format!("KEY_{at}"), if at == 1 { -1 } else { 0 }))
-        .collect();
-    let mut hash_table = if keys == 0 {
-        vec![]
-    } else {
-        vec![HashNode::default(); MAX_HASH]
-    };
-    if let Some(node) = hash_table.get_mut(7) {
-        node.offset = SignedWord(-1);
-    }
-    if let Some(node) = hash_table.get_mut(255) {
-        node.offset = SignedWord(1);
-    }
-    Package {
+    let package = GuiMessage::V10302(Package {
         language_id: 0,
         update_time: 0x0102_0304_0506_0708,
         package_name: Text::from("TextWeb"),
-        indices,
-        hash_table,
+        indices: (0..keys)
+            .map(|at| Index {
+                index: at,
+                same_hash_different_name: None,
+                hash_a: None,
+                hash_b: None,
+                name: Text::from(format!("KEY_{at}").as_str()),
+                link: None,
+            })
+            .collect(),
+        hash_table: None,
         messages: (0..messages)
             .map(|at| Text::from(if at == 0 { "" } else { "a message" }))
             .collect(),
+    });
+    let bytes = package.write(Layout::Pc).expect("writes");
+    match GuiMessage::read(&bytes, Layout::Pc) {
+        Ok(GuiMessage::V10302(package)) => Some(package),
+        _ => None,
     }
+    .expect("reads back as version 0x10302")
 }
 
 fn package(keys: u32, messages: usize) -> GuiMessage {
@@ -85,7 +75,7 @@ fn package(keys: u32, messages: usize) -> GuiMessage {
 #[case::many_keys(package(5, 9))]
 #[case::code_page_932(GuiMessage::V10302(Package {
     messages: vec![Text::Bytes(vec![0x82, 0xa0])],
-    ..contents(1, 0)
+    ..contents(1, 1)
 }))]
 fn a_package_round_trips_and_crosses_layouts(#[case] package: GuiMessage) {
     round_trip(&package);
@@ -114,10 +104,13 @@ fn an_index_and_a_node_take_the_layout_width(
         bytes.len(),
         header + 2 * index + MAX_HASH * node + names + messages
     );
-    // Entry 1's link, -1, is all ones at either width; its name offset is 6.
-    let link = header + index + index - node;
-    assert_eq!(&bytes[link..link + node], vec![0xff; node].as_slice());
-    assert_eq!(bytes[link - node], 6);
+    // Entry 0's bucket's node, -1, is all ones at either width; entry 1's name offset is 6.
+    let bucket = usize::try_from(crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC).checksum(b"KEY_0"))
+        .expect("fits")
+        % MAX_HASH;
+    let node_at = header + 2 * index + bucket * node;
+    assert_eq!(&bytes[node_at..node_at + node], vec![0xff; node].as_slice());
+    assert_eq!(bytes[header + 2 * index - 2 * node], 6);
 }
 
 /// The PC bytes of `package(2, 2)`: the name is at 0x28, the first index at 0x30.
@@ -161,7 +154,7 @@ fn a_package_of_another_version_reads_as_bytes() {
 
 #[test]
 fn the_ps4_padding_must_be_zero() {
-    let mut bytes = package(1, 0).write(Layout::Ps4).expect("writes");
+    let mut bytes = package(1, 1).write(Layout::Ps4).expect("writes");
     bytes[FIRST_INDEX + 12] = 1;
     assert_eq!(
         GuiMessage::read(&bytes, Layout::Ps4),
@@ -174,15 +167,11 @@ fn the_ps4_padding_must_be_zero() {
 
 #[rstest]
 #[case::a_link_past_32_bits(
-    |package: &mut Package| package.indices[0].link = i64::from(i32::MAX) + 1,
-    Error::Overflow { what: "a signed pointer-width word" }
-)]
-#[case::an_index_past_31_bits(
-    |package: &mut Package| package.indices[0].index = 1 << 31,
-    Error::Overflow { what: "INDEX::index" }
+    |package: &mut Package| package.indices[0].link = Some(i64::from(i32::MAX) + 1),
+    Error::Invalid { what: "a link or hash table node", why: "it names an entry past the keys" }
 )]
 #[case::a_short_hash_table(
-    |package: &mut Package| { package.hash_table.pop(); },
+    |package: &mut Package| { package.hash_table.as_mut().map(Vec::pop); },
     Error::Invalid { what: "the hash table", why: "it has 256 nodes when there is a key and none otherwise" }
 )]
 #[case::a_nul_in_a_message(
