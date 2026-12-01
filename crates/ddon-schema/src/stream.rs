@@ -2,8 +2,8 @@
 //! rules (each value read whole at the cursor, `recompilation/src/MT/MtDataReader.cpp`), which
 //! every resource format here shares.
 
+use crate::Error;
 use crate::core::{Ctx, Parsed, emit_binrw, parse_binrw};
-use crate::{Error, Layout};
 use binrw::{BinRead, BinWrite};
 
 /// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
@@ -105,29 +105,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// An unsigned pointer-sized word (`size_t`, `uintptr`): a `u32` in the PC layout, a `u64`
-    /// in the PS4 one.
-    pub(crate) fn word(&mut self, layout: Layout, what: &'static str) -> Result<u64, Error> {
-        match layout {
-            Layout::Pc => self.u32(what).map(u64::from),
-            Layout::Ps4 => self.u64(what),
-        }
-    }
-
-    /// `count` bytes no field holds, which must be zero: a writer of the model writes zeros
-    /// there, so a non-zero byte would not survive the round trip.
-    pub(crate) fn zeros(&mut self, count: usize, what: &'static str) -> Result<(), Error> {
-        let start = self.at;
-        let bytes = self.take(count, what)?;
-        match bytes.iter().position(|byte| *byte != 0) {
-            Some(index) => Err(Error::NonZero {
-                what,
-                at: start + index,
-            }),
-            None => Ok(()),
-        }
-    }
-
     /// `MtDataReader::readString`'s bytes: up to the NUL, which the cursor passes.
     pub(crate) fn cstring(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
         let rest = self.bytes.get(self.at..).unwrap_or_default();
@@ -198,24 +175,6 @@ impl Writer {
 
     pub(crate) fn bool(&mut self, value: bool) {
         self.u8(u8::from(value));
-    }
-
-    /// An unsigned pointer-sized word; the PC layout refuses one past 32 bits.
-    pub(crate) fn word(
-        &mut self,
-        value: u64,
-        layout: Layout,
-        what: &'static str,
-    ) -> Result<(), Error> {
-        match layout {
-            Layout::Pc => self.u32(u32::try_from(value).map_err(|_| Error::Overflow { what })?),
-            Layout::Ps4 => self.u64(value),
-        }
-        Ok(())
-    }
-
-    pub(crate) fn zeros(&mut self, count: usize) {
-        self.bytes.resize(self.bytes.len() + count, 0);
     }
 
     /// A NUL-terminated string; a NUL inside would end it early on the way back, so it is refused.

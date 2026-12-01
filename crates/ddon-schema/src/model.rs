@@ -1,13 +1,12 @@
 //! rModel (`.mod`): a model's skeleton, parts, material names, primitives, bounding volumes,
-//! vertex and index buffers, 14,048 loose files on the PC client.
+//! vertex and index buffers.
 //!
-//! `rModel::load` (`recompilation/src/XFramework/rModel.cpp:81`, its types in `rModel.h` from
-//! DWARF) reads, through an `MtDataReader`:
+//! `rModel::load` (its types in `rModel.h`) reads, through an `MtDataReader`:
 //!
-//! 1. `MODEL_HDR`: `magic` (`MOD\0`), `version` (`DATA_VERSION`, 210), the counts, then the
-//!    seven section offsets (`size_t`), `bounding_sphere`, `bounding_box` and `modelinfo`; 0xa0
-//!    bytes on the PS4 (`padding1` at 0x24 and offsets of 8 bytes) and 0x80 on the PC (no
-//!    `padding1`, offsets of 4 bytes: every PC file's joint offset, or first section, is 0x84);
+//! 1. `MODEL_HDR`: `magic` (`MOD\0`) and `version` (`DATA_VERSION`, 210), which the load
+//!    compares as one 48-bit word, the counts, then the seven section offsets (`size_t`),
+//!    `bounding_sphere`, `bounding_box` and `modelinfo`; 0xa0 bytes on the PS4 (`padding1` at
+//!    0x24 and offsets of 8 bytes) and 0x80 on the PC (no `padding1`, offsets of 4 bytes);
 //! 2. the boundaries' count (`u32`);
 //! 3. with joints, at `joint_info`: `jnt_num` `JOINT_INFO`s (0x18 bytes), as many local and as
 //!    many inverse matrices (`MtMatrix`, 0x40 bytes each) and `mJointTable` (256 bytes);
@@ -18,570 +17,373 @@
 //!    (`BOUNDARY_INFO`, 0x90 bytes), each primitive's `boundary_num` of them in turn;
 //! 7. with a vertex buffer, at `vertex_data`, `vertexbuf_size` bytes; at `index_data`,
 //!    `index_num` `u16` indices; at `rcn_data`, the recalculated-normal data: a triangle count
-//!    and, when it is not zero, a width and height (`u16`), one `u32` per primitive and two
-//!    sized buffers.
+//!    and, when it is not 0, a width and height (`u16`), one `u32` per primitive and two sized
+//!    buffers.
 //!
-//! In every PC file the sections follow one another with no gap except before `rcn_data`,
-//! which is aligned to 4 bytes; a missing section's offset is 0 (the joints in 10,686 files;
-//! no file lacks parts or vertices); the pointers in the primitives are 0 (14,048 of 14,048).
-//! The writer lays the sections out by that rule, and the reader refuses a file it does not
-//! give back. The vertex and index buffers and the recalculated-normal buffers are kept as
-//! bytes (their formats are the input layouts' and the shaders').
+//! The sections follow one another with no gap except before `rcn_data`, which is aligned to 4
+//! bytes; a missing section's offset is 0. The reader checks each offset against where its
+//! section lies and the writer computes them, with every count that sizes a list the model
+//! holds. The vertex and index buffers and the recalculated-normal buffers are kept as bytes
+//! (their formats are the input layouts' and the shaders').
 
-use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
-use crate::stream::{Reader, Writer};
-use crate::{Error, FieldRow, Layout, Text, expect, wide};
+mod records;
+
+pub use records::{Boundary, Joint, MaterialName, ModelInfo, Part, Primitive, Rcn};
+
+use crate::core::{
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Rest, Word, count,
+    resource,
+};
+use crate::{Error, Layout};
+use binrw::binrw;
+use records::{read_joints, read_primitives, write_joints, write_primitives};
 use serde::{Deserialize, Serialize};
 
-/// `magic`, `MOD\0`.
-pub const MAGIC: u32 = 0x0044_4f4d;
-/// `rModel::DATA_VERSION`.
-pub const VERSION: u16 = 210;
-/// `MATERIAL_NAME::name`'s length.
-const NAME: usize = 128;
 /// `mJointTable`'s length.
 const JOINT_TABLE: usize = 256;
-const JOINT_INFO: usize = 0x18;
-const MATRIX: usize = 0x40;
+/// `JOINT_INFO` and its two matrices.
+const JOINT: usize = 0x18 + 2 * 0x40;
 const PARTS_INFO: usize = 0x20;
+const MATERIAL_NAME: usize = 0x80;
 const BOUNDARY_INFO: usize = 0x90;
+/// The section offsets' names, in `MODEL_HDR`'s order.
+const SECTIONS: [&str; 7] = [
+    "joint_info",
+    "parts_info",
+    "material_info",
+    "primitive_info",
+    "vertex_data",
+    "index_data",
+    "rcn_data",
+];
 
-/// A model file (`Model` is the catalog's name for any read file).
+/// The refusal of a joint table of another length than the joints give it.
+pub const JOINT_TABLE_SIZE: Error = Error::Invalid {
+    what: "mJointTable",
+    why: "it is not 256 bytes with joints and empty without",
+};
+
+/// The refusal of an index buffer that is not whole `u16`s.
+pub const ODD_INDICES: Error = Error::Invalid {
+    what: "the index buffer",
+    why: "its bytes are not whole u16s",
+};
+
+/// The refusal of recalculated-normal data without one vertex base per primitive.
+pub const MAP_VERTEX_BASES: Error = Error::Invalid {
+    what: "map_vertex_base",
+    why: "there is not one per primitive",
+};
+
+/// A model file: `magic`, then the version that selects its layout.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a file holds one model, read and written whole"
+)]
+#[resource(
+    class = "rModel",
+    ext = "mod",
+    magic = 0x0044_4f4d_u32,
+    ps4 = Ps4Route::Direct,
+    season2 = V210
+)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[field_table(record = "MODEL_HDR")]
+pub enum ModelFile {
+    /// `rModel::DATA_VERSION`, the version the season 2 build loads.
+    #[brw(magic = 210u16)]
+    V210(#[brw(args_raw = ctx)] Model),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u16, bytes: Rest },
+}
+
+/// Version 210's header after `version`, and its sections.
+#[derive(FieldTable)]
+#[field_table(record = "MODEL_HDR")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ModelFile {
-    /// `vertex_num`.
+pub struct Model {
+    #[field(member_offset = 6)]
+    #[br(temp)]
+    #[bw(try_calc = count(joints.len(), "jnt_num"))]
+    jnt_num: u16,
+    #[field(member_offset = 8)]
+    #[br(temp)]
+    #[bw(try_calc = count(primitives.len(), "primitive_num"))]
+    primitive_num: u16,
+    #[field(member_offset = 0xa)]
+    #[br(temp)]
+    #[bw(try_calc = count(materials.len(), "material_num"))]
+    material_num: u16,
+    /// `vertex_num`: no list here holds the vertices one by one, so the file's value is kept.
+    #[field(member_offset = 0xc)]
     pub vertex_num: u32,
-    /// `polygon_num`.
+    #[field(member_offset = 0x10)]
+    #[br(temp)]
+    #[bw(try_calc = index_count(indices))]
+    index_num: u32,
+    /// `polygon_num`, the file's value kept.
+    #[field(member_offset = 0x14)]
     pub polygon_num: u32,
-    /// `texture_num`.
+    #[field(member_offset = 0x18)]
+    #[br(temp)]
+    #[bw(try_calc = count(vertices.len(), "vertexbuf_size"))]
+    vertexbuf_size: u32,
+    /// `texture_num`, the file's value kept.
+    #[field(member_offset = 0x1c)]
     pub texture_num: u32,
-    /// `bounding_sphere`: `MtSphere`, a centre and a radius.
+    #[field(member_offset = 0x20)]
+    #[br(temp)]
+    #[bw(try_calc = count(parts.len(), "parts_num"))]
+    parts_num: u32,
+    #[field(kind = "u32", member_offset = 0x24)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(Ps4Zeros, ctx))]
+    padding1: Computed<Ps4Zeros<4>>,
+    #[field(member_offset = 0x28)]
+    #[br(temp, args_raw = ctx, assert(jnt_num != 0 || joint_info.value.0 == 0, absent(ctx, 0, joint_info)))]
+    #[bw(try_calc = offset(ctx, self, 0))]
+    joint_info: Computed<Word>,
+    #[field(member_offset = 0x30)]
+    #[br(temp, args_raw = ctx, assert(parts_num != 0 || parts_info.value.0 == 0, absent(ctx, 1, parts_info)))]
+    #[bw(try_calc = offset(ctx, self, 1))]
+    parts_info: Computed<Word>,
+    #[field(member_offset = 0x38)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(try_calc = offset(ctx, self, 2))]
+    material_info: Computed<Word>,
+    #[field(member_offset = 0x40)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(try_calc = offset(ctx, self, 3))]
+    primitive_info: Computed<Word>,
+    #[field(member_offset = 0x48)]
+    #[br(temp, args_raw = ctx, assert(vertexbuf_size != 0 || vertex_data.value.0 == 0, absent(ctx, 4, vertex_data)))]
+    #[bw(try_calc = offset(ctx, self, 4))]
+    vertex_data: Computed<Word>,
+    #[field(member_offset = 0x50)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(try_calc = offset(ctx, self, 5))]
+    index_data: Computed<Word>,
+    #[field(member_offset = 0x58)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(try_calc = offset(ctx, self, 6))]
+    rcn_data: Computed<Word>,
+    /// `bounding_sphere`: `MtSphere`, a centre and a radius; the file's value kept.
+    #[field(kind = "MtSphere", member_offset = 0x60)]
     #[serde(with = "crate::float::array")]
     pub bounding_sphere: [f32; 4],
-    /// `bounding_box`: `MtAABB`, its minimum and maximum, four floats each.
+    /// `bounding_box`: `MtAABB`, its minimum and maximum, four floats each; the file's value
+    /// kept.
+    #[field(kind = "MtAABB", member_offset = 0x70)]
     #[serde(with = "crate::float::array")]
     pub bounding_box: [f32; 8],
+    #[field(name = "modelinfo", kind = "MODEL_INFO", member_offset = 0x90)]
     pub model_info: ModelInfo,
+    /// The boundaries of every primitive, after the header.
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(try_calc = count(boundary_count(primitives), "the boundaries' count"))]
+    boundary_num: u32,
+    #[field(skip)]
+    #[br(temp, if(jnt_num != 0), args_raw = place(ctx, 0, joint_info))]
+    #[bw(calc = Placed)]
+    joints_at: Placed,
+    /// The joints, each with its two matrices.
+    #[field(skip, elements)]
+    #[br(parse_with = read_joints, args(jnt_num))]
+    #[bw(write_with = write_joints)]
     pub joints: Vec<Joint>,
-    /// `mJointTable`: 256 bytes when the model has joints, none otherwise.
+    /// `mJointTable`: 256 bytes with joints, none without.
+    #[field(skip)]
+    #[br(count = if jnt_num == 0 { 0 } else { JOINT_TABLE })]
+    #[bw(assert(joint_table.len() == joint_table_size(joints), JOINT_TABLE_SIZE))]
     #[serde(with = "crate::bytes")]
     pub joint_table: Vec<u8>,
+    #[field(skip)]
+    #[br(temp, if(parts_num != 0), args_raw = place(ctx, 1, parts_info))]
+    #[bw(calc = Placed)]
+    parts_at: Placed,
+    #[field(skip, elements)]
+    #[br(count = parts_num)]
     pub parts: Vec<Part>,
-    /// `MATERIAL_NAME::name`s, each to its NUL (the rest of its 128 bytes is zero).
-    pub materials: Vec<Text>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 2, material_info))]
+    #[bw(calc = Placed)]
+    materials_at: Placed,
+    /// `MATERIAL_NAME::name`s.
+    #[field(skip, elements)]
+    #[br(count = material_num)]
+    pub materials: Vec<MaterialName>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 3, primitive_info))]
+    #[bw(calc = Placed)]
+    primitives_at: Placed,
+    /// The primitives, each with its boundaries.
+    #[field(skip, elements = "Boundary, Primitive")]
+    #[br(parse_with = read_primitives, args(ctx, primitive_num, boundary_num))]
+    #[bw(write_with = write_primitives, args(ctx))]
     pub primitives: Vec<Primitive>,
+    #[field(skip)]
+    #[br(temp, if(vertexbuf_size != 0), args_raw = place(ctx, 4, vertex_data))]
+    #[bw(calc = Placed)]
+    vertices_at: Placed,
     /// The vertex buffer, `vertexbuf_size` bytes.
+    #[field(skip)]
+    #[br(count = vertexbuf_size)]
     #[serde(with = "crate::bytes")]
     pub vertices: Vec<u8>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 5, index_data))]
+    #[bw(calc = Placed)]
+    indices_at: Placed,
     /// The index buffer, `index_num` `u16`s.
+    #[field(skip)]
+    #[br(count = index_bytes(index_num))]
     #[serde(with = "crate::bytes")]
     pub indices: Vec<u8>,
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(calc = Align)]
+    rcn_align: Align<4>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 6, rcn_data))]
+    #[bw(calc = Placed)]
+    rcn_at: Placed,
+    /// `RECALCNORMAL_INFO::triangle_num`, 0 for no recalculated-normal data.
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(try_calc = Rcn::triangles(rcn.as_ref()))]
+    rcn_triangle_num: u32,
     /// The recalculated-normal data, `None` where its triangle count is 0.
+    #[field(skip)]
+    #[br(if(rcn_triangle_num != 0), args(rcn_triangle_num, primitive_num))]
+    #[bw(assert(
+        rcn.as_ref().is_none_or(|rcn| rcn.map_vertex_base.len() == primitives.len()),
+        MAP_VERTEX_BASES
+    ))]
     pub rcn: Option<Rcn>,
 }
 
-/// `rModel::MODEL_INFO`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ModelInfo {
-    pub middist: i32,
-    pub lowdist: i32,
-    pub light_group: u32,
-    pub memory: u16,
-    pub reserved: u16,
-}
-
-/// A joint: its `JOINT_INFO` and its two matrices.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Joint {
-    pub no: u8,
-    pub parent: u8,
-    pub symmetry: u8,
-    pub reserved: u8,
-    #[serde(with = "crate::float")]
-    pub radius: f32,
-    #[serde(with = "crate::float")]
-    pub length: f32,
-    #[serde(with = "crate::float::array")]
-    pub offset: [f32; 3],
-    /// The local matrix (`mLmat`).
-    #[serde(with = "crate::float::array")]
-    pub local: [f32; 16],
-    /// The inverse bind matrix (`mImat`).
-    #[serde(with = "crate::float::array")]
-    pub inverse: [f32; 16],
-}
-
-/// `rModel::PARTS_INFO`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Part {
-    pub no: u32,
-    pub reserved: [u32; 3],
-    /// `boundary`: `MtSphere`.
-    #[serde(with = "crate::float::array")]
-    pub boundary: [f32; 4],
-}
-
-/// `rModel::PRIMITIVE_INFO`, its bit fields apart and its boundaries with it.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the one-bit fields of PRIMITIVE_INFO, as DWARF declares them"
-)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Primitive {
-    pub draw_mode: u16,
-    pub vertex_num: u16,
-    /// 12 bits.
-    pub parts_no: u16,
-    /// 12 bits.
-    pub material_no: u16,
-    pub lod: u8,
-    pub disp: bool,
-    pub shape: bool,
-    pub sort: bool,
-    /// 5 bits.
-    pub weight_num: u8,
-    pub alphapri: u8,
-    pub vertex_stride: u8,
-    /// 6 bits.
-    pub topology: u8,
-    pub binormal_flip: bool,
-    pub bridge: bool,
-    pub vertex_ofs: u32,
-    pub vertex_base: u32,
-    pub inputlayout: u32,
-    pub index_ofs: u32,
-    pub index_num: u32,
-    pub index_base: u32,
-    pub envelope: u8,
-    /// `connect_id`, which the load computes again; kept as the file holds it.
-    pub connect_id: u16,
-    pub min_index: u16,
-    pub max_index: u16,
-    /// Its `boundary_num` `BOUNDARY_INFO`s.
-    pub boundaries: Vec<Boundary>,
-}
-
-/// `rModel::BOUNDARY_INFO`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Boundary {
-    pub joint: u32,
-    pub reserved: [u32; 3],
-    /// `MtSphere`.
-    #[serde(with = "crate::float::array")]
-    pub sphere: [f32; 4],
-    /// `MtAABB`.
-    #[serde(with = "crate::float::array")]
-    pub aabb: [f32; 8],
-    /// `MtOBB`: its matrix and its extent (four floats).
-    #[serde(with = "crate::float::array")]
-    pub obb: [f32; 20],
-}
-
-/// The recalculated-normal data (`RECALCNORMAL_INFO`'s file part).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rcn {
-    /// `triangle_num`, not 0.
-    pub triangle_num: u32,
-    pub width: u16,
-    pub height: u16,
-    /// `map_vertex_base`, one per primitive.
-    pub map_vertex_base: Vec<u32>,
-    #[serde(with = "crate::bytes")]
-    pub triangles: Vec<u8>,
-    #[serde(with = "crate::bytes")]
-    pub vertex_to_index: Vec<u8>,
-}
-
-/// The header's size in `layout`.
-const fn header_size(layout: Layout) -> usize {
-    match layout {
+/// The header's size in `ctx`'s layout.
+const fn header_size(ctx: Ctx) -> usize {
+    match ctx.layout {
         Layout::Pc => 0x80,
         Layout::Ps4 => 0xa0,
     }
 }
 
-/// `PRIMITIVE_INFO`'s size in `layout`.
-const fn primitive_size(layout: Layout) -> usize {
-    match layout {
+/// Where the header's section offsets start in `ctx`'s layout.
+const fn offsets_at(ctx: Ctx) -> u64 {
+    match ctx.layout {
+        Layout::Pc => 0x24,
+        Layout::Ps4 => 0x28,
+    }
+}
+
+/// `PRIMITIVE_INFO`'s size in `ctx`'s layout.
+const fn primitive_size(ctx: Ctx) -> usize {
+    match ctx.layout {
         Layout::Pc => 0x30,
         Layout::Ps4 => 0x38,
     }
 }
 
-/// The seven section offsets, in `MODEL_HDR`'s order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-struct Sections {
-    joint: usize,
-    parts: usize,
-    material: usize,
-    primitive: usize,
-    vertex: usize,
-    index: usize,
-    rcn: usize,
+/// The boundaries of every primitive.
+fn boundary_count(primitives: &[Primitive]) -> usize {
+    primitives.iter().map(|p| p.boundaries.len()).sum()
 }
 
-impl Sections {
-    const NAMES: [&'static str; 7] = [
-        "joint_info",
-        "parts_info",
-        "material_info",
-        "primitive_info",
-        "vertex_data",
-        "index_data",
-        "rcn_data",
-    ];
-
-    const fn values(self) -> [usize; 7] {
-        [
-            self.joint,
-            self.parts,
-            self.material,
-            self.primitive,
-            self.vertex,
-            self.index,
-            self.rcn,
-        ]
-    }
+const fn joint_table_size(joints: &[Joint]) -> usize {
+    if joints.is_empty() { 0 } else { JOINT_TABLE }
 }
 
-impl ModelFile {
-    /// The sections' offsets the writer lays out for the model in `layout`.
-    fn sections(&self, layout: Layout) -> Result<Sections, Error> {
-        let mut at = header_size(layout) + 4;
-        let mut sections = Sections::default();
-        let grow = |at: usize, bytes: Option<usize>, what| {
-            bytes
-                .and_then(|bytes| at.checked_add(bytes))
-                .ok_or(Error::Overflow { what })
-        };
-        if !self.joints.is_empty() {
-            sections.joint = at;
-            let size = self.joints.len().checked_mul(JOINT_INFO + 2 * MATRIX);
-            at = grow(at, size.map(|size| size + JOINT_TABLE), "the joints")?;
-        }
-        if !self.parts.is_empty() {
-            sections.parts = at;
-            at = grow(at, self.parts.len().checked_mul(PARTS_INFO), "the parts")?;
-        }
-        sections.material = at;
-        at = grow(at, self.materials.len().checked_mul(NAME), "the materials")?;
-        sections.primitive = at;
-        let primitives = self.primitives.len().checked_mul(primitive_size(layout));
-        at = grow(at, primitives, "the primitives")?;
-        let boundaries = self.boundary_num().checked_mul(BOUNDARY_INFO);
-        at = grow(at, boundaries, "the boundaries")?;
-        if !self.vertices.is_empty() {
-            sections.vertex = at;
-            at = grow(at, Some(self.vertices.len()), "the vertices")?;
-        }
-        sections.index = at;
-        at = grow(at, Some(self.indices.len()), "the indices")?;
-        sections.rcn = at.next_multiple_of(4);
-        Ok(sections)
+fn index_count(indices: &[u8]) -> Result<u32, Error> {
+    if !indices.len().is_multiple_of(2) {
+        return Err(ODD_INDICES);
     }
+    count(indices.len() / 2, "index_num")
+}
 
-    /// The boundaries of every primitive.
-    pub fn boundary_num(&self) -> usize {
-        self.primitives.iter().map(|p| p.boundaries.len()).sum()
+fn index_bytes(index_num: u32) -> usize {
+    usize::try_from(index_num)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(2)
+}
+
+/// The sections' offsets the writer lays out for `model` in `ctx`'s layout, in `SECTIONS`'
+/// order; 0 for a missing one.
+fn sections(ctx: Ctx, model: &Model) -> Result<[usize; 7], Error> {
+    let mut at = header_size(ctx) + 4;
+    let mut offsets = [0; 7];
+    let grow = |at: usize, bytes: Option<usize>, what| {
+        bytes
+            .and_then(|bytes| at.checked_add(bytes))
+            .ok_or(Error::Overflow { what })
+    };
+    if !model.joints.is_empty() {
+        offsets[0] = at;
+        let size = model.joints.len().checked_mul(JOINT);
+        at = grow(at, size.map(|size| size + JOINT_TABLE), "the joints")?;
     }
-
-    /// Reads a `.mod` file in `layout`.
-    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
-        let magic = reader.u32("magic")?;
-        expect("magic", 0, magic.into(), MAGIC.into())?;
-        let version = reader.u16("version")?;
-        expect("version", 4, version.into(), VERSION.into())?;
-        let jnt_num = reader.u16("jnt_num")?;
-        let primitive_num = reader.u16("primitive_num")?;
-        let material_num = reader.u16("material_num")?;
-        let vertex_num = reader.u32("vertex_num")?;
-        let index_num = reader.u32("index_num")?;
-        let polygon_num = reader.u32("polygon_num")?;
-        let vertexbuf_size = reader.u32("vertexbuf_size")?;
-        let texture_num = reader.u32("texture_num")?;
-        let parts_num = reader.u32("parts_num")?;
-        if layout == Layout::Ps4 {
-            reader.zeros(4, "padding1")?;
-        }
-        let mut stored = [0; 7];
-        let offsets_at = reader.at();
-        for (slot, name) in stored.iter_mut().zip(Sections::NAMES) {
-            *slot = usize::try_from(reader.word(layout, name)?).unwrap_or(usize::MAX);
-        }
-        let bounding_sphere = reader.f32s("bounding_sphere")?;
-        let bounding_box = reader.f32s("bounding_box")?;
-        let model_info = ModelInfo {
-            middist: i32::from_le_bytes(reader.u32("middist")?.to_le_bytes()),
-            lowdist: i32::from_le_bytes(reader.u32("lowdist")?.to_le_bytes()),
-            light_group: reader.u32("light_group")?,
-            memory: reader.u16("memory")?,
-            reserved: reader.u16("reserved")?,
-        };
-        let boundary_num = reader.u32("the boundaries' count")?;
-        let (joints, joint_table) = read_joints(&mut reader, jnt_num)?;
-        let parts = (0..parts_num)
-            .map(|_| read_part(&mut reader))
-            .collect::<Result<_, _>>()?;
-        let mut materials = Vec::new();
-        for _ in 0..material_num {
-            materials.push(read_name(&mut reader)?);
-        }
-        let primitives = read_primitives(&mut reader, primitive_num, boundary_num, layout)?;
-        let vertices = reader
-            .take(to_usize(vertexbuf_size), "the vertex buffer")?
-            .to_vec();
-        let index_bytes = to_usize(index_num)
-            .checked_mul(2)
-            .ok_or(Error::Overflow { what: "index_num" })?;
-        let indices = reader.take(index_bytes, "the index buffer")?.to_vec();
-        reader.zeros(
-            reader.at().next_multiple_of(4) - reader.at(),
-            "rcn_data's alignment",
-        )?;
-        let rcn = read_rcn(&mut reader, primitives.len())?;
-        reader.finish()?;
-        let model = Self {
-            vertex_num,
-            polygon_num,
-            texture_num,
-            bounding_sphere,
-            bounding_box,
-            model_info,
-            joints,
-            joint_table,
-            parts,
-            materials,
-            primitives,
-            vertices,
-            indices,
-            rcn,
-        };
-        let sections = model.sections(layout)?;
-        let width = layout.pointer_width();
-        for (index, (found, expected)) in stored.into_iter().zip(sections.values()).enumerate() {
-            let at = offsets_at + index * width;
-            expect(Sections::NAMES[index], at, wide(found), wide(expected))?;
-        }
-        Ok(model)
+    if !model.parts.is_empty() {
+        offsets[1] = at;
+        at = grow(at, model.parts.len().checked_mul(PARTS_INFO), "the parts")?;
     }
-
-    /// Writes the file in `layout`, its counts and offsets computed.
-    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        let short = |count: usize, what| u16::try_from(count).map_err(|_| Error::Overflow { what });
-        if self.joint_table.len()
-            != if self.joints.is_empty() {
-                0
-            } else {
-                JOINT_TABLE
-            }
-        {
-            return Err(Error::Invalid {
-                what: "mJointTable",
-                why: "it is not 256 bytes with joints and empty without",
-            });
-        }
-        if !self.indices.len().is_multiple_of(2) {
-            return Err(Error::Invalid {
-                what: "the index buffer",
-                why: "its bytes are not whole u16s",
-            });
-        }
-        let sections = self.sections(layout)?;
-        let mut writer = Writer::default();
-        writer.u32(MAGIC);
-        writer.u16(VERSION);
-        writer.u16(short(self.joints.len(), "jnt_num")?);
-        writer.u16(short(self.primitives.len(), "primitive_num")?);
-        writer.u16(short(self.materials.len(), "material_num")?);
-        writer.u32(self.vertex_num);
-        writer.u32(Writer::len32(self.indices.len() / 2, "index_num")?);
-        writer.u32(self.polygon_num);
-        writer.u32(Writer::len32(self.vertices.len(), "vertexbuf_size")?);
-        writer.u32(self.texture_num);
-        writer.u32(Writer::len32(self.parts.len(), "parts_num")?);
-        if layout == Layout::Ps4 {
-            writer.zeros(4);
-        }
-        for (offset, name) in sections.values().into_iter().zip(Sections::NAMES) {
-            writer.word(wide(offset), layout, name)?;
-        }
-        writer.f32s(&self.bounding_sphere);
-        writer.f32s(&self.bounding_box);
-        let info = self.model_info;
-        writer.bytes.extend_from_slice(&info.middist.to_le_bytes());
-        writer.bytes.extend_from_slice(&info.lowdist.to_le_bytes());
-        writer.u32(info.light_group);
-        writer.u16(info.memory);
-        writer.u16(info.reserved);
-        writer.u32(Writer::len32(self.boundary_num(), "the boundaries' count")?);
-        write_joints(&mut writer, &self.joints);
-        writer.bytes.extend_from_slice(&self.joint_table);
-        for part in &self.parts {
-            writer.u32(part.no);
-            part.reserved.iter().for_each(|word| writer.u32(*word));
-            writer.f32s(&part.boundary);
-        }
-        for name in &self.materials {
-            write_name(&mut writer, name)?;
-        }
-        for primitive in &self.primitives {
-            write_primitive(&mut writer, primitive, layout)?;
-        }
-        for boundary in self.primitives.iter().flat_map(|p| &p.boundaries) {
-            writer.u32(boundary.joint);
-            boundary.reserved.iter().for_each(|word| writer.u32(*word));
-            writer.f32s(&boundary.sphere);
-            writer.f32s(&boundary.aabb);
-            writer.f32s(&boundary.obb);
-        }
-        writer.bytes.extend_from_slice(&self.vertices);
-        writer.bytes.extend_from_slice(&self.indices);
-        writer.zeros(sections.rcn - writer.bytes.len());
-        write_rcn(&mut writer, self.rcn.as_ref(), self.primitives.len())?;
-        Ok(writer.bytes)
+    offsets[2] = at;
+    let materials = model.materials.len().checked_mul(MATERIAL_NAME);
+    at = grow(at, materials, "the materials")?;
+    offsets[3] = at;
+    let primitives = model.primitives.len().checked_mul(primitive_size(ctx));
+    at = grow(at, primitives, "the primitives")?;
+    let boundaries = boundary_count(&model.primitives).checked_mul(BOUNDARY_INFO);
+    at = grow(at, boundaries, "the boundaries")?;
+    if !model.vertices.is_empty() {
+        offsets[4] = at;
+        at = grow(at, Some(model.vertices.len()), "the vertices")?;
     }
+    offsets[5] = at;
+    at = grow(at, Some(model.indices.len()), "the indices")?;
+    offsets[6] = at.next_multiple_of(4);
+    Ok(offsets)
+}
 
-    /// The field table of `MODEL_HDR` and `PRIMITIVE_INFO` in `layout`, and the fixed records.
-    fn fields(layout: Layout) -> Vec<FieldRow> {
-        let mut rows = header_rows(layout);
-        for (record, name, kind, at, width) in RECORDS {
-            rows.push(row(record, name, kind, at, width, at));
-        }
-        let primitive = [
-            ("draw_mode:vertex_num", "u32", 0, 4),
-            ("parts_no:material_no:lod", "u32", 4, 4),
-            ("disp:…:bridge", "u32", 8, 4),
-            ("vertex_ofs", "u32", 0xc, 4),
-            ("vertex_base", "u32", 0x10, 4),
-            ("inputlayout", "SO_HANDLE", 0x14, 4),
-            ("index_ofs", "u32", 0x18, 4),
-            ("index_num", "u32", 0x1c, 4),
-            ("index_base", "u32", 0x20, 4),
-            ("envelope:boundary_num:connect_id", "u32", 0x24, 4),
-            ("min_index:max_index", "u32", 0x28, 4),
-        ];
-        for (name, kind, at, width) in primitive {
-            rows.push(row("PRIMITIVE_INFO", name, kind, at, width, at));
-        }
-        let word = layout.pointer_width();
-        let size = if word == 4 { "u32" } else { "u64" };
-        let boundary_at = primitive_size(layout) - word;
-        rows.push(row(
-            "PRIMITIVE_INFO",
-            "boundary",
-            size,
-            boundary_at,
-            word,
-            0x30,
-        ));
-        rows
+/// Section `index`'s offset as the header holds it.
+fn offset(ctx: Ctx, model: &Model, index: usize) -> Result<Computed<Word>, Error> {
+    let at = sections(ctx, model)?[index];
+    Ok(Computed::new(Word(crate::wide(at)), ctx))
+}
+
+/// Where the header holds section `index`'s offset.
+fn offset_at(ctx: Ctx, index: u64) -> u64 {
+    let width = u64::try_from(ctx.pointer_width()).unwrap_or(8);
+    offsets_at(ctx) + index * width
+}
+
+/// Section `index`'s name.
+fn section(index: u64) -> &'static str {
+    usize::try_from(index)
+        .ok()
+        .and_then(|index| SECTIONS.get(index))
+        .copied()
+        .unwrap_or("a section offset")
+}
+
+/// Section `index`'s offset as a [`Place`].
+fn place(ctx: Ctx, index: u64, offset: Computed<Word>) -> Place {
+    Place {
+        offset: offset.value.0,
+        at: offset_at(ctx, index),
+        what: section(index),
     }
 }
 
-/// The fixed records' fields: record, name, type, offset and width (the same in both layouts).
-const RECORDS: [(&str, &str, &str, usize, usize); 13] = [
-    ("JOINT_INFO", "no:parent:symmetry:reserved", "u8[4]", 0, 4),
-    ("JOINT_INFO", "radius", "f32", 4, 4),
-    ("JOINT_INFO", "length", "f32", 8, 4),
-    ("JOINT_INFO", "offset", "MtFloat3", 0xc, 0xc),
-    ("PARTS_INFO", "no", "u32", 0, 4),
-    ("PARTS_INFO", "reserved", "u32[3]", 4, 0xc),
-    ("PARTS_INFO", "boundary", "MtSphere", 0x10, 0x10),
-    ("MATERIAL_NAME", "name", "char[128]", 0, NAME),
-    ("BOUNDARY_INFO", "joint", "u32", 0, 4),
-    ("BOUNDARY_INFO", "reserved", "u32[3]", 4, 0xc),
-    ("BOUNDARY_INFO", "sphere", "MtSphere", 0x10, 0x10),
-    ("BOUNDARY_INFO", "aabb", "MtAABB", 0x20, 0x20),
-    ("BOUNDARY_INFO", "obb", "MtOBB", 0x40, 0x50),
-];
-
-const fn row(
-    record: &'static str,
-    name: &'static str,
-    kind: &'static str,
-    offset: usize,
-    width: usize,
-    member: usize,
-) -> FieldRow {
-    FieldRow {
-        record,
-        name,
-        kind,
-        offset: Some(offset),
-        width: Some(width),
-        member_offset: Some(member),
-    }
-}
-
-/// `MODEL_HDR`'s rows in `layout`.
-fn header_rows(layout: Layout) -> Vec<FieldRow> {
-    let mut rows = Vec::new();
-    let counts = [
-        ("magic", "u32", 0, 4),
-        ("version", "u16", 4, 2),
-        ("jnt_num", "u16", 6, 2),
-        ("primitive_num", "u16", 8, 2),
-        ("material_num", "u16", 0xa, 2),
-        ("vertex_num", "u32", 0xc, 4),
-        ("index_num", "u32", 0x10, 4),
-        ("polygon_num", "u32", 0x14, 4),
-        ("vertexbuf_size", "u32", 0x18, 4),
-        ("texture_num", "u32", 0x1c, 4),
-        ("parts_num", "u32", 0x20, 4),
-    ];
-    for (name, kind, at, width) in counts {
-        rows.push(row("MODEL_HDR", name, kind, at, width, at));
-    }
-    let word = layout.pointer_width();
-    let mut at = 0x24;
-    if layout == Layout::Ps4 {
-        rows.push(row("MODEL_HDR", "padding1", "u32", at, 4, 0x24));
-        at += 4;
-    }
-    let size = if word == 4 { "u32" } else { "u64" };
-    for (index, name) in Sections::NAMES.into_iter().enumerate() {
-        rows.push(row("MODEL_HDR", name, size, at, word, 0x28 + 8 * index));
-        at += word;
-    }
-    for (name, kind, width, member) in [
-        ("bounding_sphere", "MtSphere", 0x10, 0x60),
-        ("bounding_box", "MtAABB", 0x20, 0x70),
-        ("modelinfo", "MODEL_INFO", 0x10, 0x90),
-    ] {
-        rows.push(row("MODEL_HDR", name, kind, at, width, member));
-        at += width;
-    }
-    rows
-}
-
-mod records;
-
-use records::{
-    read_joints, read_name, read_part, read_primitives, read_rcn, to_usize, write_joints,
-    write_name, write_primitive, write_rcn,
-};
-
-#[cfg(test)]
-mod tests;
-
-impl Resource for ModelFile {
-    const CLASS: &'static str = "rModel";
-    const EXTENSION: &'static str = "mod";
-    const PS4: Ps4Route = Ps4Route::Direct;
-    const SEASON2_VERSION: Option<u32> = Some(version16(VERSION));
-
-    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
-    }
-
-    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
-    }
-}
-
-impl FieldTable for ModelFile {
-    fn field_table(layout: Layout) -> Vec<FieldRow> {
-        Self::fields(layout)
+/// The refusal of a missing section's offset that is not 0.
+fn absent(ctx: Ctx, index: u64, offset: Computed<Word>) -> Error {
+    Error::Unexpected {
+        what: section(index),
+        at: usize::try_from(offset_at(ctx, index)).unwrap_or(usize::MAX),
+        found: offset.value.0,
+        expected: 0,
     }
 }
