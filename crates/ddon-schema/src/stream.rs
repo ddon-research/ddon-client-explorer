@@ -2,8 +2,8 @@
 //! rules (each value read whole at the cursor, `recompilation/src/MT/MtDataReader.cpp`), which
 //! every resource format here shares.
 
+use crate::Error;
 use crate::core::{Ctx, Parsed, emit_binrw, parse_binrw};
-use crate::{Error, Layout};
 use binrw::{BinRead, BinWrite};
 
 /// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
@@ -105,15 +105,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// An unsigned pointer-sized word (`size_t`, `uintptr`): a `u32` in the PC layout, a `u64`
-    /// in the PS4 one.
-    pub(crate) fn word(&mut self, layout: Layout, what: &'static str) -> Result<u64, Error> {
-        match layout {
-            Layout::Pc => self.u32(what).map(u64::from),
-            Layout::Ps4 => self.u64(what),
-        }
-    }
-
     /// A u32 in a slot `width` bytes wide (4 or 8): the bytes past the first four must be zero,
     /// since no value here needs them.
     pub(crate) fn u32_in(&mut self, width: usize, what: &'static str) -> Result<u32, Error> {
@@ -206,20 +197,6 @@ impl Writer {
 
     pub(crate) fn bool(&mut self, value: bool) {
         self.u8(u8::from(value));
-    }
-
-    /// An unsigned pointer-sized word; the PC layout refuses one past 32 bits.
-    pub(crate) fn word(
-        &mut self,
-        value: u64,
-        layout: Layout,
-        what: &'static str,
-    ) -> Result<(), Error> {
-        match layout {
-            Layout::Pc => self.u32(u32::try_from(value).map_err(|_| Error::Overflow { what })?),
-            Layout::Ps4 => self.u64(value),
-        }
-        Ok(())
     }
 
     /// A u32 in a slot `width` bytes wide, zero-extended.

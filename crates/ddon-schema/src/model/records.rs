@@ -1,293 +1,495 @@
-//! rModel's records: the joints, parts, material names, primitives with their bit fields and
-//! boundaries, and the recalculated-normal data, each read and written in a layout.
+//! rModel's records (`rModel.h`): the joints, parts, material names, primitives with their bit
+//! fields and boundaries, the model info and the recalculated-normal data.
 
-use super::{Boundary, JOINT_TABLE, Joint, NAME, Part, Primitive, Rcn, primitive_size};
-use crate::stream::{Reader, Writer, bits, narrow, pack};
-use crate::{Error, Layout, Text};
+use crate::core::{
+    Bits, Computed, Ctx, FieldRows, FieldTable, FieldType, Ps4Zeros, Word, bit_field, count,
+    pack_bits, position, refused,
+};
+use crate::{Error, FieldRow, Layout, Text};
+use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+use serde::{Deserialize, Serialize};
+use std::io::{Read, Seek, Write};
 
-pub(super) fn to_usize(value: u32) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
+/// `MATERIAL_NAME::name`'s length.
+const NAME: usize = 128;
+
+/// `rModel::JOINT_INFO`, with the joint's two matrices, which the file holds after every
+/// joint's `JOINT_INFO`.
+#[derive(FieldTable)]
+#[field_table(record = "JOINT_INFO")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Joint {
+    #[field(bits = "no:8, parent:8, symmetry:8, reserved:8", member_offset = 0)]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "no", value: (*no).into(), width: 8 },
+        Bits { name: "parent", value: (*parent).into(), width: 8 },
+        Bits { name: "symmetry", value: (*symmetry).into(), width: 8 },
+        Bits { name: "reserved", value: (*reserved).into(), width: 8 },
+    ]))]
+    packed: u32,
+    #[field(skip)]
+    #[br(calc = bit_field(packed, 0, 8))]
+    #[bw(ignore)]
+    pub no: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(packed, 8, 8))]
+    #[bw(ignore)]
+    pub parent: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(packed, 16, 8))]
+    #[bw(ignore)]
+    pub symmetry: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(packed, 24, 8))]
+    #[bw(ignore)]
+    pub reserved: u8,
+    #[field(member_offset = 4)]
+    #[serde(with = "crate::float")]
+    pub radius: f32,
+    #[field(member_offset = 8)]
+    #[serde(with = "crate::float")]
+    pub length: f32,
+    #[field(kind = "MtFloat3", member_offset = 0xc)]
+    #[serde(with = "crate::float::array")]
+    pub offset: [f32; 3],
+    /// The local matrix (`mLmat`).
+    #[field(skip)]
+    #[br(default)]
+    #[bw(ignore)]
+    #[serde(with = "crate::float::array")]
+    pub local: [f32; 16],
+    /// The inverse bind matrix (`mImat`).
+    #[field(skip)]
+    #[br(default)]
+    #[bw(ignore)]
+    #[serde(with = "crate::float::array")]
+    pub inverse: [f32; 16],
 }
 
-pub(super) fn read_joints(
-    reader: &mut Reader<'_>,
-    count: u16,
-) -> Result<(Vec<Joint>, Vec<u8>), Error> {
-    if count == 0 {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let mut joints = Vec::new();
-    for _ in 0..count {
-        let packed = reader.u32("JOINT_INFO")?;
-        joints.push(Joint {
-            no: narrow(bits(packed, 0, 8)),
-            parent: narrow(bits(packed, 8, 8)),
-            symmetry: narrow(bits(packed, 16, 8)),
-            reserved: narrow(bits(packed, 24, 8)),
-            radius: reader.f32("radius")?,
-            length: reader.f32("length")?,
-            offset: reader.f32s("offset")?,
-            local: [0.0; 16],
-            inverse: [0.0; 16],
-        });
+/// `count` joints: their `JOINT_INFO`s, then their local matrices, then their inverse ones.
+#[binrw::parser(reader, endian)]
+pub(super) fn read_joints(count: u16) -> BinResult<Vec<Joint>> {
+    let mut joints = (0..count)
+        .map(|_| Joint::read_options(reader, endian, ()))
+        .collect::<BinResult<Vec<_>>>()?;
+    for joint in &mut joints {
+        joint.local = <[f32; 16]>::read_options(reader, endian, ())?;
     }
     for joint in &mut joints {
-        joint.local = reader.f32s("mLmat")?;
+        joint.inverse = <[f32; 16]>::read_options(reader, endian, ())?;
     }
-    for joint in &mut joints {
-        joint.inverse = reader.f32s("mImat")?;
-    }
-    let table = reader.take(JOINT_TABLE, "mJointTable")?.to_vec();
-    Ok((joints, table))
+    Ok(joints)
 }
 
-pub(super) fn write_joints(writer: &mut Writer, joints: &[Joint]) {
+#[binrw::writer(writer, endian)]
+pub(super) fn write_joints(joints: &Vec<Joint>) -> BinResult<()> {
     for joint in joints {
-        writer
-            .bytes
-            .extend_from_slice(&[joint.no, joint.parent, joint.symmetry, joint.reserved]);
-        writer.f32(joint.radius);
-        writer.f32(joint.length);
-        writer.f32s(&joint.offset);
+        joint.write_options(writer, endian, ())?;
     }
     for joint in joints {
-        writer.f32s(&joint.local);
+        joint.local.write_options(writer, endian, ())?;
     }
     for joint in joints {
-        writer.f32s(&joint.inverse);
+        joint.inverse.write_options(writer, endian, ())?;
     }
+    Ok(())
 }
 
-pub(super) fn read_part(reader: &mut Reader<'_>) -> Result<Part, Error> {
-    Ok(Part {
-        no: reader.u32("PARTS_INFO::no")?,
-        reserved: [
-            reader.u32("PARTS_INFO::reserved")?,
-            reader.u32("PARTS_INFO::reserved")?,
-            reader.u32("PARTS_INFO::reserved")?,
-        ],
-        boundary: reader.f32s("PARTS_INFO::boundary")?,
-    })
+/// `rModel::PARTS_INFO`.
+#[derive(FieldTable)]
+#[field_table(record = "PARTS_INFO")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    #[field(member_offset = 0)]
+    pub no: u32,
+    #[field(kind = "u32[3]", member_offset = 4)]
+    pub reserved: [u32; 3],
+    /// `boundary`: `MtSphere`.
+    #[field(kind = "MtSphere", member_offset = 0x10)]
+    #[serde(with = "crate::float::array")]
+    pub boundary: [f32; 4],
 }
 
-pub(super) fn read_name(reader: &mut Reader<'_>) -> Result<Text, Error> {
-    let at = reader.at();
-    let bytes = reader.take(NAME, "MATERIAL_NAME")?;
-    let length = bytes
-        .iter()
-        .position(|byte| *byte == 0)
-        .ok_or(Error::Invalid {
-            what: "MATERIAL_NAME",
-            why: "it has no NUL in its 128 bytes",
+/// `rModel::MATERIAL_NAME`: a name, its NUL and zeros to 128 bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct MaterialName(pub Text);
+
+impl BinRead for MaterialName {
+    type Args<'a> = ();
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, (): ()) -> BinResult<Self> {
+        let pos = position(reader)?;
+        let mut bytes = [0; NAME];
+        reader.read_exact(&mut bytes).map_err(binrw::Error::Io)?;
+        let length = bytes.iter().position(|byte| *byte == 0).ok_or_else(|| {
+            refused(
+                pos,
+                Error::Invalid {
+                    what: "MATERIAL_NAME",
+                    why: "it has no NUL in its 128 bytes",
+                },
+            )
         })?;
-    if let Some(index) = bytes[length..].iter().position(|byte| *byte != 0) {
-        return Err(Error::NonZero {
-            what: "MATERIAL_NAME after its NUL",
-            at: at + length + index,
-        });
+        if let Some(index) = bytes[length..].iter().position(|byte| *byte != 0) {
+            let at = usize::try_from(pos).unwrap_or(usize::MAX);
+            return Err(refused(
+                pos,
+                Error::NonZero {
+                    what: "MATERIAL_NAME after its NUL",
+                    at: at.saturating_add(length + index),
+                },
+            ));
+        }
+        Ok(Self(Text::from(&bytes[..length])))
     }
-    Ok(Text::from(&bytes[..length]))
 }
 
-pub(super) fn write_name(writer: &mut Writer, name: &Text) -> Result<(), Error> {
-    let bytes = name.as_bytes();
-    if bytes.len() >= NAME {
-        return Err(Error::Overflow {
-            what: "MATERIAL_NAME",
-        });
+impl BinWrite for MaterialName {
+    type Args<'a> = ();
+
+    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, (): ()) -> BinResult<()> {
+        let pos = position(writer)?;
+        let name = self.0.as_bytes();
+        if name.contains(&0) {
+            return Err(refused(
+                pos,
+                Error::Invalid {
+                    what: "MATERIAL_NAME",
+                    why: "it holds a NUL before its end",
+                },
+            ));
+        }
+        if name.len() >= NAME {
+            return Err(refused(
+                pos,
+                Error::Overflow {
+                    what: "MATERIAL_NAME",
+                },
+            ));
+        }
+        let mut bytes = [0; NAME];
+        bytes[..name.len()].copy_from_slice(name);
+        writer.write_all(&bytes).map_err(binrw::Error::Io)
     }
-    writer.cstring(bytes, "MATERIAL_NAME")?;
-    writer.zeros(NAME - bytes.len() - 1);
-    Ok(())
 }
 
-fn read_primitive(reader: &mut Reader<'_>, layout: Layout) -> Result<(Primitive, u8), Error> {
-    let modes = reader.u32("draw_mode")?;
-    let parts = reader.u32("parts_no")?;
-    let flags = reader.u32("PRIMITIVE_INFO's flags")?;
-    let vertex_ofs = reader.u32("vertex_ofs")?;
-    let vertex_base = reader.u32("vertex_base")?;
-    let inputlayout = reader.u32("inputlayout")?;
-    let index_ofs = reader.u32("index_ofs")?;
-    let index_num = reader.u32("index_num")?;
-    let index_base = reader.u32("index_base")?;
-    let envelope = reader.u32("envelope")?;
-    let range = reader.u32("min_index")?;
-    // The PS4's padding before the pointer, then `boundary`, which the load sets.
-    reader.zeros(primitive_size(layout) - 0x2c, "PRIMITIVE_INFO::boundary")?;
-    let primitive = Primitive {
-        draw_mode: narrow(bits(modes, 0, 16)),
-        vertex_num: narrow(bits(modes, 16, 16)),
-        parts_no: narrow(bits(parts, 0, 12)),
-        material_no: narrow(bits(parts, 12, 12)),
-        lod: narrow(bits(parts, 24, 8)),
-        disp: bits(flags, 0, 1) == 1,
-        shape: bits(flags, 1, 1) == 1,
-        sort: bits(flags, 2, 1) == 1,
-        weight_num: narrow(bits(flags, 3, 5)),
-        alphapri: narrow(bits(flags, 8, 8)),
-        vertex_stride: narrow(bits(flags, 16, 8)),
-        topology: narrow(bits(flags, 24, 6)),
-        binormal_flip: bits(flags, 30, 1) == 1,
-        bridge: bits(flags, 31, 1) == 1,
-        vertex_ofs,
-        vertex_base,
-        inputlayout,
-        index_ofs,
-        index_num,
-        index_base,
-        envelope: narrow(bits(envelope, 0, 8)),
-        connect_id: narrow(bits(envelope, 16, 16)),
-        min_index: narrow(bits(range, 0, 16)),
-        max_index: narrow(bits(range, 16, 16)),
-        boundaries: Vec::new(),
-    };
-    Ok((primitive, narrow(bits(envelope, 8, 8))))
-}
-
-pub(super) fn write_primitive(
-    writer: &mut Writer,
-    p: &Primitive,
-    layout: Layout,
-) -> Result<(), Error> {
-    let boundary_num = u32::try_from(p.boundaries.len()).unwrap_or(u32::MAX);
-    writer.u32(u32::from(p.draw_mode) | u32::from(p.vertex_num) << 16);
-    writer.u32(
-        pack(p.parts_no.into(), 0, 12, "parts_no")?
-            | pack(p.material_no.into(), 12, 12, "material_no")?
-            | u32::from(p.lod) << 24,
-    );
-    writer.u32(
-        u32::from(p.disp)
-            | u32::from(p.shape) << 1
-            | u32::from(p.sort) << 2
-            | pack(p.weight_num.into(), 3, 5, "weight_num")?
-            | u32::from(p.alphapri) << 8
-            | u32::from(p.vertex_stride) << 16
-            | pack(p.topology.into(), 24, 6, "topology")?
-            | u32::from(p.binormal_flip) << 30
-            | u32::from(p.bridge) << 31,
-    );
-    for word in [
-        p.vertex_ofs,
-        p.vertex_base,
-        p.inputlayout,
-        p.index_ofs,
-        p.index_num,
-        p.index_base,
-    ] {
-        writer.u32(word);
+impl FieldTable for MaterialName {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        let mut rows = FieldRows::new(layout, "MATERIAL_NAME");
+        rows.push("name", "char[128]", Some(NAME), Some(0));
+        rows.finish()
     }
-    writer.u32(
-        u32::from(p.envelope)
-            | pack(boundary_num, 8, 8, "boundary_num")?
-            | u32::from(p.connect_id) << 16,
-    );
-    writer.u32(u32::from(p.min_index) | u32::from(p.max_index) << 16);
-    writer.zeros(primitive_size(layout) - 0x2c);
-    Ok(())
 }
 
-/// The primitives, then their boundaries, each primitive's `boundary_num` in turn; their sum
-/// must be the count the file gives.
+/// `rModel::MODEL_INFO`.
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelInfo {
+    pub middist: i32,
+    pub lowdist: i32,
+    pub light_group: u32,
+    pub memory: u16,
+    pub reserved: u16,
+}
+
+impl FieldType for ModelInfo {
+    fn kind(_: Ctx) -> &'static str {
+        "MODEL_INFO"
+    }
+
+    fn width(_: Ctx) -> Option<usize> {
+        Some(0x10)
+    }
+}
+
+/// `rModel::PRIMITIVE_INFO`, its words of bit fields apart, with its boundaries, which the file
+/// holds after every primitive.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the one-bit fields of PRIMITIVE_INFO"
+)]
+#[derive(FieldTable)]
+#[field_table(record = "PRIMITIVE_INFO")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Primitive {
+    #[field(bits = "draw_mode:16, vertex_num:16", member_offset = 0)]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "draw_mode", value: (*draw_mode).into(), width: 16 },
+        Bits { name: "vertex_num", value: (*vertex_num).into(), width: 16 },
+    ]))]
+    modes: u32,
+    #[field(skip)]
+    #[br(calc = bit_field(modes, 0, 16))]
+    #[bw(ignore)]
+    pub draw_mode: u16,
+    #[field(skip)]
+    #[br(calc = bit_field(modes, 16, 16))]
+    #[bw(ignore)]
+    pub vertex_num: u16,
+    #[field(bits = "parts_no:12, material_no:12, lod:8", member_offset = 4)]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "parts_no", value: (*parts_no).into(), width: 12 },
+        Bits { name: "material_no", value: (*material_no).into(), width: 12 },
+        Bits { name: "lod", value: (*lod).into(), width: 8 },
+    ]))]
+    parts: u32,
+    /// 12 bits.
+    #[field(skip)]
+    #[br(calc = bit_field(parts, 0, 12))]
+    #[bw(ignore)]
+    pub parts_no: u16,
+    /// 12 bits.
+    #[field(skip)]
+    #[br(calc = bit_field(parts, 12, 12))]
+    #[bw(ignore)]
+    pub material_no: u16,
+    #[field(skip)]
+    #[br(calc = bit_field(parts, 24, 8))]
+    #[bw(ignore)]
+    pub lod: u8,
+    #[field(
+        bits = "disp:1, shape:1, sort:1, weight_num:5, alphapri:8, vertex_stride:8, topology:6, binormal_flip:1, bridge:1",
+        member_offset = 8
+    )]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "disp", value: (*disp).into(), width: 1 },
+        Bits { name: "shape", value: (*shape).into(), width: 1 },
+        Bits { name: "sort", value: (*sort).into(), width: 1 },
+        Bits { name: "weight_num", value: (*weight_num).into(), width: 5 },
+        Bits { name: "alphapri", value: (*alphapri).into(), width: 8 },
+        Bits { name: "vertex_stride", value: (*vertex_stride).into(), width: 8 },
+        Bits { name: "topology", value: (*topology).into(), width: 6 },
+        Bits { name: "binormal_flip", value: (*binormal_flip).into(), width: 1 },
+        Bits { name: "bridge", value: (*bridge).into(), width: 1 },
+    ]))]
+    flags: u32,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(flags, 0, 1) != 0)]
+    #[bw(ignore)]
+    pub disp: bool,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(flags, 1, 1) != 0)]
+    #[bw(ignore)]
+    pub shape: bool,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(flags, 2, 1) != 0)]
+    #[bw(ignore)]
+    pub sort: bool,
+    /// 5 bits.
+    #[field(skip)]
+    #[br(calc = bit_field(flags, 3, 5))]
+    #[bw(ignore)]
+    pub weight_num: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(flags, 8, 8))]
+    #[bw(ignore)]
+    pub alphapri: u8,
+    #[field(skip)]
+    #[br(calc = bit_field(flags, 16, 8))]
+    #[bw(ignore)]
+    pub vertex_stride: u8,
+    /// 6 bits.
+    #[field(skip)]
+    #[br(calc = bit_field(flags, 24, 6))]
+    #[bw(ignore)]
+    pub topology: u8,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(flags, 30, 1) != 0)]
+    #[bw(ignore)]
+    pub binormal_flip: bool,
+    #[field(skip)]
+    #[br(calc = bit_field::<u8>(flags, 31, 1) != 0)]
+    #[bw(ignore)]
+    pub bridge: bool,
+    /// The primitive's first vertex, the file's value kept.
+    #[field(member_offset = 0xc)]
+    pub vertex_ofs: u32,
+    #[field(member_offset = 0x10)]
+    pub vertex_base: u32,
+    #[field(kind = "SO_HANDLE", member_offset = 0x14)]
+    pub inputlayout: u32,
+    /// The primitive's first index, the file's value kept.
+    #[field(member_offset = 0x18)]
+    pub index_ofs: u32,
+    /// The primitive's index count, the file's value kept.
+    #[field(member_offset = 0x1c)]
+    pub index_num: u32,
+    #[field(member_offset = 0x20)]
+    pub index_base: u32,
+    #[field(
+        bits = "envelope:8, boundary_num:8, connect_id:16",
+        member_offset = 0x24
+    )]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "envelope", value: (*envelope).into(), width: 8 },
+        Bits {
+            name: "boundary_num",
+            value: u32::try_from(boundaries.len()).unwrap_or(u32::MAX),
+            width: 8,
+        },
+        Bits { name: "connect_id", value: (*connect_id).into(), width: 16 },
+    ]))]
+    envelopes: u32,
+    #[field(skip)]
+    #[br(calc = bit_field(envelopes, 0, 8))]
+    #[bw(ignore)]
+    pub envelope: u8,
+    /// `connect_id`, which the load computes again; kept as the file holds it.
+    #[field(skip)]
+    #[br(calc = bit_field(envelopes, 16, 16))]
+    #[bw(ignore)]
+    pub connect_id: u16,
+    #[field(bits = "min_index:16, max_index:16", member_offset = 0x28)]
+    #[br(temp)]
+    #[bw(try_calc = pack_bits(&[
+        Bits { name: "min_index", value: (*min_index).into(), width: 16 },
+        Bits { name: "max_index", value: (*max_index).into(), width: 16 },
+    ]))]
+    range: u32,
+    /// The lowest index used, the file's value kept.
+    #[field(skip)]
+    #[br(calc = bit_field(range, 0, 16))]
+    #[bw(ignore)]
+    pub min_index: u16,
+    /// The highest index used, the file's value kept.
+    #[field(skip)]
+    #[br(calc = bit_field(range, 16, 16))]
+    #[bw(ignore)]
+    pub max_index: u16,
+    #[field(name = "padding")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(Ps4Zeros, ctx))]
+    padding: Computed<Ps4Zeros<4>>,
+    /// `boundary`, a run-time slot the load sets to the primitive's first boundary.
+    #[field(member_offset = 0x30)]
+    #[brw(args_raw = ctx)]
+    pub boundary: Word,
+    /// Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default
+    /// boundaries, which [`read_primitives`] replaces with the file's.
+    #[field(skip)]
+    #[br(calc = vec![Boundary::default(); usize::from(bit_field::<u8>(envelopes, 8, 8))])]
+    #[bw(ignore)]
+    pub boundaries: Vec<Boundary>,
+}
+
+/// `count` primitives, then their boundaries, each primitive's in turn; their sum must be the
+/// header's `boundary_num`.
+#[binrw::parser(reader, endian)]
 pub(super) fn read_primitives(
-    reader: &mut Reader<'_>,
+    ctx: Ctx,
     count: u16,
     boundary_num: u32,
-    layout: Layout,
-) -> Result<Vec<Primitive>, Error> {
-    let mut primitives = Vec::new();
-    let mut counts = Vec::new();
-    for _ in 0..count {
-        let (primitive, count) = read_primitive(reader, layout)?;
-        primitives.push(primitive);
-        counts.push(count);
+) -> BinResult<Vec<Primitive>> {
+    let pos = position(reader)?;
+    let mut primitives = (0..count)
+        .map(|_| Primitive::read_options(reader, endian, ctx))
+        .collect::<BinResult<Vec<_>>>()?;
+    let sum: usize = primitives.iter().map(|p| p.boundaries.len()).sum();
+    if usize::try_from(boundary_num).ok() != Some(sum) {
+        return Err(refused(
+            pos,
+            Error::Invalid {
+                what: "the boundaries' count",
+                why: "it is not the sum of the primitives' boundary_num",
+            },
+        ));
     }
-    let sum: usize = counts.iter().map(|count| usize::from(*count)).sum();
-    if sum != to_usize(boundary_num) {
-        return Err(Error::Invalid {
-            what: "the boundaries' count",
-            why: "it is not the sum of the primitives' boundary_num",
-        });
-    }
-    for (primitive, count) in primitives.iter_mut().zip(counts) {
-        for _ in 0..count {
-            primitive.boundaries.push(read_boundary(reader)?);
-        }
+    for boundary in primitives.iter_mut().flat_map(|p| &mut p.boundaries) {
+        *boundary = Boundary::read_options(reader, endian, ())?;
     }
     Ok(primitives)
 }
 
-fn read_boundary(reader: &mut Reader<'_>) -> Result<Boundary, Error> {
-    Ok(Boundary {
-        joint: reader.u32("BOUNDARY_INFO::joint")?,
-        reserved: [
-            reader.u32("BOUNDARY_INFO::reserved")?,
-            reader.u32("BOUNDARY_INFO::reserved")?,
-            reader.u32("BOUNDARY_INFO::reserved")?,
-        ],
-        sphere: reader.f32s("BOUNDARY_INFO::sphere")?,
-        aabb: reader.f32s("BOUNDARY_INFO::aabb")?,
-        obb: reader.f32s("BOUNDARY_INFO::obb")?,
-    })
-}
-
-pub(super) fn read_rcn(reader: &mut Reader<'_>, primitives: usize) -> Result<Option<Rcn>, Error> {
-    let triangle_num = reader.u32("RECALCNORMAL_INFO::triangle_num")?;
-    if triangle_num == 0 {
-        return Ok(None);
+#[binrw::writer(writer, endian)]
+pub(super) fn write_primitives(primitives: &Vec<Primitive>, ctx: Ctx) -> BinResult<()> {
+    for primitive in primitives {
+        primitive.write_options(writer, endian, ctx)?;
     }
-    let width = reader.u16("RECALCNORMAL_INFO::width")?;
-    let height = reader.u16("RECALCNORMAL_INFO::height")?;
-    let map_vertex_base = (0..primitives)
-        .map(|_| reader.u32("map_vertex_base"))
-        .collect::<Result<_, _>>()?;
-    let mut buffer = |what| -> Result<Vec<u8>, Error> {
-        let size = reader.u32(what)?;
-        Ok(reader.take(to_usize(size), what)?.to_vec())
-    };
-    let triangles = buffer("RECALCNORMAL_INFO::triangle")?;
-    let vertex_to_index = buffer("RECALCNORMAL_INFO::vertex_to_index")?;
-    Ok(Some(Rcn {
-        triangle_num,
-        width,
-        height,
-        map_vertex_base,
-        triangles,
-        vertex_to_index,
-    }))
-}
-
-pub(super) fn write_rcn(
-    writer: &mut Writer,
-    rcn: Option<&Rcn>,
-    primitives: usize,
-) -> Result<(), Error> {
-    let Some(rcn) = rcn else {
-        writer.u32(0);
-        return Ok(());
-    };
-    if rcn.triangle_num == 0 {
-        return Err(Error::Invalid {
-            what: "RECALCNORMAL_INFO::triangle_num",
-            why: "0 reads back as no data",
-        });
-    }
-    if rcn.map_vertex_base.len() != primitives {
-        return Err(Error::Invalid {
-            what: "map_vertex_base",
-            why: "there is not one per primitive",
-        });
-    }
-    writer.u32(rcn.triangle_num);
-    writer.u16(rcn.width);
-    writer.u16(rcn.height);
-    rcn.map_vertex_base
-        .iter()
-        .for_each(|base| writer.u32(*base));
-    for buffer in [&rcn.triangles, &rcn.vertex_to_index] {
-        writer.u32(Writer::len32(buffer.len(), "a RECALCNORMAL_INFO buffer")?);
-        writer.bytes.extend_from_slice(buffer);
+    for boundary in primitives.iter().flat_map(|p| &p.boundaries) {
+        boundary.write_options(writer, endian, ())?;
     }
     Ok(())
+}
+
+/// `rModel::BOUNDARY_INFO`.
+#[derive(FieldTable)]
+#[field_table(record = "BOUNDARY_INFO")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Boundary {
+    #[field(member_offset = 0)]
+    pub joint: u32,
+    #[field(kind = "u32[3]", member_offset = 4)]
+    pub reserved: [u32; 3],
+    /// `MtSphere`.
+    #[field(kind = "MtSphere", member_offset = 0x10)]
+    #[serde(with = "crate::float::array")]
+    pub sphere: [f32; 4],
+    /// `MtAABB`.
+    #[field(kind = "MtAABB", member_offset = 0x20)]
+    #[serde(with = "crate::float::array")]
+    pub aabb: [f32; 8],
+    /// `MtOBB`: its matrix and its extent (four floats).
+    #[field(kind = "MtOBB", member_offset = 0x40)]
+    #[serde(with = "crate::float::array")]
+    pub obb: [f32; 20],
+}
+
+/// The recalculated-normal data (`RECALCNORMAL_INFO`'s file part), after its triangle count.
+#[binrw]
+#[brw(little)]
+#[br(import(recalculated: u32, primitives: u16))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rcn {
+    /// `triangle_num`, not 0.
+    #[br(calc = recalculated)]
+    #[bw(ignore)]
+    pub triangle_num: u32,
+    pub width: u16,
+    pub height: u16,
+    /// `map_vertex_base`, one per primitive.
+    #[br(count = primitives)]
+    pub map_vertex_base: Vec<u32>,
+    #[br(temp)]
+    #[bw(try_calc = count(triangles.len(), "RECALCNORMAL_INFO::triangle"))]
+    triangle_size: u32,
+    #[br(count = triangle_size)]
+    #[serde(with = "crate::bytes")]
+    pub triangles: Vec<u8>,
+    #[br(temp)]
+    #[bw(try_calc = count(vertex_to_index.len(), "RECALCNORMAL_INFO::vertex_to_index"))]
+    vertex_to_index_size: u32,
+    #[br(count = vertex_to_index_size)]
+    #[serde(with = "crate::bytes")]
+    pub vertex_to_index: Vec<u8>,
+}
+
+impl Rcn {
+    /// The triangle count the file holds before `rcn`: 0 for none.
+    pub(super) const fn triangles(rcn: Option<&Self>) -> Result<u32, Error> {
+        match rcn {
+            None => Ok(0),
+            Some(Self {
+                triangle_num: 0, ..
+            }) => Err(Error::Invalid {
+                what: "RECALCNORMAL_INFO::triangle_num",
+                why: "0 reads back as no data",
+            }),
+            Some(rcn) => Ok(rcn.triangle_num),
+        }
+    }
 }
