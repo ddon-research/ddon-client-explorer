@@ -15,7 +15,7 @@ use crate::Failure;
 use crate::fields::{self, TableForm};
 use crate::verify::Files;
 use clap::Args;
-use ddon_schema::catalog::{self, ClassInfo};
+use ddon_schema::catalog::ClassInfo;
 use ddon_schema::{FieldRow, Layout};
 pub use diff::{Agreement, agree};
 use diff::{ReadHeader, Tally};
@@ -360,7 +360,7 @@ pub(crate) fn run(
     // An XFS class's field table is the container's: each file carries its own classes.
     let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)?
         .into_iter()
-        .partition(|format| format.kind == catalog::Kind::Xfs);
+        .partition(|format| format.family == ddon_schema::core::Family::Xfs);
     let (mut classes, mut untabled) = (Vec::new(), Vec::new());
     for format in formats {
         let Some(rows) = format.field_table(Layout::Ps4) else {
