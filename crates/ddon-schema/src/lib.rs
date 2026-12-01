@@ -30,6 +30,7 @@
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
+//! [`stage_adjoin`] (rStageAdjoinList),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
 
@@ -58,6 +59,7 @@ pub mod scheduler;
 pub mod sound_bank;
 pub mod sound_request;
 pub mod sound_source_ogg;
+pub mod stage_adjoin;
 pub mod stage_layout;
 pub mod stream_request;
 pub mod tbl2;
@@ -65,8 +67,6 @@ pub mod texture;
 pub mod wave;
 pub mod xfs;
 pub mod zone;
-
-mod stream;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -182,25 +182,6 @@ impl Error {
     }
 }
 
-/// The value read at `at` must be `expected`, or the file is refused.
-pub(crate) fn expect(
-    what: &'static str,
-    at: usize,
-    found: u64,
-    expected: u64,
-) -> Result<(), Error> {
-    if found == expected {
-        Ok(())
-    } else {
-        Err(Error::Unexpected {
-            what,
-            at,
-            found,
-            expected,
-        })
-    }
-}
-
 /// A count or offset in an error's `u64`: a `usize` fits on every target this builds for.
 pub(crate) fn wide(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
@@ -222,6 +203,13 @@ impl Text {
             Self::Utf8(text) => text.as_bytes(),
             Self::Bytes(bytes) => bytes,
         }
+    }
+}
+
+/// The empty text.
+impl Default for Text {
+    fn default() -> Self {
+        Self::Utf8(String::new())
     }
 }
 

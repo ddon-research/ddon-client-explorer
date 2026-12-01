@@ -126,6 +126,7 @@ crate::tbl2::with_tables! {
     EffectProvider(crate::effect_provider::EffectProvider);
     ModelMontage(crate::montage::ModelMontage);
     MotionList(crate::motion_list::MotionList);
+    StageAdjoinList(crate::stage_adjoin::StageAdjoinList);
     Zone(crate::zone::Zone);
     AiFsm(crate::xfs::AiFsm);
     BowActParamList(crate::xfs::BowActParamList);
