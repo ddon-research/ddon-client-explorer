@@ -13,7 +13,7 @@ use ddon_schema::sound_bank::SoundBank;
 use ddon_schema::tbl2::types::F32;
 use ddon_schema::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl2ChatMacro};
 use ddon_schema::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
-use ddon_schema::xfs::{Class, Xfs};
+use ddon_schema::xfs::{Class, QuestList, Xfs, XfsFile};
 use ddon_schema::{Layout, Text};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
@@ -101,14 +101,14 @@ fn strings() -> Vec<u8> {
     .expect("the table writes")
 }
 
-fn xfs() -> Xfs {
-    Xfs {
+fn xfs() -> QuestList {
+    QuestList(XfsFile::V15(Xfs {
         minor_version: 3,
         max_object_id: 0,
         reserved: 0,
         objects: vec![],
         root: Class::Null { inst: false, id: 0 },
-    }
+    }))
 }
 
 /// A cube map whose SH factors hold [`FLOATS`], one byte of pixels per subresource.

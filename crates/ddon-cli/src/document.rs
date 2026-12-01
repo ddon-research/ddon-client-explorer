@@ -9,22 +9,22 @@
 //!   tbl2: { achievement: { V2: { head: null, records: [{ id: 1, … }] } } }
 //! ```
 //!
-//! `data` is the schema's model under its family's name (`xfs`, `texture`), or for an rTbl2
-//! class or a class with a module of its own under `tbl2` or `class` and the class's type
-//! (`class: { gui_message: … }`), each version under its own name. A texture's
-//! pixels go to a sidecar file beside the document, its subresources one after another as the
-//! `.tex` file holds them, and the document names the sidecar and each subresource's length,
-//! under the texture's version: a reader of the document gets the header's values without
-//! megabytes of numbers, and the pixels stay a binary file. A texture of a version with no
-//! layout keeps its bytes in the document and has no sidecar. A float keeps its bits ([`ddon_schema`]'s `float` form: a finite
-//! value as a number, an infinity or a NaN as a string of its bits).
+//! `data` is a texture's model under `texture`, or for an rTbl2 class, a standalone XFS class
+//! or a class with a module of its own under `tbl2`, `xfs` or `class` and the class's type
+//! (`class: { gui_message: … }`, `xfs: { quest_list: { V15: … } }`), each version under its own
+//! name. A texture's pixels go to a sidecar file beside the document, its subresources one
+//! after another as the `.tex` file holds them, and the document names the sidecar and each
+//! subresource's length, under the texture's version: a reader of the document gets the
+//! header's values without megabytes of numbers, and the pixels stay a binary file. A texture
+//! of a version with no layout keeps its bytes in the document and has no sidecar. A float
+//! keeps its bits ([`ddon_schema`]'s `float` form: a finite value as a number, an infinity or a
+//! NaN as a string of its bits).
 
 use clap::ValueEnum;
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
 use ddon_schema::core::{Family, Resource, Rest};
 use ddon_schema::texture::{Header, Image, ShFactor, Texture};
-use ddon_schema::xfs::Xfs;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::Path;
@@ -96,7 +96,8 @@ struct Document {
 enum Data {
     /// An rTbl2 class, under `tbl2` and then the class's type.
     Tbl2(AnyResource),
-    Xfs(Xfs),
+    /// A standalone XFS class, under `xfs` and then the class's type.
+    Xfs(AnyResource),
     Texture(TextureData),
     /// A class with a module of its own, under `class` and then the module's name.
     #[serde(rename = "class")]
@@ -189,13 +190,13 @@ pub fn export(
 ) -> Result<Exported, DocumentError> {
     let mut pixels = None;
     let data = match format.kind {
-        Kind::Xfs => Data::Xfs(Xfs::read(bytes, layout)?),
         Kind::Resource(ResourceId::Texture) => {
             let (texture, sidecar) = TextureData::of(Texture::read(bytes, layout)?, pixels_file);
             pixels = sidecar;
             Data::Texture(texture)
         }
         Kind::Resource(id) if format.family == Family::Tbl2 => Data::Tbl2(id.read(bytes, layout)?),
+        Kind::Resource(id) if format.family == Family::Xfs => Data::Xfs(id.read(bytes, layout)?),
         Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
     };
     let document = Document {
@@ -233,7 +234,6 @@ pub fn import(
         .ok_or_else(|| DocumentError::UnknownClass(document.class.clone()))?;
     let layout = layout.unwrap_or(document.layout);
     let bytes = match (format.kind, document.data) {
-        (Kind::Xfs, Data::Xfs(xfs)) => xfs.write(layout)?,
         (Kind::Resource(ResourceId::Texture), Data::Texture(texture)) => {
             texture.texture(pixels)?.write(layout)?
         }
@@ -242,8 +242,13 @@ pub fn import(
         {
             model.write(layout)?
         }
+        (Kind::Resource(id), Data::Xfs(model))
+            if format.family == Family::Xfs && model.id() == id =>
+        {
+            model.write(layout)?
+        }
         (Kind::Resource(id), Data::Single(model))
-            if format.family != Family::Tbl2 && model.id() == id =>
+            if !matches!(format.family, Family::Tbl2 | Family::Xfs) && model.id() == id =>
         {
             model.write(layout)?
         }
