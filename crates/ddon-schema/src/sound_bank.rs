@@ -20,7 +20,7 @@
 use crate::Error;
 use crate::Text;
 use crate::core::{
-    Bits, Computed, Ctx, FieldTable, Ps4Route, Rest, Word, WordPad, bit_field, count, pack_bits,
+    Bits, Computed, Ctx, FieldTable, Ps4Route, Ps4Zeros, Rest, Word, bit_field, count, pack_bits,
     resource,
 };
 use binrw::binrw;
@@ -132,8 +132,8 @@ pub struct Program {
     pub padding: u8,
     #[field(name = "padding")]
     #[br(temp, args_raw = ctx)]
-    #[bw(calc = Computed::new(WordPad, ctx))]
-    first_pad: Computed<WordPad>,
+    #[bw(calc = Computed::new(Ps4Zeros, ctx))]
+    first_pad: Computed<Ps4Zeros<4>>,
     /// `mpElements` as the file holds it: the index of the program's first element.
     #[field(name = "mpElements", member_offset = 8)]
     #[brw(args_raw = ctx)]
@@ -157,8 +157,8 @@ pub struct Program {
     pub output_bus: u8,
     #[field(name = "padding")]
     #[br(temp, args_raw = ctx)]
-    #[bw(calc = Computed::new(WordPad, ctx))]
-    last_pad: Computed<WordPad>,
+    #[bw(calc = Computed::new(Ps4Zeros, ctx))]
+    last_pad: Computed<Ps4Zeros<4>>,
 }
 
 /// An element: its wave's path and `Element` from `mDTIID` on.

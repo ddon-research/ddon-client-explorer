@@ -2,7 +2,7 @@
 //! `#[derive(FieldTable)]` builds from the record's binrw declaration.
 
 use super::binary::{
-    Align, Computed, Ctx, Magic, RelOffset, Rest, SignedWord, Version16, Version32, Word, WordPad,
+    Align, Computed, Ctx, Magic, Ps4Zeros, RelOffset, Rest, SignedWord, Version16, Version32, Word,
     Zeros,
 };
 use crate::{FieldRow, Layout};
@@ -129,13 +129,17 @@ impl FieldType for SignedWord {
     }
 }
 
-impl FieldType for WordPad {
+/// None wide in the PC layout, so the PC's field table has no row for it.
+impl<const N: usize> FieldType for Ps4Zeros<N> {
     fn kind(_: Ctx) -> &'static str {
         "padding"
     }
 
     fn width(ctx: Ctx) -> Option<usize> {
-        Some(Self::width(ctx))
+        Some(match ctx.layout {
+            Layout::Pc => 0,
+            Layout::Ps4 => N,
+        })
     }
 }
 
@@ -222,15 +226,20 @@ impl FieldRows {
             .and_then(|(offset, width)| offset.checked_add(width));
     }
 
-    /// A row of a field of type `T`, its kind `T`'s unless `kind` names another.
+    /// A row of a field of type `T`, its kind `T`'s unless `kind` names another; none for a
+    /// field of no bytes in this layout.
     pub fn field<T: FieldType>(
         &mut self,
         name: &'static str,
         kind: Option<&'static str>,
         member_offset: Option<usize>,
     ) {
+        let width = T::width(self.ctx);
+        if width == Some(0) {
+            return;
+        }
         let kind = kind.unwrap_or_else(|| T::kind(self.ctx));
-        self.push(name, kind, T::width(self.ctx), member_offset);
+        self.push(name, kind, width, member_offset);
     }
 
     /// The rows of `T`, a record that continues this one: its own rows (those of its first

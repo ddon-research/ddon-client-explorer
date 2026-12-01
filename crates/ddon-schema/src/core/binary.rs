@@ -187,8 +187,9 @@ impl BinWrite for Word {
     }
 }
 
-/// A signed pointer-width word (`intptr`): an `s32` in a PC file, an `s64` in a PS4 file. A
-/// value outside `s32` is refused when written in the PC layout.
+/// A signed pointer-width word: an `s32` in a PC file, an `s64` in a PS4 file, carried
+/// sign-extended so that -1 crosses as -1. A value past `s32` is refused when written in the PC
+/// layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SignedWord(pub i64);
@@ -220,7 +221,7 @@ impl BinWrite for SignedWord {
                     refused(
                         pos,
                         Error::Overflow {
-                            what: "a pointer-width word",
+                            what: "a signed pointer-width word",
                         },
                     )
                 })?;
@@ -232,7 +233,7 @@ impl BinWrite for SignedWord {
 }
 
 /// A field the writer computes (a `#[bw(calc)]`) whose type takes the layout ([`Word`],
-/// [`WordPad`], …): it carries the layout to its write, since binrw passes a computed field no
+/// [`Ps4Zeros`], …): it carries the layout to its write, since binrw passes a computed field no
 /// arguments. Read with the layout as its arguments, like `T`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Computed<T> {
@@ -288,6 +289,38 @@ fn write_zeros<W: Write>(writer: &mut W, count: usize) -> BinResult<()> {
     writer.write_all(&vec![0; count]).map_err(binrw::Error::Io)
 }
 
+/// `N` bytes of padding the PS4 layout has and the PC layout lacks: on the PS4 read as
+/// [`Zeros`] are, on the PC nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Ps4Zeros<const N: usize>;
+
+impl<const N: usize> BinRead for Ps4Zeros<N> {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
+        if ctx.layout == Layout::Ps4 {
+            Zeros::<N>::read_options(reader, endian, ())?;
+        }
+        Ok(Self)
+    }
+}
+
+impl<const N: usize> BinWrite for Ps4Zeros<N> {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        ctx: Ctx,
+    ) -> BinResult<()> {
+        if ctx.layout == Layout::Ps4 {
+            Zeros::<N>.write_options(writer, endian, ())?;
+        }
+        Ok(())
+    }
+}
+
 /// `N` bytes no field holds: read and refused unless each is zero, written as zeros.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Zeros<const N: usize>;
@@ -305,35 +338,6 @@ impl<const N: usize> BinWrite for Zeros<N> {
 
     fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, (): ()) -> BinResult<()> {
         write_zeros(writer, N)
-    }
-}
-
-/// The bytes that pad a 4-byte field to a pointer-width slot, or a record to a pointer's
-/// alignment: none in the PC layout, four in the PS4 layout, read and refused unless each is
-/// zero, written as zeros.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct WordPad;
-
-impl WordPad {
-    /// The padding's width in `ctx`'s layout.
-    pub const fn width(ctx: Ctx) -> usize {
-        ctx.pointer_width().saturating_sub(4)
-    }
-}
-
-impl BinRead for WordPad {
-    type Args<'a> = Ctx;
-
-    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, ctx: Ctx) -> BinResult<Self> {
-        read_zeros(reader, Self::width(ctx)).map(|()| Self)
-    }
-}
-
-impl BinWrite for WordPad {
-    type Args<'a> = Ctx;
-
-    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, ctx: Ctx) -> BinResult<()> {
-        write_zeros(writer, Self::width(ctx))
     }
 }
 

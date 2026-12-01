@@ -27,7 +27,7 @@
 //! lies and the writer computes them.
 
 use crate::core::{
-    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, SignedWord, Word, WordPad,
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Rest, SignedWord, Word,
     count, position, refused, resource,
 };
 use crate::sound_request::{Speaker, SpeakerSet};
@@ -346,8 +346,8 @@ pub struct StreamElement {
     pub speaker_set_index: i32,
     #[field(name = "padding")]
     #[br(temp, args_raw = ctx)]
-    #[bw(calc = Computed::new(WordPad, ctx))]
-    pad: Computed<WordPad>,
+    #[bw(calc = Computed::new(Ps4Zeros, ctx))]
+    pad: Computed<Ps4Zeros<4>>,
     /// `mpSpeakerSet`, a run-time slot.
     #[field(name = "mpSpeakerSet")]
     #[brw(args_raw = ctx)]
@@ -375,8 +375,8 @@ pub struct DirectionalCurve {
     pub pi_radian_value: f32,
     #[field(name = "padding")]
     #[br(temp, args_raw = ctx)]
-    #[bw(calc = Computed::new(WordPad, ctx))]
-    pad: Computed<WordPad>,
+    #[bw(calc = Computed::new(Ps4Zeros, ctx))]
+    pad: Computed<Ps4Zeros<4>>,
     /// `mpElement` as the file holds it: the first element's index, -1 for none.
     #[field(name = "mpElement")]
     #[brw(args_raw = ctx)]
@@ -411,7 +411,8 @@ fn word(at: usize) -> Word {
 
 fn places(ctx: Ctx, request: &StreamRequest) -> Places {
     let width = ctx.pointer_width();
-    let pad = WordPad::width(ctx);
+    // The PS4 pads a pointer after four bytes to eight.
+    let pad = width.saturating_sub(4);
     let streams = 0x20 + 6 * width;
     let elements = streams + (width + 0x20) * request.streams.len();
     let element = ELEMENT_HEAD + pad + 2 * width;

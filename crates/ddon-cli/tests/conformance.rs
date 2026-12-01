@@ -24,10 +24,13 @@ use std::sync::OnceLock;
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
 
 /// The classes besides the rTbl2 tables whose files are counted by version status.
-const VERSIONED: [&str; 6] = [
+const VERSIONED: [&str; 9] = [
     "rEffectAnim",
     "rEffectList",
     "rEffectProvider",
+    "rGUIMessage",
+    "rMsgSet",
+    "rQuestTextData",
     "rSoundBank",
     "rSoundRequest",
     "rSoundStreamRequest",

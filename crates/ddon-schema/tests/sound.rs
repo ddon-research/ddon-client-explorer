@@ -560,7 +560,7 @@ fn a_malformed_request_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case]
 )]
 #[case::an_index_past_32_bits(
     Request { speakers: vec![Speaker { directional_curve: SignedWord(1 << 31), ..speaker() }], ..request_of(&[], &[], 0, 0) },
-    Error::Overflow { what: "a pointer-width word" }
+    Error::Overflow { what: "a signed pointer-width word" }
 )]
 fn a_request_the_pc_layout_cannot_hold_is_refused(
     #[case] request: Request,

@@ -114,16 +114,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A signed pointer-sized word, sign-extended from the PC layout's 32 bits.
-    pub(crate) fn signed_word(&mut self, layout: Layout, what: &'static str) -> Result<i64, Error> {
-        match layout {
-            Layout::Pc => self
-                .array(what)
-                .map(|bytes| i64::from(i32::from_le_bytes(bytes))),
-            Layout::Ps4 => self.array(what).map(i64::from_le_bytes),
-        }
-    }
-
     /// A u32 in a slot `width` bytes wide (4 or 8): the bytes past the first four must be zero,
     /// since no value here needs them.
     pub(crate) fn u32_in(&mut self, width: usize, what: &'static str) -> Result<u32, Error> {
@@ -228,23 +218,6 @@ impl Writer {
         match layout {
             Layout::Pc => self.u32(u32::try_from(value).map_err(|_| Error::Overflow { what })?),
             Layout::Ps4 => self.u64(value),
-        }
-        Ok(())
-    }
-
-    /// A signed pointer-sized word; the PC layout refuses one past 32 bits.
-    pub(crate) fn signed_word(
-        &mut self,
-        value: i64,
-        layout: Layout,
-        what: &'static str,
-    ) -> Result<(), Error> {
-        match layout {
-            Layout::Pc => {
-                let value = i32::try_from(value).map_err(|_| Error::Overflow { what })?;
-                self.bytes.extend_from_slice(&value.to_le_bytes());
-            }
-            Layout::Ps4 => self.bytes.extend_from_slice(&value.to_le_bytes()),
         }
         Ok(())
     }

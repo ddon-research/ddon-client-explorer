@@ -390,19 +390,19 @@ mod tests {
     #[rstest]
     #[case::a_member_cited_to_dwarf(
         &["fields", "rMsgSet"],
-        "| 5 | `cMsgGroup` | `mGroupSerial` | `u32` | 0x0 | 4 | 0x8 | DWARF |"
+        "| 6 | `cMsgGroup` | `mGroupSerial` | `u32` | 0x0 | 4 | 0x8 | DWARF |"
     )]
     #[case::a_field_of_the_reader(
         &["fields", "rMsgSet"],
-        "| 1 | `header` | `MAGIC` | `u32` | 0x0 | 4 |  | reader |"
+        "| 1 | `rMsgSet` | `MAGIC` | `u32` | 0x0 | 4 |  | reader |"
     )]
     #[case::a_width_per_layout(
         &["fields", "rGUIMessage"],
-        "| 15 | `INDEX` | `offset` | `u32` / `u64` | 0xc / 0x10 | 4 / 8 | 0x10 | DWARF |"
+        "| 20 | `INDEX` | `offset` | `u32` / `u64` | 0xc / 0x10 | 4 / 8 | 0x10 | DWARF |"
     )]
     #[case::a_field_of_one_layout_after_its_neighbour(
         &["fields", "rGUIMessage"],
-        "| 14 | `INDEX` | `padding` | `-` / `u32` | - / 0xc | - / 4 | 0xc | DWARF |"
+        "| 19 | `INDEX` | `padding` | `-` / `u32` | - / 0xc | - / 4 | 0xc | DWARF |"
     )]
     #[case::every_class(&["fields"], "## rAchievement (rTbl2)")]
     #[case::the_json_form(&["fields", "rMsgSet", "--format", "json"], "    \"class\": \"rMsgSet\",")]

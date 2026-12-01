@@ -8,14 +8,11 @@ crates/ddon-explorer/src/lib.rs
 crates/ddon-schema/src/bytes.rs
 crates/ddon-schema/src/collision.rs
 crates/ddon-schema/src/float.rs
-crates/ddon-schema/src/gui_message.rs
 crates/ddon-schema/src/lib.rs
 crates/ddon-schema/src/material.rs
 crates/ddon-schema/src/model.rs
 crates/ddon-schema/src/montage.rs
-crates/ddon-schema/src/msg_set.rs
 crates/ddon-schema/src/obj_collision.rs
-crates/ddon-schema/src/quest_text.rs
 crates/ddon-schema/src/record.rs
 crates/ddon-schema/src/render_target.rs
 crates/ddon-schema/src/scheduler.rs

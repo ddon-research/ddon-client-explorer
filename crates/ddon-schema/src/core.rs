@@ -14,8 +14,8 @@ mod resource;
 
 pub use crate::pc32::Crossing;
 pub use binary::{
-    Align, Bits, Computed, Ctx, Magic, Place, Placed, RelBounds, RelOffset, Rest, SignedWord,
-    Version16, Version32, Word, WordPad, Zeros, bit_field, count, pack_bits,
+    Align, Bits, Computed, Ctx, Magic, Place, Placed, Ps4Zeros, RelBounds, RelOffset, Rest,
+    SignedWord, Version16, Version32, Word, Zeros, bit_field, count, pack_bits,
 };
 pub(crate) use binary::{position, refused, stream_end};
 pub use ddon_client_derive::{FieldTable, resource};
