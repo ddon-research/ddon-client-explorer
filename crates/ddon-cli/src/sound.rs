@@ -3,9 +3,8 @@
 //! `<out>`; two inputs whose outputs would be the same file are both refused.
 //!
 //! `.xsew` (rSoundSourceMSADPCM) is read by [`ddon_schema::wave`] and decoded to 16-bit PCM
-//! ([`decode`]). `.sngw` (rSoundSourceOggVorbis, the PC's streams) is refused: no source this
-//! repository has states its container (the PS4 ELF has no such class, and the files are not
-//! an Ogg stream as stored).
+//! ([`decode`]). `.sngw` (rSoundSourceOggVorbis, the PC's streams) is read by
+//! [`ddon_schema::sound_source_ogg`] and its Ogg Vorbis decoded to 16-bit PCM.
 
 mod decode;
 
@@ -14,14 +13,12 @@ use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_s
 use clap::{Args, ValueEnum};
 use ddon_schema::Layout;
 use ddon_schema::core::Resource;
+use ddon_schema::sound_source_ogg::OggVorbis;
 use ddon_schema::wave::Wave;
 use decode::Pcm;
 use rayon::prelude::*;
 use std::io::Write;
 use std::path::PathBuf;
-
-/// rSoundSourceOggVorbis's extension.
-const STREAM_EXTENSION: &str = "sngw";
 
 /// The file `sound` writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -61,7 +58,9 @@ pub(crate) struct SoundArgs {
 
 /// `sound`'s files: the sources under a folder, each output named without its extension.
 const NAMING: Naming = Naming {
-    wanted: |path| has_extension(path, Wave::EXTENSION) || has_extension(path, STREAM_EXTENSION),
+    wanted: |path| {
+        has_extension(path, Wave::EXTENSION) || has_extension(path, OggVorbis::EXTENSION)
+    },
     output: |relative| relative.with_extension(""),
 };
 
@@ -76,16 +75,15 @@ pub(crate) fn run(args: &SoundArgs, out: &mut impl Write) -> Result<(), Failure>
 }
 
 fn convert(job: &Job, args: &SoundArgs) -> Converted {
-    if has_extension(&job.input, STREAM_EXTENSION) {
-        return Err(
-            "rSoundSourceOggVorbis (.sngw): refused, since no source states its \
-                    container and its bytes are not an Ogg stream as stored"
-                .to_owned(),
-        );
-    }
     let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
-    let wave = Wave::read(&bytes, args.layout).map_err(|error| error.to_string())?;
-    let pcm = decode::decode(&wave).map_err(|error| error.to_string())?;
+    let pcm = if has_extension(&job.input, OggVorbis::EXTENSION) {
+        let stream = OggVorbis::read(&bytes, args.layout).map_err(|error| error.to_string())?;
+        decode::decode_stream(&stream)
+    } else {
+        let wave = Wave::read(&bytes, args.layout).map_err(|error| error.to_string())?;
+        decode::decode(&wave)
+    }
+    .map_err(|error| error.to_string())?;
     let encoded = match args.to {
         Target::Wav => wav(&pcm),
         Target::Flac => flac(&pcm),
