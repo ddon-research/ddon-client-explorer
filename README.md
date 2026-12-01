@@ -44,6 +44,8 @@ this repository.
 | `verify <rom> [--layout pc\|ps4] [--recompress]` | Reads, writes back and compares every known file and archive; exits 1 when one does not round-trip. |
 | `texture <in…> --to dds\|png --out <dir>` | Converts rTexture files to DDS, or one mip to PNG. |
 | `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves to WAV or FLAC. |
+| `shader extract <spkg> --out <dir> [--disasm] [--fxc <fxc>]` | Writes each program of a shader package as a file (`.vso`/`.pso`, a Direct3D 9 token stream on the PC) and `programs.json` with each one's stage, offset and constant table; with `--disasm`, `fxc /dumpbin`'s listing beside each, or `unavailable` without an fxc. |
+| `shader pack <spkg> <dir> --out <spkg>` / `shader replace <spkg> <index> <file> --out <spkg>` | Writes the package again with its programs read from the folder, or one program replaced; a file that is not a token stream of the program's stage is refused. |
 | `export <in…> --to json\|yaml --out <dir>` | Writes each file of a known class as a document naming its class and layout. |
 | `import <in…> --out <dir>` | Writes each document back to its file, byte for byte. |
 | `check <in…> [--layout pc\|ps4]` | Reads each document and writes its file in memory only; exits 1 naming each problem and the place in the document it is at. |
