@@ -107,6 +107,7 @@ macro_rules! resources {
 crate::tbl2::with_tables! {
     Texture(crate::texture::Texture);
     Wave(crate::wave::Wave);
+    OggVorbis(crate::sound_source_ogg::OggVorbis);
     EffectAnim(crate::effect_anim::EffectAnim);
     GuiMessage(crate::gui_message::GuiMessage);
     MsgSet(crate::msg_set::MsgSet);

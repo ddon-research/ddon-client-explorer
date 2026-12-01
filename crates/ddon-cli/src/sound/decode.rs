@@ -1,5 +1,7 @@
-//! A wave's samples as 16-bit PCM: Microsoft ADPCM decoded by symphonia's codec, 16-bit PCM as
-//! stored; every other encoding refused with its reason.
+//! A sound's samples as 16-bit PCM: a wave's Microsoft ADPCM decoded by symphonia's codec, its
+//! 16-bit PCM as stored, every other encoding refused with its reason; a stream's Ogg Vorbis
+//! ([`ddon_schema::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
+//! codec, its first audio track's packets with the encoder's delay and padding trimmed.
 //!
 //! The `fmt ` chunk's fields are read here from [`ddon_schema::wave`]'s chunk bytes:
 //! `WAVEFORMATEX` (`wFormatTag`, `nChannels`, `nSamplesPerSec`, `nAvgBytesPerSec`,
@@ -8,11 +10,15 @@
 //! `wSamplesPerBlock`, `wNumCoef` and the coefficient pairs (`mmreg.h`; *Multimedia Standards
 //! Update*, 1994).
 
+use ddon_schema::sound_source_ogg::OggVorbis;
 use ddon_schema::wave::Wave;
 use symphonia_codec_adpcm::AdpcmDecoder;
+use symphonia_codec_vorbis::VorbisDecoder;
 use symphonia_core::audio::Channels;
 use symphonia_core::codecs::audio::well_known::CODEC_ID_ADPCM_MS;
 use symphonia_core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
+use symphonia_core::formats::{FormatOptions, FormatReader, TrackType};
+use symphonia_core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia_core::packet::Packet;
 use symphonia_core::units::{Duration, Timestamp};
 
@@ -56,6 +62,8 @@ pub(crate) enum DecodeError {
     Shape(&'static str),
     #[error("Microsoft ADPCM: {0}")]
     Codec(String),
+    #[error("Ogg Vorbis: {0}")]
+    Vorbis(String),
 }
 
 /// The `fmt ` chunk's fields `sound` uses.
@@ -238,4 +246,51 @@ fn run_decoder(
     let mut samples = Vec::new();
     buffer.copy_to_vec_interleaved::<i16>(&mut samples);
     Ok(samples)
+}
+
+/// The stream's samples: its first audio track's packets through the Vorbis decoder, in order,
+/// interleaved; a packet of another track is skipped.
+pub(crate) fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
+    let vorbis = |error: symphonia_core::errors::Error| DecodeError::Vorbis(error.to_string());
+    let source = MediaSourceStream::new(
+        Box::new(std::io::Cursor::new(stream.ogg())),
+        MediaSourceStreamOptions::default(),
+    );
+    let mut reader = symphonia_format_ogg::OggReader::try_new(source, FormatOptions::default())
+        .map_err(vorbis)?;
+    let track = reader
+        .default_track(TrackType::Audio)
+        .ok_or(DecodeError::Missing("an audio track"))?;
+    let id = track.id;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .ok_or(DecodeError::Shape(
+            "an audio track without its codec's parameters",
+        ))?
+        .clone();
+    let mut decoder =
+        VorbisDecoder::try_new(&params, &AudioDecoderOptions::default()).map_err(vorbis)?;
+    let mut samples = Vec::new();
+    let mut packet_samples = Vec::new();
+    let mut spec = None;
+    while let Some(packet) = reader.next_packet().map_err(vorbis)? {
+        if packet.track_id != id {
+            continue;
+        }
+        let buffer = decoder.decode(&packet).map_err(vorbis)?;
+        spec.get_or_insert_with(|| buffer.spec().clone());
+        buffer.copy_to_vec_interleaved::<i16>(&mut packet_samples);
+        samples.extend_from_slice(&packet_samples);
+    }
+    let spec = spec.ok_or(DecodeError::Shape("a stream without an audio packet"))?;
+    let channels = u16::try_from(spec.channels().count())
+        .map_err(|_| DecodeError::Shape("more channels than a WAV file holds"))?;
+    Ok(Pcm {
+        encoding: "OGG_VORBIS",
+        channels,
+        sample_rate: spec.rate(),
+        samples,
+    })
 }
