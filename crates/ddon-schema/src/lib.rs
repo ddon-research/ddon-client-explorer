@@ -46,7 +46,6 @@ pub mod effect_list;
 pub mod effect_provider;
 mod float;
 pub mod gui_message;
-mod image;
 pub mod material;
 pub mod model;
 pub mod montage;
@@ -68,8 +67,6 @@ pub mod texture;
 pub mod wave;
 pub mod xfs;
 pub mod zone;
-
-mod stream;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -182,25 +179,6 @@ impl Error {
             },
             Self::Overflow { .. } | Self::Invalid { .. } => self,
         }
-    }
-}
-
-/// The value read at `at` must be `expected`, or the file is refused.
-pub(crate) fn expect(
-    what: &'static str,
-    at: usize,
-    found: u64,
-    expected: u64,
-) -> Result<(), Error> {
-    if found == expected {
-        Ok(())
-    } else {
-        Err(Error::Unexpected {
-            what,
-            at,
-            found,
-            expected,
-        })
     }
 }
 

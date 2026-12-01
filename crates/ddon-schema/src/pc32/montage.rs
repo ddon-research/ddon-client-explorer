@@ -1,7 +1,5 @@
-//! rDDOModelMontage (`.dmt`, 2,038 PC files), ported from the reconstructor's
-//! `pc32/montage.rs` (031 plan-HOST-SERDE-3). The PS4 layout is DWARF's
-//! (`shared/rDDOModelMontage.h`); the load (0x65edb0, `orbis-objdump`, a lead) adds the
-//! header's address to each header pointer and to each non-zero `mindex` entry:
+//! rDDOModelMontage (`.dmt`). The layouts are `rDDOModelMontage.h`'s; `rDDOModelMontage::load`
+//! adds the header's address to each header pointer and to each non-zero `mindex` entry:
 //!
 //! | record | PC | PS4 |
 //! |---|---|---|
@@ -9,9 +7,8 @@
 //! | `mindex` | `montage_max` u32 offsets | `montage_max` pointers |
 //!
 //! The header's pointers are `parts`, `mindex`, `montage`, then the rest (`color`, `hide`, `se`,
-//! `body`, `expression`), which hold no pointer. Every PC file is laid out alike (all 2,038
-//! measured): `parts` (`parts_num` 12-byte PARTS) at the 16-byte boundary after
-//! the header, `mindex` straight after them, `montage` (`montage_num` 0x28-byte MONTAGE)
+//! `body`, `expression`), which hold no pointer. A PC file is laid out so: `parts`
+//! (`parts_num` 12-byte PARTS) at the 16-byte boundary after the header, `mindex` straight after them, `montage` (`montage_num` 0x28-byte MONTAGE)
 //! straight after `mindex`, and the rest from the 16-byte boundary after `montage` to the
 //! file's end, carried as it is. The PS4 side puts `mindex` at the next multiple of 8. Each side
 //! writes its zero padding by that rule; a gap that is not that padding, a header pointer off

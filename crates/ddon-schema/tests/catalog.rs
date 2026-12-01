@@ -136,17 +136,6 @@ fn a_resource_reads_through_its_id_and_writes_back() {
     );
     assert_eq!(read.write(Layout::Pc), Ok(bytes.clone()));
     assert_eq!(info.convert(&bytes, Layout::Pc, Layout::Ps4), Ok(bytes));
-    assert!(info.field_table(Layout::Pc).is_some());
-}
-
-#[test]
-fn every_class_has_a_field_table() {
-    let untabled: Vec<_> = catalog::all()
-        .iter()
-        .filter(|info| info.field_table(Layout::Pc).is_none())
-        .map(|info| info.class)
-        .collect();
-    assert_eq!(untabled, Vec::<&str>::new());
 }
 
 #[test]

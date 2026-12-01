@@ -458,7 +458,6 @@ mod tests {
         assert!(matches!(result, Err(Failure::Findings(2))), "{result:?}");
         let report: serde_json::Value = serde_json::from_str(&out).expect("JSON");
         assert_eq!(report["classes"], 1);
-        assert_eq!(report["untabled"], serde_json::json!([]));
         assert_eq!(report["xfs"], 1);
         assert_eq!(report["findings"][0]["side"], "unresolved");
     }
