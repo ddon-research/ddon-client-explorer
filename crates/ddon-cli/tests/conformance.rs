@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+mod shaders;
+
 /// The classes of each family that must round-trip every one of their files: XFS's ten, and
 /// every rTbl2 class with loose files that the generated table reads.
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
@@ -98,9 +100,11 @@ fn every_loose_file_of_a_known_class_round_trips() {
     for ((group, status), count) in version_statuses(paths) {
         eprintln!("conformance: {group} version status: {status} {count}");
     }
-    // Every class but the tables, of which a few have no loose file, has its files.
+    // Every class but the tables, of which a few have no loose file, and the shader classes,
+    // whose files are beside `rom`, has its files.
     let classes = ResourceId::ALL.iter().map(|id| id.info());
     let classes = classes.filter(|info| info.family != Family::Tbl2);
+    let classes = classes.filter(|info| !shaders::BESIDE_ROM.contains(&info.class));
     for class in classes.map(|info| info.class) {
         let report = reports.iter().find(|report| report.class == class);
         let files = report.map_or(0, |report| report.files);

@@ -31,7 +31,8 @@
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
-//! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
+//! [`motion_list`], [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
+//! (rShaderPackage); [`catalog`], which class reads which file.
 
 // Test code fails by panicking; these leave with the tests when they move to `tests/`.
 #![cfg_attr(
@@ -63,6 +64,8 @@ pub mod quest_text;
 pub mod record;
 pub mod render_target;
 pub mod scheduler;
+pub mod shader;
+pub mod shader_package;
 pub mod sound_bank;
 pub mod sound_request;
 pub mod stage_layout;

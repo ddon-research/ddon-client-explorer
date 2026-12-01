@@ -1,0 +1,165 @@
+//! The shader files beside `rom`: the effect file (`nativePC/usershader`) and the shader
+//! packages in `nativePC/sa/DX9`'s archives read and write back byte for byte, with their
+//! counts, and the models' input-layout handles resolve through the effect file's layouts.
+//! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
+
+use ddon_container::{Archive, Cipher};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::model::ModelFile;
+use ddon_schema::shader::{Effect, ObjectBody, Shader};
+use ddon_schema::shader_package::ShaderPackage;
+use std::path::{Path, PathBuf};
+
+/// The classes whose files are beside `rom`, which this module reads.
+pub(crate) const BESIDE_ROM: [&str; 2] = ["rShader2", "rShaderPackage"];
+
+/// The effect file's path under a client's native folder.
+const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
+
+#[test]
+fn the_shader_files_round_trip_and_the_models_layouts_resolve() {
+    let Some((rom, paths)) = super::walked() else {
+        return;
+    };
+    let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let Ok(bytes) = std::fs::read(native.join(EFFECT)) else {
+        eprintln!("conformance: shaders unavailable (no {EFFECT} beside rom)");
+        return;
+    };
+    let effect = read_effect(&bytes, Layout::Pc);
+    for archive in ["root", "launcher"] {
+        let path = native.join(format!("sa/DX9/{archive}.arc"));
+        for (name, package) in packages(&path, Layout::Pc) {
+            report(&name, &package, Layout::Pc);
+        }
+    }
+    let (resolved, primitives) = resolve(&effect, paths);
+    eprintln!(
+        "conformance: rModel: {resolved} of {primitives} primitives' input layouts resolve \
+         through the effect file's by their handle's low 12 bits, with the primitive's stride"
+    );
+    let ps4 = std::env::var_os("DDON_PS4_CLIENT_DIR").map(PathBuf::from);
+    let Some(ps4) = ps4.filter(|folder| folder.is_dir()) else {
+        eprintln!("conformance: PS4 shaders unavailable (DDON_PS4_CLIENT_DIR names no folder)");
+        return;
+    };
+    let bytes = std::fs::read(ps4.join(EFFECT)).expect("the PS4 effect file reads");
+    let ps4_effect = read_effect(&bytes, Layout::Ps4);
+    assert_eq!(ps4_effect.kinds(), effect.kinds());
+    for archive in ["root", "launcher"] {
+        let path = ps4.join(format!("sa/PS4/{archive}.arc"));
+        for (name, package) in packages(&path, Layout::Ps4) {
+            report(&name, &package, Layout::Ps4);
+        }
+    }
+}
+
+/// The effect file read in `layout`, written back identically, its counts reported.
+fn read_effect(bytes: &[u8], layout: Layout) -> Effect {
+    let shader = Shader::read(bytes, layout).expect("the effect file reads");
+    same(
+        &shader.write(layout).expect("and writes"),
+        bytes,
+        "the effect file",
+    );
+    let effect = shader
+        .effect()
+        .expect("the effect file is version 33")
+        .clone();
+    let kinds = effect.kinds();
+    let layouts = effect.input_layouts().count();
+    let buffers = effect
+        .objects
+        .iter()
+        .flatten()
+        .filter(|object| matches!(object.body, ObjectBody::ConstantBuffer(_)))
+        .count();
+    eprintln!(
+        "conformance: rShader2 ({layout}): {} bytes round-tripped, {} objects {kinds:?}; \
+         {layouts} input layouts and {buffers} constant buffers read field by field",
+        bytes.len(),
+        effect.objects.len()
+    );
+    effect
+}
+
+/// Each shader package in the archive at `path`, read and written back identically.
+fn packages(path: &Path, layout: Layout) -> Vec<(String, ShaderPackage)> {
+    let bytes = std::fs::read(path).expect("the archive reads");
+    let cipher = Cipher::pc().expect("the PC key");
+    let archive = match Archive::read(&bytes, &cipher).expect("the archive opens") {
+        Archive::Resources(archive) => Some(archive),
+        Archive::Ids(_) => None,
+    };
+    let archive = archive.expect("an archive of resources");
+    archive
+        .entries
+        .iter()
+        .map(|entry| {
+            let data = entry.inflate().expect("the entry inflates").data;
+            let package = ShaderPackage::read(&data, layout).expect("the package reads");
+            same(
+                &package.write(layout).expect("and writes"),
+                &data,
+                "a package",
+            );
+            (entry.info().path_text(), package)
+        })
+        .collect()
+}
+
+/// Fails with the first byte where `written` differs from `read`.
+fn same(written: &[u8], read: &[u8], what: &str) {
+    let first = written.iter().zip(read).position(|(a, b)| a != b);
+    assert!(
+        written == read,
+        "{what} writes back differently: {} bytes for {}, first at {first:?}",
+        written.len(),
+        read.len()
+    );
+}
+
+fn report(name: &str, package: &ShaderPackage, layout: Layout) {
+    let core = package.package().expect("version 36");
+    let body: usize = core.programs().map(|program| program.code.len()).sum();
+    eprintln!(
+        "conformance: rShaderPackage ({layout}) {name}: round-tripped; {} shaders, vs {}, ps {}, \
+         gs {}, {} input sets, {} table entries, {} resources, body {body} bytes",
+        core.shader_num,
+        core.vertex.len(),
+        core.pixel.len(),
+        core.geometry.len(),
+        core.inputs.len(),
+        core.tables.len(),
+        core.resources.len()
+    );
+}
+
+/// How many of the models' primitives have an input-layout handle whose low 12 bits index an
+/// input layout of `effect` with the primitive's vertex stride, of how many.
+fn resolve(effect: &Effect, paths: &[PathBuf]) -> (usize, usize) {
+    let (mut resolved, mut primitives) = (0, 0);
+    for path in paths
+        .iter()
+        .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
+    {
+        let bytes = std::fs::read(path).expect("the model reads");
+        let Ok(model) = ModelFile::read(&bytes, Layout::Pc) else {
+            continue;
+        };
+        for primitive in &model.primitives {
+            primitives += 1;
+            let slot = usize::try_from(primitive.inputlayout & 0xfff).expect("12 bits");
+            let layout = effect.objects.get(slot).and_then(Option::as_ref);
+            let layout = layout.and_then(|object| match &object.body {
+                ObjectBody::InputLayout(layout) => Some(layout),
+                _ => None,
+            });
+            if layout.is_some_and(|layout| layout.stride == u16::from(primitive.vertex_stride)) {
+                resolved += 1;
+            }
+        }
+    }
+    (resolved, primitives)
+}

@@ -176,6 +176,8 @@ crate::tbl2::with_tables! {
     ModelMontage(crate::montage::ModelMontage) table;
     MotionList(crate::motion_list::MotionList) table;
     Zone(crate::zone::Zone) table;
+    Shader(crate::shader::Shader) table;
+    ShaderPackage(crate::shader_package::ShaderPackage) table;
 }
 
 impl AnyResource {
