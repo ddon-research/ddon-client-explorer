@@ -40,6 +40,7 @@ macro_rules! embedded {
         }
     };
 }
+pub(crate) use embedded;
 
 #[rustfmt::skip]
 mod classes;
