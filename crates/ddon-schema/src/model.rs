@@ -27,6 +27,7 @@
 //! (their formats are the input layouts' and the shaders').
 
 mod records;
+pub mod vertex;
 
 pub use records::{Boundary, Joint, MaterialName, ModelInfo, Part, Primitive, Rcn};
 
