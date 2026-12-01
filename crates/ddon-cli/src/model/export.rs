@@ -9,7 +9,10 @@
 
 use super::attributes;
 use super::document::{Builder, Stored, Use, extras};
-use super::sidecar::{FORMAT, Gap, MaterialMap, PrimitiveMap, Quantisation, Sidecar, TextureMap};
+use super::invert::{self, Target};
+use super::sidecar::{
+    Extent, FORMAT, Gap, MaterialMap, PrimitiveMap, Quantisation, Sidecar, TextureMap, digest,
+};
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
 use ddon_schema::model::{Joint, Model, Primitive};
@@ -22,7 +25,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 /// `PRIMITIVE_INFO::topology`'s `nDraw::PRIMITIVE_TOPOLOGY` as a glTF mode.
-fn mode(topology: u8) -> Option<Mode> {
+pub(super) fn mode(topology: u8) -> Option<Mode> {
     match topology {
         0 => Some(Mode::Points),
         1 => Some(Mode::Lines),
@@ -102,6 +105,7 @@ pub(super) fn export(
         .map(|(node, _)| *node)
         .collect();
     let mut primitives = Vec::new();
+    let mut positions = Vec::new();
     for (index, primitive) in model.primitives.iter().enumerate() {
         let mut map = PrimitiveMap {
             mesh: None,
@@ -111,8 +115,9 @@ pub(super) fn export(
             index_offset: primitive.vertex_ofs,
             refused: None,
             replaced: BTreeMap::new(),
+            kept: Vec::new(),
         };
-        match mesh(&mut builder, source, index, &mut map) {
+        match mesh(&mut builder, source, index, &mut map, &mut positions) {
             Ok((mesh, skinned)) => {
                 let node = builder.root.push(Node {
                     mesh: Some(mesh),
@@ -138,8 +143,11 @@ pub(super) fn export(
         });
         builder.root.scene = Some(scene);
     }
-    builder.root.extras = extras(&serde_json::json!({ "sidecar": format!("{name}.ddon.json") }));
-    let sidecar = sidecar(source, primitives, materials);
+    let sidecar = sidecar(source, primitives, materials, &positions);
+    builder.root.extras = extras(&serde_json::json!({
+        "sidecar": format!("{name}.ddon.json"),
+        "model": digest(&sidecar.model),
+    }));
     let uri = match container {
         Container::Gltf => Some(format!("{name}.bin")),
         Container::Glb => None,
@@ -163,6 +171,7 @@ fn sidecar(
     source: &Source<'_>,
     primitives: Vec<PrimitiveMap>,
     materials: Vec<MaterialMap>,
+    positions: &[[f32; 3]],
 ) -> Sidecar {
     let model = source.model;
     let quantisation = model.quantisation();
@@ -174,6 +183,7 @@ fn sidecar(
             indices: Vec::new(),
             ..model.clone()
         },
+        positions: Extent::of(positions.iter(), centre(model)),
         quantisation: Quantisation {
             offset: quantisation.offset,
             scale: quantisation.scale,
@@ -220,6 +230,12 @@ fn layout_name(source: &Source<'_>, primitive: &Primitive) -> Option<String> {
     let object = source.effect.objects.get(index.ok()?)?.as_ref()?;
     let name = object.name.as_ref()?;
     Some(String::from_utf8_lossy(name.as_bytes()).into_owned())
+}
+
+/// The centre of the model's sphere.
+pub(super) fn centre(model: &Model) -> [f32; 3] {
+    let [x, y, z, _] = model.bounding_sphere;
+    [x, y, z]
 }
 
 /// `matrix` with its last row exactly 0, 0, 0, 1, as glTF's joint and inverse bind matrices
@@ -303,6 +319,7 @@ fn mesh(
     source: &Source<'_>,
     index: usize,
     map: &mut PrimitiveMap,
+    positions: &mut Vec<[f32; 3]>,
 ) -> Result<(Index<Mesh>, bool), String> {
     let model = source.model;
     let primitive = &model.primitives[index];
@@ -312,6 +329,30 @@ fn mesh(
         .vertices(index, source.effect)
         .map_err(|error| error.to_string())?;
     let mapped = attributes::attributes(&vertices, model)?;
+    let layout = primitive
+        .input_layout(source.effect)
+        .map_err(|error| error.to_string())?;
+    let target = Target {
+        layout,
+        elements: &mapped.elements,
+        model,
+        count: vertices.count,
+    };
+    let range = primitive
+        .vertex_range()
+        .map_err(|error| error.to_string())?;
+    let stored = model
+        .vertices
+        .get(range)
+        .ok_or("its vertices lie past the vertex buffer")?;
+    for attribute in &mapped.attributes {
+        if let (Semantic::Positions, attributes::Values::F32 { values, .. }) =
+            (&attribute.semantic, &attribute.values)
+        {
+            positions.extend(values.as_chunks::<3>().0);
+        }
+    }
+    map.kept = invert::kept(&target, &mapped.attributes, &mapped.replaced, stored);
     map.elements = mapped.elements;
     map.replaced = mapped.replaced;
     let indices = local_indices(model, primitive)?;

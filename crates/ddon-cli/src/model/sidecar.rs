@@ -30,6 +30,9 @@ pub struct Sidecar {
     pub model: Model,
     /// How the positions the glTF document holds were scaled from the stored values.
     pub quantisation: Quantisation,
+    /// Where the positions the glTF document holds reach; `None` for none.
+    #[serde(default)]
+    pub positions: Option<Extent>,
     /// Each primitive, in the model's order.
     pub primitives: Vec<PrimitiveMap>,
     /// The vertex buffer's bytes no primitive's vertices cover.
@@ -38,6 +41,46 @@ pub struct Sidecar {
     pub index_gaps: Vec<Gap>,
     /// Each material, by the model's material names, with the textures its states name.
     pub materials: Vec<MaterialMap>,
+}
+
+/// Where the glTF document's positions reach: their least and greatest coordinates, and the
+/// greatest distance of one from the centre of the model's sphere. An import grows the model's
+/// box and sphere only where its positions pass these.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Extent {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    pub farthest: f32,
+}
+
+impl Extent {
+    /// The extent of the finite `positions` about `centre`; `None` for none.
+    pub(super) fn of<'p>(
+        positions: impl Iterator<Item = &'p [f32; 3]>,
+        centre: [f32; 3],
+    ) -> Option<Self> {
+        let mut extent: Option<Self> = None;
+        for position in positions.filter(|position| position.iter().all(|v| v.is_finite())) {
+            let distance = position
+                .iter()
+                .zip(centre)
+                .map(|(value, centre)| (value - centre) * (value - centre))
+                .sum::<f32>()
+                .sqrt();
+            let extent = extent.get_or_insert(Self {
+                min: *position,
+                max: *position,
+                farthest: distance,
+            });
+            for axis in 0..3 {
+                extent.min[axis] = extent.min[axis].min(position[axis]);
+                extent.max[axis] = extent.max[axis].max(position[axis]);
+            }
+            extent.farthest = extent.farthest.max(distance);
+        }
+        extent
+    }
 }
 
 /// A position stored as a normalised integer is `offset + value * scale`.
@@ -59,6 +102,10 @@ pub struct PrimitiveMap {
     pub input_layout: Option<String>,
     /// Each element of that layout and the attribute that holds its values.
     pub elements: Vec<ElementMap>,
+    /// The vertices whose bytes the glTF values do not give back (a normal stored shorter than
+    /// unit length, a tangent's fourth value), as stored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<Kept>,
     /// What an index of the glTF document adds to give the stored one: `vertex_ofs`.
     pub index_offset: u32,
     /// Why the primitive was not exported, where it was not.
@@ -74,6 +121,16 @@ pub struct PrimitiveMap {
 pub struct Replaced {
     pub vertex: usize,
     pub bits: Vec<u32>,
+}
+
+/// A vertex's bytes as the vertex buffer stores them, which its glTF values do not give back.
+/// An import takes them where the vertex's glTF values are still the ones they give.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Kept {
+    pub vertex: usize,
+    #[serde(with = "base64_bytes")]
+    pub bytes: Vec<u8>,
 }
 
 /// An input element and the glTF attribute that holds its values.
@@ -125,6 +182,14 @@ pub struct TextureMap {
     pub file: Option<String>,
     /// Why it was not written, where it was not.
     pub missing: Option<String>,
+}
+
+/// The SHA-256 of `model`'s JSON, in hexadecimal: the document names it in its `extras`, so
+/// that an import refuses a sidecar of another model.
+pub(super) fn digest(model: &Model) -> String {
+    use sha2::{Digest, Sha256};
+    let json = serde_json::to_vec(model).unwrap_or_default();
+    base16ct::lower::encode_string(&Sha256::digest(json))
 }
 
 /// Bytes as standard base64.

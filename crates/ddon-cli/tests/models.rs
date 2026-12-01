@@ -6,162 +6,25 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+mod model_fixture;
+
 use ddon_cli::model::{Container, Exported, Sidecar, Source, export};
-use ddon_schema::core::{RelOffset, Resource, Rest, Word};
+use ddon_schema::core::{RelOffset, Resource, Rest};
 use ddon_schema::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
 use ddon_schema::model::vertex::Format;
-use ddon_schema::model::{Joint, MaterialName, Model, ModelInfo, Primitive};
-use ddon_schema::shader::{ConstantBuffer, Effect, InputElement, InputLayout, Object, ObjectBody};
+use ddon_schema::model::{Model, Primitive};
+use ddon_schema::shader::Effect;
 use ddon_schema::texture::{Header, Image, Texture};
 use ddon_schema::{Layout, Text};
 use gltf::Semantic;
 use gltf::accessor::{DataType, Dimensions};
+use model_fixture::{Extra, MATERIAL, effect, element, extra, model};
 use rstest::rstest;
 
-/// The material name of every primitive.
-const MATERIAL: &str = "body";
 /// The texture state's object in [`effect`].
 const ALBEDO_OBJECT: u32 = 2;
 /// A texture path the material names.
 const ALBEDO: &str = "obj\\test\\body_BM";
-
-fn element(sname: &str, sindex: u8, format: Format, count: u8, offset: u16) -> InputElement {
-    InputElement {
-        sname: Some(Text::from(sname)),
-        sindex,
-        format: format.ief(),
-        count,
-        start: 0,
-        offset,
-        instance: false,
-    }
-}
-
-/// An element after the F32 position at offset 0, and the bytes of one vertex of it.
-struct Extra {
-    elements: Vec<InputElement>,
-    bytes: Vec<u8>,
-}
-
-fn extra(elements: Vec<InputElement>, bytes: &[u8]) -> Extra {
-    Extra {
-        elements,
-        bytes: bytes.to_vec(),
-    }
-}
-
-/// An effect file whose object 1 is a layout of a position of three floats then `extra`, and
-/// object 2 the texture `tAlbedoMap`.
-fn effect(extra: &Extra) -> Effect {
-    let mut elements = vec![element("Position", 0, Format::F32, 3, 0)];
-    elements.extend(extra.elements.iter().cloned());
-    let layout = InputLayout {
-        stride: u16::try_from(12 + extra.bytes.len()).expect("a stride"),
-        elements,
-    };
-    let object = |name: &str, kind, body| Object {
-        name: Some(Text::from(name)),
-        sname: None,
-        kind,
-        attr: 0,
-        sindex: 0,
-        index: 1,
-        hash: 0,
-        body,
-    };
-    let buffer = ConstantBuffer {
-        id: 0,
-        variables: Vec::new(),
-        initial_values: Vec::new(),
-    };
-    Effect {
-        shader_version: 0,
-        objects: vec![
-            None,
-            Some(object("IATest", 9, ObjectBody::InputLayout(layout))),
-            Some(object("tAlbedoMap", 1, ObjectBody::ConstantBuffer(buffer))),
-        ],
-        string_pool: Vec::new(),
-        fill: 0,
-    }
-}
-
-/// A model of one triangle, its vertices a position and `extra` each, with `joints` joints.
-fn model(extra: &Extra, joints: u8) -> Model {
-    let stride = 12 + extra.bytes.len();
-    let mut vertices = Vec::new();
-    for vertex in 0..3u8 {
-        for value in [f32::from(vertex), 1.0 - f32::from(vertex), 0.5] {
-            vertices.extend(value.to_le_bytes());
-        }
-        vertices.extend(&extra.bytes);
-    }
-    let primitive = Primitive {
-        draw_mode: 0,
-        vertex_num: 3,
-        parts_no: 0,
-        material_no: 0,
-        lod: 0xff,
-        disp: true,
-        shape: false,
-        sort: false,
-        weight_num: 0,
-        alphapri: 0,
-        vertex_stride: u8::try_from(stride).expect("a stride"),
-        topology: 3,
-        binormal_flip: false,
-        bridge: false,
-        vertex_ofs: 0,
-        vertex_base: 0,
-        inputlayout: 1,
-        index_ofs: 0,
-        index_num: 3,
-        index_base: 0,
-        envelope: 0,
-        connect_id: 1,
-        min_index: 0,
-        max_index: 2,
-        boundary: Word(0),
-        boundaries: Vec::new(),
-    };
-    let identity = [
-        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-    ];
-    Model {
-        vertex_num: None,
-        polygon_num: None,
-        texture_num: 0,
-        bounding_sphere: [0.0; 4],
-        bounding_box: [-1.0, -1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0],
-        model_info: ModelInfo {
-            middist: 0,
-            lowdist: 0,
-            light_group: 0,
-            memory: 0,
-            reserved: 0,
-        },
-        joints: (0..joints)
-            .map(|no| Joint {
-                no,
-                parent: if no == 0 { 0xff } else { no - 1 },
-                symmetry: no,
-                reserved: 0,
-                radius: 1.0,
-                length: 1.0,
-                offset: [0.0; 3],
-                local: identity,
-                inverse: identity,
-            })
-            .collect(),
-        joint_table: if joints == 0 { vec![] } else { vec![0xff; 256] },
-        parts: Vec::new(),
-        materials: vec![MaterialName(Text::from(MATERIAL))],
-        primitives: vec![primitive],
-        vertices,
-        indices: [0u16, 1, 2].iter().flat_map(|i| i.to_le_bytes()).collect(),
-        rcn: None,
-    }
-}
 
 /// A material file whose one material, named [`MATERIAL`], samples [`ALBEDO`] as its
 /// `tAlbedoMap`.

@@ -1,0 +1,382 @@
+//! `model import` through its public API: synthetic models exported to glTF and imported back,
+//! byte for byte unedited, through the reader's invariants edited, and refused by name.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+mod model_fixture;
+
+use ddon_cli::model::{
+    Container, ImportError, ImportSource, Imported, Sidecar, Source, export, import,
+};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::model::vertex::Format;
+use ddon_schema::model::{Model, ModelFile};
+use ddon_schema::shader::Effect;
+use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
+use gltf::json::mesh::Semantic;
+use gltf::json::validation::{Checked, USize64};
+use model_fixture::{Extra, effect, element, extra, model};
+use rstest::rstest;
+
+/// A model's glTF document (a `.glb`) and its sidecar, through the sidecar's JSON.
+fn exported(model: &Model, effect: &Effect) -> (Vec<u8>, Sidecar) {
+    let no_texture = |path: &str| Err(format!("no {path}.tex"));
+    let source = Source {
+        model,
+        layout: Layout::Pc,
+        effect,
+        materials: None,
+        texture: &no_texture,
+    };
+    let exported = export(&source, Container::Glb, "test").expect("the model exports");
+    let json = serde_json::to_vec(&exported.sidecar).expect("the sidecar writes");
+    let sidecar = serde_json::from_slice(&json).expect("the sidecar reads");
+    (exported.document, sidecar)
+}
+
+fn imported(document: &[u8], sidecar: &Sidecar, effect: &Effect) -> Result<Imported, ImportError> {
+    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    import(&ImportSource {
+        document,
+        sidecar,
+        effect,
+        buffer: &no_buffer,
+    })
+}
+
+fn written(model: Model) -> Vec<u8> {
+    ModelFile::V210(model)
+        .write(Layout::Pc)
+        .expect("the model writes")
+}
+
+/// A skinned vertex: four joints (U8) and four weights (U8N).
+fn skinned() -> Extra {
+    extra(
+        vec![
+            element("Joint", 0, Format::U8, 4, 12),
+            element("Weight", 0, Format::U8N, 4, 16),
+        ],
+        &[0, 1, 0, 0, 128, 127, 0, 0],
+    )
+}
+
+/// A vertex weighted to four joints.
+fn four_joints() -> Extra {
+    extra(
+        vec![
+            element("Joint", 0, Format::U8, 4, 12),
+            element("Weight", 0, Format::U8N, 4, 16),
+        ],
+        &[0, 1, 2, 3, 64, 64, 64, 63],
+    )
+}
+
+#[rstest]
+#[case::position_only(extra(vec![], &[]), 0)]
+#[case::normal_packed(extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[0xff, 0xfd, 0xf7, 0xdf]), 0)]
+#[case::normal_shorter_than_unit(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[0, 60, 100, 0]), 0)]
+#[case::normal_of_no_length(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[0, 0, 0, 0]), 0)]
+#[case::tangent_and_sign(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[127, 0, 0, 0x81]), 0)]
+#[case::tangent_fourth_zero(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[0, 127, 127, 0]), 0)]
+#[case::texcoord_f16(extra(vec![element("TexCoord", 0, Format::F16, 2, 12)], &[0, 0x38, 0, 0x3c]), 0)]
+#[case::texcoord_and_alias(
+    extra(
+        vec![element("TexCoord", 0, Format::F16, 2, 12), element("UV_Primary", 0, Format::F16, 2, 12)],
+        &[0, 0x38, 0, 0x3c],
+    ),
+    0
+)]
+#[case::colour_u8nl_and_alpha(
+    extra(
+        vec![element("VertexColor", 0, Format::U8NL, 3, 12), element("VertexAlpha", 0, Format::U8N, 1, 15)],
+        &[10, 20, 30, 255],
+    ),
+    0
+)]
+#[case::colour_color4n(extra(vec![element("VertexColor", 0, Format::Color4N, 1, 12)], &[1, 2, 3, 4]), 0)]
+#[case::colour_f32(extra(vec![element("Color", 0, Format::F32, 1, 12)], &[0, 0, 0x80, 0x3f]), 0)]
+#[case::occlusion_u8n(extra(vec![element("Occlusion", 0, Format::U8N, 1, 12)], &[128, 0, 0, 0]), 0)]
+#[case::skinned(skinned(), 2)]
+#[case::four_joints(four_joints(), 4)]
+fn an_unedited_model_imports_byte_for_byte(#[case] extra: Extra, #[case] joints: u8) {
+    let original = model(&extra, joints);
+    let effect = effect(&extra);
+    let (document, sidecar) = exported(&original, &effect);
+    let imported = imported(&document, &sidecar, &effect).expect("the model imports");
+    assert_eq!(imported.notes, Vec::<String>::new());
+    assert_eq!(written(imported.model), written(original));
+}
+
+/// The glTF document with `edit` applied to its JSON and binary chunk.
+fn rewritten(document: &[u8], edit: impl FnOnce(&mut gltf::json::Root, &mut Vec<u8>)) -> Vec<u8> {
+    let gltf = gltf::Gltf::from_slice(document).expect("the document reads");
+    let mut blob = gltf.blob.clone().expect("a binary chunk");
+    let mut root = gltf.document.into_json();
+    edit(&mut root, &mut blob);
+    root.buffers[0].byte_length = USize64::from(blob.len());
+    let mut json = root.to_vec().expect("the document writes");
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+    let glb = gltf::binary::Glb {
+        header: gltf::binary::Header {
+            magic: *b"glTF",
+            version: 2,
+            length: u32::try_from(12 + 8 + json.len() + 8 + blob.len()).expect("a length"),
+        },
+        json: json.into(),
+        bin: Some(blob.into()),
+    };
+    glb.to_vec().expect("the glb writes")
+}
+
+/// Accessor `accessor`'s bytes.
+fn accessor_bytes(root: &gltf::json::Root, blob: &[u8], accessor: usize) -> Vec<u8> {
+    let accessor = &root.accessors[accessor];
+    let view = &root.buffer_views[accessor.buffer_view.expect("a view").value()];
+    let start = usize::try_from(view.byte_offset.map_or(0, |offset| offset.0)).expect("an offset");
+    let length = usize::try_from(view.byte_length.0).expect("a length");
+    blob[start..start + length].to_vec()
+}
+
+/// Accessor `accessor` over `bytes`, `count` values, appended to the binary chunk.
+fn replace_accessor(
+    root: &mut gltf::json::Root,
+    blob: &mut Vec<u8>,
+    accessor: usize,
+    bytes: &[u8],
+    count: usize,
+) {
+    while !blob.len().is_multiple_of(4) {
+        blob.push(0);
+    }
+    let mut view = root.buffer_views[root.accessors[accessor]
+        .buffer_view
+        .expect("a view")
+        .value()]
+    .clone();
+    view.byte_offset = Some(USize64::from(blob.len()));
+    view.byte_length = USize64::from(bytes.len());
+    blob.extend_from_slice(bytes);
+    let view = root.push(view);
+    let accessor = &mut root.accessors[accessor];
+    accessor.buffer_view = Some(view);
+    accessor.count = USize64::from(count);
+}
+
+/// Vertex 0 moved to `moved` and `added` copies of vertex 2 after the three, the last of them
+/// at `last`; the indices the triangle and one more, of vertices 2, 1 and the last.
+fn edited(document: &[u8], moved: [f32; 3], added: usize, last: [f32; 3]) -> Vec<u8> {
+    rewritten(document, |root, blob| {
+        let attributes: Vec<(Semantic, usize)> = root.meshes[0].primitives[0]
+            .attributes
+            .iter()
+            .filter_map(|(semantic, accessor)| match semantic {
+                Checked::Valid(semantic) => Some((semantic.clone(), accessor.value())),
+                Checked::Invalid => None,
+            })
+            .collect();
+        for (semantic, accessor) in attributes {
+            let mut bytes = accessor_bytes(root, blob, accessor);
+            let size = bytes.len() / 3;
+            let copy = bytes[2 * size..3 * size].to_vec();
+            for _ in 0..added {
+                bytes.extend_from_slice(&copy);
+            }
+            if semantic == Semantic::Positions {
+                let floats = |position: [f32; 3]| {
+                    position
+                        .into_iter()
+                        .flat_map(f32::to_le_bytes)
+                        .collect::<Vec<u8>>()
+                };
+                bytes[..12].copy_from_slice(&floats(moved));
+                let end = bytes.len();
+                bytes[end - 12..].copy_from_slice(&floats(last));
+                root.accessors[accessor].min = None;
+                root.accessors[accessor].max = None;
+                let values: Vec<f32> = bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|chunk| f32::from_le_bytes(*chunk))
+                    .collect();
+                let bound = |pick: fn(f32, f32) -> f32| {
+                    (0..3)
+                        .map(|axis| {
+                            values
+                                .iter()
+                                .skip(axis)
+                                .step_by(3)
+                                .copied()
+                                .reduce(pick)
+                                .expect("a value")
+                        })
+                        .collect::<Vec<f32>>()
+                };
+                root.accessors[accessor].min = serde_json::to_value(bound(f32::min)).ok();
+                root.accessors[accessor].max = serde_json::to_value(bound(f32::max)).ok();
+            }
+            replace_accessor(root, blob, accessor, &bytes, 3 + added);
+        }
+        let indices = root.meshes[0].primitives[0]
+            .indices
+            .expect("indices")
+            .value();
+        let last = u16::try_from(2 + added).expect("a u16 index");
+        let values: Vec<u8> = [0u16, 1, 2, 2, 1, last]
+            .iter()
+            .flat_map(|i| i.to_le_bytes())
+            .collect();
+        root.accessors[indices].component_type =
+            Checked::Valid(GenericComponentType(ComponentType::U16));
+        root.accessors[indices].type_ = Checked::Valid(Type::Scalar);
+        replace_accessor(root, blob, indices, &values, 6);
+    })
+}
+
+#[test]
+fn a_moved_vertex_and_an_added_triangle_import_through_the_readers_invariants() {
+    let extra = skinned();
+    let original = model(&extra, 2);
+    let effect = effect(&extra);
+    let (document, sidecar) = exported(&original, &effect);
+    let document = edited(&document, [-3.0, 4.0, 0.5], 1, [2.5, 2.0, -0.5]);
+    let imported = imported(&document, &sidecar, &effect).expect("the edited model imports");
+    assert_eq!(
+        imported.notes,
+        [
+            "the bounding sphere grows to hold every position",
+            "the bounding box grows to hold every position",
+            "the buffers are laid out again",
+        ]
+    );
+    let bytes = written(imported.model);
+    let read = match ModelFile::read(&bytes, Layout::Pc) {
+        Ok(ModelFile::V210(model)) => Some(model),
+        _ => None,
+    }
+    .expect("the imported model reads back");
+    assert_eq!((read.vertex_num, read.polygon_num), (Some(4), Some(2)));
+    let primitive = &read.primitives[0];
+    assert_eq!((primitive.vertex_num, primitive.index_num), (4, 6));
+    let vertices = read.vertices(0, &effect).expect("the vertices decode");
+    let [min_x, min_y, min_z, _, max_x, max_y, max_z, _] = read.bounding_box;
+    let [x, y, z, radius] = read.bounding_sphere;
+    for vertex in 0..vertices.count {
+        let position = vertices
+            .semantic("Position", 0, vertex)
+            .expect("a position");
+        assert!(
+            (min_x..=max_x).contains(&position[0]),
+            "{position:?} in the box"
+        );
+        assert!(
+            (min_y..=max_y).contains(&position[1]),
+            "{position:?} in the box"
+        );
+        assert!(
+            (min_z..=max_z).contains(&position[2]),
+            "{position:?} in the box"
+        );
+        let distance =
+            ((position[0] - x).powi(2) + (position[1] - y).powi(2) + (position[2] - z).powi(2))
+                .sqrt();
+        assert!(distance <= radius, "{position:?} in the sphere");
+    }
+    assert_eq!(
+        vertices.semantic("Position", 0, 0),
+        Some(vec![-3.0, 4.0, 0.5])
+    );
+    let indices: Vec<u16> = read
+        .indices
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    assert!(
+        indices.iter().all(|index| *index < primitive.vertex_num),
+        "{indices:?}"
+    );
+    assert_eq!((primitive.min_index, primitive.max_index), (0, 3));
+}
+
+/// The document with `semantic`'s attribute dropped.
+fn without(document: &[u8], semantic: &Semantic) -> Vec<u8> {
+    rewritten(document, |root, _| {
+        root.meshes[0].primitives[0]
+            .attributes
+            .remove(&Checked::Valid(semantic.clone()));
+    })
+}
+
+/// The document whose skin weights each vertex to its joints twice, through a second set.
+fn twice_weighted(document: &[u8]) -> Vec<u8> {
+    rewritten(document, |root, _| {
+        let primitive = &mut root.meshes[0].primitives[0];
+        for (from, to) in [
+            (Semantic::Joints(0), Semantic::Joints(1)),
+            (Semantic::Weights(0), Semantic::Weights(1)),
+        ] {
+            let accessor = primitive.attributes[&Checked::Valid(from)];
+            primitive.attributes.insert(Checked::Valid(to), accessor);
+        }
+    })
+}
+
+/// How a document or sidecar is spoiled for a refusal.
+enum Spoiled {
+    /// One primitive of this many vertices.
+    Vertices(usize),
+    /// Each vertex weighted to its joints twice.
+    TwiceWeighted,
+    /// The normals dropped.
+    NoNormal,
+    /// The sidecar of another model.
+    OtherSidecar,
+}
+
+#[rstest]
+#[case::past_65535_vertices(Spoiled::Vertices(65_536), "has 65536 vertices, past the 65535")]
+#[case::past_the_layouts_joint_influences(
+    Spoiled::TwiceWeighted,
+    "8 weighted joints, past the input layout's 4"
+)]
+#[case::an_attribute_the_layout_needs_missing(
+    Spoiled::NoNormal,
+    "no NORMAL attribute, which the input layout needs"
+)]
+#[case::a_sidecar_from_another_model(Spoiled::OtherSidecar, "the sidecar is another model's")]
+fn an_import_the_sidecar_cannot_follow_is_refused_by_name(
+    #[case] spoiled: Spoiled,
+    #[case] why: &str,
+) {
+    let normal = extra(
+        vec![
+            element("Joint", 0, Format::U8, 4, 12),
+            element("Weight", 0, Format::U8N, 4, 16),
+            element("Normal", 0, Format::S8N, 3, 20),
+        ],
+        &[0, 1, 2, 3, 64, 64, 64, 63, 0, 0, 127, 0],
+    );
+    let original = model(&normal, 4);
+    let layouts = effect(&normal);
+    let (document, mut sidecar) = exported(&original, &layouts);
+    let document = match spoiled {
+        Spoiled::Vertices(count) => edited(&document, [0.0; 3], count - 3, [0.0; 3]),
+        Spoiled::TwiceWeighted => twice_weighted(&document),
+        Spoiled::NoNormal => without(&document, &Semantic::Normals),
+        Spoiled::OtherSidecar => {
+            let (_, other) = exported(&model(&skinned(), 2), &effect(&skinned()));
+            sidecar = other;
+            document
+        }
+    };
+    let error = imported(&document, &sidecar, &layouts).expect_err("the import is refused");
+    assert!(error.0.contains(why), "{error}");
+}
