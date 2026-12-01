@@ -20,14 +20,17 @@ use proc_macro::TokenStream;
 
 /// Implements `FieldTable` for a binrw struct or version enum (see the crate's text).
 ///
-/// Struct attribute `#[field_table(record = "…", layout = "pc", magic = "…", version = "…")]`:
-/// the record's name (the type's by default); `layout = "pc"` for records every file holds in
-/// the PC layout; the names of the magic and version rows (`magic` and `version`).
+/// Struct attribute `#[field_table(record = "…", layout = "pc", magic = "…", version = "…",
+/// version_kind = "…")]`: the record's name (the type's by default); `layout = "pc"` for records
+/// every file holds in the PC layout; the names of the magic and version rows (`magic` and
+/// `version`); the version row's kind when the version is a bit field (`u32 : 16`). A version
+/// variant marked `#[field(skip)]` shares an earlier variant's layout and gives no rows.
 ///
 /// Field attribute `#[field(name = "…", kind = "…", member_offset = 0x…, skip)]`: the source's
 /// name (the field's by default), the kind (required for a list or an array), the member's
 /// offset in memory, or no row at all. `#[field(bits = "Name:24, Other:8")]` gives a word of bit
-/// fields one row per field, each at the word's offset and width; `#[field(record)]` gives a
+/// fields one row per field, each at the word's offset and width, its kind the declared word's
+/// (`kind = "u32"`) or the field type's; `#[field(record)]` gives a
 /// field whose type is a record of its own that record's rows, from the field's offset;
 /// `#[field(elements)]` appends the rows of a list's element type after the record's, and
 /// `#[field(elements = "A, B")]` those of the types it names.

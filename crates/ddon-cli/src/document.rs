@@ -13,16 +13,17 @@
 //! class or a class with a module of its own under `tbl2` or `class` and the class's type
 //! (`class: { gui_message: … }`), each version under its own name. A texture's
 //! pixels go to a sidecar file beside the document, its subresources one after another as the
-//! `.tex` file holds them, and the document names the sidecar and each subresource's length:
-//! a reader of the document gets the header's values without megabytes of numbers, and the
-//! pixels stay a binary file. A float keeps its bits ([`ddon_schema`]'s `float` form: a finite
+//! `.tex` file holds them, and the document names the sidecar and each subresource's length,
+//! under the texture's version: a reader of the document gets the header's values without
+//! megabytes of numbers, and the pixels stay a binary file. A texture of a version with no
+//! layout keeps its bytes in the document and has no sidecar. A float keeps its bits ([`ddon_schema`]'s `float` form: a finite
 //! value as a number, an infinity or a NaN as a string of its bits).
 
 use clap::ValueEnum;
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
-use ddon_schema::core::{Family, Resource};
-use ddon_schema::texture::{Header, ShFactor, Texture};
+use ddon_schema::core::{Family, Resource, Rest};
+use ddon_schema::texture::{Header, Image, ShFactor, Texture};
 use ddon_schema::xfs::Xfs;
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -113,10 +114,51 @@ impl Data {
     }
 }
 
-/// A texture with its pixels in a sidecar file.
+/// A texture under its version's name, as the schema's [`Texture`] names it.
+#[derive(Serialize, Deserialize)]
+enum TextureData {
+    V209d(ImageData),
+    Va09d(ImageData),
+    /// A version with no layout, its bytes in the document.
+    Unknown {
+        version: u16,
+        bytes: Rest,
+    },
+}
+
+impl TextureData {
+    /// The document's texture, and the pixels for the sidecar `file`, if it has one.
+    fn of(texture: Texture, file: &str) -> (Self, Option<Vec<u8>>) {
+        match texture {
+            Texture::V209d(image) => {
+                let (data, pixels) = ImageData::of(&image, file);
+                (Self::V209d(data), Some(pixels))
+            }
+            Texture::Va09d(image) => {
+                let (data, pixels) = ImageData::of(&image, file);
+                (Self::Va09d(data), Some(pixels))
+            }
+            Texture::Unknown { version, bytes } => (Self::Unknown { version, bytes }, None),
+        }
+    }
+
+    /// The texture, its sidecar read through `pixels`.
+    fn texture(
+        self,
+        pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
+    ) -> Result<Texture, DocumentError> {
+        Ok(match self {
+            Self::V209d(data) => Texture::V209d(data.image(pixels)?),
+            Self::Va09d(data) => Texture::Va09d(data.image(pixels)?),
+            Self::Unknown { version, bytes } => Texture::Unknown { version, bytes },
+        })
+    }
+}
+
+/// A texture's image with its pixels in a sidecar file.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TextureData {
+struct ImageData {
     header: Header,
     sh_factor: Option<ShFactor>,
     pixels: PixelsFile,
@@ -149,17 +191,9 @@ pub fn export(
     let data = match format.kind {
         Kind::Xfs => Data::Xfs(Xfs::read(bytes, layout)?),
         Kind::Resource(ResourceId::Texture) => {
-            let texture = Texture::read(bytes, layout)?;
-            let lengths = texture.subresources.iter().map(Vec::len).collect();
-            pixels = Some(texture.subresources.concat());
-            Data::Texture(TextureData {
-                header: texture.header,
-                sh_factor: texture.sh_factor,
-                pixels: PixelsFile {
-                    file: pixels_file.to_owned(),
-                    lengths,
-                },
-            })
+            let (texture, sidecar) = TextureData::of(Texture::read(bytes, layout)?, pixels_file);
+            pixels = sidecar;
+            Data::Texture(texture)
         }
         Kind::Resource(id) if format.family == Family::Tbl2 => Data::Tbl2(id.read(bytes, layout)?),
         Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
@@ -201,7 +235,7 @@ pub fn import(
     let bytes = match (format.kind, document.data) {
         (Kind::Xfs, Data::Xfs(xfs)) => xfs.write(layout)?,
         (Kind::Resource(ResourceId::Texture), Data::Texture(texture)) => {
-            texture_of(texture, pixels)?.write(layout)?
+            texture.texture(pixels)?.write(layout)?
         }
         (Kind::Resource(id), Data::Tbl2(model))
             if format.family == Family::Tbl2 && model.id() == id =>
@@ -233,43 +267,60 @@ pub struct Imported {
     pub bytes: Vec<u8>,
 }
 
-fn texture_of(
-    data: TextureData,
-    pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
-) -> Result<Texture, DocumentError> {
-    let file = data.pixels.file;
-    let bare = Path::new(&file).file_name().and_then(|name| name.to_str());
-    if bare != Some(file.as_str()) || file.contains(['/', '\\']) {
-        return Err(DocumentError::PixelsName(file));
+impl ImageData {
+    /// The document's image, and its pixels for the sidecar `file`.
+    fn of(image: &Image, file: &str) -> (Self, Vec<u8>) {
+        let lengths = image.subresources.iter().map(Vec::len).collect();
+        let data = Self {
+            header: image.header,
+            sh_factor: image.sh_factor,
+            pixels: PixelsFile {
+                file: file.to_owned(),
+                lengths,
+            },
+        };
+        (data, image.subresources.concat())
     }
-    let bytes = pixels(&file).map_err(|error| DocumentError::PixelsRead {
-        file: file.clone(),
-        error,
-    })?;
-    let mut lengths = data.pixels.lengths.iter();
-    let expected = lengths.try_fold(0usize, |sum, &length| sum.checked_add(length));
-    if expected != Some(bytes.len()) {
-        return Err(DocumentError::PixelsLength {
-            found: bytes.len(),
-            expected: expected.unwrap_or(usize::MAX),
-        });
-    }
-    let mut rest = bytes.as_slice();
-    let subresources = data
-        .pixels
-        .lengths
-        .iter()
-        .map(|&length| {
-            let (subresource, after) = rest.split_at(length);
-            rest = after;
-            subresource.to_vec()
+
+    /// The image, its sidecar read through `pixels`.
+    fn image(
+        self,
+        pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
+    ) -> Result<Image, DocumentError> {
+        let file = self.pixels.file;
+        let bare = Path::new(&file).file_name().and_then(|name| name.to_str());
+        if bare != Some(file.as_str()) || file.contains(['/', '\\']) {
+            return Err(DocumentError::PixelsName(file));
+        }
+        let bytes = pixels(&file).map_err(|error| DocumentError::PixelsRead {
+            file: file.clone(),
+            error,
+        })?;
+        let mut lengths = self.pixels.lengths.iter();
+        let expected = lengths.try_fold(0usize, |sum, &length| sum.checked_add(length));
+        if expected != Some(bytes.len()) {
+            return Err(DocumentError::PixelsLength {
+                found: bytes.len(),
+                expected: expected.unwrap_or(usize::MAX),
+            });
+        }
+        let mut rest = bytes.as_slice();
+        let subresources = self
+            .pixels
+            .lengths
+            .iter()
+            .map(|&length| {
+                let (subresource, after) = rest.split_at(length);
+                rest = after;
+                subresource.to_vec()
+            })
+            .collect();
+        Ok(Image {
+            header: self.header,
+            sh_factor: self.sh_factor,
+            subresources,
         })
-        .collect();
-    Ok(Texture {
-        header: data.header,
-        sh_factor: data.sh_factor,
-        subresources,
-    })
+    }
 }
 
 /// YAML as written: strings quoted or plain, never folded into block scalars, whose line

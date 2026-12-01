@@ -65,7 +65,15 @@ pub(crate) fn run(args: &TextureArgs, out: &mut impl Write) -> Result<(), Failur
 fn convert(job: &Job, args: &TextureArgs) -> Converted {
     let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
     let texture = Texture::read(&bytes, args.layout).map_err(|error| error.to_string())?;
-    let pixels = Pixels::of(&texture, args.layout).map_err(|error| error.to_string())?;
+    let image = match &texture {
+        Texture::V209d(image) | Texture::Va09d(image) => image,
+        Texture::Unknown { version, .. } => {
+            return Err(format!(
+                "version 0x{version:x} has no layout here: its file is kept as bytes"
+            ));
+        }
+    };
+    let pixels = Pixels::of(image, args.layout).map_err(|error| error.to_string())?;
     let files = match args.to {
         Target::Dds => vec![(
             with_suffix(&job.output, "dds"),

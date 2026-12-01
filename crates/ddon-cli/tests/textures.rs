@@ -9,8 +9,8 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
+use ddon_schema::core::{Resource, Rest};
+use ddon_schema::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;
@@ -35,9 +35,13 @@ const BLUE: u16 = 0x001f;
 
 /// A 4×4 texture of `format` in `layers` layers of `levels` levels, each subresource `pixels`.
 fn texture(format: u8, layers: u8, levels: u8, pixels: &[u8]) -> Texture {
+    Texture::V209d(image(format, layers, levels, pixels))
+}
+
+/// [`texture`]'s image.
+fn image(format: u8, layers: u8, levels: u8, pixels: &[u8]) -> Image {
     let cube = layers == 6;
     let header = Header {
-        version: VERSIONS[0],
         attr: 0,
         prebias: 0,
         kind: if cube { TYPE_CUBE } else { 2 },
@@ -52,7 +56,7 @@ fn texture(format: u8, layers: u8, levels: u8, pixels: &[u8]) -> Texture {
         use_vtf: false,
     };
     let count = usize::from(layers) * usize::from(levels);
-    Texture {
+    Image {
         header,
         sh_factor: cube.then_some(ShFactor {
             r: [0.0; 9],
@@ -105,7 +109,9 @@ fn png_pixels(texture: &Texture, mip: &str) -> (Result<(), Failure>, String, Vec
         "--out",
         text(&out),
     ]);
-    let layers = usize::from(texture.header.array_count);
+    let layers = texture
+        .image()
+        .map_or(0, |image| usize::from(image.header.array_count));
     let names: Vec<String> = if layers == 1 {
         vec!["t.png".to_owned()]
     } else {
@@ -161,6 +167,11 @@ fn a_cube_map_writes_one_png_per_face() {
 )]
 #[case::no_level(texture(19, 1, 0, &[]), "0", "the texture has no pixels")]
 #[case::a_mip_past_the_levels(texture(19, 1, 1, &bc1(RED)), "1", "mip 1 is past the texture's 1 levels")]
+#[case::a_version_kept_as_bytes(
+    Texture::Unknown { version: 0x209c, bytes: Rest(vec![0; 10]) },
+    "0",
+    "version 0x209c has no layout here: its file is kept as bytes"
+)]
 fn a_texture_that_does_not_convert_is_a_finding(
     #[case] texture: Texture,
     #[case] mip: &str,
@@ -202,7 +213,7 @@ fn a_dds_holds_every_subresource_behind_a_dxgi_header(
     assert!(out.join("deep/other.dds").is_file());
     assert_eq!(&dds[..4], b"DDS ");
     assert_eq!(dxgi_format(&dds), dxgi);
-    let data = source.subresources.concat();
+    let data = source.image().expect("an image").subresources.concat();
     assert_eq!(dds.len(), 4 + 124 + 20 + data.len());
     assert!(dds.ends_with(&data));
 }
@@ -215,7 +226,10 @@ fn a_file_that_is_not_a_texture_is_a_finding() {
     let out = root.path().join("out");
     let (result, output) = run_args(&["texture", text(&input), "--to", "dds", "--out", text(&out)]);
     assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
-    assert!(output.contains("the magic at byte 0x0"), "{output}");
+    assert!(
+        output.contains("the magic is 542327876 at byte 0x0"),
+        "{output}"
+    );
 }
 
 #[test]
@@ -231,14 +245,14 @@ fn a_missing_input_folder_entry_is_a_finding() {
 #[test]
 fn padded_rows_go_to_the_dds_without_their_padding() {
     // R8: mip 0 is 4 bytes a row, mip 1 two bytes and mip 2 one, each row padded to four.
-    let source = Texture {
+    let source = Texture::V209d(Image {
         subresources: vec![
             (0..16).collect(),
             vec![20, 21, 0xee, 0xee, 22, 23, 0xee, 0xee],
             vec![30, 0xee, 0xee, 0xee],
         ],
-        ..texture(44, 1, 3, &[])
-    };
+        ..image(44, 1, 3, &[])
+    });
     let root = TempDir::new().expect("a temporary folder");
     write_tex(root.path(), "t.tex", &source);
     let out = root.path().join("out");

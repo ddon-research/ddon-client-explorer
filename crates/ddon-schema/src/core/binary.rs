@@ -37,7 +37,7 @@ pub(crate) fn refused(pos: u64, error: Error) -> binrw::Error {
 }
 
 /// `pos` as a byte offset in an [`Error`].
-fn at(pos: u64) -> usize {
+pub(crate) fn at(pos: u64) -> usize {
     usize::try_from(pos).unwrap_or(usize::MAX)
 }
 
