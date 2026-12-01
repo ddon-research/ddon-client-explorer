@@ -11,9 +11,12 @@
 //!   status each variant gives. The enum ends with `Unknown { version, bytes }`, which keeps a
 //!   version with no layout as bytes, so every file reads and writes back. On a struct, without
 //!   `season2`, it makes a class whose format has no version.
+//! - `#[model]` gives a type a document holds its serde form and its JSON Schema, refusing a
+//!   key the type does not have.
 
 mod attrs;
 mod field_table;
+mod model;
 mod resource;
 
 use proc_macro::TokenStream;
@@ -48,6 +51,18 @@ pub fn derive_field_table(input: TokenStream) -> TokenStream {
 pub fn resource(args: TokenStream, item: TokenStream) -> TokenStream {
     let item = syn::parse_macro_input!(item as syn::Item);
     resource::expand(args.into(), item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// A type a document holds: `Serialize`, `Deserialize` refusing an unknown key, and
+/// `JsonSchema`. A field whose serde form comes from a module (`#[serde(with = "m")]`) takes
+/// its schema from `m::json_schema`. Placed after `#[binrw]`, so that the fields binrw keeps
+/// out of the model are out of the document too.
+#[proc_macro_attribute]
+pub fn model(args: TokenStream, item: TokenStream) -> TokenStream {
+    let item = syn::parse_macro_input!(item as syn::Item);
+    model::expand(args.into(), item)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

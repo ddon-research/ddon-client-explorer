@@ -1,0 +1,21 @@
+id: document-types-through-model
+message: "A type a document holds takes `#[model]` rather than deriving `Deserialize`: the attribute refuses a key the type does not have and gives the type its JSON Schema."
+language: rust
+severity: error
+files:
+  - "crates/ddon-schema/src/**/*.rs"
+rule:
+  kind: identifier
+  regex: '^Deserialize$'
+  inside:
+    kind: attribute
+    stopBy: end
+    regex: '\bderive\s*\('
+  # A test's own types are no document's.
+  not:
+    inside:
+      kind: mod_item
+      stopBy: end
+      has:
+        field: name
+        regex: '^tests$'

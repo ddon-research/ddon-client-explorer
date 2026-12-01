@@ -15,9 +15,10 @@
 //!   ([`Error::Trailing`]), a version the game refuses. So `write(read(f)) == f` for every
 //!   file a reader accepts, and the writer's layout pass computes every offset, count and size
 //!   from the model instead of keeping them.
-//! - **serde on every model type** (`Serialize` and `Deserialize`): the values a file holds
-//!   export to JSON or YAML and import back. A schema's static description (its classes and
-//!   fields, `&'static` tables) is `Serialize` only.
+//! - **`#[model]` on every model type**: `Serialize`, `Deserialize` refusing a key the type
+//!   does not have, and `JsonSchema`, so the values a file holds export to JSON or YAML, import
+//!   back, and have a schema an editor checks a document against. A schema's static
+//!   description (its classes and fields, `&'static` tables) is `Serialize` only.
 //! - **A field table** ([`FieldRow`]): each format describes its records' fields, with each
 //!   one's name, type, offset and width in a given layout, for the documentation check and the
 //!   view that shows a file's values beside its schema.
@@ -71,13 +72,15 @@ pub mod wave;
 pub mod xfs;
 pub mod zone;
 
-use serde::{Deserialize, Serialize};
+use crate::core::model;
+use serde::Serialize;
 use std::fmt;
 use std::str::FromStr;
 
 /// The client build a file was written for: the two differ in pointer width and in some
 /// classes' fields, so every reader and writer takes one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
     /// The Windows client.
@@ -200,7 +203,8 @@ pub(crate) fn wide(value: usize) -> u64 {
 
 /// Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client
 /// writes some names in code page 932), so that writing it back gives the same bytes.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(untagged)]
 pub enum Text {
     Utf8(String),

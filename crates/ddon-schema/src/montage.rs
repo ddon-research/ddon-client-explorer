@@ -15,13 +15,13 @@
 //! rules (the header's pointers and `mindex` to 8 bytes, the blocks placed by each side's
 //! rule), and a PS4 file is read through the PC image it narrows to.
 
+use crate::core::model;
 use crate::core::{
     Bits, Ctx, FieldTable, FieldType, Ps4Route, RelBounds, RelOffset, Rest, bit_field, pack_bits,
     resource,
 };
 use crate::pc32::montage::CROSSING;
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// `sizeof(HEADER)` in the PC layout: where the data starts.
 const HEADER: u64 = 0x44;
@@ -34,7 +34,8 @@ const HEADER: u64 = 0x44;
     ps4 = Ps4Route::ViaPc(&CROSSING),
     season2 = V10
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum ModelMontage {
     /// `rDDOModelMontage::DATA_VERSION`, the version the season 2 build loads.
@@ -49,7 +50,8 @@ pub enum ModelMontage {
 #[field_table(record = "HEADER", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Montage {
     #[field(name = "modelType", member_offset = 8)]
     pub model_type: u32,
@@ -116,7 +118,8 @@ pub struct Montage {
 #[field_table(record = "OTHER_INFO")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OtherInfo {
     #[field(bits = "swing:1, dummy:31", member_offset = 0)]
     #[br(temp)]

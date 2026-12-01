@@ -26,13 +26,13 @@
 //! than the load reads, so a request with one is refused. An element's fields outside its
 //! pointers are fixed-width and packed, the same in both layouts.
 
+use crate::core::model;
 use crate::core::{
     Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ranged, Rest, SignedWord, Word,
     Zeros, count, index_in, position, refused, resource, write_checked, write_ranged,
 };
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, binrw};
-use serde::{Deserialize, Serialize};
 
 /// `Element` up to `mpBank`: `mReqNo` to `mBankFileNameTableIndex`.
 const ELEMENT_HEAD: usize = 0x58;
@@ -59,7 +59,8 @@ pub const UNNAMED_PATHS: Error = Error::Invalid {
     ps4 = Ps4Route::Direct,
     season2 = V3
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "ReadHeader", magic = "Magic", version = "Version")]
 pub enum SoundRequest {
     /// `NativeFileVersion`, the version the season 2 build loads.
@@ -74,7 +75,8 @@ pub enum SoundRequest {
 #[field_table(record = "ReadHeader")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Request {
     #[field(name = "numElement")]
     #[br(temp)]
@@ -178,7 +180,8 @@ pub struct Request {
 #[field_table(record = "Element")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RequestElement {
     #[field(name = "mReqNo")]
     pub req_no: u16,
@@ -297,7 +300,8 @@ pub struct RequestElement {
 #[field_table(record = "SpeakerSet")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpeakerSet {
     #[field(name = "mCoordinate")]
     pub coordinate: u32,
@@ -361,7 +365,8 @@ pub(crate) fn speaker_check(curves: usize) -> impl Fn(usize, &Speaker) -> Result
 #[field_table(record = "Speaker")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Speaker {
     #[field(name = "mPosition", kind = "MtFloat3")]
     #[serde(with = "crate::float::array")]

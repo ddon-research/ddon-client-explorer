@@ -10,9 +10,21 @@
 //! A field opts in with `#[serde(with = "crate::float")]`, an array of them with
 //! `#[serde(with = "crate::float::array")]`.
 
+use schemars::{Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Deserializer, Visitor};
 use serde::ser::Serializer;
 use std::fmt;
+
+/// The form's JSON Schema: a number, or the string of a value no number holds.
+pub(crate) fn json_schema(_: &mut SchemaGenerator) -> Schema {
+    json_schema!({
+        "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits",
+        "anyOf": [
+            { "type": "number" },
+            { "type": "string", "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$" }
+        ]
+    })
+}
 
 /// `value` as a number when it is finite, its bits as a string otherwise.
 #[expect(
@@ -135,9 +147,15 @@ impl<'de> serde::Deserialize<'de> for Element {
 /// A fixed array of `f32`, each element in [`serialize`]'s form.
 pub(crate) mod array {
     use super::Element;
+    use schemars::{Schema, SchemaGenerator, json_schema};
     use serde::de::{self, Deserializer, SeqAccess, Visitor};
     use serde::ser::{SerializeTuple, Serializer};
     use std::fmt;
+
+    /// The form's JSON Schema: an array of [`super::json_schema`]'s values.
+    pub(crate) fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "array", "items": super::json_schema(generator) })
+    }
 
     pub(crate) fn serialize<S: Serializer, const N: usize>(
         values: &[f32; N],

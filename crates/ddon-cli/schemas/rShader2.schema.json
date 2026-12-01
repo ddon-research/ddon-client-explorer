@@ -1,0 +1,556 @@
+{
+  "$defs": {
+    "ConstantBuffer": {
+      "additionalProperties": false,
+      "description": "A constant buffer: its variables and the initial values of its words.",
+      "properties": {
+        "id": {
+          "description": "The word after the size and count, which identifies the buffer.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "initial_values": {
+          "description": "The buffer's initial contents, one 32-bit word each: its size is their count.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "variables",
+        "initial_values"
+      ],
+      "type": "object"
+    },
+    "Effect": {
+      "additionalProperties": false,
+      "description": "Version 33's header after the versions, its objects and its string pool.",
+      "properties": {
+        "fill": {
+          "description": "The value of `nDraw::OBJECT::padding1`, the word after an object's `hash` in the PS4\nlayout, the same in every object; 0 in a PC file, which has no such word.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "objects": {
+          "description": "The objects, `None` where the table's offset is 0.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "shader_version": {
+          "description": "`shader_version`, which every shader package and material must match.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "string_pool": {
+          "contentEncoding": "base64",
+          "description": "The string pool as read: the names a kept object's bytes refer to are offsets into it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shader_version",
+        "objects",
+        "string_pool",
+        "fill"
+      ],
+      "type": "object"
+    },
+    "InputElement": {
+      "additionalProperties": false,
+      "description": "`nDraw::INPUT_ELEMENT`: a vertex attribute's semantic and where and how it is stored.",
+      "properties": {
+        "count": {
+          "description": "`count`, 7 bits: the number of components.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format": {
+          "description": "`format`, 5 bits: an `nDraw::INPUT_ELEMENT_FORMAT` (`IEF_F32` 1 … `IEF_COLOR4N` 14).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "instance": {
+          "description": "`instance`, 1 bit: whether the element is per instance.",
+          "type": "boolean"
+        },
+        "offset": {
+          "description": "`offset`, 9 bits: the byte offset in the vertex.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sindex": {
+          "description": "`sindex`, 6 bits: the semantic's index.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sname": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`sname`: the semantic (`Position`, `Normal`, `TexCoord`…)."
+        },
+        "start": {
+          "description": "`start`, 4 bits: the first component.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sindex",
+        "format",
+        "count",
+        "start",
+        "offset",
+        "instance"
+      ],
+      "type": "object"
+    },
+    "InputLayout": {
+      "additionalProperties": false,
+      "description": "An input layout: the vertex stride and its elements.",
+      "properties": {
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/InputElement"
+          },
+          "type": "array"
+        },
+        "stride": {
+          "description": "`stride`: a vertex's size in bytes.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stride",
+        "elements"
+      ],
+      "type": "object"
+    },
+    "Kept": {
+      "additionalProperties": false,
+      "description": "An object kept as bytes, with the place and layout its offsets hold for.",
+      "properties": {
+        "annotation_num": {
+          "description": "`annotation_num`, 10 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "annotations": {
+          "description": "`annotations`: the file offset of its annotations, 0 for none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "at": {
+          "description": "Its offset in the file.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "contentEncoding": "base64",
+          "description": "The bytes after its `nDraw::OBJECT`, to the next object.",
+          "type": "string"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout",
+          "description": "The layout it was read in."
+        }
+      },
+      "required": [
+        "layout",
+        "at",
+        "annotation_num",
+        "annotations",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Object": {
+      "additionalProperties": false,
+      "description": "An object: `nDraw::OBJECT` and what its kind adds.",
+      "properties": {
+        "attr": {
+          "description": "`attr`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "body": {
+          "$ref": "#/$defs/ObjectBody"
+        },
+        "hash": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index": {
+          "description": "`index`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`type`, 6 bits: an `nDraw::OBJECT_TYPE` ([`KINDS`]).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sindex": {
+          "description": "`sindex`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sname": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "attr",
+        "sindex",
+        "index",
+        "hash",
+        "body"
+      ],
+      "type": "object"
+    },
+    "ObjectBody": {
+      "description": "What follows an object's `nDraw::OBJECT`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "input_layout": {
+              "$ref": "#/$defs/InputLayout"
+            }
+          },
+          "required": [
+            "input_layout"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "constant_buffer": {
+              "$ref": "#/$defs/ConstantBuffer"
+            }
+          },
+          "required": [
+            "constant_buffer"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A kind read as bytes.",
+          "properties": {
+            "kept": {
+              "$ref": "#/$defs/Kept"
+            }
+          },
+          "required": [
+            "kept"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Shader": {
+      "description": "An effect file: `magic`, then `major_version` and `minor_version`, which together select\nits layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`major_version` 0x4035 and `rShader2::MINOR_VERSION` 33, the versions the season 2\nbuild loads.",
+          "properties": {
+            "V33": {
+              "$ref": "#/$defs/Effect"
+            }
+          },
+          "required": [
+            "V33"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another pair of versions, with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "major": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "minor": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "major",
+                "minor",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "Variable": {
+      "additionalProperties": false,
+      "description": "`nDraw::VARIABLE`.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "attr": {
+          "description": "`attr`, 19 bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ctype": {
+          "description": "`ctype`, 3 bits: an `nDraw::CLASS_TYPE` (scalar 2, vector 3, matrix 4, struct 5…).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "initial_values": {
+          "description": "`pinitvalues`: `size` words, `None` where the pointer is 0. A string's word is a string\npool offset, a pointer wide.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "offset": {
+          "description": "`offset`, 10 bits: the variable's offset in its buffer, in 32-bit words.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sindex": {
+          "description": "`sindex`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "description": "`size`, 10 bits: the variable's size in 32-bit words.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sname": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "svalue": {
+          "description": "`svalue`, 6 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type_info": {
+          "description": "The union after the first word: `dtype:4`, `col_num:4`, `row_num:4`, `reserved:8`,\n`element_num:12` for a value; `hstruct:12` for a structure; `otype:4` and `ttype:4`\nfrom bit 12 for an object.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attr",
+        "ctype",
+        "size",
+        "type_info",
+        "sindex",
+        "offset",
+        "svalue",
+        "annotations"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rShader2"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "shader": {
+              "$ref": "#/$defs/Shader"
+            }
+          },
+          "required": [
+            "shader"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rShader2",
+  "type": "object"
+}

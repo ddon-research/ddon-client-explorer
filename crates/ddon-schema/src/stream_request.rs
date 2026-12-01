@@ -26,6 +26,7 @@
 //! path's offset follow from the blocks, so the reader checks each against where its block
 //! lies and the writer computes them.
 
+use crate::core::model;
 use crate::core::{
     Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Ranged, Rest, SignedWord,
     Word, count, index_in, position, refused, resource, write_checked, write_ranged,
@@ -33,7 +34,6 @@ use crate::core::{
 use crate::sound_request::{Speaker, SpeakerSet, speaker_check};
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, binrw};
-use serde::{Deserialize, Serialize};
 
 /// `Element` up to its pointers: `mReqNo` to `mSpeakerSetIndex`.
 const ELEMENT_HEAD: usize = 0x84;
@@ -50,7 +50,8 @@ const ALIGN: usize = 16;
     ps4 = Ps4Route::Direct,
     season2 = V2
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "ReadHeader", magic = "Magic", version = "Version")]
 pub enum SoundStreamRequest {
     /// `NativeFileVersion`, the version the season 2 build loads.
@@ -65,7 +66,8 @@ pub enum SoundStreamRequest {
 #[field_table(record = "ReadHeader")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct StreamRequest {
     #[field(name = "numStream")]
     #[br(temp)]
@@ -215,7 +217,8 @@ struct StreamRecord {
 }
 
 /// A stream: its path and its format.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StreamInfo {
     /// The path `mPathOffset` points to; `None` where the offset is 0 and the file holds no
     /// path (the request was saved without its source).
@@ -228,7 +231,8 @@ pub struct StreamInfo {
 #[field_table(record = "StreamInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StreamFormat {
     #[field(name = "mStreamLength")]
     pub stream_length: u32,
@@ -255,7 +259,8 @@ pub struct StreamFormat {
 #[field_table(record = "Element")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct StreamElement {
     #[field(name = "mReqNo")]
     pub req_no: u16,
@@ -376,7 +381,8 @@ pub struct StreamElement {
 #[field_table(record = "DirectionalCurve")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DirectionalCurve {
     #[field(name = "mElementNum")]
     pub element_num: u32,
@@ -433,7 +439,8 @@ impl Ranged for DirectionalCurve {
 #[field_table(record = "DirectionalCurveElement")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CurveElement {
     #[field(name = "mAngle")]
     #[serde(with = "crate::float")]

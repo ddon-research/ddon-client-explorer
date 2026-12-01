@@ -1,0 +1,490 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "CEnemyReactRes": {
+      "additionalProperties": false,
+      "description": "`cEnemyReactRes`'s reads, in the load's order.",
+      "properties": {
+        "count_end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "count_start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param0": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "param1": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "count_start",
+        "count_end",
+        "percent",
+        "param0",
+        "param1"
+      ],
+      "type": "object"
+    },
+    "EnemyReactResEx": {
+      "description": "`rEnemyReactResEx` (`.era`): a table of `cEnemyReactRes`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V6": {
+              "$ref": "#/$defs/Tbl2Body67"
+            }
+          },
+          "required": [
+            "V6"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "EnemyReactResExHead": {
+      "additionalProperties": false,
+      "description": "`rEnemyReactResEx`'s reads, in the load's order.",
+      "properties": {
+        "count_type": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 12,
+          "minItems": 12,
+          "type": "array"
+        },
+        "f_reset_param": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "overall_conditions0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "overall_conditions1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "overall_conditions_bit": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "overall_conditions_bit_mode": {
+          "$ref": "#/$defs/Bool"
+        },
+        "overall_conditions_reverse": {
+          "$ref": "#/$defs/Bool"
+        },
+        "overall_conditions_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_anger": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_guard": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_hp": {
+          "$ref": "#/$defs/Bool"
+        },
+        "play_type_hp_param": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "play_type_hp_param_reverse": {
+          "$ref": "#/$defs/Bool"
+        },
+        "play_type_named": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_nanteki": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_seq_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_seq_work_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_use_seq": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_use_seq_work_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_type_yojinobori_attack": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reset_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reset_type_blow": {
+          "$ref": "#/$defs/Bool"
+        },
+        "reset_type_blow_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reset_type_down": {
+          "$ref": "#/$defs/Bool"
+        },
+        "reset_type_down_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reset_type_shrink": {
+          "$ref": "#/$defs/Bool"
+        },
+        "reset_type_shrink_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "result_action": {
+          "$ref": "#/$defs/Bool"
+        },
+        "result_action_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "result_think_table": {
+          "$ref": "#/$defs/Bool"
+        },
+        "result_think_table_action_get": {
+          "$ref": "#/$defs/Bool"
+        },
+        "result_think_table_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "u_reset_param": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_no_0": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_1": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_2": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_3": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_4": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_5": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_6": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_7": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "where_no_rev": {
+          "$ref": "#/$defs/Bool"
+        },
+        "where_type_0": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_1": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_2": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_3": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_4": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_5": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_6": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where_type_7": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "overall_conditions_type",
+        "overall_conditions0",
+        "overall_conditions1",
+        "overall_conditions_reverse",
+        "overall_conditions_bit_mode",
+        "where_type_0",
+        "where_no_0",
+        "where_type_1",
+        "where_no_1",
+        "where_type_2",
+        "where_no_2",
+        "where_type_3",
+        "where_no_3",
+        "where_type_4",
+        "where_no_4",
+        "where_type_5",
+        "where_no_5",
+        "where_type_6",
+        "where_no_6",
+        "where_type_7",
+        "where_no_7",
+        "where_no_rev",
+        "play_type_guard",
+        "play_type_named",
+        "play_type_anger",
+        "play_type_nanteki",
+        "play_type_yojinobori_attack",
+        "play_type_hp",
+        "play_type_hp_param",
+        "play_type_hp_param_reverse",
+        "play_type_use_seq",
+        "play_type_use_seq_work_no",
+        "play_type_seq_no",
+        "play_type_seq_work_no",
+        "count_type",
+        "reset_type_blow",
+        "reset_type_blow_count",
+        "reset_type_shrink",
+        "reset_type_shrink_count",
+        "reset_type_down",
+        "reset_type_down_count",
+        "reset_type",
+        "f_reset_param",
+        "u_reset_param",
+        "result_think_table",
+        "result_think_table_no",
+        "result_think_table_action_get",
+        "result_action",
+        "result_action_no",
+        "overall_conditions_bit"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body67": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/EnemyReactResExHead"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CEnemyReactRes"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rEnemyReactResEx"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "enemy_react_res_ex": {
+              "$ref": "#/$defs/EnemyReactResEx"
+            }
+          },
+          "required": [
+            "enemy_react_res_ex"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rEnemyReactResEx",
+  "type": "object"
+}

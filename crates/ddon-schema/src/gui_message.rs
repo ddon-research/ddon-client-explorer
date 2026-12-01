@@ -24,13 +24,13 @@
 //! document may leave them out for the writer to compute, and those it gives are checked.
 //! The strings are kept as their bytes (UTF-8 where they are, code page 932 otherwise).
 
+use crate::core::model;
 use crate::core::{
     Ctx, FieldTable, Ps4Route, Ps4Zeros, Rest, SignedWord, Word, bit_field, count, position,
     refused, resource, stream_end,
 };
 use crate::{Error, Text};
 use binrw::{BinResult, BinWrite, binrw};
-use serde::{Deserialize, Serialize};
 
 mod keys;
 
@@ -45,7 +45,8 @@ pub const MAX_HASH: usize = 256;
     ps4 = Ps4Route::Direct,
     season2 = V10302
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "header", version = "mVersion")]
 pub enum GuiMessage {
     /// `rGUIMessage::VERSION`, the version the season 2 build loads.
@@ -60,7 +61,8 @@ pub enum GuiMessage {
 #[field_table(record = "header")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Package {
     /// `mLanguageId`.
     #[field(name = "mLanguageId")]
@@ -125,7 +127,8 @@ pub struct Package {
 
 /// `rGUIMessage::INDEX`: one key. Its hashes, its flag and its link derive from the names: each
 /// is computed when left out and checked when given.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Index {
     /// `index`, 31 bits: the message the key names, below the package's message count.
     pub index: u32,
@@ -176,7 +179,8 @@ struct IndexEntry {
 #[field_table(record = "HASH_TABLE_NODE")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct HashNode {
     #[field(name = "offset", member_offset = 0)]

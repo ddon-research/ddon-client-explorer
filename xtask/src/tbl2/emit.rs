@@ -66,9 +66,8 @@ const HEADER: &str = "\
 
 use super::Unread;
 use super::types::{self as t, Tbl2Body, table_rows};
-use crate::core::{Family, FieldTable, Ps4Route, Rest, resource};
+use crate::core::{Family, FieldTable, Ps4Route, Rest, model, resource};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 ";
 
@@ -128,7 +127,7 @@ impl Module {
              family = Family::Tbl2, season2 = V{version})]",
             row.class
         );
-        text.push_str("#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n");
+        text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
         let _ = writeln!(text, "pub enum {name} {{");
         text.push_str("    /// `getDataVersion()`, the version the season 2 build loads.\n");
         let _ = writeln!(text, "    #[brw(magic = {version}u32)]");
@@ -163,7 +162,7 @@ impl Module {
         text.push_str("#[derive(FieldTable)]\n");
         let _ = writeln!(text, "#[field_table(record = {record:?})]");
         text.push_str("#[binrw]\n#[brw(little)]\n");
-        text.push_str("#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n");
+        text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
         let _ = writeln!(text, "pub struct {candidate} {{");
         text.push_str(&fields);
         text.push_str("}\n\n");

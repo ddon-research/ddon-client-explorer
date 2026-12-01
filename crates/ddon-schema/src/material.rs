@@ -27,6 +27,7 @@
 //! list's `nDraw::Animation` records), and a PS4 file is read through the PC image it narrows
 //! to. In a path the bytes after its NUL are the tool's fill and are kept.
 
+use crate::core::model;
 use crate::core::{
     Bits, Ctx, FieldTable, FieldType, Place, Placed, Ps4Route, RelBounds, RelOffset, Rest, Zeros,
     bit_field, count, pack_bits, position, refused, resource,
@@ -34,7 +35,6 @@ use crate::core::{
 use crate::pc32::material::CROSSING;
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, Write};
 
 /// `sizeof(HEADER)` in the PC layout: where the texture table starts.
@@ -54,7 +54,8 @@ const PATH: usize = 64;
     ps4 = Ps4Route::ViaPc(&CROSSING),
     season2 = V34
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum Material {
     /// `rMaterial::DATA_VERSION`, the version the season 2 build loads.
@@ -69,7 +70,8 @@ pub enum Material {
 #[field_table(record = "HEADER", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Materials {
     #[field(member_offset = 8)]
     #[br(temp)]
@@ -118,7 +120,8 @@ pub struct Materials {
 #[field_table(record = "TEXTURE_INFO")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextureInfo {
     /// The texture's class, by DTI id; zero for a lookup table.
     #[field(member_offset = 0)]
@@ -144,7 +147,8 @@ pub struct TextureInfo {
 }
 
 /// `TEXTURE_INFO`'s union: `rpath` for a `dti` that is not zero, `lutinfo` for a `dti` of zero.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum TextureData {
     /// `rpath`: the texture's path.
@@ -243,7 +247,8 @@ impl BinWrite for TextureData {
 #[field_table(record = "LUT_INFO")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LutInfo {
     /// `type`.
     #[field(name = "type", member_offset = 0)]
@@ -281,7 +286,8 @@ pub struct LutInfo {
 #[field_table(record = "MATERIAL_INFO")]
 #[binrw]
 #[brw(little, import_raw(data: RelBounds))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MaterialInfo {
     /// The material's class, by DTI id.
     #[field(member_offset = 0)]

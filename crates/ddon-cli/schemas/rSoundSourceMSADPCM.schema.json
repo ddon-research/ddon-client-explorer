@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "Chunk": {
+      "additionalProperties": false,
+      "description": "One chunk: its id (`fmt `, `fact`, `data`, …) and its data, without the pad byte.",
+      "properties": {
+        "data": {
+          "contentEncoding": "base64",
+          "description": "The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd.",
+          "type": "string"
+        },
+        "id": {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "data"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Wave": {
+      "additionalProperties": false,
+      "description": "A RIFF WAVE file: its chunks, in order, and those after the RIFF size.",
+      "properties": {
+        "chunks": {
+          "description": "The chunks the RIFF size counts.",
+          "items": {
+            "$ref": "#/$defs/Chunk"
+          },
+          "type": "array"
+        },
+        "trailer": {
+          "description": "The chunks after it (`tIME`, `ver.`), which the RIFF size leaves out.",
+          "items": {
+            "$ref": "#/$defs/Chunk"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "chunks",
+        "trailer"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rSoundSourceMSADPCM"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "wave": {
+              "$ref": "#/$defs/Wave"
+            }
+          },
+          "required": [
+            "wave"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rSoundSourceMSADPCM",
+  "type": "object"
+}

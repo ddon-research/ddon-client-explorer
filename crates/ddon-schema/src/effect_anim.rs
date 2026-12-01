@@ -18,12 +18,12 @@
 //! same bytes.
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{
     Bits, FieldTable, Ps4Route, Rest, bit_field, count, pack_bits, position, refused, resource,
     stream_end,
 };
 use binrw::{BinRead, BinResult, BinWrite, binrw};
-use serde::{Deserialize, Serialize};
 
 /// `sizeof(SEQ_INDEX)` and `sizeof(SEQ_PAT)`.
 const INDEX_SIZE: usize = 0x20;
@@ -37,7 +37,8 @@ const PAT_SIZE: usize = 0x18;
     ps4 = Ps4Route::Same,
     season2 = V20120224
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "EAN_HEADER", magic = "Magic", version = "Version")]
 pub enum EffectAnim {
     /// `EAN_HEADER::Version`, the version the season 2 build loads.
@@ -52,7 +53,8 @@ pub enum EffectAnim {
 #[field_table(record = "EAN_HEADER")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Anim {
     #[field(name = "ParamBuffSize", member_offset = 8)]
     #[br(temp, assert(param_buff_size != 0, EMPTY))]
@@ -79,7 +81,8 @@ pub struct Anim {
 }
 
 /// A `SEQ_INDEX` and its `SEQ_PAT`s.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Sequence {
     pub index: SeqIndex,
     /// The patterns, `SeqPatNum` of them.
@@ -107,7 +110,8 @@ struct SeqHead {
 #[field_table(record = "SEQ_INDEX")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeqIndex {
     #[field(name = "DefaultAnimFlag", kind = "u32 : 16")]
     pub default_anim_flag: u16,
@@ -133,7 +137,8 @@ pub struct SeqIndex {
 #[field_table(record = "SEQ_PAT")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SeqPat {
     #[field(name = "U")]
     pub u: i16,

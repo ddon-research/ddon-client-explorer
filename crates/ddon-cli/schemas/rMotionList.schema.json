@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "MotionList": {
+      "description": "A motion list file: `magic`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`rMotionList::DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V67": {
+              "$ref": "#/$defs/Motions"
+            }
+          },
+          "required": [
+            "V67"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Motions": {
+      "additionalProperties": false,
+      "description": "Version 67's table and motions.",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/Rest",
+          "description": "The motions, from the end of the table to the end of the file."
+        },
+        "motions": {
+          "description": "`pmotion`: each motion's offset in [`Motions::data`], `None` for a null pointer.",
+          "items": {
+            "$ref": "#/$defs/RelOffset"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "motions",
+        "data"
+      ],
+      "type": "object"
+    },
+    "RelOffset": {
+      "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rMotionList"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "motion_list": {
+              "$ref": "#/$defs/MotionList"
+            }
+          },
+          "required": [
+            "motion_list"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rMotionList",
+  "type": "object"
+}

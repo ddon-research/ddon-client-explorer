@@ -32,12 +32,12 @@ pub use records::{
 };
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{
     Ctx, FieldTable, FieldType, KNOWN_VERSION, Parsed, Ps4Route, Resource, Rest, VersionStatus,
     Zeros, count, derived, emit_binrw, parse_binrw, position, refused, starts,
 };
 use binrw::{BinResult, BinWrite, binrw};
-use serde::{Deserialize, Serialize};
 
 /// `Version`, the version the season 2 build loads.
 pub const VERSION: u32 = 2_011_120_600;
@@ -63,7 +63,8 @@ pub const TREES: Error = Error::Invalid {
 #[field_table(record = "Header")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Collision {
     #[field(name = "Id", member_offset = 0)]
     pub id: Id,
@@ -75,7 +76,8 @@ pub struct Collision {
 /// `Id`: `SBC`, then a byte the load does not check, kept.
 #[binrw]
 #[brw(little, magic = b"SBC")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct Id(pub u8);
 
@@ -94,7 +96,8 @@ impl FieldType for Id {
 #[field_table(record = "Header", version = "Version")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CollisionVersion {
     /// `Version`, the version the season 2 build loads. A file of it whose trees' header has
     /// another magic or version is refused, since its layout is not cited here.
@@ -113,7 +116,8 @@ pub enum CollisionVersion {
 #[field_table(record = "Header")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Mesh {
     #[field(name = "SpaceDivisionTypeParts", member_offset = 8)]
     #[br(assert(space_division_type_parts != GRID, GRID_REFUSED))]

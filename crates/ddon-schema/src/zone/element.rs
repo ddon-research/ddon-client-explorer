@@ -20,11 +20,11 @@
 //!
 //! The vectors and volumes are kept as `f32`s, bit for bit, their padding lanes included.
 
+use crate::core::model;
 use crate::core::{Ctx, FieldTable};
 use crate::tbl2::types::Bool;
 use crate::xfs::{Xfs, read_graph, write_graph};
 use binrw::{BinResult, binrw};
-use serde::{Deserialize, Serialize};
 
 /// A `cLayoutElement`.
 #[derive(FieldTable)]
@@ -33,7 +33,8 @@ use serde::{Deserialize, Serialize};
 #[brw(little)]
 #[br(import(shape_type: u32, ctx: Ctx))]
 #[bw(import(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LayoutElement {
     #[field(name = "mPriority", member_offset = 0x10)]
     pub priority: i32,
@@ -74,7 +75,8 @@ pub struct LayoutElement {
 #[binrw]
 #[brw(little)]
 #[br(import(shape_type: u32))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     #[field(name = "mDecay", member_offset = 0x8)]
     #[serde(with = "crate::float")]
@@ -93,7 +95,8 @@ pub struct Shape {
 #[binrw]
 #[brw(little)]
 #[br(import(shape_type: u32))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ShapeKind {
     #[br(pre_assert(shape_type == 0))]
@@ -150,7 +153,8 @@ impl ShapeKind {
 #[field_table(record = "ShapeInfoArea")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Area {
     #[field(name = "mHeight", member_offset = 0x10)]
     #[serde(with = "crate::float")]
@@ -184,7 +188,8 @@ macro_rules! box_shape {
         #[field_table(record = $record)]
         #[binrw]
         #[brw(little)]
-        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[model]
+        #[derive(Clone, Debug, PartialEq)]
         pub struct $name {
             #[field(name = $member, kind = $kind, member_offset = 0x10)]
             #[serde(with = "crate::float::array")]
@@ -220,7 +225,8 @@ macro_rules! volume_shape {
         #[field_table(record = $record)]
         #[binrw]
         #[brw(little)]
-        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[model]
+        #[derive(Clone, Debug, PartialEq)]
         pub struct $name {
             #[field(name = $member, kind = $kind, member_offset = 0x10)]
             #[serde(with = "crate::float::array")]
@@ -249,7 +255,8 @@ volume_shape! {
 #[field_table(record = "ShapeInfoCone")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Cone {
     #[field(name = "mHeight", member_offset = 0x10)]
     #[serde(with = "crate::float")]

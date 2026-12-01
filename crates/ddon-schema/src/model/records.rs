@@ -1,13 +1,13 @@
 //! rModel's records (`rModel.h`): the joints, parts, material names, primitives with their bit
 //! fields and boundaries, the model info and the recalculated-normal data.
 
+use crate::core::model;
 use crate::core::{
     Bits, Computed, Ctx, FieldRows, FieldTable, FieldType, Ps4Zeros, Word, bit_field, count,
     pack_bits, position, refused,
 };
 use crate::{Error, FieldRow, Layout, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, Write};
 
 /// `MATERIAL_NAME::name`'s length.
@@ -19,7 +19,8 @@ const NAME: usize = 128;
 #[field_table(record = "JOINT_INFO")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Joint {
     #[field(bits = "no:8, parent:8, symmetry:8, reserved:8", member_offset = 0)]
     #[br(temp)]
@@ -103,7 +104,8 @@ pub(super) fn write_joints(joints: &Vec<Joint>) -> BinResult<()> {
 #[field_table(record = "PARTS_INFO")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
     #[field(member_offset = 0)]
     pub no: u32,
@@ -116,7 +118,8 @@ pub struct Part {
 }
 
 /// `rModel::MATERIAL_NAME`: a name, its NUL and zeros to 128 bytes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct MaterialName(pub Text);
 
@@ -190,7 +193,8 @@ impl FieldTable for MaterialName {
 /// `rModel::MODEL_INFO`.
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelInfo {
     pub middist: i32,
     pub lowdist: i32,
@@ -219,7 +223,8 @@ impl FieldType for ModelInfo {
 #[field_table(record = "PRIMITIVE_INFO")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Primitive {
     #[field(bits = "draw_mode:16, vertex_num:16", member_offset = 0)]
     #[br(temp)]
@@ -429,7 +434,8 @@ pub(super) fn write_primitives(primitives: &Vec<Primitive>, ctx: Ctx) -> BinResu
 #[field_table(record = "BOUNDARY_INFO")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Boundary {
     #[field(member_offset = 0)]
     pub joint: u32,
@@ -453,7 +459,8 @@ pub struct Boundary {
 #[binrw]
 #[brw(little)]
 #[br(import(recalculated: u32, primitives: u16))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rcn {
     /// `triangle_num`, not 0.
     #[br(calc = recalculated)]

@@ -1,0 +1,260 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "Groups": {
+      "additionalProperties": false,
+      "description": "Version 3's groups' slots, `None` where a slot is disabled.",
+      "properties": {
+        "groups": {
+          "description": "`mMsgGroup`'s slots.",
+          "items": {
+            "$ref": "#/$defs/Slot"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "MsgData": {
+      "additionalProperties": false,
+      "description": "`rMsgSet::cMsgData`.",
+      "properties": {
+        "disp_time": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disp_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gmd_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jump_group_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "msg_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "msg_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "set_motion": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "talk_face_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "voice_req_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "msg_serial",
+        "gmd_index",
+        "msg_type",
+        "jump_group_serial",
+        "disp_type",
+        "disp_time",
+        "set_motion",
+        "voice_req_no",
+        "talk_face_type"
+      ],
+      "type": "object"
+    },
+    "MsgGroup": {
+      "additionalProperties": false,
+      "description": "`rMsgSet::cMsgGroup`.",
+      "properties": {
+        "group_name_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "messages": {
+          "description": "`mMsgData`'s slots, `None` where a slot is disabled.",
+          "items": {
+            "$ref": "#/$defs/Slot2"
+          },
+          "type": "array"
+        },
+        "name_disp_off": {
+          "$ref": "#/$defs/Bool"
+        },
+        "npc_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "group_serial",
+        "npc_id",
+        "group_name_serial",
+        "group_type",
+        "name_disp_off",
+        "messages"
+      ],
+      "type": "object"
+    },
+    "MsgSet": {
+      "description": "A talk file: `MAGIC`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`rMsgSet::DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V3": {
+              "$ref": "#/$defs/Groups"
+            }
+          },
+          "required": [
+            "V3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Slot": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MsgGroup"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A slot: an enable byte, 0 or 1, and when it is 1 the value."
+    },
+    "Slot2": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MsgData"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A slot: an enable byte, 0 or 1, and when it is 1 the value."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rMsgSet"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "msg_set": {
+              "$ref": "#/$defs/MsgSet"
+            }
+          },
+          "required": [
+            "msg_set"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rMsgSet",
+  "type": "object"
+}

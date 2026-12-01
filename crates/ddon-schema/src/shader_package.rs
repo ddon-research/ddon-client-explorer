@@ -29,6 +29,7 @@
 //! The body is the programs, each list's in its order, one after another. The shaders
 //! (`nDraw::SHADER`, whose PC form is not the PS4's) are kept as bytes. The writer lays the
 
+use crate::core::model;
 use crate::core::{
     Bits, Ctx, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, Ps4Zeros, Resource, Rest,
     VersionStatus, Word, bit_field, emit_binrw, pack_bits, parse_binrw, position, refused,
@@ -36,7 +37,6 @@ use crate::core::{
 use crate::shader::{count_at, expect_at, read_bytes};
 use crate::{Error, FieldRow, Layout, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, Write};
 
 /// `magic`, `SPK\0`.
@@ -52,7 +52,8 @@ pub const PROGRAM_PAST_BODY: &str = "a program";
 /// A shader package: `magic`, `shader_version`, then the version that selects its layout.
 #[binrw]
 #[brw(little, magic = 0x004b_5053_u32, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ShaderPackage {
     /// `shader_version`, the effect file's.
     pub shader_version: u32,
@@ -63,7 +64,8 @@ pub struct ShaderPackage {
 /// The file after `shader_version`.
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PackageData {
     /// `rShaderPackage::DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 36u16)]
@@ -77,7 +79,8 @@ pub enum PackageData {
 }
 
 /// Version 36's counts, core and programs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Package {
     /// `shader_num`: the shaders `shaders` holds.
     pub shader_num: u16,
@@ -104,7 +107,8 @@ pub struct Package {
 }
 
 /// `nDraw::SHADER_INPUT`: up to four vertex streams' input layouts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShaderInput {
     /// `layouts`: the effect file's input-layout handles.
     pub layouts: [u32; 4],
@@ -112,7 +116,8 @@ pub struct ShaderInput {
 }
 
 /// `nDraw::SHADER_CODE` and its program.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
     /// `reserved`, 1 bit.
     pub reserved: bool,
@@ -127,7 +132,8 @@ pub struct Program {
 }
 
 /// `rShaderPackage::SHADER_TABLE`: one entry of the hash table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShaderTable {
     /// `id`: the request's 64-bit shader id.
     pub id: u64,

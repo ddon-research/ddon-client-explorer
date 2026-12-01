@@ -13,10 +13,10 @@
 //! `rMsgSet::save` computes the same way; the writer computes both.
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
 use crate::tbl2::types::Bool;
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, Write};
 
 /// A talk file: `MAGIC`, then the version that selects its layout.
@@ -27,7 +27,8 @@ use std::io::{Read, Seek, Write};
     ps4 = Ps4Route::Same,
     season2 = V3
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "rMsgSet", magic = "MAGIC", version = "DATA_VERSION")]
 pub enum MsgSet {
     /// `rMsgSet::DATA_VERSION`, the version the season 2 build loads.
@@ -42,7 +43,8 @@ pub enum MsgSet {
 #[field_table(record = "rMsgSet")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Groups {
     #[field(name = "group count")]
     #[br(temp)]
@@ -76,7 +78,8 @@ pub struct Groups {
 #[field_table(record = "cMsgGroup")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MsgGroup {
     #[field(name = "mGroupSerial", member_offset = 0x8)]
     pub group_serial: u32,
@@ -103,7 +106,8 @@ pub struct MsgGroup {
 #[field_table(record = "cMsgData")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MsgData {
     #[field(name = "mMsgSerial", member_offset = 0x8)]
     pub msg_serial: u32,
@@ -140,7 +144,8 @@ pub fn enabled_messages(groups: &[Slot<MsgGroup>]) -> usize {
 }
 
 /// A slot: an enable byte, 0 or 1, and when it is 1 the value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct Slot<T>(pub Option<T>);
 

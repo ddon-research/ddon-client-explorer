@@ -20,13 +20,13 @@
 //! the data placed to keep its PC offsets modulo 16), and a PS4 file is read through the PC
 //! image it narrows to.
 
+use crate::core::model;
 use crate::core::{
     Bits, Ctx, FieldTable, Ps4Route, RelBounds, RelOffset, Rest, bit_field, count, pack_bits,
     resource,
 };
 use crate::pc32::scheduler::CROSSING;
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// `sizeof(HEADER)` and `sizeof(TRACK)` in the PC layout.
 const HEADER: usize = 0x18;
@@ -40,7 +40,8 @@ const TRACK: usize = 0x20;
     ps4 = Ps4Route::ViaPc(&CROSSING),
     season2 = V22
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum Scheduler {
     /// `rScheduler::DATA_VERSION`, the version the season 2 build loads.
@@ -55,7 +56,8 @@ pub enum Scheduler {
 #[field_table(record = "HEADER", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Schedule {
     #[field(member_offset = 6)]
     #[br(temp)]
@@ -112,7 +114,8 @@ pub struct Schedule {
 #[field_table(record = "TRACK", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(bounds: RelBounds))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Track {
     #[field(bits = "track_type:8, prop_type:8, key_num:16", member_offset = 0)]
     #[br(temp)]

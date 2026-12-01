@@ -152,6 +152,15 @@ impl Summary {
         for (kind, count) in &self.counts {
             writeln!(out, "{label}\t{kind}\t{count}")?;
         }
+        self.print_total(total, out)
+    }
+
+    /// Writes `<total>\t<count>`, then each finding; fails with their number.
+    pub(crate) fn print_total(
+        &self,
+        total: &str,
+        out: &mut impl std::io::Write,
+    ) -> Result<(), crate::Failure> {
         writeln!(out, "{total}\t{}", self.counts.values().sum::<usize>())?;
         for finding in &self.findings {
             writeln!(

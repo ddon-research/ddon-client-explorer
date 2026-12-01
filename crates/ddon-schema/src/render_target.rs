@@ -7,9 +7,9 @@
 //! `rRenderTargetTexture::save` writes the same 16 bytes. The header has no pointer, so the two
 //! layouts are the same bytes.
 
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, resource};
 use crate::texture::Header;
-use serde::{Deserialize, Serialize};
 
 /// `HEADER::magic`, `RTX\0`.
 pub const MAGIC: u32 = 0x0058_5452;
@@ -24,7 +24,8 @@ pub const VERSION: u16 = 0x9e;
     ps4 = Ps4Route::Same,
     season2 = V9e
 )]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
 #[field_table(record = "HEADER", version_kind = "u32 : 16")]
 pub enum RenderTarget {
     /// [`VERSION`]: the header's bit fields after the version.

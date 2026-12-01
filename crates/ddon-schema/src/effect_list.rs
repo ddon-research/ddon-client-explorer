@@ -17,9 +17,9 @@
 //! fields needs those readers. The PC client loads its files in the PS4 layout, untranslated,
 //! so the two layouts are the same bytes.
 
+use crate::core::model;
 use crate::core::{Bits, FieldTable, Ps4Route, Rest, bit_field, count, pack_bits, resource};
 use binrw::binrw;
-use serde::{Deserialize, Serialize};
 
 /// An effect list file: `Magic`, then the version that selects its layout.
 #[resource(
@@ -29,7 +29,8 @@ use serde::{Deserialize, Serialize};
     ps4 = Ps4Route::Same,
     season2 = V20120306
 )]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[model]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "EFL_HEADER", magic = "Magic", version = "Version")]
 pub enum EffectList {
     /// `EFL_HEADER::Version`, the version the season 2 build loads.
@@ -44,7 +45,8 @@ pub enum EffectList {
 #[field_table(record = "EFL_HEADER")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Header {
     #[field(name = "ParamBuffSize", member_offset = 8)]
     #[br(temp)]

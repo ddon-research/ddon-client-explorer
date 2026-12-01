@@ -6,9 +6,15 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use schemars::{Schema, SchemaGenerator, json_schema};
 use serde::de::{self, Deserializer, Visitor};
 use serde::ser::Serializer;
 use std::fmt;
+
+/// The form's JSON Schema: a base64 string.
+pub(crate) fn json_schema(_: &mut SchemaGenerator) -> Schema {
+    json_schema!({ "type": "string", "contentEncoding": "base64" })
+}
 
 /// The bytes as one base64 string.
 pub(crate) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {

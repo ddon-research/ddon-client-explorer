@@ -3,12 +3,12 @@
 //! `MaterialInfo`, `Leaf`), each at its members' offsets.
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{
     Computed, Ctx, FieldTable, FieldType, Magic, Ps4Zeros, Version32, Word, Zeros, count, position,
     refused,
 };
 use binrw::{BinRead, BinResult, BinWrite, Endian, VecArgs, binrw};
-use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, Write};
 
 /// `cBVHCollision::Header::magic`, `BVHC`.
@@ -21,7 +21,8 @@ const BVH_VERSION: u32 = 0x77b1_7b24;
 #[field_table(record = "PartsInfo")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
     /// `bv`: `MtAABB`'s minimum and maximum, each four floats; the file's value kept.
     #[field(kind = "MtAABB", member_offset = 0)]
@@ -106,7 +107,8 @@ pub struct Part {
 /// A `cBVHCollision`: its header's own fields and its nodes.
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bvh {
     #[br(temp)]
     #[bw(calc = Magic)]
@@ -135,7 +137,8 @@ pub struct Bvh {
 }
 
 /// A tree's nodes, of the record its `type` names.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Nodes {
     /// Type 1: `NodeNum` `NodeQuad`s.
     Quad(Vec<NodeQuad>),
@@ -221,7 +224,8 @@ impl BinWrite for Nodes {
 #[field_table(record = "NodeQuad")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodeQuad {
     #[field(name = "Status", member_offset = 0)]
     pub status: u8,
@@ -246,7 +250,8 @@ pub struct NodeQuad {
 #[field_table(record = "NodeBinaryOptimize")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodeBinaryOptimize {
     #[field(name = "ChildAABB", kind = "MtAABB[2]", member_offset = 0)]
     #[serde(with = "crate::float::array")]
@@ -259,7 +264,8 @@ pub struct NodeBinaryOptimize {
 /// 0x50, kept as the file holds them.
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NodeCommon {
     /// `ChildIndex[2]`.
     pub child_index: [u16; 2],
@@ -283,7 +289,8 @@ impl FieldType for NodeCommon {
 #[field_table(record = "Triangle")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Triangle {
     #[field(kind = "MtFloat3", member_offset = 0)]
     #[serde(with = "crate::float::array")]
@@ -308,7 +315,8 @@ pub struct Triangle {
 #[field_table(record = "Vertex")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
     #[field(member_offset = 0)]
     #[serde(with = "crate::float")]
@@ -328,7 +336,8 @@ pub struct Vertex {
 #[field_table(record = "MaterialInfo")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MaterialInfo {
     #[field(member_offset = 0)]
     pub attribute: u32,
@@ -343,7 +352,8 @@ pub struct MaterialInfo {
 #[field_table(record = "Leaf")]
 #[binrw]
 #[brw(little)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Leaf {
     #[field(name = "TriangleIndex", kind = "u16[2]", member_offset = 0)]
     pub triangle_index: [u16; 2],

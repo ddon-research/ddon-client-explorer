@@ -84,15 +84,25 @@ pub(crate) fn expand(args: TokenStream, item: Item) -> syn::Result<TokenStream> 
     }
 }
 
-/// binrw's attributes: little-endian, the magic, and the reading context. They go before the
-/// first derive other than `FieldTable`'s: binrw takes a struct's temporary fields out, which
-/// `FieldTable` must still see and the other derives must not.
+/// binrw's attributes: little-endian, the magic, and the reading context. They go after every
+/// derive of `FieldTable` and before the first `#[model]` or other derive after it: binrw
+/// takes a struct's temporary fields and its magic out, which `FieldTable` must still see and
+/// the document must not.
 fn add_binrw(attrs: &mut Vec<Attribute>, args: &Args) {
     let magic = args.magic.iter();
+    let after_field_table = attrs
+        .iter()
+        .rposition(|attr| attr.path().is_ident("derive") && derives_field_table(attr))
+        .map_or(0, |at| at + 1);
     let at = attrs
         .iter()
-        .position(|attr| attr.path().is_ident("derive") && !derives_field_table(attr))
-        .unwrap_or(attrs.len());
+        .enumerate()
+        .skip(after_field_table)
+        .find(|(_, attr)| {
+            attr.path().is_ident("model")
+                || (attr.path().is_ident("derive") && !derives_field_table(attr))
+        })
+        .map_or(attrs.len(), |(at, _)| at);
     attrs.splice(
         at..at,
         [

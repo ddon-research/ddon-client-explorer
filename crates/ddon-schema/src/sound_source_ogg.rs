@@ -19,8 +19,8 @@
 //! reads, and any key and stream write back byte for byte, since the transform is a bijection.
 
 use crate::Error;
+use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, resource};
-use serde::{Deserialize, Serialize};
 
 /// An Ogg page's capture pattern, the stream's first four bytes.
 pub const CAPTURE_PATTERN: [u8; 4] = *b"OggS";
@@ -49,7 +49,8 @@ const OGG_CRC: crc::Algorithm<u32> = crc::Algorithm {
 #[resource(class = "rSoundSourceOggVorbis", ext = "sngw", ps4 = Ps4Route::Same)]
 #[derive(FieldTable)]
 #[field_table(record = "file")]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OggVorbis {
     /// The key, in place of the first page's capture pattern.
     #[field(name = "key", kind = "u8[4]")]

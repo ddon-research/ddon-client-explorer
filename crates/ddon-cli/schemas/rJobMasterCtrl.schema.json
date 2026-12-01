@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "CJobMasterCtrl": {
+      "additionalProperties": false,
+      "description": "`cJobMasterCtrl`'s reads, in the load's order.",
+      "properties": {
+        "area_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "area_rank": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first_order_talk_grp_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first_talk_grp_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "job_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "job_master_tutorial_quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "job_tutorial_quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_job_level": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "traning_talk_grp_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job_id",
+        "start_job_level",
+        "first_talk_grp_serial",
+        "traning_talk_grp_serial",
+        "first_order_talk_grp_serial",
+        "job_tutorial_quest_id",
+        "job_master_tutorial_quest_id",
+        "area_id",
+        "area_rank"
+      ],
+      "type": "object"
+    },
+    "JobMasterCtrl": {
+      "description": "`rJobMasterCtrl` (`.jmc`): a table of `cJobMasterCtrl`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V256": {
+              "$ref": "#/$defs/Tbl2Body95"
+            }
+          },
+          "required": [
+            "V256"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body95": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CJobMasterCtrl"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rJobMasterCtrl"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "job_master_ctrl": {
+              "$ref": "#/$defs/JobMasterCtrl"
+            }
+          },
+          "required": [
+            "job_master_ctrl"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rJobMasterCtrl",
+  "type": "object"
+}
