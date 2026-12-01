@@ -15,12 +15,16 @@ use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, ClassInfo, Kind, ResourceId};
 use ddon_schema::core::{Family, VersionStatus};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The classes of each family that must round-trip every one of their files: XFS's ten, and
 /// every rTbl2 class with loose files that the generated table reads.
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
+
+/// The classes besides the rTbl2 tables whose files are counted by version status.
+const VERSIONED: [&str; 3] = ["rEffectAnim", "rEffectList", "rEffectProvider"];
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.
 const TEXTURE_SAMPLE: usize = 40;
@@ -81,26 +85,9 @@ fn every_loose_file_of_a_known_class_round_trips() {
             unread.class, unread.extension, unread.reason
         );
     }
-    let mut statuses = std::collections::BTreeMap::<&str, usize>::new();
-    for path in paths {
-        let Some(info) = format_of(path).filter(|info| info.family == Family::Tbl2) else {
-            continue;
-        };
-        let Kind::Resource(id) = info.kind else {
-            continue;
-        };
-        let bytes = std::fs::read(path).expect("the file reads");
-        let model = id
-            .read(&bytes, Layout::Pc)
-            .expect("the file read once already");
-        let status = match model.version_status() {
-            VersionStatus::Season2 => "season2",
-            VersionStatus::Other(_) => "other",
-            VersionStatus::Unknown(_) => "unknown",
-        };
-        *statuses.entry(status).or_default() += 1;
+    for ((group, status), count) in version_statuses(paths) {
+        eprintln!("conformance: {group} version status: {status} {count}");
     }
-    eprintln!("conformance: rTbl2 version status: {statuses:?}");
     // Every class but the tables, of which a few have no loose file, has its files.
     let classes = ResourceId::ALL.iter().map(|id| id.info());
     let classes = classes.filter(|info| info.family != Family::Tbl2);
@@ -129,7 +116,7 @@ fn every_loose_file_of_a_known_class_round_trips() {
         assert_eq!(crossed, Ok(pc), "{}", shown(path, &rom));
         Some((family, "crossed PC to PS4 to PC"))
     });
-    let mut families = std::collections::BTreeMap::<(&str, &str), usize>::new();
+    let mut families = BTreeMap::<(&str, &str), usize>::new();
     for key in crossed {
         *families.entry(key).or_default() += 1;
     }
@@ -163,7 +150,7 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
                 })
         })
         .collect();
-    let mut families = std::collections::BTreeMap::<&str, (usize, usize)>::new();
+    let mut families = BTreeMap::<&str, (usize, usize)>::new();
     let mut classes = std::collections::BTreeSet::new();
     for (_, format) in &files {
         let family = families.entry(format.family.name()).or_default();
@@ -185,6 +172,37 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
 }
 
 /// A file exported as a document and imported back, the texture's pixels through memory.
+/// The rTbl2 files, and those of each [`VERSIONED`] class, counted by version status.
+fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str), usize> {
+    let mut statuses = BTreeMap::new();
+    for path in paths {
+        let Some(info) = format_of(path) else {
+            continue;
+        };
+        let group = if info.family == Family::Tbl2 {
+            "rTbl2"
+        } else if VERSIONED.contains(&info.class) {
+            info.class
+        } else {
+            continue;
+        };
+        let Kind::Resource(id) = info.kind else {
+            continue;
+        };
+        let bytes = std::fs::read(path).expect("the file reads");
+        let model = id
+            .read(&bytes, Layout::Pc)
+            .expect("the file read once already");
+        let status = match model.version_status() {
+            VersionStatus::Season2 => "season2",
+            VersionStatus::Other(_) => "other",
+            VersionStatus::Unknown(_) => "unknown",
+        };
+        *statuses.entry((group, status)).or_default() += 1;
+    }
+    statuses
+}
+
 fn through(format: &ClassInfo, bytes: &[u8], form: TextForm) -> Result<Vec<u8>, String> {
     let exported = document::export(format, bytes, Layout::Pc, form, "t.pixels")
         .map_err(|error| format!("export: {error}"))?;
