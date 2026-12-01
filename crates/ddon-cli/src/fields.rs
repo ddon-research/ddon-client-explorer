@@ -65,8 +65,7 @@ pub struct Field {
 pub struct ClassFields {
     pub class: &'static str,
     pub family: &'static str,
-    /// `None` for a class whose module has no field table yet.
-    pub fields: Option<Vec<Field>>,
+    pub fields: Vec<Field>,
 }
 
 /// The classes `names` names, or every class the schema reads; a name no class has is refused.
@@ -83,13 +82,13 @@ pub fn select(names: &[String]) -> Result<Vec<&'static ClassInfo>, Failure> {
 /// `format`'s table: its PC rows in order, each with the PS4 row of the same record, name and
 /// occurrence beside it; a row only the PS4 layout has follows the row before it there.
 pub fn class_fields(format: &ClassInfo) -> ClassFields {
-    let tables = format
-        .field_table(Layout::Pc)
-        .zip(format.field_table(Layout::Ps4));
     ClassFields {
         class: format.class,
         family: format.family.name(),
-        fields: tables.map(|(pc, ps4)| merge(pc, ps4)),
+        fields: merge(
+            format.field_table(Layout::Pc),
+            format.field_table(Layout::Ps4),
+        ),
     }
 }
 
@@ -172,16 +171,12 @@ pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure
 fn print_md(table: &ClassFields, out: &mut impl Write) -> std::io::Result<()> {
     writeln!(out, "## {} ({})", table.class, table.family)?;
     writeln!(out)?;
-    let Some(fields) = &table.fields else {
-        writeln!(out, "No field table in the schema yet.")?;
-        return writeln!(out);
-    };
     writeln!(
         out,
         "| # | Record | Field | Type | Offset (PC / PS4) | Width (PC / PS4) | Member | Source |"
     )?;
     writeln!(out, "| --- | --- | --- | --- | --- | --- | --- | --- |")?;
-    for field in fields {
+    for field in &table.fields {
         let kind = match (field.kind.pc, field.kind.ps4) {
             (Some(pc), Some(ps4)) if pc == ps4 => format!("`{pc}`"),
             (pc, ps4) => format!("`{}` / `{}`", pc.unwrap_or("-"), ps4.unwrap_or("-")),

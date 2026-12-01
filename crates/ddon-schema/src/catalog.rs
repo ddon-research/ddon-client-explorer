@@ -73,20 +73,10 @@ pub enum Kind {
     Resource(ResourceId),
 }
 
-/// One dispatch arm's field table: `table` for a class with one, `none` for one without.
-macro_rules! field_table {
-    (table, $ty:ty, $layout:expr) => {
-        Some(<$ty as FieldTable>::field_table($layout))
-    };
-    (none, $ty:ty, $layout:expr) => {
-        None
-    };
-}
-
-/// The classes with a module of their own, one line each: the variant, its model type, and
-/// whether it has a field table (`table`) or not yet (`none`).
+/// The classes with a module of their own, one line each: the variant and its model type,
+/// which is a [`Resource`] with a [`FieldTable`].
 macro_rules! resources {
-    ($($variant:ident($ty:ty) $fields:ident;)*) => {
+    ($($variant:ident($ty:ty);)*) => {
         /// A class with its own [`Resource`].
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum ResourceId {
@@ -121,10 +111,10 @@ macro_rules! resources {
                 }
             }
 
-            /// Its field table in `layout`, `None` for a class that has none yet.
-            pub fn field_table(self, layout: Layout) -> Option<Vec<FieldRow>> {
+            /// Its field table in `layout`.
+            pub fn field_table(self, layout: Layout) -> Vec<FieldRow> {
                 match self {
-                    $(Self::$variant => field_table!($fields, $ty, layout),)*
+                    $(Self::$variant => <$ty as FieldTable>::field_table(layout),)*
                 }
             }
         }
@@ -155,27 +145,27 @@ macro_rules! resources {
 }
 
 crate::tbl2::with_tables! {
-    Texture(crate::texture::Texture) table;
-    Wave(crate::wave::Wave) table;
-    EffectAnim(crate::effect_anim::EffectAnim) table;
-    GuiMessage(crate::gui_message::GuiMessage) table;
-    MsgSet(crate::msg_set::MsgSet) table;
-    SoundBank(crate::sound_bank::SoundBank) table;
-    SoundRequest(crate::sound_request::SoundRequest) table;
-    StreamRequest(crate::stream_request::SoundStreamRequest) table;
-    EffectList(crate::effect_list::EffectList) table;
-    Collision(crate::collision::Collision) table;
-    RenderTarget(crate::render_target::RenderTarget) table;
-    QuestText(crate::quest_text::QuestText) table;
-    Model(crate::model::ModelFile) table;
-    StageLayout(crate::stage_layout::StageLayout) table;
-    Material(crate::material::Material) table;
-    Scheduler(crate::scheduler::Scheduler) table;
-    ObjCollision(crate::obj_collision::ObjCollision) table;
-    EffectProvider(crate::effect_provider::EffectProvider) table;
-    ModelMontage(crate::montage::ModelMontage) table;
-    MotionList(crate::motion_list::MotionList) table;
-    Zone(crate::zone::Zone) table;
+    Texture(crate::texture::Texture);
+    Wave(crate::wave::Wave);
+    EffectAnim(crate::effect_anim::EffectAnim);
+    GuiMessage(crate::gui_message::GuiMessage);
+    MsgSet(crate::msg_set::MsgSet);
+    SoundBank(crate::sound_bank::SoundBank);
+    SoundRequest(crate::sound_request::SoundRequest);
+    StreamRequest(crate::stream_request::SoundStreamRequest);
+    EffectList(crate::effect_list::EffectList);
+    Collision(crate::collision::Collision);
+    RenderTarget(crate::render_target::RenderTarget);
+    QuestText(crate::quest_text::QuestText);
+    Model(crate::model::ModelFile);
+    StageLayout(crate::stage_layout::StageLayout);
+    Material(crate::material::Material);
+    Scheduler(crate::scheduler::Scheduler);
+    ObjCollision(crate::obj_collision::ObjCollision);
+    EffectProvider(crate::effect_provider::EffectProvider);
+    ModelMontage(crate::montage::ModelMontage);
+    MotionList(crate::motion_list::MotionList);
+    Zone(crate::zone::Zone);
 }
 
 impl AnyResource {
@@ -246,11 +236,10 @@ impl ClassInfo {
     }
 
     /// The class's field table in `layout`: its records' fields in the order the file holds
-    /// them (an XFS class's is the container's, since each file carries its own classes);
-    /// `None` for a class that has none yet.
-    pub fn field_table(&self, layout: Layout) -> Option<Vec<FieldRow>> {
+    /// them (an XFS class's is the container's, since each file carries its own classes).
+    pub fn field_table(&self, layout: Layout) -> Vec<FieldRow> {
         match self.kind {
-            Kind::Xfs => Some(Xfs::field_table(layout)),
+            Kind::Xfs => Xfs::field_table(layout),
             Kind::Resource(id) => id.field_table(layout),
         }
     }

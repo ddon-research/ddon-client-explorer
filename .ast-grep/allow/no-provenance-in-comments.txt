@@ -2,8 +2,5 @@
 # leaves this list when its comments are rewritten to state the layout and cite its header.
 crates/ddon-schema/src/pc32/material.rs
 crates/ddon-schema/src/pc32/material/animation.rs
-crates/ddon-schema/src/pc32/montage.rs
-crates/ddon-schema/src/pc32/motion.rs
-crates/ddon-schema/src/pc32/scheduler.rs
 crates/ddon-schema/src/xfs.rs
 crates/ddon-schema/src/xfs/values.rs
