@@ -101,6 +101,36 @@ pub struct Constant {
     pub index: u16,
     /// `RegisterCount`: how many registers.
     pub count: u16,
+    /// `TypeInfo`: the constant's type.
+    pub type_info: TypeInfo,
+    /// `DefaultValue`: the registers' initial values, four 32-bit words per register, when
+    /// the table has them.
+    pub default: Option<Vec<u32>>,
+    /// A struct's members (`StructMemberInfo`), in order; empty for any other type.
+    pub members: Vec<StructMember>,
+}
+
+/// One member of a struct constant: its name and type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StructMember {
+    pub name: String,
+    pub type_info: TypeInfo,
+}
+
+/// `D3DXSHADER_TYPEINFO`: `Class`, `Type`, `Rows`, `Columns`, `Elements` and `StructMembers`
+/// (`u16` each), then `StructMemberInfo`, whose members are not read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypeInfo {
+    /// `D3DXPARAMETER_CLASS`: 0 scalar, 1 vector, 2 row-major matrix, 3 column-major
+    /// matrix, 4 object, 5 struct.
+    pub class: u16,
+    /// `D3DXPARAMETER_TYPE`: 1 bool, 2 int, 3 float, 10-14 the samplers.
+    pub kind: u16,
+    pub rows: u16,
+    pub columns: u16,
+    /// `Elements`: an array's length, 1 for a single value.
+    pub elements: u16,
+    pub struct_members: u16,
 }
 
 /// `D3DXREGISTER_SET`.
@@ -283,6 +313,16 @@ fn constant_table(table: &[u8]) -> Result<ConstantTable, ProgramError> {
             register_set: RegisterSet::of(half(at + 4)?),
             index: half(at + 6)?,
             count: half(at + 8)?,
+            type_info: type_info(table, offset(at + 12)?)?,
+            members: members(table, offset(at + 12)?)?,
+            default: match offset(at + 16)? {
+                0 => None,
+                values => Some(
+                    (0..usize::from(half(at + 8)?) * 4)
+                        .map(|slot| word(values + slot * 4))
+                        .collect::<Result<_, _>>()?,
+                ),
+            },
         });
     }
     Ok(ConstantTable {
@@ -290,6 +330,51 @@ fn constant_table(table: &[u8]) -> Result<ConstantTable, ProgramError> {
         target: text(table, offset(24)?)?,
         flags: word(20)?,
         constants,
+    })
+}
+
+/// The members of the struct whose `D3DXSHADER_TYPEINFO` is at `at`: `StructMemberInfo`
+/// points at `StructMembers` pairs of `Name` and `TypeInfo` offsets.
+fn members(table: &[u8], at: usize) -> Result<Vec<StructMember>, ProgramError> {
+    let info = type_info(table, at)?;
+    if info.class != 5 {
+        return Ok(Vec::new());
+    }
+    let word = |at: usize| -> Result<usize, ProgramError> {
+        table
+            .get(at..at + 4)
+            .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .and_then(|word| usize::try_from(word).ok())
+            .ok_or(ProgramError::ConstantTable(
+                "has a struct member past its comment",
+            ))
+    };
+    let list = word(at + 12)?;
+    (0..usize::from(info.struct_members))
+        .map(|slot| {
+            Ok(StructMember {
+                name: text(table, word(list + slot * 8)?)?,
+                type_info: type_info(table, word(list + slot * 8 + 4)?)?,
+            })
+        })
+        .collect()
+}
+
+/// `D3DXSHADER_TYPEINFO` at `at` in `table`.
+fn type_info(table: &[u8], at: usize) -> Result<TypeInfo, ProgramError> {
+    let half = |slot: usize| -> Result<u16, ProgramError> {
+        table
+            .get(at + slot * 2..at + slot * 2 + 2)
+            .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+            .ok_or(ProgramError::ConstantTable("has a type past its comment"))
+    };
+    Ok(TypeInfo {
+        class: half(0)?,
+        kind: half(1)?,
+        rows: half(2)?,
+        columns: half(3)?,
+        elements: half(4)?,
+        struct_members: half(5)?,
     })
 }
 

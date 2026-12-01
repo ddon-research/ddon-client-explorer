@@ -2,7 +2,11 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// How long one compile may run before it is stopped and counted as failed.
+const COMPILE_LIMIT: Duration = Duration::from_secs(30);
 
 /// The `fxc` a run disassembles with, or why it has none.
 #[derive(Debug)]
@@ -79,4 +83,73 @@ impl Disassembler {
             Err(error) => Disassembly::Failed(format!("{} did not run: {error}", fxc.display())),
         }
     }
+
+    /// Compiles the HLSL at `source` for `target` (`vs_3_0`, `ps_3_0`) with its entry point
+    /// `main` and row-major packing, into `<source>.o`.
+    pub(super) fn compile(&self, source: &Path, target: &str) -> Compiled {
+        let fxc = match self {
+            Self::NotAsked => return Compiled::Unavailable("not asked for".into()),
+            Self::Unavailable(why) => return Compiled::Unavailable(why.clone()),
+            Self::Fxc(fxc) => fxc,
+        };
+        let object = source.with_extension("hlsl.o");
+        let (Some(folder), Some(object_name), Some(name)) =
+            (source.parent(), object.file_name(), source.file_name())
+        else {
+            return Compiled::Failed(format!("{} names no file", source.display()));
+        };
+        let errors = source.with_extension("hlsl.err");
+        let ran = std::fs::File::create(&errors).and_then(|log| {
+            Command::new(fxc)
+                .current_dir(folder)
+                .args(["/nologo", "/T", target, "/E", "main", "/Zpr", "/Fo"])
+                .arg(object_name)
+                .arg(name)
+                .stdout(Stdio::null())
+                .stderr(log)
+                .spawn()
+        });
+        let status = ran.and_then(|mut child| {
+            let started = Instant::now();
+            loop {
+                if let Some(status) = child.try_wait()? {
+                    return Ok(Some(status));
+                }
+                if started.elapsed() > COMPILE_LIMIT {
+                    child.kill()?;
+                    child.wait()?;
+                    return Ok(None);
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        match status {
+            Ok(None) => Compiled::Failed(format!("fxc ran past {} s", COMPILE_LIMIT.as_secs())),
+            Ok(Some(status)) if status.success() => match std::fs::read(&object) {
+                Ok(bytes) => Compiled::Bytes(bytes),
+                Err(error) => Compiled::Failed(format!("{}: {error}", object.display())),
+            },
+            Ok(Some(_)) => {
+                let printed = std::fs::read(&errors).unwrap_or_default();
+                let printed = String::from_utf8_lossy(&printed);
+                let first = printed
+                    .lines()
+                    .find_map(|line| line.find("error X").map(|at| line[at..].to_owned()))
+                    .unwrap_or_else(|| "fxc failed with no error line".into());
+                Compiled::Failed(first)
+            }
+            Err(error) => Compiled::Failed(format!("{} did not run: {error}", fxc.display())),
+        }
+    }
+}
+
+/// What compiling a program's HLSL gave.
+#[derive(Debug)]
+pub(super) enum Compiled {
+    /// The compiled token stream.
+    Bytes(Vec<u8>),
+    /// fxc's first error line.
+    Failed(String),
+    /// Why nothing was compiled.
+    Unavailable(String),
 }
