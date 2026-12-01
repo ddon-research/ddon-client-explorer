@@ -14,6 +14,7 @@
 mod export;
 mod extract;
 mod inputs;
+mod pack;
 mod sound;
 mod texture;
 
@@ -48,8 +49,16 @@ enum Command {
     },
     /// Print the client layouts every reader and writer takes, one per line.
     Layouts,
-    /// Inflate every archive entry under a folder into another, one folder per archive.
+    /// Inflate every archive entry under a folder, or of one archive, into another folder:
+    /// one folder per archive, and beside it the archive's manifest for `pack`.
     Extract(extract::ExtractArgs),
+    /// Write an archive from an extracted folder and its manifest: each entry's file
+    /// compressed the client's way, the archive laid out again under the manifest's cipher.
+    /// Lists each entry it cannot build and each file no entry lists, and exits 1 on any.
+    Pack(pack::PackArgs),
+    /// Write an archive with one entry's content replaced by a file's, laid out again under
+    /// its own cipher.
+    Replace(pack::ReplaceArgs),
     /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
     /// need; then list the converted files per format and each that failed.
     Texture(texture::TextureArgs),
@@ -105,6 +114,9 @@ pub enum Failure {
     Container(ddon_container::ContainerError),
     /// A class name no class the schema reads has.
     UnknownClass(String),
+    /// An input this run cannot use, with the reason: an archive that does not read, an entry
+    /// it does not have, a manifest that does not parse.
+    Refused(String),
     /// The run finished and found this many problems, which its output lists.
     Findings(usize),
 }
@@ -117,6 +129,7 @@ impl std::fmt::Display for Failure {
             Self::Input(error) => write!(f, "reading the input failed: {error}"),
             Self::Container(error) => write!(f, "{error}"),
             Self::UnknownClass(name) => write!(f, "no class `{name}` is one the schema reads"),
+            Self::Refused(what) => write!(f, "{what}"),
             Self::Findings(count) => write!(f, "{count} findings, listed in the output"),
         }
     }
@@ -163,6 +176,8 @@ where
             }
         }
         Command::Extract(args) => extract::run(&args, out)?,
+        Command::Pack(args) => pack::pack(&args, out)?,
+        Command::Replace(args) => pack::replace(&args, out)?,
         Command::Texture(args) => texture::run(&args, out)?,
         Command::Export(args) => export::export(&args, out)?,
         Command::Import(args) => export::import(&args, out)?,

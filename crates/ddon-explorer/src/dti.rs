@@ -30,6 +30,22 @@ pub fn extension_of(type_id: u32) -> String {
     )
 }
 
+/// The type id an entry file's extension names, [`extension_of`]'s inverse: the id of the
+/// class whose extension it is, or the id an extension of eight hex digits spells. `None` for
+/// any other extension.
+pub fn type_id_of(extension: &str) -> Option<u32> {
+    let spelled = || {
+        (extension.len() == 8 && extension.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then(|| u32::from_str_radix(extension, 16).ok())
+            .flatten()
+    };
+    TABLE
+        .iter()
+        .find(|&&(_, known, _)| known == extension)
+        .map(|&(id, _, _)| id)
+        .or_else(spelled)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DtiClass, TABLE, class_of, extension_of};

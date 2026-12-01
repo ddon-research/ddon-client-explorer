@@ -39,28 +39,33 @@ pub struct EscapingPath(pub String);
 /// relative to the output folder: the archive's path without its extension, then the entry's
 /// path (its `\` separators as folders) with its class's extension.
 pub fn entry_path(archive: &Path, info: &ResourceInfo) -> Result<PathBuf, EscapingPath> {
-    let text = info.path_text();
+    let file = entry_file(&info.path_text(), &extension_of(info.type_id))?;
+    Ok(archive.with_extension("").join(file))
+}
+
+/// Where an entry whose record's path is `path` extracts to inside its archive's folder: the
+/// path's `\` and `/` separators as folders, then `.extension`.
+pub fn entry_file(path: &str, extension: &str) -> Result<PathBuf, EscapingPath> {
     let mut parts = Vec::new();
-    for part in text
+    for part in path
         .split(['\\', '/'])
         .filter(|part| !part.is_empty() && *part != ".")
     {
         let mut components = Path::new(part).components();
         match (components.next(), components.next()) {
             (Some(Component::Normal(name)), None) => parts.push(name),
-            _ => return Err(EscapingPath(text.clone())),
+            _ => return Err(EscapingPath(path.to_owned())),
         }
     }
     let Some((file, folders)) = parts.split_last() else {
-        return Err(EscapingPath(text));
+        return Err(EscapingPath(path.to_owned()));
     };
-    let mut path = archive.with_extension("");
-    path.extend(folders);
+    let mut relative: PathBuf = folders.iter().collect();
     let mut file = file.to_os_string();
     file.push(".");
-    file.push(extension_of(info.type_id));
-    path.push(file);
-    Ok(path)
+    file.push(extension);
+    relative.push(file);
+    Ok(relative)
 }
 
 /// One kind's counts.
