@@ -149,6 +149,8 @@ crate::tbl2::with_tables! {
     TblMenuComm(crate::xfs::TblMenuComm);
     TblMenuOption(crate::xfs::TblMenuOption);
     TexDetailEdit(crate::xfs::TexDetailEdit);
+    Shader(crate::shader::Shader);
+    ShaderPackage(crate::shader_package::ShaderPackage);
 }
 
 impl AnyResource {

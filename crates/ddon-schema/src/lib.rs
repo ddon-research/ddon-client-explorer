@@ -32,7 +32,8 @@
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
-//! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
+//! [`motion_list`], [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
+//! (rShaderPackage); [`catalog`], which class reads which file.
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_schema;
@@ -56,6 +57,8 @@ mod pc32;
 pub mod quest_text;
 pub mod render_target;
 pub mod scheduler;
+pub mod shader;
+pub mod shader_package;
 pub mod sound_bank;
 pub mod sound_request;
 pub mod sound_source_ogg;

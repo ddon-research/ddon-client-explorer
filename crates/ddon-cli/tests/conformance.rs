@@ -22,6 +22,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+mod shaders;
+
 // The classes of each family that must round-trip every one of their files: the 21 XFS ones, and
 /// every rTbl2 class with loose files that the generated table reads.
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 21)];
@@ -122,6 +124,8 @@ fn every_loose_file_of_a_known_class_round_trips() {
     let classes = classes.filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs));
     // The streams lie beside `rom`, under `nativePC/sound`: `every_stream_reads_writes_back_and_its_pages_check`.
     let classes = classes.filter(|info| info.class != OggVorbis::CLASS);
+    // The shader files lie beside `rom` too: `the_shader_files_round_trip_…`.
+    let classes = classes.filter(|info| !shaders::BESIDE_ROM.contains(&info.class));
     for class in classes.map(|info| info.class) {
         let report = reports.iter().find(|report| report.class == class);
         let files = report.map_or(0, |report| report.files);
