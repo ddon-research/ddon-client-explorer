@@ -3,48 +3,10 @@
 //! classes with a module of their own are listed once, in `resources!`'s table, which gives
 //! their [`AnyResource`] and the dispatch to each class's [`Resource`] read and write.
 
-use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus, version16};
-use crate::xfs::{self, Xfs};
+use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus};
 use crate::{Error, FieldRow, Layout};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
-
-/// A class whose files are standalone XFS. rZone holds its databases inside a container of its
-/// own and is [`crate::zone`]'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct XfsClass {
-    pub class: &'static str,
-    pub extension: &'static str,
-}
-
-/// The standalone XFS classes and their extensions.
-pub static XFS_CLASSES: &[XfsClass] = &[
-    xfs("rAIFSM", "fsm"),
-    xfs("rBowActParamList", "bap"),
-    xfs("rCameraParamList", "cpl"),
-    xfs("rCameraQuakeList", "cql"),
-    xfs("rCnsIK", "ik"),
-    xfs("rFullbodyIKHuman2", "fbik_human2"),
-    xfs("rLoadingParam", "ldp"),
-    xfs("rOccluderEx", "oce"),
-    xfs("rOmKey", "omk"),
-    xfs("rOutlineParamList", "olp"),
-    xfs("rQuestList", "qst"),
-    xfs("rScenario", "sce"),
-    xfs("rShlParamList", "shl"),
-    xfs("rSoundAttributeSe", "aser"),
-    xfs("rSoundMotionSe", "mser"),
-    xfs("rSoundSequenceSe", "ssqr"),
-    xfs("rSoundSubMixerSet", "sms"),
-    xfs("rStartPos", "stp"),
-    xfs("rTblMenuComm", "tmc"),
-    xfs("rTblMenuOption", "tmo"),
-    xfs("rTexDetailEdit", "tde"),
-];
-
-const fn xfs(class: &'static str, extension: &'static str) -> XfsClass {
-    XfsClass { class, extension }
-}
 
 /// A class this crate reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,8 +29,6 @@ pub struct ClassInfo {
 /// What reads a class's files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// The XFS reader, which every standalone XFS class shares.
-    Xfs,
     /// The class's own [`Resource`].
     Resource(ResourceId),
 }
@@ -177,6 +137,27 @@ crate::tbl2::with_tables! {
     MotionList(crate::motion_list::MotionList) table;
     StageAdjoinList(crate::stage_adjoin::StageAdjoinList) table;
     Zone(crate::zone::Zone) table;
+    AiFsm(crate::xfs::AiFsm) table;
+    BowActParamList(crate::xfs::BowActParamList) table;
+    CameraParamList(crate::xfs::CameraParamList) table;
+    CameraQuakeList(crate::xfs::CameraQuakeList) table;
+    CnsIk(crate::xfs::CnsIk) table;
+    FullbodyIkHuman2(crate::xfs::FullbodyIkHuman2) table;
+    LoadingParam(crate::xfs::LoadingParam) table;
+    OccluderEx(crate::xfs::OccluderEx) table;
+    OmKey(crate::xfs::OmKey) table;
+    OutlineParamList(crate::xfs::OutlineParamList) table;
+    QuestList(crate::xfs::QuestList) table;
+    Scenario(crate::xfs::Scenario) table;
+    ShlParamList(crate::xfs::ShlParamList) table;
+    SoundAttributeSe(crate::xfs::SoundAttributeSe) table;
+    SoundMotionSe(crate::xfs::SoundMotionSe) table;
+    SoundSequenceSe(crate::xfs::SoundSequenceSe) table;
+    SoundSubMixerSet(crate::xfs::SoundSubMixerSet) table;
+    StartPos(crate::xfs::StartPos) table;
+    TblMenuComm(crate::xfs::TblMenuComm) table;
+    TblMenuOption(crate::xfs::TblMenuOption) table;
+    TexDetailEdit(crate::xfs::TexDetailEdit) table;
 }
 
 impl AnyResource {
@@ -189,19 +170,15 @@ impl AnyResource {
 /// Every class, the tables first, then the standalone XFS classes, then the other classes with
 /// their own [`Resource`], each in its list's order.
 static ALL: LazyLock<Vec<ClassInfo>> = LazyLock::new(|| {
-    let xfs = XFS_CLASSES.iter().map(|class| ClassInfo {
-        class: class.class,
-        extension: class.extension,
-        family: Family::Xfs,
-        ps4: Ps4Route::Direct,
-        season2_version: Some(version16(xfs::MAJOR_VERSION)),
-        kind: Kind::Xfs,
-    });
-    let (tables, resources): (Vec<_>, Vec<_>) = ResourceId::ALL
-        .iter()
-        .map(|id| id.info())
-        .partition(|info| info.family == Family::Tbl2);
-    tables.into_iter().chain(xfs).chain(resources).collect()
+    let infos = ResourceId::ALL.iter().map(|id| id.info());
+    let family = |family: Family| infos.clone().filter(move |info| info.family == family);
+    let others = infos
+        .clone()
+        .filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs));
+    family(Family::Tbl2)
+        .chain(family(Family::Xfs))
+        .chain(others)
+        .collect()
 });
 
 /// Every class this crate reads.
@@ -240,19 +217,15 @@ impl ClassInfo {
 
     /// Reads `bytes` in `from` and writes the model in `to`.
     pub fn convert(&self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
-        match self.kind {
-            Kind::Xfs => Xfs::read(bytes, from)?.write(to),
-            Kind::Resource(id) => id.read(bytes, from)?.write(to),
-        }
+        let Kind::Resource(id) = self.kind;
+        id.read(bytes, from)?.write(to)
     }
 
     /// The class's field table in `layout`: its records' fields in the order the file holds
     /// them (an XFS class's is the container's, since each file carries its own classes);
     /// `None` for a class that has none yet.
     pub fn field_table(&self, layout: Layout) -> Option<Vec<FieldRow>> {
-        match self.kind {
-            Kind::Xfs => Some(Xfs::field_table(layout)),
-            Kind::Resource(id) => id.field_table(layout),
-        }
+        let Kind::Resource(id) = self.kind;
+        id.field_table(layout)
     }
 }

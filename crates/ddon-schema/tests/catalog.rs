@@ -1,13 +1,13 @@
 //! The registry: every class found by extension and by name, its family, PS4 route and
 //! version, and each family's read and write through it.
 
-use ddon_schema::catalog::{self, AnyResource, Kind, ResourceId, XFS_CLASSES};
+use ddon_schema::catalog::{self, AnyResource, Kind, ResourceId};
 use ddon_schema::core::{Family, Ps4Route, Resource, VersionStatus};
 use ddon_schema::effect_provider::EffectProvider;
 use ddon_schema::tbl2::CAdjustParam;
 use ddon_schema::tbl2::types::F32;
 use ddon_schema::tbl2::{AdjustParam, Tbl2Body};
-use ddon_schema::xfs::{Class, Xfs};
+use ddon_schema::xfs::{Class, QuestList, Xfs, XfsFile};
 use ddon_schema::{Error, Layout};
 use rstest::rstest;
 
@@ -35,7 +35,7 @@ fn an_extension_names_its_class_and_family(
 #[test]
 fn every_class_is_listed_once() {
     let mut classes: Vec<_> = catalog::all().iter().map(|info| info.class).collect();
-    let expected = XFS_CLASSES.len() + ResourceId::ALL.len();
+    let expected = ResourceId::ALL.len();
     assert_eq!(classes.len(), expected);
     classes.sort_unstable();
     classes.dedup();
@@ -77,6 +77,7 @@ fn a_crossing_or_refused_class_names_its_route(#[case] class: &str, #[case] name
 #[case::a_u32_version("rEffectProvider", Some(20))]
 #[case::a_u16_version("rMotionList", Some(67))]
 #[case::no_version_word("rSoundSourceMSADPCM", None)]
+#[case::an_xfs_classs_minor("rAIFSM", Some(2))]
 fn a_class_names_its_season2_version(#[case] class: &str, #[case] expected: Option<u32>) {
     let info = catalog::by_class(class).expect("a known class");
     assert_eq!(info.season2_version, expected);
@@ -96,20 +97,20 @@ fn a_table_and_an_xfs_file_round_trip_through_their_class(#[case] layout: Layout
     .write(layout)
     .expect("writes");
     assert_eq!(table.round_trip(&table_bytes, layout), Ok(table_bytes));
-    let xfs = Xfs {
+    let xfs = QuestList(XfsFile::V15(Xfs {
         minor_version: 1,
         max_object_id: 0,
         reserved: 0,
         objects: vec![],
         root: Class::Null { inst: false, id: 0 },
-    };
+    }));
     let bytes = xfs.write(layout).expect("writes");
     let format = catalog::by_extension("qst").expect("rQuestList");
     assert_eq!(format.round_trip(&bytes, layout), Ok(bytes));
     assert_eq!(
         format.round_trip(&[], layout),
         Err(Error::Truncated {
-            what: "the magic",
+            what: "rQuestList",
             at: 0
         })
     );

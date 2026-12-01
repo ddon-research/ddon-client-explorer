@@ -114,14 +114,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A u32 in a slot `width` bytes wide (4 or 8): the bytes past the first four must be zero,
-    /// since no value here needs them.
-    pub(crate) fn u32_in(&mut self, width: usize, what: &'static str) -> Result<u32, Error> {
-        let value = self.u32(what)?;
-        self.zeros(width.saturating_sub(4), what)?;
-        Ok(value)
-    }
-
     /// `count` bytes no field holds, which must be zero: a writer of the model writes zeros
     /// there, so a non-zero byte would not survive the round trip.
     pub(crate) fn zeros(&mut self, count: usize, what: &'static str) -> Result<(), Error> {
@@ -134,18 +126,6 @@ impl<'a> Reader<'a> {
             }),
             None => Ok(()),
         }
-    }
-
-    /// `MtDataReader::readString`'s bytes: up to the NUL, which the cursor passes.
-    pub(crate) fn cstring(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
-        let rest = self.bytes.get(self.at..).unwrap_or_default();
-        let length = rest
-            .iter()
-            .position(|byte| *byte == 0)
-            .ok_or(Error::Truncated { what, at: self.at })?;
-        let text = self.take(length, what)?;
-        self.at += 1;
-        Ok(text)
     }
 
     /// The end of the file: no byte may follow the last field.
@@ -220,12 +200,6 @@ impl Writer {
             Layout::Ps4 => self.u64(value),
         }
         Ok(())
-    }
-
-    /// A u32 in a slot `width` bytes wide, zero-extended.
-    pub(crate) fn u32_in(&mut self, value: u32, width: usize) {
-        self.u32(value);
-        self.zeros(width.saturating_sub(4));
     }
 
     pub(crate) fn zeros(&mut self, count: usize) {
