@@ -1,0 +1,44 @@
+//! The schema's derives, read from a resource's binrw declaration so its field table and its
+//! read and write come from the one place that states the layout.
+//!
+//! - `#[derive(FieldTable)]` lists a record's fields as `FieldRow`s: each field's type gives its
+//!   kind and width (a pointer-width word the layout's), and its offset follows from the widths
+//!   before it. A version enum gives one table per version variant, each starting with the
+//!   magic and the version that select it. Placed before `#[binrw]`, it sees the fields binrw
+//!   keeps out of the model (a count it computes on write).
+//! - `#[resource(class = "…", ext = "…", magic = …, ps4 = …, season2 = Variant)]` turns a
+//!   version enum into a resource: binrw's attributes, the `Resource` impl, and the version
+//!   status each variant gives. The enum ends with `Unknown { version, bytes }`, which keeps a
+//!   version with no layout as bytes, so every file reads and writes back.
+
+mod attrs;
+mod field_table;
+mod resource;
+
+use proc_macro::TokenStream;
+
+/// Implements `FieldTable` for a binrw struct or version enum (see the crate's text).
+///
+/// Struct attribute `#[field_table(record = "…", layout = "pc", magic = "…", version = "…")]`:
+/// the record's name (the type's by default); `layout = "pc"` for records every file holds in
+/// the PC layout; the names of the magic and version rows (`magic` and `version`).
+///
+/// Field attribute `#[field(name = "…", kind = "…", member_offset = 0x…, skip)]`: the source's
+/// name (the field's by default), the kind (required for a list or an array), the member's
+/// offset in memory, or no row at all.
+#[proc_macro_derive(FieldTable, attributes(field, field_table))]
+pub fn derive_field_table(input: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(input as syn::DeriveInput);
+    field_table::expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Makes a version enum a resource class (see the crate's text).
+#[proc_macro_attribute]
+pub fn resource(args: TokenStream, item: TokenStream) -> TokenStream {
+    let item = syn::parse_macro_input!(item as syn::ItemEnum);
+    resource::expand(args.into(), item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}

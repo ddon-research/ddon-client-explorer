@@ -39,6 +39,9 @@
     expect(clippy::unwrap_in_result, reason = "test code fails by panicking")
 )]
 
+// The derives name this crate by its path, inside it as outside.
+extern crate self as ddon_schema;
+
 mod bytes;
 pub mod catalog;
 pub mod collision;

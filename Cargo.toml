@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/ddon-client-derive",
     "crates/ddon-schema",
     "crates/ddon-container",
     "crates/ddon-explorer",
@@ -20,6 +21,7 @@ publish = false
 
 [workspace.dependencies]
 ddon-schema = { path = "crates/ddon-schema" }
+ddon-client-derive = { path = "crates/ddon-client-derive" }
 ddon-explorer = { path = "crates/ddon-explorer" }
 ddon-container = { path = "crates/ddon-container" }
 
@@ -61,6 +63,11 @@ symphonia-codec-adpcm = "0.6"
 clap = { version = "4.6", features = ["derive"] }
 # A byte buffer's serde form in the schema's documents (base64, MIT OR Apache-2.0).
 base64 = "0.23"
+# The schema's derives read a declaration and write its impls (syn, quote and proc-macro2,
+# MIT OR Apache-2.0; syn 2, the major binrw's derive takes).
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "2.0", features = ["full"] }
 # Typed errors in the libraries (MIT OR Apache-2.0).
 thiserror = "2.0"
 # The schema types' export and import (MIT OR Apache-2.0).

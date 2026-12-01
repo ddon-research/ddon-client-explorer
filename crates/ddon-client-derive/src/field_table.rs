@@ -1,0 +1,232 @@
+//! `#[derive(FieldTable)]`: a record's rows, built through the schema's `FieldRows`.
+
+use crate::attrs::{binrw_magic, literal_kind};
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::{Attribute, Data, DeriveInput, Field, Fields, LitInt, LitStr, Type};
+
+/// The type's `#[field_table(…)]`.
+struct Table {
+    record: String,
+    pinned_pc: bool,
+    magic: String,
+    version: String,
+}
+
+impl Table {
+    fn of(input: &DeriveInput) -> syn::Result<Self> {
+        let mut table = Self {
+            record: input.ident.to_string(),
+            pinned_pc: false,
+            magic: "magic".to_owned(),
+            version: "version".to_owned(),
+        };
+        for attr in input
+            .attrs
+            .iter()
+            .filter(|attr| attr.path().is_ident("field_table"))
+        {
+            attr.parse_nested_meta(|meta| {
+                let value = meta.value()?.parse::<LitStr>()?.value();
+                if meta.path.is_ident("record") {
+                    table.record = value;
+                } else if meta.path.is_ident("layout") && value == "pc" {
+                    table.pinned_pc = true;
+                } else if meta.path.is_ident("magic") {
+                    table.magic = value;
+                } else if meta.path.is_ident("version") {
+                    table.version = value;
+                } else {
+                    return Err(meta.error(
+                        "field_table takes record = \"…\", layout = \"pc\", magic = \"…\" and \
+                         version = \"…\"",
+                    ));
+                }
+                Ok(())
+            })?;
+        }
+        Ok(table)
+    }
+}
+
+/// A field's `#[field(…)]`.
+#[derive(Default)]
+struct FieldAttrs {
+    given: bool,
+    name: Option<String>,
+    kind: Option<String>,
+    member_offset: Option<LitInt>,
+    skip: bool,
+}
+
+impl FieldAttrs {
+    fn of(attrs: &[Attribute]) -> syn::Result<Self> {
+        let mut field = Self::default();
+        for attr in attrs.iter().filter(|attr| attr.path().is_ident("field")) {
+            field.given = true;
+            attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("skip") {
+                    field.skip = true;
+                } else if meta.path.is_ident("member_offset") {
+                    field.member_offset = Some(meta.value()?.parse()?);
+                } else if meta.path.is_ident("name") {
+                    field.name = Some(meta.value()?.parse::<LitStr>()?.value());
+                } else if meta.path.is_ident("kind") {
+                    field.kind = Some(meta.value()?.parse::<LitStr>()?.value());
+                } else {
+                    return Err(meta.error(
+                        "field takes name = \"…\", kind = \"…\", member_offset = … and skip",
+                    ));
+                }
+                Ok(())
+            })?;
+        }
+        Ok(field)
+    }
+}
+
+pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
+    let table = Table::of(input)?;
+    let body = match &input.data {
+        Data::Struct(data) => fields(&data.fields)?,
+        Data::Enum(data) => {
+            let magic = binrw_magic(&input.attrs)?;
+            let mut variants = Vec::new();
+            for variant in data.variants.iter().filter(|v| v.ident != "Unknown") {
+                let mut rows = vec![quote!(rows.restart();)];
+                if let Some(magic) = &magic {
+                    rows.push(header(&table.magic, &literal_kind(magic)?));
+                }
+                if let Some(version) = binrw_magic(&variant.attrs)? {
+                    rows.push(header(&table.version, &literal_kind(&version)?));
+                }
+                rows.push(variant_fields(&variant.fields)?);
+                variants.push(quote!(#(#rows)*));
+            }
+            quote!(#(#variants)*)
+        }
+        Data::Union(data) => {
+            return Err(syn::Error::new_spanned(
+                data.union_token,
+                "a field table is a struct's or an enum's",
+            ));
+        }
+    };
+    let record = &table.record;
+    let (param, layout) = if table.pinned_pc {
+        (quote!(_layout), quote!(::ddon_schema::Layout::Pc))
+    } else {
+        (quote!(layout), quote!(layout))
+    };
+    let name = &input.ident;
+    let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
+    Ok(quote! {
+        impl #impl_generics ::ddon_schema::core::FieldTable for #name #type_generics
+        #where_clause
+        {
+            fn field_table(
+                #param: ::ddon_schema::Layout,
+            ) -> ::std::vec::Vec<::ddon_schema::FieldRow> {
+                let mut rows = ::ddon_schema::core::FieldRows::new(#layout, #record);
+                #body
+                rows.finish()
+            }
+        }
+    })
+}
+
+/// A magic or version row.
+fn header(name: &str, (kind, width): &(String, usize)) -> TokenStream {
+    quote!(rows.push(#name, #kind, ::core::option::Option::Some(#width), ::core::option::Option::None);)
+}
+
+/// A version variant's rows: a lone unnamed field without `#[field]` is a record of its own,
+/// whose rows follow the header; other fields are walked one by one.
+fn variant_fields(fields: &Fields) -> syn::Result<TokenStream> {
+    if let Fields::Unnamed(unnamed) = fields
+        && let [field] = unnamed.unnamed.iter().collect::<Vec<_>>()[..]
+        && !FieldAttrs::of(&field.attrs)?.given
+    {
+        let ty = &field.ty;
+        return Ok(quote!(rows.nested::<#ty>();));
+    }
+    self::fields(fields)
+}
+
+fn fields(fields: &Fields) -> syn::Result<TokenStream> {
+    let mut rows = Vec::new();
+    for field in fields {
+        if let Some(row) = row(field)? {
+            rows.push(row);
+        }
+    }
+    Ok(quote!(#(#rows)*))
+}
+
+/// One field's row, `None` for a skipped field.
+fn row(field: &Field) -> syn::Result<Option<TokenStream>> {
+    let attrs = FieldAttrs::of(&field.attrs)?;
+    if attrs.skip {
+        return Ok(None);
+    }
+    let name = match (&attrs.name, &field.ident) {
+        (Some(name), _) => name.clone(),
+        (None, Some(ident)) => ident.to_string().trim_start_matches("r#").to_owned(),
+        (None, None) => {
+            return Err(syn::Error::new_spanned(
+                field,
+                "a tuple field names its row: #[field(name = \"…\")]",
+            ));
+        }
+    };
+    let member_offset = attrs.member_offset.as_ref().map_or_else(
+        || quote!(::core::option::Option::None),
+        |offset| quote!(::core::option::Option::Some(#offset)),
+    );
+    let kind = attrs.kind.as_deref();
+    let ty = &field.ty;
+    let row = match (sequence(ty), kind) {
+        (Some(Sequence::List), Some(kind)) => {
+            quote!(rows.push(#name, #kind, ::core::option::Option::None, #member_offset);)
+        }
+        (Some(Sequence::Array(element, len)), Some(kind)) => quote! {
+            let width = <#element as ::ddon_schema::core::FieldType>::width(rows.ctx())
+                .and_then(|width| width.checked_mul(#len));
+            rows.push(#name, #kind, width, #member_offset);
+        },
+        (Some(_), None) => {
+            return Err(syn::Error::new_spanned(
+                ty,
+                "a list or array field names its kind: #[field(kind = \"u32[count]\")]",
+            ));
+        }
+        (None, Some(kind)) => quote! {
+            rows.field::<#ty>(#name, ::core::option::Option::Some(#kind), #member_offset);
+        },
+        (None, None) => quote! {
+            rows.field::<#ty>(#name, ::core::option::Option::None, #member_offset);
+        },
+    };
+    Ok(Some(row))
+}
+
+/// A field whose type repeats an element.
+enum Sequence<'a> {
+    /// `Vec<T>`: as many as the file says.
+    List,
+    /// `[T; N]`.
+    Array(&'a Type, &'a syn::Expr),
+}
+
+fn sequence(ty: &Type) -> Option<Sequence<'_>> {
+    match ty {
+        Type::Array(array) => Some(Sequence::Array(&array.elem, &array.len)),
+        Type::Path(path) => path
+            .path
+            .segments
+            .last()
+            .filter(|segment| segment.ident == "Vec")
+            .map(|_| Sequence::List),
+        _ => None,
+    }
+}

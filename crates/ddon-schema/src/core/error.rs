@@ -1,14 +1,14 @@
 //! binrw's errors as this crate's [`Error`], keeping the position each one names.
 
 use super::binary::Ctx;
-use super::resource::Parsed;
+use super::resource::{KNOWN_VERSION, Parsed};
 use crate::Error;
-use binrw::BinRead;
+use binrw::{BinRead, BinWrite};
 use std::io::{Cursor, ErrorKind};
 
 impl From<&binrw::Error> for Error {
     fn from(error: &binrw::Error) -> Self {
-        let error = error.root_cause();
+        let error = decisive(error);
         if let Some(refusal) = error.custom_err::<Self>() {
             return refusal.clone();
         }
@@ -77,7 +77,7 @@ where
             end: usize::try_from(cursor.position()).unwrap_or(usize::MAX),
         }),
         Err(error) => {
-            if let binrw::Error::Io(io) = error.root_cause()
+            if let binrw::Error::Io(io) = decisive(&error)
                 && io.kind() == ErrorKind::UnexpectedEof
             {
                 return Err(Error::Truncated {
@@ -88,4 +88,37 @@ where
             Err(error.into())
         }
     }
+}
+
+/// Writes `value` little-endian in `ctx`.
+pub fn emit_binrw<T>(value: &T, ctx: Ctx) -> Result<Vec<u8>, Error>
+where
+    T: for<'a> BinWrite<Args<'a> = Ctx>,
+{
+    let mut cursor = Cursor::new(Vec::new());
+    value.write_le_args(&mut cursor, ctx)?;
+    Ok(cursor.into_inner())
+}
+
+/// The error that decides a read. In a version enum's, it is the error of the one variant whose
+/// version matched: the others refuse by their magic, and the raw variant by [`KNOWN_VERSION`].
+/// Any other error decides itself.
+fn decisive(error: &binrw::Error) -> &binrw::Error {
+    let error = error.root_cause();
+    if let binrw::Error::EnumErrors { variant_errors, .. } = error {
+        let mut matched = variant_errors
+            .iter()
+            .map(|(_, error)| error.root_cause())
+            .filter(|error| !refused_by_version(error));
+        if let (Some(only), None) = (matched.next(), matched.next()) {
+            return decisive(only);
+        }
+    }
+    error
+}
+
+/// Whether a version enum's variant refused the file for its version alone.
+fn refused_by_version(error: &binrw::Error) -> bool {
+    matches!(error, binrw::Error::BadMagic { .. })
+        || error.custom_err::<Error>() == Some(&KNOWN_VERSION)
 }

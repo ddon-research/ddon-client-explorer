@@ -4,7 +4,7 @@
 use crate::{Error, Layout};
 use binrw::{BinRead, BinResult, BinWrite, Endian};
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 /// What a record's read and write take: the client layout of the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -219,45 +219,121 @@ impl<const N: usize> BinWrite for Zeros<N> {
     }
 }
 
-/// An offset the load relocates: a pointer-width [`Word`] holding a byte offset from the
-/// file's start, which the load adds the file's address to; 0 is a null pointer, `None`.
+/// Where a [`RelOffset`]'s data lies, and the field's name in a refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelBounds {
+    pub ctx: Ctx,
+    /// The data's first byte, as a file offset: the file stores an offset from its own start,
+    /// the model one from here.
+    pub start: u64,
+    /// The data's end, as a file offset; `None` for the end of the file.
+    pub end: Option<u64>,
+    /// The field, as a refusal names it.
+    pub what: &'static str,
+}
+
+impl RelBounds {
+    pub const fn new(ctx: Ctx, start: u64, end: Option<u64>, what: &'static str) -> Self {
+        Self {
+            ctx,
+            start,
+            end,
+            what,
+        }
+    }
+}
+
+/// An offset into a file's data that the load turns into a pointer: the file stores a
+/// pointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the
+/// offset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that
+/// points before the data or past its end is refused.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct RelOffset(pub Option<u64>);
+pub struct RelOffset(pub Option<u32>);
 
 impl BinRead for RelOffset {
-    type Args<'a> = Ctx;
+    type Args<'a> = RelBounds;
 
-    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
-        let Word(word) = Word::read_options(reader, endian, ctx)?;
-        Ok(Self((word != 0).then_some(word)))
+    fn read_options<R: Read + Seek>(
+        reader: &mut R,
+        endian: Endian,
+        bounds: RelBounds,
+    ) -> BinResult<Self> {
+        let pos = position(reader)?;
+        let Word(word) = Word::read_options(reader, endian, bounds.ctx)?;
+        if word == 0 {
+            return Ok(Self(None));
+        }
+        let end = match bounds.end {
+            Some(end) => end,
+            None => stream_end(reader)?,
+        };
+        let outside = Error::Invalid {
+            what: bounds.what,
+            why: "it does not point into the data after the tables",
+        };
+        if word < bounds.start || word > end {
+            return Err(refused(pos, outside));
+        }
+        let relative = u32::try_from(word - bounds.start)
+            .map_err(|_| refused(pos, Error::Overflow { what: bounds.what }))?;
+        Ok(Self(Some(relative)))
     }
 }
 
 impl BinWrite for RelOffset {
-    type Args<'a> = Ctx;
+    type Args<'a> = RelBounds;
 
     fn write_options<W: Write + Seek>(
         &self,
         writer: &mut W,
         endian: Endian,
-        ctx: Ctx,
+        bounds: RelBounds,
     ) -> BinResult<()> {
         let pos = position(writer)?;
-        if self.0 == Some(0) {
+        let Some(relative) = self.0 else {
+            return Word(0).write_options(writer, endian, bounds.ctx);
+        };
+        let at = bounds.start.saturating_add(relative.into());
+        if bounds.end.is_some_and(|end| at > end) {
             return Err(refused(
                 pos,
                 Error::Invalid {
-                    what: "a relocated offset",
+                    what: bounds.what,
+                    why: "it points past the data",
+                },
+            ));
+        }
+        if at == 0 {
+            return Err(refused(
+                pos,
+                Error::Invalid {
+                    what: bounds.what,
                     why: "offset 0 is the file's start, which the file writes as a null pointer",
                 },
             ));
         }
-        Word(self.0.unwrap_or(0)).write_options(writer, endian, ctx)
+        Word(at).write_options(writer, endian, bounds.ctx)
     }
 }
 
-/// Every byte to the end of the file: a version with no cited layout yet, kept as it is so the
+/// The stream's length, its position left where it was.
+fn stream_end<S: Seek>(stream: &mut S) -> BinResult<u64> {
+    let here = position(stream)?;
+    let end = stream.seek(SeekFrom::End(0)).map_err(binrw::Error::Io)?;
+    stream
+        .seek(SeekFrom::Start(here))
+        .map_err(binrw::Error::Io)?;
+    Ok(end)
+}
+
+/// `len` as a count field of type `T` (a `#[bw(try_calc)]`, which carries the error with its
+/// position), refused as an overflow of `what` when `T` cannot hold it.
+pub fn count<T: TryFrom<usize>>(len: usize, what: &'static str) -> Result<T, Error> {
+    T::try_from(len).map_err(|_| Error::Overflow { what })
+}
+
+// Every byte to the end of the file: a version with no cited layout yet, kept as it is so the
 /// file still writes back byte for byte.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

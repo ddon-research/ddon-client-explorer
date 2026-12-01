@@ -3,8 +3,8 @@
 
 use binrw::binrw;
 use ddon_schema::core::{
-    Ctx, Family, Magic, Parsed, Ps4Route, RelOffset, Resource, Rest, Version16, Version32,
-    VersionStatus, Word, Zeros, parse_binrw,
+    Ctx, Family, Magic, Parsed, Ps4Route, RelBounds, RelOffset, Resource, Rest, Version16,
+    Version32, VersionStatus, Word, Zeros, parse_binrw,
 };
 use ddon_schema::{Error, Layout};
 use rstest::rstest;
@@ -22,7 +22,7 @@ struct Header {
     #[brw(args_raw = ctx)]
     word: Word,
     padding: Zeros<2>,
-    #[brw(args_raw = ctx)]
+    #[brw(args_raw = RelBounds::new(ctx, 0, Some(0x100), "a relocated offset"))]
     offset: RelOffset,
 }
 
@@ -51,7 +51,7 @@ impl Resource for Synthetic {
     }
 }
 
-const fn header(word: u64, offset: Option<u64>) -> Synthetic {
+const fn header(word: u64, offset: Option<u32>) -> Synthetic {
     Synthetic(Header {
         magic: Magic,
         version: Version16,
@@ -119,6 +119,13 @@ fn spoiled(at: usize, byte: u8) -> Vec<u8> {
     Error::Unexpected { what: "version", at: 4, found: 0x68, expected: 0x67 }
 )]
 #[case::a_non_zero_pad(spoiled(11, 1), Error::NonZero { what: "padding", at: 11 })]
+#[case::an_offset_past_the_data(
+    spoiled(13, 1),
+    Error::Invalid {
+        what: "a relocated offset",
+        why: "it does not point into the data after the tables",
+    }
+)]
 fn a_file_its_write_would_not_give_back_is_refused(
     #[case] bytes: Vec<u8>,
     #[case] expected: Error,
@@ -128,7 +135,10 @@ fn a_file_its_write_would_not_give_back_is_refused(
 
 #[rstest]
 #[case::a_word_past_u32(header(1 << 32, None), Error::Overflow { what: "a pointer-width word" })]
-#[case::an_offset_past_u32(header(0, Some(1 << 32)), Error::Overflow { what: "a pointer-width word" })]
+#[case::an_offset_past_the_data(
+    header(0, Some(0x101)),
+    Error::Invalid { what: "a relocated offset", why: "it points past the data" }
+)]
 #[case::offset_zero(
     header(0, Some(0)),
     Error::Invalid {

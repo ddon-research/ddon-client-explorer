@@ -16,7 +16,6 @@ crates/ddon-schema/src/lib.rs
 crates/ddon-schema/src/material.rs
 crates/ddon-schema/src/model.rs
 crates/ddon-schema/src/montage.rs
-crates/ddon-schema/src/motion_list.rs
 crates/ddon-schema/src/msg_set.rs
 crates/ddon-schema/src/obj_collision.rs
 crates/ddon-schema/src/quest_text.rs

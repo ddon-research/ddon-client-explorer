@@ -1,0 +1,20 @@
+[package]
+name = "ddon-client-derive"
+description = "The schema's derives: a record's field table and a resource class's read and write, from its binrw declaration"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true
+
+[lints]
+workspace = true

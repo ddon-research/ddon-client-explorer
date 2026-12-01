@@ -3,7 +3,7 @@
 
 use super::binary::Ctx;
 use crate::pc32::Crossing;
-use crate::{Error, FieldRow, Layout};
+use crate::{Error, Layout};
 use serde::Serialize;
 
 /// A record read from the start of a file, with the offset after its last byte.
@@ -107,6 +107,13 @@ impl Family {
     }
 }
 
+/// The refusal that keeps a version with a layout out of a resource's raw `Unknown` variant, so
+/// a file of that version reads by its own variant or is refused with that variant's reason.
+pub const KNOWN_VERSION: Error = Error::Invalid {
+    what: "the version",
+    why: "a version with a layout reads by its own variant",
+};
+
 /// A file's version against the season 2 build's: a fact about the file, never a refusal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -175,12 +182,6 @@ pub trait Resource: Sized {
 /// `const`).
 pub const fn version16(version: u16) -> u32 {
     version as u32
-}
-
-/// A class's field table: its records' fields in the order the file holds them.
-pub trait FieldTable {
-    /// The field table in `layout`.
-    fn field_table(layout: Layout) -> Vec<FieldRow>;
 }
 
 /// `R` read from all of `bytes` in `layout`, or the bytes after it refused.

@@ -1,13 +1,22 @@
 //! What every resource shares: the [`Resource`] trait (a class's name, extension, PS4 route and
 //! version, with the read and write every class goes through), the binary building blocks its
 //! records are made of ([`Magic`], [`Version16`], [`Version32`], [`Word`], [`Zeros`],
-//! [`RelOffset`], [`Rest`]) and the reading context they take ([`Ctx`]).
+//! [`RelOffset`], [`Rest`]), the reading context they take ([`Ctx`]), and field tables
+//! ([`FieldTable`], [`FieldType`], [`FieldRows`]).
+//!
+//! Two macros build a class from its binrw declaration: `#[derive(FieldTable)]`, placed before
+//! `#[binrw]`, lists a record's fields; `#[resource(…)]` makes a version enum a [`Resource`].
 
 mod binary;
 mod error;
+mod fields;
 mod resource;
 
 pub use crate::pc32::Crossing;
-pub use binary::{Ctx, Magic, RelOffset, Rest, Version16, Version32, Word, Zeros};
-pub use error::parse_binrw;
-pub use resource::{Family, FieldTable, Parsed, Ps4Route, Resource, VersionStatus, version16};
+pub use binary::{
+    Ctx, Magic, RelBounds, RelOffset, Rest, Version16, Version32, Word, Zeros, count,
+};
+pub use ddon_client_derive::{FieldTable, resource};
+pub use error::{emit_binrw, parse_binrw};
+pub use fields::{FieldRows, FieldTable, FieldType};
+pub use resource::{Family, KNOWN_VERSION, Parsed, Ps4Route, Resource, VersionStatus, version16};
