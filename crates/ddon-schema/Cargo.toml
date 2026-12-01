@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 binrw.workspace = true
+crc.workspace = true
 ddon-client-derive.workspace = true
 serde.workspace = true
 thiserror.workspace = true

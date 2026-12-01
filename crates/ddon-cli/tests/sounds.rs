@@ -268,7 +268,8 @@ fn a_wave_that_does_not_decode_is_a_finding(#[case] wave: Synthetic, #[case] why
 }
 
 #[rstest]
-#[case::a_stream("s.sngw", b"shYF".to_vec(), &["--to", "wav"], "rSoundSourceOggVorbis (.sngw): refused")]
+#[case::a_stream_without_a_page("s.sngw", b"shYF".to_vec(), &["--to", "wav"], "Ogg Vorbis: ")]
+#[case::a_stream_without_its_key("s.sngw", b"shY".to_vec(), &["--to", "flac"], "finding\t")]
 #[case::not_a_wave("w.xsew", b"RIFX\x04\0\0\0WAVE".to_vec(), &["--to", "wav"], "magic at byte 0x0")]
 #[case::a_short_format(
     "w.xsew",
