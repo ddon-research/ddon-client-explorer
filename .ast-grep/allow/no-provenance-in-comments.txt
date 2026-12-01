@@ -1,7 +1,5 @@
 # The schema crate's comments that still name where a fact came from or a task id: each file
 # leaves this list when its comments are rewritten to state the layout and cite its header.
-crates/ddon-schema/src/pc32/material.rs
-crates/ddon-schema/src/pc32/material/animation.rs
 crates/ddon-schema/src/pc32/montage.rs
 crates/ddon-schema/src/pc32/motion.rs
 crates/ddon-schema/src/pc32/scheduler.rs

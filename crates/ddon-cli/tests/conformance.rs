@@ -16,7 +16,7 @@ use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, ClassInfo, Kind, ResourceId};
-use ddon_schema::core::{Family, Resource, VersionStatus};
+use ddon_schema::core::{Family, FieldTable, Resource, VersionStatus};
 use ddon_schema::sound_source_ogg::OggVorbis;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -28,18 +28,24 @@ const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 21)];
 
 /// The classes besides the rTbl2 tables and the standalone XFS classes whose files are counted
 /// by version status.
-const VERSIONED: [&str; 12] = [
+const VERSIONED: [&str; 18] = [
+    "rCollision",
     "rEffectAnim",
     "rEffectList",
     "rEffectProvider",
     "rGUIMessage",
     "rLayout",
+    "rMaterial",
+    "rModel",
     "rMsgSet",
+    "rObjCollision",
     "rQuestTextData",
+    "rRenderTargetTexture",
     "rSoundBank",
     "rSoundRequest",
     "rSoundStreamRequest",
     "rStageAdjoinList",
+    "rTexture",
     "rZone",
 ];
 
@@ -465,15 +471,27 @@ fn run_cli(args: &[&str]) -> (Result<(), Failure>, String) {
     (result, String::from_utf8(output).expect("UTF-8"))
 }
 
-/// A texture's format code, read from its header alone: the byte the `format` bit field of
-/// [`ddon_schema::texture::BITS`] starts at.
+/// A texture's format code, read from its header alone: the byte the `format` bit field starts
+/// at, after the bit fields its word's row lists before it.
 fn format_code(path: &Path) -> u8 {
     use std::io::Read;
-    let field = ddon_schema::texture::BITS
+    let rows = ddon_schema::texture::Texture::field_table(Layout::Pc);
+    let format = rows
         .iter()
-        .find(|field| field.name == "format")
+        .position(|row| row.name == "format")
         .expect("the header has a format");
-    let at = field.word * 4 + usize::try_from(field.shift / 8).expect("a small shift");
+    let word = rows[format]
+        .offset
+        .expect("the format's word has an offset");
+    let shift: usize = rows[..format]
+        .iter()
+        .filter(|row| row.offset == Some(word))
+        .map(|row| {
+            let (_, bits) = row.kind.split_once(" : ").expect("a bit field");
+            bits.parse::<usize>().expect("its width")
+        })
+        .sum();
+    let at = word + shift / 8;
     let mut head = vec![0; at + 1];
     let mut file = std::fs::File::open(path).expect("the file opens");
     file.read_exact(&mut head).expect("the header reads");

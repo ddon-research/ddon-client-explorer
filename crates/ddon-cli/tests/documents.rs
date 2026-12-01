@@ -12,7 +12,7 @@ use ddon_schema::core::Resource;
 use ddon_schema::sound_bank::SoundBank;
 use ddon_schema::tbl2::types::F32;
 use ddon_schema::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl2ChatMacro};
-use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
+use ddon_schema::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
 use ddon_schema::xfs::{Class, QuestList, Xfs, XfsFile};
 use ddon_schema::{Layout, Text};
 use rstest::rstest;
@@ -114,7 +114,6 @@ fn xfs() -> QuestList {
 /// A cube map whose SH factors hold [`FLOATS`], one byte of pixels per subresource.
 fn cube() -> Vec<u8> {
     let header = Header {
-        version: VERSIONS[0],
         attr: 0,
         prebias: 0,
         kind: TYPE_CUBE,
@@ -130,7 +129,7 @@ fn cube() -> Vec<u8> {
     };
     let mut factors = [0.0; 9];
     factors.copy_from_slice(&FLOATS);
-    let texture = Texture {
+    let texture = Texture::V209d(Image {
         header,
         sh_factor: Some(ShFactor {
             r: factors,
@@ -138,7 +137,7 @@ fn cube() -> Vec<u8> {
             b: [f32::from_bits(0x7f80_0001); 9],
         }),
         subresources: (0..6).map(|layer| vec![layer; 8]).collect(),
-    };
+    });
     texture.write(Layout::Pc).expect("the texture writes")
 }
 
@@ -348,22 +347,22 @@ fn texture_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
 )]
 #[case::pixels_outside_the_folder(
     "t.tex.json",
-    texture_document(|document| document["data"]["texture"]["pixels"]["file"] = "../t.pixels".into()),
+    texture_document(|document| document["data"]["texture"]["V209d"]["pixels"]["file"] = "../t.pixels".into()),
     "the pixels' file `../t.pixels` is not a file name beside the document"
 )]
 #[case::no_pixels_file(
     "t.tex.json",
-    texture_document(|document| document["data"]["texture"]["pixels"]["file"] = "none.pixels".into()),
+    texture_document(|document| document["data"]["texture"]["V209d"]["pixels"]["file"] = "none.pixels".into()),
     "the pixels' file `none.pixels`: "
 )]
 #[case::pixels_of_another_length(
     "t.tex.json",
-    texture_document(|document| document["data"]["texture"]["pixels"]["lengths"][0] = 9.into()),
+    texture_document(|document| document["data"]["texture"]["V209d"]["pixels"]["lengths"][0] = 9.into()),
     "the pixels' file holds 48 bytes, not the 49 the lengths add up to"
 )]
 #[case::a_float_no_f32_holds(
     "t.tex.json",
-    texture_document(|document| document["data"]["texture"]["sh_factor"]["r"][0] = "nan".into()),
+    texture_document(|document| document["data"]["texture"]["V209d"]["sh_factor"]["r"][0] = "nan".into()),
     "`nan` is not an f32's spelling"
 )]
 #[case::not_a_document("t.tex.txt", b"{}".to_vec(), "a document is a `.json`, `.yaml` or `.yml` file")]

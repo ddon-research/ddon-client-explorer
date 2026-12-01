@@ -11,6 +11,8 @@ struct Table {
     pinned_pc: bool,
     magic: String,
     version: String,
+    /// The version row's kind, when the version is a bit field read as a whole integer.
+    version_kind: Option<String>,
 }
 
 impl Table {
@@ -20,6 +22,7 @@ impl Table {
             pinned_pc: false,
             magic: "magic".to_owned(),
             version: "version".to_owned(),
+            version_kind: None,
         };
         for attr in input
             .attrs
@@ -36,10 +39,12 @@ impl Table {
                     table.magic = value;
                 } else if meta.path.is_ident("version") {
                     table.version = value;
+                } else if meta.path.is_ident("version_kind") {
+                    table.version_kind = Some(value);
                 } else {
                     return Err(meta.error(
-                        "field_table takes record = \"…\", layout = \"pc\", magic = \"…\" and \
-                         version = \"…\"",
+                        "field_table takes record = \"…\", layout = \"pc\", magic = \"…\", \
+                         version = \"…\" and version_kind = \"…\"",
                     ));
                 }
                 Ok(())
@@ -125,12 +130,17 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
             let magic = binrw_magic(&input.attrs)?;
             let mut variants = Vec::new();
             for variant in data.variants.iter().filter(|v| v.ident != "Unknown") {
+                if FieldAttrs::of(&variant.attrs)?.skip {
+                    continue;
+                }
                 let mut rows = vec![quote!(rows.restart();)];
                 if let Some(magic) = &magic {
                     rows.push(header(&table.magic, &literal_kind(magic)?));
                 }
                 if let Some(version) = binrw_magic(&variant.attrs)? {
-                    rows.push(header(&table.version, &literal_kind(&version)?));
+                    let (kind, width) = literal_kind(&version)?;
+                    let kind = table.version_kind.clone().unwrap_or(kind);
+                    rows.push(header(&table.version, &(kind, width)));
                 }
                 rows.push(variant_fields(&variant.fields)?);
                 variants.push(quote!(#(#rows)*));
@@ -235,7 +245,10 @@ fn row(field: &Field) -> syn::Result<Option<TokenStream>> {
         |offset| quote!(::core::option::Option::Some(#offset)),
     );
     if let Some(bits) = &attrs.bits {
-        let base = quote!(#ty).to_string();
+        let base = attrs
+            .kind
+            .clone()
+            .unwrap_or_else(|| quote!(#ty).to_string());
         let mut fields = Vec::new();
         for part in bits.value().split(',') {
             let parsed = part.split_once(':').and_then(|(name, width)| {

@@ -17,7 +17,7 @@ pub use binary::{
     Align, Bits, Computed, Ctx, Magic, Place, Placed, Ps4Zeros, RelBounds, RelOffset, Rest,
     SignedWord, Version16, Version32, Word, Zeros, bit_field, count, pack_bits,
 };
-pub(crate) use binary::{position, refused, stream_end};
+pub(crate) use binary::{at, position, refused, stream_end};
 pub use ddon_client_derive::{FieldTable, resource};
 pub use error::{emit_binrw, parse_binrw};
 pub use fields::{FieldRows, FieldTable, FieldType};
