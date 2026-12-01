@@ -24,7 +24,14 @@ use std::sync::OnceLock;
 const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 10)];
 
 /// The classes besides the rTbl2 tables whose files are counted by version status.
-const VERSIONED: [&str; 3] = ["rEffectAnim", "rEffectList", "rEffectProvider"];
+const VERSIONED: [&str; 6] = [
+    "rEffectAnim",
+    "rEffectList",
+    "rEffectProvider",
+    "rSoundBank",
+    "rSoundRequest",
+    "rSoundStreamRequest",
+];
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.
 const TEXTURE_SAMPLE: usize = 40;

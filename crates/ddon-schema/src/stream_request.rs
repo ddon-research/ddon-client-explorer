@@ -1,14 +1,13 @@
 //! rSoundStreamRequest (`.stqr`): the streamed sounds a resource can play, each naming a
 //! stream file, 1,323 loose files on the PC client.
 //!
-//! `rSoundStreamRequest::load` (`recompilation/src/XFramework/rSoundStreamRequest.cpp:143`)
-//! reads the whole file and refuses a magic other than `STQR` or a version other than 2, then
-//! follows the offsets of `ReadHeader` (DWARF, `rSoundStreamRequest.h`): `StreamInfoOffset`, an
-//! array of `StreamInfo` (a path offset and the stream's format), which an element's
-//! `mSrcFileNameTableIndex` indexes; `ElementOffset`, the elements; and the arrays of
-//! `rSoundSpeakerSetXml` (`rSoundSpeakerSet.h`): speaker sets, speakers, directional curves
-//! and their elements, each linking to the next by an index (-1 for none).
-//! `rSoundStreamRequest::save` (line 298) writes them in that order: the header, the stream
+//! `rSoundStreamRequest::load` reads the whole file and refuses a magic other than `STQR` or
+//! a version other than 2 (the season 2 build's), then follows the offsets of `ReadHeader`
+//! (`rSoundStreamRequest.h`): `StreamInfoOffset`, an array of `StreamInfo` (a path offset and
+//! the stream's format), which an element's `mSrcFileNameTableIndex` indexes; `ElementOffset`,
+//! the elements; and the arrays of `rSoundSpeakerSetXml` (`rSoundSpeakerSet.h`): speaker sets,
+//! speakers, directional curves and their elements, each linking to the next by an index (-1
+//! for none). `rSoundStreamRequest::save` writes them in that order: the header, the stream
 //! infos, the elements, zeros to 16 bytes, the speaker sets, the speakers, the curves, the
 //! curve elements and the paths.
 //!
@@ -23,443 +22,484 @@
 //! | `SpeakerSet`, `Speaker` | 12, 28 | 16, 32 |
 //! | `DirectionalCurve` | 16: `mpElement` +0xc | 0x18: +0x10 |
 //!
-//! The PC widths are measured on every PC file; the PS4's are DWARF's, the padding before a
-//! pointer zeros. An element's fields before its pointers are kept as the file holds them.
+//! The PS4 aligns each pointer to 8 bytes, its padding zeros. The header's offsets and each
+//! path's offset follow from the blocks, so the reader checks each against where its block
+//! lies and the writer computes them.
 
-#[cfg(test)]
-mod tests;
-
-use crate::core::{Ctx, Parsed, Ps4Route, Resource};
+use crate::core::{
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, SignedWord, Word, WordPad,
+    count, position, refused, resource,
+};
 use crate::sound_request::{Speaker, SpeakerSet};
-use crate::stream::{Reader, Writer};
-use crate::{Error, Layout, Text, expect, wide};
+use crate::{Error, Text};
+use binrw::{BinRead, BinResult, binrw};
 use serde::{Deserialize, Serialize};
 
-/// `NativeFileMagic`, `STQR`.
-pub const MAGIC: u32 = 0x5251_5453;
-/// `NativeFileVersion`.
-pub const VERSION: u32 = 2;
 /// `Element` up to its pointers: `mReqNo` to `mSpeakerSetIndex`.
-pub const ELEMENT_HEAD: usize = 0x84;
-/// `mSrcFileNameTableIndex`'s offset in an element.
-const SOURCE_INDEX_AT: usize = 0x5c;
+const ELEMENT_HEAD: usize = 0x84;
+/// Where `ReadHeader`'s offsets start.
+const OFFSETS_AT: u64 = 0x20;
 /// The speaker blocks' alignment from the file's start.
 const ALIGN: usize = 16;
 
-/// A stream request file.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SoundStreamRequest {
-    pub streams: Vec<StreamInfo>,
-    pub elements: Vec<StreamElement>,
-    pub speaker_sets: Vec<SpeakerSet>,
-    pub speakers: Vec<Speaker>,
-    pub curves: Vec<DirectionalCurve>,
-    pub curve_elements: Vec<CurveElement>,
+/// A stream request file: `Magic`, then the version that selects its layout.
+#[resource(
+    class = "rSoundStreamRequest",
+    ext = "stqr",
+    magic = 0x5251_5453_u32,
+    ps4 = Ps4Route::Direct,
+    season2 = V2
+)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[field_table(record = "ReadHeader", magic = "Magic", version = "Version")]
+pub enum SoundStreamRequest {
+    /// `NativeFileVersion`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(#[brw(args_raw = ctx)] StreamRequest),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
 }
 
-/// `rSoundStreamRequest::StreamInfo`: a stream's path and format.
+/// Version 2's header after `Version`, and its blocks; the streams' paths last.
+#[derive(FieldTable)]
+#[field_table(record = "ReadHeader")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StreamRequest {
+    #[field(name = "numStream")]
+    #[br(temp)]
+    #[bw(try_calc = count(streams.len(), "numStream"))]
+    stream_num: u32,
+    #[field(name = "numElement")]
+    #[br(temp)]
+    #[bw(try_calc = count(elements.len(), "numElement"))]
+    element_num: u32,
+    #[field(name = "numSpeakerSet")]
+    #[br(temp)]
+    #[bw(try_calc = count(speaker_sets.len(), "numSpeakerSet"))]
+    set_num: u32,
+    #[field(name = "numSpeaker")]
+    #[br(temp)]
+    #[bw(try_calc = count(speakers.len(), "numSpeaker"))]
+    speaker_num: u32,
+    #[field(name = "numDirectionalCurve")]
+    #[br(temp)]
+    #[bw(try_calc = count(curves.len(), "numDirectionalCurve"))]
+    curve_num: u32,
+    #[field(name = "numDirectionalCurveElement")]
+    #[br(temp)]
+    #[bw(try_calc = count(curve_elements.len(), "numDirectionalCurveElement"))]
+    curve_element_num: u32,
+    #[field(name = "StreamInfoOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).offsets[0], ctx))]
+    streams_offset: Computed<Word>,
+    #[field(name = "ElementOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).offsets[1], ctx))]
+    elements_offset: Computed<Word>,
+    #[field(name = "SpeakerSetOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).offsets[2], ctx))]
+    sets_offset: Computed<Word>,
+    #[field(name = "SpeakerOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).offsets[3], ctx))]
+    speakers_offset: Computed<Word>,
+    #[field(name = "DirectionalCurveOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).offsets[4], ctx))]
+    curves_offset: Computed<Word>,
+    #[field(name = "DirectionalCurveElementOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).offsets[5], ctx))]
+    curve_elements_offset: Computed<Word>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 0, streams_offset))]
+    #[bw(calc = Placed)]
+    streams_at: Placed,
+    /// The stream infos as the file holds them, each path as its offset.
+    #[field(
+        name = "stream infos",
+        kind = "StreamInfo[numStream]",
+        elements = "StreamRecord"
+    )]
+    #[br(temp, count = stream_num, args { inner: ctx })]
+    #[bw(calc = stream_records(ctx, self))]
+    records: Vec<Computed<StreamRecord>>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 1, elements_offset))]
+    #[bw(calc = Placed)]
+    elements_at: Placed,
+    #[field(name = "mpElement", kind = "Element[numElement]", elements)]
+    #[br(count = element_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
+    pub elements: Vec<StreamElement>,
+    #[field(name = "padding")]
+    #[br(temp)]
+    #[bw(calc = Align)]
+    align: Align<16>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 2, sets_offset))]
+    #[bw(calc = Placed)]
+    sets_at: Placed,
+    #[field(name = "mpSpeakerSets", kind = "SpeakerSet[numSpeakerSet]", elements)]
+    #[br(count = set_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
+    pub speaker_sets: Vec<SpeakerSet>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 3, speakers_offset))]
+    #[bw(calc = Placed)]
+    speakers_at: Placed,
+    #[field(name = "mpSpeakers", kind = "Speaker[numSpeaker]", elements)]
+    #[br(count = speaker_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
+    pub speakers: Vec<Speaker>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 4, curves_offset))]
+    #[bw(calc = Placed)]
+    curves_at: Placed,
+    #[field(
+        name = "mpDirectionalCurves",
+        kind = "DirectionalCurve[numDirectionalCurve]",
+        elements
+    )]
+    #[br(count = curve_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
+    pub curves: Vec<DirectionalCurve>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 5, curve_elements_offset))]
+    #[bw(calc = Placed)]
+    curve_elements_at: Placed,
+    #[field(
+        name = "mpDirectionalCurveElements",
+        kind = "DirectionalCurveElement[numDirectionalCurveElement]",
+        elements
+    )]
+    #[br(count = curve_element_num)]
+    pub curve_elements: Vec<CurveElement>,
+    /// The streams: each one's format, and its path, which the file holds here at the end.
+    #[field(name = "paths", kind = "string[]")]
+    #[br(parse_with = read_streams, args(ctx, streams_offset, &records))]
+    #[bw(map = |streams: &Vec<StreamInfo>| paths(streams))]
+    pub streams: Vec<StreamInfo>,
+}
+
+/// `rSoundStreamRequest::StreamInfo` as the file holds it: the path's offset, then the format.
+#[derive(FieldTable)]
+#[field_table(record = "StreamInfo")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StreamRecord {
+    /// The path's offset, 0 for none.
+    #[field(name = "mPathOffset")]
+    #[brw(args_raw = ctx)]
+    path_offset: Word,
+    #[field(record)]
+    format: StreamFormat,
+}
+
+/// A stream: its path and its format.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StreamInfo {
     /// The path `mPathOffset` points to; `None` where the offset is 0 and the file holds no
     /// path (the request was saved without its source).
     pub path: Option<Text>,
+    pub format: StreamFormat,
+}
+
+/// `StreamInfo` after `mPathOffset`.
+#[derive(FieldTable)]
+#[field_table(record = "StreamInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamFormat {
+    #[field(name = "mStreamLength")]
     pub stream_length: u32,
+    #[field(name = "mSampleNum")]
     pub sample_num: u32,
+    #[field(name = "mChannelNum")]
     pub channel_num: u32,
+    #[field(name = "mSampleRate")]
     pub sample_rate: u32,
+    #[field(name = "mLoopStart")]
     pub loop_start: i32,
+    #[field(name = "mLoopEnd")]
     pub loop_end: i32,
     /// `mDTIID`: the stream resource's class.
+    #[field(name = "mDTIID")]
     pub dti_id: u32,
+    #[field(name = "mFormat")]
     pub format: u32,
 }
 
 /// `rSoundStreamRequest::Element`: its fixed-width fields as the file holds them and its two
 /// run-time pointers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(FieldTable)]
+#[field_table(record = "Element")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StreamElement {
-    /// `mReqNo` to `mSpeakerSetIndex`, [`ELEMENT_HEAD`] bytes.
-    #[serde(with = "crate::bytes")]
-    pub head: Vec<u8>,
+    #[field(name = "mReqNo")]
+    pub req_no: u16,
+    #[field(name = "pad_0")]
+    pub pad_0: i16,
+    #[field(name = "mCategory")]
+    pub category: u32,
+    #[field(name = "mCommand")]
+    pub command: u32,
+    #[field(name = "mReadType")]
+    pub read_type: u32,
+    #[field(name = "mGlobal")]
+    pub global: u8,
+    #[field(name = "pad_01")]
+    pub pad_01: u8,
+    #[field(name = "mID_1")]
+    pub id_1: i16,
+    #[field(name = "mID_2")]
+    pub id_2: i16,
+    #[field(name = "mID_3")]
+    pub id_3: i16,
+    #[field(name = "mPriority")]
+    pub priority: u8,
+    #[field(name = "mPrioMode")]
+    pub prio_mode: u8,
+    #[field(name = "pad_02")]
+    pub pad_02: i16,
+    #[field(name = "mLimit")]
+    pub limit: u32,
+    #[field(name = "mLink")]
+    pub link: i16,
+    #[field(name = "mPan")]
+    pub pan: i16,
+    #[field(name = "mVol")]
+    #[serde(with = "crate::float")]
+    pub vol: f32,
+    #[field(name = "mEffectSend")]
+    #[serde(with = "crate::float")]
+    pub effect_send: f32,
+    #[field(name = "mPitchShift")]
+    pub pitch_shift: i32,
+    #[field(name = "mDelayTimer")]
+    pub delay_timer: u32,
+    #[field(name = "mBookingTimer")]
+    pub booking_timer: u32,
+    #[field(name = "mVolumeCurveID")]
+    pub volume_curve_id: i32,
+    #[field(name = "mEffectCurveID")]
+    pub effect_curve_id: i32,
+    #[field(name = "mDirectionalCurveID")]
+    pub directional_curve_id: i32,
+    #[field(name = "mTime")]
+    pub time: u32,
+    #[field(name = "mKillTime")]
+    pub kill_time: u32,
+    #[field(name = "mFreeArea00_07")]
+    pub free_area00_07: u32,
+    #[field(name = "mFreeArea08")]
+    pub free_area08: u8,
+    #[field(name = "mFreeArea09")]
+    pub free_area09: u8,
+    #[field(name = "mFreeArea10")]
+    pub free_area10: u8,
+    #[field(name = "mFreeArea11")]
+    pub free_area11: u8,
+    #[field(name = "mFreeArea12")]
+    pub free_area12: i16,
+    #[field(name = "mFreeArea13")]
+    pub free_area13: i16,
+    #[field(name = "mFreeArea14")]
+    pub free_area14: i16,
+    #[field(name = "mFreeArea15")]
+    pub free_area15: i16,
+    /// The stream's entry in the stream infos, -1 for none.
+    #[field(name = "mSrcFileNameTableIndex")]
+    pub src_file_name_table_index: i32,
+    #[field(name = "mDiskLocation")]
+    pub disk_location: u32,
+    #[field(name = "mLFESend")]
+    #[serde(with = "crate::float")]
+    pub lfe_send: f32,
+    #[field(name = "mCenterVolume")]
+    pub center_volume: u32,
+    #[field(name = "mLFECurveID")]
+    pub lfe_curve_id: i32,
+    #[field(name = "mEqNo")]
+    pub eq_no: i16,
+    #[field(name = "mEqEffectNo")]
+    pub eq_effect_no: i16,
+    #[field(name = "mEffectNo")]
+    pub effect_no: i16,
+    #[field(name = "pad_03")]
+    pub pad_03: i16,
+    #[field(name = "mInteriorDistance")]
+    #[serde(with = "crate::float")]
+    pub interior_distance: f32,
+    #[field(name = "mDopplerScaler")]
+    #[serde(with = "crate::float")]
+    pub doppler_scaler: f32,
+    #[field(name = "mSpeakerSetIndex")]
+    pub speaker_set_index: i32,
+    #[field(name = "padding")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(WordPad, ctx))]
+    pad: Computed<WordPad>,
     /// `mpSpeakerSet`, a run-time slot.
-    pub speaker_set: u64,
+    #[field(name = "mpSpeakerSet")]
+    #[brw(args_raw = ctx)]
+    pub speaker_set: Word,
     /// `mpSource`, a run-time slot.
-    pub source: u64,
-}
-
-impl StreamElement {
-    /// `mSrcFileNameTableIndex`: the stream's entry in the stream infos, -1 for none.
-    pub fn source_index(&self) -> Option<i32> {
-        let bytes = self.head.get(SOURCE_INDEX_AT..SOURCE_INDEX_AT + 4)?;
-        bytes.try_into().ok().map(i32::from_le_bytes)
-    }
+    #[field(name = "mpSource")]
+    #[brw(args_raw = ctx)]
+    pub source: Word,
 }
 
 /// `rSoundSpeakerSetXml::DirectionalCurve`.
+#[derive(FieldTable)]
+#[field_table(record = "DirectionalCurve")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DirectionalCurve {
+    #[field(name = "mElementNum")]
     pub element_num: u32,
+    #[field(name = "mZeroRadianValue")]
     #[serde(with = "crate::float")]
     pub zero_radian_value: f32,
+    #[field(name = "mPiRadianValue")]
     #[serde(with = "crate::float")]
     pub pi_radian_value: f32,
+    #[field(name = "padding")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(WordPad, ctx))]
+    pad: Computed<WordPad>,
     /// `mpElement` as the file holds it: the first element's index, -1 for none.
-    pub element: i64,
+    #[field(name = "mpElement")]
+    #[brw(args_raw = ctx)]
+    pub element: SignedWord,
 }
 
 /// `rSoundSpeakerSetXml::DirectionalCurveElement`.
+#[derive(FieldTable)]
+#[field_table(record = "DirectionalCurveElement")]
+#[binrw]
+#[brw(little)]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CurveElement {
+    #[field(name = "mAngle")]
     #[serde(with = "crate::float")]
     pub angle: f32,
+    #[field(name = "mValue")]
     #[serde(with = "crate::float")]
     pub value: f32,
 }
 
-/// The records' widths in a layout.
-struct Widths {
-    word: usize,
-    header: usize,
-    stream: usize,
-    element: usize,
-    set: usize,
-    speaker: usize,
-    curve: usize,
-}
-
-impl Widths {
-    const fn of(layout: Layout) -> Self {
-        let word = layout.pointer_width();
-        Self {
-            word,
-            header: 0x20 + 6 * word,
-            stream: word + 0x20,
-            // The PS4 aligns the pointers to eight bytes.
-            element: ELEMENT_HEAD.next_multiple_of(word) + 2 * word,
-            set: 8 + word,
-            speaker: 24 + word,
-            curve: 12usize.next_multiple_of(word) + word,
-        }
-    }
-}
-
-/// Where the layout pass puts each block: the header's six offsets, then the paths and the end.
+/// Where the layout pass puts each block: the header's six offsets, then the paths.
 struct Places {
-    streams: usize,
-    elements: usize,
-    sets: usize,
-    speakers: usize,
-    curves: usize,
-    curve_elements: usize,
+    offsets: [Word; 6],
     paths: usize,
 }
 
-impl Places {
-    const fn offsets(&self) -> [usize; 6] {
-        [
-            self.streams,
-            self.elements,
-            self.sets,
-            self.speakers,
-            self.curves,
-            self.curve_elements,
-        ]
+/// A file offset as a pointer-width word.
+fn word(at: usize) -> Word {
+    Word(u64::try_from(at).unwrap_or(u64::MAX))
+}
+
+fn places(ctx: Ctx, request: &StreamRequest) -> Places {
+    let width = ctx.pointer_width();
+    let pad = WordPad::width(ctx);
+    let streams = 0x20 + 6 * width;
+    let elements = streams + (width + 0x20) * request.streams.len();
+    let element = ELEMENT_HEAD + pad + 2 * width;
+    let sets = (elements + element * request.elements.len()).next_multiple_of(ALIGN);
+    let speakers = sets + (8 + width) * request.speaker_sets.len();
+    let curves = speakers + (24 + width) * request.speakers.len();
+    let curve_elements = curves + (12 + pad + width) * request.curves.len();
+    Places {
+        offsets: [streams, elements, sets, speakers, curves, curve_elements].map(word),
+        paths: curve_elements + 8 * request.curve_elements.len(),
     }
 }
 
-impl SoundStreamRequest {
-    fn places(&self, widths: &Widths) -> Places {
-        let streams = widths.header;
-        let elements = streams + widths.stream * self.streams.len();
-        let sets = (elements + widths.element * self.elements.len()).next_multiple_of(ALIGN);
-        let speakers = sets + widths.set * self.speaker_sets.len();
-        let curves = speakers + widths.speaker * self.speakers.len();
-        let curve_elements = curves + widths.curve * self.curves.len();
-        Places {
-            streams,
-            elements,
-            sets,
-            speakers,
-            curves,
-            curve_elements,
-            paths: curve_elements + 8 * self.curve_elements.len(),
-        }
+/// Header offset `index` as a [`Place`].
+fn place(ctx: Ctx, index: u64, offset: Computed<Word>) -> Place {
+    let width = u64::try_from(ctx.pointer_width()).unwrap_or(8);
+    Place {
+        offset: offset.value.0,
+        at: OFFSETS_AT + index * width,
+        what: "a ReadHeader offset",
     }
+}
 
-    /// Reads a `.stqr` file in `layout`.
-    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let widths = Widths::of(layout);
-        let mut reader = Reader::new(bytes);
-        let magic = reader.u32("Magic")?;
-        expect("Magic", 0, magic.into(), MAGIC.into())?;
-        let version = reader.u32("Version")?;
-        expect("Version", 4, version.into(), VERSION.into())?;
-        let mut counts = [0; 6];
-        for count in &mut counts {
-            *count = reader.u32("a ReadHeader count")?;
-        }
-        let [
-            stream_num,
-            element_num,
-            set_num,
-            speaker_num,
-            curve_num,
-            curve_element_num,
-        ] = counts;
-        let mut offsets = [(0, 0); 6];
-        for offset in &mut offsets {
-            *offset = (reader.at(), reader.word(layout, "a ReadHeader offset")?);
-        }
-        let mut path_offsets = Vec::new();
-        let mut streams = Vec::new();
-        for _ in 0..stream_num {
-            path_offsets.push((reader.at(), reader.word(layout, "StreamInfo::mPathOffset")?));
-            streams.push(read_stream(&mut reader)?);
-        }
-        let elements = (0..element_num)
-            .map(|_| read_element(&mut reader, layout, &widths))
-            .collect::<Result<Vec<_>, _>>()?;
-        let padding_to = reader.at().next_multiple_of(ALIGN);
-        reader.zeros(
-            padding_to - reader.at(),
-            "the padding before the speaker sets",
-        )?;
-        let speaker_sets = (0..set_num)
-            .map(|_| read_set(&mut reader, layout))
-            .collect::<Result<Vec<_>, _>>()?;
-        let speakers = (0..speaker_num)
-            .map(|_| read_speaker(&mut reader, layout))
-            .collect::<Result<Vec<_>, _>>()?;
-        let curves = (0..curve_num)
-            .map(|_| read_curve(&mut reader, layout, &widths))
-            .collect::<Result<Vec<_>, _>>()?;
-        let curve_elements = (0..curve_element_num)
-            .map(|_| {
-                Ok(CurveElement {
-                    angle: reader.f32("DirectionalCurveElement::mAngle")?,
-                    value: reader.f32("DirectionalCurveElement::mValue")?,
-                })
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
-        for ((at, offset), stream) in path_offsets.into_iter().zip(&mut streams) {
-            if offset != 0 {
-                expect("StreamInfo::mPathOffset", at, offset, wide(reader.at()))?;
-                stream.path = Some(Text::from(reader.cstring("a stream's path")?));
+/// The stream infos as the writer computes them: each path's offset, the paths one after
+/// another at the end, 0 for a stream without one.
+fn stream_records(ctx: Ctx, request: &StreamRequest) -> Vec<Computed<StreamRecord>> {
+    let mut path = places(ctx, request).paths;
+    let mut records = Vec::with_capacity(request.streams.len());
+    for stream in &request.streams {
+        let offset = match &stream.path {
+            Some(text) => {
+                let at = path;
+                path += text.as_bytes().len() + 1;
+                at
             }
-        }
-        reader.finish()?;
-        let request = Self {
-            streams,
-            elements,
-            speaker_sets,
-            speakers,
-            curves,
-            curve_elements,
+            None => 0,
         };
-        let places = request.places(&widths);
-        for ((at, found), expected) in offsets.into_iter().zip(places.offsets()) {
-            expect("a ReadHeader offset", at, found, wide(expected))?;
-        }
-        Ok(request)
+        let record = StreamRecord {
+            path_offset: word(offset),
+            format: stream.format.clone(),
+        };
+        records.push(Computed::new(record, ctx));
     }
+    records
+}
 
-    /// Writes the request in `layout`, its counts, offsets and padding computed.
-    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if self
-            .elements
-            .iter()
-            .any(|element| element.head.len() != ELEMENT_HEAD)
-        {
-            return Err(Error::Invalid {
-                what: "an element's head",
-                why: "it is not Element's 0x84 bytes before mpSpeakerSet",
-            });
-        }
-        let widths = Widths::of(layout);
-        let places = self.places(&widths);
-        let mut writer = Writer::default();
-        writer.u32(MAGIC);
-        writer.u32(VERSION);
-        let counts = [
-            (self.streams.len(), "numStream"),
-            (self.elements.len(), "numElement"),
-            (self.speaker_sets.len(), "numSpeakerSet"),
-            (self.speakers.len(), "numSpeaker"),
-            (self.curves.len(), "numDirectionalCurve"),
-            (self.curve_elements.len(), "numDirectionalCurveElement"),
-        ];
-        for (count, what) in counts {
-            writer.u32(Writer::len32(count, what)?);
-        }
-        for offset in places.offsets() {
-            writer.word(wide(offset), layout, "a ReadHeader offset")?;
-        }
-        let mut path = places.paths;
-        for stream in &self.streams {
-            let offset = match &stream.path {
-                Some(text) => {
-                    let at = path;
-                    path += text.as_bytes().len() + 1;
-                    at
+/// The streams: each record's format, and the path at its offset, the paths in order; the
+/// records lie from `records_at`.
+#[binrw::parser(reader, endian)]
+fn read_streams(
+    ctx: Ctx,
+    records_at: Computed<Word>,
+    records: &[Computed<StreamRecord>],
+) -> BinResult<Vec<StreamInfo>> {
+    let record_width = u64::try_from(ctx.pointer_width() + 0x20).unwrap_or(u64::MAX);
+    let mut streams = Vec::with_capacity(records.len());
+    for (index, Computed { value: record, .. }) in (0u64..).zip(records) {
+        let path = match record.path_offset.0 {
+            0 => None,
+            offset => {
+                let pos = position(reader)?;
+                if offset != pos {
+                    let entry = records_at.value.0 + index * record_width;
+                    return Err(refused(
+                        entry,
+                        Error::Unexpected {
+                            what: "StreamInfo::mPathOffset",
+                            at: usize::try_from(entry).unwrap_or(usize::MAX),
+                            found: offset,
+                            expected: pos,
+                        },
+                    ));
                 }
-                None => 0,
-            };
-            writer.word(wide(offset), layout, "StreamInfo::mPathOffset")?;
-            writer.u32(stream.stream_length);
-            writer.u32(stream.sample_num);
-            writer.u32(stream.channel_num);
-            writer.u32(stream.sample_rate);
-            writer.u32(unsigned(stream.loop_start));
-            writer.u32(unsigned(stream.loop_end));
-            writer.u32(stream.dti_id);
-            writer.u32(stream.format);
-        }
-        for element in &self.elements {
-            writer.bytes.extend_from_slice(&element.head);
-            writer.zeros(widths.element - 2 * widths.word - ELEMENT_HEAD);
-            writer.word(element.speaker_set, layout, "Element::mpSpeakerSet")?;
-            writer.word(element.source, layout, "Element::mpSource")?;
-        }
-        writer.zeros(places.sets - writer.bytes.len());
-        self.write_speakers(&mut writer, layout, &widths)?;
-        for element in &self.curve_elements {
-            writer.f32(element.angle);
-            writer.f32(element.value);
-        }
-        for path in self
-            .streams
-            .iter()
-            .filter_map(|stream| stream.path.as_ref())
-        {
-            writer.cstring(path.as_bytes(), "a stream's path")?;
-        }
-        Ok(writer.bytes)
-    }
-
-    /// The speaker sets, the speakers and the directional curves.
-    fn write_speakers(
-        &self,
-        writer: &mut Writer,
-        layout: Layout,
-        widths: &Widths,
-    ) -> Result<(), Error> {
-        for set in &self.speaker_sets {
-            writer.u32(set.coordinate);
-            writer.u32(set.speaker_num);
-            writer.signed_word(set.speaker, layout, "SpeakerSet::mpSpeaker")?;
-        }
-        for speaker in &self.speakers {
-            for float in speaker.position.iter().chain(&speaker.orientation) {
-                writer.f32(*float);
+                Some(Text::read_options(reader, endian, ())?)
             }
-            let curve = speaker.directional_curve;
-            writer.signed_word(curve, layout, "Speaker::mpDirectionalCurve")?;
-        }
-        for curve in &self.curves {
-            writer.u32(curve.element_num);
-            writer.f32(curve.zero_radian_value);
-            writer.f32(curve.pi_radian_value);
-            writer.zeros(widths.curve - widths.word - 12);
-            writer.signed_word(curve.element, layout, "DirectionalCurve::mpElement")?;
-        }
-        Ok(())
+        };
+        streams.push(StreamInfo {
+            path,
+            format: record.format.clone(),
+        });
     }
+    Ok(streams)
 }
 
-/// A `StreamInfo` after its path offset; its path comes from the end of the file.
-fn read_stream(reader: &mut Reader<'_>) -> Result<StreamInfo, Error> {
-    Ok(StreamInfo {
-        path: None,
-        stream_length: reader.u32("StreamInfo::mStreamLength")?,
-        sample_num: reader.u32("StreamInfo::mSampleNum")?,
-        channel_num: reader.u32("StreamInfo::mChannelNum")?,
-        sample_rate: reader.u32("StreamInfo::mSampleRate")?,
-        loop_start: signed(reader.u32("StreamInfo::mLoopStart")?),
-        loop_end: signed(reader.u32("StreamInfo::mLoopEnd")?),
-        dti_id: reader.u32("StreamInfo::mDTIID")?,
-        format: reader.u32("StreamInfo::mFormat")?,
-    })
-}
-
-fn read_element(
-    reader: &mut Reader<'_>,
-    layout: Layout,
-    widths: &Widths,
-) -> Result<StreamElement, Error> {
-    let head = reader.take(ELEMENT_HEAD, "Element")?.to_vec();
-    reader.zeros(
-        widths.element - 2 * widths.word - ELEMENT_HEAD,
-        "the padding before Element::mpSpeakerSet",
-    )?;
-    Ok(StreamElement {
-        head,
-        speaker_set: reader.word(layout, "Element::mpSpeakerSet")?,
-        source: reader.word(layout, "Element::mpSource")?,
-    })
-}
-
-fn read_set(reader: &mut Reader<'_>, layout: Layout) -> Result<SpeakerSet, Error> {
-    Ok(SpeakerSet {
-        coordinate: reader.u32("SpeakerSet::mCoordinate")?,
-        speaker_num: reader.u32("SpeakerSet::mSpeakerNum")?,
-        speaker: reader.signed_word(layout, "SpeakerSet::mpSpeaker")?,
-    })
-}
-
-fn read_speaker(reader: &mut Reader<'_>, layout: Layout) -> Result<Speaker, Error> {
-    let mut position = [0.0; 3];
-    let mut orientation = [0.0; 3];
-    for float in position.iter_mut().chain(&mut orientation) {
-        *float = reader.f32("Speaker")?;
-    }
-    Ok(Speaker {
-        position,
-        orientation,
-        directional_curve: reader.signed_word(layout, "Speaker::mpDirectionalCurve")?,
-    })
-}
-
-fn read_curve(
-    reader: &mut Reader<'_>,
-    layout: Layout,
-    widths: &Widths,
-) -> Result<DirectionalCurve, Error> {
-    let element_num = reader.u32("DirectionalCurve::mElementNum")?;
-    let zero_radian_value = reader.f32("DirectionalCurve::mZeroRadianValue")?;
-    let pi_radian_value = reader.f32("DirectionalCurve::mPiRadianValue")?;
-    reader.zeros(
-        widths.curve - widths.word - 12,
-        "the padding before DirectionalCurve::mpElement",
-    )?;
-    Ok(DirectionalCurve {
-        element_num,
-        zero_radian_value,
-        pi_radian_value,
-        element: reader.signed_word(layout, "DirectionalCurve::mpElement")?,
-    })
-}
-
-/// An `s32` field read as its four bytes.
-const fn signed(value: u32) -> i32 {
-    i32::from_le_bytes(value.to_le_bytes())
-}
-
-/// An `s32` field written as its four bytes.
-const fn unsigned(value: i32) -> u32 {
-    u32::from_le_bytes(value.to_le_bytes())
-}
-
-impl Resource for SoundStreamRequest {
-    const CLASS: &'static str = "rSoundStreamRequest";
-    const EXTENSION: &'static str = "stqr";
-    const PS4: Ps4Route = Ps4Route::Direct;
-    const SEASON2_VERSION: Option<u32> = Some(VERSION);
-
-    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
-    }
-
-    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
-    }
+/// The paths the file holds at its end: each stream's that has one, in order.
+fn paths(streams: &[StreamInfo]) -> Vec<Text> {
+    streams
+        .iter()
+        .filter_map(|stream| stream.path.clone())
+        .collect()
 }

@@ -139,9 +139,13 @@ fn a_resource_reads_through_its_id_and_writes_back() {
 }
 
 #[test]
-fn a_class_without_a_field_table_has_none() {
-    let info = catalog::by_class("rSoundStreamRequest").expect("a known class");
-    assert_eq!(info.field_table(Layout::Pc), None);
+fn every_class_has_a_field_table() {
+    let untabled: Vec<_> = catalog::all()
+        .iter()
+        .filter(|info| info.field_table(Layout::Pc).is_none())
+        .map(|info| info.class)
+        .collect();
+    assert_eq!(untabled, Vec::<&str>::new());
 }
 
 #[test]

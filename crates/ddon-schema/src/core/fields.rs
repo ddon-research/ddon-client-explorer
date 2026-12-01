@@ -1,7 +1,10 @@
 //! Field tables: a record's fields with their kinds, offsets and widths in a layout, which
 //! `#[derive(FieldTable)]` builds from the record's binrw declaration.
 
-use super::binary::{Ctx, Magic, RelOffset, Rest, Version16, Version32, Word, Zeros};
+use super::binary::{
+    Align, Computed, Ctx, Magic, RelOffset, Rest, SignedWord, Version16, Version32, Word, WordPad,
+    Zeros,
+};
 use crate::{FieldRow, Layout};
 
 /// A class's field table: its records' fields in the order the file holds them.
@@ -100,6 +103,49 @@ impl FieldType for RelOffset {
 
     fn width(ctx: Ctx) -> Option<usize> {
         Some(ctx.pointer_width())
+    }
+}
+
+impl<T: FieldType> FieldType for Computed<T> {
+    fn kind(ctx: Ctx) -> &'static str {
+        T::kind(ctx)
+    }
+
+    fn width(ctx: Ctx) -> Option<usize> {
+        T::width(ctx)
+    }
+}
+
+impl FieldType for SignedWord {
+    fn kind(ctx: Ctx) -> &'static str {
+        match ctx.layout {
+            Layout::Pc => "s32",
+            Layout::Ps4 => "s64",
+        }
+    }
+
+    fn width(ctx: Ctx) -> Option<usize> {
+        Some(ctx.pointer_width())
+    }
+}
+
+impl FieldType for WordPad {
+    fn kind(_: Ctx) -> &'static str {
+        "padding"
+    }
+
+    fn width(ctx: Ctx) -> Option<usize> {
+        Some(Self::width(ctx))
+    }
+}
+
+impl<const N: u64> FieldType for Align<N> {
+    fn kind(_: Ctx) -> &'static str {
+        "padding"
+    }
+
+    fn width(_: Ctx) -> Option<usize> {
+        None
     }
 }
 

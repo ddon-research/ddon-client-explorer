@@ -406,11 +406,6 @@ mod tests {
     )]
     #[case::every_class(&["fields"], "## rAchievement (rTbl2)")]
     #[case::the_json_form(&["fields", "rMsgSet", "--format", "json"], "    \"class\": \"rMsgSet\",")]
-    #[case::a_class_with_no_table(&["fields", "rSoundStreamRequest"], "No field table in the schema yet.")]
-    #[case::a_class_with_no_table_in_json(
-        &["fields", "rSoundStreamRequest", "--format", "json"],
-        "    \"fields\": null"
-    )]
     fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
         let out = output(args, &context());
         assert!(out.lines().any(|found| found == line), "{out}");
@@ -449,12 +444,11 @@ mod tests {
     }
 
     #[test]
-    fn docs_check_writes_json_and_leaves_out_xfs_and_untabled_classes() {
+    fn docs_check_writes_json_and_leaves_out_xfs_classes() {
         let args = [
             "docs-check",
             "rMsgSet",
             "rAIFSM",
-            "rSoundStreamRequest",
             "--docs",
             DOCS,
             "--format",
@@ -464,10 +458,7 @@ mod tests {
         assert!(matches!(result, Err(Failure::Findings(2))), "{result:?}");
         let report: serde_json::Value = serde_json::from_str(&out).expect("JSON");
         assert_eq!(report["classes"], 1);
-        assert_eq!(
-            report["untabled"],
-            serde_json::json!(["rSoundStreamRequest"])
-        );
+        assert_eq!(report["untabled"], serde_json::json!([]));
         assert_eq!(report["xfs"], 1);
         assert_eq!(report["findings"][0]["side"], "unresolved");
     }

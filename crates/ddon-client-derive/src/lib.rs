@@ -9,7 +9,8 @@
 //! - `#[resource(class = "…", ext = "…", magic = …, ps4 = …, season2 = Variant)]` turns a
 //!   version enum into a resource: binrw's attributes, the `Resource` impl, and the version
 //!   status each variant gives. The enum ends with `Unknown { version, bytes }`, which keeps a
-//!   version with no layout as bytes, so every file reads and writes back.
+//!   version with no layout as bytes, so every file reads and writes back. On a struct, without
+//!   `season2`, it makes a class whose format has no version.
 
 mod attrs;
 mod field_table;
@@ -38,10 +39,11 @@ pub fn derive_field_table(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Makes a version enum a resource class (see the crate's text).
+/// Makes a version enum a resource class (see the crate's text); on a struct, without
+/// `season2`, a class whose format has no version.
 #[proc_macro_attribute]
 pub fn resource(args: TokenStream, item: TokenStream) -> TokenStream {
-    let item = syn::parse_macro_input!(item as syn::ItemEnum);
+    let item = syn::parse_macro_input!(item as syn::Item);
     resource::expand(args.into(), item)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()

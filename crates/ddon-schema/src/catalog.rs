@@ -162,7 +162,7 @@ crate::tbl2::with_tables! {
     MsgSet(crate::msg_set::MsgSet) table;
     SoundBank(crate::sound_bank::SoundBank) table;
     SoundRequest(crate::sound_request::SoundRequest) table;
-    StreamRequest(crate::stream_request::SoundStreamRequest) none;
+    StreamRequest(crate::stream_request::SoundStreamRequest) table;
     EffectList(crate::effect_list::EffectList) table;
     Collision(crate::collision::Collision) table;
     RenderTarget(crate::render_target::RenderTarget) table;

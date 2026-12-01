@@ -9,8 +9,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::core::Resource;
-use ddon_schema::record::Record;
-use ddon_schema::sound_bank::{Bus, ELEMENT_PARAMS, Element, SoundBank, element_members};
+use ddon_schema::sound_bank::SoundBank;
 use ddon_schema::tbl2::types::F32;
 use ddon_schema::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl2ChatMacro};
 use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
@@ -145,22 +144,18 @@ fn cube() -> Vec<u8> {
 
 /// A sound bank, a class with a module of its own: an element's bytes and a bus's float.
 fn bank() -> Vec<u8> {
-    let bank = SoundBank {
-        programs: vec![],
-        elements: vec![Element {
-            path: Text::from("sound\\wave"),
-            dti_id: 1,
-            params: Record::from_bytes(&[0xab; ELEMENT_PARAMS], &element_members())
-                .expect("the params read"),
-        }],
-        buses: vec![Bus {
-            level: f32::from_bits(0xffc0_1234),
-            bus_no: 1,
-            padding: 0,
-            pitch: -1,
-        }],
-    };
-    bank.write(Layout::Pc).expect("the bank writes")
+    let mut bytes = Vec::new();
+    for word in [0x524b_4253_u32, 4, 0, 1, 1] {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    bytes.extend_from_slice(b"sound\\wave\0");
+    bytes.extend_from_slice(&1u32.to_le_bytes());
+    bytes.extend_from_slice(&[0xab; 0x4c]);
+    bytes.extend_from_slice(&0xffc0_1234_u32.to_le_bytes());
+    bytes.extend_from_slice(&[1, 0, 0xff, 0xff]);
+    let bank = SoundBank::read(&bytes, Layout::Pc).expect("the bank reads");
+    assert!(matches!(bank, SoundBank::V4(_)));
+    bytes
 }
 
 /// The input folder: a file of each family, and one no class reads.

@@ -1,15 +1,15 @@
 //! rSoundRequest (`.srqr`): the sound requests a resource can play, each naming a bank, 5,811
 //! loose files on the PC client.
 //!
-//! `rSoundRequest::load` (`recompilation/src/XFramework/rSoundRequest.cpp:34`) reads the whole
-//! file and refuses a magic other than `SRQR` or a version other than 3; `setup` (line 236)
-//! follows the offsets of `ReadHeader` (DWARF, `rSoundRequest.h`): `mpElement` is right after
-//! the header, `FilePathOffset` a table of each bank's path offset, which an element's
-//! `mBankFileNameTableIndex` indexes (-1 for none), and `SpeakerSetOffset`, `SpeakerOffset`,
-//! `DirectionalCurveOffset` and `DirectionalCurveElementOffset` the arrays of
-//! `rSoundSpeakerSetXml` (`rSoundSpeakerSet.h`), each linking by an index (-1 for none).
-//! `rSoundRequest::save` (line 56) writes them in that order: the header, the elements, the
-//! path table, the paths, zeros to 16 bytes, the speaker sets, the speakers.
+//! `rSoundRequest::load` reads the whole file and refuses a magic other than `SRQR` or a
+//! version other than 3 (the season 2 build's); `rSoundRequest::setup` follows the offsets of
+//! `ReadHeader` (`rSoundRequest.h`): `mpElement` is right after the header, `FilePathOffset` a
+//! table of each bank's path offset, which an element's `mBankFileNameTableIndex` indexes (-1
+//! for none), and `SpeakerSetOffset`, `SpeakerOffset`, `DirectionalCurveOffset` and
+//! `DirectionalCurveElementOffset` the arrays of `rSoundSpeakerSetXml` (`rSoundSpeakerSet.h`),
+//! each linking by an index (-1 for none). `rSoundRequest::save` writes them in that order:
+//! the header, the elements, the path table, the paths, zeros to 16 bytes, the speaker sets,
+//! the speakers.
 //!
 //! The widths (`ReadHeader`'s offsets are `intptr`, an element holds three pointers, a speaker
 //! set and a speaker one each) are:
@@ -21,438 +21,418 @@
 //! | `SpeakerSet` | 12 | 16 |
 //! | `Speaker` | 28 | 32 |
 //!
-//! No PC file has a directional curve, and `save` writes a curve in fewer bytes than the load
-//! reads, so a request with one is refused. An element's fields outside its pointers are read
-//! by DWARF's members ([`Record`]): all fixed-width and packed, the same in both layouts.
+//! The header's offsets follow from the blocks, so the reader checks each against where its
+//! block lies and the writer computes them. `save` writes a directional curve in fewer bytes
+//! than the load reads, so a request with one is refused. An element's fields outside its
+//! pointers are fixed-width and packed, the same in both layouts.
 
-use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
-use crate::record::{Member, Record, Value};
-use crate::stream::{Reader, Writer};
-use crate::{Error, FieldRow, Layout, Text, expect, wide};
+use crate::core::{
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, SignedWord, Word, Zeros,
+    count, position, refused, resource,
+};
+use crate::{Error, Text};
+use binrw::{BinRead, BinResult, binrw};
 use serde::{Deserialize, Serialize};
 
-/// `NativeFileMagic`, `SRQR`.
-pub const MAGIC: u32 = 0x5251_5253;
-/// `NativeFileVersion`.
-pub const VERSION: u32 = 3;
 /// `Element` up to `mpBank`: `mReqNo` to `mBankFileNameTableIndex`.
-pub const ELEMENT_HEAD: usize = 0x58;
+const ELEMENT_HEAD: usize = 0x58;
 /// `Element` from `mLFESend` to `mSpeakerSetIndex`.
-pub const ELEMENT_TAIL: usize = 0x20;
+const ELEMENT_TAIL: usize = 0x20;
+/// Where `ReadHeader`'s offsets start.
+const OFFSETS_AT: u64 = 0x20;
 /// The speaker blocks' alignment from the file's start.
 const ALIGN: usize = 16;
+/// A header offset, as a refusal names it.
+const OFFSET: &str = "a ReadHeader offset";
 
-/// A request file.
+/// The refusal of bank paths the elements do not name one for one.
+pub const UNNAMED_PATHS: Error = Error::Invalid {
+    what: "the bank paths",
+    why: "there is not one per index up to the largest an element names",
+};
+
+/// A request file: `Magic`, then the version that selects its layout.
+#[resource(
+    class = "rSoundRequest",
+    ext = "srqr",
+    magic = 0x5251_5253_u32,
+    ps4 = Ps4Route::Direct,
+    season2 = V3
+)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, FieldTable)]
+#[field_table(record = "ReadHeader", magic = "Magic", version = "Version")]
+pub enum SoundRequest {
+    /// `NativeFileVersion`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(#[brw(args_raw = ctx)] Request),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 3's header after `Version`, and its blocks.
+#[derive(FieldTable)]
+#[field_table(record = "ReadHeader")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SoundRequest {
+pub struct Request {
+    #[field(name = "numElement")]
+    #[br(temp)]
+    #[bw(try_calc = count(elements.len(), "numElement"))]
+    element_num: u32,
+    #[field(name = "numSpeakerSet")]
+    #[br(temp)]
+    #[bw(try_calc = count(speaker_sets.len(), "numSpeakerSet"))]
+    set_num: u32,
+    #[field(name = "numSpeaker")]
+    #[br(temp)]
+    #[bw(try_calc = count(speakers.len(), "numSpeaker"))]
+    speaker_num: u32,
+    /// No directional curve: see the module's text.
+    #[field(name = "numDirectionalCurve", kind = "u32")]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    curve_num: Zeros<4>,
+    #[field(name = "numDirectionalCurveElement", kind = "u32")]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    curve_element_num: Zeros<4>,
     /// `ReadHeader::padding`.
+    #[field(name = "padding")]
     pub padding: u32,
+    #[field(name = "FilePathOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).table, ctx))]
+    path_table_offset: Computed<Word>,
+    #[field(name = "SpeakerSetOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).sets, ctx))]
+    sets_offset: Computed<Word>,
+    #[field(name = "SpeakerOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).speakers, ctx))]
+    speakers_offset: Computed<Word>,
+    #[field(name = "DirectionalCurveOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).end, ctx))]
+    curves_offset: Computed<Word>,
+    #[field(name = "DirectionalCurveElementOffset")]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(places(ctx, self).end, ctx))]
+    curve_elements_offset: Computed<Word>,
+    #[field(name = "mpElement", kind = "Element[numElement]", elements)]
+    #[br(count = element_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
     pub elements: Vec<RequestElement>,
-    /// The banks' paths, in the path table's order: one per index up to the largest an element
-    /// names.
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 0, path_table_offset))]
+    #[bw(calc = Placed)]
+    path_table_at: Placed,
+    /// Each bank path's offset, one per index up to the largest an element names.
+    #[field(name = "path offsets", kind = "intptr[]")]
+    #[br(temp, parse_with = read_path_table, args(ctx, &elements))]
+    #[bw(try_calc = path_table(ctx, self))]
+    path_table: Vec<Computed<Word>>,
+    /// The banks' paths, in the path table's order.
+    #[field(name = "paths", kind = "string[]")]
+    #[br(parse_with = read_paths, args(ctx, path_table_offset, &path_table))]
     pub bank_paths: Vec<Text>,
+    #[field(name = "padding")]
+    #[br(temp)]
+    #[bw(calc = Align)]
+    align: Align<16>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 1, sets_offset))]
+    #[bw(calc = Placed)]
+    sets_at: Placed,
+    #[field(name = "mpSpeakerSets", kind = "SpeakerSet[numSpeakerSet]", elements)]
+    #[br(count = set_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
     pub speaker_sets: Vec<SpeakerSet>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 2, speakers_offset))]
+    #[bw(calc = Placed)]
+    speakers_at: Placed,
+    #[field(name = "mpSpeakers", kind = "Speaker[numSpeaker]", elements)]
+    #[br(count = speaker_num, args { inner: ctx })]
+    #[bw(args_raw = ctx)]
     pub speakers: Vec<Speaker>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 3, curves_offset))]
+    #[bw(calc = Placed)]
+    curves_at: Placed,
+    #[field(skip)]
+    #[br(temp, args_raw = place(ctx, 4, curve_elements_offset))]
+    #[bw(calc = Placed)]
+    curve_elements_at: Placed,
 }
 
 /// `rSoundRequest::Element`: its fixed-width fields as the file holds them and its three
 /// run-time pointers.
+#[derive(FieldTable)]
+#[field_table(record = "Element")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RequestElement {
-    /// `mReqNo` to `mBankFileNameTableIndex`, [`ELEMENT_HEAD`] bytes, by member.
-    pub head: Record,
+    #[field(name = "mReqNo")]
+    pub req_no: u16,
+    #[field(name = "mKey")]
+    pub key: u8,
+    #[field(name = "mVelocity")]
+    pub velocity: u8,
+    #[field(name = "mCategory")]
+    pub category: u32,
+    #[field(name = "mCommand")]
+    pub command: u32,
+    #[field(name = "mGlobal")]
+    pub global: u8,
+    #[field(name = "pad_01")]
+    pub pad_01: u8,
+    #[field(name = "mID_1")]
+    pub id_1: i16,
+    #[field(name = "mID_2")]
+    pub id_2: i16,
+    #[field(name = "mID_3")]
+    pub id_3: i16,
+    #[field(name = "mPriority")]
+    pub priority: u8,
+    #[field(name = "mPrioMode")]
+    pub prio_mode: u8,
+    #[field(name = "pad_02")]
+    pub pad_02: i16,
+    #[field(name = "mLimit")]
+    pub limit: u32,
+    #[field(name = "mLink")]
+    pub link: i16,
+    #[field(name = "mProgramNo")]
+    pub program_no: i16,
+    #[field(name = "mPan")]
+    pub pan: i16,
+    #[field(name = "pad_04")]
+    pub pad_04: i16,
+    #[field(name = "mVol")]
+    #[serde(with = "crate::float")]
+    pub vol: f32,
+    #[field(name = "mEffectSend")]
+    #[serde(with = "crate::float")]
+    pub effect_send: f32,
+    #[field(name = "mPitchShift")]
+    pub pitch_shift: i32,
+    #[field(name = "mDelayTimer")]
+    pub delay_timer: u32,
+    #[field(name = "mBookingTimer")]
+    pub booking_timer: u32,
+    #[field(name = "mVolumeCurveID")]
+    pub volume_curve_id: i32,
+    #[field(name = "mEffectCurveID")]
+    pub effect_curve_id: i32,
+    #[field(name = "mDirectionalCurveID")]
+    pub directional_curve_id: i32,
+    #[field(name = "mFreeArea00_07")]
+    pub free_area00_07: u32,
+    #[field(name = "mFreeArea08")]
+    pub free_area08: u8,
+    #[field(name = "mFreeArea09")]
+    pub free_area09: u8,
+    #[field(name = "mFreeArea10")]
+    pub free_area10: u8,
+    #[field(name = "mFreeArea11")]
+    pub free_area11: u8,
+    #[field(name = "mFreeArea12")]
+    pub free_area12: i16,
+    #[field(name = "mFreeArea13")]
+    pub free_area13: i16,
+    #[field(name = "mFreeArea14")]
+    pub free_area14: i16,
+    #[field(name = "mFreeArea15")]
+    pub free_area15: i16,
+    /// The bank's entry in the path table, -1 for none.
+    #[field(name = "mBankFileNameTableIndex")]
+    pub bank_file_name_table_index: i32,
     /// `mpBank`, a run-time slot.
-    pub bank: u64,
+    #[field(name = "mpBank")]
+    #[brw(args_raw = ctx)]
+    pub bank: Word,
     /// `mpPackage`, a run-time slot.
-    pub package: u64,
-    /// `mLFESend` to `mSpeakerSetIndex`, [`ELEMENT_TAIL`] bytes, by member.
-    pub tail: Record,
+    #[field(name = "mpPackage")]
+    #[brw(args_raw = ctx)]
+    pub package: Word,
+    #[field(name = "mLFESend")]
+    #[serde(with = "crate::float")]
+    pub lfe_send: f32,
+    #[field(name = "mLFECurveID")]
+    pub lfe_curve_id: i32,
+    #[field(name = "mCenterVolume")]
+    pub center_volume: u32,
+    #[field(name = "mEqNo")]
+    pub eq_no: i16,
+    #[field(name = "mEqEffectNo")]
+    pub eq_effect_no: i16,
+    #[field(name = "mEffectNo")]
+    pub effect_no: i16,
+    #[field(name = "pad_03")]
+    pub pad_03: i16,
+    #[field(name = "mInteriorDistance")]
+    #[serde(with = "crate::float")]
+    pub interior_distance: f32,
+    #[field(name = "mDopplerScaler")]
+    #[serde(with = "crate::float")]
+    pub doppler_scaler: f32,
+    #[field(name = "mSpeakerSetIndex")]
+    pub speaker_set_index: i32,
     /// `mpSpeakerSet`, a run-time slot.
-    pub speaker_set: u64,
-}
-
-impl RequestElement {
-    /// `mBankFileNameTableIndex`: the bank's entry in the path table, -1 for none.
-    pub fn bank_index(&self) -> Option<i32> {
-        match self.head.get("mBankFileNameTableIndex")? {
-            Value::Int(index) => i32::try_from(*index).ok(),
-            _ => None,
-        }
-    }
+    #[field(name = "mpSpeakerSet")]
+    #[brw(args_raw = ctx)]
+    pub speaker_set: Word,
 }
 
 /// `rSoundSpeakerSetXml::SpeakerSet`.
+#[derive(FieldTable)]
+#[field_table(record = "SpeakerSet")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpeakerSet {
+    #[field(name = "mCoordinate")]
     pub coordinate: u32,
+    #[field(name = "mSpeakerNum")]
     pub speaker_num: u32,
     /// `mpSpeaker` as the file holds it: the first speaker's index, -1 for none.
-    pub speaker: i64,
+    #[field(name = "mpSpeaker")]
+    #[brw(args_raw = ctx)]
+    pub speaker: SignedWord,
 }
 
 /// `rSoundSpeakerSetXml::Speaker`.
+#[derive(FieldTable)]
+#[field_table(record = "Speaker")]
+#[binrw]
+#[brw(little, import_raw(ctx: Ctx))]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Speaker {
+    #[field(name = "mPosition", kind = "MtFloat3")]
     #[serde(with = "crate::float::array")]
     pub position: [f32; 3],
+    #[field(name = "mOrientation", kind = "MtFloat3")]
     #[serde(with = "crate::float::array")]
     pub orientation: [f32; 3],
     /// `mpDirectionalCurve` as the file holds it: the curve's index, -1 for none.
-    pub directional_curve: i64,
+    #[field(name = "mpDirectionalCurve")]
+    #[brw(args_raw = ctx)]
+    pub directional_curve: SignedWord,
 }
 
-/// Where the layout pass puts each block.
+/// Where the layout pass puts each block, as the header's offsets.
 struct Places {
-    table: usize,
+    table: Word,
     paths: usize,
-    sets: usize,
-    speakers: usize,
-    end: usize,
+    sets: Word,
+    speakers: Word,
+    end: Word,
 }
 
-impl SoundRequest {
-    fn places(&self, layout: Layout) -> Places {
-        let word = layout.pointer_width();
-        let element = ELEMENT_HEAD + 2 * word + ELEMENT_TAIL + word;
-        let table = 0x20 + 5 * word + element * self.elements.len();
-        let paths = table + word * self.bank_paths.len();
-        let path_bytes: usize = self.bank_paths.iter().map(|p| p.as_bytes().len() + 1).sum();
-        let sets = (paths + path_bytes).next_multiple_of(ALIGN);
-        let speakers = sets + (8 + word) * self.speaker_sets.len();
-        Places {
-            table,
-            paths,
-            sets,
-            speakers,
-            end: speakers + (24 + word) * self.speakers.len(),
-        }
-    }
+/// A file offset as a pointer-width word.
+fn word(at: usize) -> Word {
+    Word(u64::try_from(at).unwrap_or(u64::MAX))
+}
 
-    /// The path table's entries the elements name: one more than the largest index.
-    fn banks_named(elements: &[RequestElement]) -> Result<usize, Error> {
-        let mut banks = 0;
-        for element in elements {
-            match element.bank_index() {
-                Some(-1) => {}
-                Some(index) => {
-                    let index = usize::try_from(index).map_err(|_| Error::Invalid {
-                        what: "mBankFileNameTableIndex",
-                        why: "it is negative and not -1",
-                    })?;
-                    banks = banks.max(index + 1);
-                }
-                None => {
-                    return Err(Error::Invalid {
-                        what: "an element's head",
-                        why: "it holds no s32 mBankFileNameTableIndex",
-                    });
-                }
+fn places(ctx: Ctx, request: &Request) -> Places {
+    let width = ctx.pointer_width();
+    let element = ELEMENT_HEAD + 2 * width + ELEMENT_TAIL + width;
+    let table = 0x20 + 5 * width + element * request.elements.len();
+    let paths = table + width * request.bank_paths.len();
+    let path_bytes: usize = request
+        .bank_paths
+        .iter()
+        .map(|path| path.as_bytes().len() + 1)
+        .sum();
+    let sets = (paths + path_bytes).next_multiple_of(ALIGN);
+    let speakers = sets + (8 + width) * request.speaker_sets.len();
+    Places {
+        table: word(table),
+        paths,
+        sets: word(sets),
+        speakers: word(speakers),
+        end: word(speakers + (24 + width) * request.speakers.len()),
+    }
+}
+
+/// Header offset `index` as a [`Place`].
+fn place(ctx: Ctx, index: u64, offset: Computed<Word>) -> Place {
+    let width = u64::try_from(ctx.pointer_width()).unwrap_or(8);
+    Place {
+        offset: offset.value.0,
+        at: OFFSETS_AT + index * width,
+        what: OFFSET,
+    }
+}
+
+/// The path table's entries the elements name: one more than the largest index.
+fn banks_named(elements: &[RequestElement]) -> Result<usize, Error> {
+    let mut banks = 0;
+    for element in elements {
+        match element.bank_file_name_table_index {
+            -1 => {}
+            index => {
+                let index = usize::try_from(index).map_err(|_| Error::Invalid {
+                    what: "mBankFileNameTableIndex",
+                    why: "it is negative and not -1",
+                })?;
+                banks = banks.max(index + 1);
             }
         }
-        Ok(banks)
     }
-
-    /// Reads a `.srqr` file in `layout`.
-    fn read_file(bytes: &[u8], layout: Layout) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
-        let magic = reader.u32("Magic")?;
-        expect("Magic", 0, magic.into(), MAGIC.into())?;
-        let version = reader.u32("Version")?;
-        expect("Version", 4, version.into(), VERSION.into())?;
-        let element_num = reader.u32("numElement")?;
-        let set_num = reader.u32("numSpeakerSet")?;
-        let speaker_num = reader.u32("numSpeaker")?;
-        reader.zeros(8, "numDirectionalCurve")?;
-        let padding = reader.u32("padding")?;
-        let mut offsets = [(0, 0); 5];
-        for offset in &mut offsets {
-            *offset = (reader.at(), reader.word(layout, "a ReadHeader offset")?);
-        }
-        let (head, tail) = element_members();
-        let mut elements = Vec::new();
-        for _ in 0..element_num {
-            elements.push(RequestElement {
-                head: Record::read(&mut reader, &head)?,
-                bank: reader.word(layout, "Element::mpBank")?,
-                package: reader.word(layout, "Element::mpPackage")?,
-                tail: Record::read(&mut reader, &tail)?,
-                speaker_set: reader.word(layout, "Element::mpSpeakerSet")?,
-            });
-        }
-        let banks = Self::banks_named(&elements)?;
-        let mut path_offsets = Vec::new();
-        for _ in 0..banks {
-            path_offsets.push((reader.at(), reader.word(layout, "a bank's path offset")?));
-        }
-        let mut bank_paths = Vec::new();
-        for (at, offset) in path_offsets {
-            expect("a bank's path offset", at, offset, wide(reader.at()))?;
-            bank_paths.push(Text::from(reader.cstring("a bank's path")?));
-        }
-        let padding_to = reader.at().next_multiple_of(ALIGN);
-        reader.zeros(
-            padding_to - reader.at(),
-            "the padding before the speaker sets",
-        )?;
-        let mut speaker_sets = Vec::new();
-        for _ in 0..set_num {
-            speaker_sets.push(SpeakerSet {
-                coordinate: reader.u32("SpeakerSet::mCoordinate")?,
-                speaker_num: reader.u32("SpeakerSet::mSpeakerNum")?,
-                speaker: reader.signed_word(layout, "SpeakerSet::mpSpeaker")?,
-            });
-        }
-        let mut speakers = Vec::new();
-        for _ in 0..speaker_num {
-            let mut position = [0.0; 3];
-            let mut orientation = [0.0; 3];
-            for float in position.iter_mut().chain(&mut orientation) {
-                *float = reader.f32("Speaker")?;
-            }
-            speakers.push(Speaker {
-                position,
-                orientation,
-                directional_curve: reader.signed_word(layout, "Speaker::mpDirectionalCurve")?,
-            });
-        }
-        reader.finish()?;
-        let request = Self {
-            padding,
-            elements,
-            bank_paths,
-            speaker_sets,
-            speakers,
-        };
-        let places = request.places(layout);
-        let expected = [
-            places.table,
-            places.sets,
-            places.speakers,
-            places.end,
-            places.end,
-        ];
-        for ((at, found), expected) in offsets.into_iter().zip(expected) {
-            expect("a ReadHeader offset", at, found, wide(expected))?;
-        }
-        Ok(request)
-    }
-
-    /// Writes the request in `layout`, its counts, offsets and padding computed.
-    fn write_file(&self, layout: Layout) -> Result<Vec<u8>, Error> {
-        if Self::banks_named(&self.elements)? != self.bank_paths.len() {
-            return Err(Error::Invalid {
-                what: "the bank paths",
-                why: "there is not one per index up to the largest an element names",
-            });
-        }
-        let places = self.places(layout);
-        let mut writer = Writer::default();
-        writer.u32(MAGIC);
-        writer.u32(VERSION);
-        writer.u32(Writer::len32(self.elements.len(), "numElement")?);
-        writer.u32(Writer::len32(self.speaker_sets.len(), "numSpeakerSet")?);
-        writer.u32(Writer::len32(self.speakers.len(), "numSpeaker")?);
-        writer.zeros(8);
-        writer.u32(self.padding);
-        for offset in [
-            places.table,
-            places.sets,
-            places.speakers,
-            places.end,
-            places.end,
-        ] {
-            writer.word(wide(offset), layout, "a ReadHeader offset")?;
-        }
-        let (head, tail) = element_members();
-        for element in &self.elements {
-            element.head.write(&mut writer, &head)?;
-            writer.word(element.bank, layout, "Element::mpBank")?;
-            writer.word(element.package, layout, "Element::mpPackage")?;
-            element.tail.write(&mut writer, &tail)?;
-            writer.word(element.speaker_set, layout, "Element::mpSpeakerSet")?;
-        }
-        let mut offset = places.paths;
-        for path in &self.bank_paths {
-            writer.word(wide(offset), layout, "a bank's path offset")?;
-            offset += path.as_bytes().len() + 1;
-        }
-        for path in &self.bank_paths {
-            writer.cstring(path.as_bytes(), "a bank's path")?;
-        }
-        writer.zeros(places.sets - writer.bytes.len());
-        for set in &self.speaker_sets {
-            writer.u32(set.coordinate);
-            writer.u32(set.speaker_num);
-            writer.signed_word(set.speaker, layout, "SpeakerSet::mpSpeaker")?;
-        }
-        for speaker in &self.speakers {
-            for float in speaker.position.iter().chain(&speaker.orientation) {
-                writer.f32(*float);
-            }
-            let curve = speaker.directional_curve;
-            writer.signed_word(curve, layout, "Speaker::mpDirectionalCurve")?;
-        }
-        Ok(writer.bytes)
-    }
-
-    /// The field table of `ReadHeader`, `Element`, `SpeakerSet` and `Speaker` in `layout`.
-    fn fields(layout: Layout) -> Vec<FieldRow> {
-        let word = layout.pointer_width();
-        let (unsigned, signed) = if word == 4 {
-            ("u32", "s32")
-        } else {
-            ("u64", "s64")
-        };
-        let row = |record, name, kind, offset, width| FieldRow {
-            record,
-            name,
-            kind,
-            offset: Some(offset),
-            width: Some(width),
-            member_offset: None,
-        };
-        let mut rows = Vec::new();
-        let counts = [
-            "Magic",
-            "Version",
-            "numElement",
-            "numSpeakerSet",
-            "numSpeaker",
-            "numDirectionalCurve",
-            "numDirectionalCurveElement",
-            "padding",
-        ];
-        for (at, name) in counts.into_iter().enumerate() {
-            rows.push(row("ReadHeader", name, "u32", at * 4, 4));
-        }
-        let offsets = [
-            "FilePathOffset",
-            "SpeakerSetOffset",
-            "SpeakerOffset",
-            "DirectionalCurveOffset",
-            "DirectionalCurveElementOffset",
-        ];
-        for (at, name) in offsets.into_iter().enumerate() {
-            rows.push(row("ReadHeader", name, signed, 0x20 + at * word, word));
-        }
-        // In member order: the head, the two run-time slots, the tail.
-        let (head, tail) = ELEMENT_FIELDS.split_at(
-            ELEMENT_FIELDS
-                .iter()
-                .position(|&(_, _, at, _)| at >= ELEMENT_HEAD)
-                .unwrap_or(ELEMENT_FIELDS.len()),
-        );
-        for &(name, kind, at, width) in head {
-            rows.push(row("Element", name, kind, at, width));
-        }
-        rows.push(row("Element", "mpBank", unsigned, ELEMENT_HEAD, word));
-        rows.push(row(
-            "Element",
-            "mpPackage",
-            unsigned,
-            ELEMENT_HEAD + word,
-            word,
-        ));
-        for &(name, kind, at, width) in tail {
-            let at = at - 0x68 + ELEMENT_HEAD + 2 * word;
-            rows.push(row("Element", name, kind, at, width));
-        }
-        let set_at = ELEMENT_HEAD + 2 * word + ELEMENT_TAIL;
-        rows.push(row("Element", "mpSpeakerSet", unsigned, set_at, word));
-        rows.push(row("SpeakerSet", "mCoordinate", "u32", 0, 4));
-        rows.push(row("SpeakerSet", "mSpeakerNum", "u32", 4, 4));
-        rows.push(row("SpeakerSet", "mpSpeaker", signed, 8, word));
-        rows.push(row("Speaker", "mPosition", "MtFloat3", 0, 12));
-        rows.push(row("Speaker", "mOrientation", "MtFloat3", 12, 12));
-        rows.push(row("Speaker", "mpDirectionalCurve", signed, 24, word));
-        rows
-    }
+    Ok(banks)
 }
 
-/// [`ELEMENT_FIELDS`]' members before `mpBank` and after `mpPackage`.
-fn element_members() -> (Vec<Member>, Vec<Member>) {
-    let (mut head, mut tail) = (Vec::new(), Vec::new());
-    for &(name, kind, at, _) in &ELEMENT_FIELDS {
-        let part = if at < ELEMENT_HEAD {
-            &mut head
-        } else {
-            &mut tail
-        };
-        part.push(Member { name, kind });
+/// The path table as the writer computes it: each path's offset, the paths one after another.
+fn path_table(ctx: Ctx, request: &Request) -> Result<Vec<Computed<Word>>, Error> {
+    if banks_named(&request.elements)? != request.bank_paths.len() {
+        return Err(UNNAMED_PATHS);
     }
-    (head, tail)
+    let mut offset = places(ctx, request).paths;
+    let mut table = Vec::with_capacity(request.bank_paths.len());
+    for path in &request.bank_paths {
+        table.push(Computed::new(word(offset), ctx));
+        offset += path.as_bytes().len() + 1;
+    }
+    Ok(table)
 }
 
-/// `Element`'s fixed-width fields as DWARF declares them: name, type, PS4 offset, width.
-const ELEMENT_FIELDS: [(&str, &str, usize, usize); 46] = [
-    ("mReqNo", "u16", 0x0, 2),
-    ("mKey", "u8", 0x2, 1),
-    ("mVelocity", "u8", 0x3, 1),
-    ("mCategory", "u32", 0x4, 4),
-    ("mCommand", "u32", 0x8, 4),
-    ("mGlobal", "u8", 0xc, 1),
-    ("pad_01", "u8", 0xd, 1),
-    ("mID_1", "s16", 0xe, 2),
-    ("mID_2", "s16", 0x10, 2),
-    ("mID_3", "s16", 0x12, 2),
-    ("mPriority", "u8", 0x14, 1),
-    ("mPrioMode", "u8", 0x15, 1),
-    ("pad_02", "s16", 0x16, 2),
-    ("mLimit", "u32", 0x18, 4),
-    ("mLink", "s16", 0x1c, 2),
-    ("mProgramNo", "s16", 0x1e, 2),
-    ("mPan", "s16", 0x20, 2),
-    ("pad_04", "s16", 0x22, 2),
-    ("mVol", "f32", 0x24, 4),
-    ("mEffectSend", "f32", 0x28, 4),
-    ("mPitchShift", "s32", 0x2c, 4),
-    ("mDelayTimer", "u32", 0x30, 4),
-    ("mBookingTimer", "u32", 0x34, 4),
-    ("mVolumeCurveID", "s32", 0x38, 4),
-    ("mEffectCurveID", "s32", 0x3c, 4),
-    ("mDirectionalCurveID", "s32", 0x40, 4),
-    ("mFreeArea00_07", "u32", 0x44, 4),
-    ("mFreeArea08", "u8", 0x48, 1),
-    ("mFreeArea09", "u8", 0x49, 1),
-    ("mFreeArea10", "u8", 0x4a, 1),
-    ("mFreeArea11", "u8", 0x4b, 1),
-    ("mFreeArea12", "s16", 0x4c, 2),
-    ("mFreeArea13", "s16", 0x4e, 2),
-    ("mFreeArea14", "s16", 0x50, 2),
-    ("mFreeArea15", "s16", 0x52, 2),
-    ("mBankFileNameTableIndex", "s32", 0x54, 4),
-    ("mLFESend", "f32", 0x68, 4),
-    ("mLFECurveID", "s32", 0x6c, 4),
-    ("mCenterVolume", "u32", 0x70, 4),
-    ("mEqNo", "s16", 0x74, 2),
-    ("mEqEffectNo", "s16", 0x76, 2),
-    ("mEffectNo", "s16", 0x78, 2),
-    ("pad_03", "s16", 0x7a, 2),
-    ("mInteriorDistance", "f32", 0x7c, 4),
-    ("mDopplerScaler", "f32", 0x80, 4),
-    ("mSpeakerSetIndex", "s32", 0x84, 4),
-];
-
-#[cfg(test)]
-mod tests;
-
-impl Resource for SoundRequest {
-    const CLASS: &'static str = "rSoundRequest";
-    const EXTENSION: &'static str = "srqr";
-    const PS4: Ps4Route = Ps4Route::Direct;
-    const SEASON2_VERSION: Option<u32> = Some(VERSION);
-
-    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
-    }
-
-    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
-    }
+#[binrw::parser(reader, endian)]
+fn read_path_table(ctx: Ctx, elements: &[RequestElement]) -> BinResult<Vec<Computed<Word>>> {
+    let pos = position(reader)?;
+    let banks = banks_named(elements).map_err(|error| refused(pos, error))?;
+    (0..banks)
+        .map(|_| Computed::<Word>::read_options(reader, endian, ctx))
+        .collect()
 }
 
-impl FieldTable for SoundRequest {
-    fn field_table(layout: Layout) -> Vec<FieldRow> {
-        Self::fields(layout)
+/// The paths, each where its table entry says.
+#[binrw::parser(reader, endian)]
+fn read_paths(
+    ctx: Ctx,
+    table_at: Computed<Word>,
+    table: &[Computed<Word>],
+) -> BinResult<Vec<Text>> {
+    let width = u64::try_from(ctx.pointer_width()).unwrap_or(8);
+    let mut paths = Vec::with_capacity(table.len());
+    for (index, Computed { value: offset, .. }) in (0u64..).zip(table) {
+        let pos = position(reader)?;
+        if offset.0 != pos {
+            let entry = table_at.value.0 + index * width;
+            return Err(refused(
+                entry,
+                Error::Unexpected {
+                    what: "a bank's path offset",
+                    at: usize::try_from(entry).unwrap_or(usize::MAX),
+                    found: offset.0,
+                    expected: pos,
+                },
+            ));
+        }
+        paths.push(Text::read_options(reader, endian, ())?);
     }
+    Ok(paths)
 }

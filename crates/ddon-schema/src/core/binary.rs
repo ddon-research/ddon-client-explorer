@@ -187,6 +187,107 @@ impl BinWrite for Word {
     }
 }
 
+/// A signed pointer-width word (`intptr`): an `s32` in a PC file, an `s64` in a PS4 file. A
+/// value outside `s32` is refused when written in the PC layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SignedWord(pub i64);
+
+impl BinRead for SignedWord {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
+        Ok(Self(match ctx.layout {
+            Layout::Pc => i32::read_options(reader, endian, ())?.into(),
+            Layout::Ps4 => i64::read_options(reader, endian, ())?,
+        }))
+    }
+}
+
+impl BinWrite for SignedWord {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        ctx: Ctx,
+    ) -> BinResult<()> {
+        match ctx.layout {
+            Layout::Pc => {
+                let pos = position(writer)?;
+                let word = i32::try_from(self.0).map_err(|_| {
+                    refused(
+                        pos,
+                        Error::Overflow {
+                            what: "a pointer-width word",
+                        },
+                    )
+                })?;
+                word.write_options(writer, endian, ())
+            }
+            Layout::Ps4 => self.0.write_options(writer, endian, ()),
+        }
+    }
+}
+
+/// A field the writer computes (a `#[bw(calc)]`) whose type takes the layout ([`Word`],
+/// [`WordPad`], …): it carries the layout to its write, since binrw passes a computed field no
+/// arguments. Read with the layout as its arguments, like `T`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Computed<T> {
+    pub value: T,
+    pub ctx: Ctx,
+}
+
+impl<T> Computed<T> {
+    pub const fn new(value: T, ctx: Ctx) -> Self {
+        Self { value, ctx }
+    }
+}
+
+impl<T: for<'a> BinRead<Args<'a> = Ctx>> BinRead for Computed<T> {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
+        Ok(Self::new(T::read_options(reader, endian, ctx)?, ctx))
+    }
+}
+
+impl<T: for<'a> BinWrite<Args<'a> = Ctx>> BinWrite for Computed<T> {
+    type Args<'a> = ();
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        (): (),
+    ) -> BinResult<()> {
+        self.value.write_options(writer, endian, self.ctx)
+    }
+}
+
+/// `count` bytes no field holds, refused unless each is zero.
+fn read_zeros<R: Read + Seek>(reader: &mut R, count: usize) -> BinResult<()> {
+    let pos = position(reader)?;
+    let mut bytes = vec![0; count];
+    reader.read_exact(&mut bytes).map_err(binrw::Error::Io)?;
+    match bytes.iter().position(|byte| *byte != 0) {
+        None => Ok(()),
+        Some(index) => Err(refused(
+            pos,
+            Error::NonZero {
+                what: "padding",
+                at: at(pos).saturating_add(index),
+            },
+        )),
+    }
+}
+
+fn write_zeros<W: Write>(writer: &mut W, count: usize) -> BinResult<()> {
+    writer.write_all(&vec![0; count]).map_err(binrw::Error::Io)
+}
+
 /// `N` bytes no field holds: read and refused unless each is zero, written as zeros.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Zeros<const N: usize>;
@@ -195,19 +296,7 @@ impl<const N: usize> BinRead for Zeros<N> {
     type Args<'a> = ();
 
     fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, (): ()) -> BinResult<Self> {
-        let pos = position(reader)?;
-        let mut bytes = [0; N];
-        reader.read_exact(&mut bytes).map_err(binrw::Error::Io)?;
-        match bytes.iter().position(|byte| *byte != 0) {
-            None => Ok(Self),
-            Some(index) => Err(refused(
-                pos,
-                Error::NonZero {
-                    what: "padding",
-                    at: at(pos).saturating_add(index),
-                },
-            )),
-        }
+        read_zeros(reader, N).map(|()| Self)
     }
 }
 
@@ -215,7 +304,110 @@ impl<const N: usize> BinWrite for Zeros<N> {
     type Args<'a> = ();
 
     fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, (): ()) -> BinResult<()> {
-        writer.write_all(&[0; N]).map_err(binrw::Error::Io)
+        write_zeros(writer, N)
+    }
+}
+
+/// The bytes that pad a 4-byte field to a pointer-width slot, or a record to a pointer's
+/// alignment: none in the PC layout, four in the PS4 layout, read and refused unless each is
+/// zero, written as zeros.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct WordPad;
+
+impl WordPad {
+    /// The padding's width in `ctx`'s layout.
+    pub const fn width(ctx: Ctx) -> usize {
+        ctx.pointer_width().saturating_sub(4)
+    }
+}
+
+impl BinRead for WordPad {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, ctx: Ctx) -> BinResult<Self> {
+        read_zeros(reader, Self::width(ctx)).map(|()| Self)
+    }
+}
+
+impl BinWrite for WordPad {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, ctx: Ctx) -> BinResult<()> {
+        write_zeros(writer, Self::width(ctx))
+    }
+}
+
+/// The zero bytes from the stream's position to the next multiple of `N` from the file's
+/// start: read and refused unless each is zero, written as zeros.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Align<const N: u64>;
+
+/// The bytes from `pos` to the next multiple of `n`.
+fn to_multiple(pos: u64, n: u64) -> usize {
+    at(pos.next_multiple_of(n.max(1)) - pos)
+}
+
+impl<const N: u64> BinRead for Align<N> {
+    type Args<'a> = ();
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, (): ()) -> BinResult<Self> {
+        let pos = position(reader)?;
+        read_zeros(reader, to_multiple(pos, N)).map(|()| Self)
+    }
+}
+
+impl<const N: u64> BinWrite for Align<N> {
+    type Args<'a> = ();
+
+    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, (): ()) -> BinResult<()> {
+        let pos = position(writer)?;
+        write_zeros(writer, to_multiple(pos, N))
+    }
+}
+
+/// A header's offset to a block, and where the header holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The offset the header holds.
+    pub offset: u64,
+    /// The offset's own position in the file.
+    pub at: u64,
+    /// The offset, as a refusal names it.
+    pub what: &'static str,
+}
+
+/// Where a block starts: read as no bytes, refused unless the stream is at the offset the
+/// header holds for it ([`Place`]); written as no bytes, since the writer computes the
+/// header's offsets from the blocks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Placed;
+
+impl BinRead for Placed {
+    type Args<'a> = Place;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, place: Place) -> BinResult<Self> {
+        let pos = position(reader)?;
+        if pos == place.offset {
+            Ok(Self)
+        } else {
+            Err(refused(
+                place.at,
+                Error::Unexpected {
+                    what: place.what,
+                    at: at(place.at),
+                    found: place.offset,
+                    expected: pos,
+                },
+            ))
+        }
+    }
+}
+
+impl BinWrite for Placed {
+    type Args<'a> = ();
+
+    fn write_options<W: Write + Seek>(&self, _: &mut W, _: Endian, (): ()) -> BinResult<()> {
+        Ok(())
     }
 }
 

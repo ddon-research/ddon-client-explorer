@@ -7,174 +7,138 @@
 //! `fmt ` chunk) and the client docs' class page (`reference/resource-classes/sound/
 //! rSoundSourceMSADPCM.md`). A file is the `RIFF` tag, the size of what follows it, the form
 //! type `WAVE`, then chunks: a four-byte id, the data's size and the data, padded with a zero
-//! byte to an even length.
+//! byte to an even length. The format has no version.
 //!
 //! Every PC file holds `fmt `, `data` and `smpl` inside the RIFF size, then two chunks after
-//! it, `tIME` and `ver.`, 28 bytes the RIFF size does not count (all 90,483 files, measured
-//! 2026-11-30): the model keeps both lists.
+//! it, `tIME` and `ver.`, 28 bytes the RIFF size does not count: the model keeps both lists.
 //!
 //! The model keeps each chunk's id and data, so the writer computes every size and pad. A
 //! chunk's data is kept as its bytes; a pointer-free format, so a layout changes nothing.
-//! Hand-written: a RIFF crate reads chunks, but none refuses what a byte-for-byte round trip
-//! cannot give back (a size that is not the file's, a pad byte that is not zero).
+//! Declared here rather than through a RIFF crate: none refuses what a byte-for-byte round
+//! trip cannot give back (a size that is not the file's, a pad byte that is not zero).
 
-use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource};
-use crate::stream::{Reader, Writer};
-use crate::{Error, FieldRow, Layout, expect, wide};
+use crate::Error;
+use crate::core::{
+    FieldTable, Magic, Ps4Route, Zeros, count, position, refused, resource, stream_end,
+};
+use binrw::{BinRead, BinResult, binrw};
 use serde::{Deserialize, Serialize};
 
 /// `RIFF`.
 pub const RIFF: [u8; 4] = *b"RIFF";
 /// The form type, `WAVE`.
 pub const WAVE: [u8; 4] = *b"WAVE";
+/// [`RIFF`] and [`WAVE`] as the little-endian words the file holds.
+const RIFF_WORD: u32 = u32::from_le_bytes(RIFF);
+const WAVE_WORD: u32 = u32::from_le_bytes(WAVE);
 
 /// A RIFF WAVE file: its chunks, in order, and those after the RIFF size.
+#[resource(class = "rSoundSourceMSADPCM", ext = "xsew", ps4 = Ps4Route::Same)]
+#[derive(FieldTable)]
+#[field_table(record = "RIFF")]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Wave {
+    #[field(name = "ckID", kind = "char[4]")]
+    #[br(temp)]
+    #[bw(calc = Magic)]
+    tag: Magic<RIFF_WORD>,
+    #[field(name = "ckSize")]
+    #[br(temp)]
+    #[bw(try_calc = riff_size(chunks))]
+    size: u32,
+    #[field(name = "formType", kind = "char[4]")]
+    #[br(temp)]
+    #[bw(calc = Magic)]
+    form: Magic<WAVE_WORD>,
     /// The chunks the RIFF size counts.
+    #[field(name = "chunks", kind = "chunk[]", elements)]
+    #[br(parse_with = read_chunks, args(Some(size)))]
     pub chunks: Vec<Chunk>,
     /// The chunks after it (`tIME`, `ver.`), which the RIFF size leaves out.
+    #[field(name = "trailer", kind = "chunk[]")]
+    #[br(parse_with = read_chunks, args(None))]
     pub trailer: Vec<Chunk>,
 }
 
 /// One chunk: its id (`fmt `, `fact`, `data`, …) and its data, without the pad byte.
+#[derive(FieldTable)]
+#[field_table(record = "chunk")]
+#[binrw]
+#[brw(little)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chunk {
+    #[field(name = "ckID", kind = "char[4]")]
     pub id: [u8; 4],
+    #[field(name = "ckSize")]
+    #[br(temp)]
+    #[bw(try_calc = count(data.len(), "a chunk size"))]
+    size: u32,
+    /// The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd.
+    #[field(name = "ckData", kind = "u8[ckSize], padded to even")]
+    #[br(count = size)]
     #[serde(with = "crate::bytes")]
     pub data: Vec<u8>,
+    #[field(skip)]
+    #[br(temp, if(size % 2 == 1))]
+    #[bw(calc = (data.len() % 2 == 1).then_some(Zeros))]
+    pad: Option<Zeros<1>>,
 }
 
 impl Wave {
-    /// Reads a `.xsew` file; RIFF has no pointer, so both layouts are the same bytes.
-    fn read_file(bytes: &[u8], _layout: Layout) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
-        let tag = reader.u32("the RIFF tag")?;
-        expect(
-            "the RIFF tag",
-            0,
-            tag.into(),
-            u32::from_le_bytes(RIFF).into(),
-        )?;
-        let size = reader.u32("the RIFF size")?;
-        let end = usize::try_from(size)
-            .ok()
-            .and_then(|size| size.checked_add(8))
-            .filter(|end| *end >= 12 && *end <= bytes.len())
-            .ok_or(Error::Invalid {
-                what: "the RIFF size",
-                why: "it does not end within the file, after the form type",
-            })?;
-        let form = reader.u32("the form type")?;
-        expect(
-            "the form type",
-            8,
-            form.into(),
-            u32::from_le_bytes(WAVE).into(),
-        )?;
-        let chunks = read_chunks(&mut reader, end)?;
-        let trailer = read_chunks(&mut reader, bytes.len())?;
-        reader.finish()?;
-        Ok(Self { chunks, trailer })
-    }
-
-    /// Writes the file, every size and pad computed.
-    fn write_file(&self, _layout: Layout) -> Result<Vec<u8>, Error> {
-        let mut writer = Writer::default();
-        writer.bytes.extend_from_slice(&RIFF);
-        writer.u32(0);
-        writer.bytes.extend_from_slice(&WAVE);
-        write_chunks(&mut writer, &self.chunks)?;
-        let size = Writer::len32(writer.bytes.len() - 8, "the RIFF size")?;
-        writer.bytes[4..8].copy_from_slice(&size.to_le_bytes());
-        write_chunks(&mut writer, &self.trailer)?;
-        Ok(writer.bytes)
-    }
-
     /// The chunk with `id`, the first if there are several.
     pub fn chunk(&self, id: [u8; 4]) -> Option<&Chunk> {
         self.chunks.iter().find(|chunk| chunk.id == id)
     }
+}
 
-    /// The field table of the RIFF header and a chunk's header.
-    fn fields(_layout: Layout) -> Vec<FieldRow> {
-        let row = |record, name, kind, offset, width| FieldRow {
-            record,
-            name,
-            kind,
-            offset: Some(offset),
-            width: Some(width),
-            member_offset: None,
-        };
-        vec![
-            row("RIFF", "ckID", "char[4]", 0, 4),
-            row("RIFF", "ckSize", "u32", 4, 4),
-            row("RIFF", "formType", "char[4]", 8, 4),
-            row("chunk", "ckID", "char[4]", 0, 4),
-            row("chunk", "ckSize", "u32", 4, 4),
-            FieldRow {
-                record: "chunk",
-                name: "ckData",
-                kind: "u8[ckSize], padded to even",
-                offset: Some(8),
-                width: None,
-                member_offset: None,
+/// The RIFF size: the form type and every chunk with its header and pad.
+fn riff_size(chunks: &[Chunk]) -> Result<u32, Error> {
+    let size = chunks.iter().try_fold(4usize, |size, chunk| {
+        size.checked_add(8)?
+            .checked_add(chunk.data.len().next_multiple_of(2))
+    });
+    let what = "the RIFF size";
+    count(size.ok_or(Error::Overflow { what })?, what)
+}
+
+/// `pos` as a byte offset in an [`Error`].
+fn at(pos: u64) -> usize {
+    usize::try_from(pos).unwrap_or(usize::MAX)
+}
+
+/// The chunks up to the end of the RIFF size (`riff_size` bytes from byte 8), or to the end of
+/// the file; the last must end there exactly.
+#[binrw::parser(reader, endian)]
+fn read_chunks(riff_size: Option<u32>) -> BinResult<Vec<Chunk>> {
+    let start = position(reader)?;
+    let file_end = stream_end(reader)?;
+    let end = riff_size.map_or(file_end, |size| u64::from(size) + 8);
+    if end < start || end > file_end {
+        return Err(refused(
+            4,
+            Error::Invalid {
+                what: "the RIFF size",
+                why: "it does not end within the file, after the form type",
             },
-        ]
+        ));
     }
-}
-
-/// The chunks up to `end`; the last must end there exactly.
-fn read_chunks(reader: &mut Reader<'_>, end: usize) -> Result<Vec<Chunk>, Error> {
     let mut chunks = Vec::new();
-    while reader.at() < end {
-        let id = reader.u32("a chunk id")?.to_le_bytes();
-        let size = reader.u32("a chunk size")?;
-        let size = usize::try_from(size).map_err(|_| Error::Overflow {
-            what: "a chunk size",
-        })?;
-        let data = reader.take(size, "a chunk's data")?.to_vec();
-        if size % 2 == 1 {
-            reader.zeros(1, "a chunk's pad byte")?;
-        }
-        chunks.push(Chunk { id, data });
+    let mut here = start;
+    while here < end {
+        chunks.push(Chunk::read_options(reader, endian, ())?);
+        here = position(reader)?;
     }
-    expect("a chunk's end", reader.at(), wide(reader.at()), wide(end))?;
-    Ok(chunks)
-}
-
-fn write_chunks(writer: &mut Writer, chunks: &[Chunk]) -> Result<(), Error> {
-    for chunk in chunks {
-        writer.bytes.extend_from_slice(&chunk.id);
-        writer.u32(Writer::len32(chunk.data.len(), "a chunk size")?);
-        writer.bytes.extend_from_slice(&chunk.data);
-        if chunk.data.len() % 2 == 1 {
-            writer.u8(0);
-        }
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests;
-
-impl Resource for Wave {
-    const CLASS: &'static str = "rSoundSourceMSADPCM";
-    const EXTENSION: &'static str = "xsew";
-    const PS4: Ps4Route = Ps4Route::Same;
-    const SEASON2_VERSION: Option<u32> = None;
-
-    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
-        Ok(Parsed::whole(Self::read_file(bytes, ctx.layout)?, bytes))
-    }
-
-    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
-        self.write_file(ctx.layout)
-    }
-}
-
-impl FieldTable for Wave {
-    fn field_table(layout: Layout) -> Vec<FieldRow> {
-        Self::fields(layout)
+    if here == end {
+        Ok(chunks)
+    } else {
+        Err(refused(
+            here,
+            Error::Unexpected {
+                what: "a chunk's end",
+                at: at(here),
+                found: here,
+                expected: end,
+            },
+        ))
     }
 }

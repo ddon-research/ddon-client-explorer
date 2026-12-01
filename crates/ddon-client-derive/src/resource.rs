@@ -1,10 +1,14 @@
-//! `#[resource(…)]`: a version enum as a resource class.
+//! `#[resource(…)]`: a version enum, or the struct of a format without a version, as a resource
+//! class.
 
 use crate::attrs::binrw_magic;
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::parse::Parser;
-use syn::{Expr, Fields, Ident, ItemEnum, Lit, LitInt, LitStr, parse_quote, parse_quote_spanned};
+use syn::{
+    Attribute, Expr, Fields, Ident, Item, ItemEnum, Lit, LitInt, LitStr, parse_quote,
+    parse_quote_spanned,
+};
 
 /// The attribute's arguments.
 struct Args {
@@ -12,7 +16,8 @@ struct Args {
     ext: LitStr,
     magic: Option<Lit>,
     ps4: Expr,
-    season2: Ident,
+    /// The version variant the season 2 build loads; `None` for a format without a version.
+    season2: Option<Ident>,
     family: Option<Expr>,
 }
 
@@ -47,14 +52,75 @@ impl Args {
             ext: ext.ok_or_else(|| missing("ext"))?,
             magic,
             ps4: ps4.ok_or_else(|| missing("ps4"))?,
-            season2: season2.ok_or_else(|| missing("season2"))?,
+            season2,
             family,
         })
     }
 }
 
-pub(crate) fn expand(args: TokenStream, mut item: ItemEnum) -> syn::Result<TokenStream> {
+pub(crate) fn expand(args: TokenStream, item: Item) -> syn::Result<TokenStream> {
     let args = Args::parse(args)?;
+    match item {
+        Item::Enum(item) => expand_enum(&args, item),
+        Item::Struct(mut item) => {
+            if let Some(season2) = &args.season2 {
+                return Err(syn::Error::new_spanned(
+                    season2,
+                    "a struct is a format without a version: it takes no season2",
+                ));
+            }
+            add_binrw(&mut item.attrs, &args);
+            let resource = impl_resource(&item.ident, &args, None, &[])?;
+            Ok(quote! {
+                #item
+
+                #resource
+            })
+        }
+        other => Err(syn::Error::new_spanned(
+            other,
+            "a resource is a version enum, or the struct of a format without a version",
+        )),
+    }
+}
+
+/// binrw's attributes: little-endian, the magic, and the reading context. They go before the
+/// first derive other than `FieldTable`'s: binrw takes a struct's temporary fields out, which
+/// `FieldTable` must still see and the other derives must not.
+fn add_binrw(attrs: &mut Vec<Attribute>, args: &Args) {
+    let magic = args.magic.iter();
+    let at = attrs
+        .iter()
+        .position(|attr| attr.path().is_ident("derive") && !derives_field_table(attr))
+        .unwrap_or(attrs.len());
+    attrs.splice(
+        at..at,
+        [
+            parse_quote!(#[::binrw::binrw]),
+            parse_quote! {
+                #[brw(little, #(magic = #magic,)* import_raw(ctx: ::ddon_schema::core::Ctx))]
+            },
+        ],
+    );
+}
+
+/// Whether a `derive` attribute lists `FieldTable`.
+fn derives_field_table(attr: &Attribute) -> bool {
+    let mut found = false;
+    let _ = attr.parse_nested_meta(|meta| {
+        found |= meta.path.is_ident("FieldTable");
+        Ok(())
+    });
+    found
+}
+
+fn expand_enum(args: &Args, mut item: ItemEnum) -> syn::Result<TokenStream> {
+    let Some(season2_variant) = &args.season2 else {
+        return Err(syn::Error::new(
+            Span::call_site(),
+            "a version enum names the version the season 2 build loads: `season2 = …`",
+        ));
+    };
     let mut variants: Vec<_> = item.variants.iter_mut().collect();
     let Some((unknown, versions)) = variants.split_last_mut() else {
         return Err(syn::Error::new_spanned(
@@ -79,9 +145,9 @@ pub(crate) fn expand(args: TokenStream, mut item: ItemEnum) -> syn::Result<Token
         };
         known.push((variant.ident.clone(), version));
     }
-    let Some((_, season2)) = known.iter().find(|(ident, _)| *ident == args.season2) else {
+    let Some((_, season2)) = known.iter().find(|(ident, _)| ident == season2_variant) else {
         return Err(syn::Error::new_spanned(
-            &args.season2,
+            season2_variant,
             "season2 names one of the enum's version variants",
         ));
     };
@@ -97,12 +163,8 @@ pub(crate) fn expand(args: TokenStream, mut item: ItemEnum) -> syn::Result<Token
             ))]
         });
     }
-    let magic = args.magic.iter();
-    item.attrs.push(parse_quote!(#[::binrw::binrw]));
-    item.attrs.push(parse_quote! {
-        #[brw(little, #(magic = #magic,)* import_raw(ctx: ::ddon_schema::core::Ctx))]
-    });
-    let resource = impl_resource(&item.ident, &args, season2, &known)?;
+    add_binrw(&mut item.attrs, args);
+    let resource = impl_resource(&item.ident, args, Some(season2), &known)?;
     Ok(quote! {
         #item
 
@@ -111,16 +173,16 @@ pub(crate) fn expand(args: TokenStream, mut item: ItemEnum) -> syn::Result<Token
 }
 
 /// The `Resource` impl: the class's constants, binrw's read and write, and each variant's
-/// version status.
+/// version status; a format without a version (`season2` `None`) keeps the trait's.
 fn impl_resource(
     name: &Ident,
     args: &Args,
-    season2: u32,
+    season2: Option<u32>,
     known: &[(Ident, LitInt)],
 ) -> syn::Result<TokenStream> {
     let mut arms = Vec::new();
     for (ident, version) in known {
-        let status = if *ident == args.season2 {
+        let status = if args.season2.as_ref() == Some(ident) {
             quote!(::ddon_schema::core::VersionStatus::Season2)
         } else {
             let version = version.base10_parse::<u32>()?;
@@ -138,14 +200,29 @@ fn impl_resource(
     let family = family
         .iter()
         .map(|family| quote!(const FAMILY: ::ddon_schema::core::Family = #family;));
+    let season2_version = season2.map_or_else(
+        || quote!(::core::option::Option::None),
+        |version| quote!(::core::option::Option::Some(#version)),
+    );
+    let version_status = season2.map(|_| {
+        quote! {
+            fn version_status(&self) -> ::ddon_schema::core::VersionStatus {
+                match self {
+                    #(#arms)*
+                    Self::Unknown { version, .. } => ::ddon_schema::core::VersionStatus::Unknown(
+                        ::core::convert::From::from(*version),
+                    ),
+                }
+            }
+        }
+    });
     Ok(quote! {
         impl ::ddon_schema::core::Resource for #name {
             const CLASS: &'static str = #class;
             const EXTENSION: &'static str = #ext;
             const PS4: ::ddon_schema::core::Ps4Route = #ps4;
             #(#family)*
-            const SEASON2_VERSION: ::core::option::Option<u32> =
-                ::core::option::Option::Some(#season2);
+            const SEASON2_VERSION: ::core::option::Option<u32> = #season2_version;
 
             fn parse(
                 bytes: &[u8],
@@ -164,14 +241,7 @@ fn impl_resource(
                 ::ddon_schema::core::emit_binrw(self, ctx)
             }
 
-            fn version_status(&self) -> ::ddon_schema::core::VersionStatus {
-                match self {
-                    #(#arms)*
-                    Self::Unknown { version, .. } => ::ddon_schema::core::VersionStatus::Unknown(
-                        ::core::convert::From::from(*version),
-                    ),
-                }
-            }
+            #version_status
         }
     })
 }
