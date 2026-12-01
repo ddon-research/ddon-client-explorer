@@ -13,7 +13,7 @@
 
 use crate::core::{Ctx, FieldTable, Parsed, Ps4Route, Resource, version16};
 use crate::stream::{Reader, Writer};
-use crate::tbl2::{self, Table, Tbl2Class};
+use crate::tbl2::{AttackParam, CollGeom, CollIndex};
 use crate::{Error, FieldRow, Layout, expect};
 use serde::{Deserialize, Serialize};
 
@@ -28,18 +28,18 @@ pub struct ObjCollision {
     /// The `u16` after the version (`dmy`).
     pub dmy: u16,
     /// rCollIndex's table.
-    pub index: Table,
+    pub index: CollIndex,
     /// rCollNode's records.
     pub nodes: Vec<CollNode>,
     /// rAttackParam's table.
-    pub attack: Table,
+    pub attack: AttackParam,
 }
 
 /// `cCollNode`: its geometry table and its own members.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CollNode {
     /// rCollGeom's table.
-    pub geometry: Table,
+    pub geometry: CollGeom,
     pub attr: u32,
     pub node_id: u16,
     pub index: u16,
@@ -47,13 +47,8 @@ pub struct CollNode {
     pub hit_collision_flag: u32,
 }
 
-/// The table class whose files have `extension`, which [`tbl2::CLASSES`] lists.
-fn class(extension: &str) -> Result<&'static Tbl2Class, Error> {
-    tbl2::by_extension(extension).ok_or(Error::Invalid {
-        what: "a table class",
-        why: "rTbl2's classes do not list it",
-    })
-}
+/// The context the embedded tables are read and written in: both layouts are the same bytes.
+const TABLES: Ctx = Ctx::new(Layout::Pc);
 
 impl ObjCollision {
     /// Reads a `.col` file; both layouts are the same bytes.
@@ -64,16 +59,15 @@ impl ObjCollision {
         let version = reader.u16("the version")?;
         expect("the version", 4, version.into(), VERSION.into())?;
         let dmy = reader.u16("dmy")?;
-        let index = class("coll_idx")?.read_from(&mut reader)?;
+        let index = reader.binrw(TABLES, "rCollIndex's table")?;
         let at = reader.at();
         let version = reader.u32("rCollNode's version")?;
         expect("rCollNode's version", at, version.into(), VERSION.into())?;
         let count = reader.u32("rCollNode's count")?;
-        let geometry = class("coll_geom")?;
         let mut nodes = Vec::new();
         for _ in 0..count {
             nodes.push(CollNode {
-                geometry: geometry.read_from(&mut reader)?,
+                geometry: reader.binrw(TABLES, "rCollGeom's table")?,
                 attr: reader.u32("mAttr")?,
                 node_id: reader.u16("mNodeID")?,
                 index: reader.u16("mIndex")?,
@@ -81,7 +75,7 @@ impl ObjCollision {
                 hit_collision_flag: reader.u32("mHitCollisionFlag")?,
             });
         }
-        let attack = class("atk")?.read_from(&mut reader)?;
+        let attack = reader.binrw(TABLES, "rAttackParam's table")?;
         reader.finish()?;
         Ok(Self {
             dmy,
@@ -97,19 +91,18 @@ impl ObjCollision {
         writer.u32(MAGIC);
         writer.u16(VERSION);
         writer.u16(self.dmy);
-        class("coll_idx")?.write_to(&self.index, &mut writer)?;
+        writer.binrw(&self.index, TABLES)?;
         writer.u32(VERSION.into());
         writer.u32(Writer::len32(self.nodes.len(), "rCollNode's count")?);
-        let geometry = class("coll_geom")?;
         for node in &self.nodes {
-            geometry.write_to(&node.geometry, &mut writer)?;
+            writer.binrw(&node.geometry, TABLES)?;
             writer.u32(node.attr);
             writer.u16(node.node_id);
             writer.u16(node.index);
             writer.u32(node.col_node_flag);
             writer.u32(node.hit_collision_flag);
         }
-        class("atk")?.write_to(&self.attack, &mut writer)?;
+        writer.binrw(&self.attack, TABLES)?;
         Ok(writer.bytes)
     }
 
@@ -162,20 +155,20 @@ impl FieldTable for ObjCollision {
 mod tests {
     use super::{CollNode, ObjCollision, VERSION};
     use crate::core::{FieldTable, Resource};
-    use crate::tbl2::Table;
+    use crate::tbl2::{AttackParam, CollGeom, CollIndex, Tbl2Body};
     use crate::{Error, Layout};
     use rstest::rstest;
 
-    fn empty() -> Table {
-        Table {
-            head: vec![],
+    fn empty<H: Default, R>() -> Tbl2Body<H, R> {
+        Tbl2Body {
+            head: H::default(),
             records: vec![],
         }
     }
 
     fn node(id: u16) -> CollNode {
         CollNode {
-            geometry: empty(),
+            geometry: CollGeom::V110(empty()),
             attr: 7,
             node_id: id,
             index: id + 1,
@@ -187,9 +180,9 @@ mod tests {
     fn collision(nodes: u16) -> ObjCollision {
         ObjCollision {
             dmy: 0,
-            index: empty(),
+            index: CollIndex::V110(empty()),
             nodes: (0..nodes).map(node).collect(),
-            attack: empty(),
+            attack: AttackParam::V110(empty()),
         }
     }
 

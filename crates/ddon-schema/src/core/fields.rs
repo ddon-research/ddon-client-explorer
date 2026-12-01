@@ -203,6 +203,12 @@ impl FieldRows {
         self.offset = None;
     }
 
+    /// The rows of `T`, the element of a list among the fields, each at its offset from the
+    /// element's start.
+    pub fn elements<T: FieldTable>(&mut self) {
+        self.rows.extend(T::field_table(self.ctx.layout));
+    }
+
     /// The rows.
     pub fn finish(self) -> Vec<FieldRow> {
         self.rows

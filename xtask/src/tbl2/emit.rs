@@ -1,41 +1,37 @@
-//! The class table's text: a Rust module of `ddon-schema`'s `Tbl2Class` rows and its unread
-//! classes, each cited to its sources.
+//! The class table's text: a Rust module of `ddon-schema`'s typed rTbl2 classes, each cited to
+//! its sources. Every readable class is a version enum (its `getDataVersion()` variant, then the
+//! raw `Unknown`) over `Tbl2Body<Head, Record>`; each record, head and list element is a binrw
+//! struct with its field table derived, its fields in the order the load reads them. A run of
+//! reads of one array's elements in order is one array field.
 
 use super::interpret::{Kind, Read};
 use super::{Layout, Row};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-
-/// The widest line the packed field lists take.
-const WIDTH: usize = 100;
 
 /// The module's text.
 pub(crate) fn table(rows: &[Row]) -> String {
-    let mut used = BTreeSet::new();
-    for row in rows {
-        if let Ok(layout) = &row.outcome {
-            kinds(&layout.head, &mut used);
-            kinds(&layout.fields, &mut used);
-        }
-    }
-    let lists = used.remove("List");
     let mut out = String::from(HEADER);
-    let names: Vec<&str> = used.into_iter().collect();
-    let _ = writeln!(out, "use super::Kind::{{{}}};", names.join(", "));
-    let helpers = if lists { "class, f, list" } else { "class, f" };
-    let _ = writeln!(out, "use super::{{Tbl2Class, Unread, {helpers}}};");
-    out.push_str("\n/// The classes, by name.\n");
-    out.push_str("pub static CLASSES: &[Tbl2Class] = &[\n");
-    for row in rows {
-        if let (Ok(layout), Some(extension), Some(version)) =
-            (&row.outcome, &row.extension, row.version)
-        {
-            class(&mut out, row, extension, version, layout);
-        }
+    let mut module = Module::default();
+    let readable: Vec<_> = rows
+        .iter()
+        .filter_map(|row| match (&row.outcome, &row.extension, row.version) {
+            (Ok(layout), Some(extension), Some(version)) => Some((row, layout, extension, version)),
+            _ => None,
+        })
+        .collect();
+    for (row, layout, ..) in &readable {
+        module
+            .class_names
+            .insert(row.class.clone(), class_type(&row.class));
+        embedded(&layout.head, &mut module.embedded);
+        embedded(&layout.fields, &mut module.embedded);
     }
-    out.push_str(
-        "];\n\n/// The table classes the schema does not read yet, each with the reason.\n",
-    );
+    for (row, layout, extension, version) in &readable {
+        module.class(row, layout, extension, *version);
+    }
+    out.push_str(&module.text);
+    out.push_str("/// The table classes the schema does not read yet, each with the reason.\n");
     out.push_str("pub static UNREAD: &[Unread] = &[\n");
     for row in rows {
         if let Err(reason) = &row.outcome {
@@ -48,7 +44,17 @@ pub(crate) fn table(rows: &[Row]) -> String {
             );
         }
     }
-    out.push_str("];\n");
+    out.push_str("];\n\n");
+    out.push_str(
+        "/// The table classes' registry lines, after the caller's: `resources!` over both.\n",
+    );
+    out.push_str("macro_rules! with_tables {\n    ($($resources:tt)*) => {\n");
+    out.push_str("        resources! {\n            $($resources)*\n");
+    for (row, ..) in &readable {
+        let name = &module.class_names[&row.class];
+        let _ = writeln!(out, "            {name}(crate::tbl2::{name}) table;");
+    }
+    out.push_str("        }\n    };\n}\n\npub(crate) use with_tables;\n");
     out
 }
 
@@ -58,106 +64,388 @@ const HEADER: &str = "\
 //! of its `loadData` (typed by the read call or by the member's declaration) and the head a
 //! `loadCore` override reads. Do not edit by hand; `cargo xtask tbl2 --check` proves it current.
 
+use super::Unread;
+use super::types::{self as t, Tbl2Body, table_rows};
+use crate::core::{Family, FieldTable, Ps4Route, Rest, resource};
+use binrw::binrw;
+use serde::{Deserialize, Serialize};
+
 ";
 
-fn class(out: &mut String, row: &Row, extension: &str, version: u32, layout: &Layout) {
-    let _ = writeln!(out, "    // {}", row.sources.join(", "));
-    let _ = writeln!(
-        out,
-        "    class({:?}, {:?}, {extension:?}, {version},",
-        row.class, row.element
-    );
-    fields(out, &layout.head, 2);
-    out.push_str(",\n");
-    fields(out, &layout.fields, 2);
-    out.push_str("),\n");
+/// The classes the reads embed, lists' fields included.
+fn embedded(reads: &[Read], out: &mut BTreeSet<String>) {
+    for read in reads {
+        match &read.kind {
+            Kind::Table { class } => {
+                out.insert(class.clone());
+            }
+            Kind::List { fields, .. } => embedded(fields, out),
+            _ => {}
+        }
+    }
 }
 
-/// `&[f(…), …]` at `depth` levels of indentation, packed to [`WIDTH`].
-fn fields(out: &mut String, reads: &[Read], depth: usize) {
-    if reads.is_empty() {
-        let _ = write!(out, "{}&[]", indent(depth));
-        return;
-    }
-    let _ = writeln!(out, "{}&[", indent(depth));
-    let mut line = String::new();
-    for read in reads {
-        if let Kind::List {
-            element,
-            fields: inner,
-        } = &read.kind
-        {
-            flush(out, &mut line, depth + 1);
-            let _ = writeln!(
-                out,
-                "{}list({:?}, {element:?}, {},",
-                indent(depth + 1),
-                read.name,
-                offset(read.offset)
-            );
-            fields(out, inner, depth + 2);
-            out.push_str("),\n");
-            continue;
-        }
-        let shown = match &read.kind {
-            Kind::Table { class } => format!("Table({class:?})"),
-            other => kind(other).to_owned(),
+/// The module's text as it grows, and the types it has declared.
+#[derive(Default)]
+struct Module {
+    text: String,
+    /// Each readable class's enum type, by class name.
+    class_names: BTreeMap<String, String>,
+    /// The record types declared, by their Rust name: the reads each holds.
+    records: BTreeMap<String, Vec<Read>>,
+    /// The classes some record embeds, whose enums need a field type.
+    embedded: BTreeSet<String>,
+}
+
+/// One field's declaration: the source's name, the Rust type, a kind the type does not give,
+/// and an attribute binrw needs.
+struct Declared {
+    name: String,
+    ty: String,
+    kind: Option<String>,
+    binrw: Option<&'static str>,
+}
+
+impl Module {
+    fn class(&mut self, row: &Row, layout: &Layout, extension: &str, version: u32) {
+        let name = self.class_names[&row.class].clone();
+        let head = if layout.head.is_empty() {
+            "()".to_owned()
+        } else {
+            self.record(&format!("{name}Head"), &row.class, &layout.head)
         };
-        let item = format!("f({:?}, {shown}, {}),", read.name, offset(read.offset));
-        if !line.is_empty() && indent(depth + 1).len() + line.len() + 1 + item.len() > WIDTH {
-            flush(out, &mut line, depth + 1);
+        let record = self.record(&rust_type(&row.element), &row.element, &layout.fields);
+        let text = &mut self.text;
+        let _ = writeln!(text, "// {}", row.sources.join(", "));
+        let _ = writeln!(
+            text,
+            "/// `{}` (`.{extension}`): a table of `{}`.",
+            row.class, row.element
+        );
+        let _ = writeln!(
+            text,
+            "#[resource(class = {:?}, ext = {extension:?}, ps4 = Ps4Route::Same, \
+             family = Family::Tbl2, season2 = V{version})]",
+            row.class
+        );
+        text.push_str("#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n");
+        let _ = writeln!(text, "pub enum {name} {{");
+        text.push_str("    /// `getDataVersion()`, the version the season 2 build loads.\n");
+        let _ = writeln!(text, "    #[brw(magic = {version}u32)]");
+        let _ = writeln!(text, "    V{version}(Tbl2Body<{head}, {record}>),");
+        text.push_str("    /// A version with no layout here, kept as bytes.\n");
+        text.push_str("    Unknown { version: u32, bytes: Rest },\n}\n\n");
+        let _ = writeln!(text, "impl FieldTable for {name} {{");
+        text.push_str("    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {\n");
+        let _ = writeln!(text, "        table_rows::<{head}, {record}>(layout)");
+        text.push_str("    }\n}\n\n");
+        if self.embedded.contains(&row.class) {
+            let _ = writeln!(text, "embedded!({name});\n");
         }
-        if !line.is_empty() {
-            line.push(' ');
+    }
+
+    /// Declares the record type `name` (the record class `record`) of `reads`, unless a type of
+    /// that name with the same reads is declared already; its Rust name.
+    fn record(&mut self, name: &str, record: &str, reads: &[Read]) -> String {
+        let mut candidate = name.to_owned();
+        let mut suffix = 2;
+        while let Some(declared) = self.records.get(&candidate) {
+            if declared.as_slice() == reads {
+                return candidate;
+            }
+            candidate = format!("{name}{suffix}");
+            suffix += 1;
         }
-        line.push_str(&item);
+        self.records.insert(candidate.clone(), reads.to_vec());
+        let fields = self.fields(reads);
+        let text = &mut self.text;
+        let _ = writeln!(text, "/// `{record}`'s reads, in the load's order.");
+        text.push_str("#[derive(FieldTable)]\n");
+        let _ = writeln!(text, "#[field_table(record = {record:?})]");
+        text.push_str("#[binrw]\n#[brw(little)]\n");
+        text.push_str("#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n");
+        let _ = writeln!(text, "pub struct {candidate} {{");
+        text.push_str(&fields);
+        text.push_str("}\n\n");
+        candidate
     }
-    flush(out, &mut line, depth + 1);
-    let _ = write!(out, "{}]", indent(depth));
-}
 
-/// The kinds the reads use, lists' fields included.
-fn kinds(reads: &[Read], used: &mut BTreeSet<&'static str>) {
-    for read in reads {
-        used.insert(kind(&read.kind));
-        if let Kind::List { fields, .. } = &read.kind {
-            kinds(fields, used);
+    /// The fields of `reads`: one per read, one per run of an array's elements, or one per
+    /// run of several arrays' elements read in turn.
+    fn fields(&mut self, reads: &[Read]) -> String {
+        let mut out = String::new();
+        let mut idents = BTreeSet::new();
+        let mut index = 0;
+        while let Some(read) = reads.get(index) {
+            let mut run = array_run(&reads[index..]);
+            let (element, kind) = scalar(&read.kind);
+            let declared = if run > 1 {
+                let start = element_index(&read.name).unwrap_or_default();
+                let name = array_name(&read.name);
+                Declared {
+                    name: match start {
+                        0 => name.to_owned(),
+                        _ => format!("{name}[{start}..{}]", start + run),
+                    },
+                    ty: format!("t::Array<{element}, {run}>"),
+                    kind: Some(format!("{kind}[{run}]")),
+                    binrw: None,
+                }
+            } else if let Some((arrays, len)) = interleaved_run(&reads[index..]) {
+                run = arrays * len;
+                let names: Vec<&str> = reads[index..index + arrays]
+                    .iter()
+                    .map(|read| array_name(&read.name))
+                    .collect();
+                Declared {
+                    name: names.join(", "),
+                    ty: format!("t::Interleaved<{element}, {arrays}, {len}>"),
+                    kind: Some(format!("{kind}[{arrays}][{len}]")),
+                    binrw: None,
+                }
+            } else {
+                self.single(read)
+            };
+            let ident = unique(&mut idents, &snake(&declared.name));
+            let mut attrs = vec![format!("name = {:?}", declared.name)];
+            if let Some(kind) = &declared.kind {
+                attrs.push(format!("kind = {kind:?}"));
+            }
+            if let Some(offset) = read.offset {
+                attrs.push(format!("member_offset = 0x{offset:x}"));
+            }
+            if matches!(read.kind, Kind::List { .. }) {
+                attrs.push("elements".to_owned());
+            }
+            let _ = writeln!(out, "    #[field({})]", attrs.join(", "));
+            if let Some(binrw) = declared.binrw {
+                let _ = writeln!(out, "    {binrw}");
+            }
+            let _ = writeln!(out, "    pub {ident}: {},", declared.ty);
+            index += run.max(1);
+        }
+        out
+    }
+
+    /// A single read's field.
+    fn single(&mut self, read: &Read) -> Declared {
+        let name = read.name.clone();
+        match &read.kind {
+            Kind::List { element, fields } => {
+                let ty = self.record(&rust_type(element), element, fields);
+                Declared {
+                    name,
+                    ty: format!("t::List<{ty}>"),
+                    kind: None,
+                    binrw: None,
+                }
+            }
+            Kind::Table { class } => Declared {
+                name,
+                ty: self
+                    .class_names
+                    .get(class)
+                    .cloned()
+                    .unwrap_or_else(|| class_type(class)),
+                kind: None,
+                binrw: Some("#[brw(args_raw = crate::core::Ctx::new(crate::Layout::Pc))]"),
+            },
+            Kind::Vector3 => Declared {
+                name,
+                ty: "t::Array<t::F32, 3>".to_owned(),
+                kind: Some("vector3".to_owned()),
+                binrw: None,
+            },
+            other => Declared {
+                name,
+                ty: scalar(other).0.to_owned(),
+                kind: None,
+                binrw: None,
+            },
         }
     }
 }
 
-fn flush(out: &mut String, line: &mut String, depth: usize) {
-    if !line.is_empty() {
-        let _ = writeln!(out, "{}{line}", indent(depth));
-        line.clear();
-    }
-}
-
-fn indent(depth: usize) -> String {
-    "    ".repeat(depth)
-}
-
-fn offset(offset: Option<usize>) -> String {
-    offset.map_or_else(|| "None".to_owned(), |offset| format!("Some(0x{offset:x})"))
-}
-
-fn kind(kind: &Kind) -> &'static str {
+/// A scalar kind's type and its kind's name.
+const fn scalar(kind: &Kind) -> (&'static str, &'static str) {
     match kind {
-        Kind::U8 => "U8",
-        Kind::S8 => "S8",
-        Kind::Bool => "Bool",
-        Kind::Bool32 => "Bool32",
-        Kind::U16 => "U16",
-        Kind::S16 => "S16",
-        Kind::U32 => "U32",
-        Kind::S32 => "S32",
-        Kind::F32 => "F32",
-        Kind::U64 => "U64",
-        Kind::Vector3 => "Vector3",
-        Kind::String => "String",
-        Kind::Resource => "Resource",
-        Kind::Words => "Words",
-        Kind::List { .. } => "List",
-        Kind::Table { .. } => "Table",
+        Kind::U8 => ("u8", "u8"),
+        Kind::S8 => ("i8", "s8"),
+        Kind::Bool => ("t::Bool", "bool"),
+        Kind::Bool32 => ("t::Bool32", "bool32"),
+        Kind::U16 => ("u16", "u16"),
+        Kind::S16 => ("i16", "s16"),
+        Kind::U32 => ("u32", "u32"),
+        Kind::S32 => ("i32", "s32"),
+        Kind::F32 => ("t::F32", "f32"),
+        Kind::U64 => ("u64", "u64"),
+        Kind::Vector3 => ("t::Array<t::F32, 3>", "vector3"),
+        Kind::String => ("crate::Text", "string"),
+        Kind::Resource => ("t::ResPtr", "resource"),
+        Kind::Words => ("t::Words", "words"),
+        Kind::List { .. } => ("()", "list"),
+        Kind::Table { .. } => ("()", "table"),
     }
+}
+
+/// How many reads from the first are an array's elements in order (from the first's index),
+/// of one scalar kind: 0 when the first is not an element.
+fn array_run(reads: &[Read]) -> usize {
+    let Some(first) = reads.first() else { return 0 };
+    if matches!(first.kind, Kind::List { .. } | Kind::Table { .. }) {
+        return 0;
+    }
+    let (Some(base), Some(start)) = (element_base(&first.name), element_index(&first.name)) else {
+        return 0;
+    };
+    reads
+        .iter()
+        .enumerate()
+        .take_while(|(index, read)| {
+            read.kind == first.kind
+                && element_base(&read.name) == Some(base)
+                && element_index(&read.name) == Some(start + *index)
+        })
+        .count()
+}
+
+/// The arrays and their length when the reads from the first take element 0 of each of
+/// several arrays in turn, then element 1 of each, and so on, all of one scalar kind:
+/// `Max[0], Min[0], Max[1], Min[1]` is two arrays of two.
+fn interleaved_run<'a>(reads: &'a [Read]) -> Option<(usize, usize)> {
+    let first = reads.first()?;
+    if matches!(first.kind, Kind::List { .. } | Kind::Table { .. }) {
+        return None;
+    }
+    let element = |read: &'a Read| element_of(read, &first.kind);
+    let bases: Vec<&str> = reads
+        .iter()
+        .map_while(|read| element(read).filter(|(_, index)| *index == 0))
+        .map(|(base, _)| base)
+        .collect();
+    let arrays = bases.len();
+    let distinct: BTreeSet<&&str> = bases.iter().collect();
+    if arrays < 2 || distinct.len() != arrays {
+        return None;
+    }
+    let len = (0..reads.len() / arrays)
+        .take_while(|&index| {
+            bases.iter().enumerate().all(|(array, base)| {
+                reads
+                    .get(index * arrays + array)
+                    .and_then(element)
+                    .is_some_and(|found| found == (*base, index))
+            })
+        })
+        .count();
+    (len > 1).then_some((arrays, len))
+}
+
+/// The array and index an element read of `kind` names.
+fn element_of<'a>(read: &'a Read, kind: &Kind) -> Option<(&'a str, usize)> {
+    if read.kind != *kind {
+        return None;
+    }
+    element_base(&read.name).zip(element_index(&read.name))
+}
+
+/// An array's name from an element read's: `mRate` of `mRate[1]` or `mRate.elems[1]`.
+fn array_name(name: &str) -> &str {
+    let base = element_base(name).unwrap_or(name);
+    base.strip_suffix(".elems").unwrap_or(base)
+}
+
+/// The array an element read names: `mRate` of `mRate[1]`.
+fn element_base(name: &str) -> Option<&str> {
+    let (base, index) = name.strip_suffix(']')?.rsplit_once('[')?;
+    index.parse::<usize>().ok().map(|_| base)
+}
+
+/// The index an element read names: 1 of `mRate[1]`.
+fn element_index(name: &str) -> Option<usize> {
+    let (_, index) = name.strip_suffix(']')?.rsplit_once('[')?;
+    index.parse().ok()
+}
+
+/// A resource class's enum type: its name without the `r` prefix.
+fn class_type(class: &str) -> String {
+    rust_type(class.strip_prefix('r').unwrap_or(class))
+}
+
+/// A C++ type name as a Rust type name: its words joined, each first letter upper case.
+fn rust_type(name: &str) -> String {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_ascii_uppercase().to_string() + chars.as_str()
+            })
+        })
+        .collect()
+}
+
+/// A source path as a Rust field name: its words in snake case, a member's `m` prefix dropped.
+fn snake(name: &str) -> String {
+    let mut words = Vec::new();
+    for part in name.split(|c: char| !c.is_ascii_alphanumeric()) {
+        let part = match part.strip_prefix('m') {
+            Some(rest) if rest.starts_with(|c: char| c.is_ascii_uppercase()) => rest,
+            _ => part,
+        };
+        split_camel(part, &mut words);
+    }
+    let ident = words.join("_");
+    if ident.is_empty() {
+        "field".to_owned()
+    } else if ident.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("f_{ident}")
+    } else if KEYWORDS.contains(&ident.as_str()) {
+        format!("{ident}_")
+    } else {
+        ident
+    }
+}
+
+/// Rust's keywords, strict and reserved, which a field name cannot be.
+const KEYWORDS: &[&str] = &[
+    "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "crate",
+    "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl",
+    "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref",
+    "return", "self", "static", "struct", "super", "trait", "true", "try", "type", "typeof",
+    "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+];
+
+/// `part`'s camel-case words, lower case, appended to `words`.
+fn split_camel(part: &str, words: &mut Vec<String>) {
+    let chars: Vec<char> = part.chars().collect();
+    let mut word = String::new();
+    for (index, c) in chars.iter().enumerate() {
+        let previous = index.checked_sub(1).and_then(|at| chars.get(at));
+        let next = chars.get(index + 1);
+        let boundary = c.is_ascii_uppercase()
+            && previous.is_some_and(|p| {
+                p.is_ascii_lowercase()
+                    || p.is_ascii_digit()
+                    || (p.is_ascii_uppercase() && next.is_some_and(char::is_ascii_lowercase))
+            });
+        if boundary && !word.is_empty() {
+            words.push(std::mem::take(&mut word));
+        }
+        word.push(c.to_ascii_lowercase());
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+}
+
+/// `ident`, or with a number after it when the struct holds it already.
+fn unique(idents: &mut BTreeSet<String>, ident: &str) -> String {
+    let mut candidate = ident.to_owned();
+    let mut number = 2;
+    while !idents.insert(candidate.clone()) {
+        candidate = format!("{ident}_{number}");
+        number += 1;
+    }
+    candidate
 }

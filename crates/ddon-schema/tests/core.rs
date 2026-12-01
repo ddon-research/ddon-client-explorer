@@ -200,9 +200,9 @@ fn every_version_reads_and_writes_back(#[case] bytes: &[u8], #[case] expected: V
 fn a_file_shorter_than_its_version_is_truncated() {
     assert_eq!(
         parse_binrw::<Versioned>(&[2, 0], Ctx::new(Layout::Pc), "the file"),
-        Err(Error::Binary {
-            at: Some(0),
-            why: "V2: it runs past the end; Unknown: it runs past the end".to_owned(),
+        Err(Error::Truncated {
+            what: "the file",
+            at: 0
         })
     );
 }

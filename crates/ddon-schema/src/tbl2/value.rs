@@ -1,6 +1,6 @@
 //! One field's value: read by its kind, written back the same, and checked against a kind.
 
-use super::{Field, Kind, Table, Tbl2Class, by_class};
+use super::{Field, Kind};
 use crate::stream::{Reader, Writer};
 use crate::{Error, Text};
 use serde::{Deserialize, Serialize};
@@ -27,8 +27,6 @@ pub enum Value {
     Words(Vec<u32>),
     /// A [`Kind::List`]: its records, each its element's values; the count is their number.
     List(Vec<Vec<Value>>),
-    /// A [`Kind::Table`]: the embedded table's head and records.
-    Table(Table),
 }
 
 /// A resource a `res_ptr` names: its class's name and its path.
@@ -47,13 +45,6 @@ impl Value {
             (Self::List(records), Kind::List(list)) => {
                 records.iter().all(|record| matches(record, list.fields))
             }
-            (Self::Table(table), Kind::Table(class)) => by_class(class).is_some_and(|class| {
-                matches(&table.head, class.head)
-                    && table
-                        .records
-                        .iter()
-                        .all(|record| matches(record, class.fields))
-            }),
             (Self::U8(_), Kind::U8)
             | (Self::S8(_), Kind::S8)
             | (Self::Bool(_), Kind::Bool | Kind::Bool32)
@@ -113,7 +104,6 @@ impl Value {
                     .collect::<Result<_, _>>()?;
                 Self::List(records)
             }
-            Kind::Table(class) => Self::Table(embedded(class)?.read_from(reader)?),
         })
     }
 
@@ -157,22 +147,9 @@ impl Value {
                     }
                 }
             }
-            Self::Table(table) => {
-                if let Kind::Table(class) = kind {
-                    embedded(class)?.write_to(table, writer)?;
-                }
-            }
         }
         Ok(())
     }
-}
-
-/// The class of an embedded table, which the generator only emits for a class it reads.
-fn embedded(class: &str) -> Result<&'static Tbl2Class, Error> {
-    by_class(class).ok_or(Error::Invalid {
-        what: "an embedded table",
-        why: "its class is not one the schema reads",
-    })
 }
 
 /// A bool stored as 0 or 1; any other value would not survive the round trip.

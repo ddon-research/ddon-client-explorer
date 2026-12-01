@@ -21,7 +21,7 @@ fn value(kind: Kind, seed: u8) -> Value {
         Kind::Resource => Value::Resource(None),
         Kind::Words => Value::Words(vec![u32::from(seed); usize::from(seed % 4)]),
         // No layout field is an embedded table.
-        Kind::List(_) | Kind::Table(_) => Value::List(vec![]),
+        Kind::List(_) => Value::List(vec![]),
     }
 }
 

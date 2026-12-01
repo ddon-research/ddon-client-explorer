@@ -106,15 +106,27 @@ where
 fn decisive(error: &binrw::Error) -> &binrw::Error {
     let error = error.root_cause();
     if let binrw::Error::EnumErrors { variant_errors, .. } = error {
-        let mut matched = variant_errors
+        let matched: Vec<_> = variant_errors
             .iter()
             .map(|(_, error)| error.root_cause())
-            .filter(|error| !refused_by_version(error));
-        if let (Some(only), None) = (matched.next(), matched.next()) {
-            return decisive(only);
+            .filter(|error| !refused_by_version(error))
+            .collect();
+        // One variant whose version matched decides; so does the first of several that all
+        // ran past the end, since the file is short for each.
+        match matched.as_slice() {
+            [only] => return decisive(only),
+            [first, ..] if matched.iter().all(|error| runs_past_the_end(error)) => {
+                return decisive(first);
+            }
+            _ => {}
         }
     }
     error
+}
+
+/// Whether a read ran past the end of the stream.
+fn runs_past_the_end(error: &binrw::Error) -> bool {
+    matches!(error, binrw::Error::Io(io) if io.kind() == ErrorKind::UnexpectedEof)
 }
 
 /// Whether a version enum's variant refused the file for its version alone.

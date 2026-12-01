@@ -11,7 +11,8 @@ use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::core::Resource;
 use ddon_schema::record::Record;
 use ddon_schema::sound_bank::{Bus, ELEMENT_PARAMS, Element, SoundBank, element_members};
-use ddon_schema::tbl2::{self, Table, Value};
+use ddon_schema::tbl2::types::F32;
+use ddon_schema::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl2ChatMacro};
 use ddon_schema::texture::{Header, ShFactor, TYPE_CUBE, Texture, VERSIONS};
 use ddon_schema::xfs::{Class, Xfs};
 use ddon_schema::{Layout, Text};
@@ -53,15 +54,15 @@ const FLOATS: [f32; 9] = [
 
 /// rAdjustParam: one `f32` a record, each of [`FLOATS`] and a NaN with a payload.
 fn floats() -> Vec<u8> {
-    let class = tbl2::by_extension("ajp").expect("rAdjustParam");
     let payload = f32::from_bits(0xffc0_1234);
     let records = FLOATS.iter().chain([&payload]);
-    let records = records.map(|value| vec![Value::F32(*value)]).collect();
-    let table = Table {
-        head: vec![],
-        records,
-    };
-    class.write(&table, Layout::Pc).expect("the table writes")
+    let records = records.map(|value| CAdjustParam { param: F32(*value) });
+    AdjustParam::V256(Tbl2Body {
+        head: (),
+        records: records.collect(),
+    })
+    .write(Layout::Pc)
+    .expect("the table writes")
 }
 
 /// Strings YAML reads as another type or folds unless they are quoted.
@@ -86,17 +87,19 @@ const STRINGS: [&str; 16] = [
 
 /// rTbl2ChatMacro: a string and two `u32` a record, each of [`STRINGS`] and code page 932.
 fn strings() -> Vec<u8> {
-    let class = tbl2::by_extension("tcm").expect("rTbl2ChatMacro");
     let texts = STRINGS.iter().map(|text| Text::from(*text));
     let texts = texts.chain([Text::from(&[0x94, 0xad][..])]);
-    let records = texts
-        .map(|text| vec![Value::String(text), Value::U32(7), Value::U32(u32::MAX)])
-        .collect();
-    let table = Table {
-        head: vec![],
-        records,
-    };
-    class.write(&table, Layout::Pc).expect("the table writes")
+    let records = texts.map(|text| CTbl2ChatMacro {
+        macro_: text,
+        cmd_id: 7,
+        help_msg_id: u32::MAX,
+    });
+    Tbl2ChatMacro::V256(Tbl2Body {
+        head: (),
+        records: records.collect(),
+    })
+    .write(Layout::Pc)
+    .expect("the table writes")
 }
 
 fn xfs() -> Xfs {
@@ -246,9 +249,9 @@ fn a_document_names_its_class_and_layout() {
     let document: serde_json::Value = serde_json::from_slice(&document).expect("JSON");
     assert_eq!(document["class"], "rAdjustParam");
     assert_eq!(document["layout"], "ps4");
-    let records = &document["data"]["tbl2"]["records"];
+    let records = &document["data"]["tbl2"]["adjust_param"]["V256"]["records"];
     let spelled: Vec<String> = (0..10)
-        .map(|index| records[index][0]["f32"].to_string())
+        .map(|index| records[index]["param"].to_string())
         .collect();
     let expected = [
         "0.0",
@@ -298,7 +301,7 @@ fn import_writes_the_layout_it_is_given() {
 #[rstest]
 #[case::no_class_reads_it("notes.txt", b"text", "no class the schema reads has `.txt` files")]
 #[case::no_extension("notes", b"text", "a file with no extension is no class's")]
-#[case::refused_by_its_class("bad.ajp", &[1, 0, 0, 0], "the version at byte 0x0 is 0x1, not 0x100")]
+#[case::refused_by_its_class("bad.ajp", &[0, 1], "rAdjustParam at byte 0x0 runs past the end")]
 fn a_file_that_does_not_export_is_a_finding(
     #[case] name: &str,
     #[case] bytes: &[u8],

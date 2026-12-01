@@ -16,6 +16,7 @@ pub use crate::pc32::Crossing;
 pub use binary::{
     Ctx, Magic, RelBounds, RelOffset, Rest, Version16, Version32, Word, Zeros, count,
 };
+pub(crate) use binary::{position, refused, stream_end};
 pub use ddon_client_derive::{FieldTable, resource};
 pub use error::{emit_binrw, parse_binrw};
 pub use fields::{FieldRows, FieldTable, FieldType};

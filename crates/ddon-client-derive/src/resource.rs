@@ -13,11 +13,13 @@ struct Args {
     magic: Option<Lit>,
     ps4: Expr,
     season2: Ident,
+    family: Option<Expr>,
 }
 
 impl Args {
     fn parse(tokens: TokenStream) -> syn::Result<Self> {
         let (mut class, mut ext, mut magic, mut ps4, mut season2) = (None, None, None, None, None);
+        let mut family = None;
         syn::meta::parser(|meta| {
             let value = meta.value()?;
             if meta.path.is_ident("class") {
@@ -30,8 +32,10 @@ impl Args {
                 ps4 = Some(value.parse()?);
             } else if meta.path.is_ident("season2") {
                 season2 = Some(value.parse()?);
+            } else if meta.path.is_ident("family") {
+                family = Some(value.parse()?);
             } else {
-                return Err(meta.error("resource takes class, ext, magic, ps4 and season2"));
+                return Err(meta.error("resource takes class, ext, magic, ps4, season2 and family"));
             }
             Ok(())
         })
@@ -44,6 +48,7 @@ impl Args {
             magic,
             ps4: ps4.ok_or_else(|| missing("ps4"))?,
             season2: season2.ok_or_else(|| missing("season2"))?,
+            family,
         })
     }
 }
@@ -124,13 +129,21 @@ fn impl_resource(
         arms.push(quote!(Self::#ident { .. } => #status,));
     }
     let Args {
-        class, ext, ps4, ..
+        class,
+        ext,
+        ps4,
+        family,
+        ..
     } = args;
+    let family = family
+        .iter()
+        .map(|family| quote!(const FAMILY: ::ddon_schema::core::Family = #family;));
     Ok(quote! {
         impl ::ddon_schema::core::Resource for #name {
             const CLASS: &'static str = #class;
             const EXTENSION: &'static str = #ext;
             const PS4: ::ddon_schema::core::Ps4Route = #ps4;
+            #(#family)*
             const SEASON2_VERSION: ::core::option::Option<u32> =
                 ::core::option::Option::Some(#season2);
 

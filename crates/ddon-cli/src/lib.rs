@@ -192,7 +192,8 @@ mod tests {
     use crate::verify::Files;
     use ddon_explorer::{ClientFolder, Unavailable};
     use ddon_schema::Layout;
-    use ddon_schema::tbl2::{Table, Value};
+    use ddon_schema::core::Resource;
+    use ddon_schema::tbl2::{Achievement, CAchievementData, Tbl2Body};
     use ddon_schema::xfs::{Class, Xfs};
     use rstest::rstest;
     use std::io;
@@ -260,13 +261,16 @@ mod tests {
     }
 
     fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
-        let achievement = ddon_schema::tbl2::by_extension("acv").expect("rAchievement");
-        let record = [5u32, 1, 0].map(Value::U32).into_iter();
-        let record = record.chain([Value::U8(1), Value::U8(4)]).collect();
-        let table = Table {
-            head: vec![],
-            records: vec![record],
-        };
+        let achievement = Achievement::V2(Tbl2Body {
+            head: (),
+            records: vec![CAchievementData {
+                id: 5,
+                target_num: 1,
+                message_index: 0,
+                category: 1,
+                trophy: 4,
+            }],
+        });
         let xfs = Xfs {
             minor_version: 3,
             max_object_id: 0,
@@ -275,7 +279,7 @@ mod tests {
             root: Class::Null { inst: false, id: 0 },
         };
         let bytes = match path.file_name().and_then(|name| name.to_str()) {
-            Some("good.acv") => achievement.write(&table, Layout::Pc),
+            Some("good.acv") => achievement.write(Layout::Pc),
             Some("q.fsm") => xfs.write(Layout::Pc),
             Some("bad.acv") => Ok(vec![2, 0, 0, 0]),
             Some("rMsgSet.md") => return Ok(MSG_SET_PAGE.as_bytes().to_vec()),
@@ -288,7 +292,7 @@ mod tests {
     #[rstest]
     #[case::the_header("class\tformat\tfiles\tread\tround trip\tfirst failure")]
     #[case::a_class_with_a_refused_file(
-        "rAchievement\trTbl2\t2\t1\t1\ta/bad.acv: the record count at byte 0x4 runs past the end"
+        "rAchievement\trTbl2\t2\t1\t1\ta/bad.acv: rAchievement at byte 0x0 runs past the end"
     )]
     #[case::an_xfs_class("rAIFSM\tXFS\t1\t1\t1\t-")]
     #[case::an_unreadable_file("rBitTable\trTbl2\t1\t0\t0\tunread.btb: not read: unreadable")]

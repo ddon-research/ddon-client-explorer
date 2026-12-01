@@ -24,12 +24,12 @@ impl Ctx {
 }
 
 /// The stream's position as a byte offset.
-fn position<S: Seek>(stream: &mut S) -> BinResult<u64> {
+pub(crate) fn position<S: Seek>(stream: &mut S) -> BinResult<u64> {
     stream.stream_position().map_err(binrw::Error::Io)
 }
 
 /// A refusal at `pos`, carried through binrw as a custom error.
-fn refused(pos: u64, error: Error) -> binrw::Error {
+pub(crate) fn refused(pos: u64, error: Error) -> binrw::Error {
     binrw::Error::Custom {
         pos,
         err: Box::new(error),
@@ -318,7 +318,7 @@ impl BinWrite for RelOffset {
 }
 
 /// The stream's length, its position left where it was.
-fn stream_end<S: Seek>(stream: &mut S) -> BinResult<u64> {
+pub(crate) fn stream_end<S: Seek>(stream: &mut S) -> BinResult<u64> {
     let here = position(stream)?;
     let end = stream.seek(SeekFrom::End(0)).map_err(binrw::Error::Io)?;
     stream

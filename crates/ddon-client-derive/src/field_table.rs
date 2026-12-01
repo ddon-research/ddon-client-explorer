@@ -57,6 +57,7 @@ struct FieldAttrs {
     kind: Option<String>,
     member_offset: Option<LitInt>,
     skip: bool,
+    elements: bool,
 }
 
 impl FieldAttrs {
@@ -67,6 +68,8 @@ impl FieldAttrs {
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("skip") {
                     field.skip = true;
+                } else if meta.path.is_ident("elements") {
+                    field.elements = true;
                 } else if meta.path.is_ident("member_offset") {
                     field.member_offset = Some(meta.value()?.parse()?);
                 } else if meta.path.is_ident("name") {
@@ -75,7 +78,7 @@ impl FieldAttrs {
                     field.kind = Some(meta.value()?.parse::<LitStr>()?.value());
                 } else {
                     return Err(meta.error(
-                        "field takes name = \"…\", kind = \"…\", member_offset = … and skip",
+                        "field takes name = \"…\", kind = \"…\", member_offset = …, skip and elements",
                     ));
                 }
                 Ok(())
@@ -153,14 +156,35 @@ fn variant_fields(fields: &Fields) -> syn::Result<TokenStream> {
     self::fields(fields)
 }
 
+/// The fields' rows in order, then the rows of each `#[field(elements)]` list's element type.
 fn fields(fields: &Fields) -> syn::Result<TokenStream> {
     let mut rows = Vec::new();
+    let mut elements = Vec::new();
     for field in fields {
         if let Some(row) = row(field)? {
             rows.push(row);
         }
+        if FieldAttrs::of(&field.attrs)?.elements {
+            let element = element(&field.ty).ok_or_else(|| {
+                syn::Error::new_spanned(&field.ty, "an elements field is a list of a record type")
+            })?;
+            elements.push(quote!(rows.elements::<#element>();));
+        }
     }
-    Ok(quote!(#(#rows)*))
+    Ok(quote!(#(#rows)* #(#elements)*))
+}
+
+/// The element type of a list type: its first type argument (`List<T>`, `Vec<T>`).
+fn element(ty: &Type) -> Option<&Type> {
+    let Type::Path(path) = ty else { return None };
+    let syn::PathArguments::AngleBracketed(arguments) = &path.path.segments.last()?.arguments
+    else {
+        return None;
+    };
+    arguments.args.iter().find_map(|argument| match argument {
+        syn::GenericArgument::Type(ty) => Some(ty),
+        _ => None,
+    })
 }
 
 /// One field's row, `None` for a skipped field.

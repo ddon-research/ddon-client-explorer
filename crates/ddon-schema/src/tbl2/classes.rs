@@ -3,1900 +3,7190 @@
 //! of its `loadData` (typed by the read call or by the member's declaration) and the head a
 //! `loadCore` override reads. Do not edit by hand; `cargo xtask tbl2 --check` proves it current.
 
-use super::Kind::{Bool, F32, Resource, S16, S32, S8, String, Table, U16, U32, U64, U8, Vector3, Words};
-use super::{Tbl2Class, Unread, class, f, list};
+use super::Unread;
+use super::types::{self as t, Tbl2Body, table_rows};
+use crate::core::{Family, FieldTable, Ps4Route, Rest, resource};
+use binrw::binrw;
+use serde::{Deserialize, Serialize};
 
-/// The classes, by name.
-pub static CLASSES: &[Tbl2Class] = &[
-    // DD_ONLINE/prog/rAIPawnActNoSwitch.cpp, DD_ONLINE/prog/rAIPawnActNoSwitch.h, DD_ONLINE/prog/rAIPawnActNoSwitch.cpp
-    class("rAIPawnActNoSwitch", "cAIPawnActNoSwitch", "pas", 5,
-        &[
-            f("magic", U32, None),
-        ],
-        &[
-            f("mEmActNo", U32, Some(0x8)), f("mPwActNo", U32, Some(0xc)),
-            f("mTypeFlag", Words, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rAIPawnAutoWordTbl.cpp, DD_ONLINE/prog/rAIPawnAutoWordTbl.h
-    class("rAIPawnAutoWordTbl", "cAIPawnAutoWordNode", "paw", 4,
-        &[],
-        &[
-            f("mAutoWordSituationID", U32, Some(0x8)), f("mAutoCommonSituationID", U32, Some(0xc)),
-            f("mLinkAutoMotionType", U32, Some(0x10)), f("mPersonalityMsgNos.elems[0]", U32, None),
-            f("mPersonalityMsgNos.elems[1]", U32, None),
-            f("mPersonalityMsgNos.elems[2]", U32, None),
-            f("mPersonalityMsgNos.elems[3]", U32, None),
-            f("mPersonalityMsgNos.elems[4]", U32, None),
-            f("mPersonalityMsgNos.elems[5]", U32, None),
-            f("mPersonalityMsgNos.elems[6]", U32, None),
-            f("mPersonalityMsgNos.elems[7]", U32, None),
-            f("mPersonalityMsgNos.elems[8]", U32, None),
-            f("mPersonalitySndNos.elems[0]", U32, None),
-            f("mPersonalitySndNos.elems[1]", U32, None),
-            f("mPersonalitySndNos.elems[2]", U32, None),
-            f("mPersonalitySndNos.elems[3]", U32, None),
-            f("mPersonalitySndNos.elems[4]", U32, None),
-            f("mPersonalitySndNos.elems[5]", U32, None),
-            f("mPersonalitySndNos.elems[6]", U32, None),
-            f("mPersonalitySndNos.elems[7]", U32, None),
-            f("mPersonalitySndNos.elems[8]", U32, None),
-        ]),
-    // DD_ONLINE/prog/rAIPawnEmParam.cpp, DD_ONLINE/prog/rAIPawnEmParam.h, DD_ONLINE/prog/rAIPawnEmParam.cpp
-    class("rAIPawnEmParam", "cAIPawnEmNode", "pep", 15,
-        &[
-            f("mDistance", F32, Some(0x7c)), f("mRangeSize", F32, Some(0x80)),
-            f("mRootPoint", U32, Some(0x84)),
-        ],
-        &[
-            f("mEmStatusNo", U32, Some(0x8)), f("mWeakAttrFlag", Words, Some(0xc)),
-            f("mDisableAttrFlag", Words, Some(0x1c)), f("mTargetPosFlag", Words, Some(0x2c)),
-            f("mActiveCoreRegionNo", S32, Some(0x34)), f("mAddPrio", S32, Some(0x38)),
-            f("mAIPawnEmParamFlag", Words, Some(0x3c)), f("mFlgDefaultAttr", Bool, Some(0x40)),
-            f("mAttackNoInterval", Bool, Some(0x41)), f("mLayer", S32, Some(0x44)),
-            f("mActiveMaskEffectResionNo", S32, Some(0x48)), f("mEmSpStatus", S32, Some(0x4c)),
-        ]),
-    // DD_ONLINE/prog/rAIPawnOrder.cpp, DD_ONLINE/prog/rAIPawnOrder.h, DD_ONLINE/prog/rAIPawnOrder.cpp
-    class("rAIPawnOrder", "cAIPawnOrderParam", "pao", 15,
-        &[],
-        &[
-            f("mID", U32, Some(0x8)), f("mOrderType", U32, Some(0xc)),
-            f("mOrderGroup", U32, Some(0x10)), f("mOrderCategory", U32, Some(0x14)),
-            f("mEnableFrame", F32, Some(0x18)), f("mOrderAttrFlag", U32, Some(0x20)),
-            f("mOrderSpID", U32, Some(0x1c)), f("mOrderAttrActID", U32, Some(0x24)),
-            f("mOrderAttrActGroup", Words, Some(0x28)), f("mActionCancelFlag", U32, Some(0x38)),
-        ]),
-    // DD_ONLINE/prog/rAIPawnSkillParam.cpp, DD_ONLINE/prog/rAIPawnSkillParam.h, DD_ONLINE/prog/rAIPawnSkillParam.cpp
-    class("rAIPawnSkillParamTbl", "cAIPawnSkillParamNode", "aps", 6,
-        &[
-            f("magic", U32, None),
-        ],
-        &[
-            f("mJob", S32, Some(0x8)), f("mActNo", S32, Some(0xc)),
-            f("mNormalSkillId", S32, Some(0x10)), f("mInputInfo", U32, Some(0x24)),
-            f("mInputInfoReady", U32, Some(0x28)), f("mSkillRange.MaxRangeXZ", F32, Some(0x14)),
-            f("mSkillRange.MinRangeXZ", F32, Some(0x18)),
-            f("mSkillRange.MaxRangeY", F32, Some(0x1c)),
-            f("mSkillRange.MinRangeY", F32, Some(0x20)), f("mSkillOcd.elems[0]", U32, None),
-            f("mSkillOcd.elems[1]", U32, None), f("mSkillOcd.elems[2]", U32, None),
-            f("mSkillOcd.elems[3]", U32, None), f("mSkillOcd.elems[4]", U32, None),
-            f("mSkillOcd.elems[5]", U32, None), f("mSkillOcd.elems[6]", U32, None),
-            f("mSkillOcd.elems[7]", U32, None), f("mSkillOcd.elems[8]", U32, None),
-            f("mSkillOcd.elems[9]", U32, None), f("mSkillOcd.elems[10]", U32, None),
-            f("mSkillOcd.elems[11]", U32, None), f("mSkillOcd.elems[12]", U32, None),
-            f("mSkillOcd.elems[13]", U32, None), f("mSkillOcd.elems[14]", U32, None),
-            f("mSkillOcd.elems[15]", U32, None), f("mAIPawnSkillParamFlag", Words, Some(0x2c)),
-        ]),
-    // DD_ONLINE/prog/rAchievement.cpp, DD_ONLINE/prog/rAchievement.h
-    class("rAchievement", "cAchievementData", "acv", 2,
-        &[],
-        &[
-            f("mID", U32, Some(0x8)), f("mTargetNum", U32, Some(0xc)),
-            f("mMessageIndex", U32, Some(0x10)), f("mCategory", U8, Some(0x14)),
-            f("mTrophy", U8, Some(0x15)),
-        ]),
-    // DD_ONLINE/prog/rAchievement.cpp, DD_ONLINE/prog/rAchievement.h
-    class("rAchievementHeader", "cAchievementHeaderData", "ach", 3,
-        &[],
-        &[
-            f("mNum", U32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rAdjLimitParam", "cAdjLimitParam", "alp", 5,
-        &[],
-        &[
-            f("mGuardAtkAdjMax[0]", F32, Some(0x8)), f("mGuardAtkAdjMin[0]", F32, Some(0x1c)),
-            f("mGuardAtkAdjMax[1]", F32, Some(0xc)), f("mGuardAtkAdjMin[1]", F32, Some(0x20)),
-            f("mGuardAtkAdjMax[2]", F32, Some(0x10)), f("mGuardAtkAdjMin[2]", F32, Some(0x24)),
-            f("mGuardAtkAdjMax[3]", F32, Some(0x14)), f("mGuardAtkAdjMin[3]", F32, Some(0x28)),
-            f("mGuardAtkAdjMax[4]", F32, Some(0x18)), f("mGuardAtkAdjMin[4]", F32, Some(0x2c)),
-            f("mGuardDefAdjMax[0]", F32, Some(0x30)), f("mGuardDefAdjMin[0]", F32, Some(0x44)),
-            f("mGuardDefAdjMax[1]", F32, Some(0x34)), f("mGuardDefAdjMin[1]", F32, Some(0x48)),
-            f("mGuardDefAdjMax[2]", F32, Some(0x38)), f("mGuardDefAdjMin[2]", F32, Some(0x4c)),
-            f("mGuardDefAdjMax[3]", F32, Some(0x3c)), f("mGuardDefAdjMin[3]", F32, Some(0x50)),
-            f("mGuardDefAdjMax[4]", F32, Some(0x40)), f("mGuardDefAdjMin[4]", F32, Some(0x54)),
-            f("mStaminaDamageAdjMax[0]", F32, Some(0x58)),
-            f("mStaminaDamageAdjMin[0]", F32, Some(0x6c)),
-            f("mStaminaDamageAdjMax[1]", F32, Some(0x5c)),
-            f("mStaminaDamageAdjMin[1]", F32, Some(0x70)),
-            f("mStaminaDamageAdjMax[2]", F32, Some(0x60)),
-            f("mStaminaDamageAdjMin[2]", F32, Some(0x74)),
-            f("mStaminaDamageAdjMax[3]", F32, Some(0x64)),
-            f("mStaminaDamageAdjMin[3]", F32, Some(0x78)),
-            f("mStaminaDamageAdjMax[4]", F32, Some(0x68)),
-            f("mStaminaDamageAdjMin[4]", F32, Some(0x7c)),
-            f("mHpDamageAtkAdjMax[0]", F32, Some(0x80)),
-            f("mHpDamageAtkAdjMin[0]", F32, Some(0x9c)),
-            f("mHpDamageAtkAdjMax[1]", F32, Some(0x84)),
-            f("mHpDamageAtkAdjMin[1]", F32, Some(0xa0)),
-            f("mHpDamageAtkAdjMax[2]", F32, Some(0x88)),
-            f("mHpDamageAtkAdjMin[2]", F32, Some(0xa4)),
-            f("mHpDamageAtkAdjMax[3]", F32, Some(0x8c)),
-            f("mHpDamageAtkAdjMin[3]", F32, Some(0xa8)),
-            f("mHpDamageAtkAdjMax[4]", F32, Some(0x90)),
-            f("mHpDamageAtkAdjMin[4]", F32, Some(0xac)),
-            f("mHpDamageAtkAdjMax[5]", F32, Some(0x94)),
-            f("mHpDamageAtkAdjMin[5]", F32, Some(0xb0)),
-            f("mHpDamageAtkAdjMax[6]", F32, Some(0x98)),
-            f("mHpDamageAtkAdjMin[6]", F32, Some(0xb4)),
-            f("mHpDamageDefAdjMax[0]", F32, Some(0xb8)),
-            f("mHpDamageDefAdjMin[0]", F32, Some(0xd4)),
-            f("mHpDamageDefAdjMax[1]", F32, Some(0xbc)),
-            f("mHpDamageDefAdjMin[1]", F32, Some(0xd8)),
-            f("mHpDamageDefAdjMax[2]", F32, Some(0xc0)),
-            f("mHpDamageDefAdjMin[2]", F32, Some(0xdc)),
-            f("mHpDamageDefAdjMax[3]", F32, Some(0xc4)),
-            f("mHpDamageDefAdjMin[3]", F32, Some(0xe0)),
-            f("mHpDamageDefAdjMax[4]", F32, Some(0xc8)),
-            f("mHpDamageDefAdjMin[4]", F32, Some(0xe4)),
-            f("mHpDamageDefAdjMax[5]", F32, Some(0xcc)),
-            f("mHpDamageDefAdjMin[5]", F32, Some(0xe8)),
-            f("mHpDamageDefAdjMax[6]", F32, Some(0xd0)),
-            f("mHpDamageDefAdjMin[6]", F32, Some(0xec)), f("mShrinkAtkAdjMax[0]", F32, Some(0xf0)),
-            f("mShrinkAtkAdjMin[0]", F32, Some(0x104)), f("mShrinkAtkAdjMax[1]", F32, Some(0xf4)),
-            f("mShrinkAtkAdjMin[1]", F32, Some(0x108)), f("mShrinkAtkAdjMax[2]", F32, Some(0xf8)),
-            f("mShrinkAtkAdjMin[2]", F32, Some(0x10c)), f("mShrinkAtkAdjMax[3]", F32, Some(0xfc)),
-            f("mShrinkAtkAdjMin[3]", F32, Some(0x110)), f("mShrinkAtkAdjMax[4]", F32, Some(0x100)),
-            f("mShrinkAtkAdjMin[4]", F32, Some(0x114)), f("mShrinkDefAdjMax[0]", F32, Some(0x118)),
-            f("mShrinkDefAdjMin[0]", F32, Some(0x12c)), f("mShrinkDefAdjMax[1]", F32, Some(0x11c)),
-            f("mShrinkDefAdjMin[1]", F32, Some(0x130)), f("mShrinkDefAdjMax[2]", F32, Some(0x120)),
-            f("mShrinkDefAdjMin[2]", F32, Some(0x134)), f("mShrinkDefAdjMax[3]", F32, Some(0x124)),
-            f("mShrinkDefAdjMin[3]", F32, Some(0x138)), f("mShrinkDefAdjMax[4]", F32, Some(0x128)),
-            f("mShrinkDefAdjMin[4]", F32, Some(0x13c)), f("mBlowAtkAdjMax[0]", F32, Some(0x140)),
-            f("mBlowAtkAdjMin[0]", F32, Some(0x154)), f("mBlowAtkAdjMax[1]", F32, Some(0x144)),
-            f("mBlowAtkAdjMin[1]", F32, Some(0x158)), f("mBlowAtkAdjMax[2]", F32, Some(0x148)),
-            f("mBlowAtkAdjMin[2]", F32, Some(0x15c)), f("mBlowAtkAdjMax[3]", F32, Some(0x14c)),
-            f("mBlowAtkAdjMin[3]", F32, Some(0x160)), f("mBlowAtkAdjMax[4]", F32, Some(0x150)),
-            f("mBlowAtkAdjMin[4]", F32, Some(0x164)), f("mBlowDefAdjMax[0]", F32, Some(0x168)),
-            f("mBlowDefAdjMin[0]", F32, Some(0x17c)), f("mBlowDefAdjMax[1]", F32, Some(0x16c)),
-            f("mBlowDefAdjMin[1]", F32, Some(0x180)), f("mBlowDefAdjMax[2]", F32, Some(0x170)),
-            f("mBlowDefAdjMin[2]", F32, Some(0x184)), f("mBlowDefAdjMax[3]", F32, Some(0x174)),
-            f("mBlowDefAdjMin[3]", F32, Some(0x188)), f("mBlowDefAdjMax[4]", F32, Some(0x178)),
-            f("mBlowDefAdjMin[4]", F32, Some(0x18c)), f("mShakeAtkAdjMax[0]", F32, Some(0x190)),
-            f("mShakeAtkAdjMin[0]", F32, Some(0x1a4)), f("mShakeAtkAdjMax[1]", F32, Some(0x194)),
-            f("mShakeAtkAdjMin[1]", F32, Some(0x1a8)), f("mShakeAtkAdjMax[2]", F32, Some(0x198)),
-            f("mShakeAtkAdjMin[2]", F32, Some(0x1ac)), f("mShakeAtkAdjMax[3]", F32, Some(0x19c)),
-            f("mShakeAtkAdjMin[3]", F32, Some(0x1b0)), f("mShakeAtkAdjMax[4]", F32, Some(0x1a0)),
-            f("mShakeAtkAdjMin[4]", F32, Some(0x1b4)), f("mShakeDefAdjMax[0]", F32, Some(0x1b8)),
-            f("mShakeDefAdjMin[0]", F32, Some(0x1cc)), f("mShakeDefAdjMax[1]", F32, Some(0x1bc)),
-            f("mShakeDefAdjMin[1]", F32, Some(0x1d0)), f("mShakeDefAdjMax[2]", F32, Some(0x1c0)),
-            f("mShakeDefAdjMin[2]", F32, Some(0x1d4)), f("mShakeDefAdjMax[3]", F32, Some(0x1c4)),
-            f("mShakeDefAdjMin[3]", F32, Some(0x1d8)), f("mShakeDefAdjMax[4]", F32, Some(0x1c8)),
-            f("mShakeDefAdjMin[4]", F32, Some(0x1dc)), f("mDownAtkAdjMax[0]", F32, Some(0x1e0)),
-            f("mDownAtkAdjMin[0]", F32, Some(0x1f4)), f("mDownAtkAdjMax[1]", F32, Some(0x1e4)),
-            f("mDownAtkAdjMin[1]", F32, Some(0x1f8)), f("mDownAtkAdjMax[2]", F32, Some(0x1e8)),
-            f("mDownAtkAdjMin[2]", F32, Some(0x1fc)), f("mDownAtkAdjMax[3]", F32, Some(0x1ec)),
-            f("mDownAtkAdjMin[3]", F32, Some(0x200)), f("mDownAtkAdjMax[4]", F32, Some(0x1f0)),
-            f("mDownAtkAdjMin[4]", F32, Some(0x204)), f("mDownDefAdjMax[0]", F32, Some(0x208)),
-            f("mDownDefAdjMin[0]", F32, Some(0x21c)), f("mDownDefAdjMax[1]", F32, Some(0x20c)),
-            f("mDownDefAdjMin[1]", F32, Some(0x220)), f("mDownDefAdjMax[2]", F32, Some(0x210)),
-            f("mDownDefAdjMin[2]", F32, Some(0x224)), f("mDownDefAdjMax[3]", F32, Some(0x214)),
-            f("mDownDefAdjMin[3]", F32, Some(0x228)), f("mDownDefAdjMax[4]", F32, Some(0x218)),
-            f("mDownDefAdjMin[4]", F32, Some(0x22c)), f("mOcdAtkAdjMax[0]", F32, Some(0x230)),
-            f("mOcdAtkAdjMin[0]", F32, Some(0x244)), f("mOcdAtkAdjMax[1]", F32, Some(0x234)),
-            f("mOcdAtkAdjMin[1]", F32, Some(0x248)), f("mOcdAtkAdjMax[2]", F32, Some(0x238)),
-            f("mOcdAtkAdjMin[2]", F32, Some(0x24c)), f("mOcdAtkAdjMax[3]", F32, Some(0x23c)),
-            f("mOcdAtkAdjMin[3]", F32, Some(0x250)), f("mOcdAtkAdjMax[4]", F32, Some(0x240)),
-            f("mOcdAtkAdjMin[4]", F32, Some(0x254)), f("mOcdDefAdjMax[0]", F32, Some(0x258)),
-            f("mOcdDefAdjMin[0]", F32, Some(0x26c)), f("mOcdDefAdjMax[1]", F32, Some(0x25c)),
-            f("mOcdDefAdjMin[1]", F32, Some(0x270)), f("mOcdDefAdjMax[2]", F32, Some(0x260)),
-            f("mOcdDefAdjMin[2]", F32, Some(0x274)), f("mOcdDefAdjMax[3]", F32, Some(0x264)),
-            f("mOcdDefAdjMin[3]", F32, Some(0x278)), f("mOcdDefAdjMax[4]", F32, Some(0x268)),
-            f("mOcdDefAdjMin[4]", F32, Some(0x27c)), f("mHpHealAtkAdjMax[0]", F32, Some(0x280)),
-            f("mHpHealAtkAdjMin[0]", F32, Some(0x294)), f("mHpHealAtkAdjMax[1]", F32, Some(0x284)),
-            f("mHpHealAtkAdjMin[1]", F32, Some(0x298)), f("mHpHealAtkAdjMax[2]", F32, Some(0x288)),
-            f("mHpHealAtkAdjMin[2]", F32, Some(0x29c)), f("mHpHealAtkAdjMax[3]", F32, Some(0x28c)),
-            f("mHpHealAtkAdjMin[3]", F32, Some(0x2a0)), f("mHpHealAtkAdjMax[4]", F32, Some(0x290)),
-            f("mHpHealAtkAdjMin[4]", F32, Some(0x2a4)), f("mHpHealDefAdjMax[0]", F32, Some(0x2a8)),
-            f("mHpHealDefAdjMin[0]", F32, Some(0x2bc)), f("mHpHealDefAdjMax[1]", F32, Some(0x2ac)),
-            f("mHpHealDefAdjMin[1]", F32, Some(0x2c0)), f("mHpHealDefAdjMax[2]", F32, Some(0x2b0)),
-            f("mHpHealDefAdjMin[2]", F32, Some(0x2c4)), f("mHpHealDefAdjMax[3]", F32, Some(0x2b4)),
-            f("mHpHealDefAdjMin[3]", F32, Some(0x2c8)), f("mHpHealDefAdjMax[4]", F32, Some(0x2b8)),
-            f("mHpHealDefAdjMin[4]", F32, Some(0x2cc)),
-            f("mStaminaHealAtkAdjMax[0]", F32, Some(0x2d0)),
-            f("mStaminaHealAtkAdjMin[0]", F32, Some(0x2e4)),
-            f("mStaminaHealAtkAdjMax[1]", F32, Some(0x2d4)),
-            f("mStaminaHealAtkAdjMin[1]", F32, Some(0x2e8)),
-            f("mStaminaHealAtkAdjMax[2]", F32, Some(0x2d8)),
-            f("mStaminaHealAtkAdjMin[2]", F32, Some(0x2ec)),
-            f("mStaminaHealAtkAdjMax[3]", F32, Some(0x2dc)),
-            f("mStaminaHealAtkAdjMin[3]", F32, Some(0x2f0)),
-            f("mStaminaHealAtkAdjMax[4]", F32, Some(0x2e0)),
-            f("mStaminaHealAtkAdjMin[4]", F32, Some(0x2f4)),
-            f("mStaminaHealDefAdjMax[0]", F32, Some(0x2f8)),
-            f("mStaminaHealDefAdjMin[0]", F32, Some(0x30c)),
-            f("mStaminaHealDefAdjMax[1]", F32, Some(0x2fc)),
-            f("mStaminaHealDefAdjMin[1]", F32, Some(0x310)),
-            f("mStaminaHealDefAdjMax[2]", F32, Some(0x300)),
-            f("mStaminaHealDefAdjMin[2]", F32, Some(0x314)),
-            f("mStaminaHealDefAdjMax[3]", F32, Some(0x304)),
-            f("mStaminaHealDefAdjMin[3]", F32, Some(0x318)),
-            f("mStaminaHealDefAdjMax[4]", F32, Some(0x308)),
-            f("mStaminaHealDefAdjMin[4]", F32, Some(0x31c)), f("mHolyAbsorpMax", U16, Some(0x320)),
-            f("mHolyAbsorpMin", U16, Some(0x322)), f("mDamageMax", F32, Some(0x324)),
-            f("mDamageMin", F32, Some(0x328)),
-        ]),
-    // DD_ONLINE/prog/rAdjustParam.cpp, DD_ONLINE/prog/rAdjustParam.h
-    class("rAdjustParam", "cAdjustParam", "ajp", 256,
-        &[],
-        &[
-            f("mParam", F32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rAnimalData.cpp, DD_ONLINE/prog/rAnimalData.h
-    class("rAnimalData", "cAnimalData", "aml", 0,
-        &[],
-        &[
-            f("mPos", Vector3, Some(0x10)), f("mAngle", Vector3, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
-    class("rAreaMasterRankData", "cAreaMasterRankData", "amr", 4,
-        &[],
-        &[
-            f("mMsgGroupSerial", U32, Some(0x8)), f("mPoint", U32, Some(0xc)),
-            f("mBonusType", U8, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
-    class("rAreaMasterSpotData", "cAreaMasterSpotData", "ams", 7,
-        &[],
-        &[
-            f("mSpotId", U32, Some(0x8)), f("mCategoryNo", U32, Some(0xc)),
-            f("mMessageId", U32, Some(0x10)), f("mStageNoMap", S32, Some(0x14)),
-            f("mPosX", F32, Some(0x18)), f("mPosY", F32, Some(0x1c)), f("mPosZ", F32, Some(0x20)),
-            f("mImageId", U16, Some(0x24)), f("mRecommendLevel", U8, Some(0x26)),
-            f("mKeyType", U8, Some(0x27)), f("mMaskType", U8, Some(0x28)),
-            f("mPosHide", Bool, Some(0x29)),
-        ]),
-    // DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
-    class("rAreaMasterSpotDetailData", "cAreaMasterSpotDetailData", "amsd", 4,
-        &[],
-        &[
-            f("mSpotId", U32, Some(0x8)),
-            list("mItemArray", "cSpotItemData", Some(0x10),
-                &[
-                    f("mItemId", U32, Some(0x8)), f("mIsFeature", Bool, Some(0xc)),
-                    f("mIsCannotPawnTake", Bool, Some(0xd)),
-                ]),
-            list("mEnemyArray", "cSpotEnemyData", Some(0x30),
-                &[
-                    f("mEnemyGroupId", U32, Some(0x8)), f("mEnemyNamedId", U32, Some(0xc)),
-                    f("mLevel", U16, Some(0x10)), f("mRank", U8, Some(0x12)),
-                ]),
-        ]),
-    // DD_ONLINE/prog/rAttackParam.cpp, DD_ONLINE/prog/rAttackParam.h, DD_ONLINE/prog/rAttackParam.cpp
-    class("rAttackParam", "cAttackParam", "atk", 110,
-        &[],
-        &[
-            f("mIndex", U16, Some(0x8)), f("mPhysAttack2", U16, Some(0xa)),
-            f("mPhysAttackRate", F32, Some(0xc)), f("mAttackType2", U8, Some(0x10)),
-            f("mWeaponBadStatusRate", F32, Some(0x14)), f("mIsPhysAttackOnly", Bool, Some(0x119)),
-            f("mMgcAttack2", U16, Some(0x12)), f("mMgcAttackRate", F32, Some(0x18)),
-            f("mElementType2", U8, Some(0x11)), f("mElement", F32, Some(0x1c)),
-            f("mShrinkRate", F32, Some(0x20)), f("mShrinkType2", U8, Some(0x24)),
-            f("mBlowRate", F32, Some(0x28)), f("mBlowType2", U8, Some(0x25)),
-            f("mDownRate", F32, Some(0x2c)), f("mShakesRate", F32, Some(0x30)),
-            f("mClimbAttackFlag2", U8, Some(0x26)), f("mClimbBonusRate", F32, Some(0x34)),
-            f("mClimbBonusRateShrink", F32, Some(0x38)), f("mClimbBonusRateBlow", F32, Some(0x3c)),
-            f("mClimbBonusRateShake", F32, Some(0x40)), f("mClimbBonusRateDown", F32, Some(0x44)),
-            f("mHpUp", F32, Some(0x48)), f("mHpUpRate", F32, Some(0x4c)),
-            f("mStaminaUp", F32, Some(0x50)), f("mStaminaUpRate", F32, Some(0x54)),
-            f("mSPReactionType2", U8, Some(0x27)), f("mWindReactionLv2", U8, Some(0x58)),
-            f("mWindReactionSpeedZ", F32, Some(0x5c)),
-            f("mWindReactionAccelerateZ", F32, Some(0x60)),
-            f("mWindReactionSpeedY", F32, Some(0x64)), f("mWindReactionGravityY", F32, Some(0x68)),
-            f("mRangeType2", U8, Some(0x59)), f("mAttackID", U16, Some(0x6e)),
-            f("mWork2", U16, Some(0x6c)), f("mHitStopTime", F32, Some(0x70)),
-            f("mHitSlowRate", F32, Some(0x74)), f("mHitStopFlag2", U8, Some(0x5b)),
-            f("mDamageAngle", F32, Some(0x78)), f("mDamageFlag", U32, Some(0x7c)),
-            f("mGroundShrinkLv2", U8, Some(0x5a)), f("mGroundShrinkSpeedZ", F32, Some(0x80)),
-            f("mGroundShrinkAccelerateZ", F32, Some(0x84)),
-            f("mGroundShrinkSpeedY", F32, Some(0x88)), f("mGroundShrinkGravityY", F32, Some(0x8c)),
-            f("mAirShrinkLv2", U8, Some(0x90)), f("mAirShrinkSpeedZ", F32, Some(0x94)),
-            f("mAirShrinkAccelerateZ", F32, Some(0x98)), f("mAirShrinkSpeedY", F32, Some(0x9c)),
-            f("mAirShrinkGravityY", F32, Some(0xa0)), f("mGroundBlowLv2", U8, Some(0x91)),
-            f("mGroundBlowSpeedZ", F32, Some(0xa4)), f("mGroundBlowAccelerateZ", F32, Some(0xa8)),
-            f("mGroundBlowSpeedY", F32, Some(0xac)), f("mGroundBlowGravityY", F32, Some(0xb0)),
-            f("mAirBlowLv2", U8, Some(0x92)), f("mAirBlowSpeedZ", F32, Some(0xb4)),
-            f("mAirBlowAccelerateZ", F32, Some(0xb8)), f("mAirBlowSpeedY", F32, Some(0xbc)),
-            f("mAirBlowGravityY", F32, Some(0xc0)), f("mBadOcdUID_1", U32, Some(0xc4)),
-            f("mOcdEndurance_1", U16, Some(0xde)), f("mBadOcdUID_2", U32, Some(0xc8)),
-            f("mOcdEndurance_2", U16, Some(0xdc)), f("mBadOcdUID_3", U32, Some(0xcc)),
-            f("mOcdEndurance_3", U16, Some(0xe0)), f("mBadOcdUID_4", U32, Some(0xd0)),
-            f("mOcdEndurance_4", U16, Some(0xe2)), f("mBadOcdUID_5", U32, Some(0xd4)),
-            f("mOcdEndurance_5", U16, Some(0xe4)), f("mGoodStatusFlag", U32, Some(0xd8)),
-            f("mBadStatusFlag2", U64, Some(0x110)), f("mGuardAngle", U32, Some(0xec)),
-            f("mGuardFlag2", U8, Some(0xe8)), f("mGuardActionRate", F32, Some(0xf0)),
-            f("mGuardDefence2", U16, Some(0xe6)), f("mGuardAttackerReaction2", U8, Some(0xe9)),
-            f("mMultiHit", Bool, Some(0x11a)), f("mMultiHitResetTime2", U16, Some(0xea)),
-            f("mHitCollisionFlag2", U16, Some(0xf4)), f("mEffectType2", U8, Some(0xf8)),
-            f("mEffectAngle2", U8, Some(0xf9)), f("mEffectFlag2", U16, Some(0xf6)),
-            f("mSeType2", U8, Some(0xfa)), f("mSeSize2", U8, Some(0xfb)),
-            f("mWepCategory2", U8, Some(0xfc)), f("mSeFlag2", U16, Some(0xfe)),
-            f("mFlag3", U64, Some(0x100)), f("mCatchType", U8, Some(0xfd)),
-            f("mCatchFlag2", U8, Some(0x93)), f("mCorePointDispTime2", U16, Some(0x108)),
-            f("mAbilityAttackFlag", U32, Some(0x10c)), f("mFreeBit", U8, Some(0x118)),
-            f("mDamageMin2", U16, Some(0x10a)),
-        ]),
-    // DD_ONLINE/prog/rBakeJoint.cpp, DD_ONLINE/prog/rBakeJoint.h, DD_ONLINE/prog/rBakeJoint.cpp
-    class("rBakeJoint", "cBakeJoint", "bjt", 3,
-        &[],
-        &[
-            f("mBake", Bool, Some(0x8)), f("mRefJnt", U8, Some(0x9)),
-        ]),
-    // DD_ONLINE/prog/rBitTable.cpp, DD_ONLINE/prog/rBitTable.h
-    class("rBitTable", "cBitTable", "btb", 2,
-        &[],
-        &[
-            f("mBitData", U64, Some(0x8)), f("mCommandType", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rBlowSaveEmLvParam", "cBlowSaveEmLvParam", "blow_save", 2,
-        &[],
-        &[
-            f("mKeyLv", U32, Some(0x8)), f("mSaveRate", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rCalcDamageAtdmAdj", "cCalcDamageAtdmAdj", "cda", 1,
-        &[],
-        &[
-            f("mAtdmRate", F32, Some(0x8)), f("mDamageAdj", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rCalcDamageAtdmAdjRate", "cCalcDamageAtdmAdjRate", "cdarate", 1,
-        &[],
-        &[
-            f("mKeyValue", F32, Some(0x8)), f("mAtdmAdjRate", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rCalcDamageLvAdj", "cCalcDamageLvAdj", "cdl", 17,
-        &[],
-        &[
-            f("mLvDiff", S16, Some(0x8)), f("mLvAdj[0]", F32, Some(0xc)),
-            f("mLvAdj[1]", F32, Some(0x10)), f("mLvAdj[2]", F32, Some(0x14)),
-            f("mLvAdj[3]", F32, Some(0x18)), f("mLvAdj[4]", F32, Some(0x1c)),
-            f("mLvAdj[5]", F32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rCatchInfoParam.cpp, DD_ONLINE/prog/rCatchInfoParam.h
-    class("rCatchInfoParam", "cCatchInfoParam", "cip", 18,
-        &[],
-        &[
-            f("mCatchType", U32, Some(0x8)), f("mCatchActionTblNo", U32, Some(0xc)),
-            f("mIsConst", Bool, Some(0x10)), f("mRevAdjust", Bool, Some(0x11)),
-            f("mConstScaleOff", Bool, Some(0x12)), f("mConstJointNo", U32, Some(0x18)),
-            f("mLoopTimer", F32, Some(0x1c)), f("mLeverGachaPoint", S32, Some(0x20)),
-            f("mIsCheckSlaveDist", Bool, Some(0x13)), f("mCheckSlaveDist", F32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rCaughtDamageRateRefTbl.cpp, DD_ONLINE/prog/rCaughtDamageRateRefTbl.h
-    class("rCaughtDamageRateRefTbl", "cCaughtDamageRateReference", "cdrr", 1,
-        &[],
-        &[
-            f("mReferenceIndex", U32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rCaughtDamageRateTbl.cpp, DD_ONLINE/prog/rCaughtDamageRateTbl.h
-    class("rCaughtDamageRateTbl", "cCaughtDamageRate", "cdrt", 1,
-        &[],
-        &[
-            f("mDamageRate", F32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rCaughtInfoParam.cpp, DD_ONLINE/prog/rCaughtInfoParam.h
-    class("rCaughtInfoParam", "cCaughtInfoParam", "caip", 15,
-        &[],
-        &[
-            f("mCatchType", U32, Some(0x8)), f("mCaughtActionTblNo", U32, Some(0xc)),
-            f("mConstOffsetPos", Vector3, Some(0x10)), f("mConstOffsetAngle", Vector3, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditCameraParam.cpp, DD_ONLINE/prog/rCharacterEditCameraParam.h
-    class("rCharacterEditCameraParam", "cCharacterEditCameraParam", "cecp", 4,
-        &[],
-        &[
-            f("mName", String, Some(0x8)), f("mUseFarParam", Bool, Some(0x10)),
-            f("mNearFarParcent", F32, Some(0x14)), f("mDefaultLength", F32, Some(0x18)),
-            f("mLimitRotateX.min", F32, Some(0x2c)), f("mLimitRotateX.max", F32, Some(0x28)),
-            f("mLimitRotateY.min", F32, Some(0x3c)), f("mLimitRotateY.max", F32, Some(0x38)),
-            f("mLimitLength.min", F32, Some(0x4c)), f("mLimitLength.max", F32, Some(0x48)),
-            f("mNear.mAttachJoint", S32, Some(0x58)), f("mNear.mCameraOffset", Vector3, Some(0x70)),
-            f("mNear.mTargetOffset", Vector3, Some(0x80)),
-            f("mNear.mGlobalOffset", Vector3, Some(0x60)), f("mFar.mAttachJoint", S32, Some(0x98)),
-            f("mFar.mCameraOffset", Vector3, Some(0xb0)),
-            f("mFar.mTargetOffset", Vector3, Some(0xc0)),
-            f("mFar.mGlobalOffset", Vector3, Some(0xa0)),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditColorDef.cpp, DD_ONLINE/prog/rCharacterEditColorDef.h
-    class("rCharacterEditColorDef", "cCharacterEditColorDef", "edt_color_def", 34,
-        &[],
-        &[
-            f("mIconNo", U32, Some(0x8)), f("mReleaseVersion", U32, Some(0xc)),
-            f("mFlag", U32, Some(0x10)), f("mUse", Bool, Some(0x14)),
-            f("mColor.x", F32, Some(0x20)), f("mColor.y", F32, Some(0x24)),
-            f("mColor.z", F32, Some(0x28)), f("mColor.w", F32, Some(0x2c)), f("r32", U32, None),
-            f("g32", U32, None), f("b32", U32, None), f("a32", U32, None),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditModelPalette.cpp, DD_ONLINE/prog/rCharacterEditModelPalette.h, DD_ONLINE/prog/rCharacterEditModelPalette.cpp
-    class("rCharacterEditModelPalette", "cCharacterEditModelPalette", "edt_mod_pal", 34,
-        &[],
-        &[
-            f("mIconNo", U32, Some(0x8)), f("mReleaseVersion", U32, Some(0xc)),
-            f("mFlag", U32, Some(0x10)), f("mUID", U32, Some(0x14)), f("mPath", U64, Some(0x18)),
-            f("mRandom", U32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditMuscle.cpp, DD_ONLINE/prog/rCharacterEditMuscle.h
-    class("rCharacterEditMuscle", "cCharacterEditMuscle", "edt_muscle", 256,
-        &[],
-        &[
-            f("mFatP", Vector3, Some(0x10)), f("mFatM", Vector3, Some(0x20)),
-            f("mMuscle", Vector3, Some(0x30)),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditPresetPalette.cpp, DD_ONLINE/prog/rCharacterEditPresetPalette.h, DD_ONLINE/prog/rCharacterEditPresetPalette.cpp
-    class("rCharacterEditPresetPalette", "cCharacterEditPresetPalette", "edt_pset_pal", 34,
-        &[],
-        &[
-            f("mIconNo", U32, Some(0x8)), f("mReleaseVersion", U32, Some(0xc)),
-            f("mFlag", U32, Some(0x10)), f("mUID", U32, Some(0x14)), f("mPath", U64, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditTexturePalette.cpp, DD_ONLINE/prog/rCharacterEditTexturePalette.h, DD_ONLINE/prog/rCharacterEditTexturePalette.cpp
-    class("rCharacterEditTexturePalette", "cCharacterEditTexturePalette", "edt_tex_pal", 34,
-        &[],
-        &[
-            f("mIconNo", U32, Some(0x8)), f("mReleaseVersion", U32, Some(0xc)),
-            f("mFlag", U32, Some(0x10)), f("mUID", U32, Some(0x14)), f("mPath", U64, Some(0x18)),
-            f("mRandom", U32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rCharacterEditVoicePalette.cpp, DD_ONLINE/prog/rCharacterEditVoicePalette.h, DD_ONLINE/prog/rCharacterEditVoicePalette.cpp
-    class("rCharacterEditVoicePalette", "cCharacterEditVoicePalette", "edt_voice_pal", 34,
-        &[],
-        &[
-            f("mIconNo", U32, Some(0x8)), f("mReleaseVersion", U32, Some(0xc)),
-            f("mFlag", U32, Some(0x10)), f("mUID", U32, Some(0x14)),
-            f("mVoiceFlag", U32, Some(0x18)), f("mNameIndex", U16, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
-    class("rChildRegionStatusParam", "cChildRegionStatusParam", "crs", 65,
-        &[],
-        &[
-            f("mNo", U32, Some(0x8)), f("mParentNo[0]", U32, Some(0xc)),
-            f("mParentNo[1]", U32, Some(0x10)), f("mAttackTolerance[0]", F32, Some(0x14)),
-            f("mAttackTolerance[1]", F32, Some(0x18)), f("mAttackTolerance[2]", F32, Some(0x1c)),
-            f("mAttackTolerance[3]", F32, Some(0x20)), f("mMagicTolerance[1]", F32, Some(0x28)),
-            f("mMagicTolerance[2]", F32, Some(0x2c)), f("mMagicTolerance[3]", F32, Some(0x30)),
-            f("mMagicTolerance[4]", F32, Some(0x34)), f("mMagicTolerance[5]", F32, Some(0x38)),
-            f("mMagicTolerance[6]", F32, Some(0x3c)), f("mShrinkAdj", F32, Some(0x40)),
-            f("mBlowAdj", F32, Some(0x44)), f("mDownAdj", F32, Some(0x48)),
-            f("mOcdAdj", F32, Some(0xd4)), f("mRageShrinkAdj", F32, Some(0xd0)),
-            f("mShrinkDamageRatePhys[0]", F32, Some(0x4c)),
-            f("mShrinkDamageRatePhys[1]", F32, Some(0x50)),
-            f("mShrinkDamageRatePhys[2]", F32, Some(0x54)),
-            f("mShrinkDamageRatePhys[3]", F32, Some(0x58)),
-            f("mShrinkDamageRateMagic[0]", F32, Some(0x5c)),
-            f("mShrinkDamageRateMagic[1]", F32, Some(0x60)),
-            f("mShrinkDamageRateMagic[2]", F32, Some(0x64)),
-            f("mShrinkDamageRateMagic[3]", F32, Some(0x68)),
-            f("mShrinkDamageRateMagic[4]", F32, Some(0x6c)),
-            f("mShrinkDamageRateMagic[5]", F32, Some(0x70)),
-            f("mShrinkDamageRateMagic[6]", F32, Some(0x74)),
-            f("mBlowDamageRatePhys[0]", F32, Some(0x78)),
-            f("mBlowDamageRatePhys[1]", F32, Some(0x7c)),
-            f("mBlowDamageRatePhys[2]", F32, Some(0x80)),
-            f("mBlowDamageRatePhys[3]", F32, Some(0x84)),
-            f("mBlowDamageRateMagic[0]", F32, Some(0x88)),
-            f("mBlowDamageRateMagic[1]", F32, Some(0x8c)),
-            f("mBlowDamageRateMagic[2]", F32, Some(0x90)),
-            f("mBlowDamageRateMagic[3]", F32, Some(0x94)),
-            f("mBlowDamageRateMagic[4]", F32, Some(0x98)),
-            f("mBlowDamageRateMagic[5]", F32, Some(0x9c)),
-            f("mBlowDamageRateMagic[6]", F32, Some(0xa0)),
-            f("mDownDamageRatePhys[0]", F32, Some(0xa4)),
-            f("mDownDamageRatePhys[1]", F32, Some(0xa8)),
-            f("mDownDamageRatePhys[2]", F32, Some(0xac)),
-            f("mDownDamageRatePhys[3]", F32, Some(0xb0)),
-            f("mDownDamageRateMagic[0]", F32, Some(0xb4)),
-            f("mDownDamageRateMagic[1]", F32, Some(0xb8)),
-            f("mDownDamageRateMagic[2]", F32, Some(0xbc)),
-            f("mDownDamageRateMagic[3]", F32, Some(0xc0)),
-            f("mDownDamageRateMagic[4]", F32, Some(0xc4)),
-            f("mDownDamageRateMagic[5]", F32, Some(0xc8)),
-            f("mDownDamageRateMagic[6]", F32, Some(0xcc)), f("mShakeAdjPhys[0]", F32, Some(0xd8)),
-            f("mShakeAdjPhys[1]", F32, Some(0xdc)), f("mShakeAdjPhys[2]", F32, Some(0xe0)),
-            f("mShakeAdjPhys[3]", F32, Some(0xe4)), f("mShakeAdjMagic[0]", F32, Some(0xe8)),
-            f("mShakeAdjMagic[1]", F32, Some(0xec)), f("mShakeAdjMagic[2]", F32, Some(0xf0)),
-            f("mShakeAdjMagic[3]", F32, Some(0xf4)), f("mShakeAdjMagic[4]", F32, Some(0xf8)),
-            f("mShakeAdjMagic[5]", F32, Some(0xfc)), f("mShakeAdjMagic[6]", F32, Some(0x100)),
-            f("mShakeAdjShake", F32, Some(0x104)), f("mHitStopAdj", F32, Some(0x108)),
-            f("mHitSlowAdj", F32, Some(0x10c)), f("mHitStopDefenceAttr", U32, Some(0x110)),
-            f("mSurface", U32, Some(0x138)), f("mIsClimbBonus", Bool, Some(0x13c)),
-            f("mIsDownWeakRegion", Bool, Some(0x13d)), f("mCorePointType", U32, Some(0x114)),
-            f("mCorePointID", S32, Some(0x118)), f("mCoreJointNo", S32, Some(0x11c)),
-            f("mCoreJointOffset", Vector3, Some(0x120)), f("mCoreEpvIndex", S32, Some(0x130)),
-            f("mCoreEpvElementNo", S32, Some(0x134)), f("mAttackReactionType[0]", U32, Some(0x140)),
-            f("mAttackReactionType[1]", U32, Some(0x144)),
-            f("mAttackReactionType[2]", U32, Some(0x148)),
-            f("mAttackReactionType[3]", U32, Some(0x14c)),
-            f("mIsElementWeakRegion[1]", Bool, Some(0x151)),
-            f("mIsElementWeakRegion[2]", Bool, Some(0x152)),
-            f("mIsElementWeakRegion[3]", Bool, Some(0x153)),
-            f("mIsElementWeakRegion[4]", Bool, Some(0x154)),
-            f("mIsElementWeakRegion[5]", Bool, Some(0x155)),
-            f("mIsElementWeakRegion[6]", Bool, Some(0x156)),
-        ]),
-    // DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
-    class("rChildRegionStatusParamList", "cChildRegionStatusParamList", "rsl", 65,
-        &[],
-        &[
-            f("mpChildRegion", Table("rChildRegionStatusParam"), Some(0x18)),
-            f("mStatusNo", U32, Some(0x8)), f("mStatusType", U32, Some(0xc)),
-            f("mStatusPrio", S32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rCollGeom.cpp, DD_ONLINE/prog/rCollGeom.h
-    class("rCollGeom", "cCollGeom", "coll_geom", 110,
-        &[],
-        &[
-            f("mShape", U8, Some(0x8)), f("mOption", U8, Some(0x9)),
-            f("mScaleOption", U8, Some(0xa)), f("mPriority", U8, Some(0xb)),
-            f("mLayer", U8, Some(0xc)), f("mDmy0", U8, Some(0xd)), f("mIndex", U16, Some(0xe)),
-            f("mJnt0", S16, Some(0x10)), f("mJnt1", S16, Some(0x12)),
-            f("mRegionNo", U16, Some(0x14)), f("mRangeCheckBaseJnt", S16, Some(0x16)),
-            f("mRadius", F32, Some(0x18)), f("mAngle0.x", F32, Some(0x20)),
-            f("mAngle0.y", F32, Some(0x24)), f("mAngle1.x", F32, Some(0x28)),
-            f("mAngle1.y", F32, Some(0x2c)), f("mOffset0", Vector3, Some(0x30)),
-            f("mOffset1", Vector3, Some(0x40)), f("mExtent", Vector3, Some(0x50)),
-            f("mIsUseData", Bool, Some(0x60)),
-        ]),
-    // DD_ONLINE/prog/rCollIndex.cpp, DD_ONLINE/prog/rCollIndex.h
-    class("rCollIndex", "cCollIndex", "coll_idx", 110,
-        &[],
-        &[
-            f("mNode", S16, Some(0x8)), f("mAttack", S16, Some(0xa)), f("mLinkID", S16, Some(0xc)),
-            f("mLinkTop", Bool, Some(0xe)),
-        ]),
-    // DD_ONLINE/prog/rCraftCapPass.cpp, DD_ONLINE/prog/rCraftCapPass.h
-    class("rCraftCapPass", "cCraftCapPassData", "ccp", 2,
-        &[],
-        &[
-            f("mRecipeId", U32, Some(0x8)), f("mStartLv", U16, Some(0xc)),
-            f("mLvCap", U16, Some(0xe)), f("mVer", U16, Some(0x10)), f("mRound", U8, Some(0x12)),
-            f("mType", U8, Some(0x13)),
-        ]),
-    // DD_ONLINE/prog/rCraftElementExp.cpp, DD_ONLINE/prog/rCraftElementExp.h
-    class("rCraftElementExp", "cCraftElementExpData", "cee", 1,
-        &[],
-        &[
-            f("mExp", U64, Some(0x8)), f("mPrice", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rCraftQuality.cpp, DD_ONLINE/prog/rCraftQuality.h
-    class("rCraftQuality", "cCraftQualityData", "cqr", 1,
-        &[],
-        &[
-            f("mItemNo", U32, Some(0x8)), f("mBonus", U32, Some(0xc)),
-            f("mRankLimit", U16, Some(0x10)), f("mLv", U8, Some(0x12)),
-        ]),
-    // DD_ONLINE/prog/rCraftSkillCost.cpp, DD_ONLINE/prog/rCraftSkillCost.h
-    class("rCraftSkillCost", "cCraftSkillCostData", "ckc", 2,
-        &[],
-        &[
-            f("mTotal", U32, Some(0x8)), f("mCostRate1", F32, Some(0xc)),
-            f("mCostRate2", F32, Some(0x10)), f("mCostRate3", F32, Some(0x14)),
-            f("mCostRate4", F32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rCraftSkillSpd.cpp, DD_ONLINE/prog/rCraftSkillSpd.h
-    class("rCraftSkillSpd", "cCraftSkillSpdData", "cks", 3,
-        &[],
-        &[
-            f("mSpdRate1", U32, Some(0x8)), f("mSpdRate2", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rCraftUpGradeExp.cpp, DD_ONLINE/prog/rCraftUpGradeExp.h
-    class("rCraftUpGradeExp", "cCraftUpGradeExpData", "cuex", 1,
-        &[],
-        &[
-            f("mExpMax", U64, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rShlLimit.cpp, DD_ONLINE/prog/rShlLimit.h
-    class("rCustimShlLimit", "cCustomShlLimit", "csl", 1,
-        &[],
-        &[
-            f("mLimitId", S32, Some(0x8)), f("mShlMaxNum", U32, Some(0xc)),
-            f("mLimitType", U32, Some(0x10)), f("mKillType", U32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rDamageSaveEmLvParam", "cDamageSaveEmLvParam", "damage_save", 2,
-        &[],
-        &[
-            f("mKeyLv", U32, Some(0x8)), f("mSaveParamA", F32, Some(0xc)),
-            f("mSaveParamB", F32, Some(0x10)), f("mSaveParamC", F32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rDamageSpecialAdj", "cDamageSpecialAdj", "damage_spAdj", 2,
-        &[],
-        &[
-            f("mDamageRate", F32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rDmJobAdjParam", "cDmJobAdjParam", "dja", 9,
-        &[],
-        &[
-            f("mJobType", U32, Some(0x8)), f("mActionRateAdj", F32, Some(0xc)),
-            f("mDamageAdj", F32, Some(0x10)), f("mStaminaDamageAdj", F32, Some(0x14)),
-            f("mEnchantDamageAdj", F32, Some(0x18)), f("mAbilityBlowAdj", F32, Some(0x1c)),
-            f("mHumanEmOcdAdj", F32, Some(0x20)), f("mTiredDamageAdj", F32, Some(0x24)),
-            f("mChanceDamageAdj", F32, Some(0x28)), f("mAtDmRateMaxPhys", F32, Some(0x2c)),
-            f("mAtDmRateMaxMagic", F32, Some(0x30)), f("mHealBaseMagicAdjAdd", F32, Some(0x34)),
-            f("mHealBaseMagicAdjMulti", F32, Some(0x38)), f("mHealWepMagicAdjAdd", F32, Some(0x3c)),
-            f("mHealWepMagicAdjMulti", F32, Some(0x40)), f("mShrinkBlowSaveAdj", F32, Some(0x44)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rDmJobPawnAdjParam", "cDmJobPawnAdjParam", "dja_pawn", 2,
-        &[],
-        &[
-            f("mJobType", U32, Some(0x8)), f("mBaseAttackAdj", F32, Some(0xc)),
-            f("mBaseMagicAttackAdj", F32, Some(0x10)), f("mBaseBlowShrinkAdj", F32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rDmLvPawnAdjParam", "cDmLvPawnAdjParam", "cdl_pawn", 2,
-        &[],
-        &[
-            f("mKeyLv", U32, Some(0x8)), f("mLvAdjRateBase", F32, Some(0xc)),
-            f("mLvAdjRateWep", F32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rDmVecWeightParam.cpp, DD_ONLINE/prog/rDmVecWeightParam.h
-    class("rDmVecWeightParam", "cDmVecWeightParam", "dvw", 1,
-        &[],
-        &[
-            f("mWeight", F32, Some(0x8)), f("mWeightAdjSpeedXZ", F32, Some(0xc)),
-            f("mWeightAdjSpeedY", F32, Some(0x10)), f("mWeightAdjAccXZ", F32, Some(0x14)),
-            f("mWeightAdjAccY", F32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rEmBaseInfoSv.cpp, DD_ONLINE/prog/rEmBaseInfoSv.h
-    class("rEmBaseInfoSv", "cEmBaseInfoSv", "ebi_sv", 8,
-        &[],
-        &[
-            f("mEnemyID", U32, Some(0x8)), f("mEmCategory", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rEmDamageDirInfo.cpp, DD_ONLINE/prog/rEmDamageDirInfo.h
-    class("rEmDamageDirInfo", "cEmDamageDirInfo", "edv", 2,
-        &[],
-        &[
-            f("mEmCategory", U32, Some(0x8)), f("mDmReactionType", U32, Some(0xc)),
-            f("mDirJudgeType", U32, Some(0x10)), f("mIsAdjustDir", Bool, Some(0x14)),
-            f("mIsWeightSpeedXZ", Bool, Some(0x15)), f("mIsWeightSpeedY", Bool, Some(0x16)),
-            f("mIsWeightAccXZ", Bool, Some(0x17)), f("mIsWeightAccY", Bool, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rEmDmgTimerTbl.cpp, DD_ONLINE/prog/rEmDmgTimerTbl.h
-    class("rEmDmgTimerTbl", "cEmDmgTimerTbl", "dtt", 2,
-        &[],
-        &[
-            f("mType", U32, Some(0x8)), f("mTimer", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rEmLvUpParam.cpp, DD_ONLINE/prog/rEmLvUpParam.h
-    class("rEmLvUpParam", "cEmLvUpParam", "lup", 7,
-        &[],
-        &[
-            f("mLv", U32, Some(0x8)), f("mHp_Cor[0]", F32, Some(0xc)),
-            f("mShP_Cor[0]", F32, Some(0x34)), f("mBlP_Cor[0]", F32, Some(0x5c)),
-            f("mHp_Cor[1]", F32, Some(0x10)), f("mShP_Cor[1]", F32, Some(0x38)),
-            f("mBlP_Cor[1]", F32, Some(0x60)), f("mHp_Cor[2]", F32, Some(0x14)),
-            f("mShP_Cor[2]", F32, Some(0x3c)), f("mBlP_Cor[2]", F32, Some(0x64)),
-            f("mHp_Cor[3]", F32, Some(0x18)), f("mShP_Cor[3]", F32, Some(0x40)),
-            f("mBlP_Cor[3]", F32, Some(0x68)), f("mHp_Cor[4]", F32, Some(0x1c)),
-            f("mShP_Cor[4]", F32, Some(0x44)), f("mBlP_Cor[4]", F32, Some(0x6c)),
-            f("mHp_Cor[5]", F32, Some(0x20)), f("mShP_Cor[5]", F32, Some(0x48)),
-            f("mBlP_Cor[5]", F32, Some(0x70)), f("mHp_Cor[6]", F32, Some(0x24)),
-            f("mShP_Cor[6]", F32, Some(0x4c)), f("mBlP_Cor[6]", F32, Some(0x74)),
-            f("mHp_Cor[7]", F32, Some(0x28)), f("mShP_Cor[7]", F32, Some(0x50)),
-            f("mBlP_Cor[7]", F32, Some(0x78)), f("mHp_Cor[8]", F32, Some(0x2c)),
-            f("mShP_Cor[8]", F32, Some(0x54)), f("mBlP_Cor[8]", F32, Some(0x7c)),
-            f("mHp_Cor[9]", F32, Some(0x30)), f("mShP_Cor[9]", F32, Some(0x58)),
-            f("mBlP_Cor[9]", F32, Some(0x80)), f("mOcd_Cor", F32, Some(0x84)),
-            f("mAttackWepPhys_Cor", F32, Some(0x88)), f("mAttackWepMagic_Cor", F32, Some(0x8c)),
-            f("mDefenceWepPhys_Cor", F32, Some(0x90)), f("mDefenceWepMagic_Cor", F32, Some(0x94)),
-            f("mAttackBasePhys_Cor", F32, Some(0x98)), f("mAttackBaseMagic_Cor", F32, Some(0x9c)),
-            f("mDefenceBasePhys_Cor", F32, Some(0xa0)), f("mDefenceBaseMagic_Cor", F32, Some(0xa4)),
-            f("mPower_Cor", F32, Some(0xa8)), f("mGuardDefBase_Cor", F32, Some(0xac)),
-            f("mGuardDefWep_Cor", F32, Some(0xb0)), f("mDownP_Cor", F32, Some(0xb4)),
-            f("mShakeP_Cor", F32, Some(0xb8)),
-        ]),
-    // DD_ONLINE/prog/rEmScaleTable.cpp, DD_ONLINE/prog/rEmScaleTable.h
-    class("rEmScaleTable", "cEmScaleTable", "esl", 257,
-        &[],
-        &[
-            f("mBoneNo", U32, Some(0x8)), f("mFrame", F32, Some(0xc)),
-            f("mScale", Vector3, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rEmScrAdjust.cpp, DD_ONLINE/prog/rEmScrAdjust.h
-    class("rEmScrAdjust", "cEmScrAdjust", "em_scr_adj", 4,
-        &[],
-        &[
-            f("mRadius", F32, Some(0x8)), f("mHeight", F32, Some(0xc)),
-            f("mFallLimit", F32, Some(0x10)), f("mNormalCheckRange", F32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rEmSoundTable.cpp, DD_ONLINE/prog/rEmSoundTable.h
-    class("rEmSoundTable", "cEmSoundTable", "esn", 261,
-        &[],
-        &[
-            f("mIdx", U32, Some(0x8)), f("mSoundResNo", U32, Some(0x10)),
-            f("mSoundNo", U32, Some(0x14)), f("mAttachFlag", Bool, Some(0x18)),
-            f("mRequestType", U32, Some(0x1c)), f("mBoneNo", S32, Some(0x20)),
-            f("mOffsetPos", Vector3, Some(0x30)), f("mDieIsNoCall", Bool, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rEmStatusAdj.cpp, DD_ONLINE/prog/rEmStatusAdj.h
-    class("rEmStatusAdj", "cEmStatusAdj", "esa", 1,
-        &[],
-        &[
-            f("mDamageAtkAdj", F32, Some(0x8)), f("mShrinkAtkAdj", F32, Some(0xc)),
-            f("mBlowAtkAdj", F32, Some(0x10)), f("mStaminaDamageAtkAdj", F32, Some(0x14)),
-            f("mOcdAtkAdj", F32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rEmWarpParam.cpp, DD_ONLINE/prog/rEmWarpParam.h
-    class("rEmWarpParam", "cEmWarpParam", "ewp", 3,
-        &[],
-        &[
-            f("mWarpDist[0]", F32, Some(0x8)), f("mWarpDist[1]", F32, Some(0xc)),
-            f("mWarpDist[2]", F32, Some(0x10)), f("mGroundCheckDist", F32, Some(0x14)),
-            f("mIsGroundCheckExtend", Bool, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rEmWeakSafe.cpp, DD_ONLINE/prog/rEmWeakSafe.h
-    class("rEmWeakSafe", "cEmWeakSafe", "wallmaria", 1,
-        &[],
-        &[
-            f("mParentJntNo", S32, Some(0x8)), f("mKeepSphereRad", F32, Some(0xc)),
-            f("mOffset.x", F32, Some(0x20)), f("mOffset.y", F32, Some(0x24)),
-            f("mOffset.z", F32, Some(0x28)), f("mSafeJntNo", S32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rEmWorkRateTable.cpp, DD_ONLINE/prog/rEmWorkRateTable.h
-    class("rEmWorkRateTable", "cEmWorkRateTable", "ewk", 258,
-        &[],
-        &[
-            f("mWorkRate", F32, Some(0x8)), f("mWorkRateStatus", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rEmblemColorTable.cpp, DD_ONLINE/prog/rEmblemColorTable.h
-    class("rEmblemColorTable", "cEmblemColorTable", "ect", 3,
-        &[],
-        &[
-            f("rr", S32, None), f("gg", S32, None), f("bb", S32, None), f("aa", S32, None),
-        ]),
-    // DD_ONLINE/prog/rEnemyBloodStain.cpp, DD_ONLINE/prog/rEnemyBloodStain.h
-    class("rEnemyBloodStain", "cEnemyBloodStain", "ebs", 1,
-        &[],
-        &[
-            f("mBloodStainType", S32, Some(0x8)), f("mHpRateLv1", F32, Some(0xc)),
-            f("mHpRateLv2", F32, Some(0x10)), f("mHpRateLv3", F32, Some(0x14)),
-            f("mRegionNoLv1", S32, Some(0x18)), f("mRegionNoLv2", S32, Some(0x1c)),
-            f("mRegionNoLv3", S32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rEnemyGroup.cpp, DD_ONLINE/prog/rEnemyGroup.h
-    class("rEnemyGroup", "cEnemyGroup", "emg", 1,
-        &[],
-        &[
-            f("mEnemyGroupId", U32, Some(0x8)), f("mMsgIndex", U32, Some(0xc)),
-            list("mEmList", "cEnemyGroup::cEmList", Some(0x10),
-                &[
-                    f("mEmId", U32, Some(0x8)),
-                ]),
-        ]),
-    // DD_ONLINE/prog/rEnemyLocalEst.cpp, DD_ONLINE/prog/rEnemyLocalEst.h
-    class("rEnemyLocalEst", "cEnemyLocalEstTable", "ele", 259,
-        &[],
-        &[
-            f("mIdx", U32, Some(0x8)), f("mBitNo", U32, Some(0x14)), f("mStatus", U32, Some(0x10)),
-            f("mCheckBit", Bool, Some(0x18)), f("mPlayAlways", Bool, Some(0x19)),
-            f("mControlType", U32, Some(0x1c)), f("mControlIndex", U32, Some(0x20)),
-            f("mBitContrlCommand", U32, Some(0x24)), f("mSetUpOff", Bool, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rEnemyLocalShelTable.cpp, DD_ONLINE/prog/rEnemyLocalShelTable.h
-    class("rEnemyLocalShelTable", "cEnemyLocalShelTable", "esh", 260,
-        &[],
-        &[
-            f("mIdx", U32, Some(0x8)), f("mShellNo", U32, Some(0xc)),
-            f("mDieIsNoCall", Bool, Some(0x14)), f("mSyncFlagMax32", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rEnemyMaterialTable.cpp, DD_ONLINE/prog/rEnemyMaterialTable.h
-    class("rEnemyMaterialTable", "cEnemyMaterialTable", "ema", 260,
-        &[],
-        &[
-            f("mIdx", U32, Some(0x8)), f("mMaterialType", U32, Some(0xc)),
-            f("mMaterialNo", S32, Some(0x10)), f("mMaterialWeakPointNo", U32, Some(0x14)),
-            f("mMaterialAnimationType", U32, Some(0x18)), f("mDieIsNoCall", Bool, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rEnemyReactResEx.cpp, DD_ONLINE/prog/rEnemyReactResEx.h, DD_ONLINE/prog/rEnemyReactResEx.cpp
-    class("rEnemyReactResEx", "cEnemyReactRes", "era", 6,
-        &[
-            f("mOverallConditionsType", U32, Some(0x7c)), f("mOverallConditions0", F32, Some(0x80)),
-            f("mOverallConditions1", F32, Some(0x84)),
-            f("mOverallConditionsReverse", Bool, Some(0x91)),
-            f("mOverallConditionsBitMode", Bool, Some(0x90)), f("mWhereType[0]", U32, Some(0x94)),
-            f("mWhereNo[0]", S32, Some(0xb4)), f("mWhereType[1]", U32, Some(0x98)),
-            f("mWhereNo[1]", S32, Some(0xb8)), f("mWhereType[2]", U32, Some(0x9c)),
-            f("mWhereNo[2]", S32, Some(0xbc)), f("mWhereType[3]", U32, Some(0xa0)),
-            f("mWhereNo[3]", S32, Some(0xc0)), f("mWhereType[4]", U32, Some(0xa4)),
-            f("mWhereNo[4]", S32, Some(0xc4)), f("mWhereType[5]", U32, Some(0xa8)),
-            f("mWhereNo[5]", S32, Some(0xc8)), f("mWhereType[6]", U32, Some(0xac)),
-            f("mWhereNo[6]", S32, Some(0xcc)), f("mWhereType[7]", U32, Some(0xb0)),
-            f("mWhereNo[7]", S32, Some(0xd0)), f("mWhereNoRev", Bool, Some(0xd4)),
-            f("mPlayTypeGuard", U32, Some(0xf4)), f("mPlayTypeNamed", U32, Some(0xf8)),
-            f("mPlayTypeAnger", U32, Some(0xfc)), f("mPlayTypeNanteki", U32, Some(0x100)),
-            f("mPlayTypeYojinoboriAttack", U32, Some(0x104)), f("mPlayTypeHP", Bool, Some(0xd5)),
-            f("mPlayTypeHPParam[0]", F32, Some(0xd8)), f("mPlayTypeHPParam[1]", F32, Some(0xdc)),
-            f("mPlayTypeHPParamReverse", Bool, Some(0xe0)), f("mPlayTypeUseSeq", U32, Some(0xe4)),
-            f("mPlayTypeUseSeqWorkNo", U32, Some(0xe8)), f("mPlayTypeSeqNo", U32, Some(0xec)),
-            f("mPlayTypeSeqWorkNo", U32, Some(0xf0)), f("mCountType[0]", Bool, Some(0x108)),
-            f("mCountType[1]", Bool, Some(0x109)), f("mCountType[2]", Bool, Some(0x10a)),
-            f("mCountType[3]", Bool, Some(0x10b)), f("mCountType[4]", Bool, Some(0x10c)),
-            f("mCountType[5]", Bool, Some(0x10d)), f("mCountType[6]", Bool, Some(0x10e)),
-            f("mCountType[7]", Bool, Some(0x10f)), f("mCountType[8]", Bool, Some(0x110)),
-            f("mCountType[9]", Bool, Some(0x111)), f("mCountType[10]", Bool, Some(0x112)),
-            f("mCountType[11]", Bool, Some(0x113)), f("mResetTypeBlow", Bool, Some(0x114)),
-            f("mResetTypeBlowCount", U32, Some(0x118)), f("mResetTypeShrink", Bool, Some(0x11c)),
-            f("mResetTypeShrinkCount", U32, Some(0x120)), f("mResetTypeDown", Bool, Some(0x124)),
-            f("mResetTypeDownCount", U32, Some(0x128)), f("mResetType", U32, Some(0x12c)),
-            f("mFResetParam", F32, Some(0x130)), f("mUResetParam", U32, Some(0x134)),
-            f("mResultThinkTable", Bool, Some(0x138)), f("mResultThinkTableNo", S32, Some(0x13c)),
-            f("mResultThinkTableActionGet", Bool, Some(0x140)),
-            f("mResultAction", Bool, Some(0x141)), f("mResultActionNo", U32, Some(0x144)),
-            f("mOverallConditionsBit", U64, Some(0x88)),
-        ],
-        &[
-            f("mCountStart", U32, Some(0x8)), f("mCountEnd", U32, Some(0xc)),
-            f("mPercent", F32, Some(0x10)), f("mParam0", S32, Some(0x14)),
-            f("mParam1", S32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rEnemyStatusChange.cpp, DD_ONLINE/prog/rEnemyStatusChange.h
-    class("rEnemyStatusChange", "cEnemyStatusChange", "est", 9,
-        &[],
-        &[
-            f("mGroupNo", U32, Some(0x8)), f("mGroupSubNo", U32, Some(0xc)),
-            f("mNextGroupSubNo", U32, Some(0x10)), f("mNextGroupSubOneGo", Bool, Some(0x14)),
-            f("mSelectNo", U32, Some(0x28)), f("mType", U32, Some(0x18)),
-            f("mRepeatSetting", U32, Some(0x20)), f("mChangeStatus", U32, Some(0x24)),
-            f("mSystemParamWait", F32, Some(0x40)), f("mParam[0]", F32, Some(0x2c)),
-            f("mParam[1]", F32, Some(0x30)), f("mSystemParam[0]", F32, Some(0x34)),
-            f("mSystemParam[1]", F32, Some(0x38)), f("mSystemParam[2]", F32, Some(0x3c)),
-            f("mBitContrlCommand", U32, Some(0x44)), f("mTypeReverse", Bool, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rEquipPreset.cpp, DD_ONLINE/prog/rEquipPreset.h, DD_ONLINE/prog/rEquipPreset.cpp
-    class("rEquipPreset", "cEquipPreset", "equip_preset", 7,
-        &[],
-        &[
-            f("mItemId", U32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rEquipPresetPalette.cpp, DD_ONLINE/prog/rEquipPresetPalette.h
-    class("rEquipPresetPalette", "cEquipPresetPalette", "epp", 34,
-        &[],
-        &[
-            f("mIconNo", U32, Some(0x8)), f("mReleaseVersion", U32, Some(0xc)),
-            f("mFlag", U32, Some(0x10)), f("mPresetTagID", U32, Some(0x14)),
-            f("mPresetOption", U32, Some(0x18)), f("mIconID", U32, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
-    class("rErosionInfoRes", "cErosionInfoRes", "reg_info", 2,
-        &[],
-        &[
-            f("mRegenerateTimer[0]", F32, Some(0x8)), f("mRegenerateTimer[1]", F32, Some(0xc)),
-            f("mRegenerateTimer[2]", F32, Some(0x10)), f("mRegenerateTimer[3]", F32, Some(0x14)),
-            f("mCancelTimer[1]", F32, Some(0x1c)), f("mCancelTimer[2]", F32, Some(0x20)),
-            f("mCancelTimer[3]", F32, Some(0x24)), f("mCancelTimer[4]", F32, Some(0x28)),
-        ]),
-    // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
-    class("rErosionRegion", "cErosionRegionRes", "reg_ersion", 6,
-        &[],
-        &[
-            f("mRegionCategory", S32, Some(0x8)), f("mJointNo", S32, Some(0x10)),
-            f("mBreakShlIndex", S32, Some(0x14)), f("mGenerateShlIndex", S32, Some(0x18)),
-            f("mJointNo2", S32, Some(0x1c)), f("mBreakShlIndex2", S32, Some(0x20)),
-            f("mGenerateShlIndex2", S32, Some(0x24)), f("mJointNo3", S32, Some(0x28)),
-            f("mBreakShlIndex3", S32, Some(0x2c)), f("mGenerateShlIndex3", S32, Some(0x30)),
-            f("mScaleJointNo", S32, Some(0x34)), f("mScaleJointNo2", S32, Some(0x38)),
-            f("mScaleChangeType", S32, Some(0x3c)),
-        ]),
-    // DD_ONLINE/prog/rErosionRegionScaleChange.cpp, DD_ONLINE/prog/rErosionRegionScaleChange.h
-    class("rErosionRegionScaleChange", "cErosionRegionScaleChange", "scl_change", 1,
-        &[],
-        &[
-            f("mInitScale", Vector3, Some(0x10)), f("mChangeFrame", F32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rErosionShakeConvert", "cErosionShakeConvert", "ero_addTime", 1,
-        &[],
-        &[
-            f("mKeyShakesRate", F32, Some(0x8)), f("mAddCoreTime", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
-    class("rErosionSmallInfoRes", "cErosionSmallInfoRes", "eroSmall_info", 4,
-        &[],
-        &[
-            f("mCancelTimer", F32, Some(0x8)), f("mCancelWaitTimer", F32, Some(0xc)),
-            f("mScaleActiveRate", F32, Some(0x10)), f("mScaleInActiveMax", F32, Some(0x14)),
-            f("mScaleInActiveMin", F32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
-    class("rErosionSuperInfoRes", "cErosionSuperInfoRes", "eroSuper_info", 4,
-        &[],
-        &[
-            f("mCorepointType", S32, Some(0x8)), f("mAdjustDamageRate", F32, Some(0xc)),
-            f("mApearTime", F32, Some(0x10)), f("mRegionCategory", S32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rEvaluationTable.cpp, DD_ONLINE/prog/rEvaluationTable.h
-    class("rEvaluationTable", "cEvaluationTable", "evl", 4,
-        &[],
-        &[
-            f("mEvalutionCategory", U32, Some(0x8)), f("mEvalutionCategoryMax", U32, Some(0xc)),
-            f("mEvalutionCategoryDecPer", F32, Some(0x10)),
-            f("mEvalutionCategoryHosei", F32, Some(0x14)),
-            f("mEvalutionCategoryEizokuHosei", F32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rEventParam.cpp, DD_ONLINE/prog/rEventParam.h
-    class("rEventParam", "cEventParam", "evp", 18,
-        &[],
-        &[
-            f("mType", U16, Some(0x8)), f("mStage", U16, Some(0xa)), f("mEvNo", U16, Some(0xc)),
-            f("mFlag", U16, Some(0xe)), f("mFname", String, Some(0x10)),
-            f("mQuestId", U32, Some(0x18)), f("mLightCtrl", U32, Some(0x1c)),
-            f("mStartFadeType", U8, Some(0x20)), f("mEndFadeType", U8, Some(0x21)),
-            f("mSubMixerBefore", S16, Some(0x22)), f("mSubMixerAfter", S16, Some(0x24)),
-            f("mOmAQCScale", F32, Some(0x48)),
-            list("mOmList", "cEventParam::cOmList", Some(0x28),
-                &[
-                    f("mOmId", U32, Some(0x8)), f("mCtrlType", U16, Some(0xc)),
-                    f("mLotType", U16, Some(0xe)), f("mGroupNo", S16, Some(0x10)),
-                    f("mSetId", S16, Some(0x12)),
-                ]),
-        ]),
-    // DD_ONLINE/prog/rFacialEditJointPreset.cpp, DD_ONLINE/prog/rFacialEditJointPreset.h
-    class("rFacialEditJointPreset", "cFacialEditJointPreset", "fedt_jntpreset", 256,
-        &[],
-        &[
-            f("mJntNo", S32, Some(0x8)), f("mTrans", Vector3, Some(0x10)),
-            f("mRot", Vector3, Some(0x20)), f("mScale", Vector3, Some(0x30)),
-        ]),
-    // DD_ONLINE/prog/rFatAdjust.cpp, DD_ONLINE/prog/rFatAdjust.h
-    class("rFatAdjust", "cFatAdjust", "fat_adjust", 4,
-        &[],
-        &[
-            f("mThreshold", F32, Some(0x8)), f("mRot", Vector3, Some(0x10)),
-            f("mTrans", Vector3, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rFurnitureData.cpp, DD_ONLINE/prog/rFurnitureData.h
-    class("rFurnitureData", "cFurnitureData", "fnd", 4,
-        &[],
-        &[
-            f("mOmId", U32, Some(0x8)), f("mPos", Vector3, Some(0x10)),
-            f("mAngle", Vector3, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
-    class("rFurnitureGroup", "cFurnitureGroup", "fng", 1,
-        &[],
-        &[
-            f("mID", U32, Some(0x8)), f("mCameraNo", U32, Some(0xc)), f("mGmdIdx", U32, Some(0x10)),
-            f("mSortNo", U8, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
-    class("rFurnitureItem", "cFurnitureItem", "fni", 1,
-        &[],
-        &[
-            f("mItemId", U32, Some(0x8)), f("mLayoutId", U32, Some(0xc)),
-            f("mOmId", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
-    class("rFurnitureLayout", "cFurnitureLayout", "fnl", 1,
-        &[],
-        &[
-            f("mID", U32, Some(0x8)), f("mIsRemovable", Bool, Some(0x10)),
-            f("mGroupId", U32, Some(0xc)), f("mGmdIdx", U32, Some(0x14)),
-            f("mSortNo", U8, Some(0x11)),
-        ]),
-    // DD_ONLINE/prog/rGUIDogmaOrb.cpp, DD_ONLINE/prog/rGUIDogmaOrb.h
-    class("rGUIDogmaOrb", "cGUIDogmaOrbRes", "dgm", 1,
-        &[],
-        &[
-            f("mElementId", U32, Some(0x8)), f("mParamType", U32, Some(0xc)),
-            f("mParamId", U32, Some(0x10)), f("mParamValue", U32, Some(0x14)),
-            f("mRequireOrb", U32, Some(0x18)), f("mIconNo", U32, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rGatheringItem.cpp, DD_ONLINE/prog/rGatheringItem.h
-    class("rGatheringItem", "cGatheringItem", "gat", 1,
-        &[],
-        &[
-            f("mItemNo", U32, Some(0x8)), f("mType", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rHeadCtrl.cpp, DD_ONLINE/prog/rHeadCtrl.h, DD_ONLINE/prog/rHeadCtrl.cpp
-    class("rHeadCtrl", "cHeadCtrl", "head_ctrl", 1,
-        &[
-            f("mBaseJntNo", S32, Some(0x7c)), f("mBaseAngleSpeed", F32, Some(0x80)),
-            f("mBaseAngleLimit.x", F32, Some(0x88)), f("mBaseAngleLimit.y", F32, Some(0x8c)),
-            f("mPitchSpeed", F32, Some(0x90)), f("mBasePitchLimit.x", F32, Some(0x98)),
-            f("mBasePitchLimit.y", F32, Some(0x9c)), f("mSafeRange.x", F32, Some(0xa0)),
-            f("mSafeRange.y", F32, Some(0xa4)), f("mMotionSync", U32, Some(0xa8)),
-            f("mSeqPage", U32, Some(0xac)), f("mSeqNo", U32, Some(0xb0)),
-        ],
-        &[
-            f("mJntNo", S32, Some(0x8)), f("mAngleBlend", F32, Some(0xc)),
-            f("mAngleLimit.x", F32, Some(0x10)), f("mAngleLimit.y", F32, Some(0x14)),
-            f("mLocal", Bool, Some(0x18)), f("mLocalAxis", U32, Some(0x1c)),
-            f("mPitchBlend", F32, Some(0x20)), f("mPitchLimit.x", F32, Some(0x28)),
-            f("mPitchLimit.y", F32, Some(0x2c)),
-        ]),
-    // DD_ONLINE/prog/rHumanEnemyCustomSkill.cpp, DD_ONLINE/prog/rHumanEnemyCustomSkill.h
-    class("rHumanEnemyCustomSkill", "cHumanEnemyCustomSkill", "hmcs", 3,
-        &[],
-        &[
-            f("mId", U32, Some(0x8)), f("mCustomSkill0", U32, Some(0xc)),
-            f("mCustomSkill1", U32, Some(0x10)), f("mCustomSkill2", U32, Some(0x14)),
-            f("mCustomSkill3", U32, Some(0x18)), f("mCustomLevel0", U32, Some(0x1c)),
-            f("mCustomLevel1", U32, Some(0x20)), f("mCustomLevel2", U32, Some(0x24)),
-            f("mCustomLevel3", U32, Some(0x28)),
-        ]),
-    // DD_ONLINE/prog/rHumanEnemyEquip.cpp, DD_ONLINE/prog/rHumanEnemyEquip.h
-    class("rHumanEnemyEquip", "cHumanEnemyEquip", "hmeq", 3,
-        &[],
-        &[
-            f("mId", U32, Some(0x8)), f("mMainWeaponId", U32, Some(0xc)),
-            f("mSubWeaponId", U32, Some(0x10)), f("mWearTopId", U32, Some(0x14)),
-            f("mWearBottomId", U32, Some(0x18)), f("mHeadId", U32, Some(0x1c)),
-            f("mArmorId", U32, Some(0x20)), f("mHandId", U32, Some(0x24)),
-            f("mLegId", U32, Some(0x28)), f("mAccessoryId", U32, Some(0x2c)),
-            f("mJewelry", U32, Some(0x30)),
-        ]),
-    // DD_ONLINE/prog/rHumanEnemyParam.cpp, DD_ONLINE/prog/rHumanEnemyParam.h
-    class("rHumanEnemyParam", "cHumanEnemyParam", "hmeparam", 10,
-        &[],
-        &[
-            f("mLv_pri", U16, Some(0x8)), f("mMaxHp", U32, Some(0x70)),
-            f("mAtk_pri", U32, Some(0x18)), f("mWepAtk", U32, Some(0x78)),
-            f("mDef_pri", U32, Some(0x1c)), f("mMAtk_pri", U32, Some(0x20)),
-            f("mWepMAtk", U32, Some(0x7c)), f("mMDef_pri", U32, Some(0x24)),
-            f("mStrength_pri", U32, Some(0x28)), f("mStanPower_pri", U32, Some(0x34)),
-            f("mConstitution_pri", U32, Some(0x38)), f("mFireResist_pri", S16, Some(0x48)),
-            f("mIceResist_pri", S16, Some(0x4a)), f("mThunderResist_pri", S16, Some(0x4c)),
-            f("mHolyResist_pri", S16, Some(0x4e)), f("mDarkResist_pri", S16, Some(0x50)),
-            f("mSpreadResist_pri", U8, Some(0x52)), f("mFreezeResist_pri", U8, Some(0x53)),
-            f("mShockResist_pri", U8, Some(0x54)), f("mAbsorbResist_pri", U8, Some(0x55)),
-            f("mDarkElmResist_pri", U8, Some(0x56)), f("mPoisonResist_pri", U8, Some(0x57)),
-            f("mSlowResist_pri", U8, Some(0x58)), f("mSleepResist_pri", U8, Some(0x59)),
-            f("mStunResist_pri", U8, Some(0x5a)), f("mWetResist_pri", U8, Some(0x5b)),
-            f("mOilResist_pri", U8, Some(0x5c)), f("mSealResist_pri", U8, Some(0x5d)),
-            f("mCurseResist_pri", U8, Some(0x5e)), f("mSoftResist_pri", U8, Some(0x5f)),
-            f("mStoneResist_pri", U8, Some(0x60)), f("mGoldResist_pri", U8, Some(0x61)),
-            f("mFireReduceResist_pri", U8, Some(0x62)), f("mIceReduceResist_pri", U8, Some(0x63)),
-            f("mThunderReduceResist_pri", U8, Some(0x64)),
-            f("mHolyReduceResist_pri", U8, Some(0x65)), f("mDarkReduceResist_pri", U8, Some(0x66)),
-            f("mAtkDownResist_pri", U8, Some(0x67)), f("mDefDownResist_pri", U8, Some(0x68)),
-            f("mMAtkDownResist_pri", U8, Some(0x69)), f("mMDefDownResist_pri", U8, Some(0x6a)),
-            f("mGuardDef", U32, Some(0x74)), f("mReturnTerritoryContTime", F32, Some(0x84)),
-            f("mBeardownEffective", U8, Some(0x88)), f("mGuardCounterCnt", U32, Some(0x80)),
-            f("mErosionResist_pri", U8, Some(0x6b)), f("mItemSealResist_pri", U8, Some(0x6c)),
-        ]),
-    // DD_ONLINE/prog/rHumanEnemyPreset.cpp, DD_ONLINE/prog/rHumanEnemyPreset.h
-    class("rHumanEnemyPreset", "cHumanEnemyPreset", "hmpre", 7,
-        &[],
-        &[
-            f("mId", U32, Some(0x8)), f("mCustomSkillListId", U32, Some(0xc)),
-            f("mEquipListId", U32, Some(0x10)), f("mEditType", U32, Some(0x14)),
-            f("mIsDisableMontageRandam", Bool, Some(0x18)),
-            f("mIsDisableBeginBattleVoice", Bool, Some(0x19)),
-            f("mIsOriginalCustomSkillArc", Bool, Some(0x1a)),
-        ]),
-    // DD_ONLINE/prog/rIKCtrl.cpp, DD_ONLINE/prog/rIKCtrl.h, DD_ONLINE/prog/rIKCtrl.cpp
-    class("rIKCtrl", "cIKCtrl", "ikctrl", 2,
-        &[
-            f("mCnsIKResPath_RArm", U64, Some(0x80)), f("mCnsIKResPath_LArm", U64, Some(0x88)),
-            f("mCnsIKResPath_RLeg", U64, Some(0x90)), f("mCnsIKResPath_LLeg", U64, Some(0x98)),
-            f("mFullbodyIKResPath", U64, Some(0xa0)), f("mRArmType", U32, Some(0xa8)),
-            f("mLArmType", U32, Some(0xac)), f("mRLegType", U32, Some(0xb0)),
-            f("mLLegType", U32, Some(0xb4)),
-        ],
-        &[
-            f("mDummy", U32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/cContextPlayerInfo.cpp, DD_ONLINE/prog/nJobParam.h
-    class("rJobBaseParam", "nJobParam::cJobInfo", "jobbase", 263,
-        &[],
-        &[
-            f("mLv_pri", U16, Some(0x8)), f("mExp_pri", U64, Some(0x10)),
-            f("mAtk_pri", U32, Some(0x18)), f("mDef_pri", U32, Some(0x1c)),
-            f("mMAtk_pri", U32, Some(0x20)), f("mMDef_pri", U32, Some(0x24)),
-            f("mStrength_pri", U32, Some(0x28)), f("mDownPower_pri", U32, Some(0x2c)),
-            f("mShakePower_pri", U32, Some(0x30)), f("mStanPower_pri", U32, Some(0x34)),
-            f("mConstitution_pri", U32, Some(0x38)), f("mGuts_pri", U32, Some(0x3c)),
-            f("mJobPoint_pri", U64, Some(0x40)), f("mFireResist_pri", S16, Some(0x48)),
-            f("mIceResist_pri", S16, Some(0x4a)), f("mThunderResist_pri", S16, Some(0x4c)),
-            f("mHolyResist_pri", S16, Some(0x4e)), f("mDarkResist_pri", S16, Some(0x50)),
-            f("mSpreadResist_pri", U8, Some(0x52)), f("mFreezeResist_pri", U8, Some(0x53)),
-            f("mShockResist_pri", U8, Some(0x54)), f("mAbsorbResist_pri", U8, Some(0x55)),
-            f("mDarkElmResist_pri", U8, Some(0x56)), f("mPoisonResist_pri", U8, Some(0x57)),
-            f("mSlowResist_pri", U8, Some(0x58)), f("mSleepResist_pri", U8, Some(0x59)),
-            f("mStunResist_pri", U8, Some(0x5a)), f("mWetResist_pri", U8, Some(0x5b)),
-            f("mOilResist_pri", U8, Some(0x5c)), f("mSealResist_pri", U8, Some(0x5d)),
-            f("mCurseResist_pri", U8, Some(0x5e)), f("mSoftResist_pri", U8, Some(0x5f)),
-            f("mStoneResist_pri", U8, Some(0x60)), f("mGoldResist_pri", U8, Some(0x61)),
-            f("mFireReduceResist_pri", U8, Some(0x62)), f("mIceReduceResist_pri", U8, Some(0x63)),
-            f("mThunderReduceResist_pri", U8, Some(0x64)),
-            f("mHolyReduceResist_pri", U8, Some(0x65)), f("mDarkReduceResist_pri", U8, Some(0x66)),
-            f("mAtkDownResist_pri", U8, Some(0x67)), f("mDefDownResist_pri", U8, Some(0x68)),
-            f("mMAtkDownResist_pri", U8, Some(0x69)), f("mMDefDownResist_pri", U8, Some(0x6a)),
-            f("mErosionResist_pri", U8, Some(0x6b)), f("mItemSealResist_pri", U8, Some(0x6c)),
-        ]),
-    // DD_ONLINE/prog/rJobLevelUpTbl.cpp, DD_ONLINE/prog/rJobLevelUpTbl.h
-    class("rJobLevelUpTbl2", "cIncreaseParam2", "jlt2", 1,
-        &[],
-        &[
-            f("mLv", U32, Some(0x8)), f("mAtk", U32, Some(0xc)), f("mDef", U32, Some(0x10)),
-            f("mMAtk", U32, Some(0x14)), f("mMDef", U32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rJobMasterCtrl.cpp, DD_ONLINE/prog/rJobMasterCtrl.h
-    class("rJobMasterCtrl", "cJobMasterCtrl", "jmc", 256,
-        &[],
-        &[
-            f("mJobId", U32, Some(0x8)), f("mStartJobLevel", U32, Some(0xc)),
-            f("mFirstTalkGrpSerial", U32, Some(0x10)), f("mTraningTalkGrpSerial", U32, Some(0x14)),
-            f("mFirstOrderTalkGrpSerial", U32, Some(0x18)),
-            f("mJobTutorialQuestId", U32, Some(0x1c)),
-            f("mJobMasterTutorialQuestId", U32, Some(0x20)), f("mAreaId", U32, Some(0x24)),
-            f("mAreaRank", U32, Some(0x28)),
-        ]),
-    // DD_ONLINE/prog/rJointEx2.cpp, DD_ONLINE/prog/rJointEx2.h, DD_ONLINE/prog/rJointEx2.cpp
-    class("rJointEx2", "cJointEx2", "jex2", 3,
-        &[],
-        &[
-            f("mJntNo", U8, Some(0x8)), f("mRefJntNo", U8, Some(0x9)), f("mAxis", U8, Some(0xa)),
-            f("mLimitAxis", U8, Some(0xb)), f("mRate", F32, Some(0xc)),
-            f("mTwistRate", F32, Some(0x10)), f("mRotAdd", Vector3, Some(0x20)),
-            f("mLimitMin", F32, Some(0x30)), f("mLimitMax", F32, Some(0x34)),
-        ]),
-    // DD_ONLINE/prog/rJointInfo.cpp, DD_ONLINE/prog/rJointInfo.h
-    class("rJointInfo", "cJointInfo", "jnt_info", 259,
-        &[],
-        &[
-            f("mJntNo", U16, Some(0x8)), f("mAttr", U16, Some(0xa)), f("mRadius", F32, Some(0xc)),
-            f("mOfsPos", Vector3, Some(0x10)), f("mJointInfoID", U16, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rJointOrder.cpp, DD_ONLINE/prog/rJointOrder.h, DD_ONLINE/prog/rJointOrder.cpp
-    class("rJointOrder", "cJointOrder", "jnt_order", 3,
-        &[],
-        &[
-            list("mNum", "cJointOrder", Some(0x8),
-                &[
-                    f("mpJointTable[i]", U8, None),
-                ]),
-        ]),
-    // DD_ONLINE/prog/rJumpParamTbl.cpp, DD_ONLINE/prog/rJumpParamTbl.h
-    class("rJumpParamTbl", "cJumpParam", "jmp", 3,
-        &[],
-        &[
-            f("mSpeedY", F32, Some(0x8)), f("mSpeedZ", F32, Some(0xc)),
-            f("mGravity", F32, Some(0x10)), f("mDampingZ", F32, Some(0x14)),
-            f("mAddMoveSpeedXZ", F32, Some(0x18)), f("mIsAwakening", Bool, Some(0x1c)),
-            f("mAwakeJumpAdd", F32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rKeyConfigTextTable.cpp, DD_ONLINE/prog/rKeyConfigTextTable.h
-    class("rKeyConfigTextTable", "nKeyConfigTextTable::cKeyText", "kctt", 1,
-        &[],
-        &[
-            f("mKeyCustom", U32, Some(0x8)), f("mDetailMsgId", U32, Some(0xc)),
-            f("mSortNo", U32, Some(0x10)), f("mGroupMsgId", U32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rKeyCustomParam.cpp, DD_ONLINE/prog/rKeyCustomParam.h
-    class("rKeyCustomParam", "cKeyCustomParam", "kcp", 21,
-        &[],
-        &[
-            f("mKbc", U16, Some(0x8)), f("mOverlapGroup", U16, Some(0xa)),
-            f("mGmdId", U32, Some(0xc)), f("mKbmFlags", U16, Some(0x10)),
-            f("mKey", U16, Some(0x12)), f("mBtn", U16, Some(0x14)), f("mPadFlags", U16, Some(0x16)),
-            f("mPad", U32, Some(0x1c)), f("mPadFlags2", U16, Some(0x18)),
-            f("mPad2", U32, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rLargeCameraParam.cpp, DD_ONLINE/prog/rLargeCameraParam.h
-    class("rLargeCameraParam", "cLargeCameraParam", "lcp", 3,
-        &[],
-        &[
-            f("mEmId", U32, Some(0x8)), f("mRange1", F32, Some(0xc)), f("mRange2", F32, Some(0x10)),
-            f("mCamera", U32, Some(0x14)), f("mGroup", Bool, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rLayoutPreset.cpp, DD_ONLINE/prog/rLayoutPreset.h
-    class("rLayoutPreset", "cLayoutPreset", "lop", 5,
-        &[],
-        &[
-            f("mKeyword", String, Some(0x8)), f("mCtrlType", U32, Some(0x10)),
-            f("mID", U32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rLegCtrl.cpp, DD_ONLINE/prog/rLegCtrl.h, DD_ONLINE/prog/rLegCtrl.cpp
-    class("rLegCtrl", "cLegCtrl", "leg_ctrl", 12,
-        &[
-            f("mDisablePS3", Bool, Some(0x7c)), f("mDiffMax", F32, Some(0x80)),
-            f("mDiffMin", F32, Some(0x84)), f("mCOGMin", F32, Some(0x88)),
-            f("mDiffSpeed", F32, Some(0x8c)), f("mPitchSpeed", F32, Some(0x90)),
-            f("mFootDiffSpeed", F32, Some(0x94)), f("mResetDiffSpeed", F32, Some(0x98)),
-            f("mResetFootDiffSpeed", F32, Some(0x9c)), f("mHandBlend", F32, Some(0xa0)),
-            f("mHandHeight", F32, Some(0xa4)), f("mHandToe", F32, Some(0xac)),
-            f("mHandHeel", F32, Some(0xa8)), f("mFootBlend", F32, Some(0xb0)),
-            f("mFootHeight", F32, Some(0xb4)), f("mFootToe", F32, Some(0xb8)),
-            f("mFootHeel", F32, Some(0xbc)), f("mCheckHeight", F32, Some(0xc4)),
-            f("mCheckHeightHand", F32, Some(0xc0)), f("mLegType", U32, Some(0xc8)),
-            f("mFlag", U32, Some(0xcc)),
-        ],
-        &[
-            f("mValue", U32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rMagicChantParam.cpp, DD_ONLINE/prog/rMagicChantParam.h
-    class("rMagicChantParam", "cMagicChantParam", "chant", 17,
-        &[],
-        &[
-            f("mChantMot", U32, Some(0x8)), f("time", F32, None), f("mEndType", U32, Some(0x10)),
-            f("mIsChant2", Bool, Some(0x14)), f("mChant2Mot", U32, Some(0x18)),
-            f("time", F32, None), f("mSetType", U32, Some(0x4c)), f("mIsConst", Bool, Some(0x50)),
-            f("mJointNo", S32, Some(0x54)), f("mShotOption", U32, Some(0x120)),
-            f("mShotPosOffset.m[0].x", F32, None), f("mShotPosOffset.m[0].y", F32, None),
-            f("mShotPosOffset.m[0].z", F32, None), f("mShotPosOffset.m[0].w", F32, None),
-            f("mShotPosOffset.m[1].x", F32, None), f("mShotPosOffset.m[1].y", F32, None),
-            f("mShotPosOffset.m[1].z", F32, None), f("mShotPosOffset.m[1].w", F32, None),
-            f("mShotPosOffset.m[2].x", F32, None), f("mShotPosOffset.m[2].y", F32, None),
-            f("mShotPosOffset.m[2].z", F32, None), f("mShotPosOffset.m[2].w", F32, None),
-            f("mShotPosOffset.m[3].x", F32, None), f("mShotPosOffset.m[3].y", F32, None),
-            f("mShotPosOffset.m[3].z", F32, None), f("mShotPosOffset.m[3].w", F32, None),
-            f("mNoneLockOnPos.m[0].x", F32, None), f("mNoneLockOnPos.m[0].y", F32, None),
-            f("mNoneLockOnPos.m[0].z", F32, None), f("mNoneLockOnPos.m[0].w", F32, None),
-            f("mNoneLockOnPos.m[1].x", F32, None), f("mNoneLockOnPos.m[1].y", F32, None),
-            f("mNoneLockOnPos.m[1].z", F32, None), f("mNoneLockOnPos.m[1].w", F32, None),
-            f("mNoneLockOnPos.m[2].x", F32, None), f("mNoneLockOnPos.m[2].y", F32, None),
-            f("mNoneLockOnPos.m[2].z", F32, None), f("mNoneLockOnPos.m[2].w", F32, None),
-            f("mNoneLockOnPos.m[3].x", F32, None), f("mNoneLockOnPos.m[3].y", F32, None),
-            f("mNoneLockOnPos.m[3].z", F32, None), f("mNoneLockOnPos.m[3].w", F32, None),
-            f("mNoneLockOnPosNext.m[0].x", F32, None), f("mNoneLockOnPosNext.m[0].y", F32, None),
-            f("mNoneLockOnPosNext.m[0].z", F32, None), f("mNoneLockOnPosNext.m[0].w", F32, None),
-            f("mNoneLockOnPosNext.m[1].x", F32, None), f("mNoneLockOnPosNext.m[1].y", F32, None),
-            f("mNoneLockOnPosNext.m[1].z", F32, None), f("mNoneLockOnPosNext.m[1].w", F32, None),
-            f("mNoneLockOnPosNext.m[2].x", F32, None), f("mNoneLockOnPosNext.m[2].y", F32, None),
-            f("mNoneLockOnPosNext.m[2].z", F32, None), f("mNoneLockOnPosNext.m[2].w", F32, None),
-            f("mNoneLockOnPosNext.m[3].x", F32, None), f("mNoneLockOnPosNext.m[3].y", F32, None),
-            f("mNoneLockOnPosNext.m[3].z", F32, None), f("mNoneLockOnPosNext.m[3].w", F32, None),
-            f("mShotMot", U32, Some(0x124)), f("mIsMotLoop", Bool, Some(0x128)),
-            f("mShotLoopingTime", F32, Some(0x12c)), f("mIsUseShotLimitXAngle", Bool, Some(0x130)),
-            f("mShotLimitXAngle", F32, Some(0x134)), f("mEndMotion", U32, Some(0x138)),
-            f("mChantCameraNumber", U32, Some(0x13c)), f("mShotCameraNumber", U32, Some(0x140)),
-            f("mEndCameraNumber", U32, Some(0x144)), f("mShlBornFrame", F32, Some(0x148)),
-            f("mShlGroupNumber", U32, Some(0x14c)), f("mShlIndexNumber", U32, Some(0x150)),
-            f("mShlGroupNumberNext", U32, Some(0x154)), f("mShlIndexNumberNext", U32, Some(0x158)),
-            f("mIsCanMove", Bool, Some(0x15c)), f("mChantAttribute", U32, Some(0x160)),
-            f("mIsUseChantCommand", Bool, Some(0x164)), f("mChantCommandLevel", S32, Some(0x168)),
-            f("mMagocCommandNo", S32, Some(0x16c)), f("mIsUseAutoRock", Bool, Some(0x170)),
-            f("mAutoRockRange", F32, Some(0x174)), f("mAutoRockAngle", F32, Some(0x178)),
-            f("mChant2EffectIndex", S32, Some(0x17c)), f("mChant2EffectNumber", S32, Some(0x180)),
-            f("mChant2EffectFrame", F32, Some(0x184)), f("mChant2SeFrame", F32, Some(0x188)),
-            f("mIsSetCustomChantTime", Bool, Some(0x20)), f("time", F32, None),
-            f("time", F32, None), f("time", F32, None), f("time", F32, None), f("time", F32, None),
-            f("time", F32, None), f("time", F32, None), f("time", F32, None), f("time", F32, None),
-            f("time", F32, None), f("mIsAimTargetSpot", Bool, Some(0x18c)),
-            f("mAimTargetSpotMaxRange", F32, Some(0x190)),
-            f("mAimTargetSpotMinRange", F32, Some(0x194)), f("mIsNoChantSe", Bool, Some(0x198)),
-            f("mAddHealHate", F32, Some(0x19c)),
-        ]),
-    // DD_ONLINE/prog/rMagicCommandWord.cpp, DD_ONLINE/prog/rMagicCommandWord.h
-    class("rMagicCommandWord", "cMagicCommandWord", "mcw", 1,
-        &[],
-        &[
-            f("mWord.elems[0]", S32, None), f("mWord.elems[1]", S32, None),
-            f("mWord.elems[2]", S32, None), f("mWord.elems[3]", S32, None),
-            f("mWord.elems[4]", S32, None), f("mWord.elems[5]", S32, None),
-            f("mWord.elems[6]", S32, None), f("mWord.elems[7]", S32, None),
-            f("mWord.elems[8]", S32, None), f("mWord.elems[9]", S32, None),
-            f("mWord.elems[10]", S32, None), f("mWord.elems[11]", S32, None),
-            f("mWord.elems[12]", S32, None), f("mWord.elems[13]", S32, None),
-            f("mWord.elems[14]", S32, None), f("mWord.elems[15]", S32, None),
-            f("mWord.elems[16]", S32, None), f("mWord.elems[17]", S32, None),
-            f("mWord.elems[18]", S32, None), f("mWord.elems[19]", S32, None),
-            f("mWord.elems[20]", S32, None), f("mWord.elems[21]", S32, None),
-            f("mWord.elems[22]", S32, None), f("mWord.elems[23]", S32, None),
-            f("mWord.elems[24]", S32, None), f("mWord.elems[25]", S32, None),
-            f("mWord.elems[26]", S32, None), f("mWord.elems[27]", S32, None),
-            f("mWord.elems[28]", S32, None), f("mWord.elems[29]", S32, None),
-            f("mWord.elems[30]", S32, None), f("mWord.elems[31]", S32, None),
-        ]),
-    // DD_ONLINE/prog/rMotionFilter.cpp, DD_ONLINE/prog/rMotionFilter.h
-    class("rMotionFilter", "cMotionFilter", "mot_filter", 2,
-        &[],
-        &[
-            f("mMin", F32, Some(0x8)), f("mMiddle", F32, Some(0xc)), f("mMax", F32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rMotionParam.cpp, DD_ONLINE/prog/rMotionParam.h
-    class("rMotionParam", "cMotionParam", "motparam", 21,
-        &[],
-        &[
-            f("mInterFrame", F32, Some(0x8)), f("mIsContinue", Bool, Some(0xc)),
-            f("mIKFlag", U32, Some(0x10)), f("mIKFlagFSM", U32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rMyRoomActParam.cpp, DD_ONLINE/prog/rMyRoomActParam.h
-    class("rMyRoomActParam", "cMyRoomActParam", "mra", 14,
-        &[],
-        &[
-            f("mPos.x", F32, Some(0x10)), f("mPos.y", F32, Some(0x14)),
-            f("mPos.z", F32, Some(0x18)), f("mAngleY", F32, Some(0x20)),
-            f("mWaypoint", U16, Some(0x24)), f("mNpcMotNo", U16, Some(0x26)),
-            f("mStartIdx", U16, Some(0x28)), f("mNeedOM", U32, Some(0x2c)),
-            f("mNeedOM2", U32, Some(0x40)), f("mNeedOM3", U32, Some(0x44)),
-            f("mNeedOM4", U32, Some(0x48)), f("mNeedOM5", U32, Some(0x4c)),
-            f("mMessage", S16, Some(0x30)), f("mCondition", U16, Some(0x32)),
-            f("mLinkActNo", S16, Some(0x34)), f("mLinkActLv", U16, Some(0x36)),
-            f("mChangeEquip", S16, Some(0x38)), f("mIsGriffin", Bool, Some(0x3a)),
-            f("mIsNotAvoid", Bool, Some(0x3b)), f("mIsSingle", Bool, Some(0x3c)),
-        ]),
-    // DD_ONLINE/prog/rNamedParam.cpp, DD_ONLINE/prog/rNamedParam.h
-    class("rNamedParam", "cNamedParam", "ndp", 5,
-        &[],
-        &[
-            f("mID", U32, Some(0x8)), f("mType", U32, Some(0xc)), f("mHpRate", U32, Some(0x10)),
-            f("mExperience", U16, Some(0x14)), f("mAttackBasePhys", U16, Some(0x16)),
-            f("mAttackWepPhys", U16, Some(0x18)), f("mDefenceBasePhys", U16, Some(0x1a)),
-            f("mDefenceWepPhys", U16, Some(0x1c)), f("mAttackBaseMagic", U16, Some(0x1e)),
-            f("mAttackWepMagic", U16, Some(0x20)), f("mDefenceBaseMagic", U16, Some(0x22)),
-            f("mDefenceWepMagic", U16, Some(0x24)), f("mPower", U16, Some(0x26)),
-            f("mGuardDefenceBase", U16, Some(0x28)), f("mGuardDefenceWep", U16, Some(0x2a)),
-            f("mShrinkEnduranceMain", U16, Some(0x2c)), f("mBlowEnduranceMain", U16, Some(0x2e)),
-            f("mDownEnduranceMain", U16, Some(0x30)), f("mShakeEnduranceMain", U16, Some(0x32)),
-            f("mHpSub", U16, Some(0x34)), f("mShrinkEnduranceSub", U16, Some(0x36)),
-            f("mBlowEnduranceSub", U16, Some(0x38)), f("mOcdEndurance", U16, Some(0x3a)),
-            f("mAilmentDamage", U16, Some(0x3c)),
-        ]),
-    // DD_ONLINE/prog/rNpcConstItem.cpp, DD_ONLINE/prog/rNpcConstItem.h
-    class("rNpcConstItem", "cNpcConstItem", "nci", 2,
-        &[],
-        &[
-            f("mMTag", U32, Some(0x8)), f("mOffset", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rNpcCustomSkill.cpp, DD_ONLINE/prog/rNpcCustomSkill.h
-    class("rNpcCustomSkill", "cNpcCustomSkill", "ncs", 5,
-        &[],
-        &[
-            f("mThinkId", U32, Some(0x8)), f("mCustomSkill1", U16, Some(0xc)),
-            f("mCustomSkill2", U16, Some(0xe)), f("mCustomSkill3", U16, Some(0x10)),
-            f("mCustomSkill4", U16, Some(0x12)), f("mCustomSkillLv1", U16, Some(0x14)),
-            f("mCustomSkillLv2", U16, Some(0x16)), f("mCustomSkillLv3", U16, Some(0x18)),
-            f("mCustomSkillLv4", U16, Some(0x1a)), f("mNormalSkillBit", U16, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rNpcIsNoSetPS3.cpp, DD_ONLINE/prog/rNpcIsNoSetPS3.h
-    class("rNpcIsNoSetPS3", "cNpcIsNoSetPS3", "nsp", 1,
-        &[],
-        &[
-            f("mStageNo", U16, Some(0x8)), f("mGroupNo", U16, Some(0xa)),
-            f("mUnitNo", U8, Some(0xc)), f("mQuestId", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rNpcIsUseJobParamEx.cpp, DD_ONLINE/prog/rNpcIsUseJobParamEx.h
-    class("rNpcIsUseJobParamEx", "cNpcIsUseJobParamEx", "ujp", 1,
-        &[],
-        &[
-            f("mStageNo", U16, Some(0x8)), f("mGroupNo", U16, Some(0xa)),
-            f("mUnitNo", U8, Some(0xc)), f("mQuestId", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rNpcMeetingPlace.cpp, DD_ONLINE/prog/rNpcMeetingPlace.h
-    class("rNpcMeetingPlace", "cNpcMeetingPlace", "nmp", 0,
-        &[],
-        &[
-            f("mNpcId", U32, Some(0x8)), f("mStageNo", S32, Some(0xc)),
-            f("mStartPosNo", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rOcdElectricParam.cpp, DD_ONLINE/prog/rOcdElectricParam.h
-    class("rOcdElectricParam", "cOcdElectricParam", "eoc", 1,
-        &[],
-        &[
-            f("mJointNo", S32, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rOcdParam.cpp, DD_ONLINE/prog/cOcdParamRes.h
-    class("rOcdImmuneParamRes", "cOcdImmuneParamRes", "oIp", 23,
-        &[],
-        &[
-            f("mOcdUID", U32, Some(0x8)), f("mImmuneRate", F32, Some(0xc)),
-            f("mImmuneNum", U32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rOcdIrAdj.cpp, DD_ONLINE/prog/rOcdIrAdj.h
-    class("rOcdIrAdj", "cOcdIrAdj", "ir_adj", 1,
-        &[],
-        &[
-            f("mLv", U32, Some(0x8)), f("mOcdRank", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rOcdIrAdj.cpp, DD_ONLINE/prog/rOcdIrAdj.h
-    class("rOcdIrAdjPL", "cOcdIrAdjPL", "ir_adj_pl", 1,
-        &[],
-        &[
-            f("mItemLank", U32, Some(0x8)), f("mOcdRank", F32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rOcdPriority.cpp, DD_ONLINE/prog/cOcdPriority.h
-    class("rOcdPriorityParam", "cOcdPriorityParam", "opp", 23,
-        &[],
-        &[
-            f("mOcdUID", U32, Some(0x8)), f("mIsMultiApply", Bool, Some(0x14)),
-            f("mIsMultiNumLimit", Bool, Some(0x15)), f("mMultiApplyNum", U32, Some(0x18)),
-            f("mOcdClass", U32, Some(0xc)), f("mOcdLank", U32, Some(0x10)),
-            f("mIsAnnihilateGoodOcd[0]", Bool, Some(0x1c)),
-            f("mIsAnnihilateGoodOcd[1]", Bool, Some(0x1d)),
-            f("mIsAnnihilateGoodOcd[2]", Bool, Some(0x1e)),
-            f("mIsAnnihilateGoodOcd[3]", Bool, Some(0x1f)),
-            f("mIsAnnihilateGoodOcd[4]", Bool, Some(0x20)),
-            f("mIsAnnihilateGoodOcd[5]", Bool, Some(0x21)),
-            f("mIsAnnihilateGoodOcd[6]", Bool, Some(0x22)),
-            f("mIsAnnihilateGoodOcd[7]", Bool, Some(0x23)),
-            f("mIsAnnihilateGoodOcd[8]", Bool, Some(0x24)),
-            f("mIsAnnihilateGoodOcd[9]", Bool, Some(0x25)),
-            f("mIsAnnihilateGoodOcd[10]", Bool, Some(0x26)),
-            f("mIsAnnihilateGoodOcd[11]", Bool, Some(0x27)),
-            f("mIsAnnihilateGoodOcd[12]", Bool, Some(0x28)),
-            f("mIsAnnihilateGoodOcd[13]", Bool, Some(0x29)),
-            f("mIsAnnihilateGoodOcd[14]", Bool, Some(0x2a)),
-            f("mIsAnnihilateGoodOcd[15]", Bool, Some(0x2b)),
-            f("mIsAnnihilateGoodOcd[16]", Bool, Some(0x2c)),
-            f("mIsAnnihilateGoodOcd[17]", Bool, Some(0x2d)),
-            f("mIsAnnihilateGoodOcd[18]", Bool, Some(0x2e)),
-            f("mIsAnnihilateGoodOcd[19]", Bool, Some(0x2f)),
-            f("mIsAnnihilateGoodOcd[20]", Bool, Some(0x30)),
-            f("mIsAnnihilateGoodOcd[21]", Bool, Some(0x31)),
-            f("mIsAnnihilateGoodOcd[22]", Bool, Some(0x32)),
-            f("mIsAnnihilateGoodOcd[23]", Bool, Some(0x33)),
-            f("mIsAnnihilateGoodOcd[24]", Bool, Some(0x34)),
-            f("mIsAnnihilateGoodOcd[25]", Bool, Some(0x35)),
-            f("mIsAnnihilateGoodOcd[26]", Bool, Some(0x36)),
-            f("mIsAnnihilateBadOcd[0]", Bool, Some(0x37)),
-            f("mIsAnnihilateBadOcd[1]", Bool, Some(0x38)),
-            f("mIsAnnihilateBadOcd[2]", Bool, Some(0x39)),
-            f("mIsAnnihilateBadOcd[3]", Bool, Some(0x3a)),
-            f("mIsAnnihilateBadOcd[4]", Bool, Some(0x3b)),
-            f("mIsAnnihilateBadOcd[5]", Bool, Some(0x3c)),
-            f("mIsAnnihilateBadOcd[6]", Bool, Some(0x3d)),
-            f("mIsAnnihilateBadOcd[7]", Bool, Some(0x3e)),
-            f("mIsAnnihilateBadOcd[8]", Bool, Some(0x3f)),
-            f("mIsAnnihilateBadOcd[9]", Bool, Some(0x40)),
-            f("mIsAnnihilateBadOcd[10]", Bool, Some(0x41)),
-            f("mIsAnnihilateBadOcd[11]", Bool, Some(0x42)),
-            f("mIsAnnihilateBadOcd[12]", Bool, Some(0x43)),
-            f("mIsAnnihilateBadOcd[13]", Bool, Some(0x44)),
-            f("mIsAnnihilateBadOcd[14]", Bool, Some(0x45)),
-            f("mIsAnnihilateBadOcd[15]", Bool, Some(0x46)),
-            f("mIsAnnihilateBadOcd[16]", Bool, Some(0x47)),
-            f("mIsAnnihilateBadOcd[17]", Bool, Some(0x48)),
-            f("mIsAnnihilateBadOcd[18]", Bool, Some(0x49)),
-            f("mIsAnnihilateBadOcd[19]", Bool, Some(0x4a)),
-            f("mIsAnnihilateBadOcd[20]", Bool, Some(0x4b)),
-            f("mIsAnnihilateBadOcd[21]", Bool, Some(0x4c)),
-            f("mIsAnnihilateBadOcd[22]", Bool, Some(0x4d)),
-            f("mIsAnnihilateBadOcd[23]", Bool, Some(0x4e)),
-            f("mIsAnnihilateBadOcd[24]", Bool, Some(0x4f)),
-            f("mIsAnnihilateBadOcd[25]", Bool, Some(0x50)),
-            f("mIsAnnihilateBadOcd[26]", Bool, Some(0x51)),
-            f("mIsAnnihilateBadOcd[27]", Bool, Some(0x52)),
-            f("mIsAnnihilateBadOcd[28]", Bool, Some(0x53)),
-            f("mIsAnnihilateBadOcd[29]", Bool, Some(0x54)),
-            f("mIsAnnihilateBadOcd[30]", Bool, Some(0x55)),
-            f("mIsAnnihilateEnchantOcd[0]", Bool, Some(0x56)),
-            f("mIsAnnihilateEnchantOcd[1]", Bool, Some(0x57)),
-            f("mIsAnnihilateEnchantOcd[2]", Bool, Some(0x58)),
-            f("mIsAnnihilateEnchantOcd[3]", Bool, Some(0x59)),
-            f("mIsAnnihilateEnchantOcd[4]", Bool, Some(0x5a)),
-            f("mIsAnnihilateHumanOcd[0]", Bool, Some(0x5b)),
-            f("mIsAnnihilateHumanOcd[1]", Bool, Some(0x5c)),
-            f("mIsAnnihilateHumanOcd[2]", Bool, Some(0x5d)),
-            f("mIsAnnihilateHumanOcd[3]", Bool, Some(0x5e)),
-            f("mIsAnnihilateHumanOcd[4]", Bool, Some(0x5f)),
-            f("mIsAnnihilateHumanOcd[5]", Bool, Some(0x60)),
-            f("mIsAnnihilateHumanOcd[6]", Bool, Some(0x61)),
-            f("mIsAnnihilateHumanOcd[7]", Bool, Some(0x62)),
-            f("mIsAnnihilateHumanOcd[8]", Bool, Some(0x63)),
-            f("mIsAnnihilateEnemyOcd[0]", Bool, Some(0x64)),
-            f("mIsAnnihilateEnemyOcd[1]", Bool, Some(0x65)),
-            f("mIsAnnihilateEnemyOcd[2]", Bool, Some(0x66)),
-        ]),
-    // DD_ONLINE/prog/rOcdParam.cpp, DD_ONLINE/prog/cOcdParamRes.h
-    class("rOcdStatusParamRes", "cOcdStatusParamRes", "osp", 23,
-        &[],
-        &[
-            f("mOcdUID", U32, Some(0x8)), f("mIsEffective", Bool, Some(0xc)),
-            f("setEndurance()", F32, None), f("mIsTimeRecover", Bool, Some(0x14)),
-            f("setActiveTime()", F32, None), f("mCureWaitTime", F32, Some(0x1c)),
-            f("setCureValue()", F32, None), f("setFreeParam0()", F32, None),
-            f("setFreeParam1()", F32, None),
-        ]),
-    // DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
-    class("rParentRegionStatusParam", "cParentRegionStatusParam", "prs", 65,
-        &[],
-        &[
-            f("mNo", U32, Some(0x8)), f("mRegionCategory", U32, Some(0xc)),
-            f("mIsReGenerate", Bool, Some(0x10)), f("mRegenerateProprirty", U32, Some(0x14)),
-            f("mHPForEdit[0]", U32, Some(0x68)), f("mHPForEdit[1]", U32, Some(0x6c)),
-            f("mHPForEdit[2]", U32, Some(0x70)), f("mHPForEdit[3]", U32, Some(0x74)),
-            f("mHPForEdit[4]", U32, Some(0x78)), f("mShPMax", F32, Some(0x20)),
-            f("mShPSpeed", F32, Some(0x24)), f("mShPResetTimerMax", F32, Some(0x28)),
-            f("mBlPMax", F32, Some(0x2c)), f("mBlPSpeed", F32, Some(0x30)),
-            f("mBlResetTimerMax", F32, Some(0x34)), f("mDownPMax", F32, Some(0x38)),
-            f("mDownPSpeed", F32, Some(0x3c)), f("mDownPResetTimerMax", F32, Some(0x40)),
-            f("mShakePMax", F32, Some(0x44)), f("mShakePSpeed", F32, Some(0x48)),
-            f("mShakeResetTimerMax", F32, Some(0x4c)), f("mRageShrinkMax", F32, Some(0x50)),
-            f("mIsDamageToMain", Bool, Some(0x54)), f("mBreakReactionNo", U32, Some(0x58)),
-            f("mpBreakInfo", Table("rRegionBreakInfo"), Some(0x60)),
-        ]),
-    // DD_ONLINE/prog/rPartnerReactParam.cpp, DD_ONLINE/prog/rPartnerReactParam.h
-    class("rPartnerReactParam", "cPartnerReactParam", "ppr", 4,
-        &[],
-        &[
-            f("mIsNmlAct", Bool, Some(0x8)), f("mActNo", U32, Some(0xc)),
-            f("mNpcMotNo", S16, Some(0x10)), f("mNpcMotNo2", S16, Some(0x12)),
-            f("mNpcMotNo3", S16, Some(0x14)), f("mNpcMotNo4", S16, Some(0x16)),
-        ]),
-    // DD_ONLINE/prog/rPartsCtrlTable.cpp, DD_ONLINE/prog/rPartsCtrlTable.h
-    class("rPartsCtrlTable", "cPartsCtrlTable", "ptc", 256,
-        &[],
-        &[
-            f("mPartsKeyNo", S32, Some(0x8)), f("mPartsDisp[0]", U32, Some(0xc)),
-            f("mPartsDisp[1]", U32, Some(0x10)), f("mPartsDisp[2]", U32, Some(0x14)),
-            f("mPartsDisp[3]", U32, Some(0x18)), f("mPartsDisp[4]", U32, Some(0x1c)),
-            f("mPartsDisp[5]", U32, Some(0x20)), f("mPartsDisp[6]", U32, Some(0x24)),
-            f("mPartsDisp[7]", U32, Some(0x28)), f("mPartsDisp[8]", U32, Some(0x2c)),
-            f("mPartsDisp[9]", U32, Some(0x30)), f("mPartsDisp[10]", U32, Some(0x34)),
-            f("mPartsDisp[11]", U32, Some(0x38)), f("mPartsDisp[12]", U32, Some(0x3c)),
-            f("mPartsDisp[13]", U32, Some(0x40)), f("mPartsDisp[14]", U32, Some(0x44)),
-            f("mPartsDisp[15]", U32, Some(0x48)),
-        ]),
-    // DD_ONLINE/prog/rPlayerExpTable.cpp, DD_ONLINE/prog/rPlayerExpTable.h
-    class("rPlayerExpTable", "cPlayerExpTable", "exp", 2,
-        &[],
-        &[
-            f("mNeedExp", U32, Some(0x8)), f("mGainJobPoint", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rPrologueHmStatus.cpp, DD_ONLINE/prog/rPrologueHmStatus.h
-    class("rPrologueHmStatus", "cPrologueHmStatus", "phs", 0,
-        &[],
-        &[
-            f("mJob", U8, Some(0x8)), f("mLv", U8, Some(0x9)), f("mAtk", U16, Some(0xa)),
-            f("mDef", U16, Some(0xc)), f("mMAtk", U16, Some(0xe)), f("mMDef", U16, Some(0x10)),
-            f("mCustomId1", U8, Some(0x12)), f("mCustomId1Lv", U8, Some(0x16)),
-            f("mCustomId2", U8, Some(0x13)), f("mCustomId2Lv", U8, Some(0x17)),
-            f("mCustomId3", U8, Some(0x14)), f("mCustomId3Lv", U8, Some(0x18)),
-            f("mCustomId4", U8, Some(0x15)), f("mCustomId4Lv", U8, Some(0x19)),
-            f("mNormalId1", U8, Some(0x1a)), f("mNormalId2", U8, Some(0x1b)),
-            f("mNormalId3", U8, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rPushRate.cpp, DD_ONLINE/prog/rPushRate.h
-    class("rPushRate", "cPushRate", "push_rate", 256,
-        &[],
-        &[
-            f("mRate[0]", F32, Some(0x8)), f("mRate[1]", F32, Some(0xc)),
-            f("mRate[2]", F32, Some(0x10)), f("mRate[3]", F32, Some(0x14)),
-            f("mRate[4]", F32, Some(0x18)), f("mRate[5]", F32, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rQuestHistoryData.cpp, DD_ONLINE/prog/rQuestHistoryData.h
-    class("rQuestHistoryData", "cQuestHistoryData", "qhd", 1,
-        &[],
-        &[
-            f("mQuestId", U32, Some(0x8)), f("mImageId", U16, Some(0xc)),
-            f("mSortId", U16, Some(0xe)),
-        ]),
-    // DD_ONLINE/prog/rQuestSequenceList.cpp, DD_ONLINE/prog/rQuestSequenceList.h
-    class("rQuestSequenceList", "cQuestSequence", "qsq", 256,
-        &[],
-        &[
-            f("mSeqNo", U32, Some(0x8)), f("mQstId", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/cpEnemyThink.cpp, DD_ONLINE/prog/cpEnemyThink.h
-    class("rRageTable", "cRage", "rag", 257,
-        &[],
-        &[
-            f("mStatusStartHpPer", U32, Some(0xc)), f("mStatusEndHpPer", U32, Some(0x10)),
-            f("mMindStatus", U32, Some(0x14)), f("mMindStatusFrameMax", F32, Some(0x18)),
-        ]),
-    // DD_ONLINE/prog/rReaction.cpp, DD_ONLINE/prog/rReaction.h
-    class("rReaction", "cReaction", "rac", 13,
-        &[],
-        &[
-            f("mReactTrigger.mTrigger", U32, Some(0xb8)),
-            f("mReactTrigger.mParam", U32, Some(0xbc)), f("mReactTrigger.mParam1", U32, Some(0xc0)),
-            f("mReactTrigger.mCount", U32, Some(0xc4)),
-            f("mReactCondition[0].mCondition", U32, None),
-            f("mReactCondition[0].mParam0", U64, None), f("mReactCondition[0].mParam1", U64, None),
-            f("mReactCondition[0].mCkAndOR", U32, None),
-            f("mReactCondition[0].mReverse", Bool, None),
-            f("mReactCondition[1].mCondition", U32, None),
-            f("mReactCondition[1].mParam0", U64, None), f("mReactCondition[1].mParam1", U64, None),
-            f("mReactCondition[1].mCkAndOR", U32, None),
-            f("mReactCondition[1].mReverse", Bool, None),
-            f("mReactCondition[2].mCondition", U32, None),
-            f("mReactCondition[2].mParam0", U64, None), f("mReactCondition[2].mParam1", U64, None),
-            f("mReactCondition[2].mCkAndOR", U32, None),
-            f("mReactCondition[2].mReverse", Bool, None),
-            f("mReactCondition[3].mCondition", U32, None),
-            f("mReactCondition[3].mParam0", U64, None), f("mReactCondition[3].mParam1", U64, None),
-            f("mReactCondition[3].mCkAndOR", U32, None),
-            f("mReactCondition[3].mReverse", Bool, None), f("mAllCondition", Bool, Some(0xa8)),
-            f("mReactAction[0].mPercent", U32, None), f("mReactAction[0].mActNoLand", U32, None),
-            f("mReactAction[0].mActNoAir", U32, None), f("mReactAction[0].mActNoDown", U32, None),
-            f("mReactAction[1].mPercent", U32, None), f("mReactAction[1].mActNoLand", U32, None),
-            f("mReactAction[1].mActNoAir", U32, None), f("mReactAction[1].mActNoDown", U32, None),
-            f("mReactAction[2].mPercent", U32, None), f("mReactAction[2].mActNoLand", U32, None),
-            f("mReactAction[2].mActNoAir", U32, None), f("mReactAction[2].mActNoDown", U32, None),
-            f("mReactAction[3].mPercent", U32, None), f("mReactAction[3].mActNoLand", U32, None),
-            f("mReactAction[3].mActNoAir", U32, None), f("mReactAction[3].mActNoDown", U32, None),
-            f("mForceReaction", U32, Some(0x128)), f("mOptionFlg", U32, Some(0x130)),
-        ]),
-    // DD_ONLINE/prog/rRegionBreakInfo.cpp, DD_ONLINE/prog/rRegionBreakInfo.h
-    class("rRegionBreakInfo", "cRegionBreakInfo", "erb", 2,
-        &[],
-        &[
-            f("mLockOffJointID", S32, Some(0xc)), f("mLockOnJointID", S32, Some(0x8)),
-            f("mSoundJointNo", S32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rReplaceWardGmdList.cpp, DD_ONLINE/prog/rReplaceWardGmdList.h
-    class("rReplaceWardGmdList", "cReplaceWardGmdList", "repgmdlist", 1,
-        &[],
-        &[
-            f("mGmdResPath", U64, Some(0x8)),
-        ]),
-    // DD_ONLINE/prog/rRoomWearParam.cpp, DD_ONLINE/prog/rRoomWearParam.h
-    class("rRoomWearParam", "cRoomWearParam", "rwr", 1,
-        &[],
-        &[
-            f("mItem", U32, Some(0x8)), f("mType", U32, Some(0xc)), f("mAH_M", U16, Some(0x10)),
-            f("mAB_M", U16, Some(0x12)), f("mWB_M", U16, Some(0x14)), f("mAA_M", U16, Some(0x16)),
-            f("mAL_M", U16, Some(0x18)), f("mWL_M", U16, Some(0x1a)), f("mAC_M", U16, Some(0x1c)),
-            f("mAH_W", U16, Some(0x1e)), f("mAB_W", U16, Some(0x20)), f("mWB_W", U16, Some(0x22)),
-            f("mAA_W", U16, Some(0x24)), f("mAL_W", U16, Some(0x26)), f("mWL_W", U16, Some(0x28)),
-            f("mAC_W", U16, Some(0x2a)),
-        ]),
-    // DD_ONLINE/prog/rShakeCtrl.cpp, DD_ONLINE/prog/rShakeCtrl.h, DD_ONLINE/prog/rShakeCtrl.cpp
-    class("rShakeCtrl", "cShakeCtrl", "shake_ctrl", 15,
-        &[
-            f("mFrame", F32, Some(0x7c)), f("mCycle", F32, Some(0x80)), f("mRate", F32, Some(0x84)),
-        ],
-        &[
-            f("mJntNo", S32, Some(0x8)), f("mShakeRot", F32, Some(0xc)),
-            f("mShakeAxis", F32, Some(0x10)), f("mShakeTrans", F32, Some(0x14)),
-            f("mJntNoChild", S32, Some(0x18)), f("mChildRate", F32, Some(0x1c)),
-            f("mAxis", U32, Some(0x20)), f("mFlag", U32, Some(0x24)), f("mIK", U32, Some(0x28)),
-        ]),
-    // DD_ONLINE/prog/rShlLimit.cpp, DD_ONLINE/prog/rShlLimit.h
-    class("rShlLimit", "cShlLimit", "slm", 2,
-        &[],
-        &[
-            f("mShlMaxNum", U32, Some(0x8)), f("mLimitType", U32, Some(0xc)),
-            f("mCustomShlLimitId", S32, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rShotReqInfo.cpp, DD_ONLINE/prog/rShotReqInfo.h
-    class("rShotReqInfo", "cShotReqInfo", "sri", 9,
-        &[],
-        &[
-            f("mShotGroup", U32, Some(0x8)), f("mShotIndex", U32, Some(0xc)),
-            f("mSetTarget", U32, Some(0x10)), f("mJointNo", U32, Some(0x14)),
-            f("mIsConst", Bool, Some(0x18)), f("mOffsetPos", Vector3, Some(0x20)),
-            f("mOffsetDir", Vector3, Some(0x30)), f("mIsLockOnTarget", Bool, Some(0x40)),
-        ]),
-    // DD_ONLINE/prog/rShotReqInfo2.cpp, DD_ONLINE/prog/rShotReqInfo2.h
-    class("rShotReqInfo2", "cShotReqInfo2", "sri2", 9,
-        &[],
-        &[
-            f("mData.elems[0].mIsUse", Bool, None), f("mData.elems[0].mShotFlag", U32, None),
-            f("mData.elems[0].mShotGroup", U32, None), f("mData.elems[0].mShotIndex", U32, None),
-            f("mData.elems[0].mSetTarget", U32, None), f("mData.elems[0].mJointNo", U32, None),
-            f("mData.elems[0].mIsConst", Bool, None), f("mData.elems[0].mOffsetPos", Vector3, None),
-            f("mData.elems[0].mOffsetDir", Vector3, None),
-            f("mData.elems[0].mIsLockOnTarget", Bool, None),
-            f("mData.elems[0].mLiveRegionNo", U32, None),
-            f("mData.elems[0].mEnchantElementType", S32, None),
-            f("mData.elems[0].mUseAbsolutePos", Bool, None),
-            f("mData.elems[0].mHpRateLimit1", F32, None),
-            f("mData.elems[0].mHpRateLimit2", F32, None), f("mData.elems[1].mIsUse", Bool, None),
-            f("mData.elems[1].mShotFlag", U32, None), f("mData.elems[1].mShotGroup", U32, None),
-            f("mData.elems[1].mShotIndex", U32, None), f("mData.elems[1].mSetTarget", U32, None),
-            f("mData.elems[1].mJointNo", U32, None), f("mData.elems[1].mIsConst", Bool, None),
-            f("mData.elems[1].mOffsetPos", Vector3, None),
-            f("mData.elems[1].mOffsetDir", Vector3, None),
-            f("mData.elems[1].mIsLockOnTarget", Bool, None),
-            f("mData.elems[1].mLiveRegionNo", U32, None),
-            f("mData.elems[1].mEnchantElementType", S32, None),
-            f("mData.elems[1].mUseAbsolutePos", Bool, None),
-            f("mData.elems[1].mHpRateLimit1", F32, None),
-            f("mData.elems[1].mHpRateLimit2", F32, None), f("mData.elems[2].mIsUse", Bool, None),
-            f("mData.elems[2].mShotFlag", U32, None), f("mData.elems[2].mShotGroup", U32, None),
-            f("mData.elems[2].mShotIndex", U32, None), f("mData.elems[2].mSetTarget", U32, None),
-            f("mData.elems[2].mJointNo", U32, None), f("mData.elems[2].mIsConst", Bool, None),
-            f("mData.elems[2].mOffsetPos", Vector3, None),
-            f("mData.elems[2].mOffsetDir", Vector3, None),
-            f("mData.elems[2].mIsLockOnTarget", Bool, None),
-            f("mData.elems[2].mLiveRegionNo", U32, None),
-            f("mData.elems[2].mEnchantElementType", S32, None),
-            f("mData.elems[2].mUseAbsolutePos", Bool, None),
-            f("mData.elems[2].mHpRateLimit1", F32, None),
-            f("mData.elems[2].mHpRateLimit2", F32, None),
-        ]),
-    // DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
-    class("rShrinkBlowValue", "cShrinkBlowValue", "sbv", 2,
-        &[],
-        &[
-            f("mDamageType", U32, Some(0x8)), f("mLv", U32, Some(0xc)),
-            f("mSpeedXZ", F32, Some(0x10)), f("mAccelerateXZ", F32, Some(0x14)),
-            f("mSpeedY", F32, Some(0x18)), f("mGravityY", F32, Some(0x1c)),
-        ]),
-    // DD_ONLINE/prog/rSndPitchLimit.cpp, DD_ONLINE/prog/rSndPitchLimit.h
-    class("rSndPitchLimit", "cSndPitchLimitData", "spl", 1,
-        &[],
-        &[
-            f("mVoiceType", U32, Some(0x8)), f("mSex", U32, Some(0xc)),
-            f("mLimitUpper", S32, Some(0x10)), f("mLimitDowner", S32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/rSoundOptData.cpp, DD_ONLINE/prog/rSoundOptData.h
-    class("rSoundOptData", "cSoundOptData", "sot", 1,
-        &[],
-        &[
-            f("mCategory", U32, Some(0x8)), f("mItem", U32, Some(0xc)),
-            f("mChannel[0]", S32, Some(0x10)), f("mChannel[1]", S32, Some(0x14)),
-            f("mChannel[2]", S32, Some(0x18)), f("mChannel[3]", S32, Some(0x1c)),
-            f("mChannel[4]", S32, Some(0x20)), f("mChannel[5]", S32, Some(0x24)),
-        ]),
-    // DD_ONLINE/prog/rSoundParamOfs.cpp, DD_ONLINE/prog/rSoundParamOfs.h
-    class("rSoundParamOfs", "cSoundParamOfs", "spo", 2,
-        &[],
-        &[
-            f("mVolume", F32, Some(0x8)), f("mPitchShift", S16, Some(0xc)),
-            f("mProgramNo", S32, Some(0x10)), f("mPriority", S8, Some(0x14)),
-            f("mGlobal", S8, Some(0x15)), f("mID1", S8, Some(0x16)), f("mID2", S8, Some(0x17)),
-            f("mID3", S8, Some(0x18)), f("mLimit", S8, Some(0x19)), f("mCenterVol", S8, Some(0x1a)),
-            f("mVolCurveId", S16, Some(0x1c)), f("mEffectCurveId", S16, Some(0x1e)),
-            f("mLfeCurveId", S16, Some(0x20)), f("mDirectionalCurveId", S16, Some(0x22)),
-            f("mSubmixer", S8, Some(0x24)),
-        ]),
-    // DD_ONLINE/prog/rStageMap.cpp, DD_ONLINE/prog/rStageMap.h
-    class("rStageMap", "cStageMap", "smp", 1,
-        &[],
-        &[
-            f("mStageNo", U16, Some(0x8)), f("mPartsNum", U16, Some(0xa)),
-            f("mOffsetY", F32, Some(0xc)), f("mStageFlag", U32, Some(0x10)),
-            list("nArray", "cStageMap::cParam", None,
-                &[
-                    f("mAreaNo", U32, Some(0x8)), f("mSize", F32, Some(0xc)),
-                    f("mModelName", String, Some(0x10)), f("mConnectPos", Vector3, Some(0x20)),
-                ]),
-        ]),
-    // DD_ONLINE/prog/rStageToSpot.cpp, DD_ONLINE/prog/rStageToSpot.h
-    class("rStageToSpot", "cStageToSpot", "sts", 0,
-        &[],
-        &[
-            f("mStageNo", U32, Some(0x8)), f("mSpotId", U32, Some(0xc)),
-            f("mRecommendLevel", U8, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rStartPosArea.cpp, DD_ONLINE/prog/rStartPosArea.h
-    class("rStartPosArea", "cStartPosArea", "sta", 0,
-        &[],
-        &[
-            f("mStartPosNo", U16, Some(0x8)), f("mAreaId", U16, Some(0xa)),
-        ]),
-    // DD_ONLINE/prog/rStatusCheck.cpp, DD_ONLINE/prog/rStatusCheck.h
-    class("rStatusCheck", "cStatusCheck", "sck", 4,
-        &[],
-        &[
-            f("mGroup", S32, Some(0x8)), f("mResult", S32, Some(0x20)), f("mType", U32, Some(0xc)),
-            f("mSystemParam[0]", F32, Some(0x10)), f("mSystemParam[1]", F32, Some(0x14)),
-            f("mSystemParam[2]", F32, Some(0x18)), f("mResultAdd", Bool, Some(0x1d)),
-            f("mResultOver", Bool, Some(0x1c)), f("mTypeReverse", Bool, Some(0x24)),
-        ]),
-    // DD_ONLINE/prog/rStatusGainTable.cpp, DD_ONLINE/prog/rStatusGainTable.h
-    class("rStatusGainTable", "cStatusGain", "sg_tbl", 257,
-        &[],
-        &[
-            f("mRequiedDogma", U32, Some(0x8)), f("mUpStatusValue", U32, Some(0xc)),
-        ]),
-    // DD_ONLINE/prog/rTargetCursorOffset.cpp, DD_ONLINE/prog/rTargetCursorOffset.h
-    class("rTargetCursorOffset", "cTargetCursorOffset", "tco", 272,
-        &[],
-        &[
-            f("mId", U32, Some(0x8)), f("mJointNo", S32, Some(0xc)),
-            f("mOffsetFromJoint", Vector3, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rTbl2ChatMacro.cpp, DD_ONLINE/prog/rTbl2ChatMacro.h
-    class("rTbl2ChatMacro", "cTbl2ChatMacro", "tcm", 256,
-        &[],
-        &[
-            f("mMacro", String, Some(0x8)), f("mCmdId", U32, Some(0x10)),
-            f("mHelpMsgId", U32, Some(0x14)),
-        ]),
-    // DD_ONLINE/prog/sEffectExt.cpp, DD_ONLINE/prog/sEffectExt.h
-    class("rVfxLightInfluence", "cVfxLightInfluence", "eli", 3,
-        &[],
-        &[
-            f("mLightIntensity", F32, Some(0x8)), f("mCustom1", F32, Some(0xc)),
-            f("mCustom2", F32, Some(0x10)), f("mCustom3", F32, Some(0x14)),
-            f("mCustom4", F32, Some(0x18)), f("mCustom6", F32, Some(0x1c)),
-            f("mEnv1", F32, Some(0x20)), f("mEnv2", F32, Some(0x24)),
-        ]),
-    // DD_ONLINE/prog/rWarpLocation.cpp, DD_ONLINE/prog/rWarpLocation.h
-    class("rWarpLocation", "cWarpLocation", "wal", 352,
-        &[],
-        &[
-            f("mId", U32, Some(0x8)), f("mSortNo", U32, Some(0xc)), f("mAreaId", U32, Some(0x10)),
-            f("mSpotId", U32, Some(0x14)), f("mStageNo", S32, Some(0x18)),
-            f("mPosNo", U32, Some(0x1c)), f("mMapPosX", U16, Some(0x20)),
-            f("mMapPosY", U16, Some(0x22)), f("mIconType", U8, Some(0x24)),
-        ]),
-    // DD_ONLINE/prog/rWeaponOffset.cpp, DD_ONLINE/prog/rWeaponOffset.h
-    class("rWeaponOffset", "cWeaponOffset", "wpn_ofs", 3,
-        &[],
-        &[
-            f("mConstType", U32, Some(0x8)), f("mJntNo", S32, Some(0xc)),
-            f("mRot", Vector3, Some(0x10)), f("mOfs", Vector3, Some(0x20)),
-            f("mFat", F32, Some(0x30)), f("mJntNoHold", S32, Some(0x34)),
-            f("mRotHold", Vector3, Some(0x40)), f("mOfsHold", Vector3, Some(0x50)),
-            f("mFatHold", F32, Some(0x60)), f("mJntNoDamage", S32, Some(0x64)),
-            f("mRotDamage", Vector3, Some(0x70)), f("mOfsDamage", Vector3, Some(0x80)),
-            f("mFatDamage", F32, Some(0x90)), f("mJntNoSpecial", S32, Some(0x94)),
-            f("mRotSpecial", Vector3, Some(0xa0)), f("mOfsSpecial", Vector3, Some(0xb0)),
-            f("mFatSpecial", F32, Some(0xc0)),
-        ]),
-    // DD_ONLINE/prog/rWeaponResTable.cpp, DD_ONLINE/prog/rWeaponResTable.h
-    class("rWeaponResTable", "cWeaponResTable", "wrt", 9,
-        &[],
-        &[
-            f("mMTag", U32, Some(0xc)), f("mArcTag", String, Some(0x18)),
-            f("mSex", U32, Some(0x20)), f("mpModelRes", U64, Some(0x28)),
-            f("mpModelRes2", U64, Some(0x30)), f("mpDeformWeightMapRes", U64, Some(0x38)),
-            f("mpEffRes", U64, Some(0x40)), f("mpSndRes", U64, Some(0x48)),
-            f("mpMontageRes", U64, Some(0x50)), f("mpMontageRes2", U64, Some(0x58)),
-        ]),
-    // DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
-    class("rWeatherFogInfo", "cWeatherFogInfo", "wtf", 3,
-        &[],
-        &[
-            f("mTime", U32, Some(0x8)), f("mStart", F32, Some(0xc)), f("mEnd", F32, Some(0x10)),
-            f("mExponentDensity", F32, Some(0x14)), f("mColor", Vector3, Some(0x20)),
-        ]),
-    // DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
-    class("rWeatherParamEfcInfo", "cWeatherParamEfcInfo", "wte", 1,
-        &[],
-        &[
-            f("mWeatherID", S32, Some(0x8)), f("mpEfcParam", Resource, Some(0x10)),
-        ]),
-    // DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
-    class("rWeatherParamInfoTbl", "cWeatherParamInfo", "wtl", 12,
-        &[],
-        &[
-            f("mWeatherParam.mSunColor", Vector3, Some(0x20)),
-            f("mWeatherParam.mMieScattering", Vector3, Some(0x30)),
-            f("mWeatherParam.mMieDensity", F32, Some(0x40)),
-            f("mWeatherParam.mCloudHeight", F32, Some(0x44)),
-            f("mWeatherParam.mCloudiness", F32, Some(0x48)),
-            f("mWeatherParam.mCloudThickness", F32, Some(0x4c)),
-            f("mWeatherParam.mCloudScattering", F32, Some(0x50)),
-            f("mWeatherParam.mCloudEccentricity", F32, Some(0x54)),
-            f("mWeatherParam.mSunIntensityRate", F32, Some(0x5c)),
-            f("mWeatherParam.mEnvMapBaseScale", F32, Some(0x60)),
-            f("mWeatherParam.mFogDensity", F32, Some(0x64)),
-            f("mWeatherParam.mMoonLRate", F32, Some(0x58)), f("mWeatherID", S32, Some(0x70)),
-            f("mWeatherSoundVolume", F32, Some(0x74)), f("mWeatherStarIntensity", F32, Some(0x78)),
-            f("mLightMainIntensityScale", F32, Some(0x7c)),
-            f("mLightMainSatuationScale", F32, Some(0x80)),
-            f("mLightSubDayColor", Vector3, Some(0x90)),
-            f("mLightHemiDayColor", Vector3, Some(0xa0)),
-            f("mLightHemiDayRevColor", Vector3, Some(0xb0)), f("mpFogParam", Resource, Some(0xc0)),
-            f("mpSoundReq", Resource, Some(0xc8)),
-            list("mClouds", "cWeatherCloudModel", Some(0xd0),
-                &[
-                    f("mpModel", Resource, Some(0x8)), f("mColorType", U32, Some(0x10)),
-                    f("mSunColorScale", F32, Some(0x14)), f("mSaturationScale", F32, Some(0x18)),
-                    f("mIntensityScale", F32, Some(0x1c)), f("mFogMulRate", F32, Some(0x20)),
-                    f("mFogAddRate", F32, Some(0x24)), f("mViewType", U32, Some(0x28)),
-                ]),
-        ]),
-    // DD_ONLINE/prog/rWepCateResTbl.cpp, DD_ONLINE/prog/rWepCateResTbl.h
-    class("rWepCateResTbl", "cWepCateResTbl", "wcrt", 1,
-        &[],
-        &[
-            f("mCategory", U32, Some(0x8)), f("mArcTag", String, Some(0x18)),
-            f("mpEffRes", U64, Some(0x20)), f("mpSndRes", U64, Some(0x28)),
-        ]),
-];
+/// `rAIPawnActNoSwitch`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAIPawnActNoSwitch")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AIPawnActNoSwitchHead {
+    #[field(name = "magic")]
+    pub magic: u32,
+}
+
+/// `cAIPawnActNoSwitch`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAIPawnActNoSwitch")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAIPawnActNoSwitch {
+    #[field(name = "mEmActNo", member_offset = 0x8)]
+    pub em_act_no: u32,
+    #[field(name = "mPwActNo", member_offset = 0xc)]
+    pub pw_act_no: u32,
+    #[field(name = "mTypeFlag", member_offset = 0x10)]
+    pub type_flag: t::Words,
+}
+
+// DD_ONLINE/prog/rAIPawnActNoSwitch.cpp, DD_ONLINE/prog/rAIPawnActNoSwitch.h, DD_ONLINE/prog/rAIPawnActNoSwitch.cpp
+/// `rAIPawnActNoSwitch` (`.pas`): a table of `cAIPawnActNoSwitch`.
+#[resource(class = "rAIPawnActNoSwitch", ext = "pas", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AIPawnActNoSwitch {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 5u32)]
+    V5(Tbl2Body<AIPawnActNoSwitchHead, CAIPawnActNoSwitch>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AIPawnActNoSwitch {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<AIPawnActNoSwitchHead, CAIPawnActNoSwitch>(layout)
+    }
+}
+
+/// `cAIPawnAutoWordNode`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAIPawnAutoWordNode")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAIPawnAutoWordNode {
+    #[field(name = "mAutoWordSituationID", member_offset = 0x8)]
+    pub auto_word_situation_id: u32,
+    #[field(name = "mAutoCommonSituationID", member_offset = 0xc)]
+    pub auto_common_situation_id: u32,
+    #[field(name = "mLinkAutoMotionType", member_offset = 0x10)]
+    pub link_auto_motion_type: u32,
+    #[field(name = "mPersonalityMsgNos", kind = "u32[9]")]
+    pub personality_msg_nos: t::Array<u32, 9>,
+    #[field(name = "mPersonalitySndNos", kind = "u32[9]")]
+    pub personality_snd_nos: t::Array<u32, 9>,
+}
+
+// DD_ONLINE/prog/rAIPawnAutoWordTbl.cpp, DD_ONLINE/prog/rAIPawnAutoWordTbl.h
+/// `rAIPawnAutoWordTbl` (`.paw`): a table of `cAIPawnAutoWordNode`.
+#[resource(class = "rAIPawnAutoWordTbl", ext = "paw", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AIPawnAutoWordTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CAIPawnAutoWordNode>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AIPawnAutoWordTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAIPawnAutoWordNode>(layout)
+    }
+}
+
+/// `rAIPawnEmParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAIPawnEmParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AIPawnEmParamHead {
+    #[field(name = "mDistance", member_offset = 0x7c)]
+    pub distance: t::F32,
+    #[field(name = "mRangeSize", member_offset = 0x80)]
+    pub range_size: t::F32,
+    #[field(name = "mRootPoint", member_offset = 0x84)]
+    pub root_point: u32,
+}
+
+/// `cAIPawnEmNode`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAIPawnEmNode")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAIPawnEmNode {
+    #[field(name = "mEmStatusNo", member_offset = 0x8)]
+    pub em_status_no: u32,
+    #[field(name = "mWeakAttrFlag", member_offset = 0xc)]
+    pub weak_attr_flag: t::Words,
+    #[field(name = "mDisableAttrFlag", member_offset = 0x1c)]
+    pub disable_attr_flag: t::Words,
+    #[field(name = "mTargetPosFlag", member_offset = 0x2c)]
+    pub target_pos_flag: t::Words,
+    #[field(name = "mActiveCoreRegionNo", member_offset = 0x34)]
+    pub active_core_region_no: i32,
+    #[field(name = "mAddPrio", member_offset = 0x38)]
+    pub add_prio: i32,
+    #[field(name = "mAIPawnEmParamFlag", member_offset = 0x3c)]
+    pub ai_pawn_em_param_flag: t::Words,
+    #[field(name = "mFlgDefaultAttr", member_offset = 0x40)]
+    pub flg_default_attr: t::Bool,
+    #[field(name = "mAttackNoInterval", member_offset = 0x41)]
+    pub attack_no_interval: t::Bool,
+    #[field(name = "mLayer", member_offset = 0x44)]
+    pub layer: i32,
+    #[field(name = "mActiveMaskEffectResionNo", member_offset = 0x48)]
+    pub active_mask_effect_resion_no: i32,
+    #[field(name = "mEmSpStatus", member_offset = 0x4c)]
+    pub em_sp_status: i32,
+}
+
+// DD_ONLINE/prog/rAIPawnEmParam.cpp, DD_ONLINE/prog/rAIPawnEmParam.h, DD_ONLINE/prog/rAIPawnEmParam.cpp
+/// `rAIPawnEmParam` (`.pep`): a table of `cAIPawnEmNode`.
+#[resource(class = "rAIPawnEmParam", ext = "pep", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AIPawnEmParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 15u32)]
+    V15(Tbl2Body<AIPawnEmParamHead, CAIPawnEmNode>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AIPawnEmParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<AIPawnEmParamHead, CAIPawnEmNode>(layout)
+    }
+}
+
+/// `cAIPawnOrderParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAIPawnOrderParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAIPawnOrderParam {
+    #[field(name = "mID", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mOrderType", member_offset = 0xc)]
+    pub order_type: u32,
+    #[field(name = "mOrderGroup", member_offset = 0x10)]
+    pub order_group: u32,
+    #[field(name = "mOrderCategory", member_offset = 0x14)]
+    pub order_category: u32,
+    #[field(name = "mEnableFrame", member_offset = 0x18)]
+    pub enable_frame: t::F32,
+    #[field(name = "mOrderAttrFlag", member_offset = 0x20)]
+    pub order_attr_flag: u32,
+    #[field(name = "mOrderSpID", member_offset = 0x1c)]
+    pub order_sp_id: u32,
+    #[field(name = "mOrderAttrActID", member_offset = 0x24)]
+    pub order_attr_act_id: u32,
+    #[field(name = "mOrderAttrActGroup", member_offset = 0x28)]
+    pub order_attr_act_group: t::Words,
+    #[field(name = "mActionCancelFlag", member_offset = 0x38)]
+    pub action_cancel_flag: u32,
+}
+
+// DD_ONLINE/prog/rAIPawnOrder.cpp, DD_ONLINE/prog/rAIPawnOrder.h, DD_ONLINE/prog/rAIPawnOrder.cpp
+/// `rAIPawnOrder` (`.pao`): a table of `cAIPawnOrderParam`.
+#[resource(class = "rAIPawnOrder", ext = "pao", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AIPawnOrder {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 15u32)]
+    V15(Tbl2Body<(), CAIPawnOrderParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AIPawnOrder {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAIPawnOrderParam>(layout)
+    }
+}
+
+/// `rAIPawnSkillParamTbl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAIPawnSkillParamTbl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AIPawnSkillParamTblHead {
+    #[field(name = "magic")]
+    pub magic: u32,
+}
+
+/// `cAIPawnSkillParamNode`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAIPawnSkillParamNode")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAIPawnSkillParamNode {
+    #[field(name = "mJob", member_offset = 0x8)]
+    pub job: i32,
+    #[field(name = "mActNo", member_offset = 0xc)]
+    pub act_no: i32,
+    #[field(name = "mNormalSkillId", member_offset = 0x10)]
+    pub normal_skill_id: i32,
+    #[field(name = "mInputInfo", member_offset = 0x24)]
+    pub input_info: u32,
+    #[field(name = "mInputInfoReady", member_offset = 0x28)]
+    pub input_info_ready: u32,
+    #[field(name = "mSkillRange.MaxRangeXZ", member_offset = 0x14)]
+    pub skill_range_max_range_xz: t::F32,
+    #[field(name = "mSkillRange.MinRangeXZ", member_offset = 0x18)]
+    pub skill_range_min_range_xz: t::F32,
+    #[field(name = "mSkillRange.MaxRangeY", member_offset = 0x1c)]
+    pub skill_range_max_range_y: t::F32,
+    #[field(name = "mSkillRange.MinRangeY", member_offset = 0x20)]
+    pub skill_range_min_range_y: t::F32,
+    #[field(name = "mSkillOcd", kind = "u32[16]")]
+    pub skill_ocd: t::Array<u32, 16>,
+    #[field(name = "mAIPawnSkillParamFlag", member_offset = 0x2c)]
+    pub ai_pawn_skill_param_flag: t::Words,
+}
+
+// DD_ONLINE/prog/rAIPawnSkillParam.cpp, DD_ONLINE/prog/rAIPawnSkillParam.h, DD_ONLINE/prog/rAIPawnSkillParam.cpp
+/// `rAIPawnSkillParamTbl` (`.aps`): a table of `cAIPawnSkillParamNode`.
+#[resource(class = "rAIPawnSkillParamTbl", ext = "aps", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V6)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AIPawnSkillParamTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 6u32)]
+    V6(Tbl2Body<AIPawnSkillParamTblHead, CAIPawnSkillParamNode>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AIPawnSkillParamTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<AIPawnSkillParamTblHead, CAIPawnSkillParamNode>(layout)
+    }
+}
+
+/// `cAchievementData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAchievementData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAchievementData {
+    #[field(name = "mID", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mTargetNum", member_offset = 0xc)]
+    pub target_num: u32,
+    #[field(name = "mMessageIndex", member_offset = 0x10)]
+    pub message_index: u32,
+    #[field(name = "mCategory", member_offset = 0x14)]
+    pub category: u8,
+    #[field(name = "mTrophy", member_offset = 0x15)]
+    pub trophy: u8,
+}
+
+// DD_ONLINE/prog/rAchievement.cpp, DD_ONLINE/prog/rAchievement.h
+/// `rAchievement` (`.acv`): a table of `cAchievementData`.
+#[resource(class = "rAchievement", ext = "acv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Achievement {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CAchievementData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for Achievement {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAchievementData>(layout)
+    }
+}
+
+/// `cAchievementHeaderData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAchievementHeaderData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAchievementHeaderData {
+    #[field(name = "mNum", member_offset = 0x8)]
+    pub num: u32,
+}
+
+// DD_ONLINE/prog/rAchievement.cpp, DD_ONLINE/prog/rAchievement.h
+/// `rAchievementHeader` (`.ach`): a table of `cAchievementHeaderData`.
+#[resource(class = "rAchievementHeader", ext = "ach", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AchievementHeader {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CAchievementHeaderData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AchievementHeader {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAchievementHeaderData>(layout)
+    }
+}
+
+/// `cAdjLimitParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAdjLimitParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAdjLimitParam {
+    #[field(name = "mGuardAtkAdjMax, mGuardAtkAdjMin", kind = "f32[2][5]", member_offset = 0x8)]
+    pub guard_atk_adj_max_guard_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mGuardDefAdjMax, mGuardDefAdjMin", kind = "f32[2][5]", member_offset = 0x30)]
+    pub guard_def_adj_max_guard_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mStaminaDamageAdjMax, mStaminaDamageAdjMin", kind = "f32[2][5]", member_offset = 0x58)]
+    pub stamina_damage_adj_max_stamina_damage_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mHpDamageAtkAdjMax, mHpDamageAtkAdjMin", kind = "f32[2][7]", member_offset = 0x80)]
+    pub hp_damage_atk_adj_max_hp_damage_atk_adj_min: t::Interleaved<t::F32, 2, 7>,
+    #[field(name = "mHpDamageDefAdjMax, mHpDamageDefAdjMin", kind = "f32[2][7]", member_offset = 0xb8)]
+    pub hp_damage_def_adj_max_hp_damage_def_adj_min: t::Interleaved<t::F32, 2, 7>,
+    #[field(name = "mShrinkAtkAdjMax, mShrinkAtkAdjMin", kind = "f32[2][5]", member_offset = 0xf0)]
+    pub shrink_atk_adj_max_shrink_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mShrinkDefAdjMax, mShrinkDefAdjMin", kind = "f32[2][5]", member_offset = 0x118)]
+    pub shrink_def_adj_max_shrink_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mBlowAtkAdjMax, mBlowAtkAdjMin", kind = "f32[2][5]", member_offset = 0x140)]
+    pub blow_atk_adj_max_blow_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mBlowDefAdjMax, mBlowDefAdjMin", kind = "f32[2][5]", member_offset = 0x168)]
+    pub blow_def_adj_max_blow_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mShakeAtkAdjMax, mShakeAtkAdjMin", kind = "f32[2][5]", member_offset = 0x190)]
+    pub shake_atk_adj_max_shake_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mShakeDefAdjMax, mShakeDefAdjMin", kind = "f32[2][5]", member_offset = 0x1b8)]
+    pub shake_def_adj_max_shake_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mDownAtkAdjMax, mDownAtkAdjMin", kind = "f32[2][5]", member_offset = 0x1e0)]
+    pub down_atk_adj_max_down_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mDownDefAdjMax, mDownDefAdjMin", kind = "f32[2][5]", member_offset = 0x208)]
+    pub down_def_adj_max_down_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mOcdAtkAdjMax, mOcdAtkAdjMin", kind = "f32[2][5]", member_offset = 0x230)]
+    pub ocd_atk_adj_max_ocd_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mOcdDefAdjMax, mOcdDefAdjMin", kind = "f32[2][5]", member_offset = 0x258)]
+    pub ocd_def_adj_max_ocd_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mHpHealAtkAdjMax, mHpHealAtkAdjMin", kind = "f32[2][5]", member_offset = 0x280)]
+    pub hp_heal_atk_adj_max_hp_heal_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mHpHealDefAdjMax, mHpHealDefAdjMin", kind = "f32[2][5]", member_offset = 0x2a8)]
+    pub hp_heal_def_adj_max_hp_heal_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mStaminaHealAtkAdjMax, mStaminaHealAtkAdjMin", kind = "f32[2][5]", member_offset = 0x2d0)]
+    pub stamina_heal_atk_adj_max_stamina_heal_atk_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mStaminaHealDefAdjMax, mStaminaHealDefAdjMin", kind = "f32[2][5]", member_offset = 0x2f8)]
+    pub stamina_heal_def_adj_max_stamina_heal_def_adj_min: t::Interleaved<t::F32, 2, 5>,
+    #[field(name = "mHolyAbsorpMax", member_offset = 0x320)]
+    pub holy_absorp_max: u16,
+    #[field(name = "mHolyAbsorpMin", member_offset = 0x322)]
+    pub holy_absorp_min: u16,
+    #[field(name = "mDamageMax", member_offset = 0x324)]
+    pub damage_max: t::F32,
+    #[field(name = "mDamageMin", member_offset = 0x328)]
+    pub damage_min: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rAdjLimitParam` (`.alp`): a table of `cAdjLimitParam`.
+#[resource(class = "rAdjLimitParam", ext = "alp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AdjLimitParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 5u32)]
+    V5(Tbl2Body<(), CAdjLimitParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AdjLimitParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAdjLimitParam>(layout)
+    }
+}
+
+/// `cAdjustParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAdjustParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAdjustParam {
+    #[field(name = "mParam", member_offset = 0x8)]
+    pub param: t::F32,
+}
+
+// DD_ONLINE/prog/rAdjustParam.cpp, DD_ONLINE/prog/rAdjustParam.h
+/// `rAdjustParam` (`.ajp`): a table of `cAdjustParam`.
+#[resource(class = "rAdjustParam", ext = "ajp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AdjustParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CAdjustParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AdjustParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAdjustParam>(layout)
+    }
+}
+
+/// `cAnimalData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAnimalData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAnimalData {
+    #[field(name = "mPos", kind = "vector3", member_offset = 0x10)]
+    pub pos: t::Array<t::F32, 3>,
+    #[field(name = "mAngle", kind = "vector3", member_offset = 0x20)]
+    pub angle: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rAnimalData.cpp, DD_ONLINE/prog/rAnimalData.h
+/// `rAnimalData` (`.aml`): a table of `cAnimalData`.
+#[resource(class = "rAnimalData", ext = "aml", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AnimalData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 0u32)]
+    V0(Tbl2Body<(), CAnimalData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AnimalData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAnimalData>(layout)
+    }
+}
+
+/// `cAreaMasterRankData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAreaMasterRankData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAreaMasterRankData {
+    #[field(name = "mMsgGroupSerial", member_offset = 0x8)]
+    pub msg_group_serial: u32,
+    #[field(name = "mPoint", member_offset = 0xc)]
+    pub point: u32,
+    #[field(name = "mBonusType", member_offset = 0x10)]
+    pub bonus_type: u8,
+}
+
+// DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
+/// `rAreaMasterRankData` (`.amr`): a table of `cAreaMasterRankData`.
+#[resource(class = "rAreaMasterRankData", ext = "amr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AreaMasterRankData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CAreaMasterRankData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AreaMasterRankData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAreaMasterRankData>(layout)
+    }
+}
+
+/// `cAreaMasterSpotData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAreaMasterSpotData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAreaMasterSpotData {
+    #[field(name = "mSpotId", member_offset = 0x8)]
+    pub spot_id: u32,
+    #[field(name = "mCategoryNo", member_offset = 0xc)]
+    pub category_no: u32,
+    #[field(name = "mMessageId", member_offset = 0x10)]
+    pub message_id: u32,
+    #[field(name = "mStageNoMap", member_offset = 0x14)]
+    pub stage_no_map: i32,
+    #[field(name = "mPosX", member_offset = 0x18)]
+    pub pos_x: t::F32,
+    #[field(name = "mPosY", member_offset = 0x1c)]
+    pub pos_y: t::F32,
+    #[field(name = "mPosZ", member_offset = 0x20)]
+    pub pos_z: t::F32,
+    #[field(name = "mImageId", member_offset = 0x24)]
+    pub image_id: u16,
+    #[field(name = "mRecommendLevel", member_offset = 0x26)]
+    pub recommend_level: u8,
+    #[field(name = "mKeyType", member_offset = 0x27)]
+    pub key_type: u8,
+    #[field(name = "mMaskType", member_offset = 0x28)]
+    pub mask_type: u8,
+    #[field(name = "mPosHide", member_offset = 0x29)]
+    pub pos_hide: t::Bool,
+}
+
+// DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
+/// `rAreaMasterSpotData` (`.ams`): a table of `cAreaMasterSpotData`.
+#[resource(class = "rAreaMasterSpotData", ext = "ams", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AreaMasterSpotData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 7u32)]
+    V7(Tbl2Body<(), CAreaMasterSpotData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AreaMasterSpotData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAreaMasterSpotData>(layout)
+    }
+}
+
+/// `cSpotItemData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cSpotItemData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CSpotItemData {
+    #[field(name = "mItemId", member_offset = 0x8)]
+    pub item_id: u32,
+    #[field(name = "mIsFeature", member_offset = 0xc)]
+    pub is_feature: t::Bool,
+    #[field(name = "mIsCannotPawnTake", member_offset = 0xd)]
+    pub is_cannot_pawn_take: t::Bool,
+}
+
+/// `cSpotEnemyData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cSpotEnemyData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CSpotEnemyData {
+    #[field(name = "mEnemyGroupId", member_offset = 0x8)]
+    pub enemy_group_id: u32,
+    #[field(name = "mEnemyNamedId", member_offset = 0xc)]
+    pub enemy_named_id: u32,
+    #[field(name = "mLevel", member_offset = 0x10)]
+    pub level: u16,
+    #[field(name = "mRank", member_offset = 0x12)]
+    pub rank: u8,
+}
+
+/// `cAreaMasterSpotDetailData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAreaMasterSpotDetailData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAreaMasterSpotDetailData {
+    #[field(name = "mSpotId", member_offset = 0x8)]
+    pub spot_id: u32,
+    #[field(name = "mItemArray", member_offset = 0x10, elements)]
+    pub item_array: t::List<CSpotItemData>,
+    #[field(name = "mEnemyArray", member_offset = 0x30, elements)]
+    pub enemy_array: t::List<CSpotEnemyData>,
+}
+
+// DD_ONLINE/prog/rAreaMasterSpotData.cpp, DD_ONLINE/prog/rAreaMasterSpotData.h
+/// `rAreaMasterSpotDetailData` (`.amsd`): a table of `cAreaMasterSpotDetailData`.
+#[resource(class = "rAreaMasterSpotDetailData", ext = "amsd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AreaMasterSpotDetailData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CAreaMasterSpotDetailData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AreaMasterSpotDetailData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAreaMasterSpotDetailData>(layout)
+    }
+}
+
+/// `cAttackParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cAttackParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CAttackParam {
+    #[field(name = "mIndex", member_offset = 0x8)]
+    pub index: u16,
+    #[field(name = "mPhysAttack2", member_offset = 0xa)]
+    pub phys_attack2: u16,
+    #[field(name = "mPhysAttackRate", member_offset = 0xc)]
+    pub phys_attack_rate: t::F32,
+    #[field(name = "mAttackType2", member_offset = 0x10)]
+    pub attack_type2: u8,
+    #[field(name = "mWeaponBadStatusRate", member_offset = 0x14)]
+    pub weapon_bad_status_rate: t::F32,
+    #[field(name = "mIsPhysAttackOnly", member_offset = 0x119)]
+    pub is_phys_attack_only: t::Bool,
+    #[field(name = "mMgcAttack2", member_offset = 0x12)]
+    pub mgc_attack2: u16,
+    #[field(name = "mMgcAttackRate", member_offset = 0x18)]
+    pub mgc_attack_rate: t::F32,
+    #[field(name = "mElementType2", member_offset = 0x11)]
+    pub element_type2: u8,
+    #[field(name = "mElement", member_offset = 0x1c)]
+    pub element: t::F32,
+    #[field(name = "mShrinkRate", member_offset = 0x20)]
+    pub shrink_rate: t::F32,
+    #[field(name = "mShrinkType2", member_offset = 0x24)]
+    pub shrink_type2: u8,
+    #[field(name = "mBlowRate", member_offset = 0x28)]
+    pub blow_rate: t::F32,
+    #[field(name = "mBlowType2", member_offset = 0x25)]
+    pub blow_type2: u8,
+    #[field(name = "mDownRate", member_offset = 0x2c)]
+    pub down_rate: t::F32,
+    #[field(name = "mShakesRate", member_offset = 0x30)]
+    pub shakes_rate: t::F32,
+    #[field(name = "mClimbAttackFlag2", member_offset = 0x26)]
+    pub climb_attack_flag2: u8,
+    #[field(name = "mClimbBonusRate", member_offset = 0x34)]
+    pub climb_bonus_rate: t::F32,
+    #[field(name = "mClimbBonusRateShrink", member_offset = 0x38)]
+    pub climb_bonus_rate_shrink: t::F32,
+    #[field(name = "mClimbBonusRateBlow", member_offset = 0x3c)]
+    pub climb_bonus_rate_blow: t::F32,
+    #[field(name = "mClimbBonusRateShake", member_offset = 0x40)]
+    pub climb_bonus_rate_shake: t::F32,
+    #[field(name = "mClimbBonusRateDown", member_offset = 0x44)]
+    pub climb_bonus_rate_down: t::F32,
+    #[field(name = "mHpUp", member_offset = 0x48)]
+    pub hp_up: t::F32,
+    #[field(name = "mHpUpRate", member_offset = 0x4c)]
+    pub hp_up_rate: t::F32,
+    #[field(name = "mStaminaUp", member_offset = 0x50)]
+    pub stamina_up: t::F32,
+    #[field(name = "mStaminaUpRate", member_offset = 0x54)]
+    pub stamina_up_rate: t::F32,
+    #[field(name = "mSPReactionType2", member_offset = 0x27)]
+    pub sp_reaction_type2: u8,
+    #[field(name = "mWindReactionLv2", member_offset = 0x58)]
+    pub wind_reaction_lv2: u8,
+    #[field(name = "mWindReactionSpeedZ", member_offset = 0x5c)]
+    pub wind_reaction_speed_z: t::F32,
+    #[field(name = "mWindReactionAccelerateZ", member_offset = 0x60)]
+    pub wind_reaction_accelerate_z: t::F32,
+    #[field(name = "mWindReactionSpeedY", member_offset = 0x64)]
+    pub wind_reaction_speed_y: t::F32,
+    #[field(name = "mWindReactionGravityY", member_offset = 0x68)]
+    pub wind_reaction_gravity_y: t::F32,
+    #[field(name = "mRangeType2", member_offset = 0x59)]
+    pub range_type2: u8,
+    #[field(name = "mAttackID", member_offset = 0x6e)]
+    pub attack_id: u16,
+    #[field(name = "mWork2", member_offset = 0x6c)]
+    pub work2: u16,
+    #[field(name = "mHitStopTime", member_offset = 0x70)]
+    pub hit_stop_time: t::F32,
+    #[field(name = "mHitSlowRate", member_offset = 0x74)]
+    pub hit_slow_rate: t::F32,
+    #[field(name = "mHitStopFlag2", member_offset = 0x5b)]
+    pub hit_stop_flag2: u8,
+    #[field(name = "mDamageAngle", member_offset = 0x78)]
+    pub damage_angle: t::F32,
+    #[field(name = "mDamageFlag", member_offset = 0x7c)]
+    pub damage_flag: u32,
+    #[field(name = "mGroundShrinkLv2", member_offset = 0x5a)]
+    pub ground_shrink_lv2: u8,
+    #[field(name = "mGroundShrinkSpeedZ", member_offset = 0x80)]
+    pub ground_shrink_speed_z: t::F32,
+    #[field(name = "mGroundShrinkAccelerateZ", member_offset = 0x84)]
+    pub ground_shrink_accelerate_z: t::F32,
+    #[field(name = "mGroundShrinkSpeedY", member_offset = 0x88)]
+    pub ground_shrink_speed_y: t::F32,
+    #[field(name = "mGroundShrinkGravityY", member_offset = 0x8c)]
+    pub ground_shrink_gravity_y: t::F32,
+    #[field(name = "mAirShrinkLv2", member_offset = 0x90)]
+    pub air_shrink_lv2: u8,
+    #[field(name = "mAirShrinkSpeedZ", member_offset = 0x94)]
+    pub air_shrink_speed_z: t::F32,
+    #[field(name = "mAirShrinkAccelerateZ", member_offset = 0x98)]
+    pub air_shrink_accelerate_z: t::F32,
+    #[field(name = "mAirShrinkSpeedY", member_offset = 0x9c)]
+    pub air_shrink_speed_y: t::F32,
+    #[field(name = "mAirShrinkGravityY", member_offset = 0xa0)]
+    pub air_shrink_gravity_y: t::F32,
+    #[field(name = "mGroundBlowLv2", member_offset = 0x91)]
+    pub ground_blow_lv2: u8,
+    #[field(name = "mGroundBlowSpeedZ", member_offset = 0xa4)]
+    pub ground_blow_speed_z: t::F32,
+    #[field(name = "mGroundBlowAccelerateZ", member_offset = 0xa8)]
+    pub ground_blow_accelerate_z: t::F32,
+    #[field(name = "mGroundBlowSpeedY", member_offset = 0xac)]
+    pub ground_blow_speed_y: t::F32,
+    #[field(name = "mGroundBlowGravityY", member_offset = 0xb0)]
+    pub ground_blow_gravity_y: t::F32,
+    #[field(name = "mAirBlowLv2", member_offset = 0x92)]
+    pub air_blow_lv2: u8,
+    #[field(name = "mAirBlowSpeedZ", member_offset = 0xb4)]
+    pub air_blow_speed_z: t::F32,
+    #[field(name = "mAirBlowAccelerateZ", member_offset = 0xb8)]
+    pub air_blow_accelerate_z: t::F32,
+    #[field(name = "mAirBlowSpeedY", member_offset = 0xbc)]
+    pub air_blow_speed_y: t::F32,
+    #[field(name = "mAirBlowGravityY", member_offset = 0xc0)]
+    pub air_blow_gravity_y: t::F32,
+    #[field(name = "mBadOcdUID_1", member_offset = 0xc4)]
+    pub bad_ocd_uid_1: u32,
+    #[field(name = "mOcdEndurance_1", member_offset = 0xde)]
+    pub ocd_endurance_1: u16,
+    #[field(name = "mBadOcdUID_2", member_offset = 0xc8)]
+    pub bad_ocd_uid_2: u32,
+    #[field(name = "mOcdEndurance_2", member_offset = 0xdc)]
+    pub ocd_endurance_2: u16,
+    #[field(name = "mBadOcdUID_3", member_offset = 0xcc)]
+    pub bad_ocd_uid_3: u32,
+    #[field(name = "mOcdEndurance_3", member_offset = 0xe0)]
+    pub ocd_endurance_3: u16,
+    #[field(name = "mBadOcdUID_4", member_offset = 0xd0)]
+    pub bad_ocd_uid_4: u32,
+    #[field(name = "mOcdEndurance_4", member_offset = 0xe2)]
+    pub ocd_endurance_4: u16,
+    #[field(name = "mBadOcdUID_5", member_offset = 0xd4)]
+    pub bad_ocd_uid_5: u32,
+    #[field(name = "mOcdEndurance_5", member_offset = 0xe4)]
+    pub ocd_endurance_5: u16,
+    #[field(name = "mGoodStatusFlag", member_offset = 0xd8)]
+    pub good_status_flag: u32,
+    #[field(name = "mBadStatusFlag2", member_offset = 0x110)]
+    pub bad_status_flag2: u64,
+    #[field(name = "mGuardAngle", member_offset = 0xec)]
+    pub guard_angle: u32,
+    #[field(name = "mGuardFlag2", member_offset = 0xe8)]
+    pub guard_flag2: u8,
+    #[field(name = "mGuardActionRate", member_offset = 0xf0)]
+    pub guard_action_rate: t::F32,
+    #[field(name = "mGuardDefence2", member_offset = 0xe6)]
+    pub guard_defence2: u16,
+    #[field(name = "mGuardAttackerReaction2", member_offset = 0xe9)]
+    pub guard_attacker_reaction2: u8,
+    #[field(name = "mMultiHit", member_offset = 0x11a)]
+    pub multi_hit: t::Bool,
+    #[field(name = "mMultiHitResetTime2", member_offset = 0xea)]
+    pub multi_hit_reset_time2: u16,
+    #[field(name = "mHitCollisionFlag2", member_offset = 0xf4)]
+    pub hit_collision_flag2: u16,
+    #[field(name = "mEffectType2", member_offset = 0xf8)]
+    pub effect_type2: u8,
+    #[field(name = "mEffectAngle2", member_offset = 0xf9)]
+    pub effect_angle2: u8,
+    #[field(name = "mEffectFlag2", member_offset = 0xf6)]
+    pub effect_flag2: u16,
+    #[field(name = "mSeType2", member_offset = 0xfa)]
+    pub se_type2: u8,
+    #[field(name = "mSeSize2", member_offset = 0xfb)]
+    pub se_size2: u8,
+    #[field(name = "mWepCategory2", member_offset = 0xfc)]
+    pub wep_category2: u8,
+    #[field(name = "mSeFlag2", member_offset = 0xfe)]
+    pub se_flag2: u16,
+    #[field(name = "mFlag3", member_offset = 0x100)]
+    pub flag3: u64,
+    #[field(name = "mCatchType", member_offset = 0xfd)]
+    pub catch_type: u8,
+    #[field(name = "mCatchFlag2", member_offset = 0x93)]
+    pub catch_flag2: u8,
+    #[field(name = "mCorePointDispTime2", member_offset = 0x108)]
+    pub core_point_disp_time2: u16,
+    #[field(name = "mAbilityAttackFlag", member_offset = 0x10c)]
+    pub ability_attack_flag: u32,
+    #[field(name = "mFreeBit", member_offset = 0x118)]
+    pub free_bit: u8,
+    #[field(name = "mDamageMin2", member_offset = 0x10a)]
+    pub damage_min2: u16,
+}
+
+// DD_ONLINE/prog/rAttackParam.cpp, DD_ONLINE/prog/rAttackParam.h, DD_ONLINE/prog/rAttackParam.cpp
+/// `rAttackParam` (`.atk`): a table of `cAttackParam`.
+#[resource(class = "rAttackParam", ext = "atk", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V110)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AttackParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 110u32)]
+    V110(Tbl2Body<(), CAttackParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AttackParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CAttackParam>(layout)
+    }
+}
+
+/// `cBakeJoint`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cBakeJoint")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CBakeJoint {
+    #[field(name = "mBake", member_offset = 0x8)]
+    pub bake: t::Bool,
+    #[field(name = "mRefJnt", member_offset = 0x9)]
+    pub ref_jnt: u8,
+}
+
+// DD_ONLINE/prog/rBakeJoint.cpp, DD_ONLINE/prog/rBakeJoint.h, DD_ONLINE/prog/rBakeJoint.cpp
+/// `rBakeJoint` (`.bjt`): a table of `cBakeJoint`.
+#[resource(class = "rBakeJoint", ext = "bjt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BakeJoint {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CBakeJoint>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for BakeJoint {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CBakeJoint>(layout)
+    }
+}
+
+/// `cBitTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cBitTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CBitTable {
+    #[field(name = "mBitData", member_offset = 0x8)]
+    pub bit_data: u64,
+    #[field(name = "mCommandType", member_offset = 0x10)]
+    pub command_type: u32,
+}
+
+// DD_ONLINE/prog/rBitTable.cpp, DD_ONLINE/prog/rBitTable.h
+/// `rBitTable` (`.btb`): a table of `cBitTable`.
+#[resource(class = "rBitTable", ext = "btb", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BitTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CBitTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for BitTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CBitTable>(layout)
+    }
+}
+
+/// `cBlowSaveEmLvParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cBlowSaveEmLvParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CBlowSaveEmLvParam {
+    #[field(name = "mKeyLv", member_offset = 0x8)]
+    pub key_lv: u32,
+    #[field(name = "mSaveRate", member_offset = 0xc)]
+    pub save_rate: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rBlowSaveEmLvParam` (`.blow_save`): a table of `cBlowSaveEmLvParam`.
+#[resource(class = "rBlowSaveEmLvParam", ext = "blow_save", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BlowSaveEmLvParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CBlowSaveEmLvParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for BlowSaveEmLvParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CBlowSaveEmLvParam>(layout)
+    }
+}
+
+/// `cCalcDamageAtdmAdj`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCalcDamageAtdmAdj")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCalcDamageAtdmAdj {
+    #[field(name = "mAtdmRate", member_offset = 0x8)]
+    pub atdm_rate: t::F32,
+    #[field(name = "mDamageAdj", member_offset = 0xc)]
+    pub damage_adj: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rCalcDamageAtdmAdj` (`.cda`): a table of `cCalcDamageAtdmAdj`.
+#[resource(class = "rCalcDamageAtdmAdj", ext = "cda", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CalcDamageAtdmAdj {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCalcDamageAtdmAdj>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CalcDamageAtdmAdj {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCalcDamageAtdmAdj>(layout)
+    }
+}
+
+/// `cCalcDamageAtdmAdjRate`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCalcDamageAtdmAdjRate")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCalcDamageAtdmAdjRate {
+    #[field(name = "mKeyValue", member_offset = 0x8)]
+    pub key_value: t::F32,
+    #[field(name = "mAtdmAdjRate", member_offset = 0xc)]
+    pub atdm_adj_rate: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rCalcDamageAtdmAdjRate` (`.cdarate`): a table of `cCalcDamageAtdmAdjRate`.
+#[resource(class = "rCalcDamageAtdmAdjRate", ext = "cdarate", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CalcDamageAtdmAdjRate {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCalcDamageAtdmAdjRate>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CalcDamageAtdmAdjRate {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCalcDamageAtdmAdjRate>(layout)
+    }
+}
+
+/// `cCalcDamageLvAdj`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCalcDamageLvAdj")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCalcDamageLvAdj {
+    #[field(name = "mLvDiff", member_offset = 0x8)]
+    pub lv_diff: i16,
+    #[field(name = "mLvAdj", kind = "f32[6]", member_offset = 0xc)]
+    pub lv_adj: t::Array<t::F32, 6>,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rCalcDamageLvAdj` (`.cdl`): a table of `cCalcDamageLvAdj`.
+#[resource(class = "rCalcDamageLvAdj", ext = "cdl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V17)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CalcDamageLvAdj {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 17u32)]
+    V17(Tbl2Body<(), CCalcDamageLvAdj>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CalcDamageLvAdj {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCalcDamageLvAdj>(layout)
+    }
+}
+
+/// `cCatchInfoParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCatchInfoParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCatchInfoParam {
+    #[field(name = "mCatchType", member_offset = 0x8)]
+    pub catch_type: u32,
+    #[field(name = "mCatchActionTblNo", member_offset = 0xc)]
+    pub catch_action_tbl_no: u32,
+    #[field(name = "mIsConst", member_offset = 0x10)]
+    pub is_const: t::Bool,
+    #[field(name = "mRevAdjust", member_offset = 0x11)]
+    pub rev_adjust: t::Bool,
+    #[field(name = "mConstScaleOff", member_offset = 0x12)]
+    pub const_scale_off: t::Bool,
+    #[field(name = "mConstJointNo", member_offset = 0x18)]
+    pub const_joint_no: u32,
+    #[field(name = "mLoopTimer", member_offset = 0x1c)]
+    pub loop_timer: t::F32,
+    #[field(name = "mLeverGachaPoint", member_offset = 0x20)]
+    pub lever_gacha_point: i32,
+    #[field(name = "mIsCheckSlaveDist", member_offset = 0x13)]
+    pub is_check_slave_dist: t::Bool,
+    #[field(name = "mCheckSlaveDist", member_offset = 0x14)]
+    pub check_slave_dist: t::F32,
+}
+
+// DD_ONLINE/prog/rCatchInfoParam.cpp, DD_ONLINE/prog/rCatchInfoParam.h
+/// `rCatchInfoParam` (`.cip`): a table of `cCatchInfoParam`.
+#[resource(class = "rCatchInfoParam", ext = "cip", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V18)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CatchInfoParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 18u32)]
+    V18(Tbl2Body<(), CCatchInfoParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CatchInfoParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCatchInfoParam>(layout)
+    }
+}
+
+/// `cCaughtDamageRateReference`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCaughtDamageRateReference")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCaughtDamageRateReference {
+    #[field(name = "mReferenceIndex", member_offset = 0x8)]
+    pub reference_index: u32,
+}
+
+// DD_ONLINE/prog/rCaughtDamageRateRefTbl.cpp, DD_ONLINE/prog/rCaughtDamageRateRefTbl.h
+/// `rCaughtDamageRateRefTbl` (`.cdrr`): a table of `cCaughtDamageRateReference`.
+#[resource(class = "rCaughtDamageRateRefTbl", ext = "cdrr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CaughtDamageRateRefTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCaughtDamageRateReference>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CaughtDamageRateRefTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCaughtDamageRateReference>(layout)
+    }
+}
+
+/// `cCaughtDamageRate`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCaughtDamageRate")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCaughtDamageRate {
+    #[field(name = "mDamageRate", member_offset = 0x8)]
+    pub damage_rate: t::F32,
+}
+
+// DD_ONLINE/prog/rCaughtDamageRateTbl.cpp, DD_ONLINE/prog/rCaughtDamageRateTbl.h
+/// `rCaughtDamageRateTbl` (`.cdrt`): a table of `cCaughtDamageRate`.
+#[resource(class = "rCaughtDamageRateTbl", ext = "cdrt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CaughtDamageRateTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCaughtDamageRate>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CaughtDamageRateTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCaughtDamageRate>(layout)
+    }
+}
+
+/// `cCaughtInfoParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCaughtInfoParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCaughtInfoParam {
+    #[field(name = "mCatchType", member_offset = 0x8)]
+    pub catch_type: u32,
+    #[field(name = "mCaughtActionTblNo", member_offset = 0xc)]
+    pub caught_action_tbl_no: u32,
+    #[field(name = "mConstOffsetPos", kind = "vector3", member_offset = 0x10)]
+    pub const_offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mConstOffsetAngle", kind = "vector3", member_offset = 0x20)]
+    pub const_offset_angle: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rCaughtInfoParam.cpp, DD_ONLINE/prog/rCaughtInfoParam.h
+/// `rCaughtInfoParam` (`.caip`): a table of `cCaughtInfoParam`.
+#[resource(class = "rCaughtInfoParam", ext = "caip", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CaughtInfoParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 15u32)]
+    V15(Tbl2Body<(), CCaughtInfoParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CaughtInfoParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCaughtInfoParam>(layout)
+    }
+}
+
+/// `cCharacterEditCameraParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditCameraParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditCameraParam {
+    #[field(name = "mName", member_offset = 0x8)]
+    pub name: crate::Text,
+    #[field(name = "mUseFarParam", member_offset = 0x10)]
+    pub use_far_param: t::Bool,
+    #[field(name = "mNearFarParcent", member_offset = 0x14)]
+    pub near_far_parcent: t::F32,
+    #[field(name = "mDefaultLength", member_offset = 0x18)]
+    pub default_length: t::F32,
+    #[field(name = "mLimitRotateX.min", member_offset = 0x2c)]
+    pub limit_rotate_x_min: t::F32,
+    #[field(name = "mLimitRotateX.max", member_offset = 0x28)]
+    pub limit_rotate_x_max: t::F32,
+    #[field(name = "mLimitRotateY.min", member_offset = 0x3c)]
+    pub limit_rotate_y_min: t::F32,
+    #[field(name = "mLimitRotateY.max", member_offset = 0x38)]
+    pub limit_rotate_y_max: t::F32,
+    #[field(name = "mLimitLength.min", member_offset = 0x4c)]
+    pub limit_length_min: t::F32,
+    #[field(name = "mLimitLength.max", member_offset = 0x48)]
+    pub limit_length_max: t::F32,
+    #[field(name = "mNear.mAttachJoint", member_offset = 0x58)]
+    pub near_attach_joint: i32,
+    #[field(name = "mNear.mCameraOffset", kind = "vector3", member_offset = 0x70)]
+    pub near_camera_offset: t::Array<t::F32, 3>,
+    #[field(name = "mNear.mTargetOffset", kind = "vector3", member_offset = 0x80)]
+    pub near_target_offset: t::Array<t::F32, 3>,
+    #[field(name = "mNear.mGlobalOffset", kind = "vector3", member_offset = 0x60)]
+    pub near_global_offset: t::Array<t::F32, 3>,
+    #[field(name = "mFar.mAttachJoint", member_offset = 0x98)]
+    pub far_attach_joint: i32,
+    #[field(name = "mFar.mCameraOffset", kind = "vector3", member_offset = 0xb0)]
+    pub far_camera_offset: t::Array<t::F32, 3>,
+    #[field(name = "mFar.mTargetOffset", kind = "vector3", member_offset = 0xc0)]
+    pub far_target_offset: t::Array<t::F32, 3>,
+    #[field(name = "mFar.mGlobalOffset", kind = "vector3", member_offset = 0xa0)]
+    pub far_global_offset: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rCharacterEditCameraParam.cpp, DD_ONLINE/prog/rCharacterEditCameraParam.h
+/// `rCharacterEditCameraParam` (`.cecp`): a table of `cCharacterEditCameraParam`.
+#[resource(class = "rCharacterEditCameraParam", ext = "cecp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditCameraParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CCharacterEditCameraParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditCameraParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditCameraParam>(layout)
+    }
+}
+
+/// `cCharacterEditColorDef`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditColorDef")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditColorDef {
+    #[field(name = "mIconNo", member_offset = 0x8)]
+    pub icon_no: u32,
+    #[field(name = "mReleaseVersion", member_offset = 0xc)]
+    pub release_version: u32,
+    #[field(name = "mFlag", member_offset = 0x10)]
+    pub flag: u32,
+    #[field(name = "mUse", member_offset = 0x14)]
+    pub use_: t::Bool,
+    #[field(name = "mColor.x", member_offset = 0x20)]
+    pub color_x: t::F32,
+    #[field(name = "mColor.y", member_offset = 0x24)]
+    pub color_y: t::F32,
+    #[field(name = "mColor.z", member_offset = 0x28)]
+    pub color_z: t::F32,
+    #[field(name = "mColor.w", member_offset = 0x2c)]
+    pub color_w: t::F32,
+    #[field(name = "r32")]
+    pub r32: u32,
+    #[field(name = "g32")]
+    pub g32: u32,
+    #[field(name = "b32")]
+    pub b32: u32,
+    #[field(name = "a32")]
+    pub a32: u32,
+}
+
+// DD_ONLINE/prog/rCharacterEditColorDef.cpp, DD_ONLINE/prog/rCharacterEditColorDef.h
+/// `rCharacterEditColorDef` (`.edt_color_def`): a table of `cCharacterEditColorDef`.
+#[resource(class = "rCharacterEditColorDef", ext = "edt_color_def", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditColorDef {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 34u32)]
+    V34(Tbl2Body<(), CCharacterEditColorDef>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditColorDef {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditColorDef>(layout)
+    }
+}
+
+/// `cCharacterEditModelPalette`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditModelPalette")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditModelPalette {
+    #[field(name = "mIconNo", member_offset = 0x8)]
+    pub icon_no: u32,
+    #[field(name = "mReleaseVersion", member_offset = 0xc)]
+    pub release_version: u32,
+    #[field(name = "mFlag", member_offset = 0x10)]
+    pub flag: u32,
+    #[field(name = "mUID", member_offset = 0x14)]
+    pub uid: u32,
+    #[field(name = "mPath", member_offset = 0x18)]
+    pub path: u64,
+    #[field(name = "mRandom", member_offset = 0x20)]
+    pub random: u32,
+}
+
+// DD_ONLINE/prog/rCharacterEditModelPalette.cpp, DD_ONLINE/prog/rCharacterEditModelPalette.h, DD_ONLINE/prog/rCharacterEditModelPalette.cpp
+/// `rCharacterEditModelPalette` (`.edt_mod_pal`): a table of `cCharacterEditModelPalette`.
+#[resource(class = "rCharacterEditModelPalette", ext = "edt_mod_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditModelPalette {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 34u32)]
+    V34(Tbl2Body<(), CCharacterEditModelPalette>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditModelPalette {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditModelPalette>(layout)
+    }
+}
+
+/// `cCharacterEditMuscle`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditMuscle")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditMuscle {
+    #[field(name = "mFatP", kind = "vector3", member_offset = 0x10)]
+    pub fat_p: t::Array<t::F32, 3>,
+    #[field(name = "mFatM", kind = "vector3", member_offset = 0x20)]
+    pub fat_m: t::Array<t::F32, 3>,
+    #[field(name = "mMuscle", kind = "vector3", member_offset = 0x30)]
+    pub muscle: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rCharacterEditMuscle.cpp, DD_ONLINE/prog/rCharacterEditMuscle.h
+/// `rCharacterEditMuscle` (`.edt_muscle`): a table of `cCharacterEditMuscle`.
+#[resource(class = "rCharacterEditMuscle", ext = "edt_muscle", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditMuscle {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CCharacterEditMuscle>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditMuscle {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditMuscle>(layout)
+    }
+}
+
+/// `cCharacterEditPresetPalette`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditPresetPalette")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditPresetPalette {
+    #[field(name = "mIconNo", member_offset = 0x8)]
+    pub icon_no: u32,
+    #[field(name = "mReleaseVersion", member_offset = 0xc)]
+    pub release_version: u32,
+    #[field(name = "mFlag", member_offset = 0x10)]
+    pub flag: u32,
+    #[field(name = "mUID", member_offset = 0x14)]
+    pub uid: u32,
+    #[field(name = "mPath", member_offset = 0x18)]
+    pub path: u64,
+}
+
+// DD_ONLINE/prog/rCharacterEditPresetPalette.cpp, DD_ONLINE/prog/rCharacterEditPresetPalette.h, DD_ONLINE/prog/rCharacterEditPresetPalette.cpp
+/// `rCharacterEditPresetPalette` (`.edt_pset_pal`): a table of `cCharacterEditPresetPalette`.
+#[resource(class = "rCharacterEditPresetPalette", ext = "edt_pset_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditPresetPalette {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 34u32)]
+    V34(Tbl2Body<(), CCharacterEditPresetPalette>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditPresetPalette {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditPresetPalette>(layout)
+    }
+}
+
+/// `cCharacterEditTexturePalette`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditTexturePalette")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditTexturePalette {
+    #[field(name = "mIconNo", member_offset = 0x8)]
+    pub icon_no: u32,
+    #[field(name = "mReleaseVersion", member_offset = 0xc)]
+    pub release_version: u32,
+    #[field(name = "mFlag", member_offset = 0x10)]
+    pub flag: u32,
+    #[field(name = "mUID", member_offset = 0x14)]
+    pub uid: u32,
+    #[field(name = "mPath", member_offset = 0x18)]
+    pub path: u64,
+    #[field(name = "mRandom", member_offset = 0x20)]
+    pub random: u32,
+}
+
+// DD_ONLINE/prog/rCharacterEditTexturePalette.cpp, DD_ONLINE/prog/rCharacterEditTexturePalette.h, DD_ONLINE/prog/rCharacterEditTexturePalette.cpp
+/// `rCharacterEditTexturePalette` (`.edt_tex_pal`): a table of `cCharacterEditTexturePalette`.
+#[resource(class = "rCharacterEditTexturePalette", ext = "edt_tex_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditTexturePalette {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 34u32)]
+    V34(Tbl2Body<(), CCharacterEditTexturePalette>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditTexturePalette {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditTexturePalette>(layout)
+    }
+}
+
+/// `cCharacterEditVoicePalette`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCharacterEditVoicePalette")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCharacterEditVoicePalette {
+    #[field(name = "mIconNo", member_offset = 0x8)]
+    pub icon_no: u32,
+    #[field(name = "mReleaseVersion", member_offset = 0xc)]
+    pub release_version: u32,
+    #[field(name = "mFlag", member_offset = 0x10)]
+    pub flag: u32,
+    #[field(name = "mUID", member_offset = 0x14)]
+    pub uid: u32,
+    #[field(name = "mVoiceFlag", member_offset = 0x18)]
+    pub voice_flag: u32,
+    #[field(name = "mNameIndex", member_offset = 0x1c)]
+    pub name_index: u16,
+}
+
+// DD_ONLINE/prog/rCharacterEditVoicePalette.cpp, DD_ONLINE/prog/rCharacterEditVoicePalette.h, DD_ONLINE/prog/rCharacterEditVoicePalette.cpp
+/// `rCharacterEditVoicePalette` (`.edt_voice_pal`): a table of `cCharacterEditVoicePalette`.
+#[resource(class = "rCharacterEditVoicePalette", ext = "edt_voice_pal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CharacterEditVoicePalette {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 34u32)]
+    V34(Tbl2Body<(), CCharacterEditVoicePalette>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CharacterEditVoicePalette {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCharacterEditVoicePalette>(layout)
+    }
+}
+
+/// `cChildRegionStatusParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cChildRegionStatusParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CChildRegionStatusParam {
+    #[field(name = "mNo", member_offset = 0x8)]
+    pub no: u32,
+    #[field(name = "mParentNo", kind = "u32[2]", member_offset = 0xc)]
+    pub parent_no: t::Array<u32, 2>,
+    #[field(name = "mAttackTolerance", kind = "f32[4]", member_offset = 0x14)]
+    pub attack_tolerance: t::Array<t::F32, 4>,
+    #[field(name = "mMagicTolerance[1..7]", kind = "f32[6]", member_offset = 0x28)]
+    pub magic_tolerance_1_7: t::Array<t::F32, 6>,
+    #[field(name = "mShrinkAdj", member_offset = 0x40)]
+    pub shrink_adj: t::F32,
+    #[field(name = "mBlowAdj", member_offset = 0x44)]
+    pub blow_adj: t::F32,
+    #[field(name = "mDownAdj", member_offset = 0x48)]
+    pub down_adj: t::F32,
+    #[field(name = "mOcdAdj", member_offset = 0xd4)]
+    pub ocd_adj: t::F32,
+    #[field(name = "mRageShrinkAdj", member_offset = 0xd0)]
+    pub rage_shrink_adj: t::F32,
+    #[field(name = "mShrinkDamageRatePhys", kind = "f32[4]", member_offset = 0x4c)]
+    pub shrink_damage_rate_phys: t::Array<t::F32, 4>,
+    #[field(name = "mShrinkDamageRateMagic", kind = "f32[7]", member_offset = 0x5c)]
+    pub shrink_damage_rate_magic: t::Array<t::F32, 7>,
+    #[field(name = "mBlowDamageRatePhys", kind = "f32[4]", member_offset = 0x78)]
+    pub blow_damage_rate_phys: t::Array<t::F32, 4>,
+    #[field(name = "mBlowDamageRateMagic", kind = "f32[7]", member_offset = 0x88)]
+    pub blow_damage_rate_magic: t::Array<t::F32, 7>,
+    #[field(name = "mDownDamageRatePhys", kind = "f32[4]", member_offset = 0xa4)]
+    pub down_damage_rate_phys: t::Array<t::F32, 4>,
+    #[field(name = "mDownDamageRateMagic", kind = "f32[7]", member_offset = 0xb4)]
+    pub down_damage_rate_magic: t::Array<t::F32, 7>,
+    #[field(name = "mShakeAdjPhys", kind = "f32[4]", member_offset = 0xd8)]
+    pub shake_adj_phys: t::Array<t::F32, 4>,
+    #[field(name = "mShakeAdjMagic", kind = "f32[7]", member_offset = 0xe8)]
+    pub shake_adj_magic: t::Array<t::F32, 7>,
+    #[field(name = "mShakeAdjShake", member_offset = 0x104)]
+    pub shake_adj_shake: t::F32,
+    #[field(name = "mHitStopAdj", member_offset = 0x108)]
+    pub hit_stop_adj: t::F32,
+    #[field(name = "mHitSlowAdj", member_offset = 0x10c)]
+    pub hit_slow_adj: t::F32,
+    #[field(name = "mHitStopDefenceAttr", member_offset = 0x110)]
+    pub hit_stop_defence_attr: u32,
+    #[field(name = "mSurface", member_offset = 0x138)]
+    pub surface: u32,
+    #[field(name = "mIsClimbBonus", member_offset = 0x13c)]
+    pub is_climb_bonus: t::Bool,
+    #[field(name = "mIsDownWeakRegion", member_offset = 0x13d)]
+    pub is_down_weak_region: t::Bool,
+    #[field(name = "mCorePointType", member_offset = 0x114)]
+    pub core_point_type: u32,
+    #[field(name = "mCorePointID", member_offset = 0x118)]
+    pub core_point_id: i32,
+    #[field(name = "mCoreJointNo", member_offset = 0x11c)]
+    pub core_joint_no: i32,
+    #[field(name = "mCoreJointOffset", kind = "vector3", member_offset = 0x120)]
+    pub core_joint_offset: t::Array<t::F32, 3>,
+    #[field(name = "mCoreEpvIndex", member_offset = 0x130)]
+    pub core_epv_index: i32,
+    #[field(name = "mCoreEpvElementNo", member_offset = 0x134)]
+    pub core_epv_element_no: i32,
+    #[field(name = "mAttackReactionType", kind = "u32[4]", member_offset = 0x140)]
+    pub attack_reaction_type: t::Array<u32, 4>,
+    #[field(name = "mIsElementWeakRegion[1..7]", kind = "bool[6]", member_offset = 0x151)]
+    pub is_element_weak_region_1_7: t::Array<t::Bool, 6>,
+}
+
+// DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
+/// `rChildRegionStatusParam` (`.crs`): a table of `cChildRegionStatusParam`.
+#[resource(class = "rChildRegionStatusParam", ext = "crs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V65)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ChildRegionStatusParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 65u32)]
+    V65(Tbl2Body<(), CChildRegionStatusParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ChildRegionStatusParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CChildRegionStatusParam>(layout)
+    }
+}
+
+embedded!(ChildRegionStatusParam);
+
+/// `cChildRegionStatusParamList`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cChildRegionStatusParamList")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CChildRegionStatusParamList {
+    #[field(name = "mpChildRegion", member_offset = 0x18)]
+    #[brw(args_raw = crate::core::Ctx::new(crate::Layout::Pc))]
+    pub mp_child_region: ChildRegionStatusParam,
+    #[field(name = "mStatusNo", member_offset = 0x8)]
+    pub status_no: u32,
+    #[field(name = "mStatusType", member_offset = 0xc)]
+    pub status_type: u32,
+    #[field(name = "mStatusPrio", member_offset = 0x10)]
+    pub status_prio: i32,
+}
+
+// DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
+/// `rChildRegionStatusParamList` (`.rsl`): a table of `cChildRegionStatusParamList`.
+#[resource(class = "rChildRegionStatusParamList", ext = "rsl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V65)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ChildRegionStatusParamList {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 65u32)]
+    V65(Tbl2Body<(), CChildRegionStatusParamList>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ChildRegionStatusParamList {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CChildRegionStatusParamList>(layout)
+    }
+}
+
+/// `cCollGeom`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCollGeom")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCollGeom {
+    #[field(name = "mShape", member_offset = 0x8)]
+    pub shape: u8,
+    #[field(name = "mOption", member_offset = 0x9)]
+    pub option: u8,
+    #[field(name = "mScaleOption", member_offset = 0xa)]
+    pub scale_option: u8,
+    #[field(name = "mPriority", member_offset = 0xb)]
+    pub priority: u8,
+    #[field(name = "mLayer", member_offset = 0xc)]
+    pub layer: u8,
+    #[field(name = "mDmy0", member_offset = 0xd)]
+    pub dmy0: u8,
+    #[field(name = "mIndex", member_offset = 0xe)]
+    pub index: u16,
+    #[field(name = "mJnt0", member_offset = 0x10)]
+    pub jnt0: i16,
+    #[field(name = "mJnt1", member_offset = 0x12)]
+    pub jnt1: i16,
+    #[field(name = "mRegionNo", member_offset = 0x14)]
+    pub region_no: u16,
+    #[field(name = "mRangeCheckBaseJnt", member_offset = 0x16)]
+    pub range_check_base_jnt: i16,
+    #[field(name = "mRadius", member_offset = 0x18)]
+    pub radius: t::F32,
+    #[field(name = "mAngle0.x", member_offset = 0x20)]
+    pub angle0_x: t::F32,
+    #[field(name = "mAngle0.y", member_offset = 0x24)]
+    pub angle0_y: t::F32,
+    #[field(name = "mAngle1.x", member_offset = 0x28)]
+    pub angle1_x: t::F32,
+    #[field(name = "mAngle1.y", member_offset = 0x2c)]
+    pub angle1_y: t::F32,
+    #[field(name = "mOffset0", kind = "vector3", member_offset = 0x30)]
+    pub offset0: t::Array<t::F32, 3>,
+    #[field(name = "mOffset1", kind = "vector3", member_offset = 0x40)]
+    pub offset1: t::Array<t::F32, 3>,
+    #[field(name = "mExtent", kind = "vector3", member_offset = 0x50)]
+    pub extent: t::Array<t::F32, 3>,
+    #[field(name = "mIsUseData", member_offset = 0x60)]
+    pub is_use_data: t::Bool,
+}
+
+// DD_ONLINE/prog/rCollGeom.cpp, DD_ONLINE/prog/rCollGeom.h
+/// `rCollGeom` (`.coll_geom`): a table of `cCollGeom`.
+#[resource(class = "rCollGeom", ext = "coll_geom", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V110)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CollGeom {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 110u32)]
+    V110(Tbl2Body<(), CCollGeom>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CollGeom {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCollGeom>(layout)
+    }
+}
+
+/// `cCollIndex`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCollIndex")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCollIndex {
+    #[field(name = "mNode", member_offset = 0x8)]
+    pub node: i16,
+    #[field(name = "mAttack", member_offset = 0xa)]
+    pub attack: i16,
+    #[field(name = "mLinkID", member_offset = 0xc)]
+    pub link_id: i16,
+    #[field(name = "mLinkTop", member_offset = 0xe)]
+    pub link_top: t::Bool,
+}
+
+// DD_ONLINE/prog/rCollIndex.cpp, DD_ONLINE/prog/rCollIndex.h
+/// `rCollIndex` (`.coll_idx`): a table of `cCollIndex`.
+#[resource(class = "rCollIndex", ext = "coll_idx", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V110)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CollIndex {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 110u32)]
+    V110(Tbl2Body<(), CCollIndex>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CollIndex {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCollIndex>(layout)
+    }
+}
+
+/// `cCraftCapPassData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCraftCapPassData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCraftCapPassData {
+    #[field(name = "mRecipeId", member_offset = 0x8)]
+    pub recipe_id: u32,
+    #[field(name = "mStartLv", member_offset = 0xc)]
+    pub start_lv: u16,
+    #[field(name = "mLvCap", member_offset = 0xe)]
+    pub lv_cap: u16,
+    #[field(name = "mVer", member_offset = 0x10)]
+    pub ver: u16,
+    #[field(name = "mRound", member_offset = 0x12)]
+    pub round: u8,
+    #[field(name = "mType", member_offset = 0x13)]
+    pub type_: u8,
+}
+
+// DD_ONLINE/prog/rCraftCapPass.cpp, DD_ONLINE/prog/rCraftCapPass.h
+/// `rCraftCapPass` (`.ccp`): a table of `cCraftCapPassData`.
+#[resource(class = "rCraftCapPass", ext = "ccp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CraftCapPass {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CCraftCapPassData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CraftCapPass {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCraftCapPassData>(layout)
+    }
+}
+
+/// `cCraftElementExpData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCraftElementExpData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCraftElementExpData {
+    #[field(name = "mExp", member_offset = 0x8)]
+    pub exp: u64,
+    #[field(name = "mPrice", member_offset = 0x10)]
+    pub price: u32,
+}
+
+// DD_ONLINE/prog/rCraftElementExp.cpp, DD_ONLINE/prog/rCraftElementExp.h
+/// `rCraftElementExp` (`.cee`): a table of `cCraftElementExpData`.
+#[resource(class = "rCraftElementExp", ext = "cee", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CraftElementExp {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCraftElementExpData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CraftElementExp {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCraftElementExpData>(layout)
+    }
+}
+
+/// `cCraftQualityData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCraftQualityData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCraftQualityData {
+    #[field(name = "mItemNo", member_offset = 0x8)]
+    pub item_no: u32,
+    #[field(name = "mBonus", member_offset = 0xc)]
+    pub bonus: u32,
+    #[field(name = "mRankLimit", member_offset = 0x10)]
+    pub rank_limit: u16,
+    #[field(name = "mLv", member_offset = 0x12)]
+    pub lv: u8,
+}
+
+// DD_ONLINE/prog/rCraftQuality.cpp, DD_ONLINE/prog/rCraftQuality.h
+/// `rCraftQuality` (`.cqr`): a table of `cCraftQualityData`.
+#[resource(class = "rCraftQuality", ext = "cqr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CraftQuality {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCraftQualityData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CraftQuality {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCraftQualityData>(layout)
+    }
+}
+
+/// `cCraftSkillCostData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCraftSkillCostData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCraftSkillCostData {
+    #[field(name = "mTotal", member_offset = 0x8)]
+    pub total: u32,
+    #[field(name = "mCostRate1", member_offset = 0xc)]
+    pub cost_rate1: t::F32,
+    #[field(name = "mCostRate2", member_offset = 0x10)]
+    pub cost_rate2: t::F32,
+    #[field(name = "mCostRate3", member_offset = 0x14)]
+    pub cost_rate3: t::F32,
+    #[field(name = "mCostRate4", member_offset = 0x18)]
+    pub cost_rate4: t::F32,
+}
+
+// DD_ONLINE/prog/rCraftSkillCost.cpp, DD_ONLINE/prog/rCraftSkillCost.h
+/// `rCraftSkillCost` (`.ckc`): a table of `cCraftSkillCostData`.
+#[resource(class = "rCraftSkillCost", ext = "ckc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CraftSkillCost {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CCraftSkillCostData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CraftSkillCost {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCraftSkillCostData>(layout)
+    }
+}
+
+/// `cCraftSkillSpdData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCraftSkillSpdData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCraftSkillSpdData {
+    #[field(name = "mSpdRate1", member_offset = 0x8)]
+    pub spd_rate1: u32,
+    #[field(name = "mSpdRate2", member_offset = 0xc)]
+    pub spd_rate2: u32,
+}
+
+// DD_ONLINE/prog/rCraftSkillSpd.cpp, DD_ONLINE/prog/rCraftSkillSpd.h
+/// `rCraftSkillSpd` (`.cks`): a table of `cCraftSkillSpdData`.
+#[resource(class = "rCraftSkillSpd", ext = "cks", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CraftSkillSpd {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CCraftSkillSpdData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CraftSkillSpd {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCraftSkillSpdData>(layout)
+    }
+}
+
+/// `cCraftUpGradeExpData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCraftUpGradeExpData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCraftUpGradeExpData {
+    #[field(name = "mExpMax", member_offset = 0x8)]
+    pub exp_max: u64,
+}
+
+// DD_ONLINE/prog/rCraftUpGradeExp.cpp, DD_ONLINE/prog/rCraftUpGradeExp.h
+/// `rCraftUpGradeExp` (`.cuex`): a table of `cCraftUpGradeExpData`.
+#[resource(class = "rCraftUpGradeExp", ext = "cuex", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CraftUpGradeExp {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCraftUpGradeExpData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CraftUpGradeExp {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCraftUpGradeExpData>(layout)
+    }
+}
+
+/// `cCustomShlLimit`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cCustomShlLimit")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CCustomShlLimit {
+    #[field(name = "mLimitId", member_offset = 0x8)]
+    pub limit_id: i32,
+    #[field(name = "mShlMaxNum", member_offset = 0xc)]
+    pub shl_max_num: u32,
+    #[field(name = "mLimitType", member_offset = 0x10)]
+    pub limit_type: u32,
+    #[field(name = "mKillType", member_offset = 0x14)]
+    pub kill_type: u32,
+}
+
+// DD_ONLINE/prog/rShlLimit.cpp, DD_ONLINE/prog/rShlLimit.h
+/// `rCustimShlLimit` (`.csl`): a table of `cCustomShlLimit`.
+#[resource(class = "rCustimShlLimit", ext = "csl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CustimShlLimit {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CCustomShlLimit>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for CustimShlLimit {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CCustomShlLimit>(layout)
+    }
+}
+
+/// `cDamageSaveEmLvParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cDamageSaveEmLvParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CDamageSaveEmLvParam {
+    #[field(name = "mKeyLv", member_offset = 0x8)]
+    pub key_lv: u32,
+    #[field(name = "mSaveParamA", member_offset = 0xc)]
+    pub save_param_a: t::F32,
+    #[field(name = "mSaveParamB", member_offset = 0x10)]
+    pub save_param_b: t::F32,
+    #[field(name = "mSaveParamC", member_offset = 0x14)]
+    pub save_param_c: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rDamageSaveEmLvParam` (`.damage_save`): a table of `cDamageSaveEmLvParam`.
+#[resource(class = "rDamageSaveEmLvParam", ext = "damage_save", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DamageSaveEmLvParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CDamageSaveEmLvParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for DamageSaveEmLvParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CDamageSaveEmLvParam>(layout)
+    }
+}
+
+/// `cDamageSpecialAdj`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cDamageSpecialAdj")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CDamageSpecialAdj {
+    #[field(name = "mDamageRate", member_offset = 0x8)]
+    pub damage_rate: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rDamageSpecialAdj` (`.damage_spAdj`): a table of `cDamageSpecialAdj`.
+#[resource(class = "rDamageSpecialAdj", ext = "damage_spAdj", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DamageSpecialAdj {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CDamageSpecialAdj>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for DamageSpecialAdj {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CDamageSpecialAdj>(layout)
+    }
+}
+
+/// `cDmJobAdjParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cDmJobAdjParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CDmJobAdjParam {
+    #[field(name = "mJobType", member_offset = 0x8)]
+    pub job_type: u32,
+    #[field(name = "mActionRateAdj", member_offset = 0xc)]
+    pub action_rate_adj: t::F32,
+    #[field(name = "mDamageAdj", member_offset = 0x10)]
+    pub damage_adj: t::F32,
+    #[field(name = "mStaminaDamageAdj", member_offset = 0x14)]
+    pub stamina_damage_adj: t::F32,
+    #[field(name = "mEnchantDamageAdj", member_offset = 0x18)]
+    pub enchant_damage_adj: t::F32,
+    #[field(name = "mAbilityBlowAdj", member_offset = 0x1c)]
+    pub ability_blow_adj: t::F32,
+    #[field(name = "mHumanEmOcdAdj", member_offset = 0x20)]
+    pub human_em_ocd_adj: t::F32,
+    #[field(name = "mTiredDamageAdj", member_offset = 0x24)]
+    pub tired_damage_adj: t::F32,
+    #[field(name = "mChanceDamageAdj", member_offset = 0x28)]
+    pub chance_damage_adj: t::F32,
+    #[field(name = "mAtDmRateMaxPhys", member_offset = 0x2c)]
+    pub at_dm_rate_max_phys: t::F32,
+    #[field(name = "mAtDmRateMaxMagic", member_offset = 0x30)]
+    pub at_dm_rate_max_magic: t::F32,
+    #[field(name = "mHealBaseMagicAdjAdd", member_offset = 0x34)]
+    pub heal_base_magic_adj_add: t::F32,
+    #[field(name = "mHealBaseMagicAdjMulti", member_offset = 0x38)]
+    pub heal_base_magic_adj_multi: t::F32,
+    #[field(name = "mHealWepMagicAdjAdd", member_offset = 0x3c)]
+    pub heal_wep_magic_adj_add: t::F32,
+    #[field(name = "mHealWepMagicAdjMulti", member_offset = 0x40)]
+    pub heal_wep_magic_adj_multi: t::F32,
+    #[field(name = "mShrinkBlowSaveAdj", member_offset = 0x44)]
+    pub shrink_blow_save_adj: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rDmJobAdjParam` (`.dja`): a table of `cDmJobAdjParam`.
+#[resource(class = "rDmJobAdjParam", ext = "dja", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DmJobAdjParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<(), CDmJobAdjParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for DmJobAdjParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CDmJobAdjParam>(layout)
+    }
+}
+
+/// `cDmJobPawnAdjParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cDmJobPawnAdjParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CDmJobPawnAdjParam {
+    #[field(name = "mJobType", member_offset = 0x8)]
+    pub job_type: u32,
+    #[field(name = "mBaseAttackAdj", member_offset = 0xc)]
+    pub base_attack_adj: t::F32,
+    #[field(name = "mBaseMagicAttackAdj", member_offset = 0x10)]
+    pub base_magic_attack_adj: t::F32,
+    #[field(name = "mBaseBlowShrinkAdj", member_offset = 0x14)]
+    pub base_blow_shrink_adj: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rDmJobPawnAdjParam` (`.dja_pawn`): a table of `cDmJobPawnAdjParam`.
+#[resource(class = "rDmJobPawnAdjParam", ext = "dja_pawn", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DmJobPawnAdjParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CDmJobPawnAdjParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for DmJobPawnAdjParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CDmJobPawnAdjParam>(layout)
+    }
+}
+
+/// `cDmLvPawnAdjParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cDmLvPawnAdjParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CDmLvPawnAdjParam {
+    #[field(name = "mKeyLv", member_offset = 0x8)]
+    pub key_lv: u32,
+    #[field(name = "mLvAdjRateBase", member_offset = 0xc)]
+    pub lv_adj_rate_base: t::F32,
+    #[field(name = "mLvAdjRateWep", member_offset = 0x10)]
+    pub lv_adj_rate_wep: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rDmLvPawnAdjParam` (`.cdl_pawn`): a table of `cDmLvPawnAdjParam`.
+#[resource(class = "rDmLvPawnAdjParam", ext = "cdl_pawn", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DmLvPawnAdjParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CDmLvPawnAdjParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for DmLvPawnAdjParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CDmLvPawnAdjParam>(layout)
+    }
+}
+
+/// `cDmVecWeightParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cDmVecWeightParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CDmVecWeightParam {
+    #[field(name = "mWeight", member_offset = 0x8)]
+    pub weight: t::F32,
+    #[field(name = "mWeightAdjSpeedXZ", member_offset = 0xc)]
+    pub weight_adj_speed_xz: t::F32,
+    #[field(name = "mWeightAdjSpeedY", member_offset = 0x10)]
+    pub weight_adj_speed_y: t::F32,
+    #[field(name = "mWeightAdjAccXZ", member_offset = 0x14)]
+    pub weight_adj_acc_xz: t::F32,
+    #[field(name = "mWeightAdjAccY", member_offset = 0x18)]
+    pub weight_adj_acc_y: t::F32,
+}
+
+// DD_ONLINE/prog/rDmVecWeightParam.cpp, DD_ONLINE/prog/rDmVecWeightParam.h
+/// `rDmVecWeightParam` (`.dvw`): a table of `cDmVecWeightParam`.
+#[resource(class = "rDmVecWeightParam", ext = "dvw", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DmVecWeightParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CDmVecWeightParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for DmVecWeightParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CDmVecWeightParam>(layout)
+    }
+}
+
+/// `cEmBaseInfoSv`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmBaseInfoSv")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmBaseInfoSv {
+    #[field(name = "mEnemyID", member_offset = 0x8)]
+    pub enemy_id: u32,
+    #[field(name = "mEmCategory", member_offset = 0xc)]
+    pub em_category: u32,
+}
+
+// DD_ONLINE/prog/rEmBaseInfoSv.cpp, DD_ONLINE/prog/rEmBaseInfoSv.h
+/// `rEmBaseInfoSv` (`.ebi_sv`): a table of `cEmBaseInfoSv`.
+#[resource(class = "rEmBaseInfoSv", ext = "ebi_sv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V8)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmBaseInfoSv {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 8u32)]
+    V8(Tbl2Body<(), CEmBaseInfoSv>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmBaseInfoSv {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmBaseInfoSv>(layout)
+    }
+}
+
+/// `cEmDamageDirInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmDamageDirInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmDamageDirInfo {
+    #[field(name = "mEmCategory", member_offset = 0x8)]
+    pub em_category: u32,
+    #[field(name = "mDmReactionType", member_offset = 0xc)]
+    pub dm_reaction_type: u32,
+    #[field(name = "mDirJudgeType", member_offset = 0x10)]
+    pub dir_judge_type: u32,
+    #[field(name = "mIsAdjustDir", member_offset = 0x14)]
+    pub is_adjust_dir: t::Bool,
+    #[field(name = "mIsWeightSpeedXZ", member_offset = 0x15)]
+    pub is_weight_speed_xz: t::Bool,
+    #[field(name = "mIsWeightSpeedY", member_offset = 0x16)]
+    pub is_weight_speed_y: t::Bool,
+    #[field(name = "mIsWeightAccXZ", member_offset = 0x17)]
+    pub is_weight_acc_xz: t::Bool,
+    #[field(name = "mIsWeightAccY", member_offset = 0x18)]
+    pub is_weight_acc_y: t::Bool,
+}
+
+// DD_ONLINE/prog/rEmDamageDirInfo.cpp, DD_ONLINE/prog/rEmDamageDirInfo.h
+/// `rEmDamageDirInfo` (`.edv`): a table of `cEmDamageDirInfo`.
+#[resource(class = "rEmDamageDirInfo", ext = "edv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmDamageDirInfo {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CEmDamageDirInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmDamageDirInfo {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmDamageDirInfo>(layout)
+    }
+}
+
+/// `cEmDmgTimerTbl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmDmgTimerTbl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmDmgTimerTbl {
+    #[field(name = "mType", member_offset = 0x8)]
+    pub type_: u32,
+    #[field(name = "mTimer", member_offset = 0xc)]
+    pub timer: t::F32,
+}
+
+// DD_ONLINE/prog/rEmDmgTimerTbl.cpp, DD_ONLINE/prog/rEmDmgTimerTbl.h
+/// `rEmDmgTimerTbl` (`.dtt`): a table of `cEmDmgTimerTbl`.
+#[resource(class = "rEmDmgTimerTbl", ext = "dtt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmDmgTimerTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CEmDmgTimerTbl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmDmgTimerTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmDmgTimerTbl>(layout)
+    }
+}
+
+/// `cEmLvUpParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmLvUpParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmLvUpParam {
+    #[field(name = "mLv", member_offset = 0x8)]
+    pub lv: u32,
+    #[field(name = "mHp_Cor, mShP_Cor, mBlP_Cor", kind = "f32[3][10]", member_offset = 0xc)]
+    pub hp_cor_sh_p_cor_bl_p_cor: t::Interleaved<t::F32, 3, 10>,
+    #[field(name = "mOcd_Cor", member_offset = 0x84)]
+    pub ocd_cor: t::F32,
+    #[field(name = "mAttackWepPhys_Cor", member_offset = 0x88)]
+    pub attack_wep_phys_cor: t::F32,
+    #[field(name = "mAttackWepMagic_Cor", member_offset = 0x8c)]
+    pub attack_wep_magic_cor: t::F32,
+    #[field(name = "mDefenceWepPhys_Cor", member_offset = 0x90)]
+    pub defence_wep_phys_cor: t::F32,
+    #[field(name = "mDefenceWepMagic_Cor", member_offset = 0x94)]
+    pub defence_wep_magic_cor: t::F32,
+    #[field(name = "mAttackBasePhys_Cor", member_offset = 0x98)]
+    pub attack_base_phys_cor: t::F32,
+    #[field(name = "mAttackBaseMagic_Cor", member_offset = 0x9c)]
+    pub attack_base_magic_cor: t::F32,
+    #[field(name = "mDefenceBasePhys_Cor", member_offset = 0xa0)]
+    pub defence_base_phys_cor: t::F32,
+    #[field(name = "mDefenceBaseMagic_Cor", member_offset = 0xa4)]
+    pub defence_base_magic_cor: t::F32,
+    #[field(name = "mPower_Cor", member_offset = 0xa8)]
+    pub power_cor: t::F32,
+    #[field(name = "mGuardDefBase_Cor", member_offset = 0xac)]
+    pub guard_def_base_cor: t::F32,
+    #[field(name = "mGuardDefWep_Cor", member_offset = 0xb0)]
+    pub guard_def_wep_cor: t::F32,
+    #[field(name = "mDownP_Cor", member_offset = 0xb4)]
+    pub down_p_cor: t::F32,
+    #[field(name = "mShakeP_Cor", member_offset = 0xb8)]
+    pub shake_p_cor: t::F32,
+}
+
+// DD_ONLINE/prog/rEmLvUpParam.cpp, DD_ONLINE/prog/rEmLvUpParam.h
+/// `rEmLvUpParam` (`.lup`): a table of `cEmLvUpParam`.
+#[resource(class = "rEmLvUpParam", ext = "lup", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmLvUpParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 7u32)]
+    V7(Tbl2Body<(), CEmLvUpParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmLvUpParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmLvUpParam>(layout)
+    }
+}
+
+/// `cEmScaleTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmScaleTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmScaleTable {
+    #[field(name = "mBoneNo", member_offset = 0x8)]
+    pub bone_no: u32,
+    #[field(name = "mFrame", member_offset = 0xc)]
+    pub frame: t::F32,
+    #[field(name = "mScale", kind = "vector3", member_offset = 0x10)]
+    pub scale: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rEmScaleTable.cpp, DD_ONLINE/prog/rEmScaleTable.h
+/// `rEmScaleTable` (`.esl`): a table of `cEmScaleTable`.
+#[resource(class = "rEmScaleTable", ext = "esl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V257)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmScaleTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 257u32)]
+    V257(Tbl2Body<(), CEmScaleTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmScaleTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmScaleTable>(layout)
+    }
+}
+
+/// `cEmScrAdjust`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmScrAdjust")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmScrAdjust {
+    #[field(name = "mRadius", member_offset = 0x8)]
+    pub radius: t::F32,
+    #[field(name = "mHeight", member_offset = 0xc)]
+    pub height: t::F32,
+    #[field(name = "mFallLimit", member_offset = 0x10)]
+    pub fall_limit: t::F32,
+    #[field(name = "mNormalCheckRange", member_offset = 0x14)]
+    pub normal_check_range: t::F32,
+}
+
+// DD_ONLINE/prog/rEmScrAdjust.cpp, DD_ONLINE/prog/rEmScrAdjust.h
+/// `rEmScrAdjust` (`.em_scr_adj`): a table of `cEmScrAdjust`.
+#[resource(class = "rEmScrAdjust", ext = "em_scr_adj", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmScrAdjust {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CEmScrAdjust>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmScrAdjust {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmScrAdjust>(layout)
+    }
+}
+
+/// `cEmSoundTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmSoundTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmSoundTable {
+    #[field(name = "mIdx", member_offset = 0x8)]
+    pub idx: u32,
+    #[field(name = "mSoundResNo", member_offset = 0x10)]
+    pub sound_res_no: u32,
+    #[field(name = "mSoundNo", member_offset = 0x14)]
+    pub sound_no: u32,
+    #[field(name = "mAttachFlag", member_offset = 0x18)]
+    pub attach_flag: t::Bool,
+    #[field(name = "mRequestType", member_offset = 0x1c)]
+    pub request_type: u32,
+    #[field(name = "mBoneNo", member_offset = 0x20)]
+    pub bone_no: i32,
+    #[field(name = "mOffsetPos", kind = "vector3", member_offset = 0x30)]
+    pub offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mDieIsNoCall", member_offset = 0xc)]
+    pub die_is_no_call: t::Bool,
+}
+
+// DD_ONLINE/prog/rEmSoundTable.cpp, DD_ONLINE/prog/rEmSoundTable.h
+/// `rEmSoundTable` (`.esn`): a table of `cEmSoundTable`.
+#[resource(class = "rEmSoundTable", ext = "esn", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V261)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmSoundTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 261u32)]
+    V261(Tbl2Body<(), CEmSoundTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmSoundTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmSoundTable>(layout)
+    }
+}
+
+/// `cEmStatusAdj`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmStatusAdj")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmStatusAdj {
+    #[field(name = "mDamageAtkAdj", member_offset = 0x8)]
+    pub damage_atk_adj: t::F32,
+    #[field(name = "mShrinkAtkAdj", member_offset = 0xc)]
+    pub shrink_atk_adj: t::F32,
+    #[field(name = "mBlowAtkAdj", member_offset = 0x10)]
+    pub blow_atk_adj: t::F32,
+    #[field(name = "mStaminaDamageAtkAdj", member_offset = 0x14)]
+    pub stamina_damage_atk_adj: t::F32,
+    #[field(name = "mOcdAtkAdj", member_offset = 0x18)]
+    pub ocd_atk_adj: t::F32,
+}
+
+// DD_ONLINE/prog/rEmStatusAdj.cpp, DD_ONLINE/prog/rEmStatusAdj.h
+/// `rEmStatusAdj` (`.esa`): a table of `cEmStatusAdj`.
+#[resource(class = "rEmStatusAdj", ext = "esa", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmStatusAdj {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CEmStatusAdj>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmStatusAdj {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmStatusAdj>(layout)
+    }
+}
+
+/// `cEmWarpParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmWarpParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmWarpParam {
+    #[field(name = "mWarpDist", kind = "f32[3]", member_offset = 0x8)]
+    pub warp_dist: t::Array<t::F32, 3>,
+    #[field(name = "mGroundCheckDist", member_offset = 0x14)]
+    pub ground_check_dist: t::F32,
+    #[field(name = "mIsGroundCheckExtend", member_offset = 0x18)]
+    pub is_ground_check_extend: t::Bool,
+}
+
+// DD_ONLINE/prog/rEmWarpParam.cpp, DD_ONLINE/prog/rEmWarpParam.h
+/// `rEmWarpParam` (`.ewp`): a table of `cEmWarpParam`.
+#[resource(class = "rEmWarpParam", ext = "ewp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmWarpParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CEmWarpParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmWarpParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmWarpParam>(layout)
+    }
+}
+
+/// `cEmWeakSafe`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmWeakSafe")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmWeakSafe {
+    #[field(name = "mParentJntNo", member_offset = 0x8)]
+    pub parent_jnt_no: i32,
+    #[field(name = "mKeepSphereRad", member_offset = 0xc)]
+    pub keep_sphere_rad: t::F32,
+    #[field(name = "mOffset.x", member_offset = 0x20)]
+    pub offset_x: t::F32,
+    #[field(name = "mOffset.y", member_offset = 0x24)]
+    pub offset_y: t::F32,
+    #[field(name = "mOffset.z", member_offset = 0x28)]
+    pub offset_z: t::F32,
+    #[field(name = "mSafeJntNo", member_offset = 0x10)]
+    pub safe_jnt_no: i32,
+}
+
+// DD_ONLINE/prog/rEmWeakSafe.cpp, DD_ONLINE/prog/rEmWeakSafe.h
+/// `rEmWeakSafe` (`.wallmaria`): a table of `cEmWeakSafe`.
+#[resource(class = "rEmWeakSafe", ext = "wallmaria", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmWeakSafe {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CEmWeakSafe>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmWeakSafe {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmWeakSafe>(layout)
+    }
+}
+
+/// `cEmWorkRateTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmWorkRateTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmWorkRateTable {
+    #[field(name = "mWorkRate", member_offset = 0x8)]
+    pub work_rate: t::F32,
+    #[field(name = "mWorkRateStatus", member_offset = 0xc)]
+    pub work_rate_status: u32,
+}
+
+// DD_ONLINE/prog/rEmWorkRateTable.cpp, DD_ONLINE/prog/rEmWorkRateTable.h
+/// `rEmWorkRateTable` (`.ewk`): a table of `cEmWorkRateTable`.
+#[resource(class = "rEmWorkRateTable", ext = "ewk", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V258)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmWorkRateTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 258u32)]
+    V258(Tbl2Body<(), CEmWorkRateTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmWorkRateTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmWorkRateTable>(layout)
+    }
+}
+
+/// `cEmblemColorTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmblemColorTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEmblemColorTable {
+    #[field(name = "rr")]
+    pub rr: i32,
+    #[field(name = "gg")]
+    pub gg: i32,
+    #[field(name = "bb")]
+    pub bb: i32,
+    #[field(name = "aa")]
+    pub aa: i32,
+}
+
+// DD_ONLINE/prog/rEmblemColorTable.cpp, DD_ONLINE/prog/rEmblemColorTable.h
+/// `rEmblemColorTable` (`.ect`): a table of `cEmblemColorTable`.
+#[resource(class = "rEmblemColorTable", ext = "ect", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EmblemColorTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CEmblemColorTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EmblemColorTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEmblemColorTable>(layout)
+    }
+}
+
+/// `cEnemyBloodStain`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyBloodStain")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyBloodStain {
+    #[field(name = "mBloodStainType", member_offset = 0x8)]
+    pub blood_stain_type: i32,
+    #[field(name = "mHpRateLv1", member_offset = 0xc)]
+    pub hp_rate_lv1: t::F32,
+    #[field(name = "mHpRateLv2", member_offset = 0x10)]
+    pub hp_rate_lv2: t::F32,
+    #[field(name = "mHpRateLv3", member_offset = 0x14)]
+    pub hp_rate_lv3: t::F32,
+    #[field(name = "mRegionNoLv1", member_offset = 0x18)]
+    pub region_no_lv1: i32,
+    #[field(name = "mRegionNoLv2", member_offset = 0x1c)]
+    pub region_no_lv2: i32,
+    #[field(name = "mRegionNoLv3", member_offset = 0x20)]
+    pub region_no_lv3: i32,
+}
+
+// DD_ONLINE/prog/rEnemyBloodStain.cpp, DD_ONLINE/prog/rEnemyBloodStain.h
+/// `rEnemyBloodStain` (`.ebs`): a table of `cEnemyBloodStain`.
+#[resource(class = "rEnemyBloodStain", ext = "ebs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyBloodStain {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CEnemyBloodStain>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyBloodStain {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEnemyBloodStain>(layout)
+    }
+}
+
+/// `cEnemyGroup::cEmList`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyGroup::cEmList")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyGroupCEmList {
+    #[field(name = "mEmId", member_offset = 0x8)]
+    pub em_id: u32,
+}
+
+/// `cEnemyGroup`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyGroup")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyGroup {
+    #[field(name = "mEnemyGroupId", member_offset = 0x8)]
+    pub enemy_group_id: u32,
+    #[field(name = "mMsgIndex", member_offset = 0xc)]
+    pub msg_index: u32,
+    #[field(name = "mEmList", member_offset = 0x10, elements)]
+    pub em_list: t::List<CEnemyGroupCEmList>,
+}
+
+// DD_ONLINE/prog/rEnemyGroup.cpp, DD_ONLINE/prog/rEnemyGroup.h
+/// `rEnemyGroup` (`.emg`): a table of `cEnemyGroup`.
+#[resource(class = "rEnemyGroup", ext = "emg", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyGroup {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CEnemyGroup>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyGroup {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEnemyGroup>(layout)
+    }
+}
+
+/// `cEnemyLocalEstTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyLocalEstTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyLocalEstTable {
+    #[field(name = "mIdx", member_offset = 0x8)]
+    pub idx: u32,
+    #[field(name = "mBitNo", member_offset = 0x14)]
+    pub bit_no: u32,
+    #[field(name = "mStatus", member_offset = 0x10)]
+    pub status: u32,
+    #[field(name = "mCheckBit", member_offset = 0x18)]
+    pub check_bit: t::Bool,
+    #[field(name = "mPlayAlways", member_offset = 0x19)]
+    pub play_always: t::Bool,
+    #[field(name = "mControlType", member_offset = 0x1c)]
+    pub control_type: u32,
+    #[field(name = "mControlIndex", member_offset = 0x20)]
+    pub control_index: u32,
+    #[field(name = "mBitContrlCommand", member_offset = 0x24)]
+    pub bit_contrl_command: u32,
+    #[field(name = "mSetUpOff", member_offset = 0xc)]
+    pub set_up_off: t::Bool,
+}
+
+// DD_ONLINE/prog/rEnemyLocalEst.cpp, DD_ONLINE/prog/rEnemyLocalEst.h
+/// `rEnemyLocalEst` (`.ele`): a table of `cEnemyLocalEstTable`.
+#[resource(class = "rEnemyLocalEst", ext = "ele", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V259)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyLocalEst {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 259u32)]
+    V259(Tbl2Body<(), CEnemyLocalEstTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyLocalEst {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEnemyLocalEstTable>(layout)
+    }
+}
+
+/// `cEnemyLocalShelTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyLocalShelTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyLocalShelTable {
+    #[field(name = "mIdx", member_offset = 0x8)]
+    pub idx: u32,
+    #[field(name = "mShellNo", member_offset = 0xc)]
+    pub shell_no: u32,
+    #[field(name = "mDieIsNoCall", member_offset = 0x14)]
+    pub die_is_no_call: t::Bool,
+    #[field(name = "mSyncFlagMax32", member_offset = 0x10)]
+    pub sync_flag_max32: u32,
+}
+
+// DD_ONLINE/prog/rEnemyLocalShelTable.cpp, DD_ONLINE/prog/rEnemyLocalShelTable.h
+/// `rEnemyLocalShelTable` (`.esh`): a table of `cEnemyLocalShelTable`.
+#[resource(class = "rEnemyLocalShelTable", ext = "esh", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V260)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyLocalShelTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 260u32)]
+    V260(Tbl2Body<(), CEnemyLocalShelTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyLocalShelTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEnemyLocalShelTable>(layout)
+    }
+}
+
+/// `cEnemyMaterialTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyMaterialTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyMaterialTable {
+    #[field(name = "mIdx", member_offset = 0x8)]
+    pub idx: u32,
+    #[field(name = "mMaterialType", member_offset = 0xc)]
+    pub material_type: u32,
+    #[field(name = "mMaterialNo", member_offset = 0x10)]
+    pub material_no: i32,
+    #[field(name = "mMaterialWeakPointNo", member_offset = 0x14)]
+    pub material_weak_point_no: u32,
+    #[field(name = "mMaterialAnimationType", member_offset = 0x18)]
+    pub material_animation_type: u32,
+    #[field(name = "mDieIsNoCall", member_offset = 0x1c)]
+    pub die_is_no_call: t::Bool,
+}
+
+// DD_ONLINE/prog/rEnemyMaterialTable.cpp, DD_ONLINE/prog/rEnemyMaterialTable.h
+/// `rEnemyMaterialTable` (`.ema`): a table of `cEnemyMaterialTable`.
+#[resource(class = "rEnemyMaterialTable", ext = "ema", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V260)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyMaterialTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 260u32)]
+    V260(Tbl2Body<(), CEnemyMaterialTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyMaterialTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEnemyMaterialTable>(layout)
+    }
+}
+
+/// `rEnemyReactResEx`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rEnemyReactResEx")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EnemyReactResExHead {
+    #[field(name = "mOverallConditionsType", member_offset = 0x7c)]
+    pub overall_conditions_type: u32,
+    #[field(name = "mOverallConditions0", member_offset = 0x80)]
+    pub overall_conditions0: t::F32,
+    #[field(name = "mOverallConditions1", member_offset = 0x84)]
+    pub overall_conditions1: t::F32,
+    #[field(name = "mOverallConditionsReverse", member_offset = 0x91)]
+    pub overall_conditions_reverse: t::Bool,
+    #[field(name = "mOverallConditionsBitMode", member_offset = 0x90)]
+    pub overall_conditions_bit_mode: t::Bool,
+    #[field(name = "mWhereType[0]", member_offset = 0x94)]
+    pub where_type_0: u32,
+    #[field(name = "mWhereNo[0]", member_offset = 0xb4)]
+    pub where_no_0: i32,
+    #[field(name = "mWhereType[1]", member_offset = 0x98)]
+    pub where_type_1: u32,
+    #[field(name = "mWhereNo[1]", member_offset = 0xb8)]
+    pub where_no_1: i32,
+    #[field(name = "mWhereType[2]", member_offset = 0x9c)]
+    pub where_type_2: u32,
+    #[field(name = "mWhereNo[2]", member_offset = 0xbc)]
+    pub where_no_2: i32,
+    #[field(name = "mWhereType[3]", member_offset = 0xa0)]
+    pub where_type_3: u32,
+    #[field(name = "mWhereNo[3]", member_offset = 0xc0)]
+    pub where_no_3: i32,
+    #[field(name = "mWhereType[4]", member_offset = 0xa4)]
+    pub where_type_4: u32,
+    #[field(name = "mWhereNo[4]", member_offset = 0xc4)]
+    pub where_no_4: i32,
+    #[field(name = "mWhereType[5]", member_offset = 0xa8)]
+    pub where_type_5: u32,
+    #[field(name = "mWhereNo[5]", member_offset = 0xc8)]
+    pub where_no_5: i32,
+    #[field(name = "mWhereType[6]", member_offset = 0xac)]
+    pub where_type_6: u32,
+    #[field(name = "mWhereNo[6]", member_offset = 0xcc)]
+    pub where_no_6: i32,
+    #[field(name = "mWhereType[7]", member_offset = 0xb0)]
+    pub where_type_7: u32,
+    #[field(name = "mWhereNo[7]", member_offset = 0xd0)]
+    pub where_no_7: i32,
+    #[field(name = "mWhereNoRev", member_offset = 0xd4)]
+    pub where_no_rev: t::Bool,
+    #[field(name = "mPlayTypeGuard", member_offset = 0xf4)]
+    pub play_type_guard: u32,
+    #[field(name = "mPlayTypeNamed", member_offset = 0xf8)]
+    pub play_type_named: u32,
+    #[field(name = "mPlayTypeAnger", member_offset = 0xfc)]
+    pub play_type_anger: u32,
+    #[field(name = "mPlayTypeNanteki", member_offset = 0x100)]
+    pub play_type_nanteki: u32,
+    #[field(name = "mPlayTypeYojinoboriAttack", member_offset = 0x104)]
+    pub play_type_yojinobori_attack: u32,
+    #[field(name = "mPlayTypeHP", member_offset = 0xd5)]
+    pub play_type_hp: t::Bool,
+    #[field(name = "mPlayTypeHPParam", kind = "f32[2]", member_offset = 0xd8)]
+    pub play_type_hp_param: t::Array<t::F32, 2>,
+    #[field(name = "mPlayTypeHPParamReverse", member_offset = 0xe0)]
+    pub play_type_hp_param_reverse: t::Bool,
+    #[field(name = "mPlayTypeUseSeq", member_offset = 0xe4)]
+    pub play_type_use_seq: u32,
+    #[field(name = "mPlayTypeUseSeqWorkNo", member_offset = 0xe8)]
+    pub play_type_use_seq_work_no: u32,
+    #[field(name = "mPlayTypeSeqNo", member_offset = 0xec)]
+    pub play_type_seq_no: u32,
+    #[field(name = "mPlayTypeSeqWorkNo", member_offset = 0xf0)]
+    pub play_type_seq_work_no: u32,
+    #[field(name = "mCountType", kind = "bool[12]", member_offset = 0x108)]
+    pub count_type: t::Array<t::Bool, 12>,
+    #[field(name = "mResetTypeBlow", member_offset = 0x114)]
+    pub reset_type_blow: t::Bool,
+    #[field(name = "mResetTypeBlowCount", member_offset = 0x118)]
+    pub reset_type_blow_count: u32,
+    #[field(name = "mResetTypeShrink", member_offset = 0x11c)]
+    pub reset_type_shrink: t::Bool,
+    #[field(name = "mResetTypeShrinkCount", member_offset = 0x120)]
+    pub reset_type_shrink_count: u32,
+    #[field(name = "mResetTypeDown", member_offset = 0x124)]
+    pub reset_type_down: t::Bool,
+    #[field(name = "mResetTypeDownCount", member_offset = 0x128)]
+    pub reset_type_down_count: u32,
+    #[field(name = "mResetType", member_offset = 0x12c)]
+    pub reset_type: u32,
+    #[field(name = "mFResetParam", member_offset = 0x130)]
+    pub f_reset_param: t::F32,
+    #[field(name = "mUResetParam", member_offset = 0x134)]
+    pub u_reset_param: u32,
+    #[field(name = "mResultThinkTable", member_offset = 0x138)]
+    pub result_think_table: t::Bool,
+    #[field(name = "mResultThinkTableNo", member_offset = 0x13c)]
+    pub result_think_table_no: i32,
+    #[field(name = "mResultThinkTableActionGet", member_offset = 0x140)]
+    pub result_think_table_action_get: t::Bool,
+    #[field(name = "mResultAction", member_offset = 0x141)]
+    pub result_action: t::Bool,
+    #[field(name = "mResultActionNo", member_offset = 0x144)]
+    pub result_action_no: u32,
+    #[field(name = "mOverallConditionsBit", member_offset = 0x88)]
+    pub overall_conditions_bit: u64,
+}
+
+/// `cEnemyReactRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyReactRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyReactRes {
+    #[field(name = "mCountStart", member_offset = 0x8)]
+    pub count_start: u32,
+    #[field(name = "mCountEnd", member_offset = 0xc)]
+    pub count_end: u32,
+    #[field(name = "mPercent", member_offset = 0x10)]
+    pub percent: t::F32,
+    #[field(name = "mParam0", member_offset = 0x14)]
+    pub param0: i32,
+    #[field(name = "mParam1", member_offset = 0x18)]
+    pub param1: i32,
+}
+
+// DD_ONLINE/prog/rEnemyReactResEx.cpp, DD_ONLINE/prog/rEnemyReactResEx.h, DD_ONLINE/prog/rEnemyReactResEx.cpp
+/// `rEnemyReactResEx` (`.era`): a table of `cEnemyReactRes`.
+#[resource(class = "rEnemyReactResEx", ext = "era", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V6)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyReactResEx {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 6u32)]
+    V6(Tbl2Body<EnemyReactResExHead, CEnemyReactRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyReactResEx {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<EnemyReactResExHead, CEnemyReactRes>(layout)
+    }
+}
+
+/// `cEnemyStatusChange`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEnemyStatusChange")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEnemyStatusChange {
+    #[field(name = "mGroupNo", member_offset = 0x8)]
+    pub group_no: u32,
+    #[field(name = "mGroupSubNo", member_offset = 0xc)]
+    pub group_sub_no: u32,
+    #[field(name = "mNextGroupSubNo", member_offset = 0x10)]
+    pub next_group_sub_no: u32,
+    #[field(name = "mNextGroupSubOneGo", member_offset = 0x14)]
+    pub next_group_sub_one_go: t::Bool,
+    #[field(name = "mSelectNo", member_offset = 0x28)]
+    pub select_no: u32,
+    #[field(name = "mType", member_offset = 0x18)]
+    pub type_: u32,
+    #[field(name = "mRepeatSetting", member_offset = 0x20)]
+    pub repeat_setting: u32,
+    #[field(name = "mChangeStatus", member_offset = 0x24)]
+    pub change_status: u32,
+    #[field(name = "mSystemParamWait", member_offset = 0x40)]
+    pub system_param_wait: t::F32,
+    #[field(name = "mParam", kind = "f32[2]", member_offset = 0x2c)]
+    pub param: t::Array<t::F32, 2>,
+    #[field(name = "mSystemParam", kind = "f32[3]", member_offset = 0x34)]
+    pub system_param: t::Array<t::F32, 3>,
+    #[field(name = "mBitContrlCommand", member_offset = 0x44)]
+    pub bit_contrl_command: u32,
+    #[field(name = "mTypeReverse", member_offset = 0x1c)]
+    pub type_reverse: t::Bool,
+}
+
+// DD_ONLINE/prog/rEnemyStatusChange.cpp, DD_ONLINE/prog/rEnemyStatusChange.h
+/// `rEnemyStatusChange` (`.est`): a table of `cEnemyStatusChange`.
+#[resource(class = "rEnemyStatusChange", ext = "est", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EnemyStatusChange {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<(), CEnemyStatusChange>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EnemyStatusChange {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEnemyStatusChange>(layout)
+    }
+}
+
+/// `cEquipPreset`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEquipPreset")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEquipPreset {
+    #[field(name = "mItemId", member_offset = 0x8)]
+    pub item_id: u32,
+}
+
+// DD_ONLINE/prog/rEquipPreset.cpp, DD_ONLINE/prog/rEquipPreset.h, DD_ONLINE/prog/rEquipPreset.cpp
+/// `rEquipPreset` (`.equip_preset`): a table of `cEquipPreset`.
+#[resource(class = "rEquipPreset", ext = "equip_preset", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EquipPreset {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 7u32)]
+    V7(Tbl2Body<(), CEquipPreset>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EquipPreset {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEquipPreset>(layout)
+    }
+}
+
+/// `cEquipPresetPalette`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEquipPresetPalette")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEquipPresetPalette {
+    #[field(name = "mIconNo", member_offset = 0x8)]
+    pub icon_no: u32,
+    #[field(name = "mReleaseVersion", member_offset = 0xc)]
+    pub release_version: u32,
+    #[field(name = "mFlag", member_offset = 0x10)]
+    pub flag: u32,
+    #[field(name = "mPresetTagID", member_offset = 0x14)]
+    pub preset_tag_id: u32,
+    #[field(name = "mPresetOption", member_offset = 0x18)]
+    pub preset_option: u32,
+    #[field(name = "mIconID", member_offset = 0x1c)]
+    pub icon_id: u32,
+}
+
+// DD_ONLINE/prog/rEquipPresetPalette.cpp, DD_ONLINE/prog/rEquipPresetPalette.h
+/// `rEquipPresetPalette` (`.epp`): a table of `cEquipPresetPalette`.
+#[resource(class = "rEquipPresetPalette", ext = "epp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V34)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EquipPresetPalette {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 34u32)]
+    V34(Tbl2Body<(), CEquipPresetPalette>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EquipPresetPalette {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEquipPresetPalette>(layout)
+    }
+}
+
+/// `cErosionInfoRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cErosionInfoRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CErosionInfoRes {
+    #[field(name = "mRegenerateTimer", kind = "f32[4]", member_offset = 0x8)]
+    pub regenerate_timer: t::Array<t::F32, 4>,
+    #[field(name = "mCancelTimer[1..5]", kind = "f32[4]", member_offset = 0x1c)]
+    pub cancel_timer_1_5: t::Array<t::F32, 4>,
+}
+
+// DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
+/// `rErosionInfoRes` (`.reg_info`): a table of `cErosionInfoRes`.
+#[resource(class = "rErosionInfoRes", ext = "reg_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ErosionInfoRes {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CErosionInfoRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ErosionInfoRes {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CErosionInfoRes>(layout)
+    }
+}
+
+/// `cErosionRegionRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cErosionRegionRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CErosionRegionRes {
+    #[field(name = "mRegionCategory", member_offset = 0x8)]
+    pub region_category: i32,
+    #[field(name = "mJointNo", member_offset = 0x10)]
+    pub joint_no: i32,
+    #[field(name = "mBreakShlIndex", member_offset = 0x14)]
+    pub break_shl_index: i32,
+    #[field(name = "mGenerateShlIndex", member_offset = 0x18)]
+    pub generate_shl_index: i32,
+    #[field(name = "mJointNo2", member_offset = 0x1c)]
+    pub joint_no2: i32,
+    #[field(name = "mBreakShlIndex2", member_offset = 0x20)]
+    pub break_shl_index2: i32,
+    #[field(name = "mGenerateShlIndex2", member_offset = 0x24)]
+    pub generate_shl_index2: i32,
+    #[field(name = "mJointNo3", member_offset = 0x28)]
+    pub joint_no3: i32,
+    #[field(name = "mBreakShlIndex3", member_offset = 0x2c)]
+    pub break_shl_index3: i32,
+    #[field(name = "mGenerateShlIndex3", member_offset = 0x30)]
+    pub generate_shl_index3: i32,
+    #[field(name = "mScaleJointNo", member_offset = 0x34)]
+    pub scale_joint_no: i32,
+    #[field(name = "mScaleJointNo2", member_offset = 0x38)]
+    pub scale_joint_no2: i32,
+    #[field(name = "mScaleChangeType", member_offset = 0x3c)]
+    pub scale_change_type: i32,
+}
+
+// DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
+/// `rErosionRegion` (`.reg_ersion`): a table of `cErosionRegionRes`.
+#[resource(class = "rErosionRegion", ext = "reg_ersion", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V6)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ErosionRegion {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 6u32)]
+    V6(Tbl2Body<(), CErosionRegionRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ErosionRegion {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CErosionRegionRes>(layout)
+    }
+}
+
+/// `cErosionRegionScaleChange`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cErosionRegionScaleChange")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CErosionRegionScaleChange {
+    #[field(name = "mInitScale", kind = "vector3", member_offset = 0x10)]
+    pub init_scale: t::Array<t::F32, 3>,
+    #[field(name = "mChangeFrame", member_offset = 0x20)]
+    pub change_frame: t::F32,
+}
+
+// DD_ONLINE/prog/rErosionRegionScaleChange.cpp, DD_ONLINE/prog/rErosionRegionScaleChange.h
+/// `rErosionRegionScaleChange` (`.scl_change`): a table of `cErosionRegionScaleChange`.
+#[resource(class = "rErosionRegionScaleChange", ext = "scl_change", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ErosionRegionScaleChange {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CErosionRegionScaleChange>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ErosionRegionScaleChange {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CErosionRegionScaleChange>(layout)
+    }
+}
+
+/// `cErosionShakeConvert`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cErosionShakeConvert")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CErosionShakeConvert {
+    #[field(name = "mKeyShakesRate", member_offset = 0x8)]
+    pub key_shakes_rate: t::F32,
+    #[field(name = "mAddCoreTime", member_offset = 0xc)]
+    pub add_core_time: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rErosionShakeConvert` (`.ero_addTime`): a table of `cErosionShakeConvert`.
+#[resource(class = "rErosionShakeConvert", ext = "ero_addTime", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ErosionShakeConvert {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CErosionShakeConvert>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ErosionShakeConvert {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CErosionShakeConvert>(layout)
+    }
+}
+
+/// `cErosionSmallInfoRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cErosionSmallInfoRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CErosionSmallInfoRes {
+    #[field(name = "mCancelTimer", member_offset = 0x8)]
+    pub cancel_timer: t::F32,
+    #[field(name = "mCancelWaitTimer", member_offset = 0xc)]
+    pub cancel_wait_timer: t::F32,
+    #[field(name = "mScaleActiveRate", member_offset = 0x10)]
+    pub scale_active_rate: t::F32,
+    #[field(name = "mScaleInActiveMax", member_offset = 0x14)]
+    pub scale_in_active_max: t::F32,
+    #[field(name = "mScaleInActiveMin", member_offset = 0x18)]
+    pub scale_in_active_min: t::F32,
+}
+
+// DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
+/// `rErosionSmallInfoRes` (`.eroSmall_info`): a table of `cErosionSmallInfoRes`.
+#[resource(class = "rErosionSmallInfoRes", ext = "eroSmall_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ErosionSmallInfoRes {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CErosionSmallInfoRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ErosionSmallInfoRes {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CErosionSmallInfoRes>(layout)
+    }
+}
+
+/// `cErosionSuperInfoRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cErosionSuperInfoRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CErosionSuperInfoRes {
+    #[field(name = "mCorepointType", member_offset = 0x8)]
+    pub corepoint_type: i32,
+    #[field(name = "mAdjustDamageRate", member_offset = 0xc)]
+    pub adjust_damage_rate: t::F32,
+    #[field(name = "mApearTime", member_offset = 0x10)]
+    pub apear_time: t::F32,
+    #[field(name = "mRegionCategory", member_offset = 0x14)]
+    pub region_category: i32,
+}
+
+// DD_ONLINE/prog/rErosionRegion.cpp, DD_ONLINE/prog/rErosionRegion.h
+/// `rErosionSuperInfoRes` (`.eroSuper_info`): a table of `cErosionSuperInfoRes`.
+#[resource(class = "rErosionSuperInfoRes", ext = "eroSuper_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ErosionSuperInfoRes {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CErosionSuperInfoRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ErosionSuperInfoRes {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CErosionSuperInfoRes>(layout)
+    }
+}
+
+/// `cEvaluationTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEvaluationTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEvaluationTable {
+    #[field(name = "mEvalutionCategory", member_offset = 0x8)]
+    pub evalution_category: u32,
+    #[field(name = "mEvalutionCategoryMax", member_offset = 0xc)]
+    pub evalution_category_max: u32,
+    #[field(name = "mEvalutionCategoryDecPer", member_offset = 0x10)]
+    pub evalution_category_dec_per: t::F32,
+    #[field(name = "mEvalutionCategoryHosei", member_offset = 0x14)]
+    pub evalution_category_hosei: t::F32,
+    #[field(name = "mEvalutionCategoryEizokuHosei", member_offset = 0x18)]
+    pub evalution_category_eizoku_hosei: t::F32,
+}
+
+// DD_ONLINE/prog/rEvaluationTable.cpp, DD_ONLINE/prog/rEvaluationTable.h
+/// `rEvaluationTable` (`.evl`): a table of `cEvaluationTable`.
+#[resource(class = "rEvaluationTable", ext = "evl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EvaluationTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CEvaluationTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EvaluationTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEvaluationTable>(layout)
+    }
+}
+
+/// `cEventParam::cOmList`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEventParam::cOmList")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEventParamCOmList {
+    #[field(name = "mOmId", member_offset = 0x8)]
+    pub om_id: u32,
+    #[field(name = "mCtrlType", member_offset = 0xc)]
+    pub ctrl_type: u16,
+    #[field(name = "mLotType", member_offset = 0xe)]
+    pub lot_type: u16,
+    #[field(name = "mGroupNo", member_offset = 0x10)]
+    pub group_no: i16,
+    #[field(name = "mSetId", member_offset = 0x12)]
+    pub set_id: i16,
+}
+
+/// `cEventParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEventParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CEventParam {
+    #[field(name = "mType", member_offset = 0x8)]
+    pub type_: u16,
+    #[field(name = "mStage", member_offset = 0xa)]
+    pub stage: u16,
+    #[field(name = "mEvNo", member_offset = 0xc)]
+    pub ev_no: u16,
+    #[field(name = "mFlag", member_offset = 0xe)]
+    pub flag: u16,
+    #[field(name = "mFname", member_offset = 0x10)]
+    pub fname: crate::Text,
+    #[field(name = "mQuestId", member_offset = 0x18)]
+    pub quest_id: u32,
+    #[field(name = "mLightCtrl", member_offset = 0x1c)]
+    pub light_ctrl: u32,
+    #[field(name = "mStartFadeType", member_offset = 0x20)]
+    pub start_fade_type: u8,
+    #[field(name = "mEndFadeType", member_offset = 0x21)]
+    pub end_fade_type: u8,
+    #[field(name = "mSubMixerBefore", member_offset = 0x22)]
+    pub sub_mixer_before: i16,
+    #[field(name = "mSubMixerAfter", member_offset = 0x24)]
+    pub sub_mixer_after: i16,
+    #[field(name = "mOmAQCScale", member_offset = 0x48)]
+    pub om_aqc_scale: t::F32,
+    #[field(name = "mOmList", member_offset = 0x28, elements)]
+    pub om_list: t::List<CEventParamCOmList>,
+}
+
+// DD_ONLINE/prog/rEventParam.cpp, DD_ONLINE/prog/rEventParam.h
+/// `rEventParam` (`.evp`): a table of `cEventParam`.
+#[resource(class = "rEventParam", ext = "evp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V18)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EventParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 18u32)]
+    V18(Tbl2Body<(), CEventParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for EventParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CEventParam>(layout)
+    }
+}
+
+/// `cFacialEditJointPreset`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cFacialEditJointPreset")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CFacialEditJointPreset {
+    #[field(name = "mJntNo", member_offset = 0x8)]
+    pub jnt_no: i32,
+    #[field(name = "mTrans", kind = "vector3", member_offset = 0x10)]
+    pub trans: t::Array<t::F32, 3>,
+    #[field(name = "mRot", kind = "vector3", member_offset = 0x20)]
+    pub rot: t::Array<t::F32, 3>,
+    #[field(name = "mScale", kind = "vector3", member_offset = 0x30)]
+    pub scale: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rFacialEditJointPreset.cpp, DD_ONLINE/prog/rFacialEditJointPreset.h
+/// `rFacialEditJointPreset` (`.fedt_jntpreset`): a table of `cFacialEditJointPreset`.
+#[resource(class = "rFacialEditJointPreset", ext = "fedt_jntpreset", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FacialEditJointPreset {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CFacialEditJointPreset>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for FacialEditJointPreset {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CFacialEditJointPreset>(layout)
+    }
+}
+
+/// `cFatAdjust`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cFatAdjust")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CFatAdjust {
+    #[field(name = "mThreshold", member_offset = 0x8)]
+    pub threshold: t::F32,
+    #[field(name = "mRot", kind = "vector3", member_offset = 0x10)]
+    pub rot: t::Array<t::F32, 3>,
+    #[field(name = "mTrans", kind = "vector3", member_offset = 0x20)]
+    pub trans: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rFatAdjust.cpp, DD_ONLINE/prog/rFatAdjust.h
+/// `rFatAdjust` (`.fat_adjust`): a table of `cFatAdjust`.
+#[resource(class = "rFatAdjust", ext = "fat_adjust", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FatAdjust {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CFatAdjust>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for FatAdjust {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CFatAdjust>(layout)
+    }
+}
+
+/// `cFurnitureData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cFurnitureData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CFurnitureData {
+    #[field(name = "mOmId", member_offset = 0x8)]
+    pub om_id: u32,
+    #[field(name = "mPos", kind = "vector3", member_offset = 0x10)]
+    pub pos: t::Array<t::F32, 3>,
+    #[field(name = "mAngle", kind = "vector3", member_offset = 0x20)]
+    pub angle: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rFurnitureData.cpp, DD_ONLINE/prog/rFurnitureData.h
+/// `rFurnitureData` (`.fnd`): a table of `cFurnitureData`.
+#[resource(class = "rFurnitureData", ext = "fnd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FurnitureData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CFurnitureData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for FurnitureData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CFurnitureData>(layout)
+    }
+}
+
+/// `cFurnitureGroup`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cFurnitureGroup")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CFurnitureGroup {
+    #[field(name = "mID", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mCameraNo", member_offset = 0xc)]
+    pub camera_no: u32,
+    #[field(name = "mGmdIdx", member_offset = 0x10)]
+    pub gmd_idx: u32,
+    #[field(name = "mSortNo", member_offset = 0x14)]
+    pub sort_no: u8,
+}
+
+// DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
+/// `rFurnitureGroup` (`.fng`): a table of `cFurnitureGroup`.
+#[resource(class = "rFurnitureGroup", ext = "fng", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FurnitureGroup {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CFurnitureGroup>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for FurnitureGroup {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CFurnitureGroup>(layout)
+    }
+}
+
+/// `cFurnitureItem`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cFurnitureItem")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CFurnitureItem {
+    #[field(name = "mItemId", member_offset = 0x8)]
+    pub item_id: u32,
+    #[field(name = "mLayoutId", member_offset = 0xc)]
+    pub layout_id: u32,
+    #[field(name = "mOmId", member_offset = 0x10)]
+    pub om_id: u32,
+}
+
+// DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
+/// `rFurnitureItem` (`.fni`): a table of `cFurnitureItem`.
+#[resource(class = "rFurnitureItem", ext = "fni", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FurnitureItem {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CFurnitureItem>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for FurnitureItem {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CFurnitureItem>(layout)
+    }
+}
+
+/// `cFurnitureLayout`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cFurnitureLayout")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CFurnitureLayout {
+    #[field(name = "mID", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mIsRemovable", member_offset = 0x10)]
+    pub is_removable: t::Bool,
+    #[field(name = "mGroupId", member_offset = 0xc)]
+    pub group_id: u32,
+    #[field(name = "mGmdIdx", member_offset = 0x14)]
+    pub gmd_idx: u32,
+    #[field(name = "mSortNo", member_offset = 0x11)]
+    pub sort_no: u8,
+}
+
+// DD_ONLINE/prog/rFurnitureItem.cpp, DD_ONLINE/prog/rFurnitureItem.h
+/// `rFurnitureLayout` (`.fnl`): a table of `cFurnitureLayout`.
+#[resource(class = "rFurnitureLayout", ext = "fnl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FurnitureLayout {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CFurnitureLayout>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for FurnitureLayout {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CFurnitureLayout>(layout)
+    }
+}
+
+/// `cGUIDogmaOrbRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cGUIDogmaOrbRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CGUIDogmaOrbRes {
+    #[field(name = "mElementId", member_offset = 0x8)]
+    pub element_id: u32,
+    #[field(name = "mParamType", member_offset = 0xc)]
+    pub param_type: u32,
+    #[field(name = "mParamId", member_offset = 0x10)]
+    pub param_id: u32,
+    #[field(name = "mParamValue", member_offset = 0x14)]
+    pub param_value: u32,
+    #[field(name = "mRequireOrb", member_offset = 0x18)]
+    pub require_orb: u32,
+    #[field(name = "mIconNo", member_offset = 0x1c)]
+    pub icon_no: u32,
+}
+
+// DD_ONLINE/prog/rGUIDogmaOrb.cpp, DD_ONLINE/prog/rGUIDogmaOrb.h
+/// `rGUIDogmaOrb` (`.dgm`): a table of `cGUIDogmaOrbRes`.
+#[resource(class = "rGUIDogmaOrb", ext = "dgm", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum GUIDogmaOrb {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CGUIDogmaOrbRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for GUIDogmaOrb {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CGUIDogmaOrbRes>(layout)
+    }
+}
+
+/// `cGatheringItem`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cGatheringItem")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CGatheringItem {
+    #[field(name = "mItemNo", member_offset = 0x8)]
+    pub item_no: u32,
+    #[field(name = "mType", member_offset = 0xc)]
+    pub type_: u32,
+}
+
+// DD_ONLINE/prog/rGatheringItem.cpp, DD_ONLINE/prog/rGatheringItem.h
+/// `rGatheringItem` (`.gat`): a table of `cGatheringItem`.
+#[resource(class = "rGatheringItem", ext = "gat", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum GatheringItem {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CGatheringItem>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for GatheringItem {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CGatheringItem>(layout)
+    }
+}
+
+/// `rHeadCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rHeadCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HeadCtrlHead {
+    #[field(name = "mBaseJntNo", member_offset = 0x7c)]
+    pub base_jnt_no: i32,
+    #[field(name = "mBaseAngleSpeed", member_offset = 0x80)]
+    pub base_angle_speed: t::F32,
+    #[field(name = "mBaseAngleLimit.x", member_offset = 0x88)]
+    pub base_angle_limit_x: t::F32,
+    #[field(name = "mBaseAngleLimit.y", member_offset = 0x8c)]
+    pub base_angle_limit_y: t::F32,
+    #[field(name = "mPitchSpeed", member_offset = 0x90)]
+    pub pitch_speed: t::F32,
+    #[field(name = "mBasePitchLimit.x", member_offset = 0x98)]
+    pub base_pitch_limit_x: t::F32,
+    #[field(name = "mBasePitchLimit.y", member_offset = 0x9c)]
+    pub base_pitch_limit_y: t::F32,
+    #[field(name = "mSafeRange.x", member_offset = 0xa0)]
+    pub safe_range_x: t::F32,
+    #[field(name = "mSafeRange.y", member_offset = 0xa4)]
+    pub safe_range_y: t::F32,
+    #[field(name = "mMotionSync", member_offset = 0xa8)]
+    pub motion_sync: u32,
+    #[field(name = "mSeqPage", member_offset = 0xac)]
+    pub seq_page: u32,
+    #[field(name = "mSeqNo", member_offset = 0xb0)]
+    pub seq_no: u32,
+}
+
+/// `cHeadCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cHeadCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CHeadCtrl {
+    #[field(name = "mJntNo", member_offset = 0x8)]
+    pub jnt_no: i32,
+    #[field(name = "mAngleBlend", member_offset = 0xc)]
+    pub angle_blend: t::F32,
+    #[field(name = "mAngleLimit.x", member_offset = 0x10)]
+    pub angle_limit_x: t::F32,
+    #[field(name = "mAngleLimit.y", member_offset = 0x14)]
+    pub angle_limit_y: t::F32,
+    #[field(name = "mLocal", member_offset = 0x18)]
+    pub local: t::Bool,
+    #[field(name = "mLocalAxis", member_offset = 0x1c)]
+    pub local_axis: u32,
+    #[field(name = "mPitchBlend", member_offset = 0x20)]
+    pub pitch_blend: t::F32,
+    #[field(name = "mPitchLimit.x", member_offset = 0x28)]
+    pub pitch_limit_x: t::F32,
+    #[field(name = "mPitchLimit.y", member_offset = 0x2c)]
+    pub pitch_limit_y: t::F32,
+}
+
+// DD_ONLINE/prog/rHeadCtrl.cpp, DD_ONLINE/prog/rHeadCtrl.h, DD_ONLINE/prog/rHeadCtrl.cpp
+/// `rHeadCtrl` (`.head_ctrl`): a table of `cHeadCtrl`.
+#[resource(class = "rHeadCtrl", ext = "head_ctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HeadCtrl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<HeadCtrlHead, CHeadCtrl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for HeadCtrl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<HeadCtrlHead, CHeadCtrl>(layout)
+    }
+}
+
+/// `cHumanEnemyCustomSkill`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cHumanEnemyCustomSkill")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CHumanEnemyCustomSkill {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mCustomSkill0", member_offset = 0xc)]
+    pub custom_skill0: u32,
+    #[field(name = "mCustomSkill1", member_offset = 0x10)]
+    pub custom_skill1: u32,
+    #[field(name = "mCustomSkill2", member_offset = 0x14)]
+    pub custom_skill2: u32,
+    #[field(name = "mCustomSkill3", member_offset = 0x18)]
+    pub custom_skill3: u32,
+    #[field(name = "mCustomLevel0", member_offset = 0x1c)]
+    pub custom_level0: u32,
+    #[field(name = "mCustomLevel1", member_offset = 0x20)]
+    pub custom_level1: u32,
+    #[field(name = "mCustomLevel2", member_offset = 0x24)]
+    pub custom_level2: u32,
+    #[field(name = "mCustomLevel3", member_offset = 0x28)]
+    pub custom_level3: u32,
+}
+
+// DD_ONLINE/prog/rHumanEnemyCustomSkill.cpp, DD_ONLINE/prog/rHumanEnemyCustomSkill.h
+/// `rHumanEnemyCustomSkill` (`.hmcs`): a table of `cHumanEnemyCustomSkill`.
+#[resource(class = "rHumanEnemyCustomSkill", ext = "hmcs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HumanEnemyCustomSkill {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CHumanEnemyCustomSkill>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for HumanEnemyCustomSkill {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CHumanEnemyCustomSkill>(layout)
+    }
+}
+
+/// `cHumanEnemyEquip`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cHumanEnemyEquip")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CHumanEnemyEquip {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mMainWeaponId", member_offset = 0xc)]
+    pub main_weapon_id: u32,
+    #[field(name = "mSubWeaponId", member_offset = 0x10)]
+    pub sub_weapon_id: u32,
+    #[field(name = "mWearTopId", member_offset = 0x14)]
+    pub wear_top_id: u32,
+    #[field(name = "mWearBottomId", member_offset = 0x18)]
+    pub wear_bottom_id: u32,
+    #[field(name = "mHeadId", member_offset = 0x1c)]
+    pub head_id: u32,
+    #[field(name = "mArmorId", member_offset = 0x20)]
+    pub armor_id: u32,
+    #[field(name = "mHandId", member_offset = 0x24)]
+    pub hand_id: u32,
+    #[field(name = "mLegId", member_offset = 0x28)]
+    pub leg_id: u32,
+    #[field(name = "mAccessoryId", member_offset = 0x2c)]
+    pub accessory_id: u32,
+    #[field(name = "mJewelry", member_offset = 0x30)]
+    pub jewelry: u32,
+}
+
+// DD_ONLINE/prog/rHumanEnemyEquip.cpp, DD_ONLINE/prog/rHumanEnemyEquip.h
+/// `rHumanEnemyEquip` (`.hmeq`): a table of `cHumanEnemyEquip`.
+#[resource(class = "rHumanEnemyEquip", ext = "hmeq", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HumanEnemyEquip {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CHumanEnemyEquip>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for HumanEnemyEquip {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CHumanEnemyEquip>(layout)
+    }
+}
+
+/// `cHumanEnemyParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cHumanEnemyParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CHumanEnemyParam {
+    #[field(name = "mLv_pri", member_offset = 0x8)]
+    pub lv_pri: u16,
+    #[field(name = "mMaxHp", member_offset = 0x70)]
+    pub max_hp: u32,
+    #[field(name = "mAtk_pri", member_offset = 0x18)]
+    pub atk_pri: u32,
+    #[field(name = "mWepAtk", member_offset = 0x78)]
+    pub wep_atk: u32,
+    #[field(name = "mDef_pri", member_offset = 0x1c)]
+    pub def_pri: u32,
+    #[field(name = "mMAtk_pri", member_offset = 0x20)]
+    pub m_atk_pri: u32,
+    #[field(name = "mWepMAtk", member_offset = 0x7c)]
+    pub wep_m_atk: u32,
+    #[field(name = "mMDef_pri", member_offset = 0x24)]
+    pub m_def_pri: u32,
+    #[field(name = "mStrength_pri", member_offset = 0x28)]
+    pub strength_pri: u32,
+    #[field(name = "mStanPower_pri", member_offset = 0x34)]
+    pub stan_power_pri: u32,
+    #[field(name = "mConstitution_pri", member_offset = 0x38)]
+    pub constitution_pri: u32,
+    #[field(name = "mFireResist_pri", member_offset = 0x48)]
+    pub fire_resist_pri: i16,
+    #[field(name = "mIceResist_pri", member_offset = 0x4a)]
+    pub ice_resist_pri: i16,
+    #[field(name = "mThunderResist_pri", member_offset = 0x4c)]
+    pub thunder_resist_pri: i16,
+    #[field(name = "mHolyResist_pri", member_offset = 0x4e)]
+    pub holy_resist_pri: i16,
+    #[field(name = "mDarkResist_pri", member_offset = 0x50)]
+    pub dark_resist_pri: i16,
+    #[field(name = "mSpreadResist_pri", member_offset = 0x52)]
+    pub spread_resist_pri: u8,
+    #[field(name = "mFreezeResist_pri", member_offset = 0x53)]
+    pub freeze_resist_pri: u8,
+    #[field(name = "mShockResist_pri", member_offset = 0x54)]
+    pub shock_resist_pri: u8,
+    #[field(name = "mAbsorbResist_pri", member_offset = 0x55)]
+    pub absorb_resist_pri: u8,
+    #[field(name = "mDarkElmResist_pri", member_offset = 0x56)]
+    pub dark_elm_resist_pri: u8,
+    #[field(name = "mPoisonResist_pri", member_offset = 0x57)]
+    pub poison_resist_pri: u8,
+    #[field(name = "mSlowResist_pri", member_offset = 0x58)]
+    pub slow_resist_pri: u8,
+    #[field(name = "mSleepResist_pri", member_offset = 0x59)]
+    pub sleep_resist_pri: u8,
+    #[field(name = "mStunResist_pri", member_offset = 0x5a)]
+    pub stun_resist_pri: u8,
+    #[field(name = "mWetResist_pri", member_offset = 0x5b)]
+    pub wet_resist_pri: u8,
+    #[field(name = "mOilResist_pri", member_offset = 0x5c)]
+    pub oil_resist_pri: u8,
+    #[field(name = "mSealResist_pri", member_offset = 0x5d)]
+    pub seal_resist_pri: u8,
+    #[field(name = "mCurseResist_pri", member_offset = 0x5e)]
+    pub curse_resist_pri: u8,
+    #[field(name = "mSoftResist_pri", member_offset = 0x5f)]
+    pub soft_resist_pri: u8,
+    #[field(name = "mStoneResist_pri", member_offset = 0x60)]
+    pub stone_resist_pri: u8,
+    #[field(name = "mGoldResist_pri", member_offset = 0x61)]
+    pub gold_resist_pri: u8,
+    #[field(name = "mFireReduceResist_pri", member_offset = 0x62)]
+    pub fire_reduce_resist_pri: u8,
+    #[field(name = "mIceReduceResist_pri", member_offset = 0x63)]
+    pub ice_reduce_resist_pri: u8,
+    #[field(name = "mThunderReduceResist_pri", member_offset = 0x64)]
+    pub thunder_reduce_resist_pri: u8,
+    #[field(name = "mHolyReduceResist_pri", member_offset = 0x65)]
+    pub holy_reduce_resist_pri: u8,
+    #[field(name = "mDarkReduceResist_pri", member_offset = 0x66)]
+    pub dark_reduce_resist_pri: u8,
+    #[field(name = "mAtkDownResist_pri", member_offset = 0x67)]
+    pub atk_down_resist_pri: u8,
+    #[field(name = "mDefDownResist_pri", member_offset = 0x68)]
+    pub def_down_resist_pri: u8,
+    #[field(name = "mMAtkDownResist_pri", member_offset = 0x69)]
+    pub m_atk_down_resist_pri: u8,
+    #[field(name = "mMDefDownResist_pri", member_offset = 0x6a)]
+    pub m_def_down_resist_pri: u8,
+    #[field(name = "mGuardDef", member_offset = 0x74)]
+    pub guard_def: u32,
+    #[field(name = "mReturnTerritoryContTime", member_offset = 0x84)]
+    pub return_territory_cont_time: t::F32,
+    #[field(name = "mBeardownEffective", member_offset = 0x88)]
+    pub beardown_effective: u8,
+    #[field(name = "mGuardCounterCnt", member_offset = 0x80)]
+    pub guard_counter_cnt: u32,
+    #[field(name = "mErosionResist_pri", member_offset = 0x6b)]
+    pub erosion_resist_pri: u8,
+    #[field(name = "mItemSealResist_pri", member_offset = 0x6c)]
+    pub item_seal_resist_pri: u8,
+}
+
+// DD_ONLINE/prog/rHumanEnemyParam.cpp, DD_ONLINE/prog/rHumanEnemyParam.h
+/// `rHumanEnemyParam` (`.hmeparam`): a table of `cHumanEnemyParam`.
+#[resource(class = "rHumanEnemyParam", ext = "hmeparam", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V10)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HumanEnemyParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 10u32)]
+    V10(Tbl2Body<(), CHumanEnemyParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for HumanEnemyParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CHumanEnemyParam>(layout)
+    }
+}
+
+/// `cHumanEnemyPreset`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cHumanEnemyPreset")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CHumanEnemyPreset {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mCustomSkillListId", member_offset = 0xc)]
+    pub custom_skill_list_id: u32,
+    #[field(name = "mEquipListId", member_offset = 0x10)]
+    pub equip_list_id: u32,
+    #[field(name = "mEditType", member_offset = 0x14)]
+    pub edit_type: u32,
+    #[field(name = "mIsDisableMontageRandam", member_offset = 0x18)]
+    pub is_disable_montage_randam: t::Bool,
+    #[field(name = "mIsDisableBeginBattleVoice", member_offset = 0x19)]
+    pub is_disable_begin_battle_voice: t::Bool,
+    #[field(name = "mIsOriginalCustomSkillArc", member_offset = 0x1a)]
+    pub is_original_custom_skill_arc: t::Bool,
+}
+
+// DD_ONLINE/prog/rHumanEnemyPreset.cpp, DD_ONLINE/prog/rHumanEnemyPreset.h
+/// `rHumanEnemyPreset` (`.hmpre`): a table of `cHumanEnemyPreset`.
+#[resource(class = "rHumanEnemyPreset", ext = "hmpre", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V7)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HumanEnemyPreset {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 7u32)]
+    V7(Tbl2Body<(), CHumanEnemyPreset>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for HumanEnemyPreset {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CHumanEnemyPreset>(layout)
+    }
+}
+
+/// `rIKCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rIKCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IKCtrlHead {
+    #[field(name = "mCnsIKResPath_RArm", member_offset = 0x80)]
+    pub cns_ik_res_path_r_arm: u64,
+    #[field(name = "mCnsIKResPath_LArm", member_offset = 0x88)]
+    pub cns_ik_res_path_l_arm: u64,
+    #[field(name = "mCnsIKResPath_RLeg", member_offset = 0x90)]
+    pub cns_ik_res_path_r_leg: u64,
+    #[field(name = "mCnsIKResPath_LLeg", member_offset = 0x98)]
+    pub cns_ik_res_path_l_leg: u64,
+    #[field(name = "mFullbodyIKResPath", member_offset = 0xa0)]
+    pub fullbody_ik_res_path: u64,
+    #[field(name = "mRArmType", member_offset = 0xa8)]
+    pub r_arm_type: u32,
+    #[field(name = "mLArmType", member_offset = 0xac)]
+    pub l_arm_type: u32,
+    #[field(name = "mRLegType", member_offset = 0xb0)]
+    pub r_leg_type: u32,
+    #[field(name = "mLLegType", member_offset = 0xb4)]
+    pub l_leg_type: u32,
+}
+
+/// `cIKCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cIKCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CIKCtrl {
+    #[field(name = "mDummy", member_offset = 0x8)]
+    pub dummy: u32,
+}
+
+// DD_ONLINE/prog/rIKCtrl.cpp, DD_ONLINE/prog/rIKCtrl.h, DD_ONLINE/prog/rIKCtrl.cpp
+/// `rIKCtrl` (`.ikctrl`): a table of `cIKCtrl`.
+#[resource(class = "rIKCtrl", ext = "ikctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum IKCtrl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<IKCtrlHead, CIKCtrl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for IKCtrl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<IKCtrlHead, CIKCtrl>(layout)
+    }
+}
+
+/// `nJobParam::cJobInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "nJobParam::cJobInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NJobParamCJobInfo {
+    #[field(name = "mLv_pri", member_offset = 0x8)]
+    pub lv_pri: u16,
+    #[field(name = "mExp_pri", member_offset = 0x10)]
+    pub exp_pri: u64,
+    #[field(name = "mAtk_pri", member_offset = 0x18)]
+    pub atk_pri: u32,
+    #[field(name = "mDef_pri", member_offset = 0x1c)]
+    pub def_pri: u32,
+    #[field(name = "mMAtk_pri", member_offset = 0x20)]
+    pub m_atk_pri: u32,
+    #[field(name = "mMDef_pri", member_offset = 0x24)]
+    pub m_def_pri: u32,
+    #[field(name = "mStrength_pri", member_offset = 0x28)]
+    pub strength_pri: u32,
+    #[field(name = "mDownPower_pri", member_offset = 0x2c)]
+    pub down_power_pri: u32,
+    #[field(name = "mShakePower_pri", member_offset = 0x30)]
+    pub shake_power_pri: u32,
+    #[field(name = "mStanPower_pri", member_offset = 0x34)]
+    pub stan_power_pri: u32,
+    #[field(name = "mConstitution_pri", member_offset = 0x38)]
+    pub constitution_pri: u32,
+    #[field(name = "mGuts_pri", member_offset = 0x3c)]
+    pub guts_pri: u32,
+    #[field(name = "mJobPoint_pri", member_offset = 0x40)]
+    pub job_point_pri: u64,
+    #[field(name = "mFireResist_pri", member_offset = 0x48)]
+    pub fire_resist_pri: i16,
+    #[field(name = "mIceResist_pri", member_offset = 0x4a)]
+    pub ice_resist_pri: i16,
+    #[field(name = "mThunderResist_pri", member_offset = 0x4c)]
+    pub thunder_resist_pri: i16,
+    #[field(name = "mHolyResist_pri", member_offset = 0x4e)]
+    pub holy_resist_pri: i16,
+    #[field(name = "mDarkResist_pri", member_offset = 0x50)]
+    pub dark_resist_pri: i16,
+    #[field(name = "mSpreadResist_pri", member_offset = 0x52)]
+    pub spread_resist_pri: u8,
+    #[field(name = "mFreezeResist_pri", member_offset = 0x53)]
+    pub freeze_resist_pri: u8,
+    #[field(name = "mShockResist_pri", member_offset = 0x54)]
+    pub shock_resist_pri: u8,
+    #[field(name = "mAbsorbResist_pri", member_offset = 0x55)]
+    pub absorb_resist_pri: u8,
+    #[field(name = "mDarkElmResist_pri", member_offset = 0x56)]
+    pub dark_elm_resist_pri: u8,
+    #[field(name = "mPoisonResist_pri", member_offset = 0x57)]
+    pub poison_resist_pri: u8,
+    #[field(name = "mSlowResist_pri", member_offset = 0x58)]
+    pub slow_resist_pri: u8,
+    #[field(name = "mSleepResist_pri", member_offset = 0x59)]
+    pub sleep_resist_pri: u8,
+    #[field(name = "mStunResist_pri", member_offset = 0x5a)]
+    pub stun_resist_pri: u8,
+    #[field(name = "mWetResist_pri", member_offset = 0x5b)]
+    pub wet_resist_pri: u8,
+    #[field(name = "mOilResist_pri", member_offset = 0x5c)]
+    pub oil_resist_pri: u8,
+    #[field(name = "mSealResist_pri", member_offset = 0x5d)]
+    pub seal_resist_pri: u8,
+    #[field(name = "mCurseResist_pri", member_offset = 0x5e)]
+    pub curse_resist_pri: u8,
+    #[field(name = "mSoftResist_pri", member_offset = 0x5f)]
+    pub soft_resist_pri: u8,
+    #[field(name = "mStoneResist_pri", member_offset = 0x60)]
+    pub stone_resist_pri: u8,
+    #[field(name = "mGoldResist_pri", member_offset = 0x61)]
+    pub gold_resist_pri: u8,
+    #[field(name = "mFireReduceResist_pri", member_offset = 0x62)]
+    pub fire_reduce_resist_pri: u8,
+    #[field(name = "mIceReduceResist_pri", member_offset = 0x63)]
+    pub ice_reduce_resist_pri: u8,
+    #[field(name = "mThunderReduceResist_pri", member_offset = 0x64)]
+    pub thunder_reduce_resist_pri: u8,
+    #[field(name = "mHolyReduceResist_pri", member_offset = 0x65)]
+    pub holy_reduce_resist_pri: u8,
+    #[field(name = "mDarkReduceResist_pri", member_offset = 0x66)]
+    pub dark_reduce_resist_pri: u8,
+    #[field(name = "mAtkDownResist_pri", member_offset = 0x67)]
+    pub atk_down_resist_pri: u8,
+    #[field(name = "mDefDownResist_pri", member_offset = 0x68)]
+    pub def_down_resist_pri: u8,
+    #[field(name = "mMAtkDownResist_pri", member_offset = 0x69)]
+    pub m_atk_down_resist_pri: u8,
+    #[field(name = "mMDefDownResist_pri", member_offset = 0x6a)]
+    pub m_def_down_resist_pri: u8,
+    #[field(name = "mErosionResist_pri", member_offset = 0x6b)]
+    pub erosion_resist_pri: u8,
+    #[field(name = "mItemSealResist_pri", member_offset = 0x6c)]
+    pub item_seal_resist_pri: u8,
+}
+
+// DD_ONLINE/prog/cContextPlayerInfo.cpp, DD_ONLINE/prog/nJobParam.h
+/// `rJobBaseParam` (`.jobbase`): a table of `nJobParam::cJobInfo`.
+#[resource(class = "rJobBaseParam", ext = "jobbase", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V263)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JobBaseParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 263u32)]
+    V263(Tbl2Body<(), NJobParamCJobInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JobBaseParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), NJobParamCJobInfo>(layout)
+    }
+}
+
+/// `cIncreaseParam2`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cIncreaseParam2")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CIncreaseParam2 {
+    #[field(name = "mLv", member_offset = 0x8)]
+    pub lv: u32,
+    #[field(name = "mAtk", member_offset = 0xc)]
+    pub atk: u32,
+    #[field(name = "mDef", member_offset = 0x10)]
+    pub def: u32,
+    #[field(name = "mMAtk", member_offset = 0x14)]
+    pub m_atk: u32,
+    #[field(name = "mMDef", member_offset = 0x18)]
+    pub m_def: u32,
+}
+
+// DD_ONLINE/prog/rJobLevelUpTbl.cpp, DD_ONLINE/prog/rJobLevelUpTbl.h
+/// `rJobLevelUpTbl2` (`.jlt2`): a table of `cIncreaseParam2`.
+#[resource(class = "rJobLevelUpTbl2", ext = "jlt2", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JobLevelUpTbl2 {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CIncreaseParam2>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JobLevelUpTbl2 {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CIncreaseParam2>(layout)
+    }
+}
+
+/// `cJobMasterCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cJobMasterCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CJobMasterCtrl {
+    #[field(name = "mJobId", member_offset = 0x8)]
+    pub job_id: u32,
+    #[field(name = "mStartJobLevel", member_offset = 0xc)]
+    pub start_job_level: u32,
+    #[field(name = "mFirstTalkGrpSerial", member_offset = 0x10)]
+    pub first_talk_grp_serial: u32,
+    #[field(name = "mTraningTalkGrpSerial", member_offset = 0x14)]
+    pub traning_talk_grp_serial: u32,
+    #[field(name = "mFirstOrderTalkGrpSerial", member_offset = 0x18)]
+    pub first_order_talk_grp_serial: u32,
+    #[field(name = "mJobTutorialQuestId", member_offset = 0x1c)]
+    pub job_tutorial_quest_id: u32,
+    #[field(name = "mJobMasterTutorialQuestId", member_offset = 0x20)]
+    pub job_master_tutorial_quest_id: u32,
+    #[field(name = "mAreaId", member_offset = 0x24)]
+    pub area_id: u32,
+    #[field(name = "mAreaRank", member_offset = 0x28)]
+    pub area_rank: u32,
+}
+
+// DD_ONLINE/prog/rJobMasterCtrl.cpp, DD_ONLINE/prog/rJobMasterCtrl.h
+/// `rJobMasterCtrl` (`.jmc`): a table of `cJobMasterCtrl`.
+#[resource(class = "rJobMasterCtrl", ext = "jmc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JobMasterCtrl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CJobMasterCtrl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JobMasterCtrl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CJobMasterCtrl>(layout)
+    }
+}
+
+/// `cJointEx2`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cJointEx2")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CJointEx2 {
+    #[field(name = "mJntNo", member_offset = 0x8)]
+    pub jnt_no: u8,
+    #[field(name = "mRefJntNo", member_offset = 0x9)]
+    pub ref_jnt_no: u8,
+    #[field(name = "mAxis", member_offset = 0xa)]
+    pub axis: u8,
+    #[field(name = "mLimitAxis", member_offset = 0xb)]
+    pub limit_axis: u8,
+    #[field(name = "mRate", member_offset = 0xc)]
+    pub rate: t::F32,
+    #[field(name = "mTwistRate", member_offset = 0x10)]
+    pub twist_rate: t::F32,
+    #[field(name = "mRotAdd", kind = "vector3", member_offset = 0x20)]
+    pub rot_add: t::Array<t::F32, 3>,
+    #[field(name = "mLimitMin", member_offset = 0x30)]
+    pub limit_min: t::F32,
+    #[field(name = "mLimitMax", member_offset = 0x34)]
+    pub limit_max: t::F32,
+}
+
+// DD_ONLINE/prog/rJointEx2.cpp, DD_ONLINE/prog/rJointEx2.h, DD_ONLINE/prog/rJointEx2.cpp
+/// `rJointEx2` (`.jex2`): a table of `cJointEx2`.
+#[resource(class = "rJointEx2", ext = "jex2", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JointEx2 {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CJointEx2>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JointEx2 {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CJointEx2>(layout)
+    }
+}
+
+/// `cJointInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cJointInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CJointInfo {
+    #[field(name = "mJntNo", member_offset = 0x8)]
+    pub jnt_no: u16,
+    #[field(name = "mAttr", member_offset = 0xa)]
+    pub attr: u16,
+    #[field(name = "mRadius", member_offset = 0xc)]
+    pub radius: t::F32,
+    #[field(name = "mOfsPos", kind = "vector3", member_offset = 0x10)]
+    pub ofs_pos: t::Array<t::F32, 3>,
+    #[field(name = "mJointInfoID", member_offset = 0x20)]
+    pub joint_info_id: u16,
+}
+
+// DD_ONLINE/prog/rJointInfo.cpp, DD_ONLINE/prog/rJointInfo.h
+/// `rJointInfo` (`.jnt_info`): a table of `cJointInfo`.
+#[resource(class = "rJointInfo", ext = "jnt_info", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V259)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JointInfo {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 259u32)]
+    V259(Tbl2Body<(), CJointInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JointInfo {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CJointInfo>(layout)
+    }
+}
+
+/// `cJointOrder`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cJointOrder")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CJointOrder2 {
+    #[field(name = "mpJointTable[i]")]
+    pub mp_joint_table_i: u8,
+}
+
+/// `cJointOrder`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cJointOrder")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CJointOrder {
+    #[field(name = "mNum", member_offset = 0x8, elements)]
+    pub num: t::List<CJointOrder2>,
+}
+
+// DD_ONLINE/prog/rJointOrder.cpp, DD_ONLINE/prog/rJointOrder.h, DD_ONLINE/prog/rJointOrder.cpp
+/// `rJointOrder` (`.jnt_order`): a table of `cJointOrder`.
+#[resource(class = "rJointOrder", ext = "jnt_order", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JointOrder {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CJointOrder>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JointOrder {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CJointOrder>(layout)
+    }
+}
+
+/// `cJumpParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cJumpParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CJumpParam {
+    #[field(name = "mSpeedY", member_offset = 0x8)]
+    pub speed_y: t::F32,
+    #[field(name = "mSpeedZ", member_offset = 0xc)]
+    pub speed_z: t::F32,
+    #[field(name = "mGravity", member_offset = 0x10)]
+    pub gravity: t::F32,
+    #[field(name = "mDampingZ", member_offset = 0x14)]
+    pub damping_z: t::F32,
+    #[field(name = "mAddMoveSpeedXZ", member_offset = 0x18)]
+    pub add_move_speed_xz: t::F32,
+    #[field(name = "mIsAwakening", member_offset = 0x1c)]
+    pub is_awakening: t::Bool,
+    #[field(name = "mAwakeJumpAdd", member_offset = 0x20)]
+    pub awake_jump_add: t::F32,
+}
+
+// DD_ONLINE/prog/rJumpParamTbl.cpp, DD_ONLINE/prog/rJumpParamTbl.h
+/// `rJumpParamTbl` (`.jmp`): a table of `cJumpParam`.
+#[resource(class = "rJumpParamTbl", ext = "jmp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum JumpParamTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CJumpParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for JumpParamTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CJumpParam>(layout)
+    }
+}
+
+/// `nKeyConfigTextTable::cKeyText`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "nKeyConfigTextTable::cKeyText")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NKeyConfigTextTableCKeyText {
+    #[field(name = "mKeyCustom", member_offset = 0x8)]
+    pub key_custom: u32,
+    #[field(name = "mDetailMsgId", member_offset = 0xc)]
+    pub detail_msg_id: u32,
+    #[field(name = "mSortNo", member_offset = 0x10)]
+    pub sort_no: u32,
+    #[field(name = "mGroupMsgId", member_offset = 0x14)]
+    pub group_msg_id: u32,
+}
+
+// DD_ONLINE/prog/rKeyConfigTextTable.cpp, DD_ONLINE/prog/rKeyConfigTextTable.h
+/// `rKeyConfigTextTable` (`.kctt`): a table of `nKeyConfigTextTable::cKeyText`.
+#[resource(class = "rKeyConfigTextTable", ext = "kctt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum KeyConfigTextTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), NKeyConfigTextTableCKeyText>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for KeyConfigTextTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), NKeyConfigTextTableCKeyText>(layout)
+    }
+}
+
+/// `cKeyCustomParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cKeyCustomParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CKeyCustomParam {
+    #[field(name = "mKbc", member_offset = 0x8)]
+    pub kbc: u16,
+    #[field(name = "mOverlapGroup", member_offset = 0xa)]
+    pub overlap_group: u16,
+    #[field(name = "mGmdId", member_offset = 0xc)]
+    pub gmd_id: u32,
+    #[field(name = "mKbmFlags", member_offset = 0x10)]
+    pub kbm_flags: u16,
+    #[field(name = "mKey", member_offset = 0x12)]
+    pub key: u16,
+    #[field(name = "mBtn", member_offset = 0x14)]
+    pub btn: u16,
+    #[field(name = "mPadFlags", member_offset = 0x16)]
+    pub pad_flags: u16,
+    #[field(name = "mPad", member_offset = 0x1c)]
+    pub pad: u32,
+    #[field(name = "mPadFlags2", member_offset = 0x18)]
+    pub pad_flags2: u16,
+    #[field(name = "mPad2", member_offset = 0x20)]
+    pub pad2: u32,
+}
+
+// DD_ONLINE/prog/rKeyCustomParam.cpp, DD_ONLINE/prog/rKeyCustomParam.h
+/// `rKeyCustomParam` (`.kcp`): a table of `cKeyCustomParam`.
+#[resource(class = "rKeyCustomParam", ext = "kcp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V21)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum KeyCustomParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 21u32)]
+    V21(Tbl2Body<(), CKeyCustomParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for KeyCustomParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CKeyCustomParam>(layout)
+    }
+}
+
+/// `cLargeCameraParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cLargeCameraParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CLargeCameraParam {
+    #[field(name = "mEmId", member_offset = 0x8)]
+    pub em_id: u32,
+    #[field(name = "mRange1", member_offset = 0xc)]
+    pub range1: t::F32,
+    #[field(name = "mRange2", member_offset = 0x10)]
+    pub range2: t::F32,
+    #[field(name = "mCamera", member_offset = 0x14)]
+    pub camera: u32,
+    #[field(name = "mGroup", member_offset = 0x18)]
+    pub group: t::Bool,
+}
+
+// DD_ONLINE/prog/rLargeCameraParam.cpp, DD_ONLINE/prog/rLargeCameraParam.h
+/// `rLargeCameraParam` (`.lcp`): a table of `cLargeCameraParam`.
+#[resource(class = "rLargeCameraParam", ext = "lcp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LargeCameraParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CLargeCameraParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for LargeCameraParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CLargeCameraParam>(layout)
+    }
+}
+
+/// `cLayoutPreset`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cLayoutPreset")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CLayoutPreset {
+    #[field(name = "mKeyword", member_offset = 0x8)]
+    pub keyword: crate::Text,
+    #[field(name = "mCtrlType", member_offset = 0x10)]
+    pub ctrl_type: u32,
+    #[field(name = "mID", member_offset = 0x14)]
+    pub id: u32,
+}
+
+// DD_ONLINE/prog/rLayoutPreset.cpp, DD_ONLINE/prog/rLayoutPreset.h
+/// `rLayoutPreset` (`.lop`): a table of `cLayoutPreset`.
+#[resource(class = "rLayoutPreset", ext = "lop", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LayoutPreset {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 5u32)]
+    V5(Tbl2Body<(), CLayoutPreset>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for LayoutPreset {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CLayoutPreset>(layout)
+    }
+}
+
+/// `rLegCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rLegCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LegCtrlHead {
+    #[field(name = "mDisablePS3", member_offset = 0x7c)]
+    pub disable_ps3: t::Bool,
+    #[field(name = "mDiffMax", member_offset = 0x80)]
+    pub diff_max: t::F32,
+    #[field(name = "mDiffMin", member_offset = 0x84)]
+    pub diff_min: t::F32,
+    #[field(name = "mCOGMin", member_offset = 0x88)]
+    pub cog_min: t::F32,
+    #[field(name = "mDiffSpeed", member_offset = 0x8c)]
+    pub diff_speed: t::F32,
+    #[field(name = "mPitchSpeed", member_offset = 0x90)]
+    pub pitch_speed: t::F32,
+    #[field(name = "mFootDiffSpeed", member_offset = 0x94)]
+    pub foot_diff_speed: t::F32,
+    #[field(name = "mResetDiffSpeed", member_offset = 0x98)]
+    pub reset_diff_speed: t::F32,
+    #[field(name = "mResetFootDiffSpeed", member_offset = 0x9c)]
+    pub reset_foot_diff_speed: t::F32,
+    #[field(name = "mHandBlend", member_offset = 0xa0)]
+    pub hand_blend: t::F32,
+    #[field(name = "mHandHeight", member_offset = 0xa4)]
+    pub hand_height: t::F32,
+    #[field(name = "mHandToe", member_offset = 0xac)]
+    pub hand_toe: t::F32,
+    #[field(name = "mHandHeel", member_offset = 0xa8)]
+    pub hand_heel: t::F32,
+    #[field(name = "mFootBlend", member_offset = 0xb0)]
+    pub foot_blend: t::F32,
+    #[field(name = "mFootHeight", member_offset = 0xb4)]
+    pub foot_height: t::F32,
+    #[field(name = "mFootToe", member_offset = 0xb8)]
+    pub foot_toe: t::F32,
+    #[field(name = "mFootHeel", member_offset = 0xbc)]
+    pub foot_heel: t::F32,
+    #[field(name = "mCheckHeight", member_offset = 0xc4)]
+    pub check_height: t::F32,
+    #[field(name = "mCheckHeightHand", member_offset = 0xc0)]
+    pub check_height_hand: t::F32,
+    #[field(name = "mLegType", member_offset = 0xc8)]
+    pub leg_type: u32,
+    #[field(name = "mFlag", member_offset = 0xcc)]
+    pub flag: u32,
+}
+
+/// `cLegCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cLegCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CLegCtrl {
+    #[field(name = "mValue", member_offset = 0x8)]
+    pub value: u32,
+}
+
+// DD_ONLINE/prog/rLegCtrl.cpp, DD_ONLINE/prog/rLegCtrl.h, DD_ONLINE/prog/rLegCtrl.cpp
+/// `rLegCtrl` (`.leg_ctrl`): a table of `cLegCtrl`.
+#[resource(class = "rLegCtrl", ext = "leg_ctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V12)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LegCtrl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 12u32)]
+    V12(Tbl2Body<LegCtrlHead, CLegCtrl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for LegCtrl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<LegCtrlHead, CLegCtrl>(layout)
+    }
+}
+
+/// `cMagicChantParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cMagicChantParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CMagicChantParam {
+    #[field(name = "mChantMot", member_offset = 0x8)]
+    pub chant_mot: u32,
+    #[field(name = "time")]
+    pub time: t::F32,
+    #[field(name = "mEndType", member_offset = 0x10)]
+    pub end_type: u32,
+    #[field(name = "mIsChant2", member_offset = 0x14)]
+    pub is_chant2: t::Bool,
+    #[field(name = "mChant2Mot", member_offset = 0x18)]
+    pub chant2_mot: u32,
+    #[field(name = "time")]
+    pub time_2: t::F32,
+    #[field(name = "mSetType", member_offset = 0x4c)]
+    pub set_type: u32,
+    #[field(name = "mIsConst", member_offset = 0x50)]
+    pub is_const: t::Bool,
+    #[field(name = "mJointNo", member_offset = 0x54)]
+    pub joint_no: i32,
+    #[field(name = "mShotOption", member_offset = 0x120)]
+    pub shot_option: u32,
+    #[field(name = "mShotPosOffset.m[0].x")]
+    pub shot_pos_offset_m_0_x: t::F32,
+    #[field(name = "mShotPosOffset.m[0].y")]
+    pub shot_pos_offset_m_0_y: t::F32,
+    #[field(name = "mShotPosOffset.m[0].z")]
+    pub shot_pos_offset_m_0_z: t::F32,
+    #[field(name = "mShotPosOffset.m[0].w")]
+    pub shot_pos_offset_m_0_w: t::F32,
+    #[field(name = "mShotPosOffset.m[1].x")]
+    pub shot_pos_offset_m_1_x: t::F32,
+    #[field(name = "mShotPosOffset.m[1].y")]
+    pub shot_pos_offset_m_1_y: t::F32,
+    #[field(name = "mShotPosOffset.m[1].z")]
+    pub shot_pos_offset_m_1_z: t::F32,
+    #[field(name = "mShotPosOffset.m[1].w")]
+    pub shot_pos_offset_m_1_w: t::F32,
+    #[field(name = "mShotPosOffset.m[2].x")]
+    pub shot_pos_offset_m_2_x: t::F32,
+    #[field(name = "mShotPosOffset.m[2].y")]
+    pub shot_pos_offset_m_2_y: t::F32,
+    #[field(name = "mShotPosOffset.m[2].z")]
+    pub shot_pos_offset_m_2_z: t::F32,
+    #[field(name = "mShotPosOffset.m[2].w")]
+    pub shot_pos_offset_m_2_w: t::F32,
+    #[field(name = "mShotPosOffset.m[3].x")]
+    pub shot_pos_offset_m_3_x: t::F32,
+    #[field(name = "mShotPosOffset.m[3].y")]
+    pub shot_pos_offset_m_3_y: t::F32,
+    #[field(name = "mShotPosOffset.m[3].z")]
+    pub shot_pos_offset_m_3_z: t::F32,
+    #[field(name = "mShotPosOffset.m[3].w")]
+    pub shot_pos_offset_m_3_w: t::F32,
+    #[field(name = "mNoneLockOnPos.m[0].x")]
+    pub none_lock_on_pos_m_0_x: t::F32,
+    #[field(name = "mNoneLockOnPos.m[0].y")]
+    pub none_lock_on_pos_m_0_y: t::F32,
+    #[field(name = "mNoneLockOnPos.m[0].z")]
+    pub none_lock_on_pos_m_0_z: t::F32,
+    #[field(name = "mNoneLockOnPos.m[0].w")]
+    pub none_lock_on_pos_m_0_w: t::F32,
+    #[field(name = "mNoneLockOnPos.m[1].x")]
+    pub none_lock_on_pos_m_1_x: t::F32,
+    #[field(name = "mNoneLockOnPos.m[1].y")]
+    pub none_lock_on_pos_m_1_y: t::F32,
+    #[field(name = "mNoneLockOnPos.m[1].z")]
+    pub none_lock_on_pos_m_1_z: t::F32,
+    #[field(name = "mNoneLockOnPos.m[1].w")]
+    pub none_lock_on_pos_m_1_w: t::F32,
+    #[field(name = "mNoneLockOnPos.m[2].x")]
+    pub none_lock_on_pos_m_2_x: t::F32,
+    #[field(name = "mNoneLockOnPos.m[2].y")]
+    pub none_lock_on_pos_m_2_y: t::F32,
+    #[field(name = "mNoneLockOnPos.m[2].z")]
+    pub none_lock_on_pos_m_2_z: t::F32,
+    #[field(name = "mNoneLockOnPos.m[2].w")]
+    pub none_lock_on_pos_m_2_w: t::F32,
+    #[field(name = "mNoneLockOnPos.m[3].x")]
+    pub none_lock_on_pos_m_3_x: t::F32,
+    #[field(name = "mNoneLockOnPos.m[3].y")]
+    pub none_lock_on_pos_m_3_y: t::F32,
+    #[field(name = "mNoneLockOnPos.m[3].z")]
+    pub none_lock_on_pos_m_3_z: t::F32,
+    #[field(name = "mNoneLockOnPos.m[3].w")]
+    pub none_lock_on_pos_m_3_w: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[0].x")]
+    pub none_lock_on_pos_next_m_0_x: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[0].y")]
+    pub none_lock_on_pos_next_m_0_y: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[0].z")]
+    pub none_lock_on_pos_next_m_0_z: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[0].w")]
+    pub none_lock_on_pos_next_m_0_w: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[1].x")]
+    pub none_lock_on_pos_next_m_1_x: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[1].y")]
+    pub none_lock_on_pos_next_m_1_y: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[1].z")]
+    pub none_lock_on_pos_next_m_1_z: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[1].w")]
+    pub none_lock_on_pos_next_m_1_w: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[2].x")]
+    pub none_lock_on_pos_next_m_2_x: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[2].y")]
+    pub none_lock_on_pos_next_m_2_y: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[2].z")]
+    pub none_lock_on_pos_next_m_2_z: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[2].w")]
+    pub none_lock_on_pos_next_m_2_w: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[3].x")]
+    pub none_lock_on_pos_next_m_3_x: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[3].y")]
+    pub none_lock_on_pos_next_m_3_y: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[3].z")]
+    pub none_lock_on_pos_next_m_3_z: t::F32,
+    #[field(name = "mNoneLockOnPosNext.m[3].w")]
+    pub none_lock_on_pos_next_m_3_w: t::F32,
+    #[field(name = "mShotMot", member_offset = 0x124)]
+    pub shot_mot: u32,
+    #[field(name = "mIsMotLoop", member_offset = 0x128)]
+    pub is_mot_loop: t::Bool,
+    #[field(name = "mShotLoopingTime", member_offset = 0x12c)]
+    pub shot_looping_time: t::F32,
+    #[field(name = "mIsUseShotLimitXAngle", member_offset = 0x130)]
+    pub is_use_shot_limit_x_angle: t::Bool,
+    #[field(name = "mShotLimitXAngle", member_offset = 0x134)]
+    pub shot_limit_x_angle: t::F32,
+    #[field(name = "mEndMotion", member_offset = 0x138)]
+    pub end_motion: u32,
+    #[field(name = "mChantCameraNumber", member_offset = 0x13c)]
+    pub chant_camera_number: u32,
+    #[field(name = "mShotCameraNumber", member_offset = 0x140)]
+    pub shot_camera_number: u32,
+    #[field(name = "mEndCameraNumber", member_offset = 0x144)]
+    pub end_camera_number: u32,
+    #[field(name = "mShlBornFrame", member_offset = 0x148)]
+    pub shl_born_frame: t::F32,
+    #[field(name = "mShlGroupNumber", member_offset = 0x14c)]
+    pub shl_group_number: u32,
+    #[field(name = "mShlIndexNumber", member_offset = 0x150)]
+    pub shl_index_number: u32,
+    #[field(name = "mShlGroupNumberNext", member_offset = 0x154)]
+    pub shl_group_number_next: u32,
+    #[field(name = "mShlIndexNumberNext", member_offset = 0x158)]
+    pub shl_index_number_next: u32,
+    #[field(name = "mIsCanMove", member_offset = 0x15c)]
+    pub is_can_move: t::Bool,
+    #[field(name = "mChantAttribute", member_offset = 0x160)]
+    pub chant_attribute: u32,
+    #[field(name = "mIsUseChantCommand", member_offset = 0x164)]
+    pub is_use_chant_command: t::Bool,
+    #[field(name = "mChantCommandLevel", member_offset = 0x168)]
+    pub chant_command_level: i32,
+    #[field(name = "mMagocCommandNo", member_offset = 0x16c)]
+    pub magoc_command_no: i32,
+    #[field(name = "mIsUseAutoRock", member_offset = 0x170)]
+    pub is_use_auto_rock: t::Bool,
+    #[field(name = "mAutoRockRange", member_offset = 0x174)]
+    pub auto_rock_range: t::F32,
+    #[field(name = "mAutoRockAngle", member_offset = 0x178)]
+    pub auto_rock_angle: t::F32,
+    #[field(name = "mChant2EffectIndex", member_offset = 0x17c)]
+    pub chant2_effect_index: i32,
+    #[field(name = "mChant2EffectNumber", member_offset = 0x180)]
+    pub chant2_effect_number: i32,
+    #[field(name = "mChant2EffectFrame", member_offset = 0x184)]
+    pub chant2_effect_frame: t::F32,
+    #[field(name = "mChant2SeFrame", member_offset = 0x188)]
+    pub chant2_se_frame: t::F32,
+    #[field(name = "mIsSetCustomChantTime", member_offset = 0x20)]
+    pub is_set_custom_chant_time: t::Bool,
+    #[field(name = "time")]
+    pub time_3: t::F32,
+    #[field(name = "time")]
+    pub time_4: t::F32,
+    #[field(name = "time")]
+    pub time_5: t::F32,
+    #[field(name = "time")]
+    pub time_6: t::F32,
+    #[field(name = "time")]
+    pub time_7: t::F32,
+    #[field(name = "time")]
+    pub time_8: t::F32,
+    #[field(name = "time")]
+    pub time_9: t::F32,
+    #[field(name = "time")]
+    pub time_10: t::F32,
+    #[field(name = "time")]
+    pub time_11: t::F32,
+    #[field(name = "time")]
+    pub time_12: t::F32,
+    #[field(name = "mIsAimTargetSpot", member_offset = 0x18c)]
+    pub is_aim_target_spot: t::Bool,
+    #[field(name = "mAimTargetSpotMaxRange", member_offset = 0x190)]
+    pub aim_target_spot_max_range: t::F32,
+    #[field(name = "mAimTargetSpotMinRange", member_offset = 0x194)]
+    pub aim_target_spot_min_range: t::F32,
+    #[field(name = "mIsNoChantSe", member_offset = 0x198)]
+    pub is_no_chant_se: t::Bool,
+    #[field(name = "mAddHealHate", member_offset = 0x19c)]
+    pub add_heal_hate: t::F32,
+}
+
+// DD_ONLINE/prog/rMagicChantParam.cpp, DD_ONLINE/prog/rMagicChantParam.h
+/// `rMagicChantParam` (`.chant`): a table of `cMagicChantParam`.
+#[resource(class = "rMagicChantParam", ext = "chant", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V17)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum MagicChantParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 17u32)]
+    V17(Tbl2Body<(), CMagicChantParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for MagicChantParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CMagicChantParam>(layout)
+    }
+}
+
+/// `cMagicCommandWord`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cMagicCommandWord")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CMagicCommandWord {
+    #[field(name = "mWord", kind = "s32[32]")]
+    pub word: t::Array<i32, 32>,
+}
+
+// DD_ONLINE/prog/rMagicCommandWord.cpp, DD_ONLINE/prog/rMagicCommandWord.h
+/// `rMagicCommandWord` (`.mcw`): a table of `cMagicCommandWord`.
+#[resource(class = "rMagicCommandWord", ext = "mcw", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum MagicCommandWord {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CMagicCommandWord>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for MagicCommandWord {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CMagicCommandWord>(layout)
+    }
+}
+
+/// `cMotionFilter`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cMotionFilter")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CMotionFilter {
+    #[field(name = "mMin", member_offset = 0x8)]
+    pub min: t::F32,
+    #[field(name = "mMiddle", member_offset = 0xc)]
+    pub middle: t::F32,
+    #[field(name = "mMax", member_offset = 0x10)]
+    pub max: t::F32,
+}
+
+// DD_ONLINE/prog/rMotionFilter.cpp, DD_ONLINE/prog/rMotionFilter.h
+/// `rMotionFilter` (`.mot_filter`): a table of `cMotionFilter`.
+#[resource(class = "rMotionFilter", ext = "mot_filter", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum MotionFilter {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CMotionFilter>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for MotionFilter {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CMotionFilter>(layout)
+    }
+}
+
+/// `cMotionParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cMotionParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CMotionParam {
+    #[field(name = "mInterFrame", member_offset = 0x8)]
+    pub inter_frame: t::F32,
+    #[field(name = "mIsContinue", member_offset = 0xc)]
+    pub is_continue: t::Bool,
+    #[field(name = "mIKFlag", member_offset = 0x10)]
+    pub ik_flag: u32,
+    #[field(name = "mIKFlagFSM", member_offset = 0x14)]
+    pub ik_flag_fsm: u32,
+}
+
+// DD_ONLINE/prog/rMotionParam.cpp, DD_ONLINE/prog/rMotionParam.h
+/// `rMotionParam` (`.motparam`): a table of `cMotionParam`.
+#[resource(class = "rMotionParam", ext = "motparam", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V21)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum MotionParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 21u32)]
+    V21(Tbl2Body<(), CMotionParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for MotionParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CMotionParam>(layout)
+    }
+}
+
+/// `cMyRoomActParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cMyRoomActParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CMyRoomActParam {
+    #[field(name = "mPos.x", member_offset = 0x10)]
+    pub pos_x: t::F32,
+    #[field(name = "mPos.y", member_offset = 0x14)]
+    pub pos_y: t::F32,
+    #[field(name = "mPos.z", member_offset = 0x18)]
+    pub pos_z: t::F32,
+    #[field(name = "mAngleY", member_offset = 0x20)]
+    pub angle_y: t::F32,
+    #[field(name = "mWaypoint", member_offset = 0x24)]
+    pub waypoint: u16,
+    #[field(name = "mNpcMotNo", member_offset = 0x26)]
+    pub npc_mot_no: u16,
+    #[field(name = "mStartIdx", member_offset = 0x28)]
+    pub start_idx: u16,
+    #[field(name = "mNeedOM", member_offset = 0x2c)]
+    pub need_om: u32,
+    #[field(name = "mNeedOM2", member_offset = 0x40)]
+    pub need_om2: u32,
+    #[field(name = "mNeedOM3", member_offset = 0x44)]
+    pub need_om3: u32,
+    #[field(name = "mNeedOM4", member_offset = 0x48)]
+    pub need_om4: u32,
+    #[field(name = "mNeedOM5", member_offset = 0x4c)]
+    pub need_om5: u32,
+    #[field(name = "mMessage", member_offset = 0x30)]
+    pub message: i16,
+    #[field(name = "mCondition", member_offset = 0x32)]
+    pub condition: u16,
+    #[field(name = "mLinkActNo", member_offset = 0x34)]
+    pub link_act_no: i16,
+    #[field(name = "mLinkActLv", member_offset = 0x36)]
+    pub link_act_lv: u16,
+    #[field(name = "mChangeEquip", member_offset = 0x38)]
+    pub change_equip: i16,
+    #[field(name = "mIsGriffin", member_offset = 0x3a)]
+    pub is_griffin: t::Bool,
+    #[field(name = "mIsNotAvoid", member_offset = 0x3b)]
+    pub is_not_avoid: t::Bool,
+    #[field(name = "mIsSingle", member_offset = 0x3c)]
+    pub is_single: t::Bool,
+}
+
+// DD_ONLINE/prog/rMyRoomActParam.cpp, DD_ONLINE/prog/rMyRoomActParam.h
+/// `rMyRoomActParam` (`.mra`): a table of `cMyRoomActParam`.
+#[resource(class = "rMyRoomActParam", ext = "mra", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V14)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum MyRoomActParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 14u32)]
+    V14(Tbl2Body<(), CMyRoomActParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for MyRoomActParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CMyRoomActParam>(layout)
+    }
+}
+
+/// `cNamedParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cNamedParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CNamedParam {
+    #[field(name = "mID", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mType", member_offset = 0xc)]
+    pub type_: u32,
+    #[field(name = "mHpRate", member_offset = 0x10)]
+    pub hp_rate: u32,
+    #[field(name = "mExperience", member_offset = 0x14)]
+    pub experience: u16,
+    #[field(name = "mAttackBasePhys", member_offset = 0x16)]
+    pub attack_base_phys: u16,
+    #[field(name = "mAttackWepPhys", member_offset = 0x18)]
+    pub attack_wep_phys: u16,
+    #[field(name = "mDefenceBasePhys", member_offset = 0x1a)]
+    pub defence_base_phys: u16,
+    #[field(name = "mDefenceWepPhys", member_offset = 0x1c)]
+    pub defence_wep_phys: u16,
+    #[field(name = "mAttackBaseMagic", member_offset = 0x1e)]
+    pub attack_base_magic: u16,
+    #[field(name = "mAttackWepMagic", member_offset = 0x20)]
+    pub attack_wep_magic: u16,
+    #[field(name = "mDefenceBaseMagic", member_offset = 0x22)]
+    pub defence_base_magic: u16,
+    #[field(name = "mDefenceWepMagic", member_offset = 0x24)]
+    pub defence_wep_magic: u16,
+    #[field(name = "mPower", member_offset = 0x26)]
+    pub power: u16,
+    #[field(name = "mGuardDefenceBase", member_offset = 0x28)]
+    pub guard_defence_base: u16,
+    #[field(name = "mGuardDefenceWep", member_offset = 0x2a)]
+    pub guard_defence_wep: u16,
+    #[field(name = "mShrinkEnduranceMain", member_offset = 0x2c)]
+    pub shrink_endurance_main: u16,
+    #[field(name = "mBlowEnduranceMain", member_offset = 0x2e)]
+    pub blow_endurance_main: u16,
+    #[field(name = "mDownEnduranceMain", member_offset = 0x30)]
+    pub down_endurance_main: u16,
+    #[field(name = "mShakeEnduranceMain", member_offset = 0x32)]
+    pub shake_endurance_main: u16,
+    #[field(name = "mHpSub", member_offset = 0x34)]
+    pub hp_sub: u16,
+    #[field(name = "mShrinkEnduranceSub", member_offset = 0x36)]
+    pub shrink_endurance_sub: u16,
+    #[field(name = "mBlowEnduranceSub", member_offset = 0x38)]
+    pub blow_endurance_sub: u16,
+    #[field(name = "mOcdEndurance", member_offset = 0x3a)]
+    pub ocd_endurance: u16,
+    #[field(name = "mAilmentDamage", member_offset = 0x3c)]
+    pub ailment_damage: u16,
+}
+
+// DD_ONLINE/prog/rNamedParam.cpp, DD_ONLINE/prog/rNamedParam.h
+/// `rNamedParam` (`.ndp`): a table of `cNamedParam`.
+#[resource(class = "rNamedParam", ext = "ndp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum NamedParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 5u32)]
+    V5(Tbl2Body<(), CNamedParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for NamedParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CNamedParam>(layout)
+    }
+}
+
+/// `cNpcConstItem`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cNpcConstItem")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CNpcConstItem {
+    #[field(name = "mMTag", member_offset = 0x8)]
+    pub m_tag: u32,
+    #[field(name = "mOffset", member_offset = 0xc)]
+    pub offset: u32,
+}
+
+// DD_ONLINE/prog/rNpcConstItem.cpp, DD_ONLINE/prog/rNpcConstItem.h
+/// `rNpcConstItem` (`.nci`): a table of `cNpcConstItem`.
+#[resource(class = "rNpcConstItem", ext = "nci", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum NpcConstItem {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CNpcConstItem>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for NpcConstItem {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CNpcConstItem>(layout)
+    }
+}
+
+/// `cNpcCustomSkill`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cNpcCustomSkill")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CNpcCustomSkill {
+    #[field(name = "mThinkId", member_offset = 0x8)]
+    pub think_id: u32,
+    #[field(name = "mCustomSkill1", member_offset = 0xc)]
+    pub custom_skill1: u16,
+    #[field(name = "mCustomSkill2", member_offset = 0xe)]
+    pub custom_skill2: u16,
+    #[field(name = "mCustomSkill3", member_offset = 0x10)]
+    pub custom_skill3: u16,
+    #[field(name = "mCustomSkill4", member_offset = 0x12)]
+    pub custom_skill4: u16,
+    #[field(name = "mCustomSkillLv1", member_offset = 0x14)]
+    pub custom_skill_lv1: u16,
+    #[field(name = "mCustomSkillLv2", member_offset = 0x16)]
+    pub custom_skill_lv2: u16,
+    #[field(name = "mCustomSkillLv3", member_offset = 0x18)]
+    pub custom_skill_lv3: u16,
+    #[field(name = "mCustomSkillLv4", member_offset = 0x1a)]
+    pub custom_skill_lv4: u16,
+    #[field(name = "mNormalSkillBit", member_offset = 0x1c)]
+    pub normal_skill_bit: u16,
+}
+
+// DD_ONLINE/prog/rNpcCustomSkill.cpp, DD_ONLINE/prog/rNpcCustomSkill.h
+/// `rNpcCustomSkill` (`.ncs`): a table of `cNpcCustomSkill`.
+#[resource(class = "rNpcCustomSkill", ext = "ncs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum NpcCustomSkill {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 5u32)]
+    V5(Tbl2Body<(), CNpcCustomSkill>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for NpcCustomSkill {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CNpcCustomSkill>(layout)
+    }
+}
+
+/// `cNpcIsNoSetPS3`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cNpcIsNoSetPS3")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CNpcIsNoSetPS3 {
+    #[field(name = "mStageNo", member_offset = 0x8)]
+    pub stage_no: u16,
+    #[field(name = "mGroupNo", member_offset = 0xa)]
+    pub group_no: u16,
+    #[field(name = "mUnitNo", member_offset = 0xc)]
+    pub unit_no: u8,
+    #[field(name = "mQuestId", member_offset = 0x10)]
+    pub quest_id: u32,
+}
+
+// DD_ONLINE/prog/rNpcIsNoSetPS3.cpp, DD_ONLINE/prog/rNpcIsNoSetPS3.h
+/// `rNpcIsNoSetPS3` (`.nsp`): a table of `cNpcIsNoSetPS3`.
+#[resource(class = "rNpcIsNoSetPS3", ext = "nsp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum NpcIsNoSetPS3 {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CNpcIsNoSetPS3>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for NpcIsNoSetPS3 {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CNpcIsNoSetPS3>(layout)
+    }
+}
+
+/// `cNpcIsUseJobParamEx`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cNpcIsUseJobParamEx")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CNpcIsUseJobParamEx {
+    #[field(name = "mStageNo", member_offset = 0x8)]
+    pub stage_no: u16,
+    #[field(name = "mGroupNo", member_offset = 0xa)]
+    pub group_no: u16,
+    #[field(name = "mUnitNo", member_offset = 0xc)]
+    pub unit_no: u8,
+    #[field(name = "mQuestId", member_offset = 0x10)]
+    pub quest_id: u32,
+}
+
+// DD_ONLINE/prog/rNpcIsUseJobParamEx.cpp, DD_ONLINE/prog/rNpcIsUseJobParamEx.h
+/// `rNpcIsUseJobParamEx` (`.ujp`): a table of `cNpcIsUseJobParamEx`.
+#[resource(class = "rNpcIsUseJobParamEx", ext = "ujp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum NpcIsUseJobParamEx {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CNpcIsUseJobParamEx>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for NpcIsUseJobParamEx {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CNpcIsUseJobParamEx>(layout)
+    }
+}
+
+/// `cNpcMeetingPlace`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cNpcMeetingPlace")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CNpcMeetingPlace {
+    #[field(name = "mNpcId", member_offset = 0x8)]
+    pub npc_id: u32,
+    #[field(name = "mStageNo", member_offset = 0xc)]
+    pub stage_no: i32,
+    #[field(name = "mStartPosNo", member_offset = 0x10)]
+    pub start_pos_no: u32,
+}
+
+// DD_ONLINE/prog/rNpcMeetingPlace.cpp, DD_ONLINE/prog/rNpcMeetingPlace.h
+/// `rNpcMeetingPlace` (`.nmp`): a table of `cNpcMeetingPlace`.
+#[resource(class = "rNpcMeetingPlace", ext = "nmp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum NpcMeetingPlace {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 0u32)]
+    V0(Tbl2Body<(), CNpcMeetingPlace>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for NpcMeetingPlace {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CNpcMeetingPlace>(layout)
+    }
+}
+
+/// `cOcdElectricParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cOcdElectricParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct COcdElectricParam {
+    #[field(name = "mJointNo", member_offset = 0x8)]
+    pub joint_no: i32,
+}
+
+// DD_ONLINE/prog/rOcdElectricParam.cpp, DD_ONLINE/prog/rOcdElectricParam.h
+/// `rOcdElectricParam` (`.eoc`): a table of `cOcdElectricParam`.
+#[resource(class = "rOcdElectricParam", ext = "eoc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OcdElectricParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), COcdElectricParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for OcdElectricParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), COcdElectricParam>(layout)
+    }
+}
+
+/// `cOcdImmuneParamRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cOcdImmuneParamRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct COcdImmuneParamRes {
+    #[field(name = "mOcdUID", member_offset = 0x8)]
+    pub ocd_uid: u32,
+    #[field(name = "mImmuneRate", member_offset = 0xc)]
+    pub immune_rate: t::F32,
+    #[field(name = "mImmuneNum", member_offset = 0x10)]
+    pub immune_num: u32,
+}
+
+// DD_ONLINE/prog/rOcdParam.cpp, DD_ONLINE/prog/cOcdParamRes.h
+/// `rOcdImmuneParamRes` (`.oIp`): a table of `cOcdImmuneParamRes`.
+#[resource(class = "rOcdImmuneParamRes", ext = "oIp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V23)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OcdImmuneParamRes {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 23u32)]
+    V23(Tbl2Body<(), COcdImmuneParamRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for OcdImmuneParamRes {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), COcdImmuneParamRes>(layout)
+    }
+}
+
+/// `cOcdIrAdj`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cOcdIrAdj")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct COcdIrAdj {
+    #[field(name = "mLv", member_offset = 0x8)]
+    pub lv: u32,
+    #[field(name = "mOcdRank", member_offset = 0xc)]
+    pub ocd_rank: t::F32,
+}
+
+// DD_ONLINE/prog/rOcdIrAdj.cpp, DD_ONLINE/prog/rOcdIrAdj.h
+/// `rOcdIrAdj` (`.ir_adj`): a table of `cOcdIrAdj`.
+#[resource(class = "rOcdIrAdj", ext = "ir_adj", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OcdIrAdj {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), COcdIrAdj>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for OcdIrAdj {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), COcdIrAdj>(layout)
+    }
+}
+
+/// `cOcdIrAdjPL`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cOcdIrAdjPL")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct COcdIrAdjPL {
+    #[field(name = "mItemLank", member_offset = 0x8)]
+    pub item_lank: u32,
+    #[field(name = "mOcdRank", member_offset = 0xc)]
+    pub ocd_rank: t::F32,
+}
+
+// DD_ONLINE/prog/rOcdIrAdj.cpp, DD_ONLINE/prog/rOcdIrAdj.h
+/// `rOcdIrAdjPL` (`.ir_adj_pl`): a table of `cOcdIrAdjPL`.
+#[resource(class = "rOcdIrAdjPL", ext = "ir_adj_pl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OcdIrAdjPL {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), COcdIrAdjPL>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for OcdIrAdjPL {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), COcdIrAdjPL>(layout)
+    }
+}
+
+/// `cOcdPriorityParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cOcdPriorityParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct COcdPriorityParam {
+    #[field(name = "mOcdUID", member_offset = 0x8)]
+    pub ocd_uid: u32,
+    #[field(name = "mIsMultiApply", member_offset = 0x14)]
+    pub is_multi_apply: t::Bool,
+    #[field(name = "mIsMultiNumLimit", member_offset = 0x15)]
+    pub is_multi_num_limit: t::Bool,
+    #[field(name = "mMultiApplyNum", member_offset = 0x18)]
+    pub multi_apply_num: u32,
+    #[field(name = "mOcdClass", member_offset = 0xc)]
+    pub ocd_class: u32,
+    #[field(name = "mOcdLank", member_offset = 0x10)]
+    pub ocd_lank: u32,
+    #[field(name = "mIsAnnihilateGoodOcd", kind = "bool[27]", member_offset = 0x1c)]
+    pub is_annihilate_good_ocd: t::Array<t::Bool, 27>,
+    #[field(name = "mIsAnnihilateBadOcd", kind = "bool[31]", member_offset = 0x37)]
+    pub is_annihilate_bad_ocd: t::Array<t::Bool, 31>,
+    #[field(name = "mIsAnnihilateEnchantOcd", kind = "bool[5]", member_offset = 0x56)]
+    pub is_annihilate_enchant_ocd: t::Array<t::Bool, 5>,
+    #[field(name = "mIsAnnihilateHumanOcd", kind = "bool[9]", member_offset = 0x5b)]
+    pub is_annihilate_human_ocd: t::Array<t::Bool, 9>,
+    #[field(name = "mIsAnnihilateEnemyOcd", kind = "bool[3]", member_offset = 0x64)]
+    pub is_annihilate_enemy_ocd: t::Array<t::Bool, 3>,
+}
+
+// DD_ONLINE/prog/rOcdPriority.cpp, DD_ONLINE/prog/cOcdPriority.h
+/// `rOcdPriorityParam` (`.opp`): a table of `cOcdPriorityParam`.
+#[resource(class = "rOcdPriorityParam", ext = "opp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V23)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OcdPriorityParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 23u32)]
+    V23(Tbl2Body<(), COcdPriorityParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for OcdPriorityParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), COcdPriorityParam>(layout)
+    }
+}
+
+/// `cOcdStatusParamRes`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cOcdStatusParamRes")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct COcdStatusParamRes {
+    #[field(name = "mOcdUID", member_offset = 0x8)]
+    pub ocd_uid: u32,
+    #[field(name = "mIsEffective", member_offset = 0xc)]
+    pub is_effective: t::Bool,
+    #[field(name = "setEndurance()")]
+    pub set_endurance: t::F32,
+    #[field(name = "mIsTimeRecover", member_offset = 0x14)]
+    pub is_time_recover: t::Bool,
+    #[field(name = "setActiveTime()")]
+    pub set_active_time: t::F32,
+    #[field(name = "mCureWaitTime", member_offset = 0x1c)]
+    pub cure_wait_time: t::F32,
+    #[field(name = "setCureValue()")]
+    pub set_cure_value: t::F32,
+    #[field(name = "setFreeParam0()")]
+    pub set_free_param0: t::F32,
+    #[field(name = "setFreeParam1()")]
+    pub set_free_param1: t::F32,
+}
+
+// DD_ONLINE/prog/rOcdParam.cpp, DD_ONLINE/prog/cOcdParamRes.h
+/// `rOcdStatusParamRes` (`.osp`): a table of `cOcdStatusParamRes`.
+#[resource(class = "rOcdStatusParamRes", ext = "osp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V23)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OcdStatusParamRes {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 23u32)]
+    V23(Tbl2Body<(), COcdStatusParamRes>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for OcdStatusParamRes {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), COcdStatusParamRes>(layout)
+    }
+}
+
+/// `cParentRegionStatusParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cParentRegionStatusParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CParentRegionStatusParam {
+    #[field(name = "mNo", member_offset = 0x8)]
+    pub no: u32,
+    #[field(name = "mRegionCategory", member_offset = 0xc)]
+    pub region_category: u32,
+    #[field(name = "mIsReGenerate", member_offset = 0x10)]
+    pub is_re_generate: t::Bool,
+    #[field(name = "mRegenerateProprirty", member_offset = 0x14)]
+    pub regenerate_proprirty: u32,
+    #[field(name = "mHPForEdit", kind = "u32[5]", member_offset = 0x68)]
+    pub hp_for_edit: t::Array<u32, 5>,
+    #[field(name = "mShPMax", member_offset = 0x20)]
+    pub sh_p_max: t::F32,
+    #[field(name = "mShPSpeed", member_offset = 0x24)]
+    pub sh_p_speed: t::F32,
+    #[field(name = "mShPResetTimerMax", member_offset = 0x28)]
+    pub sh_p_reset_timer_max: t::F32,
+    #[field(name = "mBlPMax", member_offset = 0x2c)]
+    pub bl_p_max: t::F32,
+    #[field(name = "mBlPSpeed", member_offset = 0x30)]
+    pub bl_p_speed: t::F32,
+    #[field(name = "mBlResetTimerMax", member_offset = 0x34)]
+    pub bl_reset_timer_max: t::F32,
+    #[field(name = "mDownPMax", member_offset = 0x38)]
+    pub down_p_max: t::F32,
+    #[field(name = "mDownPSpeed", member_offset = 0x3c)]
+    pub down_p_speed: t::F32,
+    #[field(name = "mDownPResetTimerMax", member_offset = 0x40)]
+    pub down_p_reset_timer_max: t::F32,
+    #[field(name = "mShakePMax", member_offset = 0x44)]
+    pub shake_p_max: t::F32,
+    #[field(name = "mShakePSpeed", member_offset = 0x48)]
+    pub shake_p_speed: t::F32,
+    #[field(name = "mShakeResetTimerMax", member_offset = 0x4c)]
+    pub shake_reset_timer_max: t::F32,
+    #[field(name = "mRageShrinkMax", member_offset = 0x50)]
+    pub rage_shrink_max: t::F32,
+    #[field(name = "mIsDamageToMain", member_offset = 0x54)]
+    pub is_damage_to_main: t::Bool,
+    #[field(name = "mBreakReactionNo", member_offset = 0x58)]
+    pub break_reaction_no: u32,
+    #[field(name = "mpBreakInfo", member_offset = 0x60)]
+    #[brw(args_raw = crate::core::Ctx::new(crate::Layout::Pc))]
+    pub mp_break_info: RegionBreakInfo,
+}
+
+// DD_ONLINE/prog/rRegionStatusParam.cpp, DD_ONLINE/prog/rRegionStatusParam.h
+/// `rParentRegionStatusParam` (`.prs`): a table of `cParentRegionStatusParam`.
+#[resource(class = "rParentRegionStatusParam", ext = "prs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V65)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ParentRegionStatusParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 65u32)]
+    V65(Tbl2Body<(), CParentRegionStatusParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ParentRegionStatusParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CParentRegionStatusParam>(layout)
+    }
+}
+
+/// `cPartnerReactParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPartnerReactParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CPartnerReactParam {
+    #[field(name = "mIsNmlAct", member_offset = 0x8)]
+    pub is_nml_act: t::Bool,
+    #[field(name = "mActNo", member_offset = 0xc)]
+    pub act_no: u32,
+    #[field(name = "mNpcMotNo", member_offset = 0x10)]
+    pub npc_mot_no: i16,
+    #[field(name = "mNpcMotNo2", member_offset = 0x12)]
+    pub npc_mot_no2: i16,
+    #[field(name = "mNpcMotNo3", member_offset = 0x14)]
+    pub npc_mot_no3: i16,
+    #[field(name = "mNpcMotNo4", member_offset = 0x16)]
+    pub npc_mot_no4: i16,
+}
+
+// DD_ONLINE/prog/rPartnerReactParam.cpp, DD_ONLINE/prog/rPartnerReactParam.h
+/// `rPartnerReactParam` (`.ppr`): a table of `cPartnerReactParam`.
+#[resource(class = "rPartnerReactParam", ext = "ppr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PartnerReactParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CPartnerReactParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PartnerReactParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CPartnerReactParam>(layout)
+    }
+}
+
+/// `cPartsCtrlTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPartsCtrlTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CPartsCtrlTable {
+    #[field(name = "mPartsKeyNo", member_offset = 0x8)]
+    pub parts_key_no: i32,
+    #[field(name = "mPartsDisp", kind = "u32[16]", member_offset = 0xc)]
+    pub parts_disp: t::Array<u32, 16>,
+}
+
+// DD_ONLINE/prog/rPartsCtrlTable.cpp, DD_ONLINE/prog/rPartsCtrlTable.h
+/// `rPartsCtrlTable` (`.ptc`): a table of `cPartsCtrlTable`.
+#[resource(class = "rPartsCtrlTable", ext = "ptc", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PartsCtrlTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CPartsCtrlTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PartsCtrlTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CPartsCtrlTable>(layout)
+    }
+}
+
+/// `cPlayerExpTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPlayerExpTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CPlayerExpTable {
+    #[field(name = "mNeedExp", member_offset = 0x8)]
+    pub need_exp: u32,
+    #[field(name = "mGainJobPoint", member_offset = 0xc)]
+    pub gain_job_point: u32,
+}
+
+// DD_ONLINE/prog/rPlayerExpTable.cpp, DD_ONLINE/prog/rPlayerExpTable.h
+/// `rPlayerExpTable` (`.exp`): a table of `cPlayerExpTable`.
+#[resource(class = "rPlayerExpTable", ext = "exp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PlayerExpTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CPlayerExpTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PlayerExpTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CPlayerExpTable>(layout)
+    }
+}
+
+/// `cPrologueHmStatus`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrologueHmStatus")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CPrologueHmStatus {
+    #[field(name = "mJob", member_offset = 0x8)]
+    pub job: u8,
+    #[field(name = "mLv", member_offset = 0x9)]
+    pub lv: u8,
+    #[field(name = "mAtk", member_offset = 0xa)]
+    pub atk: u16,
+    #[field(name = "mDef", member_offset = 0xc)]
+    pub def: u16,
+    #[field(name = "mMAtk", member_offset = 0xe)]
+    pub m_atk: u16,
+    #[field(name = "mMDef", member_offset = 0x10)]
+    pub m_def: u16,
+    #[field(name = "mCustomId1", member_offset = 0x12)]
+    pub custom_id1: u8,
+    #[field(name = "mCustomId1Lv", member_offset = 0x16)]
+    pub custom_id1_lv: u8,
+    #[field(name = "mCustomId2", member_offset = 0x13)]
+    pub custom_id2: u8,
+    #[field(name = "mCustomId2Lv", member_offset = 0x17)]
+    pub custom_id2_lv: u8,
+    #[field(name = "mCustomId3", member_offset = 0x14)]
+    pub custom_id3: u8,
+    #[field(name = "mCustomId3Lv", member_offset = 0x18)]
+    pub custom_id3_lv: u8,
+    #[field(name = "mCustomId4", member_offset = 0x15)]
+    pub custom_id4: u8,
+    #[field(name = "mCustomId4Lv", member_offset = 0x19)]
+    pub custom_id4_lv: u8,
+    #[field(name = "mNormalId1", member_offset = 0x1a)]
+    pub normal_id1: u8,
+    #[field(name = "mNormalId2", member_offset = 0x1b)]
+    pub normal_id2: u8,
+    #[field(name = "mNormalId3", member_offset = 0x1c)]
+    pub normal_id3: u8,
+}
+
+// DD_ONLINE/prog/rPrologueHmStatus.cpp, DD_ONLINE/prog/rPrologueHmStatus.h
+/// `rPrologueHmStatus` (`.phs`): a table of `cPrologueHmStatus`.
+#[resource(class = "rPrologueHmStatus", ext = "phs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PrologueHmStatus {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 0u32)]
+    V0(Tbl2Body<(), CPrologueHmStatus>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PrologueHmStatus {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CPrologueHmStatus>(layout)
+    }
+}
+
+/// `cPushRate`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPushRate")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CPushRate {
+    #[field(name = "mRate", kind = "f32[6]", member_offset = 0x8)]
+    pub rate: t::Array<t::F32, 6>,
+}
+
+// DD_ONLINE/prog/rPushRate.cpp, DD_ONLINE/prog/rPushRate.h
+/// `rPushRate` (`.push_rate`): a table of `cPushRate`.
+#[resource(class = "rPushRate", ext = "push_rate", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PushRate {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CPushRate>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PushRate {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CPushRate>(layout)
+    }
+}
+
+/// `cQuestHistoryData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cQuestHistoryData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CQuestHistoryData {
+    #[field(name = "mQuestId", member_offset = 0x8)]
+    pub quest_id: u32,
+    #[field(name = "mImageId", member_offset = 0xc)]
+    pub image_id: u16,
+    #[field(name = "mSortId", member_offset = 0xe)]
+    pub sort_id: u16,
+}
+
+// DD_ONLINE/prog/rQuestHistoryData.cpp, DD_ONLINE/prog/rQuestHistoryData.h
+/// `rQuestHistoryData` (`.qhd`): a table of `cQuestHistoryData`.
+#[resource(class = "rQuestHistoryData", ext = "qhd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum QuestHistoryData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CQuestHistoryData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for QuestHistoryData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CQuestHistoryData>(layout)
+    }
+}
+
+/// `cQuestSequence`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cQuestSequence")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CQuestSequence {
+    #[field(name = "mSeqNo", member_offset = 0x8)]
+    pub seq_no: u32,
+    #[field(name = "mQstId", member_offset = 0xc)]
+    pub qst_id: u32,
+}
+
+// DD_ONLINE/prog/rQuestSequenceList.cpp, DD_ONLINE/prog/rQuestSequenceList.h
+/// `rQuestSequenceList` (`.qsq`): a table of `cQuestSequence`.
+#[resource(class = "rQuestSequenceList", ext = "qsq", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum QuestSequenceList {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CQuestSequence>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for QuestSequenceList {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CQuestSequence>(layout)
+    }
+}
+
+/// `cRage`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cRage")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CRage {
+    #[field(name = "mStatusStartHpPer", member_offset = 0xc)]
+    pub status_start_hp_per: u32,
+    #[field(name = "mStatusEndHpPer", member_offset = 0x10)]
+    pub status_end_hp_per: u32,
+    #[field(name = "mMindStatus", member_offset = 0x14)]
+    pub mind_status: u32,
+    #[field(name = "mMindStatusFrameMax", member_offset = 0x18)]
+    pub mind_status_frame_max: t::F32,
+}
+
+// DD_ONLINE/prog/cpEnemyThink.cpp, DD_ONLINE/prog/cpEnemyThink.h
+/// `rRageTable` (`.rag`): a table of `cRage`.
+#[resource(class = "rRageTable", ext = "rag", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V257)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum RageTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 257u32)]
+    V257(Tbl2Body<(), CRage>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for RageTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CRage>(layout)
+    }
+}
+
+/// `cReaction`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cReaction")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CReaction {
+    #[field(name = "mReactTrigger.mTrigger", member_offset = 0xb8)]
+    pub react_trigger_trigger: u32,
+    #[field(name = "mReactTrigger.mParam", member_offset = 0xbc)]
+    pub react_trigger_param: u32,
+    #[field(name = "mReactTrigger.mParam1", member_offset = 0xc0)]
+    pub react_trigger_param1: u32,
+    #[field(name = "mReactTrigger.mCount", member_offset = 0xc4)]
+    pub react_trigger_count: u32,
+    #[field(name = "mReactCondition[0].mCondition")]
+    pub react_condition_0_condition: u32,
+    #[field(name = "mReactCondition[0].mParam0")]
+    pub react_condition_0_param0: u64,
+    #[field(name = "mReactCondition[0].mParam1")]
+    pub react_condition_0_param1: u64,
+    #[field(name = "mReactCondition[0].mCkAndOR")]
+    pub react_condition_0_ck_and_or: u32,
+    #[field(name = "mReactCondition[0].mReverse")]
+    pub react_condition_0_reverse: t::Bool,
+    #[field(name = "mReactCondition[1].mCondition")]
+    pub react_condition_1_condition: u32,
+    #[field(name = "mReactCondition[1].mParam0")]
+    pub react_condition_1_param0: u64,
+    #[field(name = "mReactCondition[1].mParam1")]
+    pub react_condition_1_param1: u64,
+    #[field(name = "mReactCondition[1].mCkAndOR")]
+    pub react_condition_1_ck_and_or: u32,
+    #[field(name = "mReactCondition[1].mReverse")]
+    pub react_condition_1_reverse: t::Bool,
+    #[field(name = "mReactCondition[2].mCondition")]
+    pub react_condition_2_condition: u32,
+    #[field(name = "mReactCondition[2].mParam0")]
+    pub react_condition_2_param0: u64,
+    #[field(name = "mReactCondition[2].mParam1")]
+    pub react_condition_2_param1: u64,
+    #[field(name = "mReactCondition[2].mCkAndOR")]
+    pub react_condition_2_ck_and_or: u32,
+    #[field(name = "mReactCondition[2].mReverse")]
+    pub react_condition_2_reverse: t::Bool,
+    #[field(name = "mReactCondition[3].mCondition")]
+    pub react_condition_3_condition: u32,
+    #[field(name = "mReactCondition[3].mParam0")]
+    pub react_condition_3_param0: u64,
+    #[field(name = "mReactCondition[3].mParam1")]
+    pub react_condition_3_param1: u64,
+    #[field(name = "mReactCondition[3].mCkAndOR")]
+    pub react_condition_3_ck_and_or: u32,
+    #[field(name = "mReactCondition[3].mReverse")]
+    pub react_condition_3_reverse: t::Bool,
+    #[field(name = "mAllCondition", member_offset = 0xa8)]
+    pub all_condition: t::Bool,
+    #[field(name = "mReactAction[0].mPercent")]
+    pub react_action_0_percent: u32,
+    #[field(name = "mReactAction[0].mActNoLand")]
+    pub react_action_0_act_no_land: u32,
+    #[field(name = "mReactAction[0].mActNoAir")]
+    pub react_action_0_act_no_air: u32,
+    #[field(name = "mReactAction[0].mActNoDown")]
+    pub react_action_0_act_no_down: u32,
+    #[field(name = "mReactAction[1].mPercent")]
+    pub react_action_1_percent: u32,
+    #[field(name = "mReactAction[1].mActNoLand")]
+    pub react_action_1_act_no_land: u32,
+    #[field(name = "mReactAction[1].mActNoAir")]
+    pub react_action_1_act_no_air: u32,
+    #[field(name = "mReactAction[1].mActNoDown")]
+    pub react_action_1_act_no_down: u32,
+    #[field(name = "mReactAction[2].mPercent")]
+    pub react_action_2_percent: u32,
+    #[field(name = "mReactAction[2].mActNoLand")]
+    pub react_action_2_act_no_land: u32,
+    #[field(name = "mReactAction[2].mActNoAir")]
+    pub react_action_2_act_no_air: u32,
+    #[field(name = "mReactAction[2].mActNoDown")]
+    pub react_action_2_act_no_down: u32,
+    #[field(name = "mReactAction[3].mPercent")]
+    pub react_action_3_percent: u32,
+    #[field(name = "mReactAction[3].mActNoLand")]
+    pub react_action_3_act_no_land: u32,
+    #[field(name = "mReactAction[3].mActNoAir")]
+    pub react_action_3_act_no_air: u32,
+    #[field(name = "mReactAction[3].mActNoDown")]
+    pub react_action_3_act_no_down: u32,
+    #[field(name = "mForceReaction", member_offset = 0x128)]
+    pub force_reaction: u32,
+    #[field(name = "mOptionFlg", member_offset = 0x130)]
+    pub option_flg: u32,
+}
+
+// DD_ONLINE/prog/rReaction.cpp, DD_ONLINE/prog/rReaction.h
+/// `rReaction` (`.rac`): a table of `cReaction`.
+#[resource(class = "rReaction", ext = "rac", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V13)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Reaction {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 13u32)]
+    V13(Tbl2Body<(), CReaction>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for Reaction {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CReaction>(layout)
+    }
+}
+
+/// `cRegionBreakInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cRegionBreakInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CRegionBreakInfo {
+    #[field(name = "mLockOffJointID", member_offset = 0xc)]
+    pub lock_off_joint_id: i32,
+    #[field(name = "mLockOnJointID", member_offset = 0x8)]
+    pub lock_on_joint_id: i32,
+    #[field(name = "mSoundJointNo", member_offset = 0x10)]
+    pub sound_joint_no: i32,
+}
+
+// DD_ONLINE/prog/rRegionBreakInfo.cpp, DD_ONLINE/prog/rRegionBreakInfo.h
+/// `rRegionBreakInfo` (`.erb`): a table of `cRegionBreakInfo`.
+#[resource(class = "rRegionBreakInfo", ext = "erb", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum RegionBreakInfo {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CRegionBreakInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for RegionBreakInfo {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CRegionBreakInfo>(layout)
+    }
+}
+
+embedded!(RegionBreakInfo);
+
+/// `cReplaceWardGmdList`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cReplaceWardGmdList")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CReplaceWardGmdList {
+    #[field(name = "mGmdResPath", member_offset = 0x8)]
+    pub gmd_res_path: u64,
+}
+
+// DD_ONLINE/prog/rReplaceWardGmdList.cpp, DD_ONLINE/prog/rReplaceWardGmdList.h
+/// `rReplaceWardGmdList` (`.repgmdlist`): a table of `cReplaceWardGmdList`.
+#[resource(class = "rReplaceWardGmdList", ext = "repgmdlist", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ReplaceWardGmdList {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CReplaceWardGmdList>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ReplaceWardGmdList {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CReplaceWardGmdList>(layout)
+    }
+}
+
+/// `cRoomWearParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cRoomWearParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CRoomWearParam {
+    #[field(name = "mItem", member_offset = 0x8)]
+    pub item: u32,
+    #[field(name = "mType", member_offset = 0xc)]
+    pub type_: u32,
+    #[field(name = "mAH_M", member_offset = 0x10)]
+    pub ah_m: u16,
+    #[field(name = "mAB_M", member_offset = 0x12)]
+    pub ab_m: u16,
+    #[field(name = "mWB_M", member_offset = 0x14)]
+    pub wb_m: u16,
+    #[field(name = "mAA_M", member_offset = 0x16)]
+    pub aa_m: u16,
+    #[field(name = "mAL_M", member_offset = 0x18)]
+    pub al_m: u16,
+    #[field(name = "mWL_M", member_offset = 0x1a)]
+    pub wl_m: u16,
+    #[field(name = "mAC_M", member_offset = 0x1c)]
+    pub ac_m: u16,
+    #[field(name = "mAH_W", member_offset = 0x1e)]
+    pub ah_w: u16,
+    #[field(name = "mAB_W", member_offset = 0x20)]
+    pub ab_w: u16,
+    #[field(name = "mWB_W", member_offset = 0x22)]
+    pub wb_w: u16,
+    #[field(name = "mAA_W", member_offset = 0x24)]
+    pub aa_w: u16,
+    #[field(name = "mAL_W", member_offset = 0x26)]
+    pub al_w: u16,
+    #[field(name = "mWL_W", member_offset = 0x28)]
+    pub wl_w: u16,
+    #[field(name = "mAC_W", member_offset = 0x2a)]
+    pub ac_w: u16,
+}
+
+// DD_ONLINE/prog/rRoomWearParam.cpp, DD_ONLINE/prog/rRoomWearParam.h
+/// `rRoomWearParam` (`.rwr`): a table of `cRoomWearParam`.
+#[resource(class = "rRoomWearParam", ext = "rwr", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum RoomWearParam {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CRoomWearParam>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for RoomWearParam {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CRoomWearParam>(layout)
+    }
+}
+
+/// `rShakeCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rShakeCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShakeCtrlHead {
+    #[field(name = "mFrame", member_offset = 0x7c)]
+    pub frame: t::F32,
+    #[field(name = "mCycle", member_offset = 0x80)]
+    pub cycle: t::F32,
+    #[field(name = "mRate", member_offset = 0x84)]
+    pub rate: t::F32,
+}
+
+/// `cShakeCtrl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cShakeCtrl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CShakeCtrl {
+    #[field(name = "mJntNo", member_offset = 0x8)]
+    pub jnt_no: i32,
+    #[field(name = "mShakeRot", member_offset = 0xc)]
+    pub shake_rot: t::F32,
+    #[field(name = "mShakeAxis", member_offset = 0x10)]
+    pub shake_axis: t::F32,
+    #[field(name = "mShakeTrans", member_offset = 0x14)]
+    pub shake_trans: t::F32,
+    #[field(name = "mJntNoChild", member_offset = 0x18)]
+    pub jnt_no_child: i32,
+    #[field(name = "mChildRate", member_offset = 0x1c)]
+    pub child_rate: t::F32,
+    #[field(name = "mAxis", member_offset = 0x20)]
+    pub axis: u32,
+    #[field(name = "mFlag", member_offset = 0x24)]
+    pub flag: u32,
+    #[field(name = "mIK", member_offset = 0x28)]
+    pub ik: u32,
+}
+
+// DD_ONLINE/prog/rShakeCtrl.cpp, DD_ONLINE/prog/rShakeCtrl.h, DD_ONLINE/prog/rShakeCtrl.cpp
+/// `rShakeCtrl` (`.shake_ctrl`): a table of `cShakeCtrl`.
+#[resource(class = "rShakeCtrl", ext = "shake_ctrl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V15)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ShakeCtrl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 15u32)]
+    V15(Tbl2Body<ShakeCtrlHead, CShakeCtrl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ShakeCtrl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<ShakeCtrlHead, CShakeCtrl>(layout)
+    }
+}
+
+/// `cShlLimit`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cShlLimit")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CShlLimit {
+    #[field(name = "mShlMaxNum", member_offset = 0x8)]
+    pub shl_max_num: u32,
+    #[field(name = "mLimitType", member_offset = 0xc)]
+    pub limit_type: u32,
+    #[field(name = "mCustomShlLimitId", member_offset = 0x10)]
+    pub custom_shl_limit_id: i32,
+}
+
+// DD_ONLINE/prog/rShlLimit.cpp, DD_ONLINE/prog/rShlLimit.h
+/// `rShlLimit` (`.slm`): a table of `cShlLimit`.
+#[resource(class = "rShlLimit", ext = "slm", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ShlLimit {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CShlLimit>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ShlLimit {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CShlLimit>(layout)
+    }
+}
+
+/// `cShotReqInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cShotReqInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CShotReqInfo {
+    #[field(name = "mShotGroup", member_offset = 0x8)]
+    pub shot_group: u32,
+    #[field(name = "mShotIndex", member_offset = 0xc)]
+    pub shot_index: u32,
+    #[field(name = "mSetTarget", member_offset = 0x10)]
+    pub set_target: u32,
+    #[field(name = "mJointNo", member_offset = 0x14)]
+    pub joint_no: u32,
+    #[field(name = "mIsConst", member_offset = 0x18)]
+    pub is_const: t::Bool,
+    #[field(name = "mOffsetPos", kind = "vector3", member_offset = 0x20)]
+    pub offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mOffsetDir", kind = "vector3", member_offset = 0x30)]
+    pub offset_dir: t::Array<t::F32, 3>,
+    #[field(name = "mIsLockOnTarget", member_offset = 0x40)]
+    pub is_lock_on_target: t::Bool,
+}
+
+// DD_ONLINE/prog/rShotReqInfo.cpp, DD_ONLINE/prog/rShotReqInfo.h
+/// `rShotReqInfo` (`.sri`): a table of `cShotReqInfo`.
+#[resource(class = "rShotReqInfo", ext = "sri", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ShotReqInfo {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<(), CShotReqInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ShotReqInfo {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CShotReqInfo>(layout)
+    }
+}
+
+/// `cShotReqInfo2`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cShotReqInfo2")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CShotReqInfo2 {
+    #[field(name = "mData.elems[0].mIsUse")]
+    pub data_elems_0_is_use: t::Bool,
+    #[field(name = "mData.elems[0].mShotFlag")]
+    pub data_elems_0_shot_flag: u32,
+    #[field(name = "mData.elems[0].mShotGroup")]
+    pub data_elems_0_shot_group: u32,
+    #[field(name = "mData.elems[0].mShotIndex")]
+    pub data_elems_0_shot_index: u32,
+    #[field(name = "mData.elems[0].mSetTarget")]
+    pub data_elems_0_set_target: u32,
+    #[field(name = "mData.elems[0].mJointNo")]
+    pub data_elems_0_joint_no: u32,
+    #[field(name = "mData.elems[0].mIsConst")]
+    pub data_elems_0_is_const: t::Bool,
+    #[field(name = "mData.elems[0].mOffsetPos", kind = "vector3")]
+    pub data_elems_0_offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mData.elems[0].mOffsetDir", kind = "vector3")]
+    pub data_elems_0_offset_dir: t::Array<t::F32, 3>,
+    #[field(name = "mData.elems[0].mIsLockOnTarget")]
+    pub data_elems_0_is_lock_on_target: t::Bool,
+    #[field(name = "mData.elems[0].mLiveRegionNo")]
+    pub data_elems_0_live_region_no: u32,
+    #[field(name = "mData.elems[0].mEnchantElementType")]
+    pub data_elems_0_enchant_element_type: i32,
+    #[field(name = "mData.elems[0].mUseAbsolutePos")]
+    pub data_elems_0_use_absolute_pos: t::Bool,
+    #[field(name = "mData.elems[0].mHpRateLimit1")]
+    pub data_elems_0_hp_rate_limit1: t::F32,
+    #[field(name = "mData.elems[0].mHpRateLimit2")]
+    pub data_elems_0_hp_rate_limit2: t::F32,
+    #[field(name = "mData.elems[1].mIsUse")]
+    pub data_elems_1_is_use: t::Bool,
+    #[field(name = "mData.elems[1].mShotFlag")]
+    pub data_elems_1_shot_flag: u32,
+    #[field(name = "mData.elems[1].mShotGroup")]
+    pub data_elems_1_shot_group: u32,
+    #[field(name = "mData.elems[1].mShotIndex")]
+    pub data_elems_1_shot_index: u32,
+    #[field(name = "mData.elems[1].mSetTarget")]
+    pub data_elems_1_set_target: u32,
+    #[field(name = "mData.elems[1].mJointNo")]
+    pub data_elems_1_joint_no: u32,
+    #[field(name = "mData.elems[1].mIsConst")]
+    pub data_elems_1_is_const: t::Bool,
+    #[field(name = "mData.elems[1].mOffsetPos", kind = "vector3")]
+    pub data_elems_1_offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mData.elems[1].mOffsetDir", kind = "vector3")]
+    pub data_elems_1_offset_dir: t::Array<t::F32, 3>,
+    #[field(name = "mData.elems[1].mIsLockOnTarget")]
+    pub data_elems_1_is_lock_on_target: t::Bool,
+    #[field(name = "mData.elems[1].mLiveRegionNo")]
+    pub data_elems_1_live_region_no: u32,
+    #[field(name = "mData.elems[1].mEnchantElementType")]
+    pub data_elems_1_enchant_element_type: i32,
+    #[field(name = "mData.elems[1].mUseAbsolutePos")]
+    pub data_elems_1_use_absolute_pos: t::Bool,
+    #[field(name = "mData.elems[1].mHpRateLimit1")]
+    pub data_elems_1_hp_rate_limit1: t::F32,
+    #[field(name = "mData.elems[1].mHpRateLimit2")]
+    pub data_elems_1_hp_rate_limit2: t::F32,
+    #[field(name = "mData.elems[2].mIsUse")]
+    pub data_elems_2_is_use: t::Bool,
+    #[field(name = "mData.elems[2].mShotFlag")]
+    pub data_elems_2_shot_flag: u32,
+    #[field(name = "mData.elems[2].mShotGroup")]
+    pub data_elems_2_shot_group: u32,
+    #[field(name = "mData.elems[2].mShotIndex")]
+    pub data_elems_2_shot_index: u32,
+    #[field(name = "mData.elems[2].mSetTarget")]
+    pub data_elems_2_set_target: u32,
+    #[field(name = "mData.elems[2].mJointNo")]
+    pub data_elems_2_joint_no: u32,
+    #[field(name = "mData.elems[2].mIsConst")]
+    pub data_elems_2_is_const: t::Bool,
+    #[field(name = "mData.elems[2].mOffsetPos", kind = "vector3")]
+    pub data_elems_2_offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mData.elems[2].mOffsetDir", kind = "vector3")]
+    pub data_elems_2_offset_dir: t::Array<t::F32, 3>,
+    #[field(name = "mData.elems[2].mIsLockOnTarget")]
+    pub data_elems_2_is_lock_on_target: t::Bool,
+    #[field(name = "mData.elems[2].mLiveRegionNo")]
+    pub data_elems_2_live_region_no: u32,
+    #[field(name = "mData.elems[2].mEnchantElementType")]
+    pub data_elems_2_enchant_element_type: i32,
+    #[field(name = "mData.elems[2].mUseAbsolutePos")]
+    pub data_elems_2_use_absolute_pos: t::Bool,
+    #[field(name = "mData.elems[2].mHpRateLimit1")]
+    pub data_elems_2_hp_rate_limit1: t::F32,
+    #[field(name = "mData.elems[2].mHpRateLimit2")]
+    pub data_elems_2_hp_rate_limit2: t::F32,
+}
+
+// DD_ONLINE/prog/rShotReqInfo2.cpp, DD_ONLINE/prog/rShotReqInfo2.h
+/// `rShotReqInfo2` (`.sri2`): a table of `cShotReqInfo2`.
+#[resource(class = "rShotReqInfo2", ext = "sri2", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ShotReqInfo2 {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<(), CShotReqInfo2>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ShotReqInfo2 {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CShotReqInfo2>(layout)
+    }
+}
+
+/// `cShrinkBlowValue`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cShrinkBlowValue")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CShrinkBlowValue {
+    #[field(name = "mDamageType", member_offset = 0x8)]
+    pub damage_type: u32,
+    #[field(name = "mLv", member_offset = 0xc)]
+    pub lv: u32,
+    #[field(name = "mSpeedXZ", member_offset = 0x10)]
+    pub speed_xz: t::F32,
+    #[field(name = "mAccelerateXZ", member_offset = 0x14)]
+    pub accelerate_xz: t::F32,
+    #[field(name = "mSpeedY", member_offset = 0x18)]
+    pub speed_y: t::F32,
+    #[field(name = "mGravityY", member_offset = 0x1c)]
+    pub gravity_y: t::F32,
+}
+
+// DD_ONLINE/prog/rCalcDamage.cpp, DD_ONLINE/prog/rCalcDamage.h
+/// `rShrinkBlowValue` (`.sbv`): a table of `cShrinkBlowValue`.
+#[resource(class = "rShrinkBlowValue", ext = "sbv", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ShrinkBlowValue {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CShrinkBlowValue>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for ShrinkBlowValue {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CShrinkBlowValue>(layout)
+    }
+}
+
+/// `cSndPitchLimitData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cSndPitchLimitData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CSndPitchLimitData {
+    #[field(name = "mVoiceType", member_offset = 0x8)]
+    pub voice_type: u32,
+    #[field(name = "mSex", member_offset = 0xc)]
+    pub sex: u32,
+    #[field(name = "mLimitUpper", member_offset = 0x10)]
+    pub limit_upper: i32,
+    #[field(name = "mLimitDowner", member_offset = 0x14)]
+    pub limit_downer: i32,
+}
+
+// DD_ONLINE/prog/rSndPitchLimit.cpp, DD_ONLINE/prog/rSndPitchLimit.h
+/// `rSndPitchLimit` (`.spl`): a table of `cSndPitchLimitData`.
+#[resource(class = "rSndPitchLimit", ext = "spl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SndPitchLimit {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CSndPitchLimitData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for SndPitchLimit {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CSndPitchLimitData>(layout)
+    }
+}
+
+/// `cSoundOptData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cSoundOptData")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CSoundOptData {
+    #[field(name = "mCategory", member_offset = 0x8)]
+    pub category: u32,
+    #[field(name = "mItem", member_offset = 0xc)]
+    pub item: u32,
+    #[field(name = "mChannel", kind = "s32[6]", member_offset = 0x10)]
+    pub channel: t::Array<i32, 6>,
+}
+
+// DD_ONLINE/prog/rSoundOptData.cpp, DD_ONLINE/prog/rSoundOptData.h
+/// `rSoundOptData` (`.sot`): a table of `cSoundOptData`.
+#[resource(class = "rSoundOptData", ext = "sot", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SoundOptData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CSoundOptData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for SoundOptData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CSoundOptData>(layout)
+    }
+}
+
+/// `cSoundParamOfs`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cSoundParamOfs")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CSoundParamOfs {
+    #[field(name = "mVolume", member_offset = 0x8)]
+    pub volume: t::F32,
+    #[field(name = "mPitchShift", member_offset = 0xc)]
+    pub pitch_shift: i16,
+    #[field(name = "mProgramNo", member_offset = 0x10)]
+    pub program_no: i32,
+    #[field(name = "mPriority", member_offset = 0x14)]
+    pub priority: i8,
+    #[field(name = "mGlobal", member_offset = 0x15)]
+    pub global: i8,
+    #[field(name = "mID1", member_offset = 0x16)]
+    pub id1: i8,
+    #[field(name = "mID2", member_offset = 0x17)]
+    pub id2: i8,
+    #[field(name = "mID3", member_offset = 0x18)]
+    pub id3: i8,
+    #[field(name = "mLimit", member_offset = 0x19)]
+    pub limit: i8,
+    #[field(name = "mCenterVol", member_offset = 0x1a)]
+    pub center_vol: i8,
+    #[field(name = "mVolCurveId", member_offset = 0x1c)]
+    pub vol_curve_id: i16,
+    #[field(name = "mEffectCurveId", member_offset = 0x1e)]
+    pub effect_curve_id: i16,
+    #[field(name = "mLfeCurveId", member_offset = 0x20)]
+    pub lfe_curve_id: i16,
+    #[field(name = "mDirectionalCurveId", member_offset = 0x22)]
+    pub directional_curve_id: i16,
+    #[field(name = "mSubmixer", member_offset = 0x24)]
+    pub submixer: i8,
+}
+
+// DD_ONLINE/prog/rSoundParamOfs.cpp, DD_ONLINE/prog/rSoundParamOfs.h
+/// `rSoundParamOfs` (`.spo`): a table of `cSoundParamOfs`.
+#[resource(class = "rSoundParamOfs", ext = "spo", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V2)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SoundParamOfs {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CSoundParamOfs>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for SoundParamOfs {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CSoundParamOfs>(layout)
+    }
+}
+
+/// `cStageMap::cParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cStageMap::cParam")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CStageMapCParam {
+    #[field(name = "mAreaNo", member_offset = 0x8)]
+    pub area_no: u32,
+    #[field(name = "mSize", member_offset = 0xc)]
+    pub size: t::F32,
+    #[field(name = "mModelName", member_offset = 0x10)]
+    pub model_name: crate::Text,
+    #[field(name = "mConnectPos", kind = "vector3", member_offset = 0x20)]
+    pub connect_pos: t::Array<t::F32, 3>,
+}
+
+/// `cStageMap`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cStageMap")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CStageMap {
+    #[field(name = "mStageNo", member_offset = 0x8)]
+    pub stage_no: u16,
+    #[field(name = "mPartsNum", member_offset = 0xa)]
+    pub parts_num: u16,
+    #[field(name = "mOffsetY", member_offset = 0xc)]
+    pub offset_y: t::F32,
+    #[field(name = "mStageFlag", member_offset = 0x10)]
+    pub stage_flag: u32,
+    #[field(name = "nArray", elements)]
+    pub n_array: t::List<CStageMapCParam>,
+}
+
+// DD_ONLINE/prog/rStageMap.cpp, DD_ONLINE/prog/rStageMap.h
+/// `rStageMap` (`.smp`): a table of `cStageMap`.
+#[resource(class = "rStageMap", ext = "smp", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum StageMap {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CStageMap>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for StageMap {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CStageMap>(layout)
+    }
+}
+
+/// `cStageToSpot`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cStageToSpot")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CStageToSpot {
+    #[field(name = "mStageNo", member_offset = 0x8)]
+    pub stage_no: u32,
+    #[field(name = "mSpotId", member_offset = 0xc)]
+    pub spot_id: u32,
+    #[field(name = "mRecommendLevel", member_offset = 0x10)]
+    pub recommend_level: u8,
+}
+
+// DD_ONLINE/prog/rStageToSpot.cpp, DD_ONLINE/prog/rStageToSpot.h
+/// `rStageToSpot` (`.sts`): a table of `cStageToSpot`.
+#[resource(class = "rStageToSpot", ext = "sts", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum StageToSpot {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 0u32)]
+    V0(Tbl2Body<(), CStageToSpot>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for StageToSpot {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CStageToSpot>(layout)
+    }
+}
+
+/// `cStartPosArea`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cStartPosArea")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CStartPosArea {
+    #[field(name = "mStartPosNo", member_offset = 0x8)]
+    pub start_pos_no: u16,
+    #[field(name = "mAreaId", member_offset = 0xa)]
+    pub area_id: u16,
+}
+
+// DD_ONLINE/prog/rStartPosArea.cpp, DD_ONLINE/prog/rStartPosArea.h
+/// `rStartPosArea` (`.sta`): a table of `cStartPosArea`.
+#[resource(class = "rStartPosArea", ext = "sta", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V0)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum StartPosArea {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 0u32)]
+    V0(Tbl2Body<(), CStartPosArea>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for StartPosArea {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CStartPosArea>(layout)
+    }
+}
+
+/// `cStatusCheck`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cStatusCheck")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CStatusCheck {
+    #[field(name = "mGroup", member_offset = 0x8)]
+    pub group: i32,
+    #[field(name = "mResult", member_offset = 0x20)]
+    pub result: i32,
+    #[field(name = "mType", member_offset = 0xc)]
+    pub type_: u32,
+    #[field(name = "mSystemParam", kind = "f32[3]", member_offset = 0x10)]
+    pub system_param: t::Array<t::F32, 3>,
+    #[field(name = "mResultAdd", member_offset = 0x1d)]
+    pub result_add: t::Bool,
+    #[field(name = "mResultOver", member_offset = 0x1c)]
+    pub result_over: t::Bool,
+    #[field(name = "mTypeReverse", member_offset = 0x24)]
+    pub type_reverse: t::Bool,
+}
+
+// DD_ONLINE/prog/rStatusCheck.cpp, DD_ONLINE/prog/rStatusCheck.h
+/// `rStatusCheck` (`.sck`): a table of `cStatusCheck`.
+#[resource(class = "rStatusCheck", ext = "sck", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V4)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum StatusCheck {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 4u32)]
+    V4(Tbl2Body<(), CStatusCheck>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for StatusCheck {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CStatusCheck>(layout)
+    }
+}
+
+/// `cStatusGain`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cStatusGain")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CStatusGain {
+    #[field(name = "mRequiedDogma", member_offset = 0x8)]
+    pub requied_dogma: u32,
+    #[field(name = "mUpStatusValue", member_offset = 0xc)]
+    pub up_status_value: u32,
+}
+
+// DD_ONLINE/prog/rStatusGainTable.cpp, DD_ONLINE/prog/rStatusGainTable.h
+/// `rStatusGainTable` (`.sg_tbl`): a table of `cStatusGain`.
+#[resource(class = "rStatusGainTable", ext = "sg_tbl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V257)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum StatusGainTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 257u32)]
+    V257(Tbl2Body<(), CStatusGain>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for StatusGainTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CStatusGain>(layout)
+    }
+}
+
+/// `cTargetCursorOffset`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cTargetCursorOffset")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CTargetCursorOffset {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mJointNo", member_offset = 0xc)]
+    pub joint_no: i32,
+    #[field(name = "mOffsetFromJoint", kind = "vector3", member_offset = 0x10)]
+    pub offset_from_joint: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rTargetCursorOffset.cpp, DD_ONLINE/prog/rTargetCursorOffset.h
+/// `rTargetCursorOffset` (`.tco`): a table of `cTargetCursorOffset`.
+#[resource(class = "rTargetCursorOffset", ext = "tco", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V272)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum TargetCursorOffset {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 272u32)]
+    V272(Tbl2Body<(), CTargetCursorOffset>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for TargetCursorOffset {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CTargetCursorOffset>(layout)
+    }
+}
+
+/// `cTbl2ChatMacro`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cTbl2ChatMacro")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CTbl2ChatMacro {
+    #[field(name = "mMacro", member_offset = 0x8)]
+    pub macro_: crate::Text,
+    #[field(name = "mCmdId", member_offset = 0x10)]
+    pub cmd_id: u32,
+    #[field(name = "mHelpMsgId", member_offset = 0x14)]
+    pub help_msg_id: u32,
+}
+
+// DD_ONLINE/prog/rTbl2ChatMacro.cpp, DD_ONLINE/prog/rTbl2ChatMacro.h
+/// `rTbl2ChatMacro` (`.tcm`): a table of `cTbl2ChatMacro`.
+#[resource(class = "rTbl2ChatMacro", ext = "tcm", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V256)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Tbl2ChatMacro {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 256u32)]
+    V256(Tbl2Body<(), CTbl2ChatMacro>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for Tbl2ChatMacro {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CTbl2ChatMacro>(layout)
+    }
+}
+
+/// `cVfxLightInfluence`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cVfxLightInfluence")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CVfxLightInfluence {
+    #[field(name = "mLightIntensity", member_offset = 0x8)]
+    pub light_intensity: t::F32,
+    #[field(name = "mCustom1", member_offset = 0xc)]
+    pub custom1: t::F32,
+    #[field(name = "mCustom2", member_offset = 0x10)]
+    pub custom2: t::F32,
+    #[field(name = "mCustom3", member_offset = 0x14)]
+    pub custom3: t::F32,
+    #[field(name = "mCustom4", member_offset = 0x18)]
+    pub custom4: t::F32,
+    #[field(name = "mCustom6", member_offset = 0x1c)]
+    pub custom6: t::F32,
+    #[field(name = "mEnv1", member_offset = 0x20)]
+    pub env1: t::F32,
+    #[field(name = "mEnv2", member_offset = 0x24)]
+    pub env2: t::F32,
+}
+
+// DD_ONLINE/prog/sEffectExt.cpp, DD_ONLINE/prog/sEffectExt.h
+/// `rVfxLightInfluence` (`.eli`): a table of `cVfxLightInfluence`.
+#[resource(class = "rVfxLightInfluence", ext = "eli", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum VfxLightInfluence {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CVfxLightInfluence>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for VfxLightInfluence {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CVfxLightInfluence>(layout)
+    }
+}
+
+/// `cWarpLocation`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWarpLocation")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWarpLocation {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u32,
+    #[field(name = "mSortNo", member_offset = 0xc)]
+    pub sort_no: u32,
+    #[field(name = "mAreaId", member_offset = 0x10)]
+    pub area_id: u32,
+    #[field(name = "mSpotId", member_offset = 0x14)]
+    pub spot_id: u32,
+    #[field(name = "mStageNo", member_offset = 0x18)]
+    pub stage_no: i32,
+    #[field(name = "mPosNo", member_offset = 0x1c)]
+    pub pos_no: u32,
+    #[field(name = "mMapPosX", member_offset = 0x20)]
+    pub map_pos_x: u16,
+    #[field(name = "mMapPosY", member_offset = 0x22)]
+    pub map_pos_y: u16,
+    #[field(name = "mIconType", member_offset = 0x24)]
+    pub icon_type: u8,
+}
+
+// DD_ONLINE/prog/rWarpLocation.cpp, DD_ONLINE/prog/rWarpLocation.h
+/// `rWarpLocation` (`.wal`): a table of `cWarpLocation`.
+#[resource(class = "rWarpLocation", ext = "wal", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V352)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WarpLocation {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 352u32)]
+    V352(Tbl2Body<(), CWarpLocation>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WarpLocation {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWarpLocation>(layout)
+    }
+}
+
+/// `cWeaponOffset`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeaponOffset")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWeaponOffset {
+    #[field(name = "mConstType", member_offset = 0x8)]
+    pub const_type: u32,
+    #[field(name = "mJntNo", member_offset = 0xc)]
+    pub jnt_no: i32,
+    #[field(name = "mRot", kind = "vector3", member_offset = 0x10)]
+    pub rot: t::Array<t::F32, 3>,
+    #[field(name = "mOfs", kind = "vector3", member_offset = 0x20)]
+    pub ofs: t::Array<t::F32, 3>,
+    #[field(name = "mFat", member_offset = 0x30)]
+    pub fat: t::F32,
+    #[field(name = "mJntNoHold", member_offset = 0x34)]
+    pub jnt_no_hold: i32,
+    #[field(name = "mRotHold", kind = "vector3", member_offset = 0x40)]
+    pub rot_hold: t::Array<t::F32, 3>,
+    #[field(name = "mOfsHold", kind = "vector3", member_offset = 0x50)]
+    pub ofs_hold: t::Array<t::F32, 3>,
+    #[field(name = "mFatHold", member_offset = 0x60)]
+    pub fat_hold: t::F32,
+    #[field(name = "mJntNoDamage", member_offset = 0x64)]
+    pub jnt_no_damage: i32,
+    #[field(name = "mRotDamage", kind = "vector3", member_offset = 0x70)]
+    pub rot_damage: t::Array<t::F32, 3>,
+    #[field(name = "mOfsDamage", kind = "vector3", member_offset = 0x80)]
+    pub ofs_damage: t::Array<t::F32, 3>,
+    #[field(name = "mFatDamage", member_offset = 0x90)]
+    pub fat_damage: t::F32,
+    #[field(name = "mJntNoSpecial", member_offset = 0x94)]
+    pub jnt_no_special: i32,
+    #[field(name = "mRotSpecial", kind = "vector3", member_offset = 0xa0)]
+    pub rot_special: t::Array<t::F32, 3>,
+    #[field(name = "mOfsSpecial", kind = "vector3", member_offset = 0xb0)]
+    pub ofs_special: t::Array<t::F32, 3>,
+    #[field(name = "mFatSpecial", member_offset = 0xc0)]
+    pub fat_special: t::F32,
+}
+
+// DD_ONLINE/prog/rWeaponOffset.cpp, DD_ONLINE/prog/rWeaponOffset.h
+/// `rWeaponOffset` (`.wpn_ofs`): a table of `cWeaponOffset`.
+#[resource(class = "rWeaponOffset", ext = "wpn_ofs", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WeaponOffset {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CWeaponOffset>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WeaponOffset {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWeaponOffset>(layout)
+    }
+}
+
+/// `cWeaponResTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeaponResTable")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWeaponResTable {
+    #[field(name = "mMTag", member_offset = 0xc)]
+    pub m_tag: u32,
+    #[field(name = "mArcTag", member_offset = 0x18)]
+    pub arc_tag: crate::Text,
+    #[field(name = "mSex", member_offset = 0x20)]
+    pub sex: u32,
+    #[field(name = "mpModelRes", member_offset = 0x28)]
+    pub mp_model_res: u64,
+    #[field(name = "mpModelRes2", member_offset = 0x30)]
+    pub mp_model_res2: u64,
+    #[field(name = "mpDeformWeightMapRes", member_offset = 0x38)]
+    pub mp_deform_weight_map_res: u64,
+    #[field(name = "mpEffRes", member_offset = 0x40)]
+    pub mp_eff_res: u64,
+    #[field(name = "mpSndRes", member_offset = 0x48)]
+    pub mp_snd_res: u64,
+    #[field(name = "mpMontageRes", member_offset = 0x50)]
+    pub mp_montage_res: u64,
+    #[field(name = "mpMontageRes2", member_offset = 0x58)]
+    pub mp_montage_res2: u64,
+}
+
+// DD_ONLINE/prog/rWeaponResTable.cpp, DD_ONLINE/prog/rWeaponResTable.h
+/// `rWeaponResTable` (`.wrt`): a table of `cWeaponResTable`.
+#[resource(class = "rWeaponResTable", ext = "wrt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V9)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WeaponResTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<(), CWeaponResTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WeaponResTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWeaponResTable>(layout)
+    }
+}
+
+/// `cWeatherFogInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeatherFogInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWeatherFogInfo {
+    #[field(name = "mTime", member_offset = 0x8)]
+    pub time: u32,
+    #[field(name = "mStart", member_offset = 0xc)]
+    pub start: t::F32,
+    #[field(name = "mEnd", member_offset = 0x10)]
+    pub end: t::F32,
+    #[field(name = "mExponentDensity", member_offset = 0x14)]
+    pub exponent_density: t::F32,
+    #[field(name = "mColor", kind = "vector3", member_offset = 0x20)]
+    pub color: t::Array<t::F32, 3>,
+}
+
+// DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
+/// `rWeatherFogInfo` (`.wtf`): a table of `cWeatherFogInfo`.
+#[resource(class = "rWeatherFogInfo", ext = "wtf", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WeatherFogInfo {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CWeatherFogInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WeatherFogInfo {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWeatherFogInfo>(layout)
+    }
+}
+
+/// `cWeatherParamEfcInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeatherParamEfcInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWeatherParamEfcInfo {
+    #[field(name = "mWeatherID", member_offset = 0x8)]
+    pub weather_id: i32,
+    #[field(name = "mpEfcParam", member_offset = 0x10)]
+    pub mp_efc_param: t::ResPtr,
+}
+
+// DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
+/// `rWeatherParamEfcInfo` (`.wte`): a table of `cWeatherParamEfcInfo`.
+#[resource(class = "rWeatherParamEfcInfo", ext = "wte", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WeatherParamEfcInfo {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CWeatherParamEfcInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WeatherParamEfcInfo {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWeatherParamEfcInfo>(layout)
+    }
+}
+
+/// `cWeatherCloudModel`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeatherCloudModel")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWeatherCloudModel {
+    #[field(name = "mpModel", member_offset = 0x8)]
+    pub mp_model: t::ResPtr,
+    #[field(name = "mColorType", member_offset = 0x10)]
+    pub color_type: u32,
+    #[field(name = "mSunColorScale", member_offset = 0x14)]
+    pub sun_color_scale: t::F32,
+    #[field(name = "mSaturationScale", member_offset = 0x18)]
+    pub saturation_scale: t::F32,
+    #[field(name = "mIntensityScale", member_offset = 0x1c)]
+    pub intensity_scale: t::F32,
+    #[field(name = "mFogMulRate", member_offset = 0x20)]
+    pub fog_mul_rate: t::F32,
+    #[field(name = "mFogAddRate", member_offset = 0x24)]
+    pub fog_add_rate: t::F32,
+    #[field(name = "mViewType", member_offset = 0x28)]
+    pub view_type: u32,
+}
+
+/// `cWeatherParamInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeatherParamInfo")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWeatherParamInfo {
+    #[field(name = "mWeatherParam.mSunColor", kind = "vector3", member_offset = 0x20)]
+    pub weather_param_sun_color: t::Array<t::F32, 3>,
+    #[field(name = "mWeatherParam.mMieScattering", kind = "vector3", member_offset = 0x30)]
+    pub weather_param_mie_scattering: t::Array<t::F32, 3>,
+    #[field(name = "mWeatherParam.mMieDensity", member_offset = 0x40)]
+    pub weather_param_mie_density: t::F32,
+    #[field(name = "mWeatherParam.mCloudHeight", member_offset = 0x44)]
+    pub weather_param_cloud_height: t::F32,
+    #[field(name = "mWeatherParam.mCloudiness", member_offset = 0x48)]
+    pub weather_param_cloudiness: t::F32,
+    #[field(name = "mWeatherParam.mCloudThickness", member_offset = 0x4c)]
+    pub weather_param_cloud_thickness: t::F32,
+    #[field(name = "mWeatherParam.mCloudScattering", member_offset = 0x50)]
+    pub weather_param_cloud_scattering: t::F32,
+    #[field(name = "mWeatherParam.mCloudEccentricity", member_offset = 0x54)]
+    pub weather_param_cloud_eccentricity: t::F32,
+    #[field(name = "mWeatherParam.mSunIntensityRate", member_offset = 0x5c)]
+    pub weather_param_sun_intensity_rate: t::F32,
+    #[field(name = "mWeatherParam.mEnvMapBaseScale", member_offset = 0x60)]
+    pub weather_param_env_map_base_scale: t::F32,
+    #[field(name = "mWeatherParam.mFogDensity", member_offset = 0x64)]
+    pub weather_param_fog_density: t::F32,
+    #[field(name = "mWeatherParam.mMoonLRate", member_offset = 0x58)]
+    pub weather_param_moon_l_rate: t::F32,
+    #[field(name = "mWeatherID", member_offset = 0x70)]
+    pub weather_id: i32,
+    #[field(name = "mWeatherSoundVolume", member_offset = 0x74)]
+    pub weather_sound_volume: t::F32,
+    #[field(name = "mWeatherStarIntensity", member_offset = 0x78)]
+    pub weather_star_intensity: t::F32,
+    #[field(name = "mLightMainIntensityScale", member_offset = 0x7c)]
+    pub light_main_intensity_scale: t::F32,
+    #[field(name = "mLightMainSatuationScale", member_offset = 0x80)]
+    pub light_main_satuation_scale: t::F32,
+    #[field(name = "mLightSubDayColor", kind = "vector3", member_offset = 0x90)]
+    pub light_sub_day_color: t::Array<t::F32, 3>,
+    #[field(name = "mLightHemiDayColor", kind = "vector3", member_offset = 0xa0)]
+    pub light_hemi_day_color: t::Array<t::F32, 3>,
+    #[field(name = "mLightHemiDayRevColor", kind = "vector3", member_offset = 0xb0)]
+    pub light_hemi_day_rev_color: t::Array<t::F32, 3>,
+    #[field(name = "mpFogParam", member_offset = 0xc0)]
+    pub mp_fog_param: t::ResPtr,
+    #[field(name = "mpSoundReq", member_offset = 0xc8)]
+    pub mp_sound_req: t::ResPtr,
+    #[field(name = "mClouds", member_offset = 0xd0, elements)]
+    pub clouds: t::List<CWeatherCloudModel>,
+}
+
+// DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
+/// `rWeatherParamInfoTbl` (`.wtl`): a table of `cWeatherParamInfo`.
+#[resource(class = "rWeatherParamInfoTbl", ext = "wtl", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V12)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WeatherParamInfoTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 12u32)]
+    V12(Tbl2Body<(), CWeatherParamInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WeatherParamInfoTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWeatherParamInfo>(layout)
+    }
+}
+
+/// `cWepCateResTbl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWepCateResTbl")]
+#[binrw]
+#[brw(little)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CWepCateResTbl {
+    #[field(name = "mCategory", member_offset = 0x8)]
+    pub category: u32,
+    #[field(name = "mArcTag", member_offset = 0x18)]
+    pub arc_tag: crate::Text,
+    #[field(name = "mpEffRes", member_offset = 0x20)]
+    pub mp_eff_res: u64,
+    #[field(name = "mpSndRes", member_offset = 0x28)]
+    pub mp_snd_res: u64,
+}
+
+// DD_ONLINE/prog/rWepCateResTbl.cpp, DD_ONLINE/prog/rWepCateResTbl.h
+/// `rWepCateResTbl` (`.wcrt`): a table of `cWepCateResTbl`.
+#[resource(class = "rWepCateResTbl", ext = "wcrt", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WepCateResTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), CWepCateResTbl>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WepCateResTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWepCateResTbl>(layout)
+    }
+}
 
 /// The table classes the schema does not read yet, each with the reason.
 pub static UNREAD: &[Unread] = &[
@@ -1906,3 +7196,170 @@ pub static UNREAD: &[Unread] = &[
     Unread { class: "rPriorityThink", extension: "ptk", reason: "`nDDOIO::readMtArrayEx(in, pData->mCommands);`: a read the generator does not recognize" },
     Unread { class: "rWeatherInfoTbl", extension: "wta", reason: "`nDDOIO::readMtArrayEx(r, mScripts.elems[1]);`: a read the generator does not recognize" },
 ];
+
+/// The table classes' registry lines, after the caller's: `resources!` over both.
+macro_rules! with_tables {
+    ($($resources:tt)*) => {
+        resources! {
+            $($resources)*
+            AIPawnActNoSwitch(crate::tbl2::AIPawnActNoSwitch) table;
+            AIPawnAutoWordTbl(crate::tbl2::AIPawnAutoWordTbl) table;
+            AIPawnEmParam(crate::tbl2::AIPawnEmParam) table;
+            AIPawnOrder(crate::tbl2::AIPawnOrder) table;
+            AIPawnSkillParamTbl(crate::tbl2::AIPawnSkillParamTbl) table;
+            Achievement(crate::tbl2::Achievement) table;
+            AchievementHeader(crate::tbl2::AchievementHeader) table;
+            AdjLimitParam(crate::tbl2::AdjLimitParam) table;
+            AdjustParam(crate::tbl2::AdjustParam) table;
+            AnimalData(crate::tbl2::AnimalData) table;
+            AreaMasterRankData(crate::tbl2::AreaMasterRankData) table;
+            AreaMasterSpotData(crate::tbl2::AreaMasterSpotData) table;
+            AreaMasterSpotDetailData(crate::tbl2::AreaMasterSpotDetailData) table;
+            AttackParam(crate::tbl2::AttackParam) table;
+            BakeJoint(crate::tbl2::BakeJoint) table;
+            BitTable(crate::tbl2::BitTable) table;
+            BlowSaveEmLvParam(crate::tbl2::BlowSaveEmLvParam) table;
+            CalcDamageAtdmAdj(crate::tbl2::CalcDamageAtdmAdj) table;
+            CalcDamageAtdmAdjRate(crate::tbl2::CalcDamageAtdmAdjRate) table;
+            CalcDamageLvAdj(crate::tbl2::CalcDamageLvAdj) table;
+            CatchInfoParam(crate::tbl2::CatchInfoParam) table;
+            CaughtDamageRateRefTbl(crate::tbl2::CaughtDamageRateRefTbl) table;
+            CaughtDamageRateTbl(crate::tbl2::CaughtDamageRateTbl) table;
+            CaughtInfoParam(crate::tbl2::CaughtInfoParam) table;
+            CharacterEditCameraParam(crate::tbl2::CharacterEditCameraParam) table;
+            CharacterEditColorDef(crate::tbl2::CharacterEditColorDef) table;
+            CharacterEditModelPalette(crate::tbl2::CharacterEditModelPalette) table;
+            CharacterEditMuscle(crate::tbl2::CharacterEditMuscle) table;
+            CharacterEditPresetPalette(crate::tbl2::CharacterEditPresetPalette) table;
+            CharacterEditTexturePalette(crate::tbl2::CharacterEditTexturePalette) table;
+            CharacterEditVoicePalette(crate::tbl2::CharacterEditVoicePalette) table;
+            ChildRegionStatusParam(crate::tbl2::ChildRegionStatusParam) table;
+            ChildRegionStatusParamList(crate::tbl2::ChildRegionStatusParamList) table;
+            CollGeom(crate::tbl2::CollGeom) table;
+            CollIndex(crate::tbl2::CollIndex) table;
+            CraftCapPass(crate::tbl2::CraftCapPass) table;
+            CraftElementExp(crate::tbl2::CraftElementExp) table;
+            CraftQuality(crate::tbl2::CraftQuality) table;
+            CraftSkillCost(crate::tbl2::CraftSkillCost) table;
+            CraftSkillSpd(crate::tbl2::CraftSkillSpd) table;
+            CraftUpGradeExp(crate::tbl2::CraftUpGradeExp) table;
+            CustimShlLimit(crate::tbl2::CustimShlLimit) table;
+            DamageSaveEmLvParam(crate::tbl2::DamageSaveEmLvParam) table;
+            DamageSpecialAdj(crate::tbl2::DamageSpecialAdj) table;
+            DmJobAdjParam(crate::tbl2::DmJobAdjParam) table;
+            DmJobPawnAdjParam(crate::tbl2::DmJobPawnAdjParam) table;
+            DmLvPawnAdjParam(crate::tbl2::DmLvPawnAdjParam) table;
+            DmVecWeightParam(crate::tbl2::DmVecWeightParam) table;
+            EmBaseInfoSv(crate::tbl2::EmBaseInfoSv) table;
+            EmDamageDirInfo(crate::tbl2::EmDamageDirInfo) table;
+            EmDmgTimerTbl(crate::tbl2::EmDmgTimerTbl) table;
+            EmLvUpParam(crate::tbl2::EmLvUpParam) table;
+            EmScaleTable(crate::tbl2::EmScaleTable) table;
+            EmScrAdjust(crate::tbl2::EmScrAdjust) table;
+            EmSoundTable(crate::tbl2::EmSoundTable) table;
+            EmStatusAdj(crate::tbl2::EmStatusAdj) table;
+            EmWarpParam(crate::tbl2::EmWarpParam) table;
+            EmWeakSafe(crate::tbl2::EmWeakSafe) table;
+            EmWorkRateTable(crate::tbl2::EmWorkRateTable) table;
+            EmblemColorTable(crate::tbl2::EmblemColorTable) table;
+            EnemyBloodStain(crate::tbl2::EnemyBloodStain) table;
+            EnemyGroup(crate::tbl2::EnemyGroup) table;
+            EnemyLocalEst(crate::tbl2::EnemyLocalEst) table;
+            EnemyLocalShelTable(crate::tbl2::EnemyLocalShelTable) table;
+            EnemyMaterialTable(crate::tbl2::EnemyMaterialTable) table;
+            EnemyReactResEx(crate::tbl2::EnemyReactResEx) table;
+            EnemyStatusChange(crate::tbl2::EnemyStatusChange) table;
+            EquipPreset(crate::tbl2::EquipPreset) table;
+            EquipPresetPalette(crate::tbl2::EquipPresetPalette) table;
+            ErosionInfoRes(crate::tbl2::ErosionInfoRes) table;
+            ErosionRegion(crate::tbl2::ErosionRegion) table;
+            ErosionRegionScaleChange(crate::tbl2::ErosionRegionScaleChange) table;
+            ErosionShakeConvert(crate::tbl2::ErosionShakeConvert) table;
+            ErosionSmallInfoRes(crate::tbl2::ErosionSmallInfoRes) table;
+            ErosionSuperInfoRes(crate::tbl2::ErosionSuperInfoRes) table;
+            EvaluationTable(crate::tbl2::EvaluationTable) table;
+            EventParam(crate::tbl2::EventParam) table;
+            FacialEditJointPreset(crate::tbl2::FacialEditJointPreset) table;
+            FatAdjust(crate::tbl2::FatAdjust) table;
+            FurnitureData(crate::tbl2::FurnitureData) table;
+            FurnitureGroup(crate::tbl2::FurnitureGroup) table;
+            FurnitureItem(crate::tbl2::FurnitureItem) table;
+            FurnitureLayout(crate::tbl2::FurnitureLayout) table;
+            GUIDogmaOrb(crate::tbl2::GUIDogmaOrb) table;
+            GatheringItem(crate::tbl2::GatheringItem) table;
+            HeadCtrl(crate::tbl2::HeadCtrl) table;
+            HumanEnemyCustomSkill(crate::tbl2::HumanEnemyCustomSkill) table;
+            HumanEnemyEquip(crate::tbl2::HumanEnemyEquip) table;
+            HumanEnemyParam(crate::tbl2::HumanEnemyParam) table;
+            HumanEnemyPreset(crate::tbl2::HumanEnemyPreset) table;
+            IKCtrl(crate::tbl2::IKCtrl) table;
+            JobBaseParam(crate::tbl2::JobBaseParam) table;
+            JobLevelUpTbl2(crate::tbl2::JobLevelUpTbl2) table;
+            JobMasterCtrl(crate::tbl2::JobMasterCtrl) table;
+            JointEx2(crate::tbl2::JointEx2) table;
+            JointInfo(crate::tbl2::JointInfo) table;
+            JointOrder(crate::tbl2::JointOrder) table;
+            JumpParamTbl(crate::tbl2::JumpParamTbl) table;
+            KeyConfigTextTable(crate::tbl2::KeyConfigTextTable) table;
+            KeyCustomParam(crate::tbl2::KeyCustomParam) table;
+            LargeCameraParam(crate::tbl2::LargeCameraParam) table;
+            LayoutPreset(crate::tbl2::LayoutPreset) table;
+            LegCtrl(crate::tbl2::LegCtrl) table;
+            MagicChantParam(crate::tbl2::MagicChantParam) table;
+            MagicCommandWord(crate::tbl2::MagicCommandWord) table;
+            MotionFilter(crate::tbl2::MotionFilter) table;
+            MotionParam(crate::tbl2::MotionParam) table;
+            MyRoomActParam(crate::tbl2::MyRoomActParam) table;
+            NamedParam(crate::tbl2::NamedParam) table;
+            NpcConstItem(crate::tbl2::NpcConstItem) table;
+            NpcCustomSkill(crate::tbl2::NpcCustomSkill) table;
+            NpcIsNoSetPS3(crate::tbl2::NpcIsNoSetPS3) table;
+            NpcIsUseJobParamEx(crate::tbl2::NpcIsUseJobParamEx) table;
+            NpcMeetingPlace(crate::tbl2::NpcMeetingPlace) table;
+            OcdElectricParam(crate::tbl2::OcdElectricParam) table;
+            OcdImmuneParamRes(crate::tbl2::OcdImmuneParamRes) table;
+            OcdIrAdj(crate::tbl2::OcdIrAdj) table;
+            OcdIrAdjPL(crate::tbl2::OcdIrAdjPL) table;
+            OcdPriorityParam(crate::tbl2::OcdPriorityParam) table;
+            OcdStatusParamRes(crate::tbl2::OcdStatusParamRes) table;
+            ParentRegionStatusParam(crate::tbl2::ParentRegionStatusParam) table;
+            PartnerReactParam(crate::tbl2::PartnerReactParam) table;
+            PartsCtrlTable(crate::tbl2::PartsCtrlTable) table;
+            PlayerExpTable(crate::tbl2::PlayerExpTable) table;
+            PrologueHmStatus(crate::tbl2::PrologueHmStatus) table;
+            PushRate(crate::tbl2::PushRate) table;
+            QuestHistoryData(crate::tbl2::QuestHistoryData) table;
+            QuestSequenceList(crate::tbl2::QuestSequenceList) table;
+            RageTable(crate::tbl2::RageTable) table;
+            Reaction(crate::tbl2::Reaction) table;
+            RegionBreakInfo(crate::tbl2::RegionBreakInfo) table;
+            ReplaceWardGmdList(crate::tbl2::ReplaceWardGmdList) table;
+            RoomWearParam(crate::tbl2::RoomWearParam) table;
+            ShakeCtrl(crate::tbl2::ShakeCtrl) table;
+            ShlLimit(crate::tbl2::ShlLimit) table;
+            ShotReqInfo(crate::tbl2::ShotReqInfo) table;
+            ShotReqInfo2(crate::tbl2::ShotReqInfo2) table;
+            ShrinkBlowValue(crate::tbl2::ShrinkBlowValue) table;
+            SndPitchLimit(crate::tbl2::SndPitchLimit) table;
+            SoundOptData(crate::tbl2::SoundOptData) table;
+            SoundParamOfs(crate::tbl2::SoundParamOfs) table;
+            StageMap(crate::tbl2::StageMap) table;
+            StageToSpot(crate::tbl2::StageToSpot) table;
+            StartPosArea(crate::tbl2::StartPosArea) table;
+            StatusCheck(crate::tbl2::StatusCheck) table;
+            StatusGainTable(crate::tbl2::StatusGainTable) table;
+            TargetCursorOffset(crate::tbl2::TargetCursorOffset) table;
+            Tbl2ChatMacro(crate::tbl2::Tbl2ChatMacro) table;
+            VfxLightInfluence(crate::tbl2::VfxLightInfluence) table;
+            WarpLocation(crate::tbl2::WarpLocation) table;
+            WeaponOffset(crate::tbl2::WeaponOffset) table;
+            WeaponResTable(crate::tbl2::WeaponResTable) table;
+            WeatherFogInfo(crate::tbl2::WeatherFogInfo) table;
+            WeatherParamEfcInfo(crate::tbl2::WeatherParamEfcInfo) table;
+            WeatherParamInfoTbl(crate::tbl2::WeatherParamInfoTbl) table;
+            WepCateResTbl(crate::tbl2::WepCateResTbl) table;
+        }
+    };
+}
+
+pub(crate) use with_tables;

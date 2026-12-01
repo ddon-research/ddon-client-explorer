@@ -26,7 +26,6 @@ crates/ddon-schema/src/sound_bank.rs
 crates/ddon-schema/src/sound_request.rs
 crates/ddon-schema/src/stage_layout.rs
 crates/ddon-schema/src/stream_request.rs
-crates/ddon-schema/src/tbl2.rs
 crates/ddon-schema/src/texture.rs
 crates/ddon-schema/src/wave.rs
 crates/ddon-schema/src/xfs.rs

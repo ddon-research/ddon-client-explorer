@@ -5,6 +5,5 @@ crates/ddon-schema/src/pc32/material/animation.rs
 crates/ddon-schema/src/pc32/montage.rs
 crates/ddon-schema/src/pc32/motion.rs
 crates/ddon-schema/src/pc32/scheduler.rs
-crates/ddon-schema/src/tbl2.rs
 crates/ddon-schema/src/xfs.rs
 crates/ddon-schema/src/xfs/values.rs

@@ -14,7 +14,7 @@ use ddon_cli::{Context, Failure, run};
 use ddon_explorer::{ClientFolder, Unavailable};
 use ddon_schema::Layout;
 use ddon_schema::catalog::{self, ClassInfo, Kind, ResourceId};
-use ddon_schema::core::Family;
+use ddon_schema::core::{Family, VersionStatus};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -81,8 +81,30 @@ fn every_loose_file_of_a_known_class_round_trips() {
             unread.class, unread.extension, unread.reason
         );
     }
-    let classes = ResourceId::ALL.iter().map(|id| id.info().class);
-    for class in classes {
+    let mut statuses = std::collections::BTreeMap::<&str, usize>::new();
+    for path in paths {
+        let Some(info) = format_of(path).filter(|info| info.family == Family::Tbl2) else {
+            continue;
+        };
+        let Kind::Resource(id) = info.kind else {
+            continue;
+        };
+        let bytes = std::fs::read(path).expect("the file reads");
+        let model = id
+            .read(&bytes, Layout::Pc)
+            .expect("the file read once already");
+        let status = match model.version_status() {
+            VersionStatus::Season2 => "season2",
+            VersionStatus::Other(_) => "other",
+            VersionStatus::Unknown(_) => "unknown",
+        };
+        *statuses.entry(status).or_default() += 1;
+    }
+    eprintln!("conformance: rTbl2 version status: {statuses:?}");
+    // Every class but the tables, of which a few have no loose file, has its files.
+    let classes = ResourceId::ALL.iter().map(|id| id.info());
+    let classes = classes.filter(|info| info.family != Family::Tbl2);
+    for class in classes.map(|info| info.class) {
         let report = reports.iter().find(|report| report.class == class);
         let files = report.map_or(0, |report| report.files);
         eprintln!("conformance: {class}: {files} files, every one round-tripped");

@@ -4,7 +4,6 @@
 //! their [`AnyResource`] and the dispatch to each class's [`Resource`] read and write.
 
 use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus, version16};
-use crate::tbl2::{self, Tbl2Class};
 use crate::xfs::{self, Xfs};
 use crate::{Error, FieldRow, Layout};
 use serde::{Deserialize, Serialize};
@@ -68,8 +67,6 @@ pub struct ClassInfo {
 /// What reads a class's files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// The generic rTbl2 reader, over the class's generated fields.
-    Table(&'static Tbl2Class),
     /// The XFS reader, which every standalone XFS class shares.
     Xfs,
     /// The class's own [`Resource`].
@@ -157,7 +154,7 @@ macro_rules! resources {
     };
 }
 
-resources! {
+crate::tbl2::with_tables! {
     Texture(crate::texture::Texture) table;
     Wave(crate::wave::Wave) table;
     EffectAnim(crate::effect_anim::EffectAnim) table;
@@ -188,17 +185,9 @@ impl AnyResource {
     }
 }
 
-/// Every class, the tables first, then the standalone XFS classes, then the classes with their
-/// own [`Resource`], each in its list's order.
+/// Every class, the tables first, then the standalone XFS classes, then the other classes with
+/// their own [`Resource`], each in its list's order.
 static ALL: LazyLock<Vec<ClassInfo>> = LazyLock::new(|| {
-    let tables = tbl2::CLASSES.iter().map(|class| ClassInfo {
-        class: class.class,
-        extension: class.extension,
-        family: Family::Tbl2,
-        ps4: Ps4Route::Same,
-        season2_version: Some(class.version),
-        kind: Kind::Table(class),
-    });
     let xfs = XFS_CLASSES.iter().map(|class| ClassInfo {
         class: class.class,
         extension: class.extension,
@@ -207,8 +196,11 @@ static ALL: LazyLock<Vec<ClassInfo>> = LazyLock::new(|| {
         season2_version: Some(version16(xfs::MAJOR_VERSION)),
         kind: Kind::Xfs,
     });
-    let resources = ResourceId::ALL.iter().map(|id| id.info());
-    tables.chain(xfs).chain(resources).collect()
+    let (tables, resources): (Vec<_>, Vec<_>) = ResourceId::ALL
+        .iter()
+        .map(|id| id.info())
+        .partition(|info| info.family == Family::Tbl2);
+    tables.into_iter().chain(xfs).chain(resources).collect()
 });
 
 /// Every class this crate reads.
@@ -248,7 +240,6 @@ impl ClassInfo {
     /// Reads `bytes` in `from` and writes the model in `to`.
     pub fn convert(&self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
         match self.kind {
-            Kind::Table(class) => class.write(&class.read(bytes, from)?, to),
             Kind::Xfs => Xfs::read(bytes, from)?.write(to),
             Kind::Resource(id) => id.read(bytes, from)?.write(to),
         }
@@ -259,7 +250,6 @@ impl ClassInfo {
     /// `None` for a class that has none yet.
     pub fn field_table(&self, layout: Layout) -> Option<Vec<FieldRow>> {
         match self.kind {
-            Kind::Table(class) => Some(class.field_table(layout)),
             Kind::Xfs => Some(Xfs::field_table(layout)),
             Kind::Resource(id) => id.field_table(layout),
         }

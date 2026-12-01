@@ -367,9 +367,10 @@ pub(crate) fn run(
             untabled.push(format.class);
             continue;
         };
-        let provenance = match format.kind {
-            catalog::Kind::Table(_) => Provenance::LoadData,
-            catalog::Kind::Xfs | catalog::Kind::Resource(_) => Provenance::Module,
+        let provenance = if format.family == ddon_schema::core::Family::Tbl2 {
+            Provenance::LoadData
+        } else {
+            Provenance::Module
         };
         classes.push(SchemaClass {
             provenance,

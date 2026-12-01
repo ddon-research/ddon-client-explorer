@@ -4,7 +4,9 @@
 use ddon_schema::catalog::{self, AnyResource, Kind, ResourceId, XFS_CLASSES};
 use ddon_schema::core::{Family, Ps4Route, Resource, VersionStatus};
 use ddon_schema::effect_provider::EffectProvider;
-use ddon_schema::tbl2::{self, Table, Value};
+use ddon_schema::tbl2::CAdjustParam;
+use ddon_schema::tbl2::types::F32;
+use ddon_schema::tbl2::{AdjustParam, Tbl2Body};
 use ddon_schema::xfs::{Class, Xfs};
 use ddon_schema::{Error, Layout};
 use rstest::rstest;
@@ -33,7 +35,7 @@ fn an_extension_names_its_class_and_family(
 #[test]
 fn every_class_is_listed_once() {
     let mut classes: Vec<_> = catalog::all().iter().map(|info| info.class).collect();
-    let expected = tbl2::CLASSES.len() + XFS_CLASSES.len() + ResourceId::ALL.len();
+    let expected = XFS_CLASSES.len() + ResourceId::ALL.len();
     assert_eq!(classes.len(), expected);
     classes.sort_unstable();
     classes.dedup();
@@ -85,18 +87,14 @@ fn a_class_names_its_season2_version(#[case] class: &str, #[case] expected: Opti
 #[case::ps4(Layout::Ps4)]
 fn a_table_and_an_xfs_file_round_trip_through_their_class(#[case] layout: Layout) {
     let table = catalog::by_extension("ajp").expect("rAdjustParam");
-    let class = tbl2::by_extension("ajp").expect("an rTbl2 class");
-    assert_eq!(table.kind, Kind::Table(class));
-    let records = vec![vec![Value::F32(0.5)], vec![Value::F32(2.0)]];
-    let table_bytes = class
-        .write(
-            &Table {
-                head: vec![],
-                records,
-            },
-            layout,
-        )
-        .expect("writes");
+    assert_eq!(table.kind, Kind::Resource(ResourceId::AdjustParam));
+    let records = [0.5, 2.0].map(|param| CAdjustParam { param: F32(param) });
+    let table_bytes = AdjustParam::V256(Tbl2Body {
+        head: (),
+        records: records.to_vec(),
+    })
+    .write(layout)
+    .expect("writes");
     assert_eq!(table.round_trip(&table_bytes, layout), Ok(table_bytes));
     let xfs = Xfs {
         minor_version: 1,

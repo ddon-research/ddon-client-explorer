@@ -2,7 +2,9 @@
 //! rules (each value read whole at the cursor, `recompilation/src/MT/MtDataReader.cpp`), which
 //! every resource format here shares.
 
+use crate::core::{Ctx, Parsed, emit_binrw, parse_binrw};
 use crate::{Error, Layout};
+use binrw::{BinRead, BinWrite};
 
 /// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
 /// past the end is [`Error::Truncated`].
@@ -25,6 +27,17 @@ impl<'a> Reader<'a> {
     /// The bytes after the cursor.
     pub(crate) const fn remaining(&self) -> usize {
         self.bytes.len() - self.at
+    }
+
+    /// A binrw record at the cursor, read in `ctx`, which the cursor then passes.
+    pub(crate) fn binrw<T>(&mut self, ctx: Ctx, what: &'static str) -> Result<T, Error>
+    where
+        T: for<'b> BinRead<Args<'b> = Ctx>,
+    {
+        let rest = self.bytes.get(self.at..).unwrap_or_default();
+        let Parsed { value, end } = parse_binrw(rest, ctx, what)?;
+        self.at += end;
+        Ok(value)
     }
 
     /// The next `count` bytes.
@@ -161,6 +174,15 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
+    /// A binrw record, written in `ctx`.
+    pub(crate) fn binrw<T>(&mut self, value: &T, ctx: Ctx) -> Result<(), Error>
+    where
+        T: for<'b> BinWrite<Args<'b> = Ctx>,
+    {
+        self.bytes.extend(emit_binrw(value, ctx)?);
+        Ok(())
+    }
+
     pub(crate) fn u8(&mut self, value: u8) {
         self.bytes.push(value);
     }
