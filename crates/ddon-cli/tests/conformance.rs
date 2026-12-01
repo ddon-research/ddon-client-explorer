@@ -28,11 +28,13 @@ const CLASSES: [(&str, usize); 2] = [("rTbl2", 153), ("XFS", 21)];
 
 /// The classes besides the rTbl2 tables and the standalone XFS classes whose files are counted
 /// by version status.
-const VERSIONED: [&str; 9] = [
+const VERSIONED: [&str; 11] = [
+    "rCollision",
     "rEffectAnim",
     "rEffectList",
     "rEffectProvider",
     "rGUIMessage",
+    "rModel",
     "rMsgSet",
     "rQuestTextData",
     "rSoundBank",
