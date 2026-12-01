@@ -152,6 +152,13 @@ pub enum Error {
         what: &'static str,
         why: &'static str,
     },
+    /// A named key whose field disagrees with what its name or its package gives.
+    #[error("the key {key}: {field} {why}")]
+    Key {
+        key: String,
+        field: &'static str,
+        why: String,
+    },
     /// A binary record's refusal: its reason, at its position where the read knows it.
     #[error("{why}{}", at.map_or_else(String::new, |at| format!(" at byte 0x{at:x}")))]
     Binary { at: Option<usize>, why: String },
@@ -180,7 +187,7 @@ impl Error {
                 at: at.map(|at| at + by),
                 why,
             },
-            Self::Overflow { .. } | Self::Invalid { .. } => self,
+            Self::Overflow { .. } | Self::Invalid { .. } | Self::Key { .. } => self,
         }
     }
 }

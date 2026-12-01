@@ -314,12 +314,24 @@ enum Sequence<'a> {
 fn sequence(ty: &Type) -> Option<Sequence<'_>> {
     match ty {
         Type::Array(array) => Some(Sequence::Array(&array.elem, &array.len)),
-        Type::Path(path) => path
-            .path
-            .segments
-            .last()
-            .filter(|segment| segment.ident == "Vec")
-            .map(|_| Sequence::List),
+        Type::Path(path) => {
+            path.path
+                .segments
+                .last()
+                .and_then(|segment| match &segment.arguments {
+                    _ if segment.ident == "Vec" => Some(Sequence::List),
+                    // A list a document may leave out is still a list where the file holds it.
+                    syn::PathArguments::AngleBracketed(arguments) if segment.ident == "Option" => {
+                        match arguments.args.first() {
+                            Some(syn::GenericArgument::Type(inner)) => {
+                                sequence(inner).filter(|inner| matches!(inner, Sequence::List))
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+        }
         _ => None,
     }
 }
