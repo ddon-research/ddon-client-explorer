@@ -1,9 +1,10 @@
 //! The shader files beside `rom`: the effect file (`nativePC/usershader`) and the shader
 //! packages in `nativePC/sa/DX9`'s archives read and write back byte for byte, with their
-//! counts, and the models' input-layout handles resolve through the effect file's layouts.
+//! counts, their programs extract to files and pack back byte for byte, and the models'
+//! input-layout handles resolve through the effect file's layouts.
 //! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
 
-use crate::support::{FamilyInfo, walked};
+use crate::support::{FamilyInfo, run_cli, walked};
 use ddon_container::{Archive, Cipher};
 use ddon_schema::Layout;
 use ddon_schema::core::Resource;
@@ -34,8 +35,9 @@ fn the_shader_files_round_trip_and_the_models_layouts_resolve() {
     let effect = read_effect(&bytes, Layout::Pc);
     for archive in ["root", "launcher"] {
         let path = native.join(format!("sa/DX9/{archive}.arc"));
-        for (name, package) in packages(&path, Layout::Pc) {
-            report(&name, &package, Layout::Pc);
+        for file in packages(&path, Layout::Pc) {
+            report(&file.name, &file.package, Layout::Pc);
+            programs_round_trip(&file, Layout::Pc);
         }
     }
     let (resolved, primitives) = resolve(&effect, paths);
@@ -53,8 +55,9 @@ fn the_shader_files_round_trip_and_the_models_layouts_resolve() {
     assert_eq!(ps4_effect.kinds(), effect.kinds());
     for archive in ["root", "launcher"] {
         let path = ps4.join(format!("sa/PS4/{archive}.arc"));
-        for (name, package) in packages(&path, Layout::Ps4) {
-            report(&name, &package, Layout::Ps4);
+        for file in packages(&path, Layout::Ps4) {
+            report(&file.name, &file.package, Layout::Ps4);
+            programs_round_trip(&file, Layout::Ps4);
         }
     }
 }
@@ -88,8 +91,15 @@ fn read_effect(bytes: &[u8], layout: Layout) -> Effect {
     effect
 }
 
+/// A shader package of an archive: its entry's path, its bytes and its model.
+struct PackageFile {
+    name: String,
+    bytes: Vec<u8>,
+    package: ShaderPackage,
+}
+
 /// Each shader package in the archive at `path`, read and written back identically.
-fn packages(path: &Path, layout: Layout) -> Vec<(String, ShaderPackage)> {
+fn packages(path: &Path, layout: Layout) -> Vec<PackageFile> {
     let bytes = std::fs::read(path).expect("the archive reads");
     let cipher = Cipher::pc().expect("the PC key");
     let archive = match Archive::read(&bytes, &cipher).expect("the archive opens") {
@@ -108,9 +118,71 @@ fn packages(path: &Path, layout: Layout) -> Vec<(String, ShaderPackage)> {
                 &data,
                 "a package",
             );
-            (entry.info().path_text(), package)
+            PackageFile {
+                name: entry.info().path_text(),
+                bytes: data,
+                package,
+            }
         })
         .collect()
+}
+
+/// The package's programs extracted to files and packed back through the CLI, byte for byte,
+/// counted by stage; on the PC, how many disassemble with the `fxc` `DDON_FXC` names or the
+/// one on PATH.
+fn programs_round_trip(file: &PackageFile, layout: Layout) {
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let input = folder.path().join("in.spkg");
+    std::fs::write(&input, &file.bytes).expect("the package writes");
+    let (input, out, packed) = (
+        input.display().to_string(),
+        folder.path().join("programs").display().to_string(),
+        folder.path().join("out.spkg").display().to_string(),
+    );
+    let fxc = std::env::var("DDON_FXC").ok();
+    let layout_name = layout.to_string();
+    let mut args = vec![
+        "shader",
+        "extract",
+        &input,
+        "--out",
+        &out,
+        "--layout",
+        &layout_name,
+    ];
+    if layout == Layout::Pc {
+        args.push("--disasm");
+        if let Some(fxc) = &fxc {
+            args.extend(["--fxc", fxc]);
+        }
+    }
+    let (result, printed) = run_cli(&args);
+    assert!(result.is_ok(), "{}: {result:?}", file.name);
+    let (result, _) = run_cli(&[
+        "shader",
+        "pack",
+        &input,
+        &out,
+        "--out",
+        &packed,
+        "--layout",
+        &layout_name,
+    ]);
+    assert!(result.is_ok(), "{}: {result:?}", file.name);
+    same(
+        &std::fs::read(&packed).expect("the package was written"),
+        &file.bytes,
+        "a package packed from its programs",
+    );
+    let counts: Vec<&str> = printed
+        .lines()
+        .filter(|line| !line.starts_with("wrote"))
+        .collect();
+    eprintln!(
+        "conformance: shader extract ({layout}) {}: {}; packed back byte for byte",
+        file.name,
+        counts.join(", ")
+    );
 }
 
 /// Fails with the first byte where `written` differs from `read`.

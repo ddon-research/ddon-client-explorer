@@ -15,6 +15,7 @@ mod export;
 mod extract;
 mod inputs;
 mod pack;
+mod shader;
 mod sound;
 mod texture;
 
@@ -79,6 +80,8 @@ enum Command {
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
+    /// A shader package's programs as files, with their constants and disassembly, and back.
+    Shader(shader::ShaderArgs),
     /// Print each class's field table from the schema: each field's record, name, type, offset
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
@@ -183,6 +186,7 @@ where
         Command::Import(args) => export::import(&args, out)?,
         Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
+        Command::Shader(args) => shader::run(&args, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,
