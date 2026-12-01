@@ -37,8 +37,8 @@
 //! `nDraw::OBJECT`. Those bytes hold file offsets for their own place, so the writer puts such
 //! an object back where it was read, in the layout it was read in, and refuses to move it.
 //!
-//! `magic` and `major_version` are read as one six-byte magic, so a file of another major
-//! version is refused; a file of another minor version is kept as bytes ([`Shader::Unknown`]).
+//! A file of another `major_version` or `minor_version` is kept as bytes
+//! ([`Shader::Unknown`]).
 //!
 //! The writer lays every object out again, computes each pointer and count, and writes the
 //! string pool it was read with, each name not in it added at its end. A name is written as
@@ -49,8 +49,9 @@ mod pool;
 mod records;
 
 use crate::core::{
-    Bits, Ctx, FieldTable, Ps4Route, Rest, Word, at, bit_field, count, pack_bits, position,
-    refused, resource, stream_end,
+    Bits, Ctx, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, Resource, Rest, VersionStatus, Word,
+    at, bit_field, count, emit_binrw, pack_bits, parse_binrw, position, refused, stream_end,
+    version16,
 };
 use crate::{Error, FieldRow, Layout, Text, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
@@ -96,22 +97,47 @@ pub const KEPT_MOVED: Error = Error::Invalid {
     why: "its bytes hold file offsets for the place and layout it was read at, so it cannot move",
 };
 
-/// An effect file: `magic` and `major_version` (0x4035, the only one the load reads), then the
-/// minor version that selects its layout.
-#[resource(
-    class = "rShader2",
-    ext = "mfx",
-    magic = b"MFX\0\x35\x40",
-    ps4 = Ps4Route::Direct,
-    season2 = V33
-)]
+/// An effect file: `magic`, then `major_version` and `minor_version`, which together select
+/// its layout.
+#[binrw]
+#[brw(little, magic = b"MFX\0", import_raw(ctx: Ctx))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Shader {
-    /// `rShader2::MINOR_VERSION`, the version the season 2 build loads.
-    #[brw(magic = 33u16)]
+    /// `major_version` 0x4035 and `rShader2::MINOR_VERSION` 33, the versions the season 2
+    /// build loads.
+    #[brw(magic = 0x0021_4035_u32)]
     V33(#[brw(args_raw = ctx)] Effect),
-    /// Another minor version, with no layout here, kept as bytes.
-    Unknown { version: u16, bytes: Rest },
+    /// Another pair of versions, with no layout here, kept as bytes.
+    Unknown {
+        major: u16,
+        #[br(assert((major, minor) != (MAJOR_VERSION, MINOR_VERSION), KNOWN_VERSION))]
+        minor: u16,
+        bytes: Rest,
+    },
+}
+
+impl Resource for Shader {
+    const CLASS: &'static str = "rShader2";
+    const EXTENSION: &'static str = "mfx";
+    const PS4: Ps4Route = Ps4Route::Direct;
+    const SEASON2_VERSION: Option<u32> = Some(version16(MINOR_VERSION));
+
+    fn parse(bytes: &[u8], ctx: Ctx) -> Result<Parsed<Self>, Error> {
+        parse_binrw(bytes, ctx, Self::CLASS)
+    }
+
+    fn emit(&self, ctx: Ctx) -> Result<Vec<u8>, Error> {
+        emit_binrw(self, ctx)
+    }
+
+    /// The minor version against the season 2 build's; a file of another major version is
+    /// [`VersionStatus::Unknown`] by its minor version too.
+    fn version_status(&self) -> VersionStatus {
+        match self {
+            Self::V33(_) => VersionStatus::Season2,
+            Self::Unknown { minor, .. } => VersionStatus::Unknown((*minor).into()),
+        }
+    }
 }
 
 /// Version 33's header after the versions, its objects and its string pool.

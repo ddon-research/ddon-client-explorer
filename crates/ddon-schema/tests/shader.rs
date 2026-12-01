@@ -226,10 +226,23 @@ fn a_name_not_at_its_texts_first_place_is_refused() {
     );
 }
 
-#[test]
-fn another_version_is_kept_as_bytes() {
-    let bytes = set_word(effect().write(Layout::Pc).expect("writes"), 4, 0x0022_4035);
+#[rstest]
+#[case::another_minor_version(0x0022_4035, 0x4035, 34)]
+#[case::another_major_version(0x0021_4036, 0x4036, 33)]
+fn another_version_is_kept_as_bytes(
+    #[case] versions: u32,
+    #[case] major_version: u16,
+    #[case] minor_version: u16,
+) {
+    let bytes = set_word(effect().write(Layout::Pc).expect("writes"), 4, versions);
     let read = Shader::read(&bytes, Layout::Pc).expect("reads");
-    assert_eq!(read.version_status(), VersionStatus::Unknown(34));
+    assert!(matches!(
+        read,
+        Shader::Unknown { major, minor, .. } if (major, minor) == (major_version, minor_version)
+    ));
+    assert_eq!(
+        read.version_status(),
+        VersionStatus::Unknown(minor_version.into())
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
