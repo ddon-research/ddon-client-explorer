@@ -194,7 +194,7 @@ mod tests {
     use ddon_schema::Layout;
     use ddon_schema::core::Resource;
     use ddon_schema::tbl2::{Achievement, CAchievementData, Tbl2Body};
-    use ddon_schema::xfs::{Class, Xfs};
+    use ddon_schema::xfs::{AiFsm, Class, Xfs, XfsFile};
     use rstest::rstest;
     use std::io;
     use std::path::{Path, PathBuf};
@@ -271,13 +271,13 @@ mod tests {
                 trophy: 4,
             }],
         });
-        let xfs = Xfs {
+        let xfs = AiFsm(XfsFile::V15(Xfs {
             minor_version: 3,
             max_object_id: 0,
             reserved: 0,
             objects: vec![],
             root: Class::Null { inst: false, id: 0 },
-        };
+        }));
         let bytes = match path.file_name().and_then(|name| name.to_str()) {
             Some("good.acv") => achievement.write(Layout::Pc),
             Some("q.fsm") => xfs.write(Layout::Pc),

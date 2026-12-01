@@ -1,5 +1,17 @@
-use super::{Bytes, Class, ObjectType, Property, PropertyRef, PropertyTarget, Values, Xfs};
-use crate::{Error, Layout, Text};
+//! The standalone XFS classes: a graph reads and writes back in each layout and crosses between
+//! them, a file the writer would not give back is refused, another major version is kept as
+//! bytes, and each file's minor version gives its version status.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+use ddon_schema::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_schema::xfs::{
+    AiFsm, Bytes, Class, ObjectType, Property, PropertyRef, PropertyTarget, QuestList, Values, Xfs,
+    XfsFile,
+};
+use ddon_schema::{Error, Layout, Text};
 use rstest::rstest;
 
 fn property(name: Text, kind: u8, bytes: Bytes) -> Property {
@@ -60,9 +72,9 @@ fn child() -> Class {
     }
 }
 
-fn file() -> Xfs {
+fn graph() -> Xfs {
     Xfs {
-        minor_version: 0x10,
+        minor_version: 117,
         max_object_id: 2,
         reserved: 0,
         objects: objects(),
@@ -97,44 +109,90 @@ fn file() -> Xfs {
     }
 }
 
+fn quests(graph: Xfs) -> QuestList {
+    QuestList(XfsFile::V15(graph))
+}
+
+fn write(graph: Xfs, layout: Layout) -> Result<Vec<u8>, Error> {
+    quests(graph).write(layout)
+}
+
+fn read(bytes: &[u8], layout: Layout) -> Result<Xfs, Error> {
+    match QuestList::read(bytes, layout)? {
+        QuestList(XfsFile::V15(graph)) => Ok(graph),
+        QuestList(XfsFile::Unknown { .. }) => Err(Error::Invalid {
+            what: "the test's file",
+            why: "it read as another major version",
+        }),
+    }
+}
+
 /// The file's size: header, table, records and the 4-aligned pool of 7 names (44 bytes), then
 /// the values (85 bytes plus the two objects' size fields).
 #[rstest]
 #[case::pc(Layout::Pc, 0x18 + 2 * 4 + (8 + 6 * 0x18) + (8 + 2 * 0x18) + 44 + 85 + 2 * 4)]
 #[case::ps4(Layout::Ps4, 0x18 + 2 * 8 + (0x10 + 6 * 0x50) + (0x10 + 2 * 0x50) + 44 + 85 + 2 * 8)]
 fn a_file_round_trips_in_its_layout(#[case] layout: Layout, #[case] size: usize) {
-    let bytes = file().write(layout).expect("the file writes");
+    let bytes = write(graph(), layout).expect("the file writes");
     assert_eq!(bytes.len(), size);
     assert_eq!(bytes[..4], *b"XFS\0");
-    assert_eq!(Xfs::read(&bytes, layout), Ok(file()));
+    assert_eq!(read(&bytes, layout), Ok(graph()));
 }
 
 #[test]
 fn a_file_moves_between_the_layouts() {
-    let pc = file().write(Layout::Pc).expect("the PC file writes");
-    let ps4 = Xfs::read(&pc, Layout::Pc).and_then(|xfs| xfs.write(Layout::Ps4));
+    let pc = write(graph(), Layout::Pc).expect("the PC file writes");
+    let ps4 = QuestList::read(&pc, Layout::Pc).and_then(|file| file.write(Layout::Ps4));
     let back = ps4
-        .and_then(|ps4| Xfs::read(&ps4, Layout::Ps4))
-        .and_then(|xfs| xfs.write(Layout::Pc));
+        .and_then(|ps4| QuestList::read(&ps4, Layout::Ps4))
+        .and_then(|file| file.write(Layout::Pc));
     assert_eq!(back, Ok(pc));
-    let ps4 = file().write(Layout::Ps4).expect("the PS4 file writes");
-    assert!(Xfs::read(&ps4, Layout::Pc).is_err());
+    let ps4 = write(graph(), Layout::Ps4).expect("the PS4 file writes");
+    assert!(QuestList::read(&ps4, Layout::Pc).is_err());
 }
 
 #[test]
 fn a_file_serializes_and_back() {
-    let json = serde_json::to_string(&file()).expect("serializes");
+    let json = serde_json::to_string(&quests(graph())).expect("serializes");
     assert_eq!(
-        serde_json::from_str::<Xfs>(&json).expect("and back"),
-        file()
+        serde_json::from_str::<QuestList>(&json).expect("and back"),
+        quests(graph())
     );
 }
 
 /// The file in `layout`, with `edit` applied.
 fn edited(layout: Layout, edit: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
-    let mut bytes = file().write(layout).expect("the file writes");
+    let mut bytes = write(graph(), layout).expect("the file writes");
     edit(&mut bytes);
     bytes
+}
+
+#[rstest]
+#[case::season2(117, VersionStatus::Season2)]
+#[case::another_minor(116, VersionStatus::Other(116))]
+fn a_minor_version_gives_the_status(#[case] minor: u16, #[case] status: VersionStatus) {
+    let file = quests(Xfs {
+        minor_version: minor,
+        ..graph()
+    });
+    let bytes = file.write(Layout::Pc).expect("writes");
+    let read = QuestList::read(&bytes, Layout::Pc).expect("reads");
+    assert_eq!((read.version_status(), &read), (status, &file));
+}
+
+#[rstest]
+#[case::an_older_major(14)]
+#[case::a_newer_major(16)]
+fn another_major_version_is_kept_as_bytes(#[case] major: u8) {
+    let bytes = edited(Layout::Pc, |bytes| bytes[4] = major);
+    let file = AiFsm::read(&bytes, Layout::Pc).expect("reads");
+    let expected = XfsFile::Unknown {
+        version: major.into(),
+        bytes: Rest(bytes[6..].to_vec()),
+    };
+    assert_eq!(file, AiFsm(expected));
+    assert_eq!(file.version_status(), VersionStatus::Unknown(major.into()));
+    assert_eq!(file.write(Layout::Ps4), Ok(bytes));
 }
 
 /// Where the PC database's first property record starts: header, table, object 0's head.
@@ -143,18 +201,9 @@ const PC_PROPERTY: usize = 0x18 + 2 * 4 + 8;
 const PC_VALUES: usize = 0x18 + 2 * 4 + (8 + 6 * 0x18) + (8 + 2 * 0x18) + 44;
 
 #[rstest]
-#[case::another_magic(
-    edited(Layout::Pc, |bytes| bytes[0] = b'Y'),
-    Error::Unexpected { what: "the magic", at: 0, found: 0x0053_4659, expected: 0x0053_4658 }
-)]
-#[case::another_major_version(
-    edited(Layout::Pc, |bytes| bytes[4] = 14),
-    Error::Unexpected { what: "the major version", at: 4, found: 14, expected: 15 }
-)]
-#[case::no_header(vec![0; 0x12], Error::Unexpected { what: "the magic", at: 0, found: 0, expected: 0x0053_4658 })]
 #[case::a_short_header(
     edited(Layout::Pc, |bytes| bytes.truncate(0x12)),
-    Error::Truncated { what: "object_num", at: 0x10 }
+    Error::Truncated { what: "rQuestList", at: 0 }
 )]
 #[case::a_short_database(
     edited(Layout::Pc, |bytes| bytes.truncate(0x40)),
@@ -163,7 +212,7 @@ const PC_VALUES: usize = 0x18 + 2 * 4 + (8 + 6 * 0x18) + (8 + 2 * 0x18) + 44;
 #[case::a_byte_after(edited(Layout::Pc, |bytes| bytes.push(0)), Error::Trailing { at: PC_VALUES + 85 + 8, count: 1 })]
 #[case::an_object_offset_elsewhere(
     edited(Layout::Pc, |bytes| bytes[0x18] = 4),
-    Error::Unexpected { what: "an object offset", at: 0x18, found: 4, expected: 8 }
+    Error::Unexpected { what: "an object offset", at: 0x18, found: 0x18 + 4, expected: 0x18 + 8 }
 )]
 #[case::a_pointer_of_eight_bytes(
     edited(Layout::Pc, |bytes| bytes[PC_PROPERTY + 6] = 8),
@@ -178,27 +227,42 @@ const PC_VALUES: usize = 0x18 + 2 * 4 + (8 + 6 * 0x18) + (8 + 2 * 0x18) + 44;
     Error::Unexpected { what: "an object's size", at: PC_VALUES, found: 85 + 8 - 4 + 1, expected: 85 + 8 - 4 }
 )]
 fn a_file_the_writer_would_not_give_back_is_refused(#[case] bytes: Vec<u8>, #[case] error: Error) {
-    assert_eq!(Xfs::read(&bytes, Layout::Pc), Err(error));
+    assert_eq!(read(&bytes, Layout::Pc), Err(error));
+}
+
+#[rstest]
+#[case::another_magic(edited(Layout::Pc, |bytes| bytes[0] = b'Y'))]
+#[case::no_header(vec![0; 0x12])]
+fn a_file_of_another_magic_is_refused_at_its_start(#[case] bytes: Vec<u8>) {
+    let refused = read(&bytes, Layout::Pc);
+    assert!(
+        matches!(refused, Err(Error::Binary { at: Some(0), .. })),
+        "{refused:?}"
+    );
 }
 
 #[rstest]
 #[case::a_ps4_object_padding(
     edited(Layout::Ps4, |bytes| bytes[0x18 + 16 + 0xc] = 1),
-    Error::NonZero { what: "an object's padding", at: 0x18 + 16 + 0xc }
+    Error::NonZero { what: "padding", at: 0x18 + 16 + 0xc }
 )]
 #[case::a_ps4_property_padding(
     edited(Layout::Ps4, |bytes| bytes[0x18 + 16 + 0x10 + 0x20] = 1),
-    Error::NonZero { what: "a property's padding", at: 0x18 + 16 + 0x10 + 0x20 }
+    Error::NonZero { what: "padding", at: 0x18 + 16 + 0x10 + 0x20 }
+)]
+#[case::a_ps4_object_id_past_32_bits(
+    edited(Layout::Ps4, |bytes| bytes[0x18 + 16 + 4] = 1),
+    Error::NonZero { what: "an object's id", at: 0x18 + 16 + 4 }
 )]
 fn a_ps4_byte_no_field_holds_must_be_zero(#[case] bytes: Vec<u8>, #[case] error: Error) {
-    assert_eq!(Xfs::read(&bytes, Layout::Ps4), Err(error));
+    assert_eq!(read(&bytes, Layout::Ps4), Err(error));
 }
 
 #[rstest]
 #[case::names_out_of_order(|bytes: &mut Vec<u8>| bytes.swap(PC_PROPERTY, PC_PROPERTY + 0x18), "the string pool")]
 #[case::an_unknown_object_type(|bytes: &mut Vec<u8>| bytes[PC_VALUES] = 5 << 1 | 1, "an object")]
 fn a_file_the_model_cannot_hold_is_refused(#[case] edit: fn(&mut Vec<u8>), #[case] what: &str) {
-    let refused = Xfs::read(&edited(Layout::Pc, edit), Layout::Pc);
+    let refused = read(&edited(Layout::Pc, edit), Layout::Pc);
     assert!(
         matches!(&refused, Err(Error::Invalid { what: found, .. }) if *found == what),
         "{refused:?}"
@@ -212,12 +276,12 @@ fn with_root(properties: Vec<Values>) -> Xfs {
             id: 0,
             properties,
         },
-        ..file()
+        ..graph()
     }
 }
 
 fn with_property(index: usize, edit: fn(&mut Property)) -> Xfs {
-    let mut xfs = file();
+    let mut xfs = graph();
     edit(&mut xfs.objects[0].properties[index]);
     xfs
 }
@@ -230,7 +294,7 @@ fn with_property(index: usize, edit: fn(&mut Property)) -> Xfs {
 #[case::values_of_another_type(with_root(vec![Values::Strings(vec![]), raw(0, &[])]), "a property's values")]
 #[case::raw_bytes_not_count_times_bytes(with_root(vec![raw(1, &[0]), raw(0, &[])]), "a property's values")]
 #[case::an_object_type_not_in_the_database(
-    Xfs { root: Class::Reference { object: 2, id: 0 }, ..file() },
+    Xfs { root: Class::Reference { object: 2, id: 0 }, ..graph() },
     "an object"
 )]
 #[case::a_property_value_naming_nothing(
@@ -247,13 +311,31 @@ fn with_property(index: usize, edit: fn(&mut Property)) -> Xfs {
                 Values::Strings(vec![]),
             ],
         },
-        ..file()
+        ..graph()
     },
     "a property value"
 )]
+#[case::a_string_with_a_nul(
+    Xfs {
+        root: Class::Instance {
+            object: 0,
+            id: 0,
+            properties: vec![
+                Values::Classes(vec![]),
+                Values::Strings(vec!["a\0".into()]),
+                Values::Properties(vec![]),
+                Values::Custom(vec![]),
+                raw(0, &[]),
+                Values::Strings(vec![]),
+            ],
+        },
+        ..graph()
+    },
+    "a string value"
+)]
 fn a_model_the_layout_cannot_hold_is_not_written(#[case] xfs: Xfs, #[case] what: &str) {
     for layout in Layout::ALL {
-        let refused = xfs.write(layout);
+        let refused = write(xfs.clone(), layout);
         assert!(
             matches!(&refused, Err(Error::Invalid { what: found, .. }) if *found == what),
             "{layout}: {refused:?}"
@@ -261,7 +343,7 @@ fn a_model_the_layout_cannot_hold_is_not_written(#[case] xfs: Xfs, #[case] what:
     }
 }
 
-/// The file with an object type numbered past `type`'s 15 bits.
+/// The graph with an object type numbered past `type`'s 15 bits.
 fn with_type_past_15_bits() -> Xfs {
     let empty = ObjectType {
         dti: 0,
@@ -275,15 +357,21 @@ fn with_type_past_15_bits() -> Xfs {
             object: 0x8000,
             id: 0,
         },
-        ..file()
+        ..graph()
     }
 }
 
 fn with_custom_parameters(count: usize) -> Xfs {
-    let mut xfs = file();
+    let mut xfs = graph();
     if let Class::Instance { properties, .. } = &mut xfs.root {
         properties[3] = Values::Custom(vec![vec![Text::from("p"); count]]);
     }
+    xfs
+}
+
+fn with_property_count(count: usize) -> Xfs {
+    let mut xfs = graph();
+    xfs.objects[1].properties = vec![property("mValues".into(), 6, Bytes::Fixed(4)); count];
     xfs
 }
 
@@ -294,15 +382,16 @@ fn with_custom_parameters(count: usize) -> Xfs {
 )]
 #[case::an_object_type_past_15_bits(with_type_past_15_bits(), "an object's type")]
 #[case::too_many_custom_parameters(with_custom_parameters(256), "a custom value's parameter count")]
+#[case::prop_num_past_15_bits(with_property_count(0x8000), "prop_num")]
 fn a_value_past_its_field_is_not_written(#[case] xfs: Xfs, #[case] what: &'static str) {
-    assert_eq!(xfs.write(Layout::Pc), Err(Error::Overflow { what }));
+    assert_eq!(write(xfs, Layout::Pc), Err(Error::Overflow { what }));
 }
 
 #[test]
 fn a_custom_value_holds_up_to_255_parameters() {
     let xfs = with_custom_parameters(255);
-    let bytes = xfs.write(Layout::Pc).expect("writes");
-    assert_eq!(Xfs::read(&bytes, Layout::Pc), Ok(xfs));
+    let bytes = write(xfs.clone(), Layout::Pc).expect("writes");
+    assert_eq!(read(&bytes, Layout::Pc), Ok(xfs));
 }
 
 /// A debug build's frames are large: the nesting test runs on a stack of its own.
@@ -338,10 +427,10 @@ fn nesting() {
         }
     };
     let deepest = nested(255);
-    let bytes = deepest.write(Layout::Pc).expect("writes");
-    assert_eq!(Xfs::read(&bytes, Layout::Pc), Ok(deepest));
-    let bytes = nested(256).write(Layout::Pc).expect("writes");
-    let refused = Xfs::read(&bytes, Layout::Pc);
+    let bytes = write(deepest.clone(), Layout::Pc).expect("writes");
+    assert_eq!(read(&bytes, Layout::Pc), Ok(deepest));
+    let bytes = write(nested(256), Layout::Pc).expect("writes");
+    let refused = read(&bytes, Layout::Pc);
     assert!(
         matches!(
             refused,
@@ -362,7 +451,7 @@ fn the_field_table_gives_each_layouts_offsets(
     #[case] slot: usize,
     #[case] setter: usize,
 ) {
-    let rows = Xfs::field_table(layout);
+    let rows = QuestList::field_table(layout);
     let row = |record: &str, name: &str| {
         let row = rows
             .iter()
@@ -370,8 +459,10 @@ fn the_field_table_gives_each_layouts_offsets(
             .expect("the row");
         (row.offset, row.width)
     };
+    assert_eq!(row("HEADER", "major_version"), (Some(4), Some(2)));
     assert_eq!(row("HEADER", "database_size"), (Some(0x14), Some(4)));
     assert_eq!(row("OBJECTDATA", "id"), (Some(0), Some(slot)));
-    assert_eq!(row("PROPERTYDATA", "param32"), (Some(slot), Some(4)));
+    assert_eq!(row("OBJECTDATA", "prop_num"), (Some(slot), Some(4)));
+    assert_eq!(row("PROPERTYDATA", "bytes"), (Some(slot), Some(4)));
     assert_eq!(row("PROPERTYDATA", "setter"), (Some(setter), Some(4)));
 }
