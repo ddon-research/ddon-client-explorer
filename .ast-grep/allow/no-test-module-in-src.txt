@@ -10,5 +10,3 @@ crates/ddon-schema/src/float.rs
 crates/ddon-schema/src/lib.rs
 crates/ddon-schema/src/montage.rs
 crates/ddon-schema/src/scheduler.rs
-crates/ddon-schema/src/stage_layout.rs
-crates/ddon-schema/src/zone.rs

@@ -31,12 +31,10 @@ pub use values::{Class, PropertyRef, PropertyTarget, Root, Values};
 use crate::core::{
     Ctx, FieldTable, KNOWN_VERSION, Magic, Rest, Version16, VersionStatus, position, refused,
 };
-use crate::stream::{Reader, Writer};
-use crate::{Error, Layout, Text};
-use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+use crate::{Error, Text};
+use binrw::{BinRead, BinResult, BinWrite, binrw};
 use database::{Plan, read_database, write_database};
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Seek, Write};
 
 /// `HEADER::magic`, `XFS\0`.
 pub const MAGIC: u32 = 0x0053_4658;
@@ -160,56 +158,41 @@ pub enum Bytes {
     Fixed(u16),
 }
 
-impl Xfs {
-    /// Reads one graph where `reader` stands, its magic and major version first, and leaves
-    /// the reader after the root (`MtSerializer::deserializeBinary` on another class's reader;
-    /// that class's own version fixes the graph's major).
-    pub(crate) fn read_from(reader: &mut Reader<'_>, layout: Layout) -> Result<Self, Error> {
-        reader
-            .binrw::<Embedded<Self>>(Ctx::new(layout), "the XFS graph")
-            .map(|embedded| embedded.0)
-    }
-
-    /// Writes the graph, its magic and major version first, after what `writer` holds
-    /// (`MtSerializer::serializeBinary`).
-    pub(crate) fn write_to(&self, writer: &mut Writer, layout: Layout) -> Result<(), Error> {
-        writer.binrw(&Embedded(self), Ctx::new(layout))
-    }
+/// Reads one graph inside another class's stream, its magic and major version first
+/// (`MtSerializer::deserializeBinary` on that class's reader, whose own version fixes the
+/// graph's major at 15).
+#[binrw::parser(reader, endian)]
+pub(crate) fn read_graph(ctx: Ctx) -> BinResult<Xfs> {
+    Magic::<MAGIC>::read_options(reader, endian, ())?;
+    let pos = position(reader)?;
+    Version16::<MAJOR_VERSION>::read_options(reader, endian, ()).map_err(|_| {
+        refused(
+            pos,
+            Error::Invalid {
+                what: "the XFS graph's major version",
+                why: "a graph inside another class's stream is major version 15",
+            },
+        )
+    })?;
+    Xfs::read_options(reader, endian, ctx)
 }
 
-/// A graph inside another class's stream: the magic and major version 15, then the graph.
-struct Embedded<X>(X);
-
-impl BinRead for Embedded<Xfs> {
-    type Args<'a> = Ctx;
-
-    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
-        Magic::<MAGIC>::read_options(reader, endian, ())?;
-        let pos = position(reader)?;
-        Version16::<MAJOR_VERSION>::read_options(reader, endian, ()).map_err(|_| {
-            refused(
-                pos,
-                Error::Invalid {
-                    what: "the XFS graph's major version",
-                    why: "a graph inside another class's stream is major version 15",
-                },
-            )
-        })?;
-        Xfs::read_options(reader, endian, ctx).map(Self)
-    }
+/// Writes one graph inside another class's stream, its magic and major version first
+/// (`MtSerializer::serializeBinary`).
+#[binrw::writer(writer, endian)]
+pub(crate) fn write_graph(xfs: &Xfs, ctx: Ctx) -> BinResult<()> {
+    Magic::<MAGIC>.write_options(writer, endian, ())?;
+    Version16::<MAJOR_VERSION>.write_options(writer, endian, ())?;
+    xfs.write_options(writer, endian, ctx)
 }
 
-impl BinWrite for Embedded<&Xfs> {
-    type Args<'a> = Ctx;
+/// A graph as a field: of variable width.
+impl crate::core::FieldType for Xfs {
+    fn kind(_: Ctx) -> &'static str {
+        "XFS"
+    }
 
-    fn write_options<W: Write + Seek>(
-        &self,
-        writer: &mut W,
-        endian: Endian,
-        ctx: Ctx,
-    ) -> BinResult<()> {
-        Magic::<MAGIC>.write_options(writer, endian, ())?;
-        Version16::<MAJOR_VERSION>.write_options(writer, endian, ())?;
-        self.0.write_options(writer, endian, ctx)
+    fn width(_: Ctx) -> Option<usize> {
+        None
     }
 }

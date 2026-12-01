@@ -3,8 +3,6 @@
 //! every resource format here shares.
 
 use crate::Error;
-use crate::core::{Ctx, Parsed, emit_binrw, parse_binrw};
-use binrw::{BinRead, BinWrite};
 
 /// A cursor over a file's bytes that fails closed: every read names what it reads, and a read
 /// past the end is [`Error::Truncated`].
@@ -19,25 +17,9 @@ impl<'a> Reader<'a> {
         Self { bytes, at: 0 }
     }
 
-    /// The cursor's offset from the start.
-    pub(crate) const fn at(&self) -> usize {
-        self.at
-    }
-
     /// The bytes after the cursor.
     pub(crate) const fn remaining(&self) -> usize {
         self.bytes.len() - self.at
-    }
-
-    /// A binrw record at the cursor, read in `ctx`, which the cursor then passes.
-    pub(crate) fn binrw<T>(&mut self, ctx: Ctx, what: &'static str) -> Result<T, Error>
-    where
-        T: for<'b> BinRead<Args<'b> = Ctx>,
-    {
-        let rest = self.bytes.get(self.at..).unwrap_or_default();
-        let Parsed { value, end } = parse_binrw(rest, ctx, what)?;
-        self.at += end;
-        Ok(value)
     }
 
     /// The next `count` bytes.
@@ -57,10 +39,6 @@ impl<'a> Reader<'a> {
         Ok(array)
     }
 
-    pub(crate) fn u8(&mut self, what: &'static str) -> Result<u8, Error> {
-        self.array::<1>(what).map(|[byte]| byte)
-    }
-
     pub(crate) fn u16(&mut self, what: &'static str) -> Result<u16, Error> {
         self.array(what).map(u16::from_le_bytes)
     }
@@ -72,58 +50,6 @@ impl<'a> Reader<'a> {
     pub(crate) fn u64(&mut self, what: &'static str) -> Result<u64, Error> {
         self.array(what).map(u64::from_le_bytes)
     }
-
-    pub(crate) fn s32(&mut self, what: &'static str) -> Result<i32, Error> {
-        self.array(what).map(i32::from_le_bytes)
-    }
-
-    pub(crate) fn f32(&mut self, what: &'static str) -> Result<f32, Error> {
-        self.array(what).map(f32::from_le_bytes)
-    }
-
-    /// `N` consecutive `f32`s: a vector, a matrix, a bounding volume.
-    pub(crate) fn f32s<const N: usize>(&mut self, what: &'static str) -> Result<[f32; N], Error> {
-        let mut values = [0.0; N];
-        for value in &mut values {
-            *value = self.f32(what)?;
-        }
-        Ok(values)
-    }
-
-    /// A bool stored in one byte as 0 or 1; any other value would not survive the round trip.
-    pub(crate) fn bool(&mut self, what: &'static str) -> Result<bool, Error> {
-        let at = self.at;
-        match self.u8(what)? {
-            0 => Ok(false),
-            1 => Ok(true),
-            found => Err(Error::Unexpected {
-                what,
-                at,
-                found: found.into(),
-                expected: 1,
-            }),
-        }
-    }
-
-    /// `MtDataReader::readString`'s bytes: up to the NUL, which the cursor passes.
-    pub(crate) fn cstring(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
-        let rest = self.bytes.get(self.at..).unwrap_or_default();
-        let length = rest
-            .iter()
-            .position(|byte| *byte == 0)
-            .ok_or(Error::Truncated { what, at: self.at })?;
-        let text = self.take(length, what)?;
-        self.at += 1;
-        Ok(text)
-    }
-
-    /// The end of the file: no byte may follow the last field.
-    pub(crate) fn finish(&self) -> Result<(), Error> {
-        match self.bytes.len() - self.at {
-            0 => Ok(()),
-            count => Err(Error::Trailing { at: self.at, count }),
-        }
-    }
 }
 
 /// The writer's side: values appended little-endian.
@@ -133,19 +59,6 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
-    /// A binrw record, written in `ctx`.
-    pub(crate) fn binrw<T>(&mut self, value: &T, ctx: Ctx) -> Result<(), Error>
-    where
-        T: for<'b> BinWrite<Args<'b> = Ctx>,
-    {
-        self.bytes.extend(emit_binrw(value, ctx)?);
-        Ok(())
-    }
-
-    pub(crate) fn u8(&mut self, value: u8) {
-        self.bytes.push(value);
-    }
-
     pub(crate) fn u16(&mut self, value: u16) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
@@ -156,38 +69,6 @@ impl Writer {
 
     pub(crate) fn u64(&mut self, value: u64) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    pub(crate) fn s32(&mut self, value: i32) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    pub(crate) fn f32(&mut self, value: f32) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    /// Consecutive `f32`s.
-    pub(crate) fn f32s(&mut self, values: &[f32]) {
-        for value in values {
-            self.f32(*value);
-        }
-    }
-
-    pub(crate) fn bool(&mut self, value: bool) {
-        self.u8(u8::from(value));
-    }
-
-    /// A NUL-terminated string; a NUL inside would end it early on the way back, so it is refused.
-    pub(crate) fn cstring(&mut self, text: &[u8], what: &'static str) -> Result<(), Error> {
-        if text.contains(&0) {
-            return Err(Error::Invalid {
-                what,
-                why: "a string holds a NUL",
-            });
-        }
-        self.bytes.extend_from_slice(text);
-        self.bytes.push(0);
-        Ok(())
     }
 
     /// A count or size as the u32 the format stores.

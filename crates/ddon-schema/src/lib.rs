@@ -30,6 +30,7 @@
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
+//! [`stage_adjoin`] (rStageAdjoinList),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`]; [`catalog`], which class reads which file.
 
@@ -59,6 +60,7 @@ pub mod scheduler;
 pub mod sound_bank;
 pub mod sound_request;
 pub mod sound_source_ogg;
+pub mod stage_adjoin;
 pub mod stage_layout;
 pub mod stream_request;
 pub mod tbl2;
@@ -223,6 +225,13 @@ impl Text {
             Self::Utf8(text) => text.as_bytes(),
             Self::Bytes(bytes) => bytes,
         }
+    }
+}
+
+/// The empty text.
+impl Default for Text {
+    fn default() -> Self {
+        Self::Utf8(String::new())
     }
 }
 
