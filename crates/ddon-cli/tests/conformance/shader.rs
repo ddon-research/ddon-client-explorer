@@ -3,6 +3,7 @@
 //! counts, and the models' input-layout handles resolve through the effect file's layouts.
 //! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
 
+use crate::support::{FamilyInfo, walked};
 use ddon_container::{Archive, Cipher};
 use ddon_schema::Layout;
 use ddon_schema::core::Resource;
@@ -11,15 +12,18 @@ use ddon_schema::shader::{Effect, ObjectBody, Shader};
 use ddon_schema::shader_package::ShaderPackage;
 use std::path::{Path, PathBuf};
 
-/// The classes whose files are beside `rom`, which this module reads.
-pub(crate) const BESIDE_ROM: [&str; 2] = ["rShader2", "rShaderPackage"];
+/// The shader classes' files lie beside `rom`, and this module reads them.
+pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
+    beside_rom: &["rShader2", "rShaderPackage"],
+    ..FamilyInfo::NONE
+};
 
 /// The effect file's path under a client's native folder.
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
 
 #[test]
 fn the_shader_files_round_trip_and_the_models_layouts_resolve() {
-    let Some((rom, paths)) = super::walked() else {
+    let Some((rom, paths)) = walked() else {
         return;
     };
     let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);

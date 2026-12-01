@@ -1,0 +1,228 @@
+//! The sound classes: their files are counted by version status, the banks and requests write
+//! back byte for byte with their derived ranges left out, and a sample of the waves converts to
+//! WAV and FLAC. The streams beside `rom` (`nativePC/sound`) each read, write back byte for
+//! byte and have every Ogg page checked, and a sample of them decodes to WAV.
+
+use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, format_of, run_cli};
+use crate::support::{shown, walked};
+use ddon_cli::verify;
+use ddon_schema::Layout;
+use ddon_schema::catalog::{Kind, ResourceId};
+use ddon_schema::core::Resource;
+use ddon_schema::sound_bank::SoundBank;
+use ddon_schema::sound_request::SoundRequest;
+use ddon_schema::sound_source_ogg::OggVorbis;
+use ddon_schema::stream_request::SoundStreamRequest;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
+    versioned: &["rSoundBank", "rSoundRequest", "rSoundStreamRequest"],
+    beside_rom: &[OggVorbis::CLASS],
+    ..FamilyInfo::NONE
+};
+
+/// One wave in this many is converted, each file name once.
+const WAVE_SAMPLE: usize = 40;
+/// One stream in this many is decoded.
+const STREAM_SAMPLE: usize = 100;
+
+/// Each class whose ranges derive from the rest of the model, with its file's model written
+/// with those left out.
+const STRIPPED: [(&str, Stripped); 3] = [
+    (SoundBank::CLASS, |bytes| {
+        let Ok(SoundBank::V4(mut bank)) = SoundBank::read(bytes, Layout::Pc) else {
+            return None;
+        };
+        for program in &mut bank.programs {
+            program.first_element = None;
+        }
+        Some(SoundBank::V4(bank).write(Layout::Pc))
+    }),
+    (SoundRequest::CLASS, |bytes| {
+        let Ok(SoundRequest::V3(mut request)) = SoundRequest::read(bytes, Layout::Pc) else {
+            return None;
+        };
+        for set in &mut request.speaker_sets {
+            set.speaker = None;
+        }
+        Some(SoundRequest::V3(request).write(Layout::Pc))
+    }),
+    (SoundStreamRequest::CLASS, |bytes| {
+        let Ok(SoundStreamRequest::V2(mut request)) = SoundStreamRequest::read(bytes, Layout::Pc)
+        else {
+            return None;
+        };
+        for set in &mut request.speaker_sets {
+            set.speaker = None;
+        }
+        for curve in &mut request.curves {
+            curve.element = None;
+        }
+        Some(SoundStreamRequest::V2(request).write(Layout::Pc))
+    }),
+];
+
+#[test]
+fn every_ranged_file_writes_back_without_its_derived_fields() {
+    every_file_writes_back_stripped(&STRIPPED);
+}
+
+#[test]
+fn a_sample_of_the_waves_converts_to_wav_and_flac() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let waves: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| {
+            format_of(path).is_some_and(|info| info.kind == Kind::Resource(ResourceId::Wave))
+        })
+        .collect();
+    let mut names = std::collections::BTreeSet::new();
+    let sample: Vec<&str> = waves
+        .iter()
+        .step_by(WAVE_SAMPLE)
+        .filter(|path| names.insert(path.file_name().map(std::ffi::OsStr::to_ascii_lowercase)))
+        .map(|path| path.to_str().expect("a UTF-8 client path"))
+        .collect();
+    let out = tempfile::tempdir().expect("a temporary folder");
+    let out = out.path().to_str().expect("a UTF-8 temporary path");
+    for target in ["wav", "flac"] {
+        let mut argv = vec!["sound"];
+        argv.extend(&sample);
+        argv.extend(["--to", target, "--out", out]);
+        let (result, output) = run_cli(&argv);
+        assert!(result.is_ok(), "{target} under {}: {output}", rom.display());
+        for line in output.lines() {
+            eprintln!("conformance: sound --to {target}: {line}");
+        }
+        let converted = format!("converted\t{}", sample.len());
+        assert!(output.lines().any(|line| line == converted), "{output}");
+    }
+}
+
+/// The PC client's streams, `nativePC/sound` beside `rom`, sorted; `None` (reported
+/// `unavailable`) without that folder.
+fn streams(rom: &Path) -> Option<Vec<PathBuf>> {
+    let folder = rom.parent().map(|native| native.join("sound"));
+    let Some(folder) = folder.filter(|folder| folder.is_dir()) else {
+        eprintln!("conformance: streams unavailable (no nativePC/sound beside rom)");
+        return None;
+    };
+    let mut streams: Vec<PathBuf> = verify::walk(&folder)
+        .expect("the streams list")
+        .into_iter()
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == OggVorbis::EXTENSION)
+        })
+        .collect();
+    streams.sort();
+    Some(streams)
+}
+
+#[test]
+fn every_stream_reads_writes_back_and_its_pages_check() {
+    use rayon::prelude::*;
+    let Some((rom, _)) = walked() else {
+        return;
+    };
+    let Some(streams) = streams(&rom) else {
+        return;
+    };
+    let checked: Vec<Result<([u8; 4], usize), String>> = streams
+        .par_iter()
+        .map(|path| {
+            let bytes = std::fs::read(path).expect("the stream reads");
+            let failed = |error: ddon_schema::Error| format!("{}: {error}", shown(path, &rom));
+            let stream = OggVorbis::read(&bytes, Layout::Pc).map_err(failed)?;
+            let pages = stream.checked_pages().map_err(failed)?;
+            if stream.write(Layout::Pc).map_err(failed)? != bytes {
+                return Err(format!("{}: differs", shown(path, &rom)));
+            }
+            Ok((stream.key, pages))
+        })
+        .collect();
+    let mut keys = BTreeMap::<String, usize>::new();
+    let mut pages = 0;
+    let mut failures = Vec::new();
+    for result in checked {
+        match result {
+            Ok((key, count)) => {
+                *keys
+                    .entry(String::from_utf8_lossy(&key).into_owned())
+                    .or_default() += 1;
+                pages += count;
+            }
+            Err(failure) => failures.push(failure),
+        }
+    }
+    for (key, count) in &keys {
+        eprintln!("conformance: rSoundSourceOggVorbis key {key:?}: {count} files");
+    }
+    eprintln!(
+        "conformance: rSoundSourceOggVorbis: {} files, {pages} pages, every CRC-32 checked: {} \
+         failures",
+        streams.len(),
+        failures.len()
+    );
+    let shown = &failures[..failures.len().min(20)];
+    assert!(failures.is_empty(), "{} failed: {shown:#?}", failures.len());
+    assert!(!streams.is_empty(), "no stream under nativePC/sound");
+}
+
+#[test]
+fn a_sample_of_the_streams_decodes_to_wav() {
+    let Some((rom, _)) = walked() else {
+        return;
+    };
+    let Some(streams) = streams(&rom) else {
+        return;
+    };
+    let mut names = std::collections::BTreeSet::new();
+    let sample: Vec<&str> = streams
+        .iter()
+        .step_by(STREAM_SAMPLE)
+        .filter(|path| names.insert(path.file_name().map(std::ffi::OsStr::to_ascii_lowercase)))
+        .map(|path| path.to_str().expect("a UTF-8 client path"))
+        .collect();
+    let out = tempfile::tempdir().expect("a temporary folder");
+    let mut argv = vec!["sound"];
+    argv.extend(&sample);
+    let folder = out.path().to_str().expect("a UTF-8 temporary path");
+    argv.extend(["--to", "wav", "--out", folder]);
+    let (result, output) = run_cli(&argv);
+    assert!(result.is_ok(), "{output}");
+    let converted = format!("converted\t{}", sample.len());
+    assert!(output.lines().any(|line| line == converted), "{output}");
+    let mut shapes = BTreeMap::<(u32, u16), (usize, u64)>::new();
+    let (mut shortest, mut longest) = (u64::MAX, 0);
+    for path in &sample {
+        let name = Path::new(path).with_extension("wav");
+        let name = name.file_name().expect("a file name");
+        let wav = hound::WavReader::open(out.path().join(name)).expect("the WAV reads");
+        let spec = wav.spec();
+        let frames = u64::from(wav.duration());
+        assert!(frames > 0, "{path}: no sample");
+        let shape = shapes.entry((spec.sample_rate, spec.channels)).or_default();
+        shape.0 += 1;
+        shape.1 += frames;
+        let millis = frames * 1000 / u64::from(spec.sample_rate);
+        shortest = shortest.min(millis);
+        longest = longest.max(millis);
+    }
+    for ((rate, channels), (count, frames)) in shapes {
+        eprintln!(
+            "conformance: sound .sngw: {count} streams at {rate} Hz, {channels} channels, \
+             {} s in all",
+            frames / u64::from(rate)
+        );
+    }
+    eprintln!(
+        "conformance: sound .sngw: {} of {} streams (one in {STREAM_SAMPLE}, each name once) \
+         decoded to WAV, {shortest} ms to {longest} ms",
+        sample.len(),
+        streams.len()
+    );
+}
