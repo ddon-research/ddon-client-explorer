@@ -490,3 +490,167 @@ fn a_stream_request_of_another_version_reads_as_bytes() {
     assert_eq!(expected.version_status(), VersionStatus::Unknown(3));
     assert_eq!(expected.write(Layout::Pc), Ok(bytes));
 }
+
+/// Whether each set of a request read back starts where the one before it ends, inside the
+/// speakers, -1 for an empty one.
+fn sets_hold(sets: &[SpeakerSet], speakers: usize) -> bool {
+    let mut next = 0i64;
+    for set in sets {
+        let expected = if set.speaker_num == 0 { -1 } else { next };
+        if set.speaker != Some(SignedWord(expected)) {
+            return false;
+        }
+        next += i64::from(set.speaker_num);
+    }
+    usize::try_from(next).is_ok_and(|end| end <= speakers)
+}
+
+#[rstest]
+#[case::add_a_speaker_set(
+    |request: &mut StreamRequest| {
+        request.speakers.push(speaker());
+        request.speaker_sets.push(SpeakerSet { speaker: None, ..speaker_set(0, 1) });
+    },
+    None
+)]
+#[case::remove_a_speaker_set(
+    |request: &mut StreamRequest| {
+        request.speaker_sets.remove(0);
+        for set in &mut request.speaker_sets { set.speaker = None; }
+    },
+    None
+)]
+#[case::remove_a_curve(
+    |request: &mut StreamRequest| {
+        request.curves.remove(0);
+        request.curve_elements.remove(0);
+        for curve in &mut request.curves { curve.element = None; }
+        for speaker in &mut request.speakers { speaker.directional_curve = SignedWord(-1); }
+    },
+    None
+)]
+#[case::a_speaker_range_one_past_the_speakers(
+    |request: &mut StreamRequest| {
+        request.speaker_sets[1].speaker_num = 2;
+        request.speaker_sets[1].speaker = None;
+    },
+    Some(Error::Field {
+        record: "speaker set".to_owned(),
+        field: "ranges",
+        why: "hold 3 items, past the 2 the list holds".to_owned(),
+    })
+)]
+#[case::a_speaker_that_disagrees(
+    |request: &mut StreamRequest| request.speaker_sets[1].speaker = Some(SignedWord(0)),
+    Some(Error::Field {
+        record: "speaker set 1".to_owned(),
+        field: "mpSpeaker",
+        why: "is SignedWord(0), not the computed SignedWord(1)".to_owned(),
+    })
+)]
+#[case::a_speaker_set_index_one_past_the_sets(
+    |request: &mut StreamRequest| request.elements[0].speaker_set_index = 2,
+    Some(Error::Field {
+        record: "element 0".to_owned(),
+        field: "mSpeakerSetIndex",
+        why: "is 2, past the 2 it can name".to_owned(),
+    })
+)]
+#[case::a_stream_index_one_past_the_streams(
+    |request: &mut StreamRequest| request.elements[0].src_file_name_table_index = 2,
+    Some(Error::Field {
+        record: "element 0".to_owned(),
+        field: "mSrcFileNameTableIndex",
+        why: "is 2, past the 2 it can name".to_owned(),
+    })
+)]
+#[case::a_curve_index_one_past_the_curves(
+    |request: &mut StreamRequest| request.speakers[0].directional_curve = SignedWord(2),
+    Some(Error::Field {
+        record: "speaker 0".to_owned(),
+        field: "mpDirectionalCurve",
+        why: "is 2, past the 2 it can name".to_owned(),
+    })
+)]
+fn an_edited_stream_request_writes_ranges_and_indices_it_can_follow(
+    #[case] edit: fn(&mut StreamRequest),
+    #[case] refused: Option<Error>,
+) {
+    let mut request = stream_request_of(&[Some("a"), Some("b")], 2);
+    edit(&mut request);
+    let written = SoundStreamRequest::V2(request).write(Layout::Pc);
+    match refused {
+        Some(refused) => assert_eq!(written, Err(refused)),
+        None => match SoundStreamRequest::read(&written.expect("writes"), Layout::Pc) {
+            Ok(SoundStreamRequest::V2(read)) => {
+                assert!(
+                    sets_hold(&read.speaker_sets, read.speakers.len()),
+                    "{read:?}"
+                );
+                let mut next = 0i64;
+                for curve in &read.curves {
+                    assert_eq!(curve.element, Some(SignedWord(next)));
+                    next += i64::from(curve.element_num);
+                }
+            }
+            other => assert!(other.is_err(), "reads back as version 2"),
+        },
+    }
+}
+
+#[rstest]
+#[case::a_speaker_set_index_one_past_the_sets(
+    |request: &mut Request| request.elements[0].speaker_set_index = 1,
+    Some(Error::Field {
+        record: "element 0".to_owned(),
+        field: "mSpeakerSetIndex",
+        why: "is 1, past the 1 it can name".to_owned(),
+    })
+)]
+#[case::remove_a_speaker(
+    |request: &mut Request| {
+        request.speakers.clear();
+        request.speaker_sets[0].speaker_num = 0;
+        request.speaker_sets[0].speaker = None;
+    },
+    None
+)]
+fn an_edited_request_writes_ranges_and_indices_it_can_follow(
+    #[case] edit: fn(&mut Request),
+    #[case] refused: Option<Error>,
+) {
+    let mut request = request_of(&[0], &["a"], 1, 1);
+    edit(&mut request);
+    let written = SoundRequest::V3(request).write(Layout::Pc);
+    match refused {
+        Some(refused) => assert_eq!(written, Err(refused)),
+        None => match SoundRequest::read(&written.expect("writes"), Layout::Pc) {
+            Ok(SoundRequest::V3(read)) => {
+                assert!(
+                    sets_hold(&read.speaker_sets, read.speakers.len()),
+                    "{read:?}"
+                );
+            }
+            other => assert!(other.is_err(), "reads back as version 3"),
+        },
+    }
+}
+
+#[test]
+fn a_stream_request_without_its_ranges_writes_the_same_bytes() {
+    let bytes = stream_request(&[Some("a"), Some("b")], 2)
+        .write(Layout::Pc)
+        .expect("writes");
+    let mut read = match SoundStreamRequest::read(&bytes, Layout::Pc) {
+        Ok(SoundStreamRequest::V2(read)) => Some(read),
+        _ => None,
+    }
+    .expect("the request reads back");
+    for set in &mut read.speaker_sets {
+        set.speaker = None;
+    }
+    for curve in &mut read.curves {
+        curve.element = None;
+    }
+    assert_eq!(SoundStreamRequest::V2(read).write(Layout::Pc), Ok(bytes));
+}

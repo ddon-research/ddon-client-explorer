@@ -370,3 +370,89 @@ fn another_magic_is_refused(#[case] read: Result<(), Error>) {
         "{read:?}"
     );
 }
+
+/// The bank's programs with their first elements left out.
+fn strip_bank(bank: &mut Bank) {
+    for program in &mut bank.programs {
+        program.first_element = None;
+    }
+}
+
+/// Whether each program of a bank read back starts where the one before it ends, inside the
+/// element list.
+fn bank_ranges_hold(bank: &Bank) -> bool {
+    let mut next = 0u64;
+    for program in &bank.programs {
+        if program.first_element != Some(Word(next)) {
+            return false;
+        }
+        next += u64::from(program.element_num);
+    }
+    usize::try_from(next).is_ok_and(|end| end <= bank.elements.len())
+}
+
+#[rstest]
+#[case::add_an_element(
+    |bank: &mut Bank| {
+        strip_bank(bank);
+        bank.programs[0].element_num += 1;
+        bank.elements.insert(0, bank.elements[1].clone());
+    },
+    None
+)]
+#[case::remove_an_element(
+    |bank: &mut Bank| {
+        strip_bank(bank);
+        bank.programs[0].element_num = 0;
+        bank.elements.remove(0);
+    },
+    None
+)]
+#[case::remove_a_program(|bank: &mut Bank| { strip_bank(bank); bank.programs.remove(0); }, None)]
+#[case::add_a_program(
+    |bank: &mut Bank| { strip_bank(bank); bank.programs.push(Program { first_element: None, ..program(0, 2) }); },
+    None
+)]
+#[case::a_range_one_past_the_elements(
+    |bank: &mut Bank| { strip_bank(bank); bank.programs[2].element_num = 4; },
+    Some(Error::Field {
+        record: "program".to_owned(),
+        field: "ranges",
+        why: "hold 6 items, past the 5 the list holds".to_owned(),
+    })
+)]
+#[case::a_first_element_that_disagrees(
+    |bank: &mut Bank| bank.programs[1].first_element = Some(Word(0)),
+    Some(Error::Field {
+        record: "program 1".to_owned(),
+        field: "mpElements",
+        why: "is Word(0), not the computed Word(1)".to_owned(),
+    })
+)]
+fn an_edited_bank_writes_ranges_its_programs_can_find(
+    #[case] edit: fn(&mut Bank),
+    #[case] refused: Option<Error>,
+) {
+    let mut bank = bank_of(3, 5, 1);
+    edit(&mut bank);
+    let written = SoundBank::V4(bank).write(Layout::Pc);
+    match refused {
+        Some(refused) => assert_eq!(written, Err(refused)),
+        None => match SoundBank::read(&written.expect("writes"), Layout::Pc) {
+            Ok(SoundBank::V4(read)) => assert!(bank_ranges_hold(&read), "{read:?}"),
+            other => assert!(other.is_err(), "reads back as version 4"),
+        },
+    }
+}
+
+#[test]
+fn a_bank_without_its_first_elements_writes_the_same_bytes() {
+    let bytes = bank(3, 5, 1).write(Layout::Pc).expect("writes");
+    let mut read = match SoundBank::read(&bytes, Layout::Pc) {
+        Ok(SoundBank::V4(read)) => Some(read),
+        _ => None,
+    }
+    .expect("the bank reads back");
+    strip_bank(&mut read);
+    assert_eq!(SoundBank::V4(read).write(Layout::Pc), Ok(bytes));
+}

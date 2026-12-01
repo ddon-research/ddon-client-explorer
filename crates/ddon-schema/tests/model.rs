@@ -258,3 +258,70 @@ fn the_field_table_takes_the_layout_width(
     assert_eq!((connect.offset, connect.kind), (Some(0x24), "u32 : 16"));
     assert_eq!(row(&rows, "JOINT_INFO", "parent").kind, "u32 : 8");
 }
+
+#[rstest]
+#[case::add_a_primitive(|model: &mut Model| {
+    model.vertex_num = None;
+    model.polygon_num = None;
+    model.primitives.push(primitive(0));
+}, None)]
+#[case::remove_a_primitive(|model: &mut Model| {
+    model.vertex_num = None;
+    model.polygon_num = None;
+    model.primitives.pop();
+}, None)]
+#[case::a_vertex_total_that_disagrees(
+    |model: &mut Model| model.vertex_num = Some(1),
+    Some(Error::Field {
+        record: "MODEL_HDR".to_owned(),
+        field: "vertex_num",
+        why: "is 1, not the computed 600".to_owned(),
+    })
+)]
+#[case::a_polygon_total_that_disagrees(
+    |model: &mut Model| model.polygon_num = Some(0),
+    Some(Error::Field {
+        record: "MODEL_HDR".to_owned(),
+        field: "polygon_num",
+        why: "is 0, not the computed 2".to_owned(),
+    })
+)]
+fn an_edited_model_writes_totals_of_its_primitives(
+    #[case] edit: fn(&mut Model),
+    #[case] refused: Option<Error>,
+) {
+    let mut model = body(1, 2, 3, false);
+    edit(&mut model);
+    let written = ModelFile::V210(model).write(Layout::Pc);
+    match refused {
+        Some(refused) => assert_eq!(written, Err(refused)),
+        None => match ModelFile::read(&written.expect("writes"), Layout::Pc) {
+            Ok(ModelFile::V210(read)) => {
+                let vertices: u32 = read
+                    .primitives
+                    .iter()
+                    .map(|p| u32::from(p.vertex_num))
+                    .sum();
+                let indices: u32 = read.primitives.iter().map(|p| p.index_num).sum();
+                assert_eq!(
+                    (read.vertex_num, read.polygon_num),
+                    (Some(vertices), Some(indices / 3))
+                );
+            }
+            other => assert!(other.is_err(), "reads back as version 210"),
+        },
+    }
+}
+
+#[test]
+fn a_model_without_its_totals_writes_the_same_bytes() {
+    let bytes = model(1, 2, 3, false).write(Layout::Pc).expect("writes");
+    let mut read = match ModelFile::read(&bytes, Layout::Pc) {
+        Ok(ModelFile::V210(read)) => Some(read),
+        _ => None,
+    }
+    .expect("the model reads back");
+    read.vertex_num = None;
+    read.polygon_num = None;
+    assert_eq!(ModelFile::V210(read).write(Layout::Pc), Ok(bytes));
+}
