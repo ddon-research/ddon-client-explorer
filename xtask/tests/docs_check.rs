@@ -1,8 +1,13 @@
-use super::pages::{self, Member};
-use super::sources::Header;
-use super::{Agreement, Docs, Kind, Provenance, SchemaClass, Side, agree, compare, print_md};
+//! `docs-check`'s comparison over synthetic pages and headers: each disagreement with the
+//! side the header supports, the report's counts, and how a page and a header are read.
+
 use ddon_schema::FieldRow;
 use rstest::rstest;
+use xtask::docs_check::pages::{self, Member};
+use xtask::docs_check::sources::Header;
+use xtask::docs_check::{
+    Agreement, Docs, Kind, Provenance, SchemaClass, Side, agree, compare, print_md,
+};
 
 /// A resource class's page: its own members, a nested type with a base on a data class's
 /// page, a nested type the schema does not read, a type with no members and an enum.

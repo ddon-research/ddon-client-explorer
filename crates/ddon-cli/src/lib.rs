@@ -26,7 +26,6 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
-pub mod docs_check;
 pub mod document;
 pub mod fields;
 pub mod verify;
@@ -79,10 +78,6 @@ enum Command {
     /// Print each class's field table from the schema: each field's record, name, type, offset
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
-    /// Compare each class's field table with the client docs' class pages, both ways, and
-    /// report each disagreement with the side the declaring header supports. Exits 1
-    /// when it finds a disagreement or a page it cannot read.
-    DocsCheck(docs_check::DocsCheckArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every
     /// archive, and report per class and per archive format: files, read, round-tripped, the
     /// first failure; then the archives' entries and what each check found. Exits 1 when a
@@ -184,7 +179,6 @@ where
         Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
-        Command::DocsCheck(args) => docs_check::run(&args, &context.files, out)?,
         Command::Verify {
             rom,
             layout,
@@ -223,34 +217,6 @@ mod tests {
     const ROM: &str = "D:/rom";
     /// A folder whose every file round-trips.
     const GOOD: &str = "D:/good";
-    /// The client docs: rMsgSet's page.
-    const DOCS: &str = "D:/docs";
-    /// rMsgSet's page: `cMsgGroup`'s members in memory's order, not the file's, and no
-    /// `cMsgData`.
-    const MSG_SET_PAGE: &str = r"# rMsgSet
-
-| | |
-| --- | --- |
-| Header | `src/rMsgSet.h` |
-
-#### `rMsgSet::cMsgGroup`
-
-| Offset | Field | Type |
-| --- | --- | --- |
-| 0x8 | `mGroupSerial` | `u32` |
-| 0xc | `mGroupType` | `u32` |
-| 0x10 | `mNpcId` | `u32` |
-| 0x14 | `mGroupNameSerial` | `u32` |
-| 0x18 | `mNameDispOff` | `bool` |
-";
-    const MSG_SET_HEADER: &str = r"class rMsgSet : public cResource
-{
-    class cMsgData : public MtObject
-    {
-    };
-};
-";
-
     fn context() -> Context {
         Context {
             client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
@@ -274,7 +240,6 @@ mod tests {
                 "noext",
             ],
             Some(GOOD) => &["b/good.acv", "q.fsm", "notes.txt"],
-            Some(DOCS) => &["reference/rMsgSet.md", "notes.txt"],
             _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
         };
         Ok(files.iter().map(|file| root.join(file)).collect())
@@ -302,8 +267,6 @@ mod tests {
             Some("good.acv") => achievement.write(Layout::Pc),
             Some("q.fsm") => xfs.write(Layout::Pc),
             Some("bad.acv") => Ok(vec![2, 0, 0, 0]),
-            Some("rMsgSet.md") => return Ok(MSG_SET_PAGE.as_bytes().to_vec()),
-            Some("rMsgSet.h") => return Ok(MSG_SET_HEADER.as_bytes().to_vec()),
             _ => return Err(io::Error::other("unreadable")),
         };
         Ok(bytes.expect("the fake file writes"))
@@ -395,7 +358,6 @@ mod tests {
     #[case::import_without_out(&["import", "a.ajp.json"])]
     #[case::sound_without_target(&["sound", "a.xsew", "--out", "b"])]
     #[case::help(&["--help"])]
-    #[case::docs_check_without_docs(&["docs-check"])]
     #[case::fields_in_another_form(&["fields", "--format", "csv"])]
     fn other_arguments_are_left_to_clap(#[case] args: &[&str]) {
         let argv = std::iter::once("ddon-client-explorer").chain(args.iter().copied());
@@ -438,54 +400,6 @@ mod tests {
             matches!(&result, Err(Failure::UnknownClass(name)) if name == "rNone"),
             "{result:?}"
         );
-        assert_eq!(out, "");
-    }
-
-    #[rstest]
-    #[case::the_order(
-        "| order | `cMsgGroup` | mGroupSerial, mNpcId, mGroupNameSerial, mGroupType, mNameDispOff | mGroupSerial, mGroupType, mNpcId, mGroupNameSerial, mNameDispOff | schema |"
-    )]
-    #[case::a_record_no_page_lists(
-        "| record missing | `cMsgData` | members mMsgSerial, mGmdIndex, mMsgType, mJumpGroupSerial, mDispType, mDispTime, mSetMotion, mVoiceReqNo, mTalkFaceType | no member list | schema |"
-    )]
-    #[case::the_count("| Classes compared | 1 |")]
-    fn docs_check_reports_each_disagreement(#[case] line: &str) {
-        let args = [
-            "docs-check",
-            "rMsgSet",
-            "--docs",
-            DOCS,
-            "--sources",
-            "D:/data",
-        ];
-        let (result, out) = outcome(&args, &context());
-        assert!(matches!(result, Err(Failure::Findings(2))), "{result:?}");
-        assert!(out.lines().any(|found| found == line), "{out}");
-    }
-
-    #[test]
-    fn docs_check_writes_json_and_leaves_out_xfs_classes() {
-        let args = [
-            "docs-check",
-            "rMsgSet",
-            "rAIFSM",
-            "--docs",
-            DOCS,
-            "--format",
-            "json",
-        ];
-        let (result, out) = outcome(&args, &context());
-        assert!(matches!(result, Err(Failure::Findings(2))), "{result:?}");
-        let report: serde_json::Value = serde_json::from_str(&out).expect("JSON");
-        assert_eq!(report["classes"], 1);
-        assert_eq!(report["xfs"], 1);
-        assert_eq!(report["findings"][0]["side"], "unresolved");
-    }
-
-    #[test]
-    fn docs_check_of_a_folder_it_cannot_list_fails() {
-        let (result, out) = outcome(&["docs-check", "--docs", "D:/none"], &context());
-        assert!(matches!(result, Err(Failure::Input(_))), "{result:?}");
         assert_eq!(out, "");
     }
 }

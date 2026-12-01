@@ -20,6 +20,7 @@ use clap::{Parser, Subcommand};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
 use xtask::guards;
 
@@ -60,6 +61,10 @@ enum Task {
         #[arg(long)]
         check: bool,
     },
+    /// Compares each class's field table with the client docs' class pages, both ways, and
+    /// reports each disagreement with the side the declaring header supports. Fails when it
+    /// finds a disagreement or a page it cannot read.
+    DocsCheck(DocsCheckArgs),
     /// Writes ddon-explorer's DTI table from the client documentation's extension table.
     Dti {
         /// The client documentation folder (its `reference/versions-and-extensions.md`).
@@ -101,7 +106,17 @@ fn run(task: Task) -> Result<()> {
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
+        Task::DocsCheck(args) => docs_check(&args),
     }
+}
+
+/// `docs-check` over the real file system, its report on stdout.
+fn docs_check(args: &DocsCheckArgs) -> Result<()> {
+    let files = ddon_cli::verify::Files {
+        walk: ddon_cli::verify::walk,
+        read: |path| std::fs::read(path),
+    };
+    xtask::docs_check::run(args, &files, &mut std::io::stdout().lock())
 }
 
 /// The generators' mode from their `--check` flag.

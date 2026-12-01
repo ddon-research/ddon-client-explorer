@@ -1,4 +1,4 @@
-//! `docs-check --docs <dir> [--sources <dir>]`: each class's field table against the client
+//! `cargo xtask docs-check --docs <dir> [--sources <dir>] [--json]`: each class's field table against the client
 //! docs' class pages, both ways. A schema record is matched to the type a page lists (the
 //! class's nested type, or a data class's page), and each of its rows to a member by name, or
 //! by its offset in memory under another name; then the disagreements: a field on one side
@@ -11,10 +11,10 @@ mod diff;
 pub mod pages;
 pub mod sources;
 
-use crate::Failure;
-use crate::fields::{self, TableForm};
-use crate::verify::Files;
+use anyhow::{Result, anyhow, bail};
 use clap::Args;
+use ddon_cli::fields;
+use ddon_cli::verify::Files;
 use ddon_schema::catalog::ClassInfo;
 use ddon_schema::{FieldRow, Layout};
 pub use diff::{Agreement, agree};
@@ -27,19 +27,19 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The arguments of `docs-check`.
-#[derive(Args, Debug)]
-pub(crate) struct DocsCheckArgs {
+#[derive(Args, Debug, Clone)]
+pub struct DocsCheckArgs {
     /// The classes to compare, by name; without one, every class the schema reads.
-    classes: Vec<String>,
+    pub classes: Vec<String>,
     /// The client docs' folder (ddon-data-s2's `docs`), walked for its `.md` pages.
     #[arg(long)]
-    docs: PathBuf,
+    pub docs: PathBuf,
     /// The data repository's root, under which the headers the pages name are read.
     #[arg(long)]
-    sources: Option<PathBuf>,
-    /// The report's form.
-    #[arg(long, default_value = "md")]
-    format: TableForm,
+    pub sources: Option<PathBuf>,
+    /// The report as JSON rather than Markdown.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// The kind of a disagreement.
@@ -106,11 +106,6 @@ pub struct Finding {
 }
 
 /// The client docs' pages, read, with their types by name and their titles.
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod tests_read;
-
 #[derive(Debug, Default)]
 pub struct Docs {
     /// Each page by its path under the docs folder, in path order.
@@ -349,13 +344,12 @@ pub fn compare(classes: &[SchemaClass], docs: &Docs, header: ReadHeader<'_>) -> 
     }
 }
 
-pub(crate) fn run(
-    args: &DocsCheckArgs,
-    files: &Files,
-    out: &mut impl Write,
-) -> Result<(), Failure> {
+/// Runs the check `args` names over the files `files` reads, writing the report to `out`;
+/// fails naming the count of disagreements and unparsed pages when there is one.
+pub fn run(args: &DocsCheckArgs, files: &Files, out: &mut impl Write) -> Result<()> {
     // An XFS class's field table is the container's: each file carries its own classes.
-    let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)?
+    let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)
+        .map_err(|failure| anyhow!("{failure}"))?
         .into_iter()
         .partition(|format| format.family == ddon_schema::core::Family::Xfs);
     let mut classes = Vec::new();
@@ -373,11 +367,14 @@ pub(crate) fn run(
         });
     }
     let mut texts = Vec::new();
-    for path in (files.walk)(&args.docs).map_err(Failure::Input)? {
+    let walked =
+        (files.walk)(&args.docs).map_err(|error| anyhow!("reading the input failed: {error}"))?;
+    for path in walked {
         if path.extension().is_none_or(|extension| extension != "md") {
             continue;
         }
-        let bytes = (files.read)(&path).map_err(Failure::Input)?;
+        let bytes =
+            (files.read)(&path).map_err(|error| anyhow!("reading the input failed: {error}"))?;
         let name = path.strip_prefix(&args.docs).unwrap_or(&path);
         let name = name.to_string_lossy().replace('\\', "/");
         texts.push((name, String::from_utf8_lossy(&bytes).into_owned()));
@@ -392,17 +389,15 @@ pub(crate) fn run(
         xfs: xfs.len(),
         ..compare(&classes, &docs, &header)
     };
-    match args.format {
-        TableForm::Json => {
-            serde_json::to_writer_pretty(&mut *out, &report)
-                .map_err(|error| Failure::Output(error.into()))?;
-            writeln!(out)?;
-        }
-        TableForm::Md => print_md(&report, out)?,
+    if args.json {
+        serde_json::to_writer_pretty(&mut *out, &report)?;
+        writeln!(out)?;
+    } else {
+        print_md(&report, out)?;
     }
     match report.findings.len() + report.unparsed.len() {
         0 => Ok(()),
-        count => Err(Failure::Findings(count)),
+        count => bail!("{count} findings, listed in the output"),
     }
 }
 

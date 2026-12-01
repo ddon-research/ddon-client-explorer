@@ -34,8 +34,6 @@ serde_json.workspace = true
 thiserror.workspace = true
 ddon-explorer.workspace = true
 ddon-schema.workspace = true
-pulldown-cmark.workspace = true
-regex.workspace = true
 walkdir.workspace = true
 
 [dev-dependencies]
