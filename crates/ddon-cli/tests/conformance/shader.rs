@@ -38,6 +38,7 @@ fn the_shader_files_round_trip_and_the_models_layouts_resolve() {
         for file in packages(&path, Layout::Pc) {
             report(&file.name, &file.package, Layout::Pc);
             programs_round_trip(&file, Layout::Pc);
+            hlsl_proof(&file);
         }
     }
     let (resolved, primitives) = resolve(&effect, paths);
@@ -125,6 +126,29 @@ fn packages(path: &Path, layout: Layout) -> Vec<PackageFile> {
             }
         })
         .collect()
+}
+
+/// The package's programs decompiled to HLSL through the CLI and, with the `fxc` `DDON_FXC`
+/// names or the one on PATH, compiled back and compared: the counts and the classes of
+/// difference, as `shader hlsl` prints them.
+fn hlsl_proof(file: &PackageFile) {
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let input = folder.path().join("in.spkg");
+    std::fs::write(&input, &file.bytes).expect("the package writes");
+    let (input, out) = (
+        input.display().to_string(),
+        folder.path().join("hlsl").display().to_string(),
+    );
+    let fxc = std::env::var("DDON_FXC").ok();
+    let mut args = vec!["shader", "hlsl", &input, "--out", &out];
+    if let Some(fxc) = &fxc {
+        args.extend(["--fxc", fxc]);
+    }
+    let (result, printed) = run_cli(&args);
+    assert!(result.is_ok(), "{}: {result:?}", file.name);
+    for line in printed.lines().filter(|line| !line.starts_with("wrote")).take(40) {
+        eprintln!("conformance: shader hlsl {}: {line}", file.name);
+    }
 }
 
 /// The package's programs extracted to files and packed back through the CLI, byte for byte,

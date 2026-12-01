@@ -46,6 +46,7 @@ this repository.
 | `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves to WAV or FLAC. |
 | `shader extract <spkg> --out <dir> [--disasm] [--fxc <fxc>]` | Writes each program of a shader package as a file (`.vso`/`.pso`, a Direct3D 9 token stream on the PC) and `programs.json` with each one's stage, offset and constant table; with `--disasm`, `fxc /dumpbin`'s listing beside each, or `unavailable` without an fxc. |
 | `shader pack <spkg> <dir> --out <spkg>` / `shader replace <spkg> <index> <file> --out <spkg>` | Writes the package again with its programs read from the folder, or one program replaced; a file that is not a token stream of the program's stage is refused. |
+| `shader hlsl <spkg> [--program <n>] --out <dir> [--fxc <fxc>]` | Decompiles each program to HLSL (`<index>_<stage>_<offset>.hlsl`), its constants and samplers declared with their constant-table names and registers; with an fxc, compiles each back with `/Zpr` and lists in `hlsl.json` whether it is byte-identical, instruction-identical or differs, and where. |
 | `export <in…> --to json\|yaml --out <dir>` | Writes each file of a known class as a document naming its class and layout. |
 | `import <in…> --out <dir>` | Writes each document back to its file, byte for byte. |
 | `check <in…> [--layout pc\|ps4]` | Reads each document and writes its file in memory only; exits 1 naming each problem and the place in the document it is at. |

@@ -307,3 +307,177 @@ fn a_replacement_that_is_not_a_program_of_its_stage_is_refused(
     );
     assert!(!out.exists());
 }
+
+/// `ps_3_0`: `mov oC0, v0` from `TEXCOORD0`, as fxc 9.29 compiles it with `/Zpr`.
+const PASS_THROUGH_PIXEL: [u32; 31] = [
+    0xffff_0300,
+    0x0016_fffe,
+    0x4241_5443,
+    0x0000_001c,
+    0x0000_0023,
+    0xffff_0300,
+    0x0000_0000,
+    0x0000_0000,
+    0x0000_0108,
+    0x0000_001c,
+    0x335f_7370,
+    0x4d00_305f,
+    0x6f72_6369,
+    0x7466_6f73,
+    0x2952_2820,
+    0x534c_4820,
+    0x6853_204c,
+    0x7265_6461,
+    0x6d6f_4320,
+    0x656c_6970,
+    0x2e39_2072,
+    0x392e_3932,
+    0x332e_3235,
+    0x0031_3131,
+    0x0200_001f,
+    0x8000_0005,
+    0x900f_0000,
+    0x0200_0001,
+    0x800f_0800,
+    0x90e4_0000,
+    0x0000_ffff,
+];
+
+/// `vs_3_0`: the position offset by `fScreenHalfPixelOffset` at `c8`, as fxc 9.29 compiles it
+/// with `/Zpr`.
+const OFFSET_VERTEX: [u32; 54] = [
+    0xfffe_0300,
+    0x0025_fffe,
+    0x4241_5443,
+    0x0000_001c,
+    0x0000_005f,
+    0xfffe_0300,
+    0x0000_0001,
+    0x0000_001c,
+    0x0000_0108,
+    0x0000_0058,
+    0x0000_0030,
+    0x0008_0002,
+    0x0022_0001,
+    0x0000_0048,
+    0x0000_0000,
+    0x7263_5366,
+    0x486e_6565,
+    0x5066_6c61,
+    0x6c65_7869,
+    0x7366_664f,
+    0xab00_7465,
+    0x0003_0001,
+    0x0002_0001,
+    0x0000_0001,
+    0x0000_0000,
+    0x335f_7376,
+    0x4d00_305f,
+    0x6f72_6369,
+    0x7466_6f73,
+    0x2952_2820,
+    0x534c_4820,
+    0x6853_204c,
+    0x7265_6461,
+    0x6d6f_4320,
+    0x656c_6970,
+    0x2e39_2072,
+    0x392e_3932,
+    0x332e_3235,
+    0x0031_3131,
+    0x0200_001f,
+    0x8000_0000,
+    0x900f_0000,
+    0x0200_001f,
+    0x8000_0000,
+    0xe00f_0000,
+    0x0400_0004,
+    0xe001_0000,
+    0xa000_0008,
+    0x91ff_0000,
+    0x9000_0000,
+    0x0200_0001,
+    0xe00e_0000,
+    0x90e4_0000,
+    0x0000_ffff,
+];
+
+#[rstest]
+#[case::the_vertex_program(
+    0,
+    "0000_vs_00000000.hlsl",
+    "float2 fScreenHalfPixelOffset : register(c8);\n\nvoid main(in float4 v0 : POSITION0, out float4 o0 : POSITION0)\n{\n    o0.x = fScreenHalfPixelOffset.x * -v0.w + v0.x;\n    o0.yzw = v0.yzw;\n}\n"
+)]
+#[case::the_pixel_program(
+    1,
+    "0001_ps_000000d8.hlsl",
+    "void main(in float4 v0 : TEXCOORD0, out float4 oC0 : COLOR0)\n{\n    oC0 = v0;\n}\n"
+)]
+fn a_program_decompiles_and_compiles_back_byte_for_byte(
+    #[case] index: usize,
+    #[case] file: &str,
+    #[case] hlsl: &str,
+) {
+    let program = package(
+        vec![tokens(&OFFSET_VERTEX)],
+        vec![tokens(&PASS_THROUGH_PIXEL)],
+    );
+    let (folder, input) = written(&program, Layout::Pc);
+    let out = folder.path().join("hlsl");
+    // The compile runs with the fxc `DDON_FXC` names; without it, through a path that is no
+    // file, and each program's proof is `unavailable`.
+    let fxc = std::env::var_os("DDON_FXC")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file());
+    let named = fxc
+        .clone()
+        .unwrap_or_else(|| folder.path().join("no-fxc.exe"));
+    let (result, report) = run_args(&[
+        "shader",
+        "hlsl",
+        text(&input),
+        "--out",
+        text(&out),
+        "--fxc",
+        text(&named),
+    ]);
+    assert!(result.is_ok(), "{result:?}");
+    assert!(report.starts_with("programs\t2\n"), "{report}");
+    let listing: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("hlsl.json")).expect("hlsl.json"))
+            .expect("JSON");
+    let entry = &listing[index];
+    assert_eq!(entry["file"], file);
+    assert_eq!(
+        std::fs::read_to_string(out.join(file)).ok().as_deref(),
+        Some(hlsl)
+    );
+    let verdict = &entry["verdict"];
+    if fxc.is_some() {
+        assert_eq!(verdict, "byte_identical");
+    } else {
+        assert!(verdict.get("unavailable").is_some(), "{verdict}");
+    }
+}
+
+#[test]
+fn hlsl_of_a_program_the_package_does_not_have_is_refused() {
+    let (folder, input) = written(
+        &package(vec![vertex_program()], vec![pixel_program()]),
+        Layout::Pc,
+    );
+    let out = folder.path().join("hlsl");
+    let (result, _) = run_args(&[
+        "shader",
+        "hlsl",
+        text(&input),
+        "--program",
+        "7",
+        "--out",
+        text(&out),
+    ]);
+    assert!(
+        matches!(&result, Err(Failure::Refused(why)) if why.ends_with("no program 7")),
+        "{result:?}"
+    );
+}

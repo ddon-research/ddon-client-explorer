@@ -29,6 +29,8 @@
 //! The body is the programs, each list's in its order, one after another. The shaders
 //! (`nDraw::SHADER`, whose PC form is not the PS4's) are kept as bytes. The writer lays the
 
+pub mod hlsl;
+pub mod key;
 pub mod program;
 
 use crate::core::model;

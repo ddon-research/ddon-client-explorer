@@ -10,6 +10,7 @@
 //! package's offsets and sizes out again.
 
 mod disasm;
+mod hlsl;
 
 use crate::Failure;
 use crate::inputs;
@@ -43,6 +44,9 @@ enum ShaderCommand {
     /// Write a shader package with one program's bytes replaced by a file's. A file that is
     /// not a Direct3D 9 token stream of the program's stage is refused.
     Replace(ReplaceArgs),
+    /// Decompile each program of a shader package to HLSL, and with an `fxc` compile it back
+    /// and compare it with the program; then print the counts and the classes of difference.
+    Hlsl(hlsl::HlslArgs),
 }
 
 /// The arguments of `shader extract`.
@@ -197,6 +201,7 @@ pub(crate) fn run(args: &ShaderArgs, out: &mut impl Write) -> Result<(), Failure
         ShaderCommand::Extract(args) => extract(args, out),
         ShaderCommand::Pack(args) => pack(args, out),
         ShaderCommand::Replace(args) => replace(args, out),
+        ShaderCommand::Hlsl(args) => hlsl::run(args, out),
     }
 }
 
