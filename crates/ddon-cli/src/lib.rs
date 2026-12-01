@@ -28,6 +28,7 @@ use std::path::PathBuf;
 
 pub mod document;
 pub mod fields;
+pub mod model;
 pub mod verify;
 
 /// Reads, writes and exports the files of a Dragon's Dogma Online client folder.
@@ -72,6 +73,9 @@ enum Command {
     /// makes; then print how many documents are clean, and each problem with the place in the
     /// document it is at. Exits 1 when a document has one.
     Check(export::CheckArgs),
+    /// Convert models to glTF.
+    #[command(subcommand)]
+    Model(model::ModelCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -178,6 +182,7 @@ where
         Command::Import(args) => export::import(&args, out)?,
         Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
+        Command::Model(command) => model::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,

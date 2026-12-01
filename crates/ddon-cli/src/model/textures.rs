@@ -1,0 +1,178 @@
+//! The textures a material's states name, written as PNG images beside the glTF file.
+//!
+//! A model's material name finds its material in the material file
+//! (`rMaterial::getMaterial`); each of the material's texture states names an effect-file
+//! object (`tAlbedoMap`, `tNormalMap`…) and a texture of the file's table. A texture is read
+//! from its path, converted to RGBA as `texture --to png` converts it (its first mip level and
+//! layer), and written once however many materials name it.
+
+use super::Source;
+use super::document::Builder;
+use super::sidecar::{MaterialMap, TextureMap};
+use crate::texture::encode_png;
+use crate::texture::format::Pixels;
+use ddon_schema::core::Resource;
+use ddon_schema::texture::Texture;
+use gltf::json::{Image, Index};
+use std::collections::BTreeMap;
+
+/// The PNG files written so far and the glTF images and textures made of them.
+pub(super) struct Images {
+    /// The glTF file's name, which each image's name starts with.
+    name: String,
+    /// Each texture path converted, with the file it was written to or why it was not.
+    converted: BTreeMap<String, Result<String, String>>,
+    /// The files, by name.
+    files: BTreeMap<String, Vec<u8>>,
+    /// The glTF texture made of each file.
+    textures: BTreeMap<String, Index<gltf::json::Texture>>,
+}
+
+impl Images {
+    pub(super) fn new(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            converted: BTreeMap::new(),
+            files: BTreeMap::new(),
+            textures: BTreeMap::new(),
+        }
+    }
+
+    /// The PNG of texture `path`, converted once: its file name or why there is none.
+    fn convert(&mut self, source: &Source<'_>, path: &str) -> Result<String, String> {
+        if let Some(converted) = self.converted.get(path) {
+            return converted.clone();
+        }
+        let result = png(source, path).map(|bytes| {
+            let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
+            let mut file = format!("{}.{stem}.png", self.name);
+            let mut serial = 1;
+            while self.files.contains_key(&file) {
+                file = format!("{}.{stem}.{serial}.png", self.name);
+                serial += 1;
+            }
+            self.files.insert(file.clone(), bytes);
+            file
+        });
+        self.converted.insert(path.to_owned(), result.clone());
+        result
+    }
+
+    /// The glTF texture of `file`, made once.
+    pub(super) fn texture(
+        &mut self,
+        builder: &mut Builder,
+        file: &str,
+    ) -> Index<gltf::json::Texture> {
+        if let Some(texture) = self.textures.get(file) {
+            return *texture;
+        }
+        let image = builder.root.push(Image {
+            buffer_view: None,
+            mime_type: None,
+            name: None,
+            uri: Some(file.to_owned()),
+            extensions: None,
+            extras: None,
+        });
+        let texture = builder.root.push(gltf::json::Texture {
+            name: None,
+            sampler: None,
+            source: image,
+            extensions: None,
+            extras: None,
+        });
+        self.textures.insert(file.to_owned(), texture);
+        texture
+    }
+
+    /// The files, by name.
+    pub(super) fn into_files(self) -> Vec<(String, Vec<u8>)> {
+        self.files.into_iter().collect()
+    }
+}
+
+/// The PNG of the texture at `path`: its first mip level's first layer.
+fn png(source: &Source<'_>, path: &str) -> Result<Vec<u8>, String> {
+    let bytes = (source.texture)(path)?;
+    let texture = Texture::read(&bytes, source.layout).map_err(|error| error.to_string())?;
+    let image = match &texture {
+        Texture::V209d(image) | Texture::Va09d(image) => image,
+        Texture::Unknown { version, .. } => {
+            return Err(format!("texture version 0x{version:x} has no layout here"));
+        }
+    };
+    let pixels = Pixels::of(image, source.layout).map_err(|error| error.to_string())?;
+    let images = pixels.images(0).map_err(|error| error.to_string())?;
+    let first = images.first().ok_or("the texture has no image")?;
+    encode_png(first)
+}
+
+/// What the material file gives for the model's material `name`, its textures converted.
+pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) -> MaterialMap {
+    let mut map = MaterialMap {
+        name: String::from_utf8_lossy(name).into_owned(),
+        material: None,
+        dti: None,
+        textures: Vec::new(),
+    };
+    let Some(materials) = source.materials else {
+        return map;
+    };
+    let Some(index) = materials.find(name) else {
+        return map;
+    };
+    map.material = Some(index);
+    map.dti = materials.materials.get(index).map(|material| material.dti);
+    let states = match materials.states(index) {
+        Ok(states) => states,
+        Err(error) => {
+            map.textures.push(TextureMap {
+                slot: String::new(),
+                path: String::new(),
+                file: None,
+                missing: Some(error.to_string()),
+            });
+            return map;
+        }
+    };
+    for state in states {
+        let Some(texture) = state.texture() else {
+            continue;
+        };
+        let slot = source
+            .effect
+            .objects
+            .get(state.object())
+            .and_then(Option::as_ref)
+            .and_then(|object| object.name.as_ref())
+            .map_or_else(
+                || format!("object {}", state.object()),
+                |name| String::from_utf8_lossy(name.as_bytes()).into_owned(),
+            );
+        let Some(path) = materials.texture_path(texture) else {
+            map.textures.push(TextureMap {
+                slot,
+                path: String::new(),
+                file: None,
+                missing: Some(format!(
+                    "texture {} is a lookup table or past the table",
+                    texture + 1
+                )),
+            });
+            continue;
+        };
+        let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
+        let (file, missing) = match images.convert(source, &path) {
+            Ok(file) => (Some(file), None),
+            Err(why) => (None, Some(why)),
+        };
+        map.textures.push(TextureMap {
+            slot,
+            path,
+            file,
+            missing,
+        });
+    }
+    map
+}

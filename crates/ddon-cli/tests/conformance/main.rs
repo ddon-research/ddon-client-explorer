@@ -34,7 +34,7 @@ macro_rules! families {
 }
 
 families!(
-    tbl2, xfs, effect, model, motion, shader, sound, stage, text, texture, vertex,
+    tbl2, xfs, effect, model, model_gltf, motion, shader, sound, stage, text, texture, vertex,
 );
 
 /// Each family's classes the whole folder's checks read through `field`.
