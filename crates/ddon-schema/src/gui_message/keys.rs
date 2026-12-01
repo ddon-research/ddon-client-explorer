@@ -14,7 +14,7 @@
 
 use super::{HashNode, Index, IndexEntry, MAX_HASH};
 use crate::Error;
-use crate::core::{Bits, Ps4Zeros, SignedWord, Word, pack_bits};
+use crate::core::{Bits, Ps4Zeros, SignedWord, Word, derived, pack_bits};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// jamcrc: CRC-32 with its final inversion left out.
@@ -51,30 +51,28 @@ impl Hashes {
     }
 }
 
+/// `index`'s key, as a refusal names it.
+fn key(index: &Index) -> String {
+    format!("the key {}", String::from_utf8_lossy(index.name.as_bytes()))
+}
+
 /// A refusal naming `index`'s key and the field that disagrees.
 fn refuse(index: &Index, field: &'static str, why: String) -> Error {
-    Error::Key {
-        key: String::from_utf8_lossy(index.name.as_bytes()).into_owned(),
+    Error::Field {
+        record: key(index),
         field,
         why,
     }
 }
 
-/// A given value checked against the computed one, or the computed one where none is given.
+/// A given value checked against the one the name gives, or that one where none is given.
 fn checked<T: PartialEq + std::fmt::Debug>(
     index: &Index,
     field: &'static str,
     given: Option<T>,
     computed: T,
 ) -> Result<T, Error> {
-    match given {
-        Some(given) if given != computed => Err(refuse(
-            index,
-            field,
-            format!("is {given:?}, not the {computed:?} its name gives"),
-        )),
-        _ => Ok(computed),
-    }
+    derived(|| key(index), field, given, computed)
 }
 
 /// A link or node naming `entry`: 0 for none, -1 for entry 0.

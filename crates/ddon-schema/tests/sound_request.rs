@@ -84,19 +84,26 @@ fn speaker() -> Speaker {
     }
 }
 
+/// Set `at` of a request with `speakers` speakers: one speaker each while they last, none
+/// (-1) after.
+fn speaker_set(at: usize, speakers: usize) -> SpeakerSet {
+    SpeakerSet {
+        coordinate: 1,
+        speaker_num: u32::from(at < speakers),
+        speaker: Some(SignedWord(if at < speakers {
+            i64::try_from(at).expect("few speakers")
+        } else {
+            -1
+        })),
+    }
+}
+
 fn request_of(banks: &[i32], paths: &[&str], sets: usize, speakers: usize) -> Request {
     Request {
         padding: 0,
         elements: banks.iter().copied().map(request_element).collect(),
         bank_paths: paths.iter().copied().map(Text::from).collect(),
-        speaker_sets: vec![
-            SpeakerSet {
-                coordinate: 1,
-                speaker_num: 2,
-                speaker: SignedWord(-1),
-            };
-            sets
-        ],
+        speaker_sets: (0..sets).map(|at| speaker_set(at, speakers)).collect(),
         speakers: vec![speaker(); speakers],
     }
 }
@@ -192,9 +199,13 @@ fn a_malformed_request_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case]
     Request { elements: vec![RequestElement { bank: Word(1 << 32), ..request_element(-1) }], ..request_of(&[], &[], 0, 0) },
     Error::Overflow { what: "a pointer-width word" }
 )]
-#[case::an_index_past_32_bits(
+#[case::a_curve_index_with_no_curve(
     Request { speakers: vec![Speaker { directional_curve: SignedWord(1 << 31), ..speaker() }], ..request_of(&[], &[], 0, 0) },
-    Error::Overflow { what: "a signed pointer-width word" }
+    Error::Field {
+        record: "speaker 0".to_owned(),
+        field: "mpDirectionalCurve",
+        why: "is 2147483648, past the 0 it can name".to_owned(),
+    }
 )]
 fn a_request_the_pc_layout_cannot_hold_is_refused(
     #[case] request: Request,
@@ -273,7 +284,7 @@ fn stream_element(source: i32) -> StreamElement {
         pad_03: 0,
         interior_distance: 3.5,
         doppler_scaler: 1.0,
-        speaker_set_index: 0,
+        speaker_set_index: -1,
         speaker_set: Word(0),
         source: Word(0),
     }
@@ -302,24 +313,16 @@ fn stream_request_of(paths: &[Option<&str>], speakers: usize) -> StreamRequest {
     StreamRequest {
         streams: paths.iter().copied().map(stream).collect(),
         elements: sources.map(stream_element).collect(),
-        speaker_sets: vec![
-            SpeakerSet {
-                coordinate: 1,
-                speaker_num: 2,
-                speaker: SignedWord(0),
-            };
-            speakers
-        ],
+        speaker_sets: (0..speakers).map(|at| speaker_set(at, speakers)).collect(),
         speakers: vec![speaker(); speakers],
-        curves: vec![
-            DirectionalCurve {
+        curves: (0..speakers)
+            .map(|at| DirectionalCurve {
                 element_num: 1,
                 zero_radian_value: 1.0,
                 pi_radian_value: 0.25,
-                element: SignedWord(0),
-            };
-            speakers
-        ],
+                element: Some(SignedWord(i64::try_from(at).expect("few curves"))),
+            })
+            .collect(),
         curve_elements: vec![
             CurveElement {
                 angle: 0.5,

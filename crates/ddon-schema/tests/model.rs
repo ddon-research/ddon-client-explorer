@@ -58,9 +58,13 @@ fn primitive(boundaries: usize) -> Primitive {
 /// A model of `joints` joints, `primitives` primitives of two boundaries each, an index buffer
 /// of `indices` indices and recalculated normals or not.
 fn body(joints: u8, primitives: usize, indices: usize, rcn: bool) -> Model {
+    let parts: Vec<Primitive> = (0..primitives).map(|_| primitive(2)).collect();
+    // The header's totals: the primitives' vertices, and their indices three to a polygon.
+    let vertex_num = parts.iter().map(|part| u32::from(part.vertex_num)).sum();
+    let polygon_num = parts.iter().map(|part| part.index_num).sum::<u32>() / 3;
     Model {
-        vertex_num: 3,
-        polygon_num: 1,
+        vertex_num: Some(vertex_num),
+        polygon_num: Some(polygon_num),
         texture_num: 0,
         bounding_sphere: [0.0, 1.0, 2.0, 3.0],
         bounding_box: [-1.0, -1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0],
@@ -94,7 +98,7 @@ fn body(joints: u8, primitives: usize, indices: usize, rcn: bool) -> Model {
             MaterialName(Text::from("mat_00")),
             MaterialName(Text::Bytes(vec![0x94, 0xad])),
         ],
-        primitives: (0..primitives).map(|_| primitive(2)).collect(),
+        primitives: parts,
         vertices: vec![0x11; 0x40],
         indices: vec![0x22; 2 * indices],
         rcn: rcn.then(|| Rcn {

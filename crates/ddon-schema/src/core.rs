@@ -8,6 +8,7 @@
 //! `#[binrw]`, lists a record's fields; `#[resource(…)]` makes a version enum a [`Resource`].
 
 mod binary;
+mod derived;
 mod error;
 mod fields;
 mod resource;
@@ -19,6 +20,7 @@ pub use binary::{
 };
 pub(crate) use binary::{at, position, refused, stream_end};
 pub use ddon_client_derive::{FieldTable, resource};
+pub(crate) use derived::{Ranged, derived, index_in, starts, write_checked, write_ranged};
 pub use error::{emit_binrw, parse_binrw};
 pub use fields::{FieldRows, FieldTable, FieldType};
 pub use resource::{Family, KNOWN_VERSION, Parsed, Ps4Route, Resource, VersionStatus, version16};

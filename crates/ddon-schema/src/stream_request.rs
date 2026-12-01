@@ -27,10 +27,10 @@
 //! lies and the writer computes them.
 
 use crate::core::{
-    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Rest, SignedWord, Word,
-    count, position, refused, resource,
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Ranged, Rest, SignedWord,
+    Word, count, index_in, position, refused, resource, write_checked, write_ranged,
 };
-use crate::sound_request::{Speaker, SpeakerSet};
+use crate::sound_request::{Speaker, SpeakerSet, speaker_check};
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, binrw};
 use serde::{Deserialize, Serialize};
@@ -134,7 +134,20 @@ pub struct StreamRequest {
     elements_at: Placed,
     #[field(name = "mpElement", kind = "Element[numElement]", elements)]
     #[br(count = element_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_checked, args(ctx, |at, element: &StreamElement| {
+        index_in(
+            || format!("element {at}"),
+            "mSrcFileNameTableIndex",
+            element.src_file_name_table_index.into(),
+            streams.len(),
+        )?;
+        index_in(
+            || format!("element {at}"),
+            "mSpeakerSetIndex",
+            element.speaker_set_index.into(),
+            speaker_sets.len(),
+        )
+    }))]
     pub elements: Vec<StreamElement>,
     #[field(name = "padding")]
     #[br(temp)]
@@ -146,7 +159,7 @@ pub struct StreamRequest {
     sets_at: Placed,
     #[field(name = "mpSpeakerSets", kind = "SpeakerSet[numSpeakerSet]", elements)]
     #[br(count = set_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_ranged, args(ctx, speakers.len()))]
     pub speaker_sets: Vec<SpeakerSet>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 3, speakers_offset))]
@@ -154,7 +167,7 @@ pub struct StreamRequest {
     speakers_at: Placed,
     #[field(name = "mpSpeakers", kind = "Speaker[numSpeaker]", elements)]
     #[br(count = speaker_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_checked, args(ctx, speaker_check(curves.len())))]
     pub speakers: Vec<Speaker>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 4, curves_offset))]
@@ -166,7 +179,7 @@ pub struct StreamRequest {
         elements
     )]
     #[br(count = curve_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_ranged, args(ctx, curve_elements.len()))]
     pub curves: Vec<DirectionalCurve>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 5, curve_elements_offset))]
@@ -377,10 +390,42 @@ pub struct DirectionalCurve {
     #[br(temp, args_raw = ctx)]
     #[bw(calc = Computed::new(Ps4Zeros, ctx))]
     pad: Computed<Ps4Zeros<4>>,
-    /// `mpElement` as the file holds it: the first element's index, -1 for none.
     #[field(name = "mpElement")]
-    #[brw(args_raw = ctx)]
-    pub element: SignedWord,
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(element.unwrap_or(SignedWord(-1)), ctx))]
+    first: Computed<SignedWord>,
+    /// `mpElement` as the file holds it: the first element's index, where the curve before it
+    /// ends, -1 for none. Left out, the writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(first.value))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<SignedWord>,
+}
+
+impl Ranged for DirectionalCurve {
+    const RECORD: &'static str = "directional curve";
+    const FIELD: &'static str = "mpElement";
+    type First = SignedWord;
+
+    fn count(&self) -> u64 {
+        self.element_num.into()
+    }
+
+    fn first(&self) -> Option<SignedWord> {
+        self.element
+    }
+
+    fn encode(start: u64, count: u64) -> SignedWord {
+        SpeakerSet::encode(start, count)
+    }
+
+    fn with_first(&self, first: SignedWord) -> Self {
+        Self {
+            element: Some(first),
+            ..*self
+        }
+    }
 }
 
 /// `rSoundSpeakerSetXml::DirectionalCurveElement`.

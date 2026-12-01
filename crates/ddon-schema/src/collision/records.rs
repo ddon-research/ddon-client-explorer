@@ -39,9 +39,17 @@ pub struct Part {
     #[field(name = "pGridRegistInfo", member_offset = 0x30)]
     #[brw(args_raw = ctx)]
     pub grid_regist_info: Word,
-    /// `LeafIndex`, the file's value kept.
     #[field(name = "LeafIndex", member_offset = 0x38)]
-    pub leaf_index: u32,
+    #[br(temp)]
+    #[bw(calc = leaf_index.unwrap_or_default())]
+    leaf_index_at: u32,
+    /// `LeafIndex`: where the part's range starts, where the part before it ends. Left out, the
+    /// writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(leaf_index_at))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaf_index: Option<u32>,
     #[field(name = "LeafNum", member_offset = 0x3c)]
     pub leaf_num: u16,
     #[field(name = "padding")]
@@ -49,7 +57,16 @@ pub struct Part {
     #[bw(calc = Zeros)]
     leaf_pad: Zeros<2>,
     #[field(name = "TriangleIndex", member_offset = 0x40)]
-    pub triangle_index: u32,
+    #[br(temp)]
+    #[bw(calc = triangle_index.unwrap_or_default())]
+    triangle_index_at: u32,
+    /// `TriangleIndex`: where the part's range starts, where the part before it ends. Left out, the
+    /// writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(triangle_index_at))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triangle_index: Option<u32>,
     #[field(name = "TriangleNum", member_offset = 0x44)]
     pub triangle_num: u16,
     #[field(name = "padding")]
@@ -57,7 +74,16 @@ pub struct Part {
     #[bw(calc = Zeros)]
     triangle_pad: Zeros<2>,
     #[field(name = "VertexIndex", member_offset = 0x48)]
-    pub vertex_index: u32,
+    #[br(temp)]
+    #[bw(calc = vertex_index.unwrap_or_default())]
+    vertex_index_at: u32,
+    /// `VertexIndex`: where the part's range starts, where the part before it ends. Left out, the
+    /// writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(vertex_index_at))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertex_index: Option<u32>,
     #[field(name = "VertexNum", member_offset = 0x4c)]
     pub vertex_num: u16,
     #[field(name = "padding")]

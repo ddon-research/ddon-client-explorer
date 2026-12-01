@@ -294,6 +294,110 @@ fn every_message_package_writes_without_its_derived_fields() {
     assert!(refused.is_empty(), "{refused:#?}");
 }
 
+/// A file's model with its derived ranges and totals left out, written: `None` for another
+/// version.
+type Stripped = fn(&[u8]) -> Option<Result<Vec<u8>, ddon_schema::Error>>;
+
+/// Every file of the classes whose ranges and totals derive from the rest of the model writes
+/// back byte for byte with those left out for the writer to compute.
+/// Each class whose ranges and totals derive from the rest of the model, with its file's
+/// model written with those left out.
+fn stripped_classes() -> [(&'static str, Stripped); 5] {
+    use ddon_schema::collision::{Collision, CollisionVersion};
+    use ddon_schema::model::ModelFile;
+    use ddon_schema::sound_bank::SoundBank;
+    use ddon_schema::sound_request::SoundRequest;
+    use ddon_schema::stream_request::SoundStreamRequest;
+    [
+        (SoundBank::CLASS, |bytes| {
+            let Ok(SoundBank::V4(mut bank)) = SoundBank::read(bytes, Layout::Pc) else {
+                return None;
+            };
+            for program in &mut bank.programs {
+                program.first_element = None;
+            }
+            Some(SoundBank::V4(bank).write(Layout::Pc))
+        }),
+        (SoundRequest::CLASS, |bytes| {
+            let Ok(SoundRequest::V3(mut request)) = SoundRequest::read(bytes, Layout::Pc) else {
+                return None;
+            };
+            for set in &mut request.speaker_sets {
+                set.speaker = None;
+            }
+            Some(SoundRequest::V3(request).write(Layout::Pc))
+        }),
+        (SoundStreamRequest::CLASS, |bytes| {
+            let Ok(SoundStreamRequest::V2(mut request)) =
+                SoundStreamRequest::read(bytes, Layout::Pc)
+            else {
+                return None;
+            };
+            for set in &mut request.speaker_sets {
+                set.speaker = None;
+            }
+            for curve in &mut request.curves {
+                curve.element = None;
+            }
+            Some(SoundStreamRequest::V2(request).write(Layout::Pc))
+        }),
+        (Collision::CLASS, |bytes| {
+            let Ok(mut collision) = Collision::read(bytes, Layout::Pc) else {
+                return None;
+            };
+            let CollisionVersion::V2011120600(mesh) = &mut collision.version else {
+                return None;
+            };
+            for part in &mut mesh.parts {
+                part.leaf_index = None;
+                part.triangle_index = None;
+                part.vertex_index = None;
+            }
+            Some(collision.write(Layout::Pc))
+        }),
+        (ModelFile::CLASS, |bytes| {
+            let Ok(ModelFile::V210(mut model)) = ModelFile::read(bytes, Layout::Pc) else {
+                return None;
+            };
+            model.vertex_num = None;
+            model.polygon_num = None;
+            Some(ModelFile::V210(model).write(Layout::Pc))
+        }),
+    ]
+}
+
+#[test]
+fn every_ranged_file_writes_back_without_its_derived_fields() {
+    use rayon::prelude::*;
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    for (class, stripped) in stripped_classes() {
+        let files: Vec<&PathBuf> = paths
+            .iter()
+            .filter(|path| format_of(path).is_some_and(|format| format.class == class))
+            .collect();
+        let differ: Vec<String> = files
+            .par_iter()
+            .filter_map(|path| {
+                let bytes = std::fs::read(path).expect("the file reads");
+                match stripped(&bytes)? {
+                    Ok(written) if written == bytes => None,
+                    Ok(_) => Some(format!("{}: differs", shown(path, &rom))),
+                    Err(error) => Some(format!("{}: {error}", shown(path, &rom))),
+                }
+            })
+            .collect();
+        eprintln!(
+            "conformance: {class} without its derived fields: {} files, {} byte for byte",
+            files.len(),
+            files.len() - differ.len()
+        );
+        let shown = &differ[..differ.len().min(20)];
+        assert!(differ.is_empty(), "{class}: {shown:#?}");
+    }
+}
+
 #[test]
 fn a_sample_of_the_textures_converts_to_dds_and_png() {
     let Some((rom, paths)) = walked() else {

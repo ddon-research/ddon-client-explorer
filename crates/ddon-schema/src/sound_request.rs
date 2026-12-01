@@ -27,8 +27,8 @@
 //! pointers are fixed-width and packed, the same in both layouts.
 
 use crate::core::{
-    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, SignedWord, Word, Zeros,
-    count, position, refused, resource,
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ranged, Rest, SignedWord, Word,
+    Zeros, count, index_in, position, refused, resource, write_checked, write_ranged,
 };
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, binrw};
@@ -122,7 +122,12 @@ pub struct Request {
     curve_elements_offset: Computed<Word>,
     #[field(name = "mpElement", kind = "Element[numElement]", elements)]
     #[br(count = element_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_checked, args(ctx, |at, element: &RequestElement| index_in(
+        || format!("element {at}"),
+        "mSpeakerSetIndex",
+        element.speaker_set_index.into(),
+        speaker_sets.len(),
+    )))]
     pub elements: Vec<RequestElement>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 0, path_table_offset))]
@@ -147,7 +152,7 @@ pub struct Request {
     sets_at: Placed,
     #[field(name = "mpSpeakerSets", kind = "SpeakerSet[numSpeakerSet]", elements)]
     #[br(count = set_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_ranged, args(ctx, speakers.len()))]
     pub speaker_sets: Vec<SpeakerSet>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 2, speakers_offset))]
@@ -155,7 +160,7 @@ pub struct Request {
     speakers_at: Placed,
     #[field(name = "mpSpeakers", kind = "Speaker[numSpeaker]", elements)]
     #[br(count = speaker_num, args { inner: ctx })]
-    #[bw(args_raw = ctx)]
+    #[bw(write_with = write_checked, args(ctx, speaker_check(0)))]
     pub speakers: Vec<Speaker>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 3, curves_offset))]
@@ -298,10 +303,57 @@ pub struct SpeakerSet {
     pub coordinate: u32,
     #[field(name = "mSpeakerNum")]
     pub speaker_num: u32,
-    /// `mpSpeaker` as the file holds it: the first speaker's index, -1 for none.
     #[field(name = "mpSpeaker")]
-    #[brw(args_raw = ctx)]
-    pub speaker: SignedWord,
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(speaker.unwrap_or(SignedWord(-1)), ctx))]
+    first: Computed<SignedWord>,
+    /// `mpSpeaker` as the file holds it: the first speaker's index, where the set before it
+    /// ends, -1 for none. Left out, the writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(first.value))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<SignedWord>,
+}
+
+impl Ranged for SpeakerSet {
+    const RECORD: &'static str = "speaker set";
+    const FIELD: &'static str = "mpSpeaker";
+    type First = SignedWord;
+
+    fn count(&self) -> u64 {
+        self.speaker_num.into()
+    }
+
+    fn first(&self) -> Option<SignedWord> {
+        self.speaker
+    }
+
+    fn encode(start: u64, count: u64) -> SignedWord {
+        match count {
+            0 => SignedWord(-1),
+            _ => SignedWord(i64::try_from(start).unwrap_or(i64::MAX)),
+        }
+    }
+
+    fn with_first(&self, first: SignedWord) -> Self {
+        Self {
+            speaker: Some(first),
+            ..*self
+        }
+    }
+}
+
+/// Each speaker's directional curve: one of the `curves`, or -1 for none.
+pub(crate) fn speaker_check(curves: usize) -> impl Fn(usize, &Speaker) -> Result<(), Error> {
+    move |at, speaker| {
+        index_in(
+            || format!("speaker {at}"),
+            "mpDirectionalCurve",
+            speaker.directional_curve.0,
+            curves,
+        )
+    }
 }
 
 /// `rSoundSpeakerSetXml::Speaker`.

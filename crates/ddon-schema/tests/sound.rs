@@ -129,14 +129,15 @@ fn a_wave_s_field_table_lists_the_header_and_a_chunk() {
 
 // The bank.
 
-fn program(first_element: u64) -> Program {
+/// A program holding `element_num` elements from `first_element`.
+fn program(first_element: u64, element_num: u16) -> Program {
     Program {
         program_number: 0xffff,
         monophonic: true,
-        element_num: 0x3ff,
+        element_num,
         historical_random: false,
         padding: 0xf,
-        first_element: Word(first_element),
+        first_element: Some(Word(first_element)),
         random_amount: 0x00ab_cdef,
         output_bus: 3,
     }
@@ -213,7 +214,10 @@ fn bus() -> Bus {
 
 fn bank_of(programs: usize, elements: usize, buses: usize) -> Bank {
     Bank {
-        programs: (0..programs).map(|at| program(at as u64)).collect(),
+        // One element to each program while they last, none after.
+        programs: (0..programs)
+            .map(|at| program(at.min(elements) as u64, u16::from(at < elements)))
+            .collect(),
         elements: (0..elements)
             .map(|at| {
                 let path = if at == 0 { "" } else { "sound\\se\\wave\\a" };
@@ -250,8 +254,8 @@ fn a_program_takes_the_layout_s_width(#[case] layout: Layout, #[case] program: u
         [word(&bytes, 0), word(&bytes, 4), word(&bytes, 8)],
         [0x524b_4253, 4, 2]
     );
-    // The bit fields: 0xffff | 1 << 16 | 0x3ff << 17 | 0xf << 28.
-    assert_eq!(word(&bytes, 0x14), 0xf7ff_ffff);
+    // The bit fields: 0xffff | 1 << 16 | 1 << 17 | 0xf << 28.
+    assert_eq!(word(&bytes, 0x14), 0xf003_ffff);
     let pointer = layout.pointer_width();
     assert_eq!(
         word(&bytes, 0x14 + program + pointer),
@@ -295,16 +299,15 @@ fn a_ps4_program_s_padding_is_refused() {
 
 #[rstest]
 #[case::an_element_count_past_10_bits(
-    |bank: &mut Bank| bank.programs[0].element_num = 0x400,
+    |bank: &mut Bank| {
+        bank.programs[0].element_num = 0x400;
+        bank.elements = vec![bank.elements[0].clone(); 0x400];
+    },
     Error::Overflow { what: "mElementNum" }
 )]
 #[case::a_random_amount_past_24_bits(
     |bank: &mut Bank| bank.programs[0].random_amount = 1 << 24,
     Error::Overflow { what: "mRandomAmount" }
-)]
-#[case::an_element_index_past_32_bits(
-    |bank: &mut Bank| bank.programs[0].first_element = Word(1 << 32),
-    Error::Overflow { what: "a pointer-width word" }
 )]
 #[case::a_path_past_the_buffer(
     |bank: &mut Bank| bank.elements[0].path = Text::from("p".repeat(64).as_str()),

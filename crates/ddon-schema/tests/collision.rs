@@ -52,12 +52,12 @@ fn part(id: u32) -> Part {
         bvh: Word(0),
         grid: Word(0),
         grid_regist_info: Word(0),
-        leaf_index: 1,
-        leaf_num: 2,
-        triangle_index: 3,
-        triangle_num: 4,
-        vertex_index: 5,
-        vertex_num: 6,
+        leaf_index: Some(0),
+        leaf_num: 0,
+        triangle_index: Some(0),
+        triangle_num: 0,
+        vertex_index: Some(0),
+        vertex_num: 0,
         id,
     }
 }

@@ -32,7 +32,7 @@ pub use records::{Boundary, Joint, MaterialName, ModelInfo, Part, Primitive, Rcn
 
 use crate::core::{
     Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Ps4Zeros, Rest, Word, count,
-    resource,
+    derived, resource,
 };
 use crate::{Error, Layout};
 use binrw::binrw;
@@ -116,16 +116,31 @@ pub struct Model {
     #[br(temp)]
     #[bw(try_calc = count(materials.len(), "material_num"))]
     material_num: u16,
-    /// `vertex_num`: no list here holds the vertices one by one, so the file's value is kept.
-    #[field(member_offset = 0xc)]
-    pub vertex_num: u32,
+    #[field(name = "vertex_num", member_offset = 0xc)]
+    #[br(temp)]
+    #[bw(try_calc = total("vertex_num", *vertex_num, vertex_total(primitives)))]
+    vertex_num_total: u32,
+    /// `vertex_num`: the primitives' vertices together. Left out, the writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(vertex_num_total))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertex_num: Option<u32>,
     #[field(member_offset = 0x10)]
     #[br(temp)]
     #[bw(try_calc = index_count(indices))]
     index_num: u32,
-    /// `polygon_num`, the file's value kept.
-    #[field(member_offset = 0x14)]
-    pub polygon_num: u32,
+    #[field(name = "polygon_num", member_offset = 0x14)]
+    #[br(temp)]
+    #[bw(try_calc = total("polygon_num", *polygon_num, polygon_total(primitives)))]
+    polygon_num_total: u32,
+    /// `polygon_num`: the primitives' indices together, three to a polygon. Left out, the
+    /// writer computes it.
+    #[field(skip)]
+    #[br(calc = Some(polygon_num_total))]
+    #[bw(ignore)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polygon_num: Option<u32>,
     #[field(member_offset = 0x18)]
     #[br(temp)]
     #[bw(try_calc = count(vertices.len(), "vertexbuf_size"))]
@@ -386,4 +401,27 @@ fn absent(ctx: Ctx, index: u64, offset: Computed<Word>) -> Error {
         found: offset.value.0,
         expected: 0,
     }
+}
+
+/// The primitives' vertices together.
+fn vertex_total(primitives: &[Primitive]) -> u64 {
+    primitives
+        .iter()
+        .map(|primitive| u64::from(primitive.vertex_num))
+        .sum()
+}
+
+/// The primitives' indices together, three to a polygon.
+fn polygon_total(primitives: &[Primitive]) -> u64 {
+    primitives
+        .iter()
+        .map(|primitive| u64::from(primitive.index_num))
+        .sum::<u64>()
+        / 3
+}
+
+/// A header total: `given` checked against `computed`, or `computed` where nothing is given.
+fn total(field: &'static str, given: Option<u32>, computed: u64) -> Result<u32, Error> {
+    let computed = u32::try_from(computed).map_err(|_| Error::Overflow { what: field })?;
+    derived(|| "MODEL_HDR".to_owned(), field, given, computed)
 }
