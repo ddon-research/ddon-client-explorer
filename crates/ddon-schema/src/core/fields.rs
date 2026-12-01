@@ -1,7 +1,9 @@
 //! Field tables: a record's fields with their kinds, offsets and widths in a layout, which
 //! `#[derive(FieldTable)]` builds from the record's binrw declaration.
 
-use super::binary::{Ctx, Magic, RelOffset, Rest, Version16, Version32, Word, Zeros};
+use super::binary::{
+    Ctx, Magic, Ps4Zeros, RelOffset, Rest, SignedWord, Version16, Version32, Word, Zeros,
+};
 use crate::{FieldRow, Layout};
 
 /// A class's field table: its records' fields in the order the file holds them.
@@ -103,6 +105,33 @@ impl FieldType for RelOffset {
     }
 }
 
+impl FieldType for SignedWord {
+    fn kind(ctx: Ctx) -> &'static str {
+        match ctx.layout {
+            Layout::Pc => "s32",
+            Layout::Ps4 => "s64",
+        }
+    }
+
+    fn width(ctx: Ctx) -> Option<usize> {
+        Some(ctx.pointer_width())
+    }
+}
+
+/// None wide in the PC layout, so the PC's field table has no row for it.
+impl<const N: usize> FieldType for Ps4Zeros<N> {
+    fn kind(_: Ctx) -> &'static str {
+        "padding"
+    }
+
+    fn width(ctx: Ctx) -> Option<usize> {
+        Some(match ctx.layout {
+            Layout::Pc => 0,
+            Layout::Ps4 => N,
+        })
+    }
+}
+
 impl<const N: usize> FieldType for Zeros<N> {
     fn kind(_: Ctx) -> &'static str {
         "padding"
@@ -176,15 +205,20 @@ impl FieldRows {
             .and_then(|(offset, width)| offset.checked_add(width));
     }
 
-    /// A row of a field of type `T`, its kind `T`'s unless `kind` names another.
+    /// A row of a field of type `T`, its kind `T`'s unless `kind` names another; none for a
+    /// field of no bytes in this layout.
     pub fn field<T: FieldType>(
         &mut self,
         name: &'static str,
         kind: Option<&'static str>,
         member_offset: Option<usize>,
     ) {
+        let width = T::width(self.ctx);
+        if width == Some(0) {
+            return;
+        }
         let kind = kind.unwrap_or_else(|| T::kind(self.ctx));
-        self.push(name, kind, T::width(self.ctx), member_offset);
+        self.push(name, kind, width, member_offset);
     }
 
     /// The rows of `T`, a record that continues this one: its own rows (those of its first

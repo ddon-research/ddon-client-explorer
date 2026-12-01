@@ -187,6 +187,83 @@ impl BinWrite for Word {
     }
 }
 
+/// A signed pointer-width word: an `s32` in a PC file, an `s64` in a PS4 file, carried
+/// sign-extended so that -1 crosses as -1. A value past `s32` is refused when written in the PC
+/// layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SignedWord(pub i64);
+
+impl BinRead for SignedWord {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
+        Ok(Self(match ctx.layout {
+            Layout::Pc => i32::read_options(reader, endian, ())?.into(),
+            Layout::Ps4 => i64::read_options(reader, endian, ())?,
+        }))
+    }
+}
+
+impl BinWrite for SignedWord {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        ctx: Ctx,
+    ) -> BinResult<()> {
+        match ctx.layout {
+            Layout::Pc => {
+                let pos = position(writer)?;
+                let word = i32::try_from(self.0).map_err(|_| {
+                    refused(
+                        pos,
+                        Error::Overflow {
+                            what: "a signed pointer-width word",
+                        },
+                    )
+                })?;
+                word.write_options(writer, endian, ())
+            }
+            Layout::Ps4 => self.0.write_options(writer, endian, ()),
+        }
+    }
+}
+
+/// `N` bytes of padding the PS4 layout has and the PC layout lacks: on the PS4 read as
+/// [`Zeros`] are, on the PC nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Ps4Zeros<const N: usize>;
+
+impl<const N: usize> BinRead for Ps4Zeros<N> {
+    type Args<'a> = Ctx;
+
+    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, ctx: Ctx) -> BinResult<Self> {
+        if ctx.layout == Layout::Ps4 {
+            Zeros::<N>::read_options(reader, endian, ())?;
+        }
+        Ok(Self)
+    }
+}
+
+impl<const N: usize> BinWrite for Ps4Zeros<N> {
+    type Args<'a> = Ctx;
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        ctx: Ctx,
+    ) -> BinResult<()> {
+        if ctx.layout == Layout::Ps4 {
+            Zeros::<N>.write_options(writer, endian, ())?;
+        }
+        Ok(())
+    }
+}
+
 /// `N` bytes no field holds: read and refused unless each is zero, written as zeros.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Zeros<const N: usize>;
