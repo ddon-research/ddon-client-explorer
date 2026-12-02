@@ -190,13 +190,28 @@ fn new_content_is_recompressed_and_placed_again() {
 #[case::one(&[0x1234_5678_9abc_def0], 1)]
 #[case::many(&[1, 2, u64::MAX], 3)]
 fn an_id_list_round_trips(#[case] ids: &[u64], #[case] count: u16) {
-    let model = Archive::Ids(IdList { ids: ids.to_vec() });
+    let model = Archive::Ids(IdList::new(ids.to_vec()));
     let bytes = write(&model);
     assert_eq!(bytes.len(), HEADER_SIZE + 8 * ids.len());
     assert_eq!(bytes[..4], *b"ARCS");
     assert_eq!(bytes[6..8], count.to_le_bytes());
     assert_eq!(model.kind(), ArcKind::Ids);
     assert_eq!(Archive::read(&bytes, &cipher()), Ok(model));
+}
+
+#[rstest]
+#[case::ciphered(Archive::Resources(archive(Ciphering::Blowfish, 2)))]
+#[case::ids(Archive::Ids(IdList::new(vec![1, 2])))]
+fn another_version_reads_and_writes_back(#[case] model: Archive) {
+    let mut bytes = write(&model);
+    bytes[4] = 8;
+    let read = Archive::read(&bytes, &cipher()).expect("another version reads");
+    let version = match &read {
+        Archive::Resources(archive) => archive.version,
+        Archive::Ids(list) => list.version,
+    };
+    assert_eq!(version, 8);
+    assert_eq!(write(&read), bytes);
 }
 
 /// A malformed file, made from a valid ARCC file of two entries by `edit`.
@@ -210,7 +225,6 @@ fn malformed(edit: fn(&mut Vec<u8>)) -> Result<Archive, ContainerError> {
 #[case::empty(|bytes: &mut Vec<u8>| bytes.clear(), "outside")]
 #[case::short_header(|bytes: &mut Vec<u8>| bytes.truncate(7), "outside")]
 #[case::unknown_magic(|bytes: &mut Vec<u8>| bytes[3] = b'X', "malformed")]
-#[case::other_version(|bytes: &mut Vec<u8>| bytes[4] = 8, "version 8 is not 7")]
 #[case::records_past_the_end(|bytes: &mut Vec<u8>| bytes.truncate(HEADER_SIZE + RESOURCE_INFO_SIZE), "outside")]
 #[case::entry_past_the_end(|bytes: &mut Vec<u8>| { bytes.pop(); }, "outside")]
 #[case::non_zero_gap(|bytes: &mut Vec<u8>| bytes[DATA_ALIGNMENT - 1] = 1, "not zero")]

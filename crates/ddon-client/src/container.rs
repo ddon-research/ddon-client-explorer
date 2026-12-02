@@ -65,6 +65,18 @@ pub enum ContainerError {
     /// An entry's stored bytes are not a zlib stream.
     #[error("the entry does not inflate: {0}")]
     Inflate(String),
+    /// A stored stream given for content inflates to other bytes.
+    #[error("the stored stream inflates to other bytes than the entry's content")]
+    StreamContent,
+    /// An entry shares bytes with the records or another entry and holds other bytes there,
+    /// so no file holds both.
+    #[error("the entry `{entry}` at offset {offset} shares bytes that hold other data")]
+    SharedBytes {
+        /// The entry's path in its record.
+        entry: String,
+        /// Where it starts; zero is a valid offset.
+        offset: usize,
+    },
     /// An entry inflates to another size than its record's `orgsize`.
     #[error("the entry inflates to {inflated} bytes, its orgsize is {orgsize}")]
     OrgSize {

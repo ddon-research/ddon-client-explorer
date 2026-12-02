@@ -47,6 +47,9 @@ pub struct EntryFailure {
 pub struct ArchiveCheck {
     /// The kind its magic names, or `None` when the header does not read.
     pub kind: Option<ArcKind>,
+    /// The header's version ([`DATA_VERSION`](super::DATA_VERSION) in every file
+    /// `rArchive::load` accepts), or `None` when the header does not read.
+    pub version: Option<u16>,
     /// The round trip.
     pub round_trip: RoundTrip,
     /// How many entries its records list.
@@ -62,12 +65,12 @@ pub struct ArchiveCheck {
 
 /// Checks the archive file `bytes`.
 pub fn check(bytes: &[u8], cipher: &Cipher, recompression: Recompression) -> ArchiveCheck {
-    let kind = slice_at(bytes, 0, HEADER_SIZE)
+    let header = slice_at(bytes, 0, HEADER_SIZE)
         .ok()
-        .and_then(|header| ArcHeader::read(&mut Cursor::new(header)).ok())
-        .map(|header| header.kind);
+        .and_then(|header| ArcHeader::read(&mut Cursor::new(header)).ok());
     let mut check = ArchiveCheck {
-        kind,
+        kind: header.map(|header| header.kind),
+        version: header.map(|header| header.version),
         round_trip: RoundTrip::Identical,
         entries: 0,
         inflated: 0,
@@ -111,11 +114,10 @@ pub fn check(bytes: &[u8], cipher: &Cipher, recompression: Recompression) -> Arc
             }
         };
         check.inflated += 1;
-        if let Some(not_reproduced) = &mut check.not_reproduced {
-            let mut again = entry.clone();
-            if again.set_content(&content.data).is_err() || again != *entry {
-                not_reproduced.push(entry.info().path_text());
-            }
+        if let Some(not_reproduced) = &mut check.not_reproduced
+            && !entry.recompresses_to_stored(&content.data)
+        {
+            not_reproduced.push(entry.info().path_text());
         }
     }
     check

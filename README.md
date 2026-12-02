@@ -36,8 +36,8 @@ this repository.
 |---|---|
 | `client [--dir <folder>]` | Prints the client folder a run would read, or why there is none. |
 | `layouts` | Prints the client layouts every reader and writer takes. |
-| `extract <rom\|arc> <out> [--filter <glob>]` | Inflates every archive entry, one folder per archive; unfiltered, each archive's manifest (`<archive>.arc.json`) goes beside its folder. |
-| `pack <folder> --manifest <arc.json> --out <arc>` | Writes an archive from an extracted folder and its manifest; an entry with no `type_id` takes its class from its file's extension. |
+| `extract <rom\|arc> <out> [--filter <glob>]` | Inflates every archive entry, one folder per archive; unfiltered, each archive's manifest (`<archive>.arc.json`) goes beside its folder: its magic and version, each entry's path, type id and quality, the offsets of an archive not laid out afresh, the stored stream of an entry that zlib's level 6 does not give back (with its content's SHA-256), and an ARCS file's ids as 16-digit hex. |
+| `pack <folder> --manifest <arc.json> --out <arc>` | Writes an archive from an extracted folder and its manifest alone, byte for byte for an unchanged extraction; an edited file is compressed afresh, an entry with no `type_id` takes its class from its file's extension, and a manifest without offsets lays the archive out afresh. |
 | `replace <arc> <entry> <file> --out <arc>` | Writes an archive with one entry's content replaced, its cipher kept. |
 | `mod build <mod> --client <rom> --out <dir>` | Checks each document of a mod, verifies the client's entry against the manifest's SHA-256, and writes each edited archive into `<dir>`; exits 1 naming each problem, writing nothing. |
 | `mod diff <arc\|dir> --base <rom> --out <mod> --client-build <build> [--to json\|yaml]` | Writes the mod that rebuilds edited archives: each entry that differs from the client's as a document, and the manifest (`mod.json`; its schema is `crates/ddon-cli/schemas/mod.schema.json`). |
