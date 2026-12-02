@@ -5,7 +5,7 @@
       "description": "`cEnemyGroup`'s reads, in the load's order.",
       "properties": {
         "em_list": {
-          "$ref": "#/$defs/List11"
+          "$ref": "#/$defs/List13"
         },
         "enemy_group_id": {
           "format": "uint32",
@@ -101,7 +101,7 @@
         }
       ]
     },
-    "List11": {
+    "List13": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CEnemyGroupCEmList"

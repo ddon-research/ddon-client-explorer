@@ -5,7 +5,7 @@
       "description": "`cJointOrder`'s reads, in the load's order.",
       "properties": {
         "num": {
-          "$ref": "#/$defs/List13"
+          "$ref": "#/$defs/List15"
         }
       },
       "required": [
@@ -90,7 +90,7 @@
         }
       ]
     },
-    "List13": {
+    "List15": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CJointOrder2"
