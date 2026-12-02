@@ -20,8 +20,8 @@ mod sidecar;
 mod textures;
 
 pub use sidecar::{
-    ElementMap, FORMAT, Gap, Kept, MaterialMap, PrimitiveMap, Quantisation, Replaced, Sidecar,
-    TextureMap,
+    ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation, Replaced,
+    Sidecar, TextureMap,
 };
 
 use crate::Failure;

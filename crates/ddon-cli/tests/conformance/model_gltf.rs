@@ -1,9 +1,14 @@
 //! Models as glTF: every model exports as a `.glb` with the material file beside it, and the
 //! document passes the glTF crate's validation; the primitives that are not exported are
-//! counted by reason. Textures are not read here (each is listed as missing), so the count is
+//! counted by reason. Each document is read back: every skin's `W · IBM` is the identity, the
+//! bind pose skinned on the CPU lies inside the model's box, and every normal is of unit length
+//! and near its triangle's; the alpha modes, draw modes and normal formats are counted. Textures are not read here (each is listed as missing), so the count is
 //! of the geometry, skins and materials.
 
+mod scene;
+
 use crate::support::{FamilyInfo, walked};
+use scene::{Census, Scene};
 use ddon_cli::model::{Container, ImportSource, Sidecar, Source, export, import};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -30,10 +35,16 @@ struct Tally {
     refused: BTreeMap<String, usize>,
     /// The models that failed, with the reason.
     failures: Vec<String>,
+    /// What the documents draw.
+    scene: Scene,
+    /// What the exports decided from the models' data.
+    census: Census,
 }
 
 impl Tally {
     fn add(mut self, other: Self) -> Self {
+        self.scene = self.scene.add(other.scene);
+        self.census = self.census.add(other.census);
         self.models += other.models;
         self.exported += other.exported;
         self.primitives += other.primitives;
@@ -208,6 +219,95 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
     assert!(trips.failed.is_empty(), "{} classes failed", trips.failed.len());
 }
 
+/// `nDraw::MODE_DEFAULT`, the normal view's `draw_mode` bit.
+const MODE_DEFAULT: u16 = 1;
+/// The bound on the share of corners whose normal lies more than 60 degrees off their
+/// triangle's, in percent: cards drawn from both sides and hard edges keep some.
+const CORNERS_OFF_BOUND: f64 = 10.0;
+/// The normal format the bound holds for. `IEF_SCMP3N`'s normals are printed, not bounded: its
+/// three values, read as `(n - 511) / 511`, do not give a unit vector.
+const BOUNDED_FORMAT: &str = "S8N";
+
+/// Each exported mesh's normal format, by the mesh's index.
+fn normal_formats(sidecar: &Sidecar) -> BTreeMap<usize, String> {
+    sidecar
+        .primitives
+        .iter()
+        .filter_map(|primitive| {
+            let normal = primitive.elements.iter().find(|e| e.sname == "Normal")?;
+            Some((primitive.mesh?, normal.format.clone()))
+        })
+        .collect()
+}
+
+/// The census of one model and its materials, and the document's alpha modes.
+fn census(
+    model: &Model,
+    materials: Option<&ddon_client::material::Materials>,
+    effect: &ddon_client::shader::Effect,
+    exported: &ddon_cli::model::Exported,
+) -> Census {
+    let mut census = Census::default();
+    for primitive in &model.primitives {
+        if primitive.draw_mode & MODE_DEFAULT == 0 {
+            *census
+                .not_default
+                .entry((primitive.draw_mode, primitive.lod))
+                .or_default() += 1;
+        } else {
+            *census.default_lods.entry(primitive.lod).or_default() += 1;
+        }
+    }
+    for primitive in &exported.sidecar.primitives {
+        if let Some(hidden) = primitive.hidden {
+            *census.hidden.entry(format!("{hidden:?}")).or_default() += 1;
+        }
+        for element in &primitive.elements {
+            if matches!(element.sname.as_str(), "Normal" | "Tangent") {
+                *census
+                    .direction_formats
+                    .entry((element.sname.clone(), element.format.clone()))
+                    .or_default() += 1;
+            }
+        }
+    }
+    for map in &exported.sidecar.materials {
+        census.materials += 1;
+        census.emission += usize::from(map.textures.iter().any(|t| t.slot == "tEmissionMap"));
+        let Some(info) = map
+            .material
+            .and_then(|index| materials?.materials.get(index))
+        else {
+            continue;
+        };
+        if info.alphatest {
+            *census
+                .alphatest
+                .entry((info.alphatest_func, info.alphatest_ref))
+                .or_default() += 1;
+        }
+        // `nDraw::BLEND_DESC::blend_enable`'s first render target: bit 1 of the desc's word.
+        let blend = usize::try_from(info.bsstate & 0xfff)
+            .ok()
+            .and_then(|index| effect.objects.get(index)?.as_ref())
+            .and_then(|object| match &object.body {
+                ddon_client::shader::ObjectBody::Kept(kept) => kept.bytes.first_chunk::<4>(),
+                _ => None,
+            })
+            .is_some_and(|word| u32::from_le_bytes(*word) & 2 != 0);
+        census.blending += usize::from(blend);
+    }
+    if let Ok(gltf) = gltf::Gltf::from_slice(&exported.document) {
+        for material in gltf.document.materials() {
+            *census
+                .alpha_modes
+                .entry(format!("{:?}", material.alpha_mode()))
+                .or_default() += 1;
+        }
+    }
+    census
+}
+
 #[test]
 fn every_model_exports_to_gltf_that_validates() {
     use rayon::prelude::*;
@@ -271,6 +371,9 @@ fn every_model_exports_to_gltf_that_validates() {
                     Some(why) => *tally.refused.entry(class(why)).or_default() += 1,
                 }
             }
+            let formats = normal_formats(&exported.sidecar);
+            tally.scene = scene::check(&exported.document, &model, &formats, &shown);
+            tally.census = census(&model, materials.as_ref(), effect, &exported);
             tally
         })
         .reduce(Tally::default, Tally::add);
@@ -281,6 +384,88 @@ fn every_model_exports_to_gltf_that_validates() {
     for (class, count) in &tally.refused {
         eprintln!("conformance: glTF: primitives not exported: {count}: {class}");
     }
+    report(&tally.scene, &tally.census);
     let shown = &tally.failures[..tally.failures.len().min(20)];
     assert!(tally.failures.is_empty(), "{} failures: {shown:#?}", tally.failures.len());
+    assert_drawn(&tally.scene);
+}
+
+/// The documents' skins, bind poses and normals hold their rules.
+fn assert_drawn(scene: &Scene) {
+    assert_eq!(scene.joints_off, 0, "W · IBM is not I: {:?}", scene.models_off);
+    assert_eq!(scene.outside, 0, "bind pose outside the box: {:?}", scene.models_outside);
+    assert_eq!(scene.not_unit, 0, "normals not of unit length");
+    let (corners, off) = scene
+        .by_format
+        .get(BOUNDED_FORMAT)
+        .copied()
+        .unwrap_or_default();
+    assert!(
+        scene::percent(off, corners) <= CORNERS_OFF_BOUND,
+        "too many {BOUNDED_FORMAT} corners off their faces"
+    );
+}
+
+/// The conformance lines of the documents' checks and the census.
+fn report(scene: &Scene, census: &Census) {
+    eprintln!(
+        "conformance: glTF skins: {} of {} joints with W · IBM = I; {} models otherwise {:?}",
+        scene.joints - scene.joints_off,
+        scene.joints,
+        scene.models_off.0,
+        scene.models_off.1
+    );
+    eprintln!(
+        "conformance: glTF bind pose: {} of {} drawn vertices inside the model's box; {} models \
+         otherwise {:?}",
+        scene.vertices - scene.outside,
+        scene.vertices,
+        scene.models_outside.0,
+        scene.models_outside.1
+    );
+    eprintln!(
+        "conformance: glTF normals: {} of {} of unit length; {} of {} corners ({:.1}%) more \
+         than 60 degrees off their triangle",
+        scene.normals - scene.not_unit,
+        scene.normals,
+        scene.corners_off,
+        scene.corners,
+        scene::percent(scene.corners_off, scene.corners)
+    );
+    for (format, (corners, off)) in &scene.by_format {
+        eprintln!(
+            "conformance: glTF normals stored as {format:?}: {off} of {corners} corners ({:.1}%) \
+             more than 60 degrees off their triangle",
+            scene::percent(*off, *corners)
+        );
+    }
+    for ((draw_mode, lod), count) in &census.not_default {
+        eprintln!(
+            "conformance: glTF draw_mode without MODE_DEFAULT: 0x{draw_mode:04x} lod 0x{lod:02x}: \
+             {count} primitives"
+        );
+    }
+    for (lod, count) in &census.default_lods {
+        eprintln!("conformance: glTF drawn primitives by lod: 0x{lod:02x}: {count}");
+    }
+    for (reason, count) in &census.hidden {
+        eprintln!("conformance: glTF primitives with no node: {reason}: {count}");
+    }
+    for ((func, reference), count) in &census.alphatest {
+        eprintln!(
+            "conformance: glTF materials with alphatest: alphatest_func {func} alphatest_ref \
+             {reference}: {count}"
+        );
+    }
+    eprintln!(
+        "conformance: glTF materials: {} in all; {} whose bsstate blends the first target; {} \
+         with a tEmissionMap",
+        census.materials, census.blending, census.emission
+    );
+    for (mode, count) in &census.alpha_modes {
+        eprintln!("conformance: glTF alpha mode {mode}: {count} materials");
+    }
+    for ((sname, format), count) in &census.direction_formats {
+        eprintln!("conformance: glTF {sname} elements in {format}: {count}");
+    }
 }

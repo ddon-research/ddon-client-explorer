@@ -154,11 +154,11 @@ fn attributes(gltf: &gltf::Gltf) -> Vec<(Semantic, DataType, Dimensions, bool)> 
     Semantic::Normals, DataType::F32, Dimensions::Vec3, false
 )]
 #[case::normal_s8n(
-    extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[0, 0, 127, 0]),
+    extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[127, 127, 254, 0]),
     Semantic::Normals, DataType::F32, Dimensions::Vec3, false
 )]
 #[case::tangent_s8n(
-    extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[127, 0, 0, 0x81]),
+    extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[254, 127, 127, 0]),
     Semantic::Tangents, DataType::F32, Dimensions::Vec4, false
 )]
 #[case::texcoord_f16(
@@ -363,7 +363,7 @@ fn a_primitive_that_cannot_be_exported_says_why(
     vec![0xff80_0000, 0x3f80_0000],
 )]
 #[case::a_normal_of_no_length(
-    extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[0, 0, 0, 0]),
+    extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[127, 127, 127, 0]),
     "NORMAL",
     vec![0, 0, 0],
 )]
