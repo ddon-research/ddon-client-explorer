@@ -6,7 +6,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
-use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -39,7 +39,7 @@ pub(crate) static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
 /// The client folder's files, or `None` (reported `unavailable`) without the folder.
 pub(crate) fn walked() -> Option<(PathBuf, &'static [PathBuf])> {
-    let ClientFolder::Available(rom) = ClientFolder::from_env() else {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
         eprintln!("conformance: unavailable (DDON_CLIENT_DIR names no folder)");
         return None;
     };

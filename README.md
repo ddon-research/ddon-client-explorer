@@ -29,8 +29,8 @@ headers they name, and lists each disagreement with the side the header supports
 
 ## Commands
 
-The client folder comes from an argument or from `DDON_CLIENT_DIR`; no game file is part of
-this repository.
+The client folder comes from an argument or from `DDON_CLIENT_DIR`: the native folder
+(`nativePC`) or the `rom` folder in it, either works. No game file is part of this repository.
 
 | Command | What it does |
 |---|---|

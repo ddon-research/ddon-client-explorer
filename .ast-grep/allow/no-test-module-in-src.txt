@@ -2,7 +2,6 @@
 # crate's `tests/` directory and drive the public API.
 crates/ddon-cli/src/lib.rs
 crates/ddon-client/src/dti.rs
-crates/ddon-client-fs/src/lib.rs
 crates/ddon-client/src/bytes.rs
 crates/ddon-client/src/float.rs
 crates/ddon-client/src/lib.rs

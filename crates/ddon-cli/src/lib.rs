@@ -172,7 +172,12 @@ where
                 None => context.client_from_env.clone(),
             };
             match folder {
-                ClientFolder::Available(path) => writeln!(out, "available {}", path.display())?,
+                ClientFolder::Available(dirs) => writeln!(
+                    out,
+                    "available {} (native folder {})",
+                    dirs.rom.display(),
+                    dirs.native.display()
+                )?,
                 ClientFolder::Unavailable(reason) => writeln!(out, "unavailable: {reason}")?,
             }
         }
@@ -227,7 +232,7 @@ mod tests {
     use std::io;
     use std::path::{Path, PathBuf};
 
-    const CLIENT: &str = "D:/client";
+    const CLIENT: &str = "D:/client/rom";
     const ROM: &str = "D:/rom";
     /// A folder whose every file round-trips.
     const GOOD: &str = "D:/good";
@@ -349,7 +354,7 @@ mod tests {
     #[rstest]
     #[case::layouts(&["layouts"], "pc\nps4\n")]
     #[case::client_unset(&["client"], "unavailable: DDON_CLIENT_DIR is not set\n")]
-    #[case::client_dir(&["client", "--dir", CLIENT], "available D:/client\n")]
+    #[case::client_dir(&["client", "--dir", CLIENT], "available D:/client/rom (native folder D:/client)\n")]
     #[case::client_not_a_dir(&["client", "--dir", "D:/none"], "unavailable: D:/none is not a directory\n")]
     fn a_command_prints_its_data(#[case] args: &[&str], #[case] expected: &str) {
         assert_eq!(output(args, &context()), expected);
@@ -358,10 +363,15 @@ mod tests {
     #[test]
     fn without_dir_the_environment_folder_is_used() {
         let context = Context {
-            client_from_env: ClientFolder::Available(PathBuf::from(CLIENT)),
+            client_from_env: ClientFolder::resolve(Some(CLIENT.into()), |path| {
+                path == Path::new(CLIENT)
+            }),
             ..context()
         };
-        assert_eq!(output(&["client"], &context), "available D:/client\n");
+        assert_eq!(
+            output(&["client"], &context),
+            "available D:/client/rom (native folder D:/client)\n"
+        );
     }
 
     #[rstest]
