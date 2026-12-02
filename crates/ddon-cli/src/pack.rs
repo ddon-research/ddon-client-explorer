@@ -9,7 +9,7 @@
 use crate::Failure;
 use crate::inputs;
 use clap::Args;
-use ddon_container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
+use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_explorer::{Finding, entry_file, extension_of, type_id_of};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

@@ -5,7 +5,7 @@
 //! compressor; it gives the file's bytes laid out afresh where only the layout differs.
 
 use crate::support::{run_cli, shown, walked};
-use ddon_container::{Archive, Cipher, Recompression, check};
+use ddon_client::container::{Archive, Cipher, Recompression, check};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

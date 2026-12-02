@@ -15,7 +15,7 @@ use crate::document::TextForm;
 use crate::inputs;
 use crate::pack::{archive_bytes, entry_named};
 use clap::{Args, Subcommand};
-use ddon_container::{Archive, Cipher, ResourceArchive};
+use ddon_client::container::{Archive, Cipher, ResourceArchive};
 use ddon_explorer::{Finding, class_of, relative_path};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

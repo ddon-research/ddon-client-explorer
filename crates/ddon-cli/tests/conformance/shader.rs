@@ -5,7 +5,7 @@
 //! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
 
 use crate::support::{FamilyInfo, run_cli, walked};
-use ddon_container::{Archive, Cipher};
+use ddon_client::container::{Archive, Cipher};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;

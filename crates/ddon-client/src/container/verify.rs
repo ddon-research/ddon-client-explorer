@@ -2,10 +2,10 @@
 //! to its `orgsize`, and, when asked, every entry recompressed to see whether the client's
 //! stream comes back.
 
-use crate::archive::Archive;
-use crate::cipher::Cipher;
-use crate::format::{ArcHeader, ArcKind, HEADER_SIZE};
-use crate::{ContainerError, slice_at};
+use super::archive::Archive;
+use super::cipher::Cipher;
+use super::format::{ArcHeader, ArcKind, HEADER_SIZE};
+use super::{ContainerError, slice_at};
 use binrw::BinRead;
 use std::io::Cursor;
 

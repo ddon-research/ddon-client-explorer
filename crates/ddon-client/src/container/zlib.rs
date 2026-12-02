@@ -3,7 +3,7 @@
 //! flate2 and miniz_oxide; a rewrite goes through zlib-bitexact-rs at zlib's level 6, which
 //! reproduces the client's streams bit for bit where any compressor does.
 
-use crate::ContainerError;
+use super::ContainerError;
 use flate2::bufread::ZlibDecoder;
 use std::io::Read;
 

@@ -8,13 +8,13 @@
 //! client archives have: the data from the first 0x8000 boundary past the records, each entry
 //! right after the one before in record order.
 
-use crate::cipher::{Cipher, Direction};
-use crate::format::{
+use super::cipher::{Cipher, Direction};
+use super::format::{
     ArcHeader, ArcKind, DATA_VERSION, HEADER_SIZE, PATH_SIZE, PackedSize, RESOURCE_INFO_SIZE,
     ResourceInfo,
 };
-use crate::zlib::{self, Inflated};
-use crate::{ContainerError, slice_at};
+use super::zlib::{self, Inflated};
+use super::{ContainerError, slice_at};
 use binrw::{BinRead, BinWrite};
 use std::io::Cursor;
 

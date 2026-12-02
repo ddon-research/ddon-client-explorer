@@ -21,7 +21,7 @@ mod texture;
 
 use clap::{Parser, Subcommand};
 use ddon_client::Layout;
-use ddon_container::Recompression;
+use ddon_client::container::Recompression;
 use ddon_explorer::ClientFolder;
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -117,7 +117,7 @@ pub enum Failure {
     /// Listing or reading the input folder failed.
     Input(io::Error),
     /// The container layer refused its own setup (the cipher key).
-    Container(ddon_container::ContainerError),
+    Container(ddon_client::container::ContainerError),
     /// A class name no class the schema reads has.
     UnknownClass(String),
     /// An input this run cannot use, with the reason: an archive that does not read, an entry

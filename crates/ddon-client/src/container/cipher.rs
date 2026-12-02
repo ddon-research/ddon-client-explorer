@@ -3,7 +3,7 @@
 //! `archive.md`, "The algorithms"). `Blowfish<LE>` reads its words that way, so no byte swap is
 //! needed. It covers the entry records and every entry's data.
 
-use crate::ContainerError;
+use super::ContainerError;
 use blowfish::Blowfish;
 use blowfish::cipher::{Block, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use byteorder::LE;
@@ -26,7 +26,7 @@ pub struct Cipher(Blowfish<LE>);
 impl Cipher {
     /// The cipher under the PC client's key, taken as its 55 bytes (Blowfish takes 4 to 56).
     pub fn pc() -> Result<Self, ContainerError> {
-        Blowfish::<LE>::new_from_slice(crate::cipher_key::PC_KEY)
+        Blowfish::<LE>::new_from_slice(super::cipher_key::PC_KEY)
             .map(Self)
             .map_err(|_| ContainerError::KeyLength)
     }

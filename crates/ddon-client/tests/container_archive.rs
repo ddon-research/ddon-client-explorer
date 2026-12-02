@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_container::{
+use ddon_client::container::{
     ArcKind, Archive, Cipher, Ciphering, ContainerError, DATA_ALIGNMENT, Direction, Entry,
     EntryName, HEADER_SIZE, IdList, RESOURCE_INFO_SIZE, ResourceArchive, deflate, inflate,
 };

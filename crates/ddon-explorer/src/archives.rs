@@ -2,7 +2,9 @@
 //! check of every one of them.
 
 use crate::dti::extension_of;
-use ddon_container::{ArcKind, ArchiveCheck, Cipher, Recompression, ResourceInfo, RoundTrip};
+use ddon_client::container::{
+    ArcKind, ArchiveCheck, Cipher, Recompression, ResourceInfo, RoundTrip,
+};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -200,7 +202,7 @@ where
     let checks: Vec<io::Result<ArchiveCheck>> = archives
         .par_iter()
         .map(|archive| {
-            read(archive).map(|bytes| ddon_container::check(&bytes, cipher, recompression))
+            read(archive).map(|bytes| ddon_client::container::check(&bytes, cipher, recompression))
         })
         .collect();
     let mut report = ArchiveReport::default();

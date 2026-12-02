@@ -5,7 +5,7 @@
 //! On the PC client 02030004 (`nativePC/rom`): 18,918 archives (16,923 ARCC, 1,995 ARCS),
 //! 319,556 entries.
 
-use ddon_container::{Cipher, Recompression};
+use ddon_client::container::{Cipher, Recompression};
 use ddon_explorer::{ClientFolder, archive_paths, verify_archives};
 
 #[test]

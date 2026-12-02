@@ -34,7 +34,8 @@
 //! [`stage_adjoin`] (rStageAdjoinList),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
-//! (rShaderPackage); [`catalog`], which class reads which file.
+//! (rShaderPackage); [`catalog`], which class reads which file; [`container`], the archives
+//! (ARC, ARCC and ARCS) that hold the files.
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
@@ -42,6 +43,7 @@ extern crate self as ddon_client;
 mod bytes;
 pub mod catalog;
 pub mod collision;
+pub mod container;
 pub mod core;
 pub mod effect_anim;
 pub mod effect_list;

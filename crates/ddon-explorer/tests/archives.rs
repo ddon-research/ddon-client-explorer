@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_container::{
+use ddon_client::container::{
     ArcKind, Archive, Cipher, Ciphering, Entry, EntryName, IdList, Recompression, ResourceArchive,
 };
 use ddon_explorer::{EscapingPath, Tally, archive_paths, entry_path, verify_archives};
@@ -39,7 +39,7 @@ fn arcc(count: usize, type_id: u32) -> Vec<u8> {
         .expect("it writes")
 }
 
-fn info(path: &str, type_id: u32) -> ddon_container::ResourceInfo {
+fn info(path: &str, type_id: u32) -> ddon_client::container::ResourceInfo {
     *Entry::new(
         EntryName {
             path,

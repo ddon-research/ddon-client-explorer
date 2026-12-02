@@ -10,7 +10,7 @@ use crate::pack::entry_file_of;
 use clap::Args;
 use ddon_client::Layout;
 use ddon_client::catalog;
-use ddon_container::{Entry, ResourceArchive};
+use ddon_client::container::{Entry, ResourceArchive};
 use ddon_explorer::{Finding, archive_paths, class_of};
 use std::collections::BTreeMap;
 use std::io::Write;

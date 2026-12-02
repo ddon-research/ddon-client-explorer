@@ -2,7 +2,6 @@
 members = [
     "crates/ddon-client-derive",
     "crates/ddon-client",
-    "crates/ddon-container",
     "crates/ddon-explorer",
     "crates/ddon-cli",
     "xtask",
@@ -23,7 +22,6 @@ publish = false
 ddon-client = { path = "crates/ddon-client" }
 ddon-client-derive = { path = "crates/ddon-client-derive" }
 ddon-explorer = { path = "crates/ddon-explorer" }
-ddon-container = { path = "crates/ddon-container" }
 ddon-cli = { path = "crates/ddon-cli" }
 
 # The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR

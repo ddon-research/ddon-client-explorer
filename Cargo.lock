@@ -450,7 +450,6 @@ dependencies = [
  "base64",
  "clap",
  "ddon-client",
- "ddon-container",
  "ddon-explorer",
  "ddsfile",
  "flacenc",
@@ -482,16 +481,22 @@ dependencies = [
 name = "ddon-client"
 version = "0.1.0"
 dependencies = [
+ "adler2",
  "base64",
  "binrw",
+ "blowfish",
+ "byteorder",
  "crc",
  "ddon-client-derive",
+ "flate2",
  "half",
+ "modular-bitfield",
  "rstest",
  "schemars",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zlib-bitexact-rs",
 ]
 
 [[package]]
@@ -504,25 +509,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "ddon-container"
-version = "0.1.0"
-dependencies = [
- "adler2",
- "binrw",
- "blowfish",
- "byteorder",
- "flate2",
- "modular-bitfield",
- "rstest",
- "thiserror 2.0.21",
- "zlib-bitexact-rs",
-]
-
-[[package]]
 name = "ddon-explorer"
 version = "0.1.0"
 dependencies = [
- "ddon-container",
+ "ddon-client",
  "rayon",
  "rstest",
  "tempfile",

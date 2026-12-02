@@ -5,7 +5,7 @@
 use crate::Failure;
 use crate::pack::{Manifest, manifest_path};
 use clap::Args;
-use ddon_container::{Archive, Cipher};
+use ddon_client::container::{Archive, Cipher};
 use ddon_explorer::{Finding, archive_paths, entry_path};
 use globset::{Glob, GlobMatcher};
 use rayon::prelude::*;
@@ -132,7 +132,7 @@ fn extract_archive(args: &ExtractArgs, root: &Path, archive: &Path, cipher: &Cip
     extracted
 }
 
-fn write_entry(path: &Path, entry: &ddon_container::Entry) -> Result<(), String> {
+fn write_entry(path: &Path, entry: &ddon_client::container::Entry) -> Result<(), String> {
     let content = entry.inflate().map_err(|error| error.to_string())?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;

@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_container::{
+use ddon_client::container::{
     ArcKind, Cipher, ContainerError, DATA_ALIGNMENT, Recompression, RoundTrip, check, deflate,
 };
 use flate2::Compression;
