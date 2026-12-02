@@ -13,11 +13,15 @@
 //! PS4 file is read through the PC image it narrows to. A PC file whose motions carry four
 //! zeros the PS4 layout cannot tell from its padding has no PS4 write ([`PS4_AMBIGUOUS`]).
 
+pub mod codec;
+pub mod track;
+
 use crate::Error;
 use crate::core::model;
 use crate::core::{Ctx, FieldTable, Ps4Route, RelBounds, RelOffset, Rest, count, resource};
 use crate::pc32::motion::CROSSING;
 use binrw::binrw;
+use track::Motion;
 
 /// The refusal of a PS4 write that no PS4 reader could give back (see the module's text).
 pub const PS4_AMBIGUOUS: Error = Error::Invalid {
@@ -64,6 +68,14 @@ pub struct Motions {
     /// The motions, from the end of the table to the end of the file.
     #[field(skip)]
     pub data: Rest,
+}
+
+impl Motions {
+    /// The motion at `index` of the table, `None` for a null entry or an index past the table.
+    /// A motion that does not lie in [`Motions::data`] is refused by name.
+    pub fn motion(&self, index: usize) -> Result<Option<Motion<'_>>, Error> {
+        Motion::read(self, index)
+    }
 }
 
 /// Where the motions lie: after the header and a table of `count` entries, `data` bytes long
