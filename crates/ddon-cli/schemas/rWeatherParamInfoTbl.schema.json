@@ -95,7 +95,7 @@
       "description": "`cWeatherParamInfo`'s reads, in the load's order.",
       "properties": {
         "clouds": {
-          "$ref": "#/$defs/List15"
+          "$ref": "#/$defs/List18"
         },
         "light_hemi_day_color": {
           "items": {
@@ -403,7 +403,7 @@
         }
       ]
     },
-    "List15": {
+    "List18": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CWeatherCloudModel"

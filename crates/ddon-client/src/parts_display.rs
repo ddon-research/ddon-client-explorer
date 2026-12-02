@@ -78,12 +78,13 @@ pub struct Piece<'a> {
     pub parts: &'a [u16],
 }
 
-/// The scar bits of `cEditParam::mFlag`.
+/// A pair of scar bits of `cEditParam::mFlag`: the `_SET` pair (bits 0 and 1), or the `_DISP`
+/// pair (bits 2 and 3) shifted down to them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Scars {
-    /// `ARISEN_SCAR_SET` (bit 0).
+    /// `ARISEN_SCAR_SET` (bit 0), or `ARISEN_SCAR_DISP`.
     pub arisen: bool,
-    /// `PAWN_SCAR_SET` (bit 1).
+    /// `PAWN_SCAR_SET` (bit 1), or `PAWN_SCAR_DISP`.
     pub pawn: bool,
 }
 
