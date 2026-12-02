@@ -14,7 +14,7 @@ use ddon_client::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl
 use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
 use ddon_client::xfs::{Class, QuestList, Xfs, XfsFile};
 use ddon_client::{Layout, Text};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

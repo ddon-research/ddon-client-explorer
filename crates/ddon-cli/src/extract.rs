@@ -6,7 +6,7 @@ use crate::Failure;
 use crate::pack::{Manifest, manifest_path};
 use clap::Args;
 use ddon_client::container::{Archive, Cipher};
-use ddon_explorer::{Finding, archive_paths, entry_path};
+use ddon_client_fs::{Finding, archive_paths, entry_path};
 use globset::{Glob, GlobMatcher};
 use rayon::prelude::*;
 use std::io::Write;

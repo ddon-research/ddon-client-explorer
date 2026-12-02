@@ -1,10 +1,10 @@
 //! The client folder's archives: where they are, where their entries extract to, and the
 //! check of every one of them.
 
-use crate::dti::extension_of;
 use ddon_client::container::{
     ArcKind, ArchiveCheck, Cipher, Recompression, ResourceInfo, RoundTrip,
 };
+use ddon_client::dti::extension_of;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::fmt;

@@ -10,7 +10,8 @@ use crate::Failure;
 use crate::inputs;
 use clap::Args;
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
-use ddon_explorer::{Finding, entry_file, extension_of, type_id_of};
+use ddon_client::dti::{extension_of, type_id_of};
+use ddon_client_fs::{Finding, entry_file};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -179,7 +180,7 @@ pub(crate) fn entry_named<'a>(
 }
 
 /// Where `extract` writes `entry` inside its archive's folder.
-pub(crate) fn entry_file_of(entry: &Entry) -> Result<PathBuf, ddon_explorer::EscapingPath> {
+pub(crate) fn entry_file_of(entry: &Entry) -> Result<PathBuf, ddon_client_fs::EscapingPath> {
     entry_file(
         &entry.info().path_text(),
         &extension_of(entry.info().type_id),

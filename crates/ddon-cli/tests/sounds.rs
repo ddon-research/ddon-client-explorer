@@ -11,7 +11,7 @@ use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::wave::{Chunk, Wave};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;

@@ -22,7 +22,7 @@ mod texture;
 use clap::{Parser, Subcommand};
 use ddon_client::Layout;
 use ddon_client::container::Recompression;
-use ddon_explorer::ClientFolder;
+use ddon_client_fs::ClientFolder;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -222,7 +222,7 @@ mod tests {
     use ddon_client::core::Resource;
     use ddon_client::tbl2::{Achievement, CAchievementData, Tbl2Body};
     use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
-    use ddon_explorer::{ClientFolder, Unavailable};
+    use ddon_client_fs::{ClientFolder, Unavailable};
     use rstest::rstest;
     use std::io;
     use std::path::{Path, PathBuf};

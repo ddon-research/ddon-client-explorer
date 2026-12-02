@@ -65,7 +65,7 @@ enum Task {
     /// reports each disagreement with the side the declaring header supports. Fails when it
     /// finds a disagreement or a page it cannot read.
     DocsCheck(DocsCheckArgs),
-    /// Writes ddon-explorer's DTI table from the client documentation's extension table.
+    /// Writes ddon-client's DTI table from the client documentation's extension table.
     Dti {
         /// The client documentation folder (its `reference/versions-and-extensions.md`).
         #[arg(long)]

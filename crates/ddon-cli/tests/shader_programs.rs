@@ -11,7 +11,7 @@ use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::shader_package::{self, Package, PackageData, Program, ShaderPackage};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

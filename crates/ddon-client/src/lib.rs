@@ -35,7 +35,8 @@
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
 //! (rShaderPackage); [`catalog`], which class reads which file; [`container`], the archives
-//! (ARC, ARCC and ARCS) that hold the files.
+//! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
+//! id names.
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
@@ -45,6 +46,8 @@ pub mod catalog;
 pub mod collision;
 pub mod container;
 pub mod core;
+pub mod dti;
+mod dti_table;
 pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;

@@ -6,7 +6,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 

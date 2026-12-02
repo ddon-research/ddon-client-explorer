@@ -1,18 +1,15 @@
 //! A Dragon's Dogma Online client folder.
 //!
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
-//! where it is), lists its archives, names their entries' classes by DTI id, and checks every
-//! archive.
+//! where it is), lists its archives, places their entries' files by path and class extension,
+//! and checks every archive.
 
 mod archives;
-mod dti;
-mod dti_table;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
     entry_path, relative_path, verify_archives,
 };
-pub use dti::{DtiClass, class_of, extension_of, type_id_of};
 
 use std::ffi::OsString;
 use std::fmt;

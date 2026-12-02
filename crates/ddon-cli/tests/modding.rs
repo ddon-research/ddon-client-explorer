@@ -18,7 +18,7 @@ use ddon_client::core::Resource;
 use ddon_client::gui_message::{GuiMessage, Index, Package};
 use ddon_client::tbl2::types::F32;
 use ddon_client::tbl2::{AdjustParam, CAdjustParam, Tbl2Body};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

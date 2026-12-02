@@ -8,7 +8,7 @@
 use ddon_client::container::{
     ArcKind, Archive, Cipher, Ciphering, Entry, EntryName, IdList, Recompression, ResourceArchive,
 };
-use ddon_explorer::{EscapingPath, Tally, archive_paths, entry_path, verify_archives};
+use ddon_client_fs::{EscapingPath, Tally, archive_paths, entry_path, verify_archives};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::io;
@@ -81,7 +81,10 @@ fn an_entry_of_an_unknown_class_takes_its_id_as_extension() {
 }
 
 /// Checks the files `files` names, read from memory; a name it lacks does not read.
-fn verify(files: &[(&str, Vec<u8>)], recompression: Recompression) -> ddon_explorer::ArchiveReport {
+fn verify(
+    files: &[(&str, Vec<u8>)],
+    recompression: Recompression,
+) -> ddon_client_fs::ArchiveReport {
     let files: BTreeMap<PathBuf, Vec<u8>> = files
         .iter()
         .map(|(name, bytes)| (PathBuf::from(name), bytes.clone()))

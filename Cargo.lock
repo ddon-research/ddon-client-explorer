@@ -450,7 +450,7 @@ dependencies = [
  "base64",
  "clap",
  "ddon-client",
- "ddon-explorer",
+ "ddon-client-fs",
  "ddsfile",
  "flacenc",
  "globset",
@@ -509,7 +509,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ddon-explorer"
+name = "ddon-client-fs"
 version = "0.1.0"
 dependencies = [
  "ddon-client",

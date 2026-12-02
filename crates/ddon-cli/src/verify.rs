@@ -8,7 +8,7 @@ use crate::Failure;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::{Cipher, Recompression};
-use ddon_explorer::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
+use ddon_client_fs::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};

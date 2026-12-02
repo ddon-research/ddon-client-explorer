@@ -6,7 +6,7 @@
 //! 319,556 entries.
 
 use ddon_client::container::{Cipher, Recompression};
-use ddon_explorer::{ClientFolder, archive_paths, verify_archives};
+use ddon_client_fs::{ClientFolder, archive_paths, verify_archives};
 
 #[test]
 fn every_client_archive_round_trips_and_every_entry_inflates() {

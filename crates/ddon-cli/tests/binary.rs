@@ -18,7 +18,7 @@ fn the_binary_exits_and_prints_as_the_command_says(
 ) {
     let output = Command::new(env!("CARGO_BIN_EXE_ddon-client-explorer"))
         .args(args)
-        .env_remove(ddon_explorer::CLIENT_DIR_VAR)
+        .env_remove(ddon_client_fs::CLIENT_DIR_VAR)
         .output()
         .expect("the binary starts");
     assert_eq!(output.status.code(), code, "{args:?}");

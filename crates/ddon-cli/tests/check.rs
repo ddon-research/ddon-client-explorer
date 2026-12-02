@@ -20,7 +20,7 @@ use ddon_client::tbl2::types::F32;
 use ddon_client::tbl2::{AdjustParam, CAdjustParam, Tbl2Body};
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::xfs::{Class, QuestList, Xfs, XfsFile};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use serde_json::{Value, json};
 use std::path::Path;

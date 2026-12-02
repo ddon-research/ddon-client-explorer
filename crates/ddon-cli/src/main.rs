@@ -2,7 +2,7 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
-use ddon_explorer::ClientFolder;
+use ddon_client_fs::ClientFolder;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

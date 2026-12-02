@@ -1,6 +1,6 @@
 [package]
 name = "ddon-client"
-description = "The resource file types of Dragon's Dogma Online, readable and writable in both client layouts"
+description = "Dragon's Dogma Online's client formats: the archive containers, the resource file types readable and writable in both client layouts, the DTI class table"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

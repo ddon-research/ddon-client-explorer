@@ -188,10 +188,10 @@ fn effect_file(
     let refused = |what: String| Failure::Refused(what);
     let effect_path = match (effect, &context.client_from_env) {
         (Some(path), _) => path.to_path_buf(),
-        (None, ddon_explorer::ClientFolder::Available(rom)) => {
+        (None, ddon_client_fs::ClientFolder::Available(rom)) => {
             rom.parent().unwrap_or(rom).join(EFFECT)
         }
-        (None, ddon_explorer::ClientFolder::Unavailable(reason)) => {
+        (None, ddon_client_fs::ClientFolder::Unavailable(reason)) => {
             return Err(refused(format!(
                 "no effect file: name one with --effect, or a client folder ({reason})"
             )));
