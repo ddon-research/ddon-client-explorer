@@ -44,6 +44,7 @@ families!(
     montage_color,
     motion,
     parts,
+    pose,
     shader,
     sound,
     stage,
