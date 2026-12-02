@@ -127,6 +127,8 @@ crate::tbl2::with_tables! {
     ObjCollision(crate::obj_collision::ObjCollision);
     EffectProvider(crate::effect_provider::EffectProvider);
     ModelMontage(crate::montage::ModelMontage);
+    PlPartsInfo(crate::parts_info::PlPartsInfo);
+    EquipPartsInfo(crate::parts_info::EquipPartsInfo);
     MotionList(crate::motion_list::MotionList);
     StageAdjoinList(crate::stage_adjoin::StageAdjoinList);
     Zone(crate::zone::Zone);

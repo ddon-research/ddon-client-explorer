@@ -32,9 +32,10 @@
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList),
-//! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`effect_provider`],
+//! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`parts_info`] (rPlPartsInfo,
+//! rEquipPartsInfo), [`effect_provider`],
 //! [`motion_list`], [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
-//! (rShaderPackage); [`catalog`], which class reads which file; [`container`], the archives
+//! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
 //! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
 //! id names.
 
@@ -59,6 +60,8 @@ pub mod montage;
 pub mod motion_list;
 pub mod msg_set;
 pub mod obj_collision;
+pub mod parts_display;
+pub mod parts_info;
 mod pc32;
 pub mod quest_text;
 pub mod render_target;
