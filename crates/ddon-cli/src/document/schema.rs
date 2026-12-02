@@ -4,7 +4,8 @@
 
 use super::{Document, TextureData};
 use ddon_client::catalog::{AnyResource, ResourceId};
-use ddon_client::core::Family;
+use ddon_client::core::{Family, Resource};
+use ddon_client::material::Material;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -55,7 +56,8 @@ fn family(name: &str, values: &Value) -> Value {
 }
 
 /// The document schema of `class`: [`Document`]'s, its class the one name and its `data`
-/// `data`, with the definitions it reaches.
+/// `data`, with the definitions it reaches; `named` only for rMaterial, the one class with
+/// that view.
 fn class_schema(
     document: &Value,
     class: &str,
@@ -69,6 +71,9 @@ fn class_schema(
         if let Some(properties) = object.get_mut("properties").and_then(Value::as_object_mut) {
             properties.insert("class".to_owned(), json!({ "const": class }));
             properties.insert("data".to_owned(), data);
+            if class != Material::CLASS {
+                properties.remove("named");
+            }
         }
         let mut reached = Map::new();
         let mut pending = refs(&Value::Object(object.clone()));
