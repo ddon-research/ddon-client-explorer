@@ -1,0 +1,139 @@
+//! `verify` beside the classes it reads: the files under the folder whose class has no reader,
+//! one line per extension with its class (or none, when the DTI table names none), its files
+//! and bytes, and the summary of the classes read against those left unread. Unread files never
+//! fail the run.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+use ddon_cli::verify::{self, Files, Report, UnreadExtension};
+use ddon_client::Layout;
+use ddon_client::container::Recompression;
+use ddon_client::core::Resource;
+use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
+use rstest::rstest;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// The fake folder's files, each folder named for the case that walks it.
+fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let files: &[&str] = match root.to_str() {
+        Some("read_only") => &["q.fsm"],
+        Some("one_unread_extension") => &["a/one.cdt", "two.cdt"],
+        Some("no_dti_class") => &["notes.txt", "noext"],
+        Some("read_beside_unread") => &["q.fsm", "b/one.cdt"],
+        Some("an_unread_file_that_fails") => &["one.cdt", "gone.cdt"],
+        Some("an_archive") => &["st.arc"],
+        _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
+    };
+    Ok(files.iter().map(|file| root.join(file)).collect())
+}
+
+/// A file's bytes: an XFS class's file that round-trips, three bytes for any unread file, and
+/// an error for the file named `gone`.
+fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some("q.fsm") => AiFsm(XfsFile::V15(Xfs {
+            minor_version: 3,
+            max_object_id: 0,
+            reserved: 0,
+            objects: vec![],
+            root: Class::Null { inst: false, id: 0 },
+        }))
+        .write(Layout::Pc)
+        .map_err(io::Error::other),
+        Some("gone.cdt") => Err(io::Error::other("unreadable")),
+        _ => Ok(vec![1, 2, 3]),
+    }
+}
+
+const FILES: Files = Files {
+    walk: fake_walk,
+    read: fake_read,
+};
+
+fn report(rom: &str) -> (Report, String) {
+    let report = verify::report(Path::new(rom), Layout::Pc, Recompression::Skip, &FILES)
+        .expect("the folder lists");
+    let mut out = Vec::new();
+    verify::print(&report, &mut out).expect("the report prints");
+    (report, String::from_utf8(out).expect("UTF-8"))
+}
+
+fn line(
+    extension: &str,
+    class: Option<&'static str>,
+    files: usize,
+    bytes: Option<u64>,
+) -> UnreadExtension {
+    UnreadExtension {
+        extension: extension.to_owned(),
+        class,
+        files,
+        bytes,
+    }
+}
+
+#[rstest]
+#[case::no_unread_file(
+    "read_only",
+    vec![],
+    "classes read: 1 with files; classes with files and no reader: 0 (0 files); \
+     extensions with no class: 0 (0 files)"
+)]
+#[case::one_unread_extension(
+    "one_unread_extension",
+    vec![line("cdt", Some("rAIConditionTree"), 2, Some(6))],
+    "classes read: 0 with files; classes with files and no reader: 1 (2 files); \
+     extensions with no class: 0 (0 files)"
+)]
+#[case::an_extension_with_no_dti_class(
+    "no_dti_class",
+    vec![line("", None, 1, Some(3)), line("txt", None, 1, Some(3))],
+    "classes read: 0 with files; classes with files and no reader: 0 (0 files); \
+     extensions with no class: 2 (2 files)"
+)]
+#[case::a_read_class_beside_an_unread_one(
+    "read_beside_unread",
+    vec![line("cdt", Some("rAIConditionTree"), 1, Some(3))],
+    "classes read: 1 with files; classes with files and no reader: 1 (1 files); \
+     extensions with no class: 0 (0 files)"
+)]
+#[case::an_unread_file_that_does_not_read(
+    "an_unread_file_that_fails",
+    vec![line("cdt", Some("rAIConditionTree"), 2, None)],
+    "classes read: 0 with files; classes with files and no reader: 1 (2 files); \
+     extensions with no class: 0 (0 files)"
+)]
+fn verify_lists_the_extensions_no_reader_handles(
+    #[case] rom: &str,
+    #[case] unread: Vec<UnreadExtension>,
+    #[case] summary: &str,
+) {
+    let (report, out) = report(rom);
+    assert_eq!(report.unread, unread);
+    assert_eq!(
+        verify::unread(Path::new(rom), &FILES).expect("the folder lists"),
+        unread
+    );
+    assert!(out.lines().any(|line| line == summary), "{out}");
+    assert_eq!(report.failures(), 0, "{out}");
+}
+
+#[rstest]
+#[case::a_classed_extension("one_unread_extension", "unread\tcdt\trAIConditionTree\t2\t6")]
+#[case::no_extension("no_dti_class", "unread\t-\tno class\t1\t3")]
+#[case::bytes_unknown("an_unread_file_that_fails", "unread\tcdt\trAIConditionTree\t2\t-")]
+fn each_unread_extension_is_a_line_after_the_classes(#[case] rom: &str, #[case] expected: &str) {
+    let (_, out) = report(rom);
+    let total = out.lines().position(|line| line.starts_with("total\t"));
+    let found = out.lines().position(|line| line == expected);
+    assert!(total < found && found.is_some(), "{out}");
+}
+
+#[test]
+fn an_archive_is_read_not_unread() {
+    let (report, _) = report("an_archive");
+    assert_eq!(report.unread, vec![]);
+}
