@@ -115,7 +115,7 @@ fn names(parts: &[Part], part_type: u16, byte: u8) -> bool {
 }
 
 /// A version 10 montage, `None` for another version or a file that does not read.
-fn montage_of(bytes: &[u8]) -> Option<Montage> {
+pub(crate) fn montage_of(bytes: &[u8]) -> Option<Montage> {
     match ModelMontage::read(bytes, Layout::Pc).ok()? {
         ModelMontage::V10(montage) => Some(montage),
         ModelMontage::Unknown { .. } => None,
@@ -168,7 +168,7 @@ fn every_montage_s_kind_bytes_are_counted() {
 }
 
 /// Up to five of `paths`, after a colon.
-fn listed(paths: &[String]) -> String {
+pub(crate) fn listed(paths: &[String]) -> String {
     if paths.is_empty() {
         return String::new();
     }
@@ -181,7 +181,7 @@ fn listed(paths: &[String]) -> String {
     }
 }
 
-fn has_extension(path: &Path, extension: &str) -> bool {
+pub(crate) fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension().is_some_and(|ext| ext == extension)
 }
 
@@ -237,51 +237,60 @@ fn the_part_lists_read_and_hold_no_scar_after_their_list() {
     );
 }
 
-/// One of Leo's pieces: its slot, folder under `rom/armor`, model name and `ModelParts`.
-struct LeoPiece {
+/// One of Leo's pieces: its slot, folder under `rom/armor`, model name, `ModelParts`, the hide
+/// word it gives and `ColorNo`.
+pub(crate) struct LeoPiece {
     slot: Slot,
-    name: &'static str,
-    model_parts: u32,
+    pub(crate) name: &'static str,
+    pub(crate) model_parts: u32,
     hide: u32,
+    pub(crate) color_no: i32,
 }
 
-/// Leo's (n0005) look 00, with the `ModelParts` of its items and the hide word each gives.
-const LEO: [LeoPiece; 6] = [
+/// Leo's (n0005) look 00, with the `ModelParts` and `ColorNo` of its items and the hide word
+/// each gives.
+pub(crate) const LEO: [LeoPiece; 6] = [
     LeoPiece {
         slot: Slot::ArmorBody,
         name: "ab210000",
         model_parts: 2,
         hide: 0x1000,
+        color_no: 20,
     },
     LeoPiece {
         slot: Slot::ArmorArm,
         name: "aa200000",
         model_parts: 2,
         hide: 0x4400,
+        color_no: 20,
     },
     LeoPiece {
         slot: Slot::ArmorLeg,
         name: "al230000",
         model_parts: 1,
         hide: 0xa_0000,
+        color_no: 20,
     },
     LeoPiece {
         slot: Slot::WearBody,
         name: "wb240000",
         model_parts: 0,
         hide: 0x200,
+        color_no: 20,
     },
     LeoPiece {
         slot: Slot::WearLeg,
         name: "wl250000",
         model_parts: 0,
         hide: 0x3_8000,
+        color_no: 20,
     },
     LeoPiece {
         slot: Slot::ArmorAccessory,
         name: "ac260000",
         model_parts: 0,
         hide: 0,
+        color_no: 20,
     },
 ];
 
@@ -301,7 +310,7 @@ fn model_parts(path: &Path) -> Vec<u16> {
 }
 
 /// A piece's file of `extension` under `rom/armor/<name>_00`.
-fn piece_file(rom: &Path, name: &str, extension: &str) -> PathBuf {
+pub(crate) fn piece_file(rom: &Path, name: &str, extension: &str) -> PathBuf {
     let kind = &name[..2];
     rom.join(format!(
         "armor/{name}_00/obj/{kind}/{name}/model/{name}_00.{extension}"

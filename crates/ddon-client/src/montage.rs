@@ -15,6 +15,7 @@
 //! rules (the header's pointers and `mindex` to 8 bytes, the blocks placed by each side's
 //! rule), and a PS4 file is read through the PC image it narrows to.
 
+pub mod color;
 pub mod parts;
 
 use crate::core::model;
