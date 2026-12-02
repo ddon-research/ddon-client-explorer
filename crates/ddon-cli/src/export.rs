@@ -11,6 +11,8 @@ use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
+use ddon_client::core::Resource;
+use ddon_client::shader::{Effect, Shader};
 use rayon::prelude::*;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -31,6 +33,10 @@ pub(crate) struct ExportArgs {
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
+    /// An effect file (`.mfx`, in the files' layout) that names each rMaterial's states in its
+    /// document beside its values.
+    #[arg(long)]
+    effect: Option<PathBuf>,
 }
 
 /// The arguments of `import`.
@@ -81,10 +87,15 @@ const CHECKED: Naming = Naming {
 
 pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
     let plan = inputs::plan(&args.inputs, &args.out, &EXPORTED).map_err(Failure::Input)?;
+    let shader = match &args.effect {
+        Some(path) => Some(read_effect(path, args.layout)?),
+        None => None,
+    };
+    let effect = shader.as_ref().and_then(Shader::effect);
     let results: Vec<(PathBuf, Converted)> = plan
         .jobs
         .par_iter()
-        .map(|job| (job.input.clone(), export_one(job, args)))
+        .map(|job| (job.input.clone(), export_one(job, args, effect)))
         .collect();
     Summary::of(plan.refused, results).print("class", "exported", out)
 }
@@ -118,7 +129,14 @@ fn format_of(path: &Path) -> Option<&'static ClassInfo> {
     catalog::by_extension(&extension)
 }
 
-fn export_one(job: &Job, args: &ExportArgs) -> Converted {
+/// The effect file at `path`, read in `layout`.
+fn read_effect(path: &Path, layout: Layout) -> Result<Shader, Failure> {
+    let refused = |error: String| Failure::Refused(format!("{}: {error}", path.display()));
+    let bytes = std::fs::read(path).map_err(|error| refused(error.to_string()))?;
+    Shader::read(&bytes, layout).map_err(|error| refused(error.to_string()))
+}
+
+fn export_one(job: &Job, args: &ExportArgs, effect: Option<&Effect>) -> Converted {
     let extension = job.input.extension().map(|text| text.to_string_lossy());
     let format = format_of(&job.input).ok_or_else(|| match extension {
         Some(extension) => format!("no class the schema reads has `.{extension}` files"),
@@ -130,8 +148,9 @@ fn export_one(job: &Job, args: &ExportArgs) -> Converted {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("{} is not a UTF-8 name", pixels.display()))?;
-    let exported = document::export(format, &bytes, args.layout, args.to, pixels_name)
-        .map_err(|error| error.to_string())?;
+    let exported =
+        document::export_named(format, &bytes, args.layout, args.to, pixels_name, effect)
+            .map_err(|error| error.to_string())?;
     let document = with_suffix(&job.output, args.to.extension());
     let mut files = vec![(document, exported.document)];
     files.extend(exported.pixels.map(|bytes| (pixels, bytes)));

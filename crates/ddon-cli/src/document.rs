@@ -19,6 +19,10 @@
 //! of a version with no layout keeps its bytes in the document and has no sidecar. A float
 //! keeps its bits ([`ddon_client`]'s `float` form: a finite value as a number, an infinity or a
 //! NaN as a string of its bits).
+//!
+//! An rMaterial's document exported with an effect file also holds `named`: each material's
+//! states named by it ([`ddon_client::material::NamedMaterial`]), or why they are not. It is a
+//! view of `data`, which the import ignores.
 
 mod schema;
 
@@ -28,6 +32,8 @@ use clap::ValueEnum;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
 use ddon_client::core::{Family, Resource, Rest};
+use ddon_client::material::{EffectNames, Material, NamedMaterial};
+use ddon_client::shader::Effect;
 use ddon_client::texture::{Header, Image, ShFactor, Texture};
 use schemars::JsonSchema;
 use serde::de::Error as _;
@@ -94,6 +100,42 @@ struct Document {
     class: String,
     layout: Layout,
     data: Data,
+    /// An rMaterial's materials, each with its states named by the effect file; a view of
+    /// `data` the import ignores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    named: Option<Vec<MaterialView>>,
+}
+
+/// A material's states named by the effect file, or why they are not.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum MaterialView {
+    Named(Box<NamedMaterial>),
+    Refused(String),
+}
+
+/// Each material of an rMaterial file's `bytes` named by `effect`; `None` for another class or
+/// a version kept as bytes.
+fn named_view(
+    format: &ClassInfo,
+    bytes: &[u8],
+    layout: Layout,
+    effect: &Effect,
+) -> Result<Option<Vec<MaterialView>>, DocumentError> {
+    if format.class != Material::CLASS {
+        return Ok(None);
+    }
+    let Material::V34(materials) = Material::read(bytes, layout)? else {
+        return Ok(None);
+    };
+    let names = EffectNames::new(effect);
+    let views = (0..materials.materials.len())
+        .map(|material| match materials.named(material, &names) {
+            Ok(named) => MaterialView::Named(Box::new(named)),
+            Err(error) => MaterialView::Refused(error.to_string()),
+        })
+        .collect();
+    Ok(Some(views))
 }
 
 /// The values, under their family's name.
@@ -195,6 +237,22 @@ pub fn export(
     form: TextForm,
     pixels_file: &str,
 ) -> Result<Exported, DocumentError> {
+    export_named(format, bytes, layout, form, pixels_file, None)
+}
+
+/// [`export`]'s document, with an rMaterial's states named by `effect` when there is one.
+pub fn export_named(
+    format: &ClassInfo,
+    bytes: &[u8],
+    layout: Layout,
+    form: TextForm,
+    pixels_file: &str,
+    effect: Option<&Effect>,
+) -> Result<Exported, DocumentError> {
+    let named = match effect {
+        Some(effect) => named_view(format, bytes, layout, effect)?,
+        None => None,
+    };
     let mut pixels = None;
     let data = match format.kind {
         Kind::Resource(ResourceId::Texture) => {
@@ -210,6 +268,7 @@ pub fn export(
         class: format.class.to_owned(),
         layout,
         data,
+        named,
     };
     let document = match form {
         TextForm::Json => {

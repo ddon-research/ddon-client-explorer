@@ -13,7 +13,7 @@
 
 use super::{Materials, TextureData};
 use crate::Error;
-use crate::core::JAMCRC;
+use crate::core::{JAMCRC, model};
 
 /// A STATE's size in the PC layout, the layout [`Materials::data`] is kept in.
 const STATE: usize = 12;
@@ -27,6 +27,7 @@ pub const STATES_PAST_THE_DATA: Error = Error::Invalid {
 };
 
 /// `nDraw::Material::STATE_TYPE`.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StateKind {
     /// `STATE_FUNCTION`, 0: a function's choice.
@@ -57,6 +58,7 @@ impl StateKind {
 }
 
 /// One `nDraw::Material::STATE` of a state block.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     /// `type`, 4 bits.

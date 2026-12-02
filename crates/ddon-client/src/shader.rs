@@ -88,6 +88,14 @@ pub const KINDS: [&str; 16] = [
 ];
 /// `OT_CBUFFER`.
 pub const CBUFFER: u8 = 0;
+/// `OT_TEXTURE`.
+pub const TEXTURE: u8 = 1;
+/// `OT_FUNCTION`.
+pub const FUNCTION: u8 = 2;
+/// `OT_SAMPLER`.
+pub const SAMPLER: u8 = 3;
+/// `OT_TECHNIQUE`.
+pub const TECHNIQUE: u8 = 7;
 /// `OT_INPUTLAYOUT`.
 pub const INPUTLAYOUT: u8 = 9;
 
@@ -230,6 +238,14 @@ impl Object {
         }
     }
 
+    /// The object's constant buffer, if it is one read field by field.
+    pub const fn constant_buffer(&self) -> Option<&ConstantBuffer> {
+        match &self.body {
+            ObjectBody::ConstantBuffer(buffer) => Some(buffer),
+            _ => None,
+        }
+    }
+
     /// The kind's name, `None` for a value `nDraw::OBJECT_TYPE` does not name.
     pub fn kind_name(&self) -> Option<&'static str> {
         KINDS.get(usize::from(self.kind)).copied()
@@ -249,6 +265,11 @@ impl Effect {
             *kinds.entry(name).or_default() += 1;
         }
         kinds
+    }
+
+    /// The object at `index` in the table, `None` past the table or where its offset is 0.
+    pub fn object(&self, index: usize) -> Option<&Object> {
+        self.objects.get(index)?.as_ref()
     }
 
     /// The input layouts with their objects, in the table's order.
