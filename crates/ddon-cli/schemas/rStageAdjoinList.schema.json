@@ -11,7 +11,7 @@
           "type": "integer"
         },
         "indices": {
-          "$ref": "#/$defs/List6",
+          "$ref": "#/$defs/List7",
           "description": "`mIndex`: each `cIndex::mIndex`, an index into `mJumpPosition`."
         },
         "next_stage_no": {
@@ -50,7 +50,7 @@
           "type": "integer"
         },
         "jump_positions": {
-          "$ref": "#/$defs/List7"
+          "$ref": "#/$defs/List8"
         },
         "next_stage_no": {
           "format": "int32",
@@ -84,10 +84,10 @@
       "description": "Version 4's members: the stage, its adjoins and the jump positions they index.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List5"
+          "$ref": "#/$defs/List6"
         },
         "jump_positions": {
-          "$ref": "#/$defs/List7"
+          "$ref": "#/$defs/List8"
         },
         "stage_no": {
           "format": "uint16",
@@ -108,7 +108,7 @@
       "description": "Version 3's members: the stage and its adjoins.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List8"
+          "$ref": "#/$defs/List9"
         },
         "stage_no": {
           "format": "int32",
@@ -175,14 +175,14 @@
         }
       ]
     },
-    "List5": {
+    "List6": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AdjoinInfo"
       },
       "type": "array"
     },
-    "List6": {
+    "List7": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "uint16",
@@ -192,14 +192,14 @@
       },
       "type": "array"
     },
-    "List7": {
+    "List8": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/JumpPosition"
       },
       "type": "array"
     },
-    "List8": {
+    "List9": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AdjoinInfoV3"

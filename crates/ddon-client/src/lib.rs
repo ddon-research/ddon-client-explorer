@@ -34,7 +34,8 @@
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`parts_info`] (rPlPartsInfo,
-//! rEquipPartsInfo), [`effect_provider`],
+//! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit),
+//! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
 //! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
 //! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
@@ -45,6 +46,7 @@ extern crate self as ddon_client;
 
 mod bytes;
 pub mod catalog;
+pub mod character_edit;
 pub mod collision;
 pub mod container;
 pub mod core;
@@ -60,6 +62,7 @@ pub mod model;
 pub mod montage;
 pub mod motion_list;
 pub mod msg_set;
+pub mod npc_edit;
 pub mod obj_collision;
 pub mod om_param;
 pub mod parts_display;
