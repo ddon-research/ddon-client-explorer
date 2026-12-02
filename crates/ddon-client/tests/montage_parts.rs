@@ -97,15 +97,24 @@ fn a_part_table_past_the_data_is_refused(
 #[case::an_unknown_type(10, 0)]
 fn the_hide_word_keeps_the_model_type_s_bits(#[case] model_type: u32, #[case] mask: u32) {
     assert_eq!(hide_mask(model_type), mask);
-    let montage = montage(model_type, &[], &[A, B], &[Some(0)], &[0, 0xffff_ffff]);
+    let montage = montage(
+        model_type,
+        &[],
+        &[A, B],
+        &[Some(0), Some(1)],
+        &[0, 0xffff_ffff],
+    );
     assert_eq!(montage.hide(1), Some(mask));
 }
 
 #[rstest]
-#[case::the_raw_index_past_mindex(1, Some(0x40))]
-#[case::past_the_table(2, None)]
+#[case::its_own_entry(0, Some(0x100))]
+#[case::a_null_mindex_entry(1, Some(0x40))]
+#[case::past_montage_num(2, Some(0x200))]
+#[case::past_the_table(3, None)]
 #[case::far_past_the_table(u32::MAX, None)]
 fn the_hide_word_is_read_by_the_raw_index(#[case] model_parts: u32, #[case] expected: Option<u32>) {
-    let montage = montage(1, &[], &[A, B], &[Some(0)], &[0, 0x40]);
+    let mindex = [Some(0), None, Some(0)];
+    let montage = montage(1, &[], &[A], &mindex, &[0x100, 0x40, 0x200]);
     assert_eq!(montage.hide(model_parts), expected);
 }

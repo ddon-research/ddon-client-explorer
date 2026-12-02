@@ -3,7 +3,7 @@
 //! The records come from `rDDOModelMontage.h`: `PARTS` is `{u16 no; u16 type; u32 group;
 //! u32 flg}` (12 bytes), `MONTAGE` is `{u32 kind[8]; u32 id; s8 modelColor; s8 dummy[3]}`
 //! (0x28 bytes), `mindex` is `montage_max` pointers to `MONTAGE`s (0 for none), and `hide` is
-//! one `HIDE_INFO` word per montage.
+//! one `HIDE_INFO` word per `mindex` entry, `montage_max` words.
 //!
 //! - `rDDOModelMontage::applyParts` picks the montage `mindex[no % montage_max]`, or
 //!   `mindex[0]` when that is null, and applies nothing when both are null or `montage_num` is
@@ -148,10 +148,10 @@ impl Montage {
     }
 
     /// `getHideInfo(model_parts)`: `hide[model_parts]` masked by [`hide_mask`] of the
-    /// montage's `modelType`; `None` past the `montage_num` words of the table, or without a
+    /// montage's `modelType`; `None` past the `montage_max` words of the table, or without a
     /// table.
     pub fn hide(&self, model_parts: u32) -> Option<u32> {
-        if model_parts >= self.montage_num {
+        if model_parts >= self.montage_max {
             return None;
         }
         let at = widen(self.hide.0?).checked_add(widen(model_parts).checked_mul(4)?)?;

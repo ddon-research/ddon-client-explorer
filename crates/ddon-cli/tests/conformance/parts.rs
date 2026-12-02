@@ -52,12 +52,11 @@ struct Kinds {
     wide: usize,
     /// `PARTS` rows whose `type` is past the 32 `kind` bytes.
     types_past_kind: usize,
-    /// Files whose `montage_max` exceeds `montage_num`, the `hide` words.
+    /// Files whose `montage_max` exceeds `montage_num`.
+    more_entries_than_montages: usize,
+    /// Files whose `hide` block, to the `se` offset, holds fewer than `montage_max` words, the
+    /// entries `getHideInfo` may read.
     hide_short: Vec<String>,
-    /// Files whose `hide` block, to the `se` offset, holds fewer words than `montage_num`, and
-    /// those whose block holds `montage_max` words or more.
-    hide_room_below_num: usize,
-    hide_room_to_max: usize,
 }
 
 impl Kinds {
@@ -65,12 +64,12 @@ impl Kinds {
         self.files += 1;
         let parts = montage.parts().unwrap_or_default();
         self.types_past_kind += parts.iter().filter(|part| part.part_type >= 32).count();
-        if let (Some(hide), Some(se)) = (montage.hide.0, montage.se.0) {
-            let room = se.saturating_sub(hide) / 4;
-            self.hide_room_below_num += usize::from(room < montage.montage_num);
-            self.hide_room_to_max += usize::from(room >= montage.montage_max);
-        }
-        if montage.montage_max > montage.montage_num {
+        self.more_entries_than_montages += usize::from(montage.montage_max > montage.montage_num);
+        let room = match (montage.hide.0, montage.se.0) {
+            (Some(hide), Some(se)) => se.saturating_sub(hide) / 4,
+            _ => 0,
+        };
+        if room < montage.montage_max {
             self.hide_short.push(path);
         }
         let types: BTreeSet<u16> = parts
@@ -151,15 +150,15 @@ fn every_montage_s_kind_bytes_are_counted() {
         kinds.types_past_kind
     );
     eprintln!(
-        "conformance: parts: warning: {} montage files whose montage_max exceeds montage_num, \
-         the hide words (HEADER::montage_max, HEADER::montage_num){}",
-        kinds.hide_short.len(),
-        listed(&kinds.hide_short)
+        "conformance: parts: {} montage files have more mindex entries than MONTAGEs \
+         (HEADER::montage_max above HEADER::montage_num)",
+        kinds.more_entries_than_montages
     );
     eprintln!(
-        "conformance: parts: the hide block to HEADER::se holds fewer words than montage_num in \
-         {} files, and montage_max words or more in {}",
-        kinds.hide_room_below_num, kinds.hide_room_to_max
+        "conformance: parts: warning: {} montage files whose hide block (HEADER::hide to \
+         HEADER::se) holds fewer than montage_max words{}",
+        kinds.hide_short.len(),
+        listed(&kinds.hide_short)
     );
     eprintln!(
         "conformance: parts: warning: {} kind bytes name no PARTS row",
