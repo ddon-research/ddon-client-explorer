@@ -14,6 +14,13 @@ pub trait FieldTable {
     fn field_table(layout: Layout) -> Vec<FieldRow>;
 }
 
+/// A boxed record's table is the record's.
+impl<T: FieldTable> FieldTable for Box<T> {
+    fn field_table(layout: Layout) -> Vec<FieldRow> {
+        T::field_table(layout)
+    }
+}
+
 /// A field's type as a table row states it: its kind and its width in the file.
 pub trait FieldType {
     /// The kind (`u32`, `f32`, …) in `ctx`'s layout.

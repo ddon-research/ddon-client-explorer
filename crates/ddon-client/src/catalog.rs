@@ -131,6 +131,9 @@ crate::tbl2::with_tables! {
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
     MotionList(crate::motion_list::MotionList);
     StageAdjoinList(crate::stage_adjoin::StageAdjoinList);
+    StageInfo(crate::stage_info::StageInfo);
+    StageList(crate::stage_list::StageList);
+    OmParamTable(crate::om_param::OmParamTable);
     Zone(crate::zone::Zone);
     AiFsm(crate::xfs::AiFsm);
     BowActParamList(crate::xfs::BowActParamList);
