@@ -1,81 +1,29 @@
 //! `pack` and `replace`: client archives written from files.
 //!
 //! An extracted archive's manifest (`<archive>.arc.json`, which `extract` writes beside the
-//! archive's folder) names its magic and lists its entries in record order: each entry's
-//! path, type id and quality. `pack` reads each entry's file from the folder, compresses it
-//! the client's way ([`Entry::new`]) and lays the archive out again; `replace` gives one entry
-//! of an archive new content and lays it out again. Both keep the archive's cipher.
+//! archive's folder) holds what the folder's files do not ([`manifest`]). `pack` reads each
+//! entry's file from the folder, writes it with the stream the manifest keeps for it while the
+//! file is unchanged or else compresses it the client's way ([`Entry::new`]), and places the
+//! entries at the manifest's offsets or lays the archive out afresh; an ARCS file it writes
+//! from the manifest's ids alone. `replace` gives one entry of an archive new content and lays
+//! it out again. Both keep the archive's cipher and version.
+
+mod manifest;
+
+pub(crate) use manifest::{KeptStream, Manifest};
 
 use crate::Failure;
 use crate::inputs;
 use clap::Args;
-use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
+use ddon_client::container::{
+    Archive, Cipher, Ciphering, ContainerError, Entry, EntryName, IdList, ResourceArchive,
+};
 use ddon_client::dti::{extension_of, type_id_of};
 use ddon_client_fs::{Finding, entry_file};
-use serde::{Deserialize, Serialize};
+use manifest::{ManifestEntry, ManifestKind};
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// An archive's table of contents, as `extract` writes it and `pack` reads it.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Manifest {
-    /// The archive's magic.
-    kind: ManifestKind,
-    /// The entries, in record order.
-    entries: Vec<ManifestEntry>,
-}
-
-/// An ARC or ARCC archive's magic, spelled as the file has it.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-enum ManifestKind {
-    /// `ARC\0`: plain.
-    #[serde(rename = "ARC")]
-    Plain,
-    /// `ARCC`: Blowfish-enciphered.
-    #[serde(rename = "ARCC")]
-    Ciphered,
-}
-
-/// One entry's record but its sizes and offset, which the content and the layout give.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ManifestEntry {
-    /// The resource path without its extension, `\`-separated.
-    path: String,
-    /// The entry class's DTI id; without it, the one the entry file's extension names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    type_id: Option<u32>,
-    /// The quality bits, 0-7.
-    quality: u8,
-}
-
-impl Manifest {
-    /// The manifest of `archive`.
-    pub(crate) fn of(archive: &ResourceArchive) -> Self {
-        Self {
-            kind: match archive.ciphering {
-                Ciphering::Plain => ManifestKind::Plain,
-                Ciphering::Blowfish => ManifestKind::Ciphered,
-            },
-            entries: archive
-                .entries
-                .iter()
-                .map(|entry| ManifestEntry {
-                    path: entry.info().path_text(),
-                    type_id: Some(entry.info().type_id),
-                    quality: entry.info().size.quality(),
-                })
-                .collect(),
-        }
-    }
-
-    /// The manifest as JSON text.
-    pub(crate) fn to_json(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self).map(|text| text + "\n")
-    }
-}
 
 /// Where `extract` writes the manifest of the archive at `archive` (relative to the client
 /// folder) under the output folder: the archive's path with `.json` appended.
@@ -86,7 +34,8 @@ pub(crate) fn manifest_path(out: &Path, archive: &Path) -> PathBuf {
 /// The arguments of `pack`.
 #[derive(Args, Debug)]
 pub(crate) struct PackArgs {
-    /// An archive's folder as `extract` writes it: each entry at `<path>.<extension>`.
+    /// An archive's folder as `extract` writes it: each entry at `<path>.<extension>` (not
+    /// read for an ARCS file, which holds ids only).
     folder: PathBuf,
     /// The archive's manifest, as `extract` writes it beside the folder.
     #[arg(long)]
@@ -114,16 +63,42 @@ pub(crate) struct ReplaceArgs {
 /// `pack`: the archive the manifest lists, from the folder's files.
 pub(crate) fn pack(args: &PackArgs, out: &mut impl Write) -> Result<(), Failure> {
     let text = std::fs::read(&args.manifest).map_err(Failure::Input)?;
-    let manifest: Manifest = serde_json::from_slice(&text)
-        .map_err(|error| Failure::Refused(format!("{}: {error}", args.manifest.display())))?;
-    let mut archive = match entries(&args.folder, &manifest)? {
-        Ok(entries) => ResourceArchive {
-            ciphering: match manifest.kind {
-                ManifestKind::Plain => Ciphering::Plain,
-                ManifestKind::Ciphered => Ciphering::Blowfish,
-            },
-            entries,
-        },
+    let refused = |what: String| Failure::Refused(format!("{}: {what}", args.manifest.display()));
+    let manifest = Manifest::parse(&text).map_err(refused)?;
+    let cipher = Cipher::pc().map_err(Failure::Container)?;
+    let (ciphering, listed) = match (manifest.kind, manifest.entries, manifest.ids) {
+        (ManifestKind::Ids, None, ids) => {
+            let ids: Vec<u64> = ids.unwrap_or_default().iter().map(|id| id.0).collect();
+            let count = ids.len();
+            let list = IdList {
+                version: manifest.version,
+                ids,
+            };
+            let bytes = Archive::Ids(list)
+                .write(&cipher)
+                .map_err(|error| refused(error.to_string()))?;
+            inputs::write(&args.out, &bytes).map_err(Failure::Output)?;
+            writeln!(out, "ids\t{count}")?;
+            return Ok(());
+        }
+        (ManifestKind::Ids, Some(_), _) => {
+            return Err(refused(
+                "an ARCS manifest lists `ids`, not `entries`".into(),
+            ));
+        }
+        (_, _, Some(_)) => {
+            return Err(refused(
+                "an ARC or ARCC manifest lists `entries`, not `ids`".into(),
+            ));
+        }
+        (ManifestKind::Plain, entries, None) => (Ciphering::Plain, entries.unwrap_or_default()),
+        (ManifestKind::Ciphered, entries, None) => {
+            (Ciphering::Blowfish, entries.unwrap_or_default())
+        }
+    };
+    let offsets = offsets(&listed).map_err(refused)?;
+    let entries = match entries(&args.folder, &listed)? {
+        Ok(entries) => entries,
         Err(findings) => {
             for finding in &findings {
                 writeln!(
@@ -136,7 +111,44 @@ pub(crate) fn pack(args: &PackArgs, out: &mut impl Write) -> Result<(), Failure>
             return Err(Failure::Findings(findings.len()));
         }
     };
-    write_archive(&mut archive, &args.out, out)
+    let mut archive = ResourceArchive {
+        ciphering,
+        version: manifest.version,
+        entries,
+    };
+    let Some(offsets) = offsets else {
+        return write_archive(&mut archive, &args.out, out);
+    };
+    for (entry, offset) in archive.entries.iter_mut().zip(offsets) {
+        entry.set_offset(offset);
+    }
+    let count = archive.entries.len();
+    let bytes = Archive::Resources(archive)
+        .write(&cipher)
+        .map_err(|error| match error {
+            ContainerError::SharedBytes { .. } => refused(format!(
+                "{error}: give the entry another `offset`, or drop every `offset` to lay the \
+                 archive out afresh"
+            )),
+            _ => refused(error.to_string()),
+        })?;
+    inputs::write(&args.out, &bytes).map_err(Failure::Output)?;
+    writeln!(out, "entries\t{count}")?;
+    Ok(())
+}
+
+/// The entries' offsets: each entry's, or `None` when no entry has one.
+fn offsets(listed: &[ManifestEntry]) -> Result<Option<Vec<u32>>, String> {
+    let offsets: Vec<u32> = listed.iter().filter_map(|entry| entry.offset).collect();
+    match offsets.len() {
+        0 => Ok(None),
+        given if given == listed.len() => Ok(Some(offsets)),
+        given => Err(format!(
+            "{given} of {} entries have an `offset`: give every entry one, or none to lay the \
+             archive out afresh",
+            listed.len()
+        )),
+    }
 }
 
 /// `replace`: the archive with one entry's content replaced.
@@ -213,16 +225,16 @@ fn write_archive(
 /// file no entry takes.
 fn entries(
     folder: &Path,
-    manifest: &Manifest,
+    manifest_entries: &[ManifestEntry],
 ) -> Result<Result<Vec<Entry>, Vec<Finding>>, Failure> {
     let mut unclaimed: BTreeSet<PathBuf> = crate::verify::walk(folder)
         .map_err(Failure::Input)?
         .into_iter()
         .filter_map(|path| path.strip_prefix(folder).ok().map(Path::to_path_buf))
         .collect();
-    let mut entries = Vec::with_capacity(manifest.entries.len());
+    let mut entries = Vec::with_capacity(manifest_entries.len());
     let mut findings = Vec::new();
-    for listed in &manifest.entries {
+    for listed in manifest_entries {
         match entry(folder, listed, &mut unclaimed) {
             Ok(entry) => entries.push(entry),
             Err(finding) => findings.push(finding),
@@ -239,7 +251,8 @@ fn entries(
     })
 }
 
-/// The entry `listed` names, its content read from its file, which it takes from `unclaimed`.
+/// The entry `listed` names, its content read from its file, which it takes from `unclaimed`,
+/// and stored with the stream the manifest keeps for that content, or else compressed afresh.
 fn entry(
     folder: &Path,
     listed: &ManifestEntry,
@@ -269,7 +282,15 @@ fn entry(
         type_id,
         quality: listed.quality,
     };
-    Entry::new(name, &data).map_err(|error| finding(error.to_string()))
+    let kept = match &listed.stream {
+        Some(stream) => stream.stored_for(&data).map_err(finding)?,
+        None => None,
+    };
+    match kept {
+        Some(stored) => Entry::with_stream(name, &data, stored),
+        None => Entry::new(name, &data),
+    }
+    .map_err(|error| finding(error.to_string()))
 }
 
 /// Takes `wanted` from `unclaimed`: the file of that path, or else the one file whose path

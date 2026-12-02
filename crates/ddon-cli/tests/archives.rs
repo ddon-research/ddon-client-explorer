@@ -42,7 +42,7 @@ fn client(with_bad: bool) -> TempDir {
     archive.relayout().expect("it fits");
     let files = [
         ("stage/st0100.arc", Archive::Resources(archive)),
-        ("ids.arc", Archive::Ids(IdList { ids: vec![1] })),
+        ("ids.arc", Archive::Ids(IdList::new(vec![1]))),
     ];
     std::fs::create_dir(root.path().join("stage")).expect("a folder");
     for (name, archive) in files {
@@ -136,9 +136,11 @@ const TABLE: (&str, &[u8]) = ("stage/st0100/param/table.ajp", b"table bytes");
 
 /// The manifest `extract` writes beside the folder of an unfiltered extraction.
 const MANIFEST: &str = "stage/st0100.arc.json";
+/// The manifest of the ARCS file, which has no folder.
+const IDS_MANIFEST: &str = "ids.arc.json";
 
 #[rstest]
-#[case::everything(None, &[ICON, TABLE][..], &[MANIFEST][..])]
+#[case::everything(None, &[ICON, TABLE][..], &[MANIFEST, IDS_MANIFEST][..])]
 #[case::textures(Some("**/*.tex"), &[ICON][..], &[][..])]
 #[case::nothing(Some("none/**"), &[][..], &[][..])]
 fn extract_writes_the_entries_the_filter_takes(

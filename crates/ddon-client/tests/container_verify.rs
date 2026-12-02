@@ -84,8 +84,8 @@ fn an_entry_that_does_not_inflate_is_named_and_the_archive_still_round_trips() {
 #[rstest]
 #[case::empty(Vec::new(), None)]
 #[case::unknown_magic(b"ARCX\x07\x00\x00\x00".to_vec(), None)]
-#[case::other_version(b"ARCC\x08\x00\x00\x00".to_vec(), None)]
 #[case::records_missing(b"ARCC\x07\x00\x01\x00".to_vec(), Some(ArcKind::Ciphered))]
+#[case::records_missing_in_another_version(b"ARCC\x08\x00\x01\x00".to_vec(), Some(ArcKind::Ciphered))]
 #[case::ids_missing(b"ARCS\x07\x00\x01\x00".to_vec(), Some(ArcKind::Ids))]
 fn a_file_that_does_not_read_is_refused_with_its_kind_when_the_header_reads(
     #[case] bytes: Vec<u8>,
@@ -93,6 +93,7 @@ fn a_file_that_does_not_read_is_refused_with_its_kind_when_the_header_reads(
 ) {
     let checked = check(&bytes, &cipher(), Recompression::Skip);
     assert_eq!(checked.kind, kind);
+    assert_eq!(checked.version, kind.map(|_| u16::from(bytes[4])));
     assert!(matches!(checked.round_trip, RoundTrip::Refused(_)));
     assert_eq!(checked.entries, 0);
 }

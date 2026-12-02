@@ -453,6 +453,7 @@ dependencies = [
  "ddon-client-fs",
  "ddsfile",
  "flacenc",
+ "flate2",
  "globset",
  "gltf",
  "hound",

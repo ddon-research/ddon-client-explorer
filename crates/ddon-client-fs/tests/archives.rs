@@ -101,7 +101,7 @@ fn verify(
 }
 
 fn ids() -> Vec<u8> {
-    Archive::Ids(IdList { ids: vec![7, 8] })
+    Archive::Ids(IdList::new(vec![7, 8]))
         .write(&cipher())
         .expect("it writes")
 }
