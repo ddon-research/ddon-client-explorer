@@ -17,6 +17,7 @@ mod document;
 mod export;
 mod import;
 mod invert;
+mod materials;
 mod sidecar;
 mod textures;
 
