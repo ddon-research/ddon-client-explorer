@@ -35,7 +35,19 @@ macro_rules! families {
 }
 
 families!(
-    tbl2, xfs, effect, model, model_gltf, motion, parts, shader, sound, stage, text, texture,
+    tbl2,
+    xfs,
+    effect,
+    model,
+    model_gltf,
+    montage_color,
+    motion,
+    parts,
+    shader,
+    sound,
+    stage,
+    text,
+    texture,
     vertex,
 );
 

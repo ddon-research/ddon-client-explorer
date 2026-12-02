@@ -77,7 +77,7 @@ pub const fn hide_mask(model_type: u32) -> u32 {
 impl Montage {
     /// The bytes of the data at `at` (an offset from the data's start), `len` long, `None`
     /// where they run past it.
-    fn bytes_at(&self, at: usize, len: usize) -> Option<&[u8]> {
+    pub(super) fn bytes_at(&self, at: usize, len: usize) -> Option<&[u8]> {
         self.data.0.get(at..at.checked_add(len)?)
     }
 
@@ -125,7 +125,7 @@ impl Montage {
     /// Where in the data the montage `applyParts` picks for `model_parts` starts: `mindex[n]`
     /// with `n = model_parts % montage_max`, or `mindex[0]` when that is null; `None` when
     /// `montage_num` is 0, both are null, or the pointer lies outside the data.
-    fn montage_at(&self, model_parts: u32) -> Option<usize> {
+    pub(super) fn montage_at(&self, model_parts: u32) -> Option<usize> {
         if self.montage_num == 0 {
             return None;
         }
@@ -189,6 +189,6 @@ impl Montage {
 }
 
 /// A `u32` offset or count as an index: a `usize` holds it on every target this builds for.
-fn widen(value: u32) -> usize {
+pub(super) fn widen(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
