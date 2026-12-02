@@ -1,8 +1,24 @@
-//! The motion and timeline classes: their files are counted by version status, and every
-//! motion list's tracks read through the view, their keys decoded and encoded back.
+//! The motion and timeline classes: their files are counted by version status, every motion
+//! list's tracks read through the view, their keys decoded and encoded back, and every list
+//! comes back byte for byte through `motion export` and `motion import`: Leo's lists on his
+//! body, every list with no model. On his body, his feet keep their rest height and his limbs
+//! their lengths, and a joint turned by 10 degrees decodes back within its codec's step.
 
+use crate::motion_gltf::{edit_channel, node_numbered, walk};
 use crate::parts::{has_extension, listed};
 use crate::support::{FamilyInfo, shown, walked};
+use ddon_cli::model::{self, Container, Source};
+use ddon_cli::motion::{
+    self, ExportOptions, Exported, ImportSource, Imported, ListSource, ModelDocument, Outcome,
+    RigMap, RigSource, RootChoice,
+};
+use ddon_client::model::ModelFile;
+use ddon_client::shader::Shader;
+use glam::{Mat4, Quat};
+use gltf::json::animation::Property;
+use rayon::prelude::*;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::{self, Key, ParamEx, RawKey, TrackType};
@@ -274,4 +290,329 @@ fn every_motion_list_s_tracks_read_decode_and_encode_back() {
     assert_eq!(counts.frames_other, 0);
     assert!(outside.is_empty(), "{outside:?}");
     assert!(counts.not_back.is_empty(), "{:?}", counts.not_back);
+}
+
+/// Leo's lists under the client's `rom` folder: his own motion sets, then his event motions.
+const LEO: [&str; 29] = [
+    "npc/npc_co_fsm/obj/np/np400000/motion/np400000_fsm/np400000_fsm.lmt",
+    "npc/npc_co_fsm/obj/np/np400000/motion/np400000_sp/np400000_sp_fsm.lmt",
+    "npc/npc_co_fsm/obj/np/np400000/motion/np400000_ss/np400000_ss.lmt",
+    "npc/npc_co_full/obj/np/np400000/motion/np400000_co/np400000_co.lmt",
+    "npc/npc_co_full/obj/np/np400000/motion/np400000_sp/np400000_sp.lmt",
+    "npc/npc_co_full/obj/np/np400000/motion/np400000_ss/np400000_ss.lmt",
+    "npc/npc_co_lite/obj/np/np400000/motion/np400000_co/np400000_co_lite.lmt",
+    "npc/npc_co_lite/obj/np/np400000/motion/np400000_sp/np400000_sp_lite.lmt",
+    "npc/npc_co_lite/obj/np/np400000/motion/np400000_ss/np400000_ss_lite.lmt",
+    "npc/npc_common/obj/np/np400000/motion/np400000_finger/np400000_cof.lmt",
+    "npc/npc_ex_mot/obj/np/np400000/motion/np400000_fc/np400000_fc.lmt",
+    "npc/npc_ex_mot/obj/np/np400000/motion/np400000_ff/np400000_ff.lmt",
+    "npc/npc_ex_mot/obj/np/np400000/motion/np400000_fw/np400000_fw.lmt",
+    "event/st0411/st0411ev005/event/st0411/ev005/list/motion/npc0005_000.lmt",
+    "event/st0418/st0418ev015/event/st0418/ev015/list/motion/npc0005_000.lmt",
+    "event/st0572/st0572ev010/event/st0572/ev010/list/motion/npc0005_000.lmt",
+    "event/st0418/st0418ev020/event/st0418/ev020/list/motion/npc0005_000.lmt",
+    "event/st0418/st0418ev025/event/st0418/ev025/list/motion/npc0005_000.lmt",
+    "event/st0417/st0417ev015/event/st0417/ev015/list/motion/npc0005_000.lmt",
+    "event/st0411/st0411ev000/event/st0411/ev000/list/motion/npc0005_000.lmt",
+    "event/st0408/st0408ev005/event/st0408/ev005/list/motion/npc0005_000.lmt",
+    "event/st0112/st0112ev010/event/st0112/ev010/list/motion/npc0005_000.lmt",
+    "event/st0402/st0402ev005/event/st0402/ev005/list/motion/npc0005_000.lmt",
+    "event/st0417/st0417ev010/event/st0417/ev010/list/motion/npc0005_000.lmt",
+    "event/st0404/st0404ev005/event/st0404/ev005/list/motion/npc0005_000.lmt",
+    "event/st0404/st0404ev000/event/st0404/ev000/list/motion/npc0005_000.lmt",
+    "event/st0201/st0201ev010/event/st0201/ev010/list/motion/npc0005_000.lmt",
+    "event/st0201/st0201ev020/event/st0201/ev020/list/motion/npc0005_000.lmt",
+    "event/st0571/st0571ev016/event/st0571/ev016/list/motion/npc0005_000.lmt",
+];
+
+/// Leo's body, `Human/obj/pl/pl000000/model/pl000000_00.mod`, as the GLB document `model
+/// export` writes, through the effect file of the client's native folder.
+fn body(rom: &Path) -> Vec<u8> {
+    let path = rom.join("Human/obj/pl/pl000000/model/pl000000_00.mod");
+    let bytes = std::fs::read(&path).expect("the body reads");
+    let model = match ModelFile::read(&bytes, Layout::Pc).expect("the body's model reads") {
+        ModelFile::V210(model) => Some(model),
+        ModelFile::Unknown { .. } => None,
+    }
+    .expect("a version 210 model");
+    let native = rom.parent().expect("rom's native folder");
+    let effect = std::fs::read(native.join("usershader/DDOShaderPackage.mfx")).expect("effect");
+    let shader = Shader::read(&effect, Layout::Pc).expect("the effect file reads");
+    let no_texture = |path: &str| Err(format!("no {path}.tex"));
+    let source = Source {
+        model: &model,
+        layout: Layout::Pc,
+        effect: shader.effect().expect("an effect"),
+        materials: None,
+        texture: &no_texture,
+    };
+    model::export(&source, Container::Glb, "pl000000_00")
+        .expect("the body exports")
+        .document
+}
+
+/// `lists` exported on `rig` with `motions`, as a GLB file.
+fn motion_export(
+    lists: &[(String, Vec<u8>)],
+    rig: &RigSource<'_>,
+    motions: Option<Vec<usize>>,
+) -> Exported {
+    let sources: Vec<ListSource<'_>> = lists
+        .iter()
+        .map(|(path, bytes)| ListSource {
+            path: path.clone(),
+            name: Path::new(path)
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .expect("a stem"),
+            bytes,
+        })
+        .collect();
+    let options = ExportOptions {
+        motions,
+        root: RootChoice::Travel,
+        layout: Layout::Pc,
+        container: Container::Glb,
+        name: "motion".to_owned(),
+        uri_prefix: String::new(),
+    };
+    motion::export(&sources, rig, &options).expect("the lists export")
+}
+
+/// The lists of `document` and `exported`'s sidecar.
+fn motion_import(document: &[u8], exported: &Exported) -> Imported {
+    motion::import(&ImportSource {
+        document,
+        buffer: &no_buffer,
+        sidecar: &exported.sidecar,
+    })
+    .expect("the lists import")
+}
+
+fn no_buffer(uri: &str) -> Result<Vec<u8>, String> {
+    Err(format!("no {uri}"))
+}
+
+/// A list's path and bytes.
+type Read = (String, Vec<u8>);
+
+/// Leo's body and his lists, with their bytes.
+fn leo() -> Option<(Vec<u8>, Vec<Read>)> {
+    let (rom, _) = walked()?;
+    let lists = LEO
+        .iter()
+        .map(|path| {
+            let bytes = std::fs::read(rom.join(path)).expect("the list reads");
+            ((*path).to_owned(), bytes)
+        })
+        .collect();
+    Some((body(&rom), lists))
+}
+
+#[test]
+fn leo_s_lists_come_back_byte_for_byte_on_his_body() {
+    let Some((body, lists)) = leo() else {
+        return;
+    };
+    let rig = RigSource::Model(ModelDocument {
+        document: &body,
+        buffer: &no_buffer,
+    });
+    let exported = motion_export(&lists, &rig, None);
+    for summary in &exported.lists {
+        let unmatched: Vec<String> = summary.unmatched.iter().map(u8::to_string).collect();
+        eprintln!(
+            "conformance: motion gltf: {}: {} motions, {} tracks, {} D_MOTION, joint numbers \
+             the body lacks [{}], {} motions not exported",
+            summary.name,
+            summary.motions,
+            summary.tracks,
+            summary.d_motion,
+            unmatched.join(","),
+            summary.refused.len()
+        );
+    }
+    let back = motion_import(&exported.document, &exported);
+    let identical = back
+        .lists
+        .iter()
+        .zip(&lists)
+        .filter(|(list, (_, original))| list.bytes == *original)
+        .count();
+    let kept = back.report.iter().filter(|r| r.outcome == Outcome::Kept).count();
+    eprintln!(
+        "conformance: motion gltf: on the body, {identical} of {} lists byte for byte, {kept} of \
+         {} tracks kept",
+        lists.len(),
+        back.report.len()
+    );
+    assert_eq!(identical, LEO.len());
+    assert_eq!(kept, back.report.len());
+    assert!(exported.lists.iter().all(|list| list.refused.is_empty()));
+}
+
+/// np400000_co, Leo's common motions, and its motions 0 and 2 exported on his body.
+fn common_motions() -> Option<(Exported, Vec<u8>)> {
+    let (body, lists) = leo()?;
+    let co = lists
+        .into_iter()
+        .filter(|(path, _)| path.ends_with("/np400000_co.lmt"))
+        .collect::<Vec<_>>();
+    let rig = RigSource::Model(ModelDocument {
+        document: &body,
+        buffer: &no_buffer,
+    });
+    let original = co.first().map(|(_, bytes)| bytes.clone())?;
+    Some((motion_export(&co, &rig, Some(vec![0, 2])), original))
+}
+
+#[test]
+fn leo_s_feet_stay_at_their_rest_height_and_his_limbs_keep_their_lengths() {
+    let Some((exported, _)) = common_motions() else {
+        return;
+    };
+    let document = &exported.document;
+    for (index, motion) in [(0, "np400000_co_000"), (2, "np400000_co_002")] {
+        let walked = walk(document, motion);
+        let mut highest = 0.0f32;
+        for no in [16, 20] {
+            let node = node_numbered(document, no);
+            let rest = walked.rest[node].w_axis.y;
+            for frame in &walked.frames {
+                highest = highest.max((frame[node].w_axis.y - rest).abs());
+            }
+        }
+        let chains = &exported.sidecar.lists[0].motions[index].chains;
+        let mut stretched = 0.0f32;
+        for chain in chains {
+            let nodes = [chain.root_no, chain.mid_no, chain.end_no].map(|no| node_numbered(document, no));
+            for pair in nodes.windows(2) {
+                let length = |worlds: &[Mat4]| {
+                    worlds[pair[0]].w_axis.truncate().distance(worlds[pair[1]].w_axis.truncate())
+                };
+                let rest = length(&walked.rest);
+                for frame in &walked.frames {
+                    stretched = stretched.max((length(frame) - rest).abs());
+                }
+            }
+        }
+        eprintln!(
+            "conformance: motion gltf: {motion}: {} frames, feet (16, 20) at most {highest} cm \
+             from their rest height, {} limbs at most {stretched} cm from their rest lengths",
+            walked.frames.len(),
+            chains.len()
+        );
+        assert!(highest <= 0.5, "{motion}: {highest}");
+        assert!(stretched <= 0.1, "{motion}: {stretched}");
+        assert_ne!(chains.len(), 0);
+    }
+}
+
+/// The track of motion 0 the edit turns: a keyed rotation of a joint outside every limb and
+/// above none of their ends, in a codec that holds a turn about the joint's x.
+fn turned_track(exported: &Exported) -> Option<(usize, u8)> {
+    let RigMap::Model { joints, .. } = &exported.sidecar.rig else {
+        return None;
+    };
+    let motion = &exported.sidecar.lists[0].motions[0];
+    let mut limb = BTreeSet::new();
+    for chain in &motion.chains {
+        limb.extend([chain.root_no, chain.mid_no]);
+        let mut at = joints.iter().position(|joint| joint.no == chain.end_no);
+        while let Some(index) = at {
+            limb.insert(joints[index].no);
+            at = joints[index].parent;
+        }
+    }
+    let codecs = ["QUATKEY_48", "QUATKEY_40", "POLAR3KEY_32", "POLAR3KEY", "QAXIS_X_32"];
+    motion.tracks.iter().position(|track| {
+        track.usage == 0
+            && track.jnt_type == 0
+            && !track.keys.is_empty()
+            && codecs.contains(&track.codec.as_str())
+            && !limb.contains(&track.jnt_no)
+            && joints.iter().any(|joint| joint.no == track.jnt_no)
+    })
+    .map(|index| (index, motion.tracks[index].jnt_no))
+}
+
+#[test]
+fn a_joint_turned_by_10_degrees_decodes_back_within_its_codec_s_step() {
+    let Some((exported, original)) = common_motions() else {
+        return;
+    };
+    let (index, no) = turned_track(&exported).expect("a track to turn");
+    let node = node_numbered(&exported.document, no);
+    let turn = Quat::from_rotation_x(10f32.to_radians());
+    let document = edit_channel(&exported.document, "np400000_co_000", node, Property::Rotation, |_, q| {
+        q.copy_from_slice(&(Quat::from_slice(q) * turn).to_array());
+    });
+    let back = motion_import(&document, &exported);
+    let motion_0: Vec<&Outcome> = back
+        .report
+        .iter()
+        .filter(|report| report.motion == 0)
+        .map(|report| &report.outcome)
+        .collect();
+    assert_eq!(*motion_0[index], Outcome::ReEncoded, "{:?}", motion_0[index]);
+    let others = back.report.iter().filter(|r| r.outcome == Outcome::Kept).count();
+    assert_eq!(others, back.report.len() - 1);
+    let read = |bytes: &[u8]| match MotionList::read(bytes, Layout::Pc).expect("reads") {
+        MotionList::V67(motions) => Some(motions),
+        MotionList::Unknown { .. } => None,
+    };
+    let (before, after) = (read(&original).expect("v67"), read(&back.lists[0].bytes).expect("v67"));
+    let old = before.motion(0).expect("reads").expect("motion 0").tracks().expect("tracks");
+    let new = after.motion(0).expect("reads").expect("motion 0").tracks().expect("tracks");
+    let edited = &new[index];
+    let steps = codec::steps(edited.kind, edited.ex.as_ref()).expect("steps");
+    let mut farthest = 0.0f32;
+    for (was, now) in old[index].keys().expect("keys").iter().zip(edited.keys().expect("keys")) {
+        let wanted = (Quat::from_array(was.value).normalize() * turn).to_array();
+        let sign = if wanted.iter().zip(now.value).map(|(a, b)| a * b).sum::<f32>() < 0.0 { -1.0 } else { 1.0 };
+        for at in 0..4 {
+            let off = (now.value[at] - sign * wanted[at]).abs();
+            let step = steps[at].unwrap_or(0.0).max(1e-6);
+            farthest = farthest.max(off / step);
+        }
+    }
+    eprintln!(
+        "conformance: motion gltf: np400000_co_000 joint {no} ({}) turned 10 degrees: keys at \
+         most {farthest} steps from the turned values; {others} other tracks kept",
+        edited.kind.name()
+    );
+    assert!(farthest <= 1.0, "{farthest}");
+    for (at, (old, new)) in old.iter().zip(&new).enumerate() {
+        if at != index {
+            assert_eq!(old.key_bytes().expect("keys"), new.key_bytes().expect("keys"));
+        }
+    }
+    assert_eq!(back.lists[0].bytes.len(), original.len());
+}
+
+#[test]
+fn every_motion_list_comes_back_byte_for_byte_with_no_model() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let lists: Vec<&PathBuf> = paths.iter().filter(|path| has_extension(path, "lmt")).collect();
+    let failed: Vec<String> = lists
+        .par_iter()
+        .filter_map(|path| {
+            let bytes = std::fs::read(path).expect("the list reads");
+            let shown = shown(path, &rom);
+            let pair = [(shown.clone(), bytes.clone())];
+            let exported = motion_export(&pair, &RigSource::None, None);
+            let back = motion_import(&exported.document, &exported);
+            (back.lists[0].bytes != bytes).then_some(shown)
+        })
+        .collect();
+    eprintln!(
+        "conformance: motion gltf: with no model, {} of {} motion lists byte for byte{}",
+        lists.len() - failed.len(),
+        lists.len(),
+        listed(&failed)
+    );
+    assert_ne!(lists.len(), 0);
+    assert!(failed.is_empty(), "{failed:?}");
 }

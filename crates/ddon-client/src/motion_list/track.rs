@@ -241,6 +241,8 @@ pub struct Track<'a> {
     pub ex: Option<ParamEx>,
     /// `pparam`: the file offset of the keys.
     pparam: u32,
+    /// `pparamex`: the file offset of the `MOTION_PARAM_EX`, for a type that carries one.
+    pparamex: Option<u32>,
     image: Image<'a>,
 }
 
@@ -257,12 +259,9 @@ impl<'a> Track<'a> {
     fn read(record: &[u8], image: Image<'a>) -> Result<Self, Error> {
         let [kind, usage, jnt_type, jnt_no] = four(record, 0);
         let kind = TrackType::from_code(kind);
-        let ex = if kind.has_ex() {
-            let ex = image.at(
-                u32_at(record, 0x20),
-                MOTION_PARAM_EX_SIZE,
-                "a track's pparamex",
-            )?;
+        let pparamex = kind.has_ex().then(|| u32_at(record, 0x20));
+        let ex = if let Some(pparamex) = pparamex {
+            let ex = image.at(pparamex, MOTION_PARAM_EX_SIZE, "a track's pparamex")?;
             Some(ParamEx {
                 range: float4(ex, 0),
                 bottom: float4(ex, 0x10),
@@ -280,8 +279,20 @@ impl<'a> Track<'a> {
             value: float4(record, 0x10),
             ex,
             pparam: u32_at(record, 0xc),
+            pparamex,
             image,
         })
+    }
+
+    /// `pparam`: the file offset of the keys.
+    pub const fn key_offset(&self) -> u32 {
+        self.pparam
+    }
+
+    /// `pparamex`: the file offset of the track's `MOTION_PARAM_EX`, for a type that carries
+    /// one.
+    pub const fn ex_offset(&self) -> Option<u32> {
+        self.pparamex
     }
 
     /// The track's keys, none for a constant track. A type with no key codec, and a
