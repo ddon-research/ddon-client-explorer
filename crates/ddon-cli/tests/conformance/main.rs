@@ -39,6 +39,7 @@ macro_rules! families {
 families!(
     tbl2,
     xfs,
+    edit,
     effect,
     gui,
     material,
