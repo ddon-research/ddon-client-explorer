@@ -13,16 +13,20 @@
 //! `<folder>/<path>.tex`.
 
 mod attributes;
+mod colors;
 mod document;
 mod export;
 mod import;
 mod invert;
+mod materials;
 mod sidecar;
 mod textures;
 
+pub use colors::{MaskConstants, color_mask};
+pub use materials::roughness;
 pub use sidecar::{
-    ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation, Replaced,
-    Sidecar, TextureMap,
+    ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
+    Replaced, Sidecar, TextureMap,
 };
 
 use crate::Failure;
@@ -32,6 +36,8 @@ use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::{Model, ModelFile};
+use ddon_client::montage::color::ItemColor;
+use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::{Effect, Shader};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -87,6 +93,25 @@ pub(crate) struct ExportArgs {
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
+    /// The montage (`.dmt`) whose colour sets become the document's variants; without it, the
+    /// `.dmt` of the model's path beside it, where there is one.
+    #[arg(long)]
+    montage: Option<PathBuf>,
+    /// The item's colour number (`mColorNo`), which picks the set the document's own materials
+    /// hold: 0-based, wrapping past the montage's sets, below 0 for none.
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    color: i32,
+    /// The item's `ModelParts`, which picks the montage whose own colour a `modelType` 9 montage
+    /// applies.
+    #[arg(long, default_value_t = 0)]
+    model_parts: u32,
+}
+
+/// The colour sets an export applies: the model's montage and the item's numbers that pick the
+/// document's own set.
+pub struct Colors<'a> {
+    pub montage: &'a Montage,
+    pub item: ItemColor,
 }
 
 /// The file a glTF document is written as.
@@ -131,7 +156,18 @@ pub fn export(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
-    export::export(source, container, name)
+    export::export(source, None, container, name)
+}
+
+/// [`export`]'s document, each material's colour mask baked by the montage's colour sets, each
+/// set a `KHR_materials_variants` variant.
+pub fn export_colored(
+    source: &Source<'_>,
+    colors: &Colors<'_>,
+    container: Container,
+    name: &str,
+) -> Result<Exported, ExportError> {
+    export::export(source, Some(colors), container, name)
 }
 
 /// What an import reads: the glTF document, its sidecar, the effect file its layouts are in,
@@ -288,7 +324,33 @@ fn run_export(
         .out
         .file_stem()
         .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    let exported = export(&source, container, &name).map_err(|error| refused(error.0))?;
+    let montage = match montage_file(args) {
+        Some(path) => match ModelMontage::read(&read(&path)?, args.layout) {
+            Ok(ModelMontage::V10(montage)) => Some(montage),
+            Ok(ModelMontage::Unknown { version, .. }) => {
+                return Err(refused(format!(
+                    "{}: montage version {version} has no layout here",
+                    path.display()
+                )));
+            }
+            Err(error) => return Err(refused(format!("{}: {error}", path.display()))),
+        },
+        None => None,
+    };
+    let exported = match &montage {
+        Some(montage) => {
+            let colors = Colors {
+                montage,
+                item: ItemColor {
+                    model_parts: args.model_parts,
+                    color_no: args.color,
+                },
+            };
+            export_colored(&source, &colors, container, &name)
+        }
+        None => export(&source, container, &name),
+    };
+    let exported = exported.map_err(|error| refused(error.0))?;
     write_files(&args.out, &name, &exported, out)
 }
 
@@ -332,6 +394,16 @@ fn write_files(
         0 => Ok(()),
         count => Err(Failure::Findings(count)),
     }
+}
+
+/// The montage whose colour sets the export applies: `--montage`, or the `.dmt` of the model's
+/// path beside it.
+fn montage_file(args: &ExportArgs) -> Option<PathBuf> {
+    if let Some(path) = &args.montage {
+        return Some(path.clone());
+    }
+    let beside = args.model.with_extension("dmt");
+    beside.is_file().then_some(beside)
 }
 
 /// The folders a texture's path is looked up under, in order.

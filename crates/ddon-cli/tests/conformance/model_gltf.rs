@@ -5,6 +5,7 @@
 //! and near its triangle's; the alpha modes, draw modes and normal formats are counted. Textures are not read here (each is listed as missing), so the count is
 //! of the geometry, skins and materials.
 
+mod colors;
 mod scene;
 
 use crate::support::{FamilyInfo, walked};
