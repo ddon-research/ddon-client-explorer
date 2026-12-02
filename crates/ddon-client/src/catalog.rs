@@ -131,6 +131,7 @@ crate::tbl2::with_tables! {
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
     NpcEditData(crate::npc_edit::NpcEditData);
     CharacterEdit(crate::character_edit::CharacterEdit);
+    ItemList(crate::item_list::ItemList);
     MotionList(crate::motion_list::MotionList);
     StageAdjoinList(crate::stage_adjoin::StageAdjoinList);
     StageInfo(crate::stage_info::StageInfo);

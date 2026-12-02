@@ -11,7 +11,7 @@
           "type": "integer"
         },
         "indices": {
-          "$ref": "#/$defs/List7",
+          "$ref": "#/$defs/List9",
           "description": "`mIndex`: each `cIndex::mIndex`, an index into `mJumpPosition`."
         },
         "next_stage_no": {
@@ -50,7 +50,7 @@
           "type": "integer"
         },
         "jump_positions": {
-          "$ref": "#/$defs/List8"
+          "$ref": "#/$defs/List10"
         },
         "next_stage_no": {
           "format": "int32",
@@ -84,10 +84,10 @@
       "description": "Version 4's members: the stage, its adjoins and the jump positions they index.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List6"
+          "$ref": "#/$defs/List8"
         },
         "jump_positions": {
-          "$ref": "#/$defs/List8"
+          "$ref": "#/$defs/List10"
         },
         "stage_no": {
           "format": "uint16",
@@ -108,7 +108,7 @@
       "description": "Version 3's members: the stage and its adjoins.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List9"
+          "$ref": "#/$defs/List11"
         },
         "stage_no": {
           "format": "int32",
@@ -175,34 +175,34 @@
         }
       ]
     },
-    "List6": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/AdjoinInfo"
-      },
-      "type": "array"
-    },
-    "List7": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "format": "uint16",
-        "maximum": 65535,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "type": "array"
-    },
-    "List8": {
+    "List10": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/JumpPosition"
       },
       "type": "array"
     },
-    "List9": {
+    "List11": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AdjoinInfoV3"
+      },
+      "type": "array"
+    },
+    "List8": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/AdjoinInfo"
+      },
+      "type": "array"
+    },
+    "List9": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "format": "uint16",
+        "maximum": 65535,
+        "minimum": 0,
+        "type": "integer"
       },
       "type": "array"
     },

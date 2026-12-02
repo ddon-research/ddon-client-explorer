@@ -57,7 +57,7 @@
         }
       ]
     },
-    "List10": {
+    "List12": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Info4"
@@ -120,7 +120,7 @@
       "description": "Version 34's records.",
       "properties": {
         "stages": {
-          "$ref": "#/$defs/List10"
+          "$ref": "#/$defs/List12"
         }
       },
       "required": [

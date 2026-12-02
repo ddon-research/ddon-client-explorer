@@ -41,6 +41,7 @@ families!(
     xfs,
     edit,
     effect,
+    item,
     material,
     model,
     model_gltf,
