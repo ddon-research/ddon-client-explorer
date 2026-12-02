@@ -5,16 +5,29 @@
 //! first render target; else, where `alphatest` is set, `MASK` at the least alpha its
 //! `alphatest_func` passes against `alphatest_ref`; else `OPAQUE`. The alpha test itself is in
 //! the material's `extras`. Its metalness is 0, and its `tEmissionMap` is its emissive texture.
+//!
+//! Its specular term is `pow(N.H, fShininess) * fSpecularColor`, masked by the specular map's
+//! green channel (`tSpecularMap`): `KHR_materials_specular`'s colour factor is
+//! `$Globals.fSpecularColor`, and its texture holds that channel in its alpha. The roughness is
+//! the Blinn-Phong exponent `n = fShininess` as a microfacet roughness: `alpha² = 2 / (n + 2)`,
+//! and glTF's roughness is `sqrt(alpha)`, so `(2 / (n + 2))^(1/4)`. The material's named states
+//! are in its `extras` under `ddon.states`, with what the document does not apply: an albedo
+//! blend map read at the view-space normal (`FUVViewNormal`) depends on the view.
 
+use super::colors::{self, Variants};
 use super::document::{Builder, extras};
 use super::sidecar::{MaterialMap, TextureMap};
-use super::textures::Images;
-use ddon_client::material::MaterialInfo;
+use super::textures::{Images, rgba};
+use super::{Colors, Source};
+use crate::texture::encode_png;
+use ddon_client::material::EffectNames;
+use ddon_client::material::{MaterialInfo, NamedMaterial, TextureRef};
 use ddon_client::model::vertex::HANDLE_INDEX;
 use ddon_client::shader::{Effect, ObjectBody};
-use gltf::json::Material;
+use gltf::json::extensions::material::SpecularColorFactor;
 use gltf::json::material::{AlphaCutoff, AlphaMode, EmissiveFactor, StrengthFactor};
 use gltf::json::validation::Checked;
+use gltf::json::{Index, Material};
 use serde::Serialize;
 
 /// A material's fields glTF has no place for, as its `extras`.
@@ -27,6 +40,17 @@ struct MaterialExtras<'a> {
     /// hold it.
     #[serde(skip_serializing_if = "Option::is_none")]
     alphatest: Option<AlphaTest>,
+    /// The material's states named by the effect file, and what the document does not apply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ddon: Option<DdonExtras<'a>>,
+}
+
+/// The named states and what of them the document does not apply.
+#[derive(Serialize)]
+struct DdonExtras<'a> {
+    states: &'a NamedMaterial,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    not_applied: &'a [String],
 }
 
 /// A material's alpha test: its `nDraw::COMPARISON_FUNC` and its reference value.
@@ -41,6 +65,7 @@ pub(super) fn gltf_material(
     builder: &mut Builder,
     map: &MaterialMap,
     info: Option<&MaterialInfo>,
+    named: Option<&NamedMaterial>,
     images: &mut Images,
 ) -> Material {
     let mut material = Material {
@@ -52,6 +77,10 @@ pub(super) fn gltf_material(
             alphatest: info.filter(|info| info.alphatest).map(|info| AlphaTest {
                 alphatest_func: info.alphatest_func,
                 alphatest_ref: info.alphatest_ref,
+            }),
+            ddon: named.map(|states| DdonExtras {
+                states,
+                not_applied: &map.not_applied,
             }),
         }),
         ..Material::default()
@@ -160,4 +189,160 @@ pub(super) fn blends(effect: &Effect, handle: u32) -> bool {
     };
     object.kind_name() == Some("BLEND")
         && u32::from_le_bytes(*word) & BLEND_ENABLE_FIRST_TARGET != 0
+}
+
+/// The `FUVAlbedoBlendMap` choice that reads the albedo blend map at the view-space normal.
+const VIEW_NORMAL_UV: &str = "FUVViewNormal";
+
+/// What of a material's states the document does not apply, each with why.
+pub(super) fn not_applied(named: &NamedMaterial) -> Vec<String> {
+    let blend = named.textures.contains_key("tAlbedoBlendMap");
+    let view = named.functions.get("FUVAlbedoBlendMap").map(String::as_str) == Some(VIEW_NORMAL_UV);
+    if blend && view {
+        vec![
+            "tAlbedoBlendMap with $Globals.fAlbedoBlendColor: read at the view-space normal \
+             (FUVViewNormal), so it depends on the view and is not baked"
+                .to_owned(),
+        ]
+    } else {
+        Vec::new()
+    }
+}
+
+/// `material`'s base colour texture `texture`.
+pub(super) fn set_base_color(material: &mut Material, texture: Index<gltf::json::Texture>) {
+    material.pbr_metallic_roughness.base_color_texture = Some(gltf::json::texture::Info {
+        index: texture,
+        tex_coord: 0,
+        extensions: None,
+        extras: None,
+    });
+}
+
+/// `material`'s `KHR_materials_specular` colour factor `color`.
+pub(super) fn set_specular_color(material: &mut Material, color: [f32; 3]) {
+    let extensions = material.extensions.get_or_insert_with(Default::default);
+    let specular = extensions.specular.get_or_insert_with(Default::default);
+    specular.specular_color_factor = SpecularColorFactor(color);
+}
+
+/// The roughness of Blinn-Phong exponent `shininess`: `(2 / (n + 2))^(1/4)`, 1 for an exponent
+/// of 0 or less.
+pub fn roughness(shininess: f32) -> f32 {
+    if shininess <= 0.0 || !shininess.is_finite() {
+        return 1.0;
+    }
+    (2.0 / (shininess + 2.0)).sqrt().sqrt()
+}
+
+/// `material`'s specular and roughness from its named states: the colour factor, the specular
+/// map's green channel as the specular texture's alpha, and the roughness of `fShininess`.
+pub(super) fn specular(
+    builder: &mut Builder,
+    images: &mut Images,
+    source: &Source<'_>,
+    named: &NamedMaterial,
+    material: &mut Material,
+) -> Option<String> {
+    let value = |name: &str| named.constants.get(name);
+    if let Some(&[n, ..]) = value("$Globals.fShininess").map(Vec::as_slice) {
+        material.pbr_metallic_roughness.roughness_factor = StrengthFactor(roughness(n));
+    }
+    if let Some(&[r, g, b, ..]) = value("$Globals.fSpecularColor").map(Vec::as_slice) {
+        set_specular_color(material, [r, g, b]);
+    }
+    let Some(TextureRef::Path(path)) = named.textures.get("tSpecularMap") else {
+        return None;
+    };
+    let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
+    let stem = path.rsplit(['\\', '/']).next().unwrap_or(&path);
+    let made = images.made(
+        &format!("specular {path}"),
+        &format!("{stem}.specular"),
+        || {
+            let map = rgba(source, &path)?;
+            let alpha = image::RgbaImage::from_fn(map.width(), map.height(), |x, y| {
+                image::Rgba([255, 255, 255, map.get_pixel(x, y).0[1]])
+            });
+            encode_png(&alpha)
+        },
+    );
+    let file = match made {
+        Ok(file) => file,
+        Err(why) => return Some(format!("tSpecularMap {path}: {why}")),
+    };
+    let texture = images.texture(builder, &file);
+    let extensions = material.extensions.get_or_insert_with(Default::default);
+    let specular = extensions.specular.get_or_insert_with(Default::default);
+    specular.specular_texture = Some(gltf::json::texture::Info {
+        index: texture,
+        tex_coord: 0,
+        extensions: None,
+        extras: None,
+    });
+    None
+}
+
+/// `extension` listed in the document's `extensionsUsed`, once.
+pub(super) fn uses(root: &mut gltf::json::Root, extension: &str) {
+    if !root.extensions_used.iter().any(|used| used == extension) {
+        root.extensions_used.push(extension.to_owned());
+    }
+}
+
+/// Each of the model's materials as a glTF material pushed in slot order: its textures, alpha,
+/// specular and roughness, and its colour mask baked; each coloured material's other colour
+/// sets, to be pushed after the rest.
+pub(super) fn build(
+    builder: &mut Builder,
+    images: &mut Images,
+    source: &Source<'_>,
+    colors: Option<&Colors<'_>>,
+    maps: &mut [MaterialMap],
+) -> Vec<(usize, Variants)> {
+    let count = source.model.materials.len();
+    let names = EffectNames::new(source.effect);
+    let mut variants = Vec::new();
+    for (slot, material) in maps.iter_mut().enumerate() {
+        let info = material
+            .material
+            .and_then(|index| source.materials?.materials.get(index));
+        let named = material
+            .material
+            .and_then(|index| source.materials?.named(index, &names).ok());
+        if let Some(named) = &named {
+            material.not_applied = not_applied(named);
+        }
+        let mut gltf_material = gltf_material(builder, material, info, named.as_ref(), images);
+        material.alpha_warning = alpha(&mut gltf_material, info, source.effect);
+        if let Some(named) = &named {
+            let colouring = colors::Colouring {
+                source,
+                colors,
+                slot,
+                material_count: count,
+            };
+            material.color_warnings.extend(specular(
+                builder,
+                images,
+                source,
+                named,
+                &mut gltf_material,
+            ));
+            match colors::colour(builder, images, &colouring, named, &mut gltf_material) {
+                Ok(found) => variants.push((slot, found)),
+                Err(why) => material.color_warnings.push(why),
+            }
+        }
+        builder.root.push(gltf_material);
+    }
+    if builder.root.materials.iter().any(|material| {
+        material
+            .extensions
+            .as_ref()
+            .is_some_and(|e| e.specular.is_some())
+    }) {
+        uses(&mut builder.root, "KHR_materials_specular");
+    }
+    variants
 }

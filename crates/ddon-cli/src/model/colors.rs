@@ -1,0 +1,354 @@
+//! A material's colour mask baked into its base colour, once per colour set of the model's
+//! montage, each set a `KHR_materials_variants` variant.
+//!
+//! A material whose `FAlbedo` switch chooses `FAlbedoMapAddColorMask` tints its albedo map by
+//! its colour mask map (`tColorMaskMap`) in the pixel shader, in gamma 2.0: a colour texel is
+//! squared when read and the output's square root is written. With the albedo texel `a`, the
+//! mask texel `c` and `m = (1 - c.rgb) * fColorMaskRate`:
+//!
+//! 1. `albedo = a.rgb² * fAlbedoColor`;
+//! 2. `albedo *= lerp(1, fColorMaskColor1, m.r)`;
+//! 3. where `fColorMaskThreshold.x - m.r >= 0`, `albedo *= lerp(1, fColorMaskColor2, m.g)`;
+//! 4. where `fColorMaskThreshold.z - m.g >= 0` and `fColorMaskThreshold.y - m.r >= 0`,
+//!    `albedo *= lerp(1, fColorMaskColor3, m.b)`;
+//!
+//! and the texel written is `sqrt(albedo)` with the albedo texel's alpha. The mask texel is
+//! read where the albedo texel is, by its place in each map.
+//!
+//! The constants are the material's own (`CBColorMask`, `$Globals`), and a colour set of the
+//! model's montage (`rDDOModelMontage::applyCoreColor`) replaces `fColorMaskColor1..3` and
+//! `fSpecularColor` for each material slot it names. The document's material is the set the
+//! item's colour number picks ([`ddon_client::montage::color::ColorChoice`]), or the
+//! material's own constants where it picks none; each set is a variant.
+
+use super::Colors;
+use super::document::Builder;
+use super::sidecar::ColorMap;
+use super::textures::{Images, rgba};
+use super::{Source, materials};
+use crate::texture::encode_png;
+use ddon_client::material::NamedMaterial;
+use ddon_client::montage::color::ColorChoice;
+use gltf::json::Material;
+use image::RgbaImage;
+
+/// The `FAlbedo` choice that applies the colour mask.
+const COLOR_MASK_ALBEDO: &str = "FAlbedoMapAddColorMask";
+
+/// The constants the colour mask reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MaskConstants {
+    /// `$Globals.fAlbedoColor`.
+    pub albedo: [f32; 3],
+    /// `CBColorMask.fColorMaskRate`.
+    pub rate: [f32; 3],
+    /// `CBColorMask.fColorMaskThreshold`.
+    pub threshold: [f32; 3],
+    /// `CBColorMask.fColorMaskColor1..3`.
+    pub colors: [[f32; 3]; 3],
+}
+
+/// The texel the colour mask makes of albedo texel `albedo` and mask texel `mask` (RGBA, 8 bits
+/// each) with `constants`.
+pub fn color_mask(albedo: [u8; 4], mask: [u8; 4], constants: &MaskConstants) -> [u8; 4] {
+    let unit = |value: u8| f32::from(value) / 255.0;
+    let mut colour = [0.0f32; 3];
+    let mut weight = [0.0f32; 3];
+    for channel in 0..3 {
+        let texel = unit(albedo[channel]);
+        colour[channel] = texel * texel * constants.albedo[channel];
+        weight[channel] = (1.0 - unit(mask[channel])) * constants.rate[channel];
+    }
+    let tint = |colour: &mut [f32; 3], color: [f32; 3], weight: f32| {
+        for (value, color) in colour.iter_mut().zip(color) {
+            *value *= 1.0 + weight * (color - 1.0);
+        }
+    };
+    let [red, green, blue] = weight;
+    let [first, second, third] = constants.threshold;
+    tint(&mut colour, constants.colors[0], red);
+    if first - red >= 0.0 {
+        tint(&mut colour, constants.colors[1], green);
+    }
+    if third - green >= 0.0 && second - red >= 0.0 {
+        tint(&mut colour, constants.colors[2], blue);
+    }
+    let out = |value: f32| {
+        let scaled = (value.max(0.0).sqrt() * 255.0).round().min(255.0);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the value is rounded and clamped to 0..=255"
+        )]
+        let byte = scaled as u8;
+        byte
+    };
+    [out(colour[0]), out(colour[1]), out(colour[2]), albedo[3]]
+}
+
+/// A material's colour-mask constants as its states give them; `None` where its `FAlbedo`
+/// switch does not choose the colour mask.
+pub(super) fn constants(named: &NamedMaterial) -> Option<MaskConstants> {
+    if named.functions.get("FAlbedo").map(String::as_str) != Some(COLOR_MASK_ALBEDO) {
+        return None;
+    }
+    let three = |name: &str, default: f32| {
+        let values = named.constants.get(name);
+        let at = |index: usize| {
+            values
+                .and_then(|values| values.get(index))
+                .copied()
+                .unwrap_or(default)
+        };
+        [at(0), at(1), at(2)]
+    };
+    Some(MaskConstants {
+        albedo: three("$Globals.fAlbedoColor", 1.0),
+        rate: three("CBColorMask.fColorMaskRate", 0.0),
+        threshold: three("CBColorMask.fColorMaskThreshold", 1.0),
+        colors: [
+            three("CBColorMask.fColorMaskColor1", 1.0),
+            three("CBColorMask.fColorMaskColor2", 1.0),
+            three("CBColorMask.fColorMaskColor3", 1.0),
+        ],
+    })
+}
+
+/// One colour set's values for a material slot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SetColors {
+    colors: [[f32; 3]; 3],
+    specular: [f32; 3],
+}
+
+/// What a material's colour sets gave the document.
+#[derive(Debug, Default)]
+pub(super) struct Variants {
+    /// Each set's material: the set and the material, `None` for the document's own.
+    pub(super) materials: Vec<(u32, Option<Material>)>,
+}
+
+/// What the colouring of one material reads.
+pub(super) struct Colouring<'s, 'a> {
+    pub(super) source: &'s Source<'a>,
+    pub(super) colors: Option<&'s Colors<'s>>,
+    /// The model's material slot.
+    pub(super) slot: usize,
+    pub(super) material_count: usize,
+}
+
+/// `material` with its colour mask baked into its base colour by the set the item picks (or
+/// its own constants), and a material for each other set of the montage. Nothing where the
+/// material has no colour mask, or its maps do not read.
+pub(super) fn colour(
+    builder: &mut Builder,
+    images: &mut Images,
+    colouring: &Colouring<'_, '_>,
+    named: &NamedMaterial,
+    material: &mut Material,
+) -> Result<Variants, String> {
+    let Some(own) = constants(named) else {
+        return Ok(Variants::default());
+    };
+    let path = |slot: &str| match named.textures.get(slot) {
+        Some(ddon_client::material::TextureRef::Path(path)) => {
+            Ok(String::from_utf8_lossy(path.as_bytes()).into_owned())
+        }
+        _ => Err(format!("{slot} holds no texture path")),
+    };
+    let albedo_path = path("tAlbedoMap")?;
+    let mask_path = path("tColorMaskMap")?;
+    let mut maps = None;
+    let stem = albedo_path
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(&albedo_path);
+    let (default, sets) = sets(colouring)?;
+    let mut bake = |set: Option<u32>, colors: [[f32; 3]; 3]| -> Result<_, String> {
+        let constants = MaskConstants { colors, ..own };
+        let key = format!("color mask {albedo_path} {mask_path} {constants:?}");
+        let name = set.map_or_else(
+            || format!("{stem}.color"),
+            |set| format!("{stem}.color{set}"),
+        );
+        let file = images.made(&key, &name, || {
+            if maps.is_none() {
+                maps = Some((
+                    rgba(colouring.source, &albedo_path)?,
+                    rgba(colouring.source, &mask_path)?,
+                ));
+            }
+            let (albedo, mask) = maps.as_ref().ok_or("the maps do not read")?;
+            encode_png(&baked(albedo, mask, &constants))
+        })?;
+        Ok(images.texture(builder, &file))
+    };
+    let default_colors = default.map_or(own.colors, |set| set.1.colors);
+    let texture = bake(default.map(|set| set.0), default_colors)?;
+    materials::set_base_color(material, texture);
+    if let Some((_, set)) = default {
+        materials::set_specular_color(material, set.specular);
+    }
+    let mut variants = Variants::default();
+    for (set, values) in sets {
+        if default.is_some_and(|default| default.0 == set) {
+            variants.materials.push((set, None));
+            continue;
+        }
+        let mut copy = material.clone();
+        let texture = bake(Some(set), values.colors)?;
+        materials::set_base_color(&mut copy, texture);
+        materials::set_specular_color(&mut copy, values.specular);
+        copy.name = copy.name.map(|name| format!("{name} color {set}"));
+        variants.materials.push((set, Some(copy)));
+    }
+    Ok(variants)
+}
+
+/// The set the item picks with its values for the slot, and every set's values for it.
+#[expect(
+    clippy::type_complexity,
+    reason = "the default set and the list, each a set number with its colours"
+)]
+fn sets(
+    colouring: &Colouring<'_, '_>,
+) -> Result<(Option<(u32, SetColors)>, Vec<(u32, SetColors)>), String> {
+    let Some(colors) = colouring.colors else {
+        return Ok((None, Vec::new()));
+    };
+    let records = colors.montage.colors().map_err(|error| error.to_string())?;
+    let all: Vec<(u32, SetColors)> = (0u32..)
+        .zip(&records)
+        .filter_map(|(set, records)| {
+            let record = records
+                .iter()
+                .find(|record| usize::try_from(record.index).ok() == Some(colouring.slot))?;
+            let rgb = |value: [f32; 4]| [value[0], value[1], value[2]];
+            Some((
+                set,
+                SetColors {
+                    colors: record.color_mask.map(rgb),
+                    specular: record.specular,
+                },
+            ))
+        })
+        .collect();
+    let choice = colors
+        .montage
+        .color_set(colors.item, colouring.material_count)
+        .map_err(|error| error.to_string())?;
+    let picked = match choice {
+        ColorChoice::None => None,
+        ColorChoice::Set { set, .. } | ColorChoice::Own { set, .. } => Some(set),
+    };
+    let default = picked.and_then(|picked| all.iter().copied().find(|(set, _)| *set == picked));
+    Ok((default, all))
+}
+
+/// The albedo map with the colour mask applied, the mask read at each albedo texel's place.
+fn baked(albedo: &RgbaImage, mask: &RgbaImage, constants: &MaskConstants) -> RgbaImage {
+    let (width, height) = albedo.dimensions();
+    let (mask_width, mask_height) = mask.dimensions();
+    let place = |at: u32, size: u32, mask_size: u32| {
+        let scaled = u64::from(at) * u64::from(mask_size) / u64::from(size.max(1));
+        u32::try_from(scaled)
+            .unwrap_or(0)
+            .min(mask_size.saturating_sub(1))
+    };
+    RgbaImage::from_fn(width, height, |x, y| {
+        let texel = albedo.get_pixel(x, y).0;
+        let mask_texel = if mask_width == 0 || mask_height == 0 {
+            [255; 4]
+        } else {
+            mask.get_pixel(place(x, width, mask_width), place(y, height, mask_height))
+                .0
+        };
+        image::Rgba(color_mask(texel, mask_texel, constants))
+    })
+}
+
+/// The montage's sets as the document's variants: each material's set materials pushed after
+/// the others, each primitive of a coloured material mapped to them, and the sets named
+/// `color <N>` at the root. The sidecar's account of them.
+pub(super) fn variants(
+    builder: &mut Builder,
+    colors: &Colors<'_>,
+    found: Vec<(usize, Variants)>,
+    material_count: usize,
+) -> ColorMap {
+    use gltf::json::extensions::mesh::{KhrMaterialsVariants, Mapping};
+    use gltf::json::extensions::scene::khr_materials_variants::Variant;
+    let montage = colors.montage;
+    let mut warnings = Vec::new();
+    if let Ok(records) = montage.colors() {
+        let past = records
+            .iter()
+            .flatten()
+            .filter(|record| {
+                usize::try_from(record.index).map_or(true, |index| index >= material_count)
+            })
+            .count();
+        if past > 0 {
+            warnings.push(format!(
+                "{past} COLOR_INFO records name a material slot at or past the model's \
+                 {material_count} materials"
+            ));
+        }
+    }
+    let set = match montage.color_set(colors.item, material_count) {
+        Ok(ColorChoice::Set { set, .. } | ColorChoice::Own { set, .. }) => Some(set),
+        Ok(ColorChoice::None) => None,
+        Err(error) => {
+            warnings.push(format!("the colour sets do not read: {error}"));
+            None
+        }
+    };
+    let mut mapped = false;
+    for (slot, variants) in found {
+        if variants.materials.is_empty() {
+            continue;
+        }
+        let mut mappings = Vec::new();
+        for (set, material) in variants.materials {
+            let index = match material {
+                None => slot,
+                Some(material) => builder.root.push(material).value(),
+            };
+            mappings.push(Mapping {
+                material: u32::try_from(index).unwrap_or(u32::MAX),
+                variants: vec![set],
+            });
+        }
+        for mesh in &mut builder.root.meshes {
+            for primitive in &mut mesh.primitives {
+                if primitive
+                    .material
+                    .is_some_and(|material| material.value() == slot)
+                {
+                    let extensions = primitive.extensions.get_or_insert_with(Default::default);
+                    extensions.khr_materials_variants = Some(KhrMaterialsVariants {
+                        mappings: mappings.clone(),
+                    });
+                    mapped = true;
+                }
+            }
+        }
+    }
+    if mapped {
+        let extensions = builder.root.extensions.get_or_insert_with(Default::default);
+        extensions.khr_materials_variants =
+            Some(gltf::json::extensions::root::KhrMaterialsVariants {
+                variants: (0..montage.color_num)
+                    .map(|set| Variant {
+                        name: format!("color {set}"),
+                    })
+                    .collect(),
+            });
+        materials::uses(&mut builder.root, "KHR_materials_variants");
+    }
+    ColorMap {
+        sets: montage.color_num,
+        set,
+        warnings,
+    }
+}

@@ -41,6 +41,22 @@ pub struct Sidecar {
     pub index_gaps: Vec<Gap>,
     /// Each material, by the model's material names, with the textures its states name.
     pub materials: Vec<MaterialMap>,
+    /// The montage's colour sets the document's variants hold, where a montage was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<ColorMap>,
+}
+
+/// The colour sets of the model's montage: the document's variant `color <N>` is set `N`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColorMap {
+    /// `color_num`: the sets, each a variant.
+    pub sets: u32,
+    /// The set the item's colour number picks, the document's own materials; `None` for none.
+    pub set: Option<u32>,
+    /// The montage's records the model has no material slot for, and other data checks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// Where the glTF document's positions reach: their least and greatest coordinates, and the
@@ -187,6 +203,13 @@ pub struct MaterialMap {
     /// document draws the material opaque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alpha_warning: Option<String>,
+    /// What of the material's states the document does not apply, each with why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_applied: Vec<String>,
+    /// Why the material's colour mask, specular map or colour sets are not in the document,
+    /// where they are not.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_warnings: Vec<String>,
 }
 
 /// A texture a material's state names.

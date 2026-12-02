@@ -26,6 +26,8 @@ pub(super) struct Images {
     files: BTreeMap<String, Vec<u8>>,
     /// The glTF texture made of each file.
     textures: BTreeMap<String, Index<gltf::json::Texture>>,
+    /// Each image made from others, by what it was made of: its file.
+    made: BTreeMap<String, String>,
 }
 
 impl Images {
@@ -35,7 +37,24 @@ impl Images {
             converted: BTreeMap::new(),
             files: BTreeMap::new(),
             textures: BTreeMap::new(),
+            made: BTreeMap::new(),
         }
+    }
+
+    /// The PNG `make` gives, made once for `key` (what it is made of) and written as
+    /// [`Images::add`] writes it: its file name, or why there is none.
+    pub(super) fn made(
+        &mut self,
+        key: &str,
+        stem: &str,
+        make: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Result<String, String> {
+        if let Some(file) = self.made.get(key) {
+            return Ok(file.clone());
+        }
+        let file = self.add(stem, make()?);
+        self.made.insert(key.to_owned(), file.clone());
+        Ok(file)
     }
 
     /// The PNG of texture `path`, converted once: its file name or why there is none.
@@ -45,17 +64,23 @@ impl Images {
         }
         let result = png(source, path).map(|bytes| {
             let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
-            let mut file = format!("{}.{stem}.png", self.name);
-            let mut serial = 1;
-            while self.files.contains_key(&file) {
-                file = format!("{}.{stem}.{serial}.png", self.name);
-                serial += 1;
-            }
-            self.files.insert(file.clone(), bytes);
-            file
+            self.add(stem, bytes)
         });
         self.converted.insert(path.to_owned(), result.clone());
         result
+    }
+
+    /// The PNG `bytes` as a file named after the glTF file and `stem`, numbered where the name
+    /// is taken: its file name.
+    pub(super) fn add(&mut self, stem: &str, bytes: Vec<u8>) -> String {
+        let mut file = format!("{}.{stem}.png", self.name);
+        let mut serial = 1;
+        while self.files.contains_key(&file) {
+            file = format!("{}.{stem}.{serial}.png", self.name);
+            serial += 1;
+        }
+        self.files.insert(file.clone(), bytes);
+        file
     }
 
     /// The glTF texture of `file`, made once.
@@ -94,6 +119,11 @@ impl Images {
 
 /// The PNG of the texture at `path`: its first mip level's first layer.
 fn png(source: &Source<'_>, path: &str) -> Result<Vec<u8>, String> {
+    encode_png(&rgba(source, path)?)
+}
+
+/// The texture at `path` as RGBA: its first mip level's first layer.
+pub(super) fn rgba(source: &Source<'_>, path: &str) -> Result<image::RgbaImage, String> {
     let bytes = (source.texture)(path)?;
     let texture = Texture::read(&bytes, source.layout).map_err(|error| error.to_string())?;
     let image = match &texture {
@@ -104,8 +134,10 @@ fn png(source: &Source<'_>, path: &str) -> Result<Vec<u8>, String> {
     };
     let pixels = Pixels::of(image, source.layout).map_err(|error| error.to_string())?;
     let images = pixels.images(0).map_err(|error| error.to_string())?;
-    let first = images.first().ok_or("the texture has no image")?;
-    encode_png(first)
+    images
+        .into_iter()
+        .next()
+        .ok_or_else(|| "the texture has no image".to_owned())
 }
 
 /// What the material file gives for the model's material `name`, its textures converted.
@@ -116,6 +148,8 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
         dti: None,
         textures: Vec::new(),
         alpha_warning: None,
+        not_applied: Vec::new(),
+        color_warnings: Vec::new(),
     };
     let Some(materials) = source.materials else {
         return map;

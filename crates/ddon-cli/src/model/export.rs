@@ -19,12 +19,12 @@
 use super::attributes;
 use super::document::{Builder, Stored, Use, extras};
 use super::invert::{self, Target};
-use super::materials;
 use super::sidecar::{
     Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, digest,
 };
 use super::textures::{self, Images};
-use super::{Container, ExportError, Exported, Source};
+use super::{Colors, Container, ExportError, Exported, Source};
+use super::{colors, materials};
 use ddon_client::model::vertex::{self};
 use ddon_client::model::{Joint, Model, Primitive};
 use gltf::json::accessor::{ComponentType, Type};
@@ -101,6 +101,7 @@ struct JointExtras {
 
 pub(super) fn export(
     source: &Source<'_>,
+    colors: Option<&Colors<'_>>,
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
@@ -114,14 +115,7 @@ pub(super) fn export(
         .iter()
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
-    for material in &mut materials {
-        let info = material
-            .material
-            .and_then(|index| source.materials?.materials.get(index));
-        let mut gltf_material = materials::gltf_material(&mut builder, material, info, &mut images);
-        material.alpha_warning = materials::alpha(&mut gltf_material, info, source.effect);
-        builder.root.push(gltf_material);
-    }
+    let variants = materials::build(&mut builder, &mut images, source, colors, &mut materials);
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
         .iter()
         .zip(&model.joints)
@@ -169,7 +163,10 @@ pub(super) fn export(
         });
         builder.root.scene = Some(scene);
     }
-    let sidecar = sidecar(source, primitives, materials, &positions);
+    let color = colors
+        .map(|colors| colors::variants(&mut builder, colors, variants, model.materials.len()));
+    let mut sidecar = sidecar(source, primitives, materials, &positions);
+    sidecar.color = color;
     builder.root.extras = extras(&serde_json::json!({
         "sidecar": format!("{name}.ddon.json"),
         "model": digest(&sidecar.model),
@@ -224,6 +221,7 @@ fn sidecar(
         ),
         index_gaps: gaps(&model.indices, model.primitives.iter().map(index_range)),
         materials,
+        color: None,
     }
 }
 
