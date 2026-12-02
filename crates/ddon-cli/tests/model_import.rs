@@ -78,10 +78,10 @@ fn four_joints() -> Extra {
 #[rstest]
 #[case::position_only(extra(vec![], &[]), 0)]
 #[case::normal_packed(extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[0xff, 0xfd, 0xf7, 0xdf]), 0)]
-#[case::normal_shorter_than_unit(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[0, 60, 100, 0]), 0)]
-#[case::normal_of_no_length(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[0, 0, 0, 0]), 0)]
-#[case::tangent_and_sign(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[127, 0, 0, 0x81]), 0)]
-#[case::tangent_fourth_zero(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[0, 127, 127, 0]), 0)]
+#[case::normal_shorter_than_unit(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[127, 187, 227, 0]), 0)]
+#[case::normal_of_no_length(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[127, 127, 127, 0]), 0)]
+#[case::tangent_and_sign(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[254, 127, 127, 0]), 0)]
+#[case::tangent_fourth_zero(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[127, 254, 254, 127]), 0)]
 #[case::texcoord_f16(extra(vec![element("TexCoord", 0, Format::F16, 2, 12)], &[0, 0x38, 0, 0x3c]), 0)]
 #[case::texcoord_and_alias(
     extra(

@@ -250,7 +250,7 @@ fn manifest_text(manifest: &ModManifest, form: TextForm) -> Result<String, Strin
 }
 
 /// The SHA-256 of `data`, in lowercase hex.
-fn sha256(data: &[u8]) -> String {
+pub(crate) fn sha256(data: &[u8]) -> String {
     base16ct::lower::encode_string(&Sha256::digest(data))
 }
 

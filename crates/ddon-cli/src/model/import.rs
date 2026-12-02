@@ -14,12 +14,14 @@
 //! position outside the model's box or sphere grows them to hold it, which for a skinned model
 //! scales its positions again.
 //!
-//! The joints are the nodes `joint_<n>`: a node's matrix and the skin's inverse bind matrix
-//! replace the stored ones where their first three rows differ.
+//! The joints are the nodes `joint_<n>`: a node's matrix replaces the stored one where their
+//! first three rows differ. The skin's inverse bind matrix, scaled to the model's box as it is
+//! after the import ([`super::export::quantised`]), replaces the stored one where it is not the
+//! one the export wrote or the box grew.
 
 mod buffers;
 
-use super::export::{centre, mode};
+use super::export::{affine, centre, mode, quantised, unquantised};
 use super::invert::{self, Skin, Table, Tables, Target};
 use super::sidecar::{Extent, FORMAT, PrimitiveMap, Sidecar, digest};
 use super::{ImportError, ImportSource, Imported};
@@ -39,6 +41,13 @@ struct Read {
     indices: Vec<u32>,
     count: usize,
     material: Option<u16>,
+}
+
+/// The skin as the document gives it: the model's joint of each of the skin's joints, and each
+/// model joint's inverse bind matrix, `None` where the skin gives none.
+struct SkinRead {
+    joints: Vec<usize>,
+    inverse: Vec<Option<[f32; 16]>>,
 }
 
 fn refused(why: impl Into<String>) -> ImportError {
@@ -61,7 +70,10 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
     let data = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
     let mut model = sidecar.model.clone();
     let mut notes = Vec::new();
-    let skin_joints = joints(document, &mut model, data)?;
+    let SkinRead {
+        joints: skin_joints,
+        inverse,
+    } = joints(document, &mut model, data)?;
     let meshes = primitive_meshes(document, sidecar)?;
     let mut read = Vec::with_capacity(meshes.len());
     for (index, mesh) in meshes.iter().enumerate() {
@@ -99,6 +111,7 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
         }
     }
     grow_bounds(&mut model, &read, sidecar.positions.as_ref(), &mut notes);
+    inverse_matrices(&mut model, &sidecar.model, &inverse);
     let mut built = Vec::with_capacity(read.len());
     for (index, read) in read.iter().enumerate() {
         built.push(match read {
@@ -166,18 +179,30 @@ fn buffers(
         .collect()
 }
 
-/// The joints' matrices from their nodes and the skin, and the model's joint of each of the
-/// skin's joints.
+/// The joints' local matrices from their nodes; the model's joint of each of the skin's
+/// joints, and each joint's inverse bind matrix the skin gives.
 fn joints<'s>(
     document: &gltf::Document,
     model: &mut Model,
     data: impl Clone + Fn(gltf::Buffer<'_>) -> Option<&'s [u8]>,
-) -> Result<Vec<usize>, ImportError> {
+) -> Result<SkinRead, ImportError> {
     let joint_nodes = joint_nodes(document, model.joints.len())?;
     let skin = document.skins().next();
     let skin_joints = skin_joints(skin.as_ref(), &joint_nodes)?;
-    if let Some(skin) = &skin {
-        inverse_matrices(model, skin, &skin_joints, data);
+    let mut inverse = vec![None; model.joints.len()];
+    if let Some(matrices) = skin
+        .as_ref()
+        .and_then(|skin| skin.reader(data).read_inverse_bind_matrices())
+    {
+        for (matrix, joint) in matrices.zip(&skin_joints) {
+            if let Some(slot) = inverse.get_mut(*joint) {
+                let mut flat = [0.0; 16];
+                for (to, from) in flat.iter_mut().zip(matrix.into_iter().flatten()) {
+                    *to = from;
+                }
+                *slot = Some(flat);
+            }
+        }
     }
     for (joint, node) in joint_nodes.iter().enumerate() {
         if let (Some(node), Some(stored)) =
@@ -187,7 +212,10 @@ fn joints<'s>(
             replace_affine(&mut stored.local, &matrix);
         }
     }
-    Ok(skin_joints)
+    Ok(SkinRead {
+        joints: skin_joints,
+        inverse,
+    })
 }
 
 /// The node of each joint: `joint_<n>` for joint `n`.
@@ -247,20 +275,27 @@ fn skin_joints(
         .collect()
 }
 
-/// The skin's inverse bind matrices as the joints' inverse matrices.
-fn inverse_matrices<'s>(
-    model: &mut Model,
-    skin: &gltf::Skin<'_>,
-    skin_joints: &[usize],
-    data: impl Clone + Fn(gltf::Buffer<'_>) -> Option<&'s [u8]>,
-) {
-    let Some(matrices) = skin.reader(data).read_inverse_bind_matrices() else {
-        return;
+/// The skin's inverse bind matrices as the joints' inverse matrices, scaled to the model's box
+/// as it is now. A joint keeps its stored matrix where the skin gives the one the export wrote
+/// and the box is the one it was written for.
+fn inverse_matrices(model: &mut Model, written: &Model, given: &[Option<[f32; 16]>]) {
+    let bits = |quantisation: ddon_client::model::vertex::Quantisation| {
+        (
+            quantisation.offset.map(f32::to_bits),
+            quantisation.scale.to_bits(),
+        )
     };
-    for (matrix, joint) in matrices.zip(skin_joints) {
-        if let Some(stored) = model.joints.get_mut(*joint) {
-            let matrix: Vec<f32> = matrix.into_iter().flatten().collect();
-            replace_affine(&mut stored.inverse, &matrix);
+    let before = written.quantisation();
+    let now = model.quantisation();
+    let same_box = bits(before) == bits(now);
+    for (stored, given) in model.joints.iter_mut().zip(given) {
+        let Some(given) = given else {
+            continue;
+        };
+        let exported = affine(unquantised(&stored.inverse, before));
+        let unedited = exported.map(f32::to_bits) == given.map(f32::to_bits);
+        if !(unedited && same_box) {
+            replace_affine(&mut stored.inverse, &quantised(given, now));
         }
     }
 }
@@ -329,6 +364,15 @@ fn primitive_meshes<'d>(
             )));
         }
         *slot = Some(mesh);
+    }
+    // A primitive the normal view does not draw has its mesh with no node.
+    for (index, (slot, map)) in meshes.iter_mut().zip(&sidecar.primitives).enumerate() {
+        if slot.is_none() && map.hidden.is_some() {
+            let named = u64::try_from(index).ok();
+            *slot = document
+                .meshes()
+                .find(|mesh| extra(mesh.extras(), "primitive") == named);
+        }
     }
     Ok(meshes)
 }

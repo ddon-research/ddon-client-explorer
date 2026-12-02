@@ -110,9 +110,24 @@ pub struct PrimitiveMap {
     pub index_offset: u32,
     /// Why the primitive was not exported, where it was not.
     pub refused: Option<String>,
+    /// Why the primitive's mesh has no node, where the normal view does not draw it: its mesh
+    /// stays in the document for the import, and no scene draws it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Hidden>,
     /// The values glTF cannot hold (a float that is not finite, a normal or tangent of no
     /// length), by attribute: each vertex's values as they were before glTF's replaced them.
     pub replaced: BTreeMap<String, Vec<Replaced>>,
+}
+
+/// Why the normal view does not draw a primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hidden {
+    /// Its `draw_mode` lacks `nDraw::MODE_DEFAULT`: it is drawn only in other passes (a
+    /// shadow caster, an outline).
+    NotInDefaultPass,
+    /// Its `lod` mask lacks the first level of detail.
+    LowerLod,
 }
 
 /// A vertex's values of an attribute before they were replaced, as `f32` bit patterns.

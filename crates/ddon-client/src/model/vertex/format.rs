@@ -13,7 +13,7 @@
 //! | `S16`, `U16`, `S8`, `U8` | 2 or 1 bytes | the integer |
 //! | `S16N` | 2 bytes | `n * (1 / 32767)` |
 //! | `U16N` | 2 bytes | `n * (1 / 65535)` |
-//! | `S8N` | 1 byte | `n * (1 / 127)` |
+//! | `S8N` | 1 byte | `(n - 127) * (1 / 127)`, `n` unsigned: biased by 127 |
 //! | `U8N` | 1 byte | `n * (1 / 255)` |
 //! | `SCMP3N` | 4 bytes | three of `(n - 511) * (1 / 511)` |
 //! | `UCMP3N` | 4 bytes | three of `n * (1 / 1023)` |
@@ -33,6 +33,8 @@ const S16N: f32 = 1.0 / 32767.0;
 const U16N: f32 = 1.0 / 65535.0;
 /// `1 / 127`, `IEF_S8N`'s step.
 const S8N: f32 = 1.0 / 127.0;
+/// `IEF_S8N`'s bias: an unsigned byte `n` stores `(n - 127) / 127`.
+const S8N_BIAS: i16 = 127;
 /// `1 / 255`, the step of `IEF_U8N`, `IEF_U8NL` and `IEF_COLOR4N`.
 const U8N: f32 = 1.0 / 255.0;
 /// `1 / 511`, `IEF_SCMP3N`'s step.
@@ -143,7 +145,7 @@ impl Format {
             Self::U16N => *value = f32::from(low16(word)) * U16N,
             Self::S8 => *value = f32::from(signed8(word)),
             Self::U8 => *value = f32::from(low8(word)),
-            Self::S8N => *value = f32::from(signed8(word)) * S8N,
+            Self::S8N => *value = f32::from(i16::from(low8(word)) - S8N_BIAS) * S8N,
             Self::U8N => *value = f32::from(low8(word)) * U8N,
             Self::U8NL => {
                 let c = f32::from(low8(word)) * U8N;
@@ -182,7 +184,7 @@ impl Format {
             Self::U16N => quantise(value, 65535.0, 0, 65535)?,
             Self::S8 => quantise(value, 1.0, -128, 127)?,
             Self::U8 => quantise(value, 1.0, 0, 255)?,
-            Self::S8N => quantise(value, 127.0, -128, 127)?,
+            Self::S8N => quantise(value, 127.0, -127, 128)?.wrapping_add(127) & 0xff,
             Self::U8N => quantise(value, 255.0, 0, 255)?,
             Self::U8NL => u8nl(value)?,
             Self::Scmp3N | Self::Ucmp3N => {

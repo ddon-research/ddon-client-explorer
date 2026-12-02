@@ -4,7 +4,8 @@
 
 use binrw::binrw;
 
-/// `rArchive::DATA_VERSION`: the only version `rArchive::load` accepts.
+/// `rArchive::DATA_VERSION`: the version `rArchive::load` accepts, which a new archive is
+/// given.
 pub const DATA_VERSION: u16 = 7;
 
 /// The size of [`ArcHeader`] in the file.
@@ -49,12 +50,12 @@ impl ArcKind {
 /// `rArchive::ARCHIVE_HDR`, 8 bytes: the magic, the version and the record count.
 #[binrw]
 #[brw(little)]
-#[br(assert(version == DATA_VERSION, "ARCHIVE_HDR.version {} is not {}", version, DATA_VERSION))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArcHeader {
     /// The magic.
     pub kind: ArcKind,
-    /// [`DATA_VERSION`] in every file `rArchive::load` accepts.
+    /// The format's version: [`DATA_VERSION`] in every file `rArchive::load` accepts; another
+    /// is read and written back as it is.
     pub version: u16,
     /// The number of entry records, or of ids in an ARCS file.
     pub resource_num: u16,

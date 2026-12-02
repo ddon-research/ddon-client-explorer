@@ -1,11 +1,13 @@
 //! `extract <rom> <out> [--filter glob]`: every archive entry under the client folder, or of
 //! one archive, inflated into `<out>`, one folder per archive. Without a filter each archive's
-//! manifest goes beside its folder, so `pack` can write the archive again.
+//! manifest goes beside its folder, so `pack` writes the same archive again from the folder and
+//! the manifest alone: an ARCS file has a manifest and no folder, and an entry whose content,
+//! compressed afresh, gives other bytes keeps its stored stream in the manifest.
 
 use crate::Failure;
-use crate::pack::{Manifest, manifest_path};
+use crate::pack::{KeptStream, Manifest, manifest_path};
 use clap::Args;
-use ddon_client::container::{Archive, Cipher};
+use ddon_client::container::{Archive, Cipher, Entry};
 use ddon_client_fs::{Finding, archive_paths, entry_path};
 use globset::{Glob, GlobMatcher};
 use rayon::prelude::*;
@@ -86,13 +88,20 @@ fn extract_archive(args: &ExtractArgs, root: &Path, archive: &Path, cipher: &Cip
         .and_then(|bytes| Archive::read(&bytes, cipher).map_err(|error| error.to_string()));
     let resources = match parsed {
         Ok(Archive::Resources(resources)) => resources,
-        Ok(Archive::Ids(_)) => return extracted,
+        Ok(Archive::Ids(list)) => {
+            if args.filter.is_none() {
+                write_manifest(args, archive, &Manifest::of_ids(&list), &mut extracted);
+            }
+            return extracted;
+        }
         Err(what) => {
             extracted.findings.push(finding(what));
             return extracted;
         }
     };
+    let mut kept = Vec::with_capacity(resources.entries.len());
     for entry in &resources.entries {
+        kept.push(None);
         let relative = match entry_path(archive, entry.info()) {
             Ok(relative) => relative,
             Err(error) => {
@@ -109,33 +118,57 @@ fn extract_archive(args: &ExtractArgs, root: &Path, archive: &Path, cipher: &Cip
             continue;
         }
         match write_entry(&args.out.join(&relative), entry) {
-            Ok(()) => extracted.entries += 1,
+            Ok(content) => {
+                extracted.entries += 1;
+                if args.filter.is_none() {
+                    kept.pop();
+                    kept.push(KeptStream::of(entry, &content));
+                }
+            }
             Err(what) => extracted
                 .findings
                 .push(finding(format!("{slashed}: {what}"))),
         }
     }
     if args.filter.is_none() {
-        let written = Manifest::of(&resources)
-            .to_json()
-            .map_err(|error| error.to_string())
-            .and_then(|json| {
-                crate::inputs::write(&manifest_path(&args.out, archive), json.as_bytes())
-                    .map_err(|error| error.to_string())
-            });
-        if let Err(what) = written {
-            extracted
-                .findings
-                .push(finding(format!("the manifest: {what}")));
-        }
+        write_manifest(
+            args,
+            archive,
+            &Manifest::of(&resources, kept),
+            &mut extracted,
+        );
     }
     extracted
 }
 
-fn write_entry(path: &Path, entry: &ddon_client::container::Entry) -> Result<(), String> {
+/// Writes `manifest` beside the archive's folder, or records why it could not.
+fn write_manifest(
+    args: &ExtractArgs,
+    archive: &Path,
+    manifest: &Manifest,
+    extracted: &mut Extracted,
+) {
+    let written = manifest
+        .to_json()
+        .map_err(|error| error.to_string())
+        .and_then(|json| {
+            crate::inputs::write(&manifest_path(&args.out, archive), json.as_bytes())
+                .map_err(|error| error.to_string())
+        });
+    if let Err(what) = written {
+        extracted.findings.push(Finding {
+            archive: archive.to_path_buf(),
+            what: format!("the manifest: {what}"),
+        });
+    }
+}
+
+/// Writes `entry`'s content to `path` and gives it back.
+fn write_entry(path: &Path, entry: &Entry) -> Result<Vec<u8>, String> {
     let content = entry.inflate().map_err(|error| error.to_string())?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
-    std::fs::write(path, content.data).map_err(|error| error.to_string())
+    std::fs::write(path, &content.data).map_err(|error| error.to_string())?;
+    Ok(content.data)
 }

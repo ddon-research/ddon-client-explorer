@@ -54,6 +54,8 @@ pub enum Ciphering {
 pub struct ResourceArchive {
     /// The magic's choice.
     pub ciphering: Ciphering,
+    /// The header's version ([`DATA_VERSION`] in every season 2 archive).
+    pub version: u16,
     /// The entries, in their records' order.
     pub entries: Vec<Entry>,
 }
@@ -79,6 +81,8 @@ pub struct EntryName<'a> {
 /// An ARCS file: ids of resources loaded elsewhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdList {
+    /// The header's version ([`DATA_VERSION`] in every season 2 archive).
+    pub version: u16,
     /// The ids, in the file's order.
     pub ids: Vec<u64>,
 }
@@ -88,15 +92,12 @@ impl Archive {
     pub fn read(bytes: &[u8], cipher: &Cipher) -> Result<Self, ContainerError> {
         let header = ArcHeader::read(&mut Cursor::new(slice_at(bytes, 0, HEADER_SIZE)?))
             .map_err(|error| malformed(&error))?;
-        let count = usize::from(header.resource_num);
-        match header.kind {
-            ArcKind::Ids => IdList::read(bytes, count).map(Self::Ids),
-            ArcKind::Plain => {
-                ResourceArchive::read(bytes, count, Ciphering::Plain, cipher).map(Self::Resources)
-            }
-            ArcKind::Ciphered => ResourceArchive::read(bytes, count, Ciphering::Blowfish, cipher)
-                .map(Self::Resources),
-        }
+        let ciphering = match header.kind {
+            ArcKind::Ids => return IdList::read(bytes, header).map(Self::Ids),
+            ArcKind::Plain => Ciphering::Plain,
+            ArcKind::Ciphered => Ciphering::Blowfish,
+        };
+        ResourceArchive::read(bytes, header, ciphering, cipher).map(Self::Resources)
     }
 
     /// The file's bytes; `cipher` enciphers an ARCC file.
@@ -117,7 +118,16 @@ impl Archive {
 }
 
 impl IdList {
-    fn read(bytes: &[u8], count: usize) -> Result<Self, ContainerError> {
+    /// A list of `ids` under the [`DATA_VERSION`] header.
+    pub fn new(ids: Vec<u64>) -> Self {
+        Self {
+            version: DATA_VERSION,
+            ids,
+        }
+    }
+
+    fn read(bytes: &[u8], header: ArcHeader) -> Result<Self, ContainerError> {
+        let count = usize::from(header.resource_num);
         let ids = slice_at(bytes, HEADER_SIZE, count * ID_SIZE)?
             .as_chunks::<ID_SIZE>()
             .0
@@ -125,11 +135,14 @@ impl IdList {
             .map(|id| u64::from_le_bytes(*id))
             .collect();
         trailing(bytes.len(), HEADER_SIZE + count * ID_SIZE)?;
-        Ok(Self { ids })
+        Ok(Self {
+            version: header.version,
+            ids,
+        })
     }
 
     fn write(&self) -> Result<Vec<u8>, ContainerError> {
-        let mut out = header_bytes(ArcKind::Ids, self.ids.len())?;
+        let mut out = header_bytes(ArcKind::Ids, self.version, self.ids.len())?;
         for id in &self.ids {
             out.extend_from_slice(&id.to_le_bytes());
         }
@@ -138,20 +151,22 @@ impl IdList {
 }
 
 impl ResourceArchive {
-    /// An archive with no entries.
+    /// An archive with no entries, under the [`DATA_VERSION`] header.
     pub fn new(ciphering: Ciphering) -> Self {
         Self {
             ciphering,
+            version: DATA_VERSION,
             entries: Vec::new(),
         }
     }
 
     fn read(
         bytes: &[u8],
-        count: usize,
+        header: ArcHeader,
         ciphering: Ciphering,
         cipher: &Cipher,
     ) -> Result<Self, ContainerError> {
+        let count = usize::from(header.resource_num);
         let mut table = slice_at(bytes, HEADER_SIZE, count * RESOURCE_INFO_SIZE)?.to_vec();
         if ciphering == Ciphering::Blowfish {
             cipher.apply(&mut table, Direction::Decipher)?;
@@ -167,7 +182,11 @@ impl ResourceArchive {
             }
             entries.push(Entry { info, stored });
         }
-        let archive = Self { ciphering, entries };
+        let archive = Self {
+            ciphering,
+            version: header.version,
+            entries,
+        };
         archive.check_gaps(bytes)?;
         trailing(bytes.len(), archive.len())?;
         Ok(archive)
@@ -196,10 +215,46 @@ impl ResourceArchive {
         Ok(())
     }
 
+    /// Whether two of the records' and the entries' ranges share a byte.
+    fn shares_bytes(&self) -> bool {
+        let mut ranges: Vec<(usize, usize)> = self
+            .entries
+            .iter()
+            .map(Entry::range)
+            .filter(|(start, end)| start < end)
+            .chain(std::iter::once((0, self.table_end())))
+            .collect();
+        ranges.sort_unstable();
+        let mut covered_to = 0;
+        for (start, end) in ranges {
+            if start < covered_to {
+                return true;
+            }
+            covered_to = covered_to.max(end);
+        }
+        false
+    }
+
     fn write(&self, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
         let mut out = vec![0; self.len()];
-        let header = header_bytes(self.kind(), self.entries.len())?;
-        place(&mut out, 0, &header)?;
+        let records = self.records(cipher)?;
+        place(&mut out, 0, &records)?;
+        for entry in &self.entries {
+            place(
+                &mut out,
+                to_usize(entry.info.offset),
+                &self.stored(entry, cipher)?,
+            )?;
+        }
+        if self.shares_bytes() {
+            self.check_shared(&out, &records, cipher)?;
+        }
+        Ok(out)
+    }
+
+    /// The header and the records, enciphered in an ARCC file.
+    fn records(&self, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
+        let mut out = header_bytes(self.kind(), self.version, self.entries.len())?;
         let mut table = Cursor::new(Vec::with_capacity(self.table_end()));
         for entry in &self.entries {
             entry
@@ -211,15 +266,42 @@ impl ResourceArchive {
         if self.ciphering == Ciphering::Blowfish {
             cipher.apply(&mut table, Direction::Encipher)?;
         }
-        place(&mut out, HEADER_SIZE, &table)?;
-        for entry in &self.entries {
-            let mut stored = entry.stored.clone();
-            if self.ciphering == Ciphering::Blowfish {
-                cipher.apply(&mut stored, Direction::Encipher)?;
-            }
-            place(&mut out, to_usize(entry.info.offset), &stored)?;
-        }
+        out.extend_from_slice(&table);
         Ok(out)
+    }
+
+    /// An entry's stored bytes as the file holds them, enciphered in an ARCC file.
+    fn stored(&self, entry: &Entry, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
+        let mut stored = entry.stored.clone();
+        if self.ciphering == Ciphering::Blowfish {
+            cipher.apply(&mut stored, Direction::Encipher)?;
+        }
+        Ok(stored)
+    }
+
+    /// Fails at the first entry whose bytes are not the ones `out` holds where it lies, or
+    /// whose range covers records that `out` no longer holds: entries that share bytes with
+    /// the records or with each other and hold other bytes there have no single file.
+    fn check_shared(
+        &self,
+        out: &[u8],
+        records: &[u8],
+        cipher: &Cipher,
+    ) -> Result<(), ContainerError> {
+        let records_kept = out.get(..records.len()) == Some(records);
+        for entry in &self.entries {
+            let (start, end) = entry.range();
+            let over_records = start < records.len() && start < end;
+            if out.get(start..end) != Some(&self.stored(entry, cipher)?[..])
+                || (over_records && !records_kept)
+            {
+                return Err(ContainerError::SharedBytes {
+                    entry: entry.info.path_text(),
+                    offset: start,
+                });
+            }
+        }
+        Ok(())
     }
 
     /// The archive's kind, as its magic says.
@@ -260,12 +342,58 @@ impl ResourceArchive {
         }
         to_u32("the archive's length", offset).map(|_| ())
     }
+
+    /// Whether every entry lies where [`ResourceArchive::relayout`] places it.
+    pub fn has_fresh_layout(&self) -> bool {
+        let mut offset = self.table_end().next_multiple_of(DATA_ALIGNMENT);
+        self.entries.iter().all(|entry| {
+            let here = to_usize(entry.info.offset) == offset;
+            offset += entry.stored.len();
+            here
+        })
+    }
 }
 
 impl Entry {
     /// A new entry holding `data`, compressed the client's way; its offset is zero until the
     /// archive is laid out again.
     pub fn new(name: EntryName<'_>, data: &[u8]) -> Result<Self, ContainerError> {
+        let mut entry = Self::named(name)?;
+        entry.set_content(data)?;
+        Ok(entry)
+    }
+
+    /// A new entry holding `data` as the stored bytes `stored` (a zlib stream and its padding)
+    /// hold it, which must inflate to `data`; its offset is zero until the archive is laid out
+    /// again or [`Entry::set_offset`] places it.
+    pub fn with_stream(
+        name: EntryName<'_>,
+        data: &[u8],
+        stored: Vec<u8>,
+    ) -> Result<Self, ContainerError> {
+        let mut entry = Self::named(name)?;
+        if zlib::inflate(&stored, data.len())?.data != data {
+            return Err(ContainerError::StreamContent);
+        }
+        entry.store(data.len(), stored)?;
+        Ok(entry)
+    }
+
+    /// Places the entry's stored bytes at `offset` in the file.
+    pub fn set_offset(&mut self, offset: u32) {
+        self.info.offset = offset;
+    }
+
+    /// Whether `content`, compressed the client's way ([`Entry::set_content`]), gives the
+    /// entry's stored bytes back.
+    pub fn recompresses_to_stored(&self, content: &[u8]) -> bool {
+        let mut stream = zlib::deflate(content);
+        stream.resize(stream.len().next_multiple_of(STORED_ALIGNMENT), 0);
+        stream == self.stored && to_usize(self.info.size.orgsize()) == content.len()
+    }
+
+    /// An entry of `name` with no content yet.
+    fn named(name: EntryName<'_>) -> Result<Self, ContainerError> {
         let mut path = [0; PATH_SIZE];
         if !name.path.is_ascii() || name.path.len() >= PATH_SIZE {
             return Err(ContainerError::TooLarge {
@@ -280,7 +408,7 @@ impl Entry {
                 value: usize::from(name.quality),
             });
         }
-        let mut entry = Self {
+        Ok(Self {
             info: ResourceInfo {
                 path,
                 type_id: name.type_id,
@@ -289,9 +417,7 @@ impl Entry {
                 offset: 0,
             },
             stored: Vec::new(),
-        };
-        entry.set_content(data)?;
-        Ok(entry)
+        })
     }
 
     /// The entry's record.
@@ -312,19 +438,25 @@ impl Entry {
     /// Gives the entry new content: zlib at level 6, zero-padded to [`STORED_ALIGNMENT`], with
     /// `datasize` and `orgsize` to match. Its offset stays until the archive is laid out again.
     pub fn set_content(&mut self, data: &[u8]) -> Result<(), ContainerError> {
-        if data.len() >= ORGSIZE_LIMIT {
-            return Err(ContainerError::TooLarge {
-                field: "RESOURCE_INFO.orgsize",
-                value: data.len(),
-            });
-        }
         let mut stored = zlib::deflate(data);
         stored.resize(stored.len().next_multiple_of(STORED_ALIGNMENT), 0);
+        self.store(data.len(), stored)
+    }
+
+    /// Takes `stored` as the stored bytes of content of `orgsize` bytes, with `datasize` and
+    /// `orgsize` to match.
+    fn store(&mut self, orgsize: usize, stored: Vec<u8>) -> Result<(), ContainerError> {
+        if orgsize >= ORGSIZE_LIMIT {
+            return Err(ContainerError::TooLarge {
+                field: "RESOURCE_INFO.orgsize",
+                value: orgsize,
+            });
+        }
         self.info.datasize = to_u32("RESOURCE_INFO.datasize", stored.len())?;
         self.info.size = self
             .info
             .size
-            .with_orgsize(to_u32("RESOURCE_INFO.orgsize", data.len())?);
+            .with_orgsize(to_u32("RESOURCE_INFO.orgsize", orgsize)?);
         self.stored = stored;
         Ok(())
     }
@@ -336,11 +468,11 @@ impl Entry {
     }
 }
 
-/// The header of a `kind` file with `count` records or ids.
-fn header_bytes(kind: ArcKind, count: usize) -> Result<Vec<u8>, ContainerError> {
+/// The header of a `kind` file of `version` with `count` records or ids.
+fn header_bytes(kind: ArcKind, version: u16, count: usize) -> Result<Vec<u8>, ContainerError> {
     let header = ArcHeader {
         kind,
-        version: DATA_VERSION,
+        version,
         resource_num: u16::try_from(count).map_err(|_| ContainerError::TooLarge {
             field: "ARCHIVE_HDR.resource_num",
             value: count,

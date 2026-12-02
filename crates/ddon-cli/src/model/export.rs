@@ -1,28 +1,60 @@
-//! A model as a glTF document: one node and mesh per primitive, the joints as nodes with one
-//! skin, one material per material name, and the textures a material's states name as PNG
-//! images beside it.
+//! A model as a glTF document: one mesh per primitive, each with a node where the normal view
+//! draws it, the joints as nodes with one skin, one material per material name, and the
+//! textures a material's states name as PNG images beside it.
 //!
-//! The joints' `local` matrices are the nodes' and their `inverse` matrices the skin's inverse
-//! bind matrices, both copied as stored: MT's row-major matrices of row vectors hold the same 16
-//! floats in the same order as glTF's column-major matrices of column vectors. A primitive's
-//! index less its `vertex_ofs` is the index of one of its own vertices.
+//! The joints' `local` matrices are the nodes', copied as stored: MT's row-major matrices of
+//! row vectors hold the same 16 floats in the same order as glTF's column-major matrices of
+//! column vectors. A skinned model's `inverse` matrices take its positions as stored, scaled to
+//! its box: `inverse = inv(W) · T(offset) · S(scale)` ([`Quantisation`]), so the skin's inverse
+//! bind matrix is the stored one with that scale divided out ([`unquantised`]), and an import
+//! multiplies it back ([`quantised`]). A primitive's index less its `vertex_ofs` is the index of
+//! one of its own vertices.
+//!
+//! A primitive the normal view does not draw (a `draw_mode` without `nDraw::MODE_DEFAULT`, a
+//! `lod` mask without the first level) keeps its mesh with no node, so that no viewer draws it
+//! and the import still finds it by its `extras`.
+//!
+//! A material's alpha follows its `MATERIAL_INFO`: `MASK` at `alphatest_ref / 255` where
+//! `alphatest` is set, `BLEND` where its blend state blends the first render target, else
+//! `OPAQUE`. Its metalness is 0, and its `tEmissionMap` is its emissive texture.
 
 use super::attributes;
 use super::document::{Builder, Stored, Use, extras};
 use super::invert::{self, Target};
 use super::sidecar::{
-    Extent, FORMAT, Gap, MaterialMap, PrimitiveMap, Quantisation, Sidecar, TextureMap, digest,
+    Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, TextureMap,
+    digest,
 };
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
+use ddon_client::material::MaterialInfo;
+use ddon_client::model::vertex::{self, HANDLE_INDEX};
 use ddon_client::model::{Joint, Model, Primitive};
+use ddon_client::shader::{Effect, ObjectBody};
 use gltf::json::accessor::{ComponentType, Type};
+use gltf::json::material::{AlphaCutoff, AlphaMode, EmissiveFactor, StrengthFactor};
 use gltf::json::mesh::{Mode, Semantic};
 use gltf::json::validation::Checked;
 use gltf::json::{Index, Material, Mesh, Node, Scene, Skin};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::ops::Range;
+
+/// `nDraw::MODE_DEFAULT` (`nDraw.h`): the `draw_mode` bit of the normal view's pass.
+const MODE_DEFAULT: u16 = 1;
+/// The `lod` mask's bit of the first level of detail.
+const FIRST_LOD: u8 = 1;
+
+/// Why the normal view does not draw `primitive`, `None` where it does.
+pub(super) fn hidden(primitive: &Primitive) -> Option<Hidden> {
+    if primitive.draw_mode & MODE_DEFAULT == 0 {
+        Some(Hidden::NotInDefaultPass)
+    } else if primitive.lod & FIRST_LOD == 0 {
+        Some(Hidden::LowerLod)
+    } else {
+        None
+    }
+}
 
 /// `PRIMITIVE_INFO::topology`'s `nDraw::PRIMITIVE_TOPOLOGY` as a glTF mode.
 pub(super) fn mode(topology: u8) -> Option<Mode> {
@@ -87,7 +119,7 @@ pub(super) fn export(
     let model = source.model;
     let mut builder = Builder::new();
     let joint_nodes = joints(&mut builder, &model.joints);
-    let skin = (!model.joints.is_empty()).then(|| skin(&mut builder, &model.joints));
+    let skin = (!model.joints.is_empty()).then(|| skin(&mut builder, model));
     let mut images = Images::new(name);
     let materials: Vec<MaterialMap> = model
         .materials
@@ -95,7 +127,11 @@ pub(super) fn export(
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
     for material in &materials {
-        let gltf_material = gltf_material(&mut builder, material, &mut images);
+        let info = material
+            .material
+            .and_then(|index| source.materials?.materials.get(index));
+        let mut gltf_material = gltf_material(&mut builder, material, &mut images);
+        alpha(&mut gltf_material, info, source.effect);
         builder.root.push(gltf_material);
     }
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
@@ -114,10 +150,12 @@ pub(super) fn export(
             elements: Vec::new(),
             index_offset: primitive.vertex_ofs,
             refused: None,
+            hidden: hidden(primitive),
             replaced: BTreeMap::new(),
             kept: Vec::new(),
         };
         match mesh(&mut builder, source, index, &mut map, &mut positions) {
+            Ok((mesh, _)) if map.hidden.is_some() => map.mesh = Some(mesh.value()),
             Ok((mesh, skinned)) => {
                 let node = builder.root.push(Node {
                     mesh: Some(mesh),
@@ -240,11 +278,69 @@ pub(super) fn centre(model: &Model) -> [f32; 3] {
 
 /// `matrix` with its last row exactly 0, 0, 0, 1, as glTF's joint and inverse bind matrices
 /// hold it.
-fn affine(mut matrix: [f32; 16]) -> [f32; 16] {
+pub(super) fn affine(mut matrix: [f32; 16]) -> [f32; 16] {
     for (at, value) in [(3, 0.0), (7, 0.0), (11, 0.0), (15, 1.0)] {
         matrix[at] = value;
     }
     matrix
+}
+
+/// Whether `quantisation`'s scale is a divisor: a degenerate box's matrices are copied as
+/// stored.
+fn scales(quantisation: vertex::Quantisation) -> bool {
+    quantisation.scale.is_normal()
+}
+
+/// A stored inverse matrix (glTF's column-major order) with the position scale divided out:
+/// `inverse · S(1 / scale) · T(-offset)`, which takes a position in the model's space.
+pub(super) fn unquantised(inverse: &[f32; 16], quantisation: vertex::Quantisation) -> [f32; 16] {
+    if !scales(quantisation) {
+        return *inverse;
+    }
+    let scale = f64::from(quantisation.scale);
+    let mut matrix = inverse.map(f64::from);
+    for column in 0..3 {
+        for row in 0..4 {
+            matrix[column * 4 + row] /= scale;
+        }
+    }
+    for row in 0..4 {
+        let shift: f64 = (0..3)
+            .map(|column| matrix[column * 4 + row] * f64::from(quantisation.offset[column]))
+            .sum();
+        matrix[12 + row] -= shift;
+    }
+    narrow(&matrix)
+}
+
+/// [`unquantised`]'s inverse: a skin's inverse bind matrix as the model stores it for
+/// `quantisation`, `matrix · T(offset) · S(scale)`.
+pub(super) fn quantised(matrix: &[f32; 16], quantisation: vertex::Quantisation) -> [f32; 16] {
+    if !scales(quantisation) {
+        return *matrix;
+    }
+    let scale = f64::from(quantisation.scale);
+    let mut stored = matrix.map(f64::from);
+    for row in 0..4 {
+        let shift: f64 = (0..3)
+            .map(|column| stored[column * 4 + row] * f64::from(quantisation.offset[column]))
+            .sum();
+        stored[12 + row] += shift;
+    }
+    for column in 0..3 {
+        for row in 0..4 {
+            stored[column * 4 + row] *= scale;
+        }
+    }
+    narrow(&stored)
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a matrix computed in f64 and stored in f32, rounded to the nearest"
+)]
+fn narrow(matrix: &[f64; 16]) -> [f32; 16] {
+    matrix.map(|value| value as f32)
 }
 
 /// The joints as nodes, each with its local matrix and its children.
@@ -283,10 +379,12 @@ fn joints(builder: &mut Builder, joints: &[Joint]) -> Vec<Index<Node>> {
 }
 
 /// The skin of every joint, with their inverse bind matrices.
-fn skin(builder: &mut Builder, joints: &[Joint]) -> Index<Skin> {
+fn skin(builder: &mut Builder, model: &Model) -> Index<Skin> {
+    let joints = &model.joints;
+    let quantisation = model.quantisation();
     let bytes = joints
         .iter()
-        .flat_map(|joint| affine(joint.inverse))
+        .flat_map(|joint| affine(unquantised(&joint.inverse, quantisation)))
         .flat_map(f32::to_le_bytes)
         .collect();
     let matrices = builder.accessor(
@@ -453,6 +551,7 @@ fn untextured(
     let textured = |material: &Material| {
         material.pbr_metallic_roughness.base_color_texture.is_some()
             || material.normal_texture.is_some()
+            || material.emissive_texture.is_some()
     };
     let Some(original) = builder.root.materials.get(material.value()) else {
         return material;
@@ -473,6 +572,8 @@ fn untextured(
     let mut copy = original.clone();
     copy.pbr_metallic_roughness.base_color_texture = None;
     copy.normal_texture = None;
+    copy.emissive_texture = None;
+    copy.emissive_factor = EmissiveFactor([0.0; 3]);
     builder.root.push(copy)
 }
 
@@ -548,6 +649,7 @@ fn gltf_material(builder: &mut Builder, map: &MaterialMap, images: &mut Images) 
         }),
         ..Material::default()
     };
+    material.pbr_metallic_roughness.metallic_factor = StrengthFactor(0.0);
     for texture in &map.textures {
         let Some(file) = texture.file.as_deref() else {
             continue;
@@ -573,8 +675,55 @@ fn gltf_material(builder: &mut Builder, map: &MaterialMap, images: &mut Images) 
                     extras: None,
                 });
             }
+            "tEmissionMap" if material.emissive_texture.is_none() => {
+                let index = images.texture(builder, file);
+                material.emissive_texture = Some(gltf::json::texture::Info {
+                    index,
+                    tex_coord: 0,
+                    extensions: None,
+                    extras: None,
+                });
+                material.emissive_factor = EmissiveFactor([1.0; 3]);
+            }
             _ => {}
         }
     }
     material
+}
+
+/// `material`'s alpha from its `MATERIAL_INFO`: `MASK` at `alphatest_ref / 255` where
+/// `alphatest` is set, `BLEND` where its blend state blends, else `OPAQUE`.
+fn alpha(material: &mut Material, info: Option<&MaterialInfo>, effect: &Effect) {
+    let Some(info) = info else {
+        return;
+    };
+    if info.alphatest {
+        material.alpha_mode = Checked::Valid(AlphaMode::Mask);
+        material.alpha_cutoff = Some(AlphaCutoff(f32::from(info.alphatest_ref) / 255.0));
+    } else if blends(effect, info.bsstate) {
+        material.alpha_mode = Checked::Valid(AlphaMode::Blend);
+    }
+}
+
+/// `nDraw::BLEND_DESC::blend_enable`'s bit of the first render target: the bit after
+/// `atc_enable` in the desc's first word (`nDrawBlendState.h`).
+const BLEND_ENABLE_FIRST_TARGET: u32 = 1 << 1;
+
+/// Whether the blend state `handle` names blends the first render target: its object in the
+/// effect file holds an `nDraw::BLEND_DESC`.
+pub(super) fn blends(effect: &Effect, handle: u32) -> bool {
+    let Ok(index) = usize::try_from(handle & HANDLE_INDEX) else {
+        return false;
+    };
+    let Some(Some(object)) = effect.objects.get(index) else {
+        return false;
+    };
+    let ObjectBody::Kept(kept) = &object.body else {
+        return false;
+    };
+    let Some(word) = kept.bytes.first_chunk::<4>() else {
+        return false;
+    };
+    object.kind_name() == Some("BLEND")
+        && u32::from_le_bytes(*word) & BLEND_ENABLE_FIRST_TARGET != 0
 }
