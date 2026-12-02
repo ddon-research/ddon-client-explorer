@@ -89,7 +89,7 @@ pub(crate) fn model(extra: &Extra, joints: u8) -> Model {
         vertices.extend(&extra.bytes);
     }
     let primitive = Primitive {
-        draw_mode: 0,
+        draw_mode: 1,
         vertex_num: 3,
         parts_no: 0,
         material_no: 0,
