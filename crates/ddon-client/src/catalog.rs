@@ -133,6 +133,9 @@ crate::tbl2::with_tables! {
     CharacterEdit(crate::character_edit::CharacterEdit);
     MotionList(crate::motion_list::MotionList);
     StageAdjoinList(crate::stage_adjoin::StageAdjoinList);
+    StageInfo(crate::stage_info::StageInfo);
+    StageList(crate::stage_list::StageList);
+    OmParamTable(crate::om_param::OmParamTable);
     Zone(crate::zone::Zone);
     AiFsm(crate::xfs::AiFsm);
     BowActParamList(crate::xfs::BowActParamList);

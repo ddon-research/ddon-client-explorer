@@ -31,7 +31,8 @@
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
-//! [`stage_adjoin`] (rStageAdjoinList),
+//! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
+//! [`om_param`] (rOmParam),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit),
 //! [`effect_provider`],
@@ -63,6 +64,7 @@ pub mod motion_list;
 pub mod msg_set;
 pub mod npc_edit;
 pub mod obj_collision;
+pub mod om_param;
 pub mod parts_display;
 pub mod parts_info;
 mod pc32;
@@ -76,7 +78,9 @@ pub mod sound_bank;
 pub mod sound_request;
 pub mod sound_source_ogg;
 pub mod stage_adjoin;
+pub mod stage_info;
 pub mod stage_layout;
+pub mod stage_list;
 pub mod stream_request;
 pub mod tbl2;
 pub mod texture;

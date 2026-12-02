@@ -1,21 +1,41 @@
-//! The stage classes: their files are counted by version status, the layouts and adjoin lists
-//! (whose PS4 layout is the PC's) cross to the PS4 and back, and every collision mesh writes
-//! back byte for byte with its derived ranges left out.
+//! The stage classes: their files are counted by version status, the layouts, adjoin lists,
+//! stage infos, stage lists and object parameter tables (whose PS4 layout is the PC's) cross to
+//! the PS4 and back, and every collision mesh writes back byte for byte with its derived ranges
+//! left out. The White Dragon Temple (stage 200) is followed from its stage info to its
+//! references, its objects' models, its name's message and its schedulers' units; an event's
+//! timeline gives its camera, subtitles and actors; and every scheduler's data is checked.
 
-use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped};
+use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, shown, walked};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
+use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Resource;
+use ddon_client::dti::{ResPathId, ResourcePath, type_id_of_class};
+use ddon_client::om_param::OmParamTable;
+use ddon_client::scheduler::{Problem, Schedule, Scheduler, Unit, Value};
+use ddon_client::stage_info::StageInfo;
+use ddon_client::stage_list::StageList;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
         "rCollision",
         "rLayout",
         "rObjCollision",
+        "rOmParam",
         "rStageAdjoinList",
+        "rStageInfo",
+        "rStageList",
         "rZone",
     ],
-    same_crossed: &["rLayout", "rStageAdjoinList"],
+    same_crossed: &[
+        "rLayout",
+        "rOmParam",
+        "rStageAdjoinList",
+        "rStageInfo",
+        "rStageList",
+    ],
     ..FamilyInfo::NONE
 };
 
@@ -39,4 +59,346 @@ const STRIPPED: [(&str, Stripped); 1] = [(Collision::CLASS, |bytes| {
 #[test]
 fn every_ranged_file_writes_back_without_its_derived_fields() {
     every_file_writes_back_stripped(&STRIPPED);
+}
+
+/// The walked file whose path under `rom` is `relative` (forward slashes).
+fn walked_file(rom: &Path, paths: &[PathBuf], relative: &str) -> Vec<u8> {
+    let path = paths
+        .iter()
+        .find(|path| shown(path, rom).replace('\\', "/") == relative)
+        .expect("the file is in the folder");
+    std::fs::read(path).expect("the file reads")
+}
+
+/// MtDTI's id of a class: jamcrc of its name, the top bit clear.
+fn dti_id(class: &str) -> u32 {
+    crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC).checksum(class.as_bytes()) & 0x7fff_ffff
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// st0200.sti's references: the member, the class and the path.
+const STAGE_200: [(&str, &str, &str); 27] = [
+    ("mprModel", "rScheduler", r"scr\lb\lb000\sdl\lb000_m00"),
+    ("mprFilter", "rScheduler", r"scr\lb\lb000\sdl\lb000_f00"),
+    ("mprScrSbc[0]", "rCollision", r"scr\lb\lb000\collision\lb000_00_h00"),
+    ("mprEffSbc[0]", "rCollision", r"scr\lb\lb000\collision\lb000_00_e00"),
+    ("mprScrSbc[1]", "rCollision", r"scr\lb\lb000\collision\lb000_00_h01"),
+    ("mprEffSbc[1]", "rCollision", r"scr\lb\lb000\collision\lb000_00_e01"),
+    ("mprNaviMesh", "rNavigationMesh", r"scr\lb\lb000\etc\lb000_nav"),
+    ("mprOCC", "rOccluderEx", r"scr\lb\lb000\etc\lb000_occ00"),
+    ("mprStartPos", "rStartPos", r"scr\st0200\etc\st0200"),
+    ("mprCmrPrmLstEvt", "rCameraParamList", r"scr\st0200\etc\st0200_evt"),
+    ("mpWeatherStageInfo", "rWeatherStageInfo", r"scr\sky\w_st_def"),
+    ("mpWeatherParamInfoTbl", "rWeatherParamInfoTbl", r"scr\sky\w_param_def"),
+    ("mpWeatherParamEfcInfo", "rWeatherParamEfcInfo", r"effect\wep\w_sky_0200"),
+    ("mpStageLightSchdl", "rScheduler", r"scr\lb\lb000\sdl\lb000_l00"),
+    ("mprEpv", "rEffectProvider", r"effect\epv\st\st\st0200\p_st0200_00"),
+    ("mpZoneList[0]", "rZone", r"effect\zon\st\c_st0200_00"),
+    ("mpZoneIndoorScr", "rZone", r"scr\lb\lb000\etc\lb000_indoor00"),
+    ("mpZoneUnitCtrl[0]", "rZone", r"scr\lb\lb000\etc\lb000_om00"),
+    ("mpZoneUnitCtrl[1]", "rZone", r"scr\lb\lb000\etc\lb000_light00"),
+    ("mpZoneUnitCtrl[2]", "rZone", r"scr\lb\lb000\etc\lb000_scr00"),
+    ("mprSoundZone[0]", "rZone", r"sound\se\st\st0200\occ_st0200"),
+    ("mprSoundZone[1]", "rZone", r"sound\se\st\st0200\seg_st0200"),
+    ("mprSoundZone[2]", "rZone", r"sound\se\st\st0200\tri_st0200"),
+    ("mprSoundInfo", "rSoundAreaInfo", r"sound\etc\st0200\st0200"),
+    ("mprEffectSchdl", "rScheduler", r"effect\sdl\li\s_li_cm"),
+    ("mprLanternSchdl", "rScheduler", r"effect\sdl\la\s_la_cm"),
+    ("mprLocation", "rLocationData", r"scr\st0200\etc\st0200"),
+];
+
+#[test]
+fn stage_200_s_hub_names_its_resources() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let bytes = walked_file(&rom, paths, "stage/st0200/st0200/scr/st0200/etc/st0200.sti");
+    let info = match StageInfo::read(&bytes, Layout::Pc).expect("reads") {
+        StageInfo::V81(info) => Some(info),
+        StageInfo::Unknown { .. } => None,
+    }
+    .expect("st0200.sti is of version 81");
+    assert_eq!(info.stage_no, 200);
+    let found: Vec<(&str, String, String)> = info
+        .references()
+        .iter()
+        .map(|reference| {
+            let resource = reference.resource;
+            let path = reference
+                .resource_path()
+                .expect("a class the table names");
+            assert_eq!(
+                type_id_of_class(&text(resource.class.as_bytes())),
+                Some(path.type_id)
+            );
+            (
+                reference.member,
+                text(resource.class.as_bytes()),
+                text(path.path.as_bytes()),
+            )
+        })
+        .collect();
+    let expected: Vec<(&str, String, String)> = STAGE_200
+        .iter()
+        .map(|&(member, class, path)| (member, class.to_owned(), path.to_owned()))
+        .collect();
+    assert_eq!(found, expected);
+    eprintln!(
+        "conformance: st0200.sti: {} references, each a class and a path",
+        found.len()
+    );
+}
+
+#[test]
+fn stage_200_s_objects_name_their_models_by_id() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let bytes = walked_file(&rom, paths, "game_common/obj/om/pmparam.omp");
+    let table = match OmParamTable::read(&bytes, Layout::Pc).expect("reads") {
+        OmParamTable::V56(table) => Some(table),
+        OmParamTable::Unknown { .. } => None,
+    }
+    .expect("pmparam.omp is of version 56");
+    let model = table.by_om_id(502_612).expect("unit 502612").model;
+    let r_model = type_id_of_class("rModel").expect("rModel's id");
+    assert_eq!(model.type_id(), r_model);
+    let archive = std::fs::read(rom.join("om/om502612.arc")).expect("the unit's archive reads");
+    let cipher = Cipher::pc().expect("the PC key");
+    let archive = match Archive::read(&archive, &cipher).expect("it opens") {
+        Archive::Resources(archive) => Some(archive),
+        Archive::Ids(_) => None,
+    }
+    .expect("an archive of resources");
+    let named: Vec<String> = archive
+        .entries
+        .iter()
+        .filter(|entry| {
+            let info = entry.info();
+            ResPathId::of(info.type_id, info.path_text().as_bytes()) == model
+        })
+        .map(|entry| entry.info().path_text())
+        .collect();
+    assert_eq!(named, [r"obj\om\om502610\model\om522612"]);
+    eprintln!(
+        "conformance: pmparam.omp: {} records; unit 502612's model is {}",
+        table.records.0.len(),
+        named[0]
+    );
+}
+
+#[test]
+fn stage_200_is_the_list_s_message_1() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let bytes = walked_file(&rom, paths, "base/scr/stage_list.slt");
+    let list = match StageList::read(&bytes, Layout::Pc).expect("reads") {
+        StageList::V34(list) => Some(list),
+        StageList::Unknown { .. } => None,
+    }
+    .expect("stage_list.slt is of version 34");
+    let info = list.by_stage_no(200).expect("stage 200");
+    assert_eq!((info.message_id, info.stage_type), (1, 1));
+    eprintln!(
+        "conformance: stage_list.slt: {} stages; stage 200 is message 1",
+        list.stages.0.len()
+    );
+}
+
+fn schedule(bytes: &[u8]) -> Schedule {
+    match Scheduler::read(bytes, Layout::Pc).expect("reads") {
+        Scheduler::V22(schedule) => Some(schedule),
+        Scheduler::Unknown { .. } => None,
+    }
+    .expect("a scheduler of version 22")
+}
+
+/// The non-null resource values of the units' property `name`.
+fn resources(units: &[Unit], name: &str) -> Vec<ResourcePath> {
+    units
+        .iter()
+        .filter_map(|unit| unit.property(name))
+        .flat_map(|track| &track.keys)
+        .filter_map(|key| match &key.value {
+            Value::Resource(Some(resource)) => Some(resource.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// How many units each class has.
+fn by_class(units: &[Unit]) -> BTreeMap<u32, usize> {
+    let mut classes = BTreeMap::new();
+    for unit in units {
+        *classes.entry(unit.dti_id).or_default() += 1;
+    }
+    classes
+}
+
+#[test]
+fn stage_200_s_schedulers_place_its_models_and_lights() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let folder = "stage/st0200/st0200/scr/lb/lb000/sdl";
+    let models = schedule(&walked_file(
+        &rom,
+        paths,
+        &format!("{folder}/lb000_m00.sdl"),
+    ));
+    let units = models.units().expect("its values read");
+    assert_eq!((models.tracks.len(), units.len()), (925, 90));
+    let r_model = type_id_of_class("rModel").expect("rModel's id");
+    let placed = resources(&units, "mpModel");
+    assert!(placed.iter().all(|model| model.type_id == r_model));
+    let count = |part: &str| {
+        placed
+            .iter()
+            .filter(|model| text(model.path.as_bytes()).contains(part))
+            .count()
+    };
+    assert_eq!(
+        (
+            placed.len(),
+            count("lb000_00_md"),
+            count("_w0"),
+            count("_shadow")
+        ),
+        (86, 74, 3, 9)
+    );
+    let lights = schedule(&walked_file(
+        &rom,
+        paths,
+        &format!("{folder}/lb000_l00.sdl"),
+    ));
+    let units = lights.units().expect("its values read");
+    let classes = [
+        ("uBlinkPointLight", 99),
+        ("uDayNightPointLight", 19),
+        ("uPointLightExt", 5),
+        ("uSpotLightExt", 5),
+        ("sShadow", 1),
+    ];
+    let expected: BTreeMap<u32, usize> = classes
+        .iter()
+        .map(|&(class, count)| (dti_id(class), count))
+        .collect();
+    assert_eq!(by_class(&units), expected);
+    eprintln!(
+        "conformance: lb000_m00.sdl: 925 tracks, 90 units, 86 models; lb000_l00.sdl: 129 \
+         light units"
+    );
+}
+
+/// The first key's resource of the unit's property `name`, as its class's id and its path.
+fn first_resource(unit: &Unit, name: &str) -> Option<(u32, String)> {
+    let track = unit.property(name)?;
+    match &track.keys.first()?.value {
+        Value::Resource(Some(resource)) => {
+            Some((resource.type_id, text(resource.path.as_bytes())))
+        }
+        _ => None,
+    }
+}
+
+/// How many keys the unit's property `name` holds, 0 without it.
+fn keys(unit: &Unit, name: &str) -> usize {
+    unit.property(name).map_or(0, |track| track.keys.len())
+}
+
+#[test]
+fn an_event_s_timeline_gives_its_camera_subtitles_and_actors() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let file = "event/st0120/st0120ev045/event/st0120/ev045/st0120ev045.sdl";
+    let units = schedule(&walked_file(&rom, paths, file))
+        .units()
+        .expect("its values read");
+    let of = |class: &str| -> Vec<&Unit> {
+        units
+            .iter()
+            .filter(|unit| unit.dti_id == dti_id(class))
+            .collect()
+    };
+    let cameras = of("uOfsMotionCamera");
+    assert_eq!(cameras.len(), 1);
+    assert_eq!(
+        first_resource(cameras[0], "mpCameraList"),
+        Some((0x39c5_2040, r"event\st0120\ev045\list\camera\camera".to_owned()))
+    );
+    assert_eq!(
+        (keys(cameras[0], "mCut"), keys(cameras[0], "mFrame")),
+        (15, 15)
+    );
+    let telops = of("uGUITelop");
+    assert_eq!(telops.len(), 1);
+    assert_eq!(
+        first_resource(telops[0], "MessageResource"),
+        Some((0x242b_b29a, r"ui\00_message\event\st0120\ev045".to_owned()))
+    );
+    assert_eq!(keys(telops[0], "MessageIndex"), 18);
+    let actors: Vec<_> = of("uDDOActorModelPl")
+        .iter()
+        .map(|actor| {
+            (
+                first_resource(actor, "mpMotionList"),
+                keys(actor, "mOffsetPos") > 0,
+            )
+        })
+        .collect();
+    let motion = |name: &str| {
+        Some((
+            0x7682_0d81,
+            format!(r"event\st0120\ev045\list\motion\{name}"),
+        ))
+    };
+    assert_eq!(
+        actors,
+        [(motion("pl_000"), true), (motion("npc0002_000"), true)]
+    );
+    eprintln!("conformance: st0120ev045.sdl: the camera, the subtitles and 2 actors");
+}
+
+#[test]
+fn every_scheduler_s_data_is_checked() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let files: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| path.extension().is_some_and(|extension| extension == "sdl"))
+        .collect();
+    let mut counts = BTreeMap::<(&str, String), usize>::new();
+    let mut events = 0;
+    for path in &files {
+        let group = if shown(path, &rom).replace('\\', "/").starts_with("event/") {
+            events += 1;
+            "event"
+        } else {
+            "other"
+        };
+        let schedule = schedule(&std::fs::read(path).expect("the file reads"));
+        for warning in schedule.warnings() {
+            let kind = match warning.problem {
+                Problem::Outside { what, .. } => format!("{what} outside the data"),
+                Problem::Unended { what, .. } => format!("{what} with no NUL"),
+                Problem::UnknownClass { type_id } => format!("an unknown class {type_id:08x}"),
+            };
+            *counts.entry((group, kind)).or_default() += 1;
+        }
+    }
+    eprintln!(
+        "conformance: rScheduler data checks: {} files ({events} event timelines), {} warnings",
+        files.len(),
+        counts.values().sum::<usize>()
+    );
+    for ((group, kind), count) in &counts {
+        eprintln!("conformance: rScheduler data check: {group}: {kind}: {count}");
+    }
+    assert_eq!((files.len(), events), (2476, 538));
 }

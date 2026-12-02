@@ -1,7 +1,72 @@
 //! The resource classes an archive entry's type id names: `MtDTI::from(type)` in the client,
-//! here the table ddon-data-s2's class pages give (`dti_table.rs`).
+//! here the table ddon-data-s2's class pages give (`dti_table.rs`); and the two ways a file
+//! names another resource, a class and a path ([`ResourcePath`]) or the `u64` id a `cResPath`
+//! holds ([`ResPathId`]).
 
+use crate::Text;
+use crate::core::{Ctx, FieldType, JAMCRC, model};
 use crate::dti_table::TABLE;
+use binrw::binrw;
+
+/// A resource a file names by its class's DTI id and its path, without the extension.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ResourcePath {
+    /// The class's DTI id.
+    pub type_id: u32,
+    /// The path, its folders separated by backslashes.
+    pub path: Text,
+}
+
+/// `cResPathBase::mId` (`cResPath.h`): a resource named by one `u64`, its class's DTI id in
+/// the high word and jamcrc of its path (without the extension) in the low word; 0 names none.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(transparent)]
+pub struct ResPathId(pub u64);
+
+impl ResPathId {
+    /// The id of the resource of class `type_id` at `path`.
+    pub fn of(type_id: u32, path: &[u8]) -> Self {
+        Self(u64::from(type_id) << 32 | u64::from(JAMCRC.checksum(path)))
+    }
+
+    /// The class's DTI id, the high word.
+    pub fn type_id(self) -> u32 {
+        let [_, _, _, _, a, b, c, d] = self.0.to_le_bytes();
+        u32::from_le_bytes([a, b, c, d])
+    }
+
+    /// jamcrc of the path, the low word.
+    pub fn path_crc(self) -> u32 {
+        let [a, b, c, d, ..] = self.0.to_le_bytes();
+        u32::from_le_bytes([a, b, c, d])
+    }
+
+    /// Whether the id names no resource.
+    pub const fn is_none(self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl FieldType for ResPathId {
+    fn kind(_: Ctx) -> &'static str {
+        "cResPath"
+    }
+
+    fn width(_: Ctx) -> Option<usize> {
+        Some(8)
+    }
+}
+
+/// The DTI id of the resource class named `class`, when the table knows it.
+pub fn type_id_of_class(class: &str) -> Option<u32> {
+    TABLE
+        .iter()
+        .find(|&&(_, _, name)| name == class)
+        .map(|&(id, _, _)| id)
+}
 
 /// A resource class, as a DTI id names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

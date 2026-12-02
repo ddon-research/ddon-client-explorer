@@ -28,6 +28,10 @@ use crate::core::{
 use crate::pc32::scheduler::CROSSING;
 use binrw::binrw;
 
+mod tracks;
+
+pub use tracks::{Key, Problem, TrackType, TrackValues, Unit, Value, Warning};
+
 /// `sizeof(HEADER)` and `sizeof(TRACK)` in the PC layout.
 const HEADER: usize = 0x18;
 const TRACK: usize = 0x20;
