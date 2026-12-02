@@ -17,6 +17,7 @@ byteorder.workspace = true
 crc.workspace = true
 ddon-client-derive.workspace = true
 flate2.workspace = true
+glam.workspace = true
 half.workspace = true
 modular-bitfield.workspace = true
 schemars.workspace = true

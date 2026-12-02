@@ -41,6 +41,9 @@ crc = "3.4"
 # zlib's level-6 deflate, bit for bit: zlib-bitexact-rs 0.131.1 (BSD-3-Clause) with a
 # level-6 entry point, from a fork whose README states the patch.
 zlib-bitexact-rs = { git = "https://github.com/ddon-research/zlib-bitexact-rs", tag = "v0.131.1-level6" }
+# A pose's joint transforms: glam's vectors, quaternions and matrices in f32 (MIT OR
+# Apache-2.0).
+glam = { version = "0.34", default-features = false, features = ["std"] }
 # The CLI: `--filter` globs (globset, Unlicense OR MIT) and one archive per thread (rayon,
 # MIT OR Apache-2.0); its tests' scratch folders (tempfile, MIT OR Apache-2.0).
 globset = "0.4"

@@ -34,7 +34,7 @@
 //! [`stage_adjoin`] (rStageAdjoinList),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`effect_provider`],
-//! [`motion_list`], [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
+//! [`motion_list`], with [`pose`], a model posed by a motion, [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
 //! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
 //! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
 //! id names.
@@ -63,6 +63,7 @@ pub mod obj_collision;
 pub mod parts_display;
 pub mod parts_info;
 mod pc32;
+pub mod pose;
 pub mod quest_text;
 pub mod render_target;
 pub mod scheduler;
