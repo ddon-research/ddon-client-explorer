@@ -38,6 +38,7 @@ families!(
     tbl2,
     xfs,
     effect,
+    material,
     model,
     model_gltf,
     montage_color,

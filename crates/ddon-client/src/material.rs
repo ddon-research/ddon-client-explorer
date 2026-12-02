@@ -27,8 +27,13 @@
 //! list's `nDraw::Animation` records), and a PS4 file is read through the PC image it narrows
 //! to. In a path the bytes after its NUL are the tool's fill and are kept.
 
+mod named;
 mod state;
 
+pub use named::{
+    BLOCK_PAST_THE_DATA, BUFFER_PAST_THE_BLOCK, ClassName, EffectNames, MEMBER_PAST_THE_BUFFER,
+    MaterialClass, NamedMaterial, TextureRef, Unnamed, UnnamedState,
+};
 pub use state::{STATES_PAST_THE_DATA, State, StateKind, name_hash};
 
 use crate::core::model;

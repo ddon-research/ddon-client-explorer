@@ -1,5 +1,24 @@
 {
   "$defs": {
+    "ClassName": {
+      "additionalProperties": false,
+      "description": "A material class and the technique that draws it.",
+      "properties": {
+        "class": {
+          "description": "The class, `nDraw::DDMrlStdEstObj`.",
+          "type": "string"
+        },
+        "technique": {
+          "description": "The effect file's technique, `TDDMaterialStdEstObj`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "class",
+        "technique"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -166,6 +185,38 @@
           },
           "required": [
             "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MaterialClass": {
+      "description": "A material's class.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "$ref": "#/$defs/ClassName"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A `dti` no technique's class has, as the file holds it.",
+          "properties": {
+            "unnamed": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "unnamed"
           ],
           "type": "object"
         }
@@ -346,6 +397,35 @@
       ],
       "type": "object"
     },
+    "MaterialView": {
+      "description": "A material's states named by the effect file, or why they are not.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "$ref": "#/$defs/NamedMaterial"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "refused": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "refused"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Materials": {
       "additionalProperties": false,
       "description": "Version 34's header after `version`, its tables and the data they point into.",
@@ -383,6 +463,79 @@
       ],
       "type": "object"
     },
+    "NamedMaterial": {
+      "additionalProperties": false,
+      "description": "A material's states named by the effect file.",
+      "properties": {
+        "class": {
+          "$ref": "#/$defs/MaterialClass"
+        },
+        "constants": {
+          "additionalProperties": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                  "type": "string"
+                }
+              ],
+              "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+            },
+            "type": "array"
+          },
+          "description": "Each constant buffer member, `<buffer>.<member>`, and its words as `f32`s\n(`CBColorMask.fColorMaskRate`).",
+          "type": "object"
+        },
+        "functions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each function switch's name and the function it chooses (`FAlbedo` →\n`FAlbedoMapAddColorMask`).",
+          "type": "object"
+        },
+        "raw": {
+          "description": "The states, as the state block holds them.",
+          "items": {
+            "$ref": "#/$defs/State"
+          },
+          "type": "array"
+        },
+        "samplers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each sampler slot's name and its sampler state's (`SSAlbedoMap`).",
+          "type": "object"
+        },
+        "textures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TextureRef"
+          },
+          "description": "Each texture slot's name and what it holds (`tAlbedoMap`).",
+          "type": "object"
+        },
+        "unnamed": {
+          "description": "The states whose values have no name.",
+          "items": {
+            "$ref": "#/$defs/UnnamedState"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "class",
+        "functions",
+        "textures",
+        "samplers",
+        "constants",
+        "unnamed",
+        "raw"
+      ],
+      "type": "object"
+    },
     "RelOffset": {
       "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
       "format": "uint32",
@@ -396,6 +549,96 @@
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "State": {
+      "additionalProperties": false,
+      "description": "One `nDraw::Material::STATE` of a state block.",
+      "properties": {
+        "group": {
+          "description": "`group`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "handle": {
+          "description": "`state.crc`: the handle of the effect-file object the state sets.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index": {
+          "description": "`index`, 12 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/StateKind",
+          "description": "`type`, 4 bits."
+        },
+        "value": {
+          "description": "`state.ivalue`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "group",
+        "index",
+        "value",
+        "handle"
+      ],
+      "type": "object"
+    },
+    "StateKind": {
+      "description": "`nDraw::Material::STATE_TYPE`.",
+      "oneOf": [
+        {
+          "const": "Function",
+          "description": "`STATE_FUNCTION`, 0: a function's choice.",
+          "type": "string"
+        },
+        {
+          "const": "ConstantBuffer",
+          "description": "`STATE_CBUFFER`, 1: a constant buffer, its value an offset into the state block.",
+          "type": "string"
+        },
+        {
+          "const": "Sampler",
+          "description": "`STATE_SAMPLER`, 2: a sampler, its value a sampler state's handle.",
+          "type": "string"
+        },
+        {
+          "const": "Texture",
+          "description": "`STATE_TEXTURE`, 3: a texture, its value the texture's place counting from 1.",
+          "type": "string"
+        },
+        {
+          "const": "Procedural",
+          "description": "`STATE_PROCEDURAL`, 4.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A type past `STATE_PROCEDURAL`, which the load leaves as it is.",
+          "properties": {
+            "Other": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Other"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Text": {
       "anyOf": [
@@ -481,6 +724,122 @@
         "data"
       ],
       "type": "object"
+    },
+    "TextureRef": {
+      "description": "What a texture slot holds.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A texture by its path.",
+          "properties": {
+            "path": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A lookup table, by its index in the texture table.",
+          "properties": {
+            "lookup": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "lookup"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "shader_default",
+          "description": "The shader's default (a value of 0).",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A value past the texture table, as the state holds it.",
+          "properties": {
+            "past_the_table": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "past_the_table"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Unnamed": {
+      "description": "Why a state's value has no name.",
+      "oneOf": [
+        {
+          "const": "no_object",
+          "description": "Its handle, or a function's or sampler's value, indexes no object of the effect file.",
+          "type": "string"
+        },
+        {
+          "const": "no_name",
+          "description": "The object has no name.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The handle's object is not of the state's kind: its `nDraw::OBJECT_TYPE`.",
+          "properties": {
+            "other_kind": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "other_kind"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "kept_buffer",
+          "description": "The constant buffer's object is kept as bytes, its members unread.",
+          "type": "string"
+        },
+        {
+          "const": "repeated",
+          "description": "An earlier state of the block set the same slot.",
+          "type": "string"
+        },
+        {
+          "const": "no_rule",
+          "description": "A procedural state or a type past it, whose value no object names.",
+          "type": "string"
+        }
+      ]
+    },
+    "UnnamedState": {
+      "additionalProperties": false,
+      "description": "A state whose value has no name, and why.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "why": {
+          "$ref": "#/$defs/Unnamed"
+        }
+      },
+      "required": [
+        "state",
+        "why"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -512,6 +871,16 @@
     },
     "layout": {
       "$ref": "#/$defs/Layout"
+    },
+    "named": {
+      "description": "An rMaterial's materials, each with its states named by the effect file; a view of\n`data` the import ignores.",
+      "items": {
+        "$ref": "#/$defs/MaterialView"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
     }
   },
   "required": [
