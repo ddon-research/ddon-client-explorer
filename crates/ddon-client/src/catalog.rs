@@ -158,6 +158,7 @@ crate::tbl2::with_tables! {
     TexDetailEdit(crate::xfs::TexDetailEdit);
     Shader(crate::shader::Shader);
     ShaderPackage(crate::shader_package::ShaderPackage);
+    Gui(crate::gui::Gui);
 }
 
 impl AnyResource {

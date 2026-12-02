@@ -1,6 +1,6 @@
 //! The PS4 layouts of the classes whose records the model keeps as PC bytes: rMaterial
-//! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage ([`montage`]) and rMotionList
-//! ([`motion`]).
+//! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage ([`montage`]), rMotionList
+//! ([`motion`]) and rGUI ([`gui`]).
 //!
 //! Each module widens a whole PC image to the PS4 layout (`to_ps4`) and narrows a PS4 image
 //! back (`to_pc`); each module's table cites its records' headers. The PC client writes 4-byte
@@ -11,6 +11,7 @@
 //! layout says. A class reads a PS4 file by narrowing it, reading the PC image, and refusing
 //! the file unless that image widens back to it byte for byte ([`Crossing`]).
 
+pub(crate) mod gui;
 pub(crate) mod material;
 pub(crate) mod montage;
 pub(crate) mod motion;
