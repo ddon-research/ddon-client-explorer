@@ -15,8 +15,8 @@ use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Vari
 use ddon_client::{Layout, Text};
 use rstest::rstest;
 
-fn object(name: &str, kind: u8, body: ObjectBody) -> Option<Object> {
-    Some(Object {
+fn object(name: &str, kind: u8, body: ObjectBody) -> Object {
+    Object {
         name: Some(Text::from(name)),
         sname: None,
         kind,
@@ -25,7 +25,7 @@ fn object(name: &str, kind: u8, body: ObjectBody) -> Option<Object> {
         index: 0,
         hash: 0,
         body,
-    })
+    }
 }
 
 fn kept() -> ObjectBody {
@@ -67,7 +67,10 @@ fn effect() -> Effect {
             object("FAlbedoMap", 2, kept()),
             object("tAlbedoMap", 1, kept()),
             object("TDDMaterialStdEstObj", 7, kept()),
-        ],
+        ]
+        .into_iter()
+        .map(Some)
+        .collect(),
         string_pool: vec![],
         fill: 0,
     }
