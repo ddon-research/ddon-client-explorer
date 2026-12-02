@@ -30,8 +30,8 @@ mod format;
 pub use format::{Format, OUT_OF_RANGE, SHORT};
 
 use super::{Model, Primitive};
-use crate::Error;
 use crate::shader::{Effect, InputElement, InputLayout, ObjectBody};
+use crate::{Error, Layout};
 use std::ops::Range;
 
 /// The bits of `PRIMITIVE_INFO::inputlayout` that index the effect file's objects.
@@ -72,6 +72,8 @@ pub const ALIASES_DISAGREE: Error = Error::Invalid {
 pub struct Vertices {
     /// The vertex count.
     pub count: usize,
+    /// The client the vertices are stored for: the packed normals differ between them.
+    pub layout: Layout,
     /// The input layout's elements, in its order, each with its values.
     pub elements: Vec<ElementValues>,
 }
@@ -129,12 +131,18 @@ impl ElementValues {
 }
 
 impl Vertices {
-    /// The values of `count` vertices of `layout` at the start of `bytes`.
-    pub fn decode(layout: &InputLayout, bytes: &[u8], count: usize) -> Result<Self, Error> {
-        let stride = usize::from(layout.stride);
+    /// The values of `count` vertices of `input` at the start of `bytes`, as `layout`'s client
+    /// stores them.
+    pub fn decode(
+        input: &InputLayout,
+        layout: Layout,
+        bytes: &[u8],
+        count: usize,
+    ) -> Result<Self, Error> {
+        let stride = usize::from(input.stride);
         let size = count.checked_mul(stride).ok_or(PAST_THE_BUFFER)?;
         let bytes = bytes.get(..size).ok_or(PAST_THE_BUFFER)?;
-        let mut elements = layout
+        let mut elements = input
             .elements
             .iter()
             .map(|element| {
@@ -157,13 +165,17 @@ impl Vertices {
             for vertex in bytes.chunks_exact(stride.max(1)) {
                 let stored = vertex.get(span.clone()).ok_or(BAD_ELEMENT)?;
                 for stored in stored.chunks_exact(element.format.size()) {
-                    element.format.read(stored, &mut unit)?;
+                    element.format.read(layout, stored, &mut unit)?;
                     let unit = unit.get(..element.format.values()).ok_or(BAD_ELEMENT)?;
                     element.values.extend_from_slice(unit);
                 }
             }
         }
-        Ok(Self { count, elements })
+        Ok(Self {
+            count,
+            layout,
+            elements,
+        })
     }
 
     /// The bytes of the vertices in a layout of `stride` bytes: each element's units at its
@@ -188,7 +200,7 @@ impl Vertices {
                 let at = vertex * stride + span.start;
                 let units = values.chunks_exact(element.format.values());
                 for (index, values) in units.enumerate() {
-                    element.format.write(values, &mut unit)?;
+                    element.format.write(self.layout, values, &mut unit)?;
                     let at = at + index * element.format.size();
                     let stored = unit.get(..element.format.size()).ok_or(BAD_ELEMENT)?;
                     for (offset, byte) in stored.iter().enumerate() {
@@ -324,13 +336,18 @@ impl Primitive {
 
 impl Model {
     /// Primitive `primitive`'s vertices, through the input layout its handle names in
-    /// `effect`.
-    pub fn vertices(&self, primitive: usize, effect: &Effect) -> Result<Vertices, Error> {
+    /// `effect`, as `layout`'s client stores them.
+    pub fn vertices(
+        &self,
+        primitive: usize,
+        effect: &Effect,
+        layout: Layout,
+    ) -> Result<Vertices, Error> {
         let primitive = self.primitive(primitive)?;
-        let layout = primitive.input_layout(effect)?;
+        let input = primitive.input_layout(effect)?;
         let range = primitive.vertex_range()?;
         let bytes = self.vertices.get(range).ok_or(PAST_THE_BUFFER)?;
-        Vertices::decode(layout, bytes, usize::from(primitive.vertex_num))
+        Vertices::decode(input, layout, bytes, usize::from(primitive.vertex_num))
     }
 
     /// Primitive `primitive`'s vertices replaced by `vertices`, as many as it has, in the input

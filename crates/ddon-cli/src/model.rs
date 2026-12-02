@@ -7,7 +7,8 @@
 //! built again from the two, byte for byte where neither was edited.
 //!
 //! The vertices decode and encode through the effect file's input layouts: `--effect`, or the
-//! client folder's `usershader/DDOShaderPackage.mfx` beside its `rom`. A texture's path is
+//! client folder's `usershader/DDOShaderPackage.mfx` in its native folder, whether
+//! `DDON_CLIENT_DIR` names the native folder (`nativePC`) or its `rom`. A texture's path is
 //! looked up under `--tex-root`, or else under each folder above the material file in turn, as
 //! `<folder>/<path>.tex`.
 
@@ -34,9 +35,6 @@ use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::{Effect, Shader};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// The effect file under a client's native folder.
-const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
 
 /// `model`'s subcommands.
 #[derive(Subcommand, Debug)]
@@ -186,16 +184,13 @@ fn effect_file(
     layout: Layout,
 ) -> Result<(PathBuf, Shader), Failure> {
     let refused = |what: String| Failure::Refused(what);
-    let effect_path = match (effect, &context.client_from_env) {
-        (Some(path), _) => path.to_path_buf(),
-        (None, ddon_client_fs::ClientFolder::Available(rom)) => {
-            rom.parent().unwrap_or(rom).join(EFFECT)
-        }
-        (None, ddon_client_fs::ClientFolder::Unavailable(reason)) => {
-            return Err(refused(format!(
+    let effect_path = match effect {
+        Some(path) => path.to_path_buf(),
+        None => context.client_from_env.effect_file().map_err(|reason| {
+            refused(format!(
                 "no effect file: name one with --effect, or a client folder ({reason})"
-            )));
-        }
+            ))
+        })?,
     };
     let shader = Shader::read(&read(&effect_path)?, layout)
         .map_err(|error| refused(format!("{}: {error}", effect_path.display())))?;

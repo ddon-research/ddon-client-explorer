@@ -11,7 +11,7 @@ use ddon_client_fs::{ClientFolder, archive_paths, verify_archives};
 #[test]
 fn every_client_archive_round_trips_and_every_entry_inflates() {
     let root = match ClientFolder::from_env() {
-        ClientFolder::Available(root) => root,
+        ClientFolder::Available(dirs) => dirs.rom,
         ClientFolder::Unavailable(reason) => {
             eprintln!("conformance: unavailable ({reason})");
             return;

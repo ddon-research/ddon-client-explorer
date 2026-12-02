@@ -159,9 +159,22 @@ fn effect_with_blend(blending: bool) -> Effect {
     layouts
 }
 
+/// `nDraw::COMPARISON_FUNC`'s `EQUAL`, `GREATER`, `GREATER_EQUAL` and `ALWAYS`.
+const EQUAL: u8 = 2;
+const GREATER: u8 = 4;
+const GREATER_EQUAL: u8 = 6;
+const ALWAYS: u8 = 7;
+
+/// A material's alpha test: its function and reference.
+#[derive(Clone, Copy)]
+struct AlphaTest {
+    func: u8,
+    reference: u8,
+}
+
 /// A material file of one material named [`MATERIAL`] with no states, its alpha test and
 /// blend state as given.
-fn materials(alphatest: Option<u8>, bsstate: u32) -> Materials {
+fn materials(alphatest: Option<AlphaTest>, bsstate: u32) -> Materials {
     Materials {
         shader_version: 0,
         textures: Vec::new(),
@@ -179,10 +192,10 @@ fn materials(alphatest: Option<u8>, bsstate: u32) -> Materials {
             tangent: false,
             half_lambert: false,
             stencil_ref: 0,
-            alphatest_ref: alphatest.unwrap_or(0),
+            alphatest_ref: alphatest.map_or(0, |test| test.reference),
             polygon_offset: 0,
             alphatest: alphatest.is_some(),
-            alphatest_func: 4,
+            alphatest_func: alphatest.map_or(0, |test| test.func),
             draw_pass: 0,
             layer_id: 0,
             deferred_lighting: false,
@@ -196,15 +209,37 @@ fn materials(alphatest: Option<u8>, bsstate: u32) -> Materials {
 }
 
 #[rstest]
-#[case::none(None, false, AlphaMode::Opaque, None)]
-#[case::alphatest(Some(120), false, AlphaMode::Mask, Some(120.0 / 255.0))]
-#[case::alphatest_over_blend(Some(128), true, AlphaMode::Mask, Some(128.0 / 255.0))]
-#[case::blend(None, true, AlphaMode::Blend, None)]
-fn a_material_s_alpha_follows_its_alpha_test_and_blend_state(
-    #[case] alphatest: Option<u8>,
+#[case::none(None, false, AlphaMode::Opaque, None, None)]
+#[case::blend(None, true, AlphaMode::Blend, None, None)]
+#[case::ref_0_with_blending(
+    Some(AlphaTest { func: GREATER, reference: 0 }), true, AlphaMode::Blend, None, None
+)]
+#[case::ref_0_without_blending(
+    Some(AlphaTest { func: GREATER, reference: 0 }), false, AlphaMode::Mask, Some(1.0 / 255.0), None
+)]
+#[case::ref_120_greater(
+    Some(AlphaTest { func: GREATER, reference: 120 }), false, AlphaMode::Mask, Some(121.0 / 255.0), None
+)]
+#[case::ref_255_greater(
+    Some(AlphaTest { func: GREATER, reference: 255 }), false, AlphaMode::Mask, Some(256.0 / 255.0), None
+)]
+#[case::ref_120_greater_equal(
+    Some(AlphaTest { func: GREATER_EQUAL, reference: 120 }), false, AlphaMode::Mask, Some(120.0 / 255.0), None
+)]
+#[case::always(Some(AlphaTest { func: ALWAYS, reference: 120 }), false, AlphaMode::Opaque, None, None)]
+#[case::a_function_with_no_gltf_mode(
+    Some(AlphaTest { func: EQUAL, reference: 120 }),
+    false,
+    AlphaMode::Opaque,
+    None,
+    Some("alphatest_func 2 (alphatest_ref 120) has no glTF alpha mode: drawn opaque")
+)]
+fn a_material_s_alpha_follows_its_blend_state_then_its_alpha_test(
+    #[case] alphatest: Option<AlphaTest>,
     #[case] blending: bool,
     #[case] mode: AlphaMode,
     #[case] cutoff: Option<f32>,
+    #[case] warning: Option<&str>,
 ) {
     let model = model(&extra(Vec::new(), &[]), 0);
     let layouts = effect_with_blend(blending);
@@ -215,6 +250,16 @@ fn a_material_s_alpha_follows_its_alpha_test_and_blend_state(
     assert_eq!(material.alpha_mode(), mode);
     assert_eq!(material.alpha_cutoff(), cutoff);
     assert_eq!(material.pbr_metallic_roughness().metallic_factor(), 0.0);
+    assert_eq!(
+        exported.sidecar.materials[0].alpha_warning.as_deref(),
+        warning
+    );
+    let extras = material.extras().as_ref().expect("the material's extras");
+    let kept: serde_json::Value = serde_json::from_str(extras.get()).expect("JSON extras");
+    let expected = alphatest.map(
+        |test| serde_json::json!({"alphatest_func": test.func, "alphatest_ref": test.reference}),
+    );
+    assert_eq!(kept.get("alphatest").cloned(), expected);
 }
 
 #[rstest]

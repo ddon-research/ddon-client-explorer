@@ -654,6 +654,7 @@ fn vertex_bytes(
         .map_err(|error| error.to_string())?;
     let target = Target {
         layout,
+        client: source.sidecar.layout,
         elements: &map.elements,
         model,
         count: read.count,

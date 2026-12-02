@@ -2,9 +2,10 @@
 //! values, and their conversion to and from `f32` as `nDraw::InputLayout::read` reads them.
 //!
 //! An element holds `count` units of its format. A unit is one value, but for the packed
-//! normals (`IEF_SCMP3N`, `IEF_UCMP3N`), whose 32-bit unit holds three values of 10 bits each
-//! (bits 0, 10 and 20, the top two bits set), and `IEF_COLOR4N`, whose 32-bit unit holds four
-//! bytes. `read` scales each value to `f32`:
+//! normals (`IEF_SCMP3N`, `IEF_UCMP3N`) and `IEF_COLOR4N`, whose 32-bit unit holds three or four
+//! values. The packed normals differ by client: the PS4 client's unit holds three values of 10
+//! bits each (bits 0, 10 and 20, the top two bits set; `R10G10B10A2_UNORM`), the PC client's
+//! three bytes (bits 0, 8 and 16, the top byte 0xff). `read` scales each value to `f32`:
 //!
 //! | Format | Unit | Value |
 //! |---|---|---|
@@ -15,8 +16,10 @@
 //! | `U16N` | 2 bytes | `n * (1 / 65535)` |
 //! | `S8N` | 1 byte | `(n - 127) * (1 / 127)`, `n` unsigned: biased by 127 |
 //! | `U8N` | 1 byte | `n * (1 / 255)` |
-//! | `SCMP3N` | 4 bytes | three of `(n - 511) * (1 / 511)` |
-//! | `UCMP3N` | 4 bytes | three of `n * (1 / 1023)` |
+//! | `SCMP3N`, PS4 | 4 bytes | three 10-bit `n`, each `(n - 511) * (1 / 511)` |
+//! | `SCMP3N`, PC | 4 bytes | three bytes `n`, each `(n - 127) * (1 / 127)`, as `S8N` |
+//! | `UCMP3N`, PS4 | 4 bytes | three 10-bit `n`, each `n * (1 / 1023)` |
+//! | `UCMP3N`, PC | 4 bytes | three bytes `n`, each `n * (1 / 255)`, as `U8N` |
 //! | `U8NL` | 1 byte | `c / (1.001 - c)`, `c = n * (1 / 255)` |
 //! | `COLOR4N` | 4 bytes | four of `n * (1 / 255)` |
 //!
@@ -24,7 +27,7 @@
 //! that unit again. A value no unit holds within half a step, or a NaN in an integer format, is
 //! refused.
 
-use crate::Error;
+use crate::{Error, Layout};
 use half::f16;
 
 /// `1 / 32767`, `IEF_S16N`'s step.
@@ -43,8 +46,10 @@ const SCMP3N: f32 = 1.0 / 511.0;
 const UCMP3N: f32 = 1.0 / 1023.0;
 /// The bias of `IEF_U8NL`'s curve.
 const U8NL_BIAS: f32 = 1.001;
-/// The bits the packed normals set above their three values.
+/// The bits the PS4 client's packed normals set above their three values.
 const PACKED_TOP: u32 = 0xc000_0000;
+/// The byte the PC client's packed normals set above their three values.
+const PACKED_TOP_BYTE: u32 = 0xff00_0000;
 /// One packed value's bits.
 const TEN_BITS: u32 = 0x3ff;
 
@@ -128,9 +133,23 @@ impl Format {
         }
     }
 
+    /// The distance between two neighbouring values of a normalised integer format in
+    /// `layout`'s client, `None` for the other formats.
+    pub fn step(self, layout: Layout) -> Option<f32> {
+        Some(match (self, layout) {
+            (Self::S16N, _) => S16N,
+            (Self::U16N, _) => U16N,
+            (Self::S8N, _) | (Self::Scmp3N, Layout::Pc) => S8N,
+            (Self::U8N | Self::Color4N, _) | (Self::Ucmp3N, Layout::Pc) => U8N,
+            (Self::Scmp3N, Layout::Ps4) => SCMP3N,
+            (Self::Ucmp3N, Layout::Ps4) => UCMP3N,
+            _ => return None,
+        })
+    }
+
     /// The values of the unit at the start of `unit` (at least [`Self::size`] bytes) into
-    /// `values` ([`Self::values`] long).
-    pub fn read(self, unit: &[u8], values: &mut [f32]) -> Result<(), Error> {
+    /// `values` ([`Self::values`] long), as `layout`'s client reads them.
+    pub fn read(self, layout: Layout, unit: &[u8], values: &mut [f32]) -> Result<(), Error> {
         let bytes = unit.get(..self.size()).ok_or(SHORT)?;
         let word = word(bytes);
         let [value, ..] = values else {
@@ -153,8 +172,10 @@ impl Format {
             }
             Self::Scmp3N | Self::Ucmp3N => {
                 for (index, value) in values.iter_mut().take(3).enumerate() {
-                    let bits = (word >> (10 * index)) & TEN_BITS;
-                    *value = packed_value(self, bits);
+                    *value = match layout {
+                        Layout::Ps4 => packed_value(self, (word >> (10 * index)) & TEN_BITS),
+                        Layout::Pc => packed_byte_value(self, low8(word >> (8 * index))),
+                    };
                 }
             }
             Self::Color4N => {
@@ -167,8 +188,8 @@ impl Format {
     }
 
     /// The unit that holds `values` ([`Self::values`] long), at the start of `unit` (at
-    /// least [`Self::size`] bytes).
-    pub fn write(self, values: &[f32], unit: &mut [u8]) -> Result<(), Error> {
+    /// least [`Self::size`] bytes), as `layout`'s client stores it.
+    pub fn write(self, layout: Layout, values: &[f32], unit: &mut [u8]) -> Result<(), Error> {
         let size = self.size();
         let out = unit.get_mut(..size).ok_or(SHORT)?;
         let [value, ..] = values else {
@@ -188,10 +209,17 @@ impl Format {
             Self::U8N => quantise(value, 255.0, 0, 255)?,
             Self::U8NL => u8nl(value)?,
             Self::Scmp3N | Self::Ucmp3N => {
-                let mut word = PACKED_TOP;
+                let (mut word, width) = match layout {
+                    Layout::Ps4 => (PACKED_TOP, 10),
+                    Layout::Pc => (PACKED_TOP_BYTE, 8),
+                };
                 for index in 0..3 {
                     let value = *values.get(index).ok_or(SHORT)?;
-                    word |= packed_bits(self, value)? << (10 * index);
+                    let bits = match layout {
+                        Layout::Ps4 => packed_bits(self, value)?,
+                        Layout::Pc => packed_byte(self, value)?,
+                    };
+                    word |= bits << (width * index);
                 }
                 word
             }
@@ -251,6 +279,24 @@ fn packed_bits(format: Format, value: f32) -> Result<u32, Error> {
         Ok((stored.cast_signed() + 511).cast_unsigned() & TEN_BITS)
     } else {
         quantise(value, 1023.0, 0, 1023)
+    }
+}
+
+/// A PC packed normal's value of `byte`: `IEF_SCMP3N` as `IEF_S8N`, `IEF_UCMP3N` as `IEF_U8N`.
+fn packed_byte_value(format: Format, byte: u8) -> f32 {
+    if format == Format::Scmp3N {
+        f32::from(i16::from(byte) - S8N_BIAS) * S8N
+    } else {
+        f32::from(byte) * U8N
+    }
+}
+
+/// The byte of a PC packed normal's value.
+fn packed_byte(format: Format, value: f32) -> Result<u32, Error> {
+    if format == Format::Scmp3N {
+        Ok(quantise(value, 127.0, -127, 128)?.wrapping_add(127) & 0xff)
+    } else {
+        quantise(value, 255.0, 0, 255)
     }
 }
 

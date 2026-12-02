@@ -183,6 +183,10 @@ pub struct MaterialMap {
     /// The material's class, by DTI id.
     pub dti: Option<u32>,
     pub textures: Vec<TextureMap>,
+    /// Why the material's alpha test has no glTF alpha mode, where it has none: the
+    /// document draws the material opaque.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alpha_warning: Option<String>,
 }
 
 /// A texture a material's state names.

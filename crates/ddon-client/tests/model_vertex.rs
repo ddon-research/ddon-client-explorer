@@ -6,7 +6,6 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client::Text;
 use ddon_client::core::Word;
 use ddon_client::model::vertex::{
     ALIASES_DISAGREE, BAD_ELEMENT, ElementValues, Format, Influence, NO_LAYOUT, NOT_A_JOINT,
@@ -14,19 +13,20 @@ use ddon_client::model::vertex::{
 };
 use ddon_client::model::{Joint, Model, ModelInfo, Primitive};
 use ddon_client::shader::{Effect, InputElement, InputLayout, Object, ObjectBody};
+use ddon_client::{Layout, Text};
 use rstest::rstest;
 
-/// The values a unit reads to.
-fn read(format: Format, unit: &[u8]) -> Vec<f32> {
+/// The values a unit reads to in `layout`'s client.
+fn read(layout: Layout, format: Format, unit: &[u8]) -> Vec<f32> {
     let mut values = vec![0.0; format.values()];
-    format.read(unit, &mut values).expect("reads");
+    format.read(layout, unit, &mut values).expect("reads");
     values
 }
 
-/// The unit that holds `values`.
-fn write(format: Format, values: &[f32]) -> Result<Vec<u8>, ddon_client::Error> {
+/// The unit that holds `values` in `layout`'s client.
+fn write(layout: Layout, format: Format, values: &[f32]) -> Result<Vec<u8>, ddon_client::Error> {
     let mut unit = vec![0; format.size()];
-    format.write(values, &mut unit).map(|()| unit)
+    format.write(layout, values, &mut unit).map(|()| unit)
 }
 
 /// Bit patterns compared, so a NaN equals itself and -0 differs from 0.
@@ -34,7 +34,12 @@ fn bits(values: &[f32]) -> Vec<u32> {
     values.iter().map(|value| value.to_bits()).collect()
 }
 
-/// A packed normal's word of three 10-bit values and the top bits.
+/// A PC packed normal's unit: three bytes and the top byte.
+fn bytes(x: u8, y: u8, z: u8) -> Vec<u8> {
+    vec![x, y, z, 0xff]
+}
+
+/// A PS4 packed normal's word of three 10-bit values and the top bits.
 fn packed(x: u32, y: u32, z: u32) -> Vec<u8> {
     (0xc000_0000 | x | (y << 10) | (z << 20))
         .to_le_bytes()
@@ -84,11 +89,6 @@ fn u8nl(n: u8) -> f32 {
 #[case::u8n_maximum(Format::U8N, vec![0xff], vec![1.0])]
 #[case::u8n_one_step(Format::U8N, vec![1], vec![1.0 / 255.0])]
 #[case::u8n_zero(Format::U8N, vec![0], vec![0.0])]
-#[case::scmp3n_zero(Format::Scmp3N, packed(511, 511, 511), vec![0.0, 0.0, 0.0])]
-#[case::scmp3n_minimum(Format::Scmp3N, packed(0, 0, 0), vec![-1.0, -1.0, -1.0])]
-#[case::scmp3n_maximum(Format::Scmp3N, packed(1023, 1022, 512), vec![512.0 / 511.0, 1.0, 1.0 / 511.0])]
-#[case::ucmp3n_zero(Format::Ucmp3N, packed(0, 0, 0), vec![0.0, 0.0, 0.0])]
-#[case::ucmp3n_maximum(Format::Ucmp3N, packed(1023, 1, 512), vec![1.0, 1.0 / 1023.0, 512.0 / 1023.0])]
 #[case::u8nl_zero(Format::U8NL, vec![0], vec![0.0])]
 #[case::u8nl_maximum(Format::U8NL, vec![0xff], vec![u8nl(255)])]
 #[case::u8nl_one_step(Format::U8NL, vec![1], vec![u8nl(1)])]
@@ -97,14 +97,59 @@ fn each_format_reads_its_unit_and_writes_it_back(
     #[case] format: Format,
     #[case] unit: Vec<u8>,
     #[case] values: Vec<f32>,
+    #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
 ) {
-    assert_eq!(bits(&read(format, &unit)), bits(&values));
-    assert_eq!(write(format, &values), Ok(unit));
+    assert_eq!(bits(&read(layout, format, &unit)), bits(&values));
+    assert_eq!(write(layout, format, &values), Ok(unit));
+}
+
+#[rstest]
+#[case::ps4_scmp3n_zero(Layout::Ps4, Format::Scmp3N, packed(511, 511, 511), vec![0.0, 0.0, 0.0])]
+#[case::ps4_scmp3n_minimum(Layout::Ps4, Format::Scmp3N, packed(0, 0, 0), vec![-1.0, -1.0, -1.0])]
+#[case::ps4_scmp3n_maximum(Layout::Ps4, Format::Scmp3N, packed(1023, 1022, 512), vec![512.0 / 511.0, 1.0, 1.0 / 511.0])]
+#[case::ps4_ucmp3n_zero(Layout::Ps4, Format::Ucmp3N, packed(0, 0, 0), vec![0.0, 0.0, 0.0])]
+#[case::ps4_ucmp3n_maximum(Layout::Ps4, Format::Ucmp3N, packed(1023, 1, 512), vec![1.0, 1.0 / 1023.0, 512.0 / 1023.0])]
+#[case::pc_scmp3n_zero(Layout::Pc, Format::Scmp3N, bytes(127, 127, 127), vec![0.0, 0.0, 0.0])]
+#[case::pc_scmp3n_minus_one_and_one(Layout::Pc, Format::Scmp3N, bytes(0, 254, 127), vec![-1.0, 1.0, 0.0])]
+#[case::pc_scmp3n_maximum(Layout::Pc, Format::Scmp3N, bytes(255, 128, 126), vec![128.0 / 127.0, 1.0 / 127.0, -1.0 / 127.0])]
+#[case::pc_ucmp3n_zero(Layout::Pc, Format::Ucmp3N, bytes(0, 0, 0), vec![0.0, 0.0, 0.0])]
+#[case::pc_ucmp3n_maximum(Layout::Pc, Format::Ucmp3N, bytes(255, 1, 254), vec![1.0, 1.0 / 255.0, 254.0 * (1.0 / 255.0)])]
+fn a_packed_normal_reads_as_its_client_stores_it(
+    #[case] layout: Layout,
+    #[case] format: Format,
+    #[case] unit: Vec<u8>,
+    #[case] values: Vec<f32>,
+) {
+    assert_eq!(bits(&read(layout, format, &unit)), bits(&values));
+    assert_eq!(write(layout, format, &values), Ok(unit));
+}
+
+#[rstest]
+#[case::scmp3n(Format::Scmp3N)]
+#[case::ucmp3n(Format::Ucmp3N)]
+fn a_pc_packed_normal_writes_its_top_byte_0xff(#[case] format: Format) {
+    let values = read(Layout::Pc, format, &[3, 2, 1, 0]);
+    assert_eq!(write(Layout::Pc, format, &values), Ok(bytes(3, 2, 1)));
+}
+
+#[test]
+fn the_same_unit_reads_as_bytes_on_pc_and_as_10_bit_values_on_ps4() {
+    let unit = bytes(127, 127, 127);
+    assert_eq!(read(Layout::Pc, Format::Scmp3N, &unit), vec![0.0; 3]);
+    let word = u32::from_le_bytes([127, 127, 127, 0xff]);
+    let ps4: Vec<f32> = (0..3)
+        .map(|index| {
+            let n = i16::try_from((word >> (10 * index)) & 0x3ff).expect("10 bits");
+            f32::from(n - 511) * (1.0 / 511.0)
+        })
+        .collect();
+    assert_eq!(read(Layout::Ps4, Format::Scmp3N, &unit), ps4);
+    assert_ne!(ps4, vec![0.0; 3]);
 }
 
 /// Every unit of a format of one or two bytes; for the four-byte ones, each packed value in
-/// each place and a set of `f32` patterns.
-fn units(format: Format) -> Vec<Vec<u8>> {
+/// each place of `layout`'s client and a set of `f32` patterns.
+fn units(format: Format, layout: Layout) -> Vec<Vec<u8>> {
     match format.size() {
         1 => (0..=u8::MAX).map(|n| vec![n]).collect(),
         2 => (0..=u16::MAX).map(|n| n.to_le_bytes().to_vec()).collect(),
@@ -114,6 +159,9 @@ fn units(format: Format) -> Vec<Vec<u8>> {
             .collect(),
         _ if format == Format::Color4N => (0..=u8::MAX)
             .map(|n| vec![n, n.wrapping_mul(7), 255 - n, n / 2])
+            .collect(),
+        _ if layout == Layout::Pc => (0..=u8::MAX)
+            .flat_map(|n| [bytes(n, 0, 0), bytes(127, n, 255), bytes(1, 2, n)])
             .collect(),
         _ => (0..1024)
             .flat_map(|n| [packed(n, 0, 0), packed(511, n, 1023), packed(1, 2, n)])
@@ -140,13 +188,14 @@ fn every_unit_reads_to_values_that_write_it_back(
         Format::Color4N
     )]
     format: Format,
+    #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
 ) {
-    for unit in units(format) {
-        let values = read(format, &unit);
+    for unit in units(format, layout) {
+        let values = read(layout, format, &unit);
         assert_eq!(
-            write(format, &values).as_ref(),
+            write(layout, format, &values).as_ref(),
             Ok(&unit),
-            "{format:?} {values:?}"
+            "{layout:?} {format:?} {values:?}"
         );
     }
 }
@@ -167,11 +216,16 @@ fn every_unit_reads_to_values_that_write_it_back(
 #[case::u8nl_nan(Format::U8NL, f32::NAN)]
 #[case::u8nl_past_its_maximum(Format::U8NL, 2000.0)]
 #[case::scmp3n_past_its_maximum(Format::Scmp3N, 1.5)]
+#[case::scmp3n_below_its_minimum(Format::Scmp3N, -1.02)]
 #[case::ucmp3n_below_zero(Format::Ucmp3N, -0.01)]
 #[case::color4n_nan(Format::Color4N, f32::NAN)]
-fn a_value_no_unit_holds_is_refused(#[case] format: Format, #[case] value: f32) {
+fn a_value_no_unit_holds_is_refused(
+    #[case] format: Format,
+    #[case] value: f32,
+    #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
+) {
     let values = vec![value; format.values()];
-    assert_eq!(write(format, &values), Err(OUT_OF_RANGE));
+    assert_eq!(write(layout, format, &values), Err(OUT_OF_RANGE));
 }
 
 #[rstest]
@@ -183,8 +237,9 @@ fn a_value_between_units_stores_the_nearest(
     #[case] format: Format,
     #[case] value: f32,
     #[case] unit: Vec<u8>,
+    #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
 ) {
-    assert_eq!(write(format, &[value]), Ok(unit));
+    assert_eq!(write(layout, format, &[value]), Ok(unit));
 }
 
 #[rstest]
@@ -244,7 +299,7 @@ fn stored() -> Vec<u8> {
 
 #[test]
 fn a_primitives_vertices_decode_and_encode_back() {
-    let vertices = Vertices::decode(&layout(), &stored(), 2).expect("decodes");
+    let vertices = Vertices::decode(&layout(), Layout::Ps4, &stored(), 2).expect("decodes");
     assert_eq!(vertices.count, 2);
     let position = vertices.semantic("Position", 0, 1).expect("a position");
     assert_eq!(position, vec![1.5, -2.0, 1.0]);
@@ -262,7 +317,7 @@ fn a_primitives_vertices_decode_and_encode_back() {
 fn bytes_no_element_holds_encode_as_zeros() {
     let mut bytes = stored();
     bytes[23] = 0x55;
-    let vertices = Vertices::decode(&layout(), &bytes, 2).expect("decodes");
+    let vertices = Vertices::decode(&layout(), Layout::Ps4, &bytes, 2).expect("decodes");
     assert_eq!(vertices.encode(24), Ok(stored()));
 }
 
@@ -273,7 +328,7 @@ fn vertices_that_do_not_fit_their_layout_are_refused(
     #[case] element: usize,
     #[case] error: ddon_client::Error,
 ) {
-    let mut vertices = Vertices::decode(&layout(), &stored(), 2).expect("decodes");
+    let mut vertices = Vertices::decode(&layout(), Layout::Ps4, &stored(), 2).expect("decodes");
     let values = &mut vertices.elements[element].values;
     if error == VALUE_COUNT {
         values.pop();
@@ -290,13 +345,13 @@ fn a_layout_whose_element_does_not_fit_is_refused(#[case] format: u8, #[case] of
     let mut layout = layout();
     layout.elements[0].format = if format == 0 { 0 } else { Format::F32.ief() };
     layout.elements[0].offset = offset;
-    let decoded = Vertices::decode(&layout, &stored(), 2);
+    let decoded = Vertices::decode(&layout, Layout::Ps4, &stored(), 2);
     assert_eq!(decoded.map(|_| ()), Err(BAD_ELEMENT));
 }
 
 #[test]
 fn vertices_past_the_bytes_are_refused() {
-    let decoded = Vertices::decode(&layout(), &stored(), 3);
+    let decoded = Vertices::decode(&layout(), Layout::Ps4, &stored(), 3);
     assert_eq!(decoded.map(|_| ()), Err(PAST_THE_BUFFER));
 }
 
@@ -404,10 +459,10 @@ fn effect() -> Effect {
 #[test]
 fn a_models_primitive_decodes_through_the_layout_its_handle_names_and_encodes_back() {
     let mut model = model(primitive(0x5a5a_a001, 24, 8), 0);
-    let vertices = model.vertices(0, &effect()).expect("decodes");
+    let vertices = model.vertices(0, &effect(), Layout::Ps4).expect("decodes");
     assert_eq!(
         vertices,
-        Vertices::decode(&layout(), &stored(), 2).expect("decodes")
+        Vertices::decode(&layout(), Layout::Ps4, &stored(), 2).expect("decodes")
     );
     let before = model.clone();
     model
@@ -431,7 +486,10 @@ fn a_primitive_whose_layout_or_vertices_are_not_there_is_refused(
     #[case] error: ddon_client::Error,
 ) {
     let model = model(primitive, 0);
-    assert_eq!(model.vertices(0, &effect()).map(|_| ()), Err(error));
+    assert_eq!(
+        model.vertices(0, &effect(), Layout::Ps4).map(|_| ()),
+        Err(error)
+    );
 }
 
 #[rstest]
@@ -459,7 +517,11 @@ fn skinned(joint: (Format, Vec<f32>), weights: (Format, Vec<f32>)) -> Vertices {
     if !weights.1.is_empty() {
         elements.push(values("Weight", weights));
     }
-    Vertices { count: 1, elements }
+    Vertices {
+        count: 1,
+        layout: Layout::Ps4,
+        elements,
+    }
 }
 
 fn influence(joint: usize, weight: f32) -> Influence {
@@ -508,6 +570,6 @@ fn a_skinned_vertexs_joints_index_the_models_joints(
 
 #[test]
 fn a_vertex_without_joints_has_no_influence() {
-    let vertices = Vertices::decode(&layout(), &stored(), 2).expect("decodes");
+    let vertices = Vertices::decode(&layout(), Layout::Ps4, &stored(), 2).expect("decodes");
     assert_eq!(vertices.influences(1, 5), Ok(Vec::new()));
 }

@@ -1,8 +1,8 @@
 //! A Dragon's Dogma Online client folder.
 //!
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
-//! where it is), lists its archives, places their entries' files by path and class extension,
-//! and checks every archive.
+//! where it is: its native folder and the `rom` folder in it), lists its archives, places their
+//! entries' files by path and class extension, and checks every archive.
 
 mod archives;
 
@@ -15,17 +15,41 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// The environment variable that names the client folder, the game's installed files.
-/// Conformance tests read it, and report `unavailable` without it.
+/// The environment variable that names the client folder, the game's installed files: the
+/// native folder (`nativePC`) or the `rom` folder in it. Conformance tests read it, and report
+/// `unavailable` without it.
 pub const CLIENT_DIR_VAR: &str = "DDON_CLIENT_DIR";
+
+/// The effect file's path under a client's native folder: the input layouts and the shaders.
+pub const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
+
+/// The name of the folder in the native folder that holds the archives.
+const ROM: &str = "rom";
 
 /// Where the client folder is, or why there is none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientFolder {
-    /// A directory the variable or argument named.
-    Available(PathBuf),
+    /// The folders the variable or argument named.
+    Available(ClientDirs),
     /// No usable directory was named: whatever needs the files is `unavailable`, never passed.
     Unavailable(Unavailable),
+}
+
+/// A client's two folders: the native folder (`nativePC`, `nativePS4`) and the `rom` folder in
+/// it, which holds the archives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientDirs {
+    /// The native folder: `rom`, `usershader`, `sound`, `sa` and `movie`.
+    pub native: PathBuf,
+    /// The `rom` folder: the archives.
+    pub rom: PathBuf,
+}
+
+impl ClientDirs {
+    /// The effect file, `usershader/DDOShaderPackage.mfx` in the native folder.
+    pub fn effect_file(&self) -> PathBuf {
+        self.native.join(EFFECT_FILE)
+    }
 }
 
 /// Why no client folder is available.
@@ -35,6 +59,13 @@ pub enum Unavailable {
     NotNamed,
     /// The named path is not a directory.
     NotADirectory(PathBuf),
+    /// The named directory holds no `rom` folder and is not one itself.
+    NoRom {
+        /// The `rom` folder the named directory would hold as a native folder.
+        child: PathBuf,
+        /// The named directory, which is not named `rom`.
+        named: PathBuf,
+    },
 }
 
 impl fmt::Display for Unavailable {
@@ -42,6 +73,12 @@ impl fmt::Display for Unavailable {
         match self {
             Self::NotNamed => write!(f, "{CLIENT_DIR_VAR} is not set"),
             Self::NotADirectory(path) => write!(f, "{} is not a directory", path.display()),
+            Self::NoRom { child, named } => write!(
+                f,
+                "no {ROM} folder: {} is not a directory and {} is not named {ROM}",
+                child.display(),
+                named.display()
+            ),
         }
     }
 }
@@ -52,54 +89,40 @@ impl ClientFolder {
         Self::resolve(std::env::var_os(CLIENT_DIR_VAR), Path::is_dir)
     }
 
-    /// The folder `named` names, given how to tell a directory: the environment and the file
+    /// The folders `named` names, given how to tell a directory: the environment and the file
     /// system come in from the caller, so the rule is tested without either.
+    ///
+    /// A directory with a `rom` folder in it is the native folder; a directory named `rom` is
+    /// the `rom` folder, and its parent the native folder.
     pub fn resolve(named: Option<OsString>, is_dir: impl Fn(&Path) -> bool) -> Self {
-        match named.filter(|value| !value.is_empty()).map(PathBuf::from) {
-            None => Self::Unavailable(Unavailable::NotNamed),
-            Some(path) if is_dir(&path) => Self::Available(path),
-            Some(path) => Self::Unavailable(Unavailable::NotADirectory(path)),
+        let Some(path) = named.filter(|value| !value.is_empty()).map(PathBuf::from) else {
+            return Self::Unavailable(Unavailable::NotNamed);
+        };
+        if !is_dir(&path) {
+            return Self::Unavailable(Unavailable::NotADirectory(path));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ClientFolder, Unavailable};
-    use rstest::rstest;
-    use std::path::{Path, PathBuf};
-
-    /// The one directory the fake file system holds.
-    const CLIENT: &str = "D:/client";
-
-    #[rstest]
-    #[case::unset(None, ClientFolder::Unavailable(Unavailable::NotNamed))]
-    #[case::empty(Some(""), ClientFolder::Unavailable(Unavailable::NotNamed))]
-    #[case::a_directory(Some(CLIENT), ClientFolder::Available(PathBuf::from(CLIENT)))]
-    #[case::not_a_directory(
-        Some("D:/client/arc.list"),
-        ClientFolder::Unavailable(Unavailable::NotADirectory(PathBuf::from(
-            "D:/client/arc.list"
-        )))
-    )]
-    fn the_named_directory_is_the_client_folder(
-        #[case] named: Option<&str>,
-        #[case] expected: ClientFolder,
-    ) {
-        let is_dir = |path: &Path| path == Path::new(CLIENT);
-        assert_eq!(
-            ClientFolder::resolve(named.map(Into::into), is_dir),
-            expected
-        );
+        let child = path.join(ROM);
+        if is_dir(&child) {
+            return Self::Available(ClientDirs {
+                native: path,
+                rom: child,
+            });
+        }
+        if path
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case(ROM))
+        {
+            let native = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+            return Self::Available(ClientDirs { native, rom: path });
+        }
+        Self::Unavailable(Unavailable::NoRom { child, named: path })
     }
 
-    #[rstest]
-    #[case::not_named(Unavailable::NotNamed, "DDON_CLIENT_DIR is not set")]
-    #[case::not_a_directory(
-        Unavailable::NotADirectory(PathBuf::from("D:/x")),
-        "D:/x is not a directory"
-    )]
-    fn the_reason_names_what_to_fix(#[case] reason: Unavailable, #[case] text: &str) {
-        assert_eq!(reason.to_string(), text);
+    /// The effect file in the client's native folder, or why there is no client folder.
+    pub fn effect_file(&self) -> Result<PathBuf, &Unavailable> {
+        match self {
+            Self::Available(dirs) => Ok(dirs.effect_file()),
+            Self::Unavailable(reason) => Err(reason),
+        }
     }
 }

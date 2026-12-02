@@ -15,6 +15,7 @@
 
 use super::attributes::{self, Attribute, Values};
 use super::sidecar::{ElementMap, Kept, Replaced};
+use ddon_client::Layout;
 use ddon_client::model::Model;
 use ddon_client::model::vertex::{ElementValues, Format, Quantisation, Vertices};
 use ddon_client::shader::{InputElement, InputLayout};
@@ -59,6 +60,8 @@ pub(super) enum Skin {
 /// A primitive's layout, the attribute each element went to, its model and its vertex count.
 pub(super) struct Target<'a> {
     pub(super) layout: &'a InputLayout,
+    /// The client the vertices are stored for.
+    pub(super) client: Layout,
     pub(super) elements: &'a [ElementMap],
     pub(super) model: &'a Model,
     pub(super) count: usize,
@@ -87,8 +90,8 @@ fn table(values: &Values) -> Table {
 
 /// The attributes the vertices `bytes` of `target` export as.
 pub(super) fn exported(target: &Target<'_>, bytes: &[u8]) -> Result<Tables, String> {
-    let vertices =
-        Vertices::decode(target.layout, bytes, target.count).map_err(|error| error.to_string())?;
+    let vertices = Vertices::decode(target.layout, target.client, bytes, target.count)
+        .map_err(|error| error.to_string())?;
     attributes::attributes(&vertices, target.model).map(|mapped| tables(&mapped.attributes))
 }
 
@@ -203,6 +206,7 @@ impl Source {
 /// An element's format and the run of its semantic's values it holds.
 struct Span {
     format: Format,
+    client: Layout,
     first: usize,
     width: usize,
 }
@@ -257,6 +261,7 @@ pub(super) fn encode(target: &Target<'_>, tables: &Tables, skin: Skin) -> Result
         let source = Source::of(attribute, &map.sname);
         let span = Span {
             format,
+            client: target.client,
             first: usize::from(element.start) * format.values(),
             width: usize::from(element.count) * format.values(),
         };
@@ -272,6 +277,7 @@ pub(super) fn encode(target: &Target<'_>, tables: &Tables, skin: Skin) -> Result
     }
     Vertices {
         count: target.count,
+        layout: target.client,
         elements,
     }
     .encode(layout.stride)
@@ -325,7 +331,7 @@ fn element_values(
                     let target = at(position, component);
                     match context.quantisation.offset.get(component) {
                         Some(offset) if normalised => {
-                            scaled(span.format, target, *offset, context.quantisation.scale)
+                            scaled(span, target, *offset, context.quantisation.scale)
                         }
                         _ => target,
                     }
@@ -336,7 +342,7 @@ fn element_values(
             let name = if *tangent { "TANGENT" } else { "NORMAL" };
             let values = row(context.tables, name, vertex)?;
             let target = [at(values, 0), at(values, 1), at(values, 2)];
-            let found = direction(span.format, target);
+            let found = direction(span, target);
             let sign = at(values, 3);
             // The stored fourth value, where its sign is still the one `TANGENT` holds.
             let fourth = context
@@ -372,7 +378,7 @@ fn element_values(
                             .copied()
                             .unwrap_or(if channel == 3 { 1.0 } else { 0.0 });
                     if context.colour_bytes {
-                        byte_value(span.format, attributes::byte(value))
+                        byte_value(span, attributes::byte(value))
                     } else {
                         value
                     }
@@ -422,70 +428,59 @@ fn custom(
 }
 
 /// The value a byte stores in a colour element's format.
-fn byte_value(format: Format, byte: u8) -> f32 {
+fn byte_value(span: &Span, byte: u8) -> f32 {
     let mut values = [0.0; 4];
-    let format = if format == Format::Color4N {
+    let format = if span.format == Format::Color4N {
         Format::U8N
     } else {
-        format
+        span.format
     };
-    match format.read(&[byte, 0, 0, 0], &mut values) {
+    match format.read(span.client, &[byte, 0, 0, 0], &mut values) {
         Ok(()) => values[0],
         Err(_) => f32::from(byte) * U8N,
     }
 }
 
-/// The distance between two neighbouring values of a normalised integer format.
-fn step(format: Format) -> Option<f32> {
-    Some(match format {
-        Format::S16N => 1.0 / 32767.0,
-        Format::U16N => 1.0 / 65535.0,
-        Format::S8N => 1.0 / 127.0,
-        Format::U8N | Format::Color4N => U8N,
-        Format::Scmp3N => 1.0 / 511.0,
-        Format::Ucmp3N => 1.0 / 1023.0,
-        _ => return None,
-    })
-}
-
-/// The value `format` stores for `value`, `None` where it stores none.
-fn snap(format: Format, value: f32) -> Option<f32> {
+/// The value `span`'s format stores for `value`, `None` where it stores none.
+fn snap(span: &Span, value: f32) -> Option<f32> {
     let mut unit = [0; 4];
-    format.write(&[value; 4], &mut unit).ok()?;
+    span.format
+        .write(span.client, &[value; 4], &mut unit)
+        .ok()?;
     let mut values = [0.0; 4];
-    format.read(&unit, &mut values).ok()?;
+    span.format.read(span.client, &unit, &mut values).ok()?;
     Some(values[0])
 }
 
 /// The stored value of a normalised position axis: the one whose `offset + value * scale` is
 /// `target` where one is near, else the nearest.
-fn scaled(format: Format, target: f32, offset: f32, scale: f32) -> f32 {
+fn scaled(span: &Span, target: f32, offset: f32, scale: f32) -> f32 {
     let guess = if scale != 0.0 && scale.is_finite() {
         (target - offset) / scale
     } else {
         0.0
     };
-    let (Some(step), Some(base)) = (step(format), snap(format, guess)) else {
+    let (Some(step), Some(base)) = (span.format.step(span.client), snap(span, guess)) else {
         return guess;
     };
     [0.0, -1.0, 1.0, -2.0, 2.0]
         .into_iter()
-        .filter_map(|offsets: f32| snap(format, base + offsets * step))
+        .filter_map(|offsets: f32| snap(span, base + offsets * step))
         .find(|value| (offset + *value * scale).to_bits() == target.to_bits())
         .unwrap_or(base)
 }
 
 /// The stored values of a direction: those nearest `target` whose unit vector is `target`,
 /// where one is near; else the nearest.
-fn direction(format: Format, target: [f32; 3]) -> [f32; 3] {
+fn direction(span: &Span, target: [f32; 3]) -> [f32; 3] {
     let snapped = |values: [f32; 3]| -> Option<[f32; 3]> {
         Some([
-            snap(format, values[0])?,
-            snap(format, values[1])?,
-            snap(format, values[2])?,
+            snap(span, values[0])?,
+            snap(span, values[1])?,
+            snap(span, values[2])?,
         ])
     };
-    let (Some(step), Some(base)) = (step(format), snapped(target)) else {
+    let (Some(step), Some(base)) = (span.format.step(span.client), snapped(target)) else {
         return target;
     };
     if same(&attributes::unit(base), &target) {
