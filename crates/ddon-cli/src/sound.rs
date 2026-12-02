@@ -2,19 +2,19 @@
 //! folder is walked for its `.xsew` and `.sngw` files, which keep their relative paths under
 //! `<out>`; two inputs whose outputs would be the same file are both refused.
 //!
-//! `.xsew` (rSoundSourceMSADPCM) is read by [`ddon_schema::wave`] and decoded to 16-bit PCM
+//! `.xsew` (rSoundSourceMSADPCM) is read by [`ddon_client::wave`] and decoded to 16-bit PCM
 //! ([`decode`]). `.sngw` (rSoundSourceOggVorbis, the PC's streams) is read by
-//! [`ddon_schema::sound_source_ogg`] and its Ogg Vorbis decoded to 16-bit PCM.
+//! [`ddon_client::sound_source_ogg`] and its Ogg Vorbis decoded to 16-bit PCM.
 
 mod decode;
 
 use crate::Failure;
 use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
 use clap::{Args, ValueEnum};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::sound_source_ogg::OggVorbis;
-use ddon_schema::wave::Wave;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::sound_source_ogg::OggVorbis;
+use ddon_client::wave::Wave;
 use decode::Pcm;
 use rayon::prelude::*;
 use std::io::Write;

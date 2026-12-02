@@ -7,8 +7,10 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
-use ddon_container::{Archive, Cipher, Ciphering, Entry, EntryName, IdList, ResourceArchive};
-use ddon_explorer::{ClientFolder, Unavailable};
+use ddon_client::container::{
+    Archive, Cipher, Ciphering, Entry, EntryName, IdList, ResourceArchive,
+};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;

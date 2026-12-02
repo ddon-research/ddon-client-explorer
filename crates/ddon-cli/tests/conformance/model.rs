@@ -2,9 +2,9 @@
 //! byte for byte with its derived totals left out.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::model::ModelFile;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::model::ModelFile;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &["rDDOModelMontage", "rMaterial", "rModel"],

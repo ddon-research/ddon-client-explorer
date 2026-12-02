@@ -4,7 +4,7 @@
 use super::pages::{RANGE, Read};
 use super::sources::Header;
 use super::{Docs, Finding, Kind, Origin, Provenance, Resolved, SchemaClass, Side};
-use ddon_schema::FieldRow;
+use ddon_client::FieldRow;
 use std::collections::BTreeMap;
 
 /// What a class's comparison found, beyond its findings: how many rows were compared.

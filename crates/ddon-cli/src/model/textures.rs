@@ -11,8 +11,8 @@ use super::document::Builder;
 use super::sidecar::{MaterialMap, TextureMap};
 use crate::texture::encode_png;
 use crate::texture::format::Pixels;
-use ddon_schema::core::Resource;
-use ddon_schema::texture::Texture;
+use ddon_client::core::Resource;
+use ddon_client::texture::Texture;
 use gltf::json::{Image, Index};
 use std::collections::BTreeMap;
 

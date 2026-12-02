@@ -4,7 +4,7 @@
 //! inputs whose outputs would be the same file are both refused, never one written over the
 //! other.
 
-use ddon_explorer::Finding;
+use ddon_client_fs::Finding;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};

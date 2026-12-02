@@ -10,11 +10,11 @@ mod model_fixture;
 use ddon_cli::model::{
     Container, ImportError, ImportSource, Imported, Sidecar, Source, export, import,
 };
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::model::vertex::Format;
-use ddon_schema::model::{Model, ModelFile};
-use ddon_schema::shader::Effect;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::model::vertex::Format;
+use ddon_client::model::{Model, ModelFile};
+use ddon_client::shader::Effect;
 use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
 use gltf::json::mesh::Semantic;
 use gltf::json::validation::{Checked, USize64};

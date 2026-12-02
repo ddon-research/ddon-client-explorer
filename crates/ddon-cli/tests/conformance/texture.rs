@@ -3,9 +3,9 @@
 
 use crate::support::{FamilyInfo, context, format_of, walked};
 use ddon_cli::run;
-use ddon_schema::Layout;
-use ddon_schema::catalog::{Kind, ResourceId};
-use ddon_schema::core::FieldTable;
+use ddon_client::Layout;
+use ddon_client::catalog::{Kind, ResourceId};
+use ddon_client::core::FieldTable;
 use std::path::{Path, PathBuf};
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
@@ -70,7 +70,7 @@ fn a_sample_of_the_textures_converts_to_dds_and_png() {
 /// at, after the bit fields its word's row lists before it.
 fn format_code(path: &Path) -> u8 {
     use std::io::Read;
-    let rows = ddon_schema::texture::Texture::field_table(Layout::Pc);
+    let rows = ddon_client::texture::Texture::field_table(Layout::Pc);
     let format = rows
         .iter()
         .position(|row| row.name == "format")

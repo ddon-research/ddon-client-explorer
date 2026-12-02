@@ -20,9 +20,9 @@ mod sound;
 mod texture;
 
 use clap::{Parser, Subcommand};
-use ddon_container::Recompression;
-use ddon_explorer::ClientFolder;
-use ddon_schema::Layout;
+use ddon_client::Layout;
+use ddon_client::container::Recompression;
+use ddon_client_fs::ClientFolder;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -117,7 +117,7 @@ pub enum Failure {
     /// Listing or reading the input folder failed.
     Input(io::Error),
     /// The container layer refused its own setup (the cipher key).
-    Container(ddon_container::ContainerError),
+    Container(ddon_client::container::ContainerError),
     /// A class name no class the schema reads has.
     UnknownClass(String),
     /// An input this run cannot use, with the reason: an archive that does not read, an entry
@@ -218,11 +218,11 @@ where
 mod tests {
     use super::{Context, Failure, run};
     use crate::verify::Files;
-    use ddon_explorer::{ClientFolder, Unavailable};
-    use ddon_schema::Layout;
-    use ddon_schema::core::Resource;
-    use ddon_schema::tbl2::{Achievement, CAchievementData, Tbl2Body};
-    use ddon_schema::xfs::{AiFsm, Class, Xfs, XfsFile};
+    use ddon_client::Layout;
+    use ddon_client::core::Resource;
+    use ddon_client::tbl2::{Achievement, CAchievementData, Tbl2Body};
+    use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
+    use ddon_client_fs::{ClientFolder, Unavailable};
     use rstest::rstest;
     use std::io;
     use std::path::{Path, PathBuf};

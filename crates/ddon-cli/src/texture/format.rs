@@ -2,8 +2,8 @@
 //! pixel format its bytes are, the DDS file of that surface, and an RGBA image of one mip level
 //! with the channel transform MT's own `BCX_*` formats need.
 
-use ddon_schema::Layout;
-use ddon_schema::texture::Image;
+use ddon_client::Layout;
+use ddon_client::texture::Image;
 use image::RgbaImage;
 use image_dds::{ImageFormat, Surface};
 

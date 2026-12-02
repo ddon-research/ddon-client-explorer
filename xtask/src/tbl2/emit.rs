@@ -1,4 +1,4 @@
-//! The class table's text: a Rust module of `ddon-schema`'s typed rTbl2 classes, each cited to
+//! The class table's text: a Rust module of `ddon-client`'s typed rTbl2 classes, each cited to
 //! its sources. Every readable class is a version enum (its `getDataVersion()` variant, then the
 //! raw `Unknown`) over `Tbl2Body<Head, Record>`; each record, head and list element is a binrw
 //! struct with its field table derived, its fields in the order the load reads them. A run of

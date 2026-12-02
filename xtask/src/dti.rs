@@ -1,4 +1,4 @@
-//! `cargo xtask dti --source <docs> [--check]`: writes `ddon-explorer`'s DTI table from the
+//! `cargo xtask dti --source <docs> [--check]`: writes `ddon-client`'s DTI table from the
 //! client documentation's extension table, or checks that the committed one is what it writes.
 //!
 //! Each row of the "Extension to class" table gives a resource class's extension (`getExt`),
@@ -13,7 +13,7 @@ use std::path::Path;
 
 /// Where the table goes.
 pub const TABLE: Target<'static> = Target {
-    path: "crates/ddon-explorer/src/dti_table.rs",
+    path: "crates/ddon-client/src/dti_table.rs",
     task: "dti",
 };
 

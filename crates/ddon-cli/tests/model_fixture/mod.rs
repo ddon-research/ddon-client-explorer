@@ -1,11 +1,11 @@
 //! A model of one triangle and the effect file whose input layout its vertices are in, for the
 //! model tests.
 
-use ddon_schema::Text;
-use ddon_schema::core::Word;
-use ddon_schema::model::vertex::Format;
-use ddon_schema::model::{Joint, MaterialName, Model, ModelInfo, Primitive};
-use ddon_schema::shader::{ConstantBuffer, Effect, InputElement, InputLayout, Object, ObjectBody};
+use ddon_client::Text;
+use ddon_client::core::Word;
+use ddon_client::model::vertex::Format;
+use ddon_client::model::{Joint, MaterialName, Model, ModelInfo, Primitive};
+use ddon_client::shader::{ConstantBuffer, Effect, InputElement, InputLayout, Object, ObjectBody};
 
 /// The material name of every primitive.
 pub(crate) const MATERIAL: &str = "body";

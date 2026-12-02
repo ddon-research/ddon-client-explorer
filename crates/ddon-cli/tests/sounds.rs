@@ -8,10 +8,10 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
-use ddon_explorer::{ClientFolder, Unavailable};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::wave::{Chunk, Wave};
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::wave::{Chunk, Wave};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;
@@ -69,7 +69,7 @@ struct Synthetic {
 
 impl Synthetic {
     /// The `.xsew` file, through the schema's writer.
-    fn write(&self, layout: Layout) -> Result<Vec<u8>, ddon_schema::Error> {
+    fn write(&self, layout: Layout) -> Result<Vec<u8>, ddon_client::Error> {
         let format = &self.format;
         let mut fmt = Vec::new();
         for half in [format.tag, format.channels] {

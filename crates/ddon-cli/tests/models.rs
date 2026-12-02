@@ -9,13 +9,13 @@
 mod model_fixture;
 
 use ddon_cli::model::{Container, Exported, Sidecar, Source, export};
-use ddon_schema::core::{RelOffset, Resource, Rest};
-use ddon_schema::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
-use ddon_schema::model::vertex::Format;
-use ddon_schema::model::{Model, Primitive};
-use ddon_schema::shader::Effect;
-use ddon_schema::texture::{Header, Image, Texture};
-use ddon_schema::{Layout, Text};
+use ddon_client::core::{RelOffset, Resource, Rest};
+use ddon_client::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
+use ddon_client::model::vertex::Format;
+use ddon_client::model::{Model, Primitive};
+use ddon_client::shader::Effect;
+use ddon_client::texture::{Header, Image, Texture};
+use ddon_client::{Layout, Text};
 use gltf::Semantic;
 use gltf::accessor::{DataType, Dimensions};
 use model_fixture::{Extra, MATERIAL, effect, element, extra, model};

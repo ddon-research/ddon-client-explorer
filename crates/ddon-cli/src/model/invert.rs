@@ -15,9 +15,9 @@
 
 use super::attributes::{self, Attribute, Values};
 use super::sidecar::{ElementMap, Kept, Replaced};
-use ddon_schema::model::Model;
-use ddon_schema::model::vertex::{ElementValues, Format, Quantisation, Vertices};
-use ddon_schema::shader::{InputElement, InputLayout};
+use ddon_client::model::Model;
+use ddon_client::model::vertex::{ElementValues, Format, Quantisation, Vertices};
+use ddon_client::shader::{InputElement, InputLayout};
 use gltf::json::mesh::Semantic;
 use std::collections::BTreeMap;
 

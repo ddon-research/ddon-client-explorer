@@ -1,9 +1,8 @@
 [workspace]
 members = [
     "crates/ddon-client-derive",
-    "crates/ddon-schema",
-    "crates/ddon-container",
-    "crates/ddon-explorer",
+    "crates/ddon-client",
+    "crates/ddon-client-fs",
     "crates/ddon-cli",
     "xtask",
 ]
@@ -20,10 +19,9 @@ repository = "https://github.com/ddon-research/ddon-client-explorer"
 publish = false
 
 [workspace.dependencies]
-ddon-schema = { path = "crates/ddon-schema" }
+ddon-client = { path = "crates/ddon-client" }
 ddon-client-derive = { path = "crates/ddon-client-derive" }
-ddon-explorer = { path = "crates/ddon-explorer" }
-ddon-container = { path = "crates/ddon-container" }
+ddon-client-fs = { path = "crates/ddon-client-fs" }
 ddon-cli = { path = "crates/ddon-cli" }
 
 # The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR

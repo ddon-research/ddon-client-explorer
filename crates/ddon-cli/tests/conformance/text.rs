@@ -2,9 +2,9 @@
 //! writes with its derived fields left out.
 
 use crate::support::{FamilyInfo, format_of, shown, walked};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::gui_message::{GuiMessage, Package};
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::gui_message::{GuiMessage, Package};
 use std::path::PathBuf;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {

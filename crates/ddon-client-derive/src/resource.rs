@@ -108,7 +108,7 @@ fn add_binrw(attrs: &mut Vec<Attribute>, args: &Args) {
         [
             parse_quote!(#[::binrw::binrw]),
             parse_quote! {
-                #[brw(little, #(magic = #magic,)* import_raw(ctx: ::ddon_schema::core::Ctx))]
+                #[brw(little, #(magic = #magic,)* import_raw(ctx: ::ddon_client::core::Ctx))]
             },
         ],
     );
@@ -169,7 +169,7 @@ fn expand_enum(args: &Args, mut item: ItemEnum) -> syn::Result<TokenStream> {
         version.attrs.push(parse_quote_spanned! {span=>
             #[br(assert(
                 !matches!(version, #(#literals)|*),
-                ::ddon_schema::core::KNOWN_VERSION
+                ::ddon_client::core::KNOWN_VERSION
             ))]
         });
     }
@@ -193,10 +193,10 @@ fn impl_resource(
     let mut arms = Vec::new();
     for (ident, version) in known {
         let status = if args.season2.as_ref() == Some(ident) {
-            quote!(::ddon_schema::core::VersionStatus::Season2)
+            quote!(::ddon_client::core::VersionStatus::Season2)
         } else {
             let version = version.base10_parse::<u32>()?;
-            quote!(::ddon_schema::core::VersionStatus::Other(#version))
+            quote!(::ddon_client::core::VersionStatus::Other(#version))
         };
         arms.push(quote!(Self::#ident { .. } => #status,));
     }
@@ -209,17 +209,17 @@ fn impl_resource(
     } = args;
     let family = family
         .iter()
-        .map(|family| quote!(const FAMILY: ::ddon_schema::core::Family = #family;));
+        .map(|family| quote!(const FAMILY: ::ddon_client::core::Family = #family;));
     let season2_version = season2.map_or_else(
         || quote!(::core::option::Option::None),
         |version| quote!(::core::option::Option::Some(#version)),
     );
     let version_status = season2.map(|_| {
         quote! {
-            fn version_status(&self) -> ::ddon_schema::core::VersionStatus {
+            fn version_status(&self) -> ::ddon_client::core::VersionStatus {
                 match self {
                     #(#arms)*
-                    Self::Unknown { version, .. } => ::ddon_schema::core::VersionStatus::Unknown(
+                    Self::Unknown { version, .. } => ::ddon_client::core::VersionStatus::Unknown(
                         ::core::convert::From::from(*version),
                     ),
                 }
@@ -227,28 +227,28 @@ fn impl_resource(
         }
     });
     Ok(quote! {
-        impl ::ddon_schema::core::Resource for #name {
+        impl ::ddon_client::core::Resource for #name {
             const CLASS: &'static str = #class;
             const EXTENSION: &'static str = #ext;
-            const PS4: ::ddon_schema::core::Ps4Route = #ps4;
+            const PS4: ::ddon_client::core::Ps4Route = #ps4;
             #(#family)*
             const SEASON2_VERSION: ::core::option::Option<u32> = #season2_version;
 
             fn parse(
                 bytes: &[u8],
-                ctx: ::ddon_schema::core::Ctx,
+                ctx: ::ddon_client::core::Ctx,
             ) -> ::core::result::Result<
-                ::ddon_schema::core::Parsed<Self>,
-                ::ddon_schema::Error,
+                ::ddon_client::core::Parsed<Self>,
+                ::ddon_client::Error,
             > {
-                ::ddon_schema::core::parse_binrw(bytes, ctx, #class)
+                ::ddon_client::core::parse_binrw(bytes, ctx, #class)
             }
 
             fn emit(
                 &self,
-                ctx: ::ddon_schema::core::Ctx,
-            ) -> ::core::result::Result<::std::vec::Vec<u8>, ::ddon_schema::Error> {
-                ::ddon_schema::core::emit_binrw(self, ctx)
+                ctx: ::ddon_client::core::Ctx,
+            ) -> ::core::result::Result<::std::vec::Vec<u8>, ::ddon_client::Error> {
+                ::ddon_client::core::emit_binrw(self, ctx)
             }
 
             #version_status

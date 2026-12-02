@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 ddon-cli.workspace = true
-ddon-schema.workspace = true
+ddon-client.workspace = true
 clap.workspace = true
 pulldown-cmark.workspace = true
 serde.workspace = true

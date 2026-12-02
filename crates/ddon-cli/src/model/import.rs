@@ -23,7 +23,7 @@ use super::export::{centre, mode};
 use super::invert::{self, Skin, Table, Tables, Target};
 use super::sidecar::{Extent, FORMAT, PrimitiveMap, Sidecar, digest};
 use super::{ImportError, ImportSource, Imported};
-use ddon_schema::model::{Model, Primitive};
+use ddon_client::model::{Model, Primitive};
 use gltf::accessor::{DataType, Dimensions};
 use gltf::mesh::Semantic;
 use std::collections::BTreeMap;

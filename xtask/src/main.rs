@@ -45,7 +45,7 @@ enum Task {
     Coverage,
     /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests): the whole gate.
     Check,
-    /// Writes ddon-schema's rTbl2 class table from a C++ source tree's headers and
+    /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
     Tbl2 {
         /// The ddon-data-s2 checkout (its `recompilation/src`).
@@ -65,7 +65,7 @@ enum Task {
     /// reports each disagreement with the side the declaring header supports. Fails when it
     /// finds a disagreement or a page it cannot read.
     DocsCheck(DocsCheckArgs),
-    /// Writes ddon-explorer's DTI table from the client documentation's extension table.
+    /// Writes ddon-client's DTI table from the client documentation's extension table.
     Dti {
         /// The client documentation folder (its `reference/versions-and-extensions.md`).
         #[arg(long)]

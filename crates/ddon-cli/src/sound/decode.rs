@@ -1,17 +1,17 @@
 //! A sound's samples as 16-bit PCM: a wave's Microsoft ADPCM decoded by symphonia's codec, its
 //! 16-bit PCM as stored, every other encoding refused with its reason; a stream's Ogg Vorbis
-//! ([`ddon_schema::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
+//! ([`ddon_client::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
 //! codec, its first audio track's packets with the encoder's delay and padding trimmed.
 //!
-//! The `fmt ` chunk's fields are read here from [`ddon_schema::wave`]'s chunk bytes:
+//! The `fmt ` chunk's fields are read here from [`ddon_client::wave`]'s chunk bytes:
 //! `WAVEFORMATEX` (`wFormatTag`, `nChannels`, `nSamplesPerSec`, `nAvgBytesPerSec`,
 //! `nBlockAlign`, `wBitsPerSample`, `cbSize`; Microsoft and IBM, *Multimedia Programming
 //! Interface and Data Specifications 1.0*, 1991) and for tag 2 `ADPCMWAVEFORMAT`'s
 //! `wSamplesPerBlock`, `wNumCoef` and the coefficient pairs (`mmreg.h`; *Multimedia Standards
 //! Update*, 1994).
 
-use ddon_schema::sound_source_ogg::OggVorbis;
-use ddon_schema::wave::Wave;
+use ddon_client::sound_source_ogg::OggVorbis;
+use ddon_client::wave::Wave;
 use symphonia_codec_adpcm::AdpcmDecoder;
 use symphonia_codec_vorbis::VorbisDecoder;
 use symphonia_core::audio::Channels;

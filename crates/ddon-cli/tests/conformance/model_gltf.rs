@@ -5,11 +5,11 @@
 
 use crate::support::{FamilyInfo, walked};
 use ddon_cli::model::{Container, ImportSource, Sidecar, Source, export, import};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::material::Material;
-use ddon_schema::model::{Model, ModelFile};
-use ddon_schema::shader::Shader;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::material::Material;
+use ddon_client::model::{Model, ModelFile};
+use ddon_client::shader::Shader;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

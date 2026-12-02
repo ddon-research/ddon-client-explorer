@@ -3,10 +3,10 @@
 //! vertex is one of its model's joints; the primitives are counted by input layout.
 
 use crate::support::{FamilyInfo, walked};
-use ddon_schema::Layout;
-use ddon_schema::core::Resource;
-use ddon_schema::model::{Model, ModelFile};
-use ddon_schema::shader::{Effect, Shader};
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::model::{Model, ModelFile};
+use ddon_client::shader::{Effect, Shader};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -95,9 +95,9 @@ fn one(
     index: usize,
     effect: &Effect,
     tally: &mut Tally,
-) -> Result<(), ddon_schema::Error> {
+) -> Result<(), ddon_client::Error> {
     let primitive = &model.primitives[index];
-    let layout = primitive.inputlayout & ddon_schema::model::vertex::HANDLE_INDEX;
+    let layout = primitive.inputlayout & ddon_client::model::vertex::HANDLE_INDEX;
     let object = usize::try_from(layout).ok().and_then(|index| effect.objects.get(index));
     let name = object
         .and_then(Option::as_ref)
@@ -111,7 +111,7 @@ fn one(
     let vertices = model.vertices(index, effect)?;
     let stored = &model.vertices[primitive.vertex_range()?];
     if vertices.encode(u16::from(primitive.vertex_stride))? != stored {
-        return Err(ddon_schema::Error::Invalid {
+        return Err(ddon_client::Error::Invalid {
             what: "a primitive's vertices",
             why: "they encode back to other bytes",
         });

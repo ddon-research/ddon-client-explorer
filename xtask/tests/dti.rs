@@ -87,7 +87,7 @@ fn a_written_table_checks_current_and_a_changed_page_does_not() {
     let error = dti::run(root.path(), &docs, Mode::Check).expect_err("the table is stale");
     assert_eq!(
         error.to_string(),
-        "crates/ddon-explorer/src/dti_table.rs is not what `cargo xtask dti` writes: regenerate it"
+        "crates/ddon-client/src/dti_table.rs is not what `cargo xtask dti` writes: regenerate it"
     );
 }
 

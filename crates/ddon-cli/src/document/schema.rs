@@ -3,8 +3,8 @@
 //! name, with the definitions they use.
 
 use super::{Document, TextureData};
-use ddon_schema::catalog::{AnyResource, ResourceId};
-use ddon_schema::core::Family;
+use ddon_client::catalog::{AnyResource, ResourceId};
+use ddon_client::core::Family;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;

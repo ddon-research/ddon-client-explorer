@@ -6,11 +6,12 @@
 
 use crate::support::{run_cli, shown, walked};
 use ddon_cli::document::{self, TextForm};
-use ddon_container::{Archive, Cipher, Entry};
-use ddon_explorer::{class_of, entry_file, extension_of};
-use ddon_schema::Layout;
-use ddon_schema::catalog::{self, ClassInfo};
-use ddon_schema::core::Family;
+use ddon_client::Layout;
+use ddon_client::catalog::{self, ClassInfo};
+use ddon_client::container::{Archive, Cipher, Entry};
+use ddon_client::core::Family;
+use ddon_client::dti::{class_of, extension_of};
+use ddon_client_fs::entry_file;
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

@@ -4,8 +4,8 @@
 
 use crate::Failure;
 use clap::{Args, ValueEnum};
-use ddon_schema::catalog::{self, ClassInfo};
-use ddon_schema::{FieldRow, Layout};
+use ddon_client::catalog::{self, ClassInfo};
+use ddon_client::{FieldRow, Layout};
 use serde::Serialize;
 use std::io::Write;
 

@@ -15,8 +15,8 @@ use anyhow::{Result, anyhow, bail};
 use clap::Args;
 use ddon_cli::fields;
 use ddon_cli::verify::Files;
-use ddon_schema::catalog::ClassInfo;
-use ddon_schema::{FieldRow, Layout};
+use ddon_client::catalog::ClassInfo;
+use ddon_client::{FieldRow, Layout};
 pub use diff::{Agreement, agree};
 use diff::{ReadHeader, Tally};
 use pages::{Member, Page, TypeTable};
@@ -351,11 +351,11 @@ pub fn run(args: &DocsCheckArgs, files: &Files, out: &mut impl Write) -> Result<
     let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)
         .map_err(|failure| anyhow!("{failure}"))?
         .into_iter()
-        .partition(|format| format.family == ddon_schema::core::Family::Xfs);
+        .partition(|format| format.family == ddon_client::core::Family::Xfs);
     let mut classes = Vec::new();
     for format in formats {
         let rows = format.field_table(Layout::Ps4);
-        let provenance = if format.family == ddon_schema::core::Family::Tbl2 {
+        let provenance = if format.family == ddon_client::core::Family::Tbl2 {
             Provenance::LoadData
         } else {
             Provenance::Module
