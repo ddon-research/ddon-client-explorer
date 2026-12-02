@@ -44,6 +44,7 @@
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
 
+pub mod browser_font;
 mod bytes;
 pub mod catalog;
 pub mod character_edit;
@@ -56,6 +57,7 @@ pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
 mod float;
+pub mod gui_font;
 pub mod gui_message;
 pub mod material;
 pub mod model;
