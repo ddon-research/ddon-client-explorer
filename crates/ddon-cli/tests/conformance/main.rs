@@ -40,6 +40,7 @@ families!(
     tbl2,
     xfs,
     effect,
+    gui,
     material,
     model,
     model_gltf,
