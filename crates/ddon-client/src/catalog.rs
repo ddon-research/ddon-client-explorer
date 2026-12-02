@@ -129,6 +129,8 @@ crate::tbl2::with_tables! {
     ModelMontage(crate::montage::ModelMontage);
     PlPartsInfo(crate::parts_info::PlPartsInfo);
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
+    NpcEditData(crate::npc_edit::NpcEditData);
+    CharacterEdit(crate::character_edit::CharacterEdit);
     MotionList(crate::motion_list::MotionList);
     StageAdjoinList(crate::stage_adjoin::StageAdjoinList);
     Zone(crate::zone::Zone);
