@@ -31,6 +31,7 @@ pub mod document;
 pub mod fields;
 pub mod modding;
 pub mod model;
+pub mod motion;
 pub mod verify;
 
 /// Reads, writes and exports the files of a Dragon's Dogma Online client folder.
@@ -81,6 +82,9 @@ enum Command {
     /// Convert models to glTF.
     #[command(subcommand)]
     Model(model::ModelCommand),
+    /// Convert motion lists to glTF animations and back.
+    #[command(subcommand)]
+    Motion(motion::MotionCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -197,6 +201,7 @@ where
         Command::Sound(args) => sound::run(&args, out)?,
         Command::Shader(args) => shader::run(&args, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
+        Command::Motion(command) => motion::run(&command, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,

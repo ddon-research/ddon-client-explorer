@@ -51,6 +51,8 @@ globset = "0.4"
 # (base16ct, Apache-2.0 OR MIT).
 sha2 = "0.11"
 base16ct = { version = "1.0", features = ["alloc"] }
+# A relative path between two folders, for a document's URIs (MIT OR Apache-2.0).
+pathdiff = "0.2"
 rayon = "1.12"
 tempfile = "3.27"
 # `shader extract --disasm` finds `fxc` on PATH (which, MIT).

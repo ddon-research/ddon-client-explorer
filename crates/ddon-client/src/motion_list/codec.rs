@@ -561,6 +561,30 @@ fn quantise(value: [f32; 4], at: usize, field: Field, ex: &ParamEx) -> Result<u1
     Ok(stored as u16)
 }
 
+/// The step between neighbouring stored values of each of x, y, z and w in `kind`'s keys, `ex`
+/// the track's range and bottom: `range / S` for a quantised component, `4 · 2⁻¹⁴` for a
+/// `T_POLAR3KEY` one and 0 for a float; `None` for a component the key does not store. A
+/// quantised type with no range and bottom, and a constant type or one with no key codec, are
+/// refused by name.
+pub fn steps(kind: TrackType, ex: Option<&ParamEx>) -> Result<[Option<f32>; 4], Error> {
+    if kind.key_size()? == 0 {
+        return Err(CONSTANT);
+    }
+    Ok(match kind {
+        TrackType::LinearKey | TrackType::Vector3 => [Some(0.0), Some(0.0), Some(0.0), None],
+        TrackType::Quaternion4 => [Some(0.0); 4],
+        TrackType::Polar3Key => [Some(1.0 / POLAR_64); 4],
+        _ => {
+            let (field, ex) = (field(kind)?, ex_of(ex)?);
+            let mut steps = [None; 4];
+            for &at in stored_components(kind) {
+                steps[at] = Some(ex.range[at] / field.scale);
+            }
+            steps
+        }
+    })
+}
+
 /// The bytes of a key of `kind` that holds `value` for `frames` frames, `ex` the track's
 /// `MOTION_PARAM_EX`: [`decode`]'s inverse for every stored value. A frame count past its
 /// field, a component its field cannot hold, a quantised key with no range and bottom, and a

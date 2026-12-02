@@ -13,6 +13,8 @@
 
 mod archive;
 mod modding;
+#[path = "../motion_gltf/mod.rs"]
+mod motion_gltf;
 mod support;
 
 use ddon_cli::document::{self, TextForm};
