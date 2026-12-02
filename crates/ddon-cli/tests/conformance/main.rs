@@ -2,7 +2,8 @@
 //! loose file of each class the schema knows reads, writes back byte for byte, and a file of a
 //! class whose PS4 layout differs (XFS, rTexture, rGUIMessage…) also crosses to it and back, but
 //! for the rMotionList files its PS4 writer refuses by name; every loose file imports back from
-//! its JSON and YAML export. Each family's own checks are in its module, with what it adds to
+//! its JSON and YAML export; the classes with files and no reader are listed, and their number
+//! only falls. Each family's own checks are in its module, with what it adds to
 //! these (its classes counted by version status, crossed, or read beside `rom`). Without the
 //! folder each test reports `unavailable` and checks nothing. The folder is walked once
 //! (370,000 files; tens of seconds cold).
@@ -18,7 +19,7 @@ mod motion_gltf;
 mod support;
 
 use ddon_cli::document::{self, TextForm};
-use ddon_cli::verify::{self, ClassReport, Files};
+use ddon_cli::verify::{self, ClassReport, Files, UnreadTally};
 use ddon_client::Layout;
 use ddon_client::catalog::{ClassInfo, Kind, ResourceId};
 use ddon_client::core::{Family, VersionStatus};
@@ -62,6 +63,41 @@ fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static st
         .flat_map(|family| field(family))
         .copied()
         .collect()
+}
+
+/// The most classes with files under `rom` that may have no reader: a new reader lowers it,
+/// and nothing raises it.
+const UNREAD_CLASSES: usize = 92;
+
+#[test]
+fn the_classes_with_files_and_no_reader_only_fall() {
+    let Some((rom, _)) = walked() else {
+        return;
+    };
+    let files = Files {
+        walk: |_| Ok(WALKED.get().cloned().unwrap_or_default()),
+        read: |path| std::fs::read(path),
+    };
+    let unread = verify::unread(&rom, &files).expect("the folder lists");
+    for line in &unread {
+        eprintln!(
+            "conformance: unread: .{} {}: {} files",
+            line.extension,
+            line.class.unwrap_or("no class"),
+            line.files
+        );
+    }
+    let tally = UnreadTally::of(&unread);
+    eprintln!(
+        "conformance: classes with files and no reader: {} ({} files); extensions with no \
+         class: {} ({} files)",
+        tally.classes, tally.class_files, tally.unclassed, tally.unclassed_files
+    );
+    assert!(
+        tally.classes <= UNREAD_CLASSES,
+        "{} classes with files and no reader, past the {UNREAD_CLASSES} allowed",
+        tally.classes
+    );
 }
 
 #[test]
