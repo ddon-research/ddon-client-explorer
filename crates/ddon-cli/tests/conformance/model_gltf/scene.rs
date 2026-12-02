@@ -359,6 +359,8 @@ pub(super) struct Census {
     pub(super) blending: usize,
     /// The alpha modes the documents give, by name.
     pub(super) alpha_modes: BTreeMap<String, usize>,
+    /// Materials whose alpha test has no glTF alpha mode, by `alphatest_func`.
+    pub(super) alpha_warnings: BTreeMap<u8, usize>,
     /// Materials whose `tEmissionMap` names a texture.
     pub(super) emission: usize,
     /// The normal and tangent elements' formats, by semantic.
@@ -377,6 +379,7 @@ impl Census {
         into(&mut self.hidden, other.hidden);
         into(&mut self.alphatest, other.alphatest);
         into(&mut self.alpha_modes, other.alpha_modes);
+        into(&mut self.alpha_warnings, other.alpha_warnings);
         into(&mut self.direction_formats, other.direction_formats);
         self.materials += other.materials;
         self.blending += other.blending;

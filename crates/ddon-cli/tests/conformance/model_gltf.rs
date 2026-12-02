@@ -280,6 +280,12 @@ fn census(
         else {
             continue;
         };
+        if map.alpha_warning.is_some() {
+            *census
+                .alpha_warnings
+                .entry(info.alphatest_func)
+                .or_default() += 1;
+        }
         if info.alphatest {
             *census
                 .alphatest
@@ -464,6 +470,12 @@ fn report(scene: &Scene, census: &Census) {
     );
     for (mode, count) in &census.alpha_modes {
         eprintln!("conformance: glTF alpha mode {mode}: {count} materials");
+    }
+    for (func, count) in &census.alpha_warnings {
+        eprintln!(
+            "conformance: glTF materials drawn opaque, alphatest_func {func} has no glTF alpha \
+             mode: {count}"
+        );
     }
     for ((sname, format), count) in &census.direction_formats {
         eprintln!("conformance: glTF {sname} elements in {format}: {count}");

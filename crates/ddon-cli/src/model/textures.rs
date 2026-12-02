@@ -115,6 +115,7 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
         material: None,
         dti: None,
         textures: Vec::new(),
+        alpha_warning: None,
     };
     let Some(materials) = source.materials else {
         return map;

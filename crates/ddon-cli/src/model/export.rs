@@ -14,9 +14,10 @@
 //! `lod` mask without the first level) keeps its mesh with no node, so that no viewer draws it
 //! and the import still finds it by its `extras`.
 //!
-//! A material's alpha follows its `MATERIAL_INFO`: `MASK` at `alphatest_ref / 255` where
-//! `alphatest` is set, `BLEND` where its blend state blends the first render target, else
-//! `OPAQUE`. Its metalness is 0, and its `tEmissionMap` is its emissive texture.
+//! A material's alpha follows its `MATERIAL_INFO`: `BLEND` where its blend state blends the
+//! first render target; else, where `alphatest` is set, `MASK` at the least alpha its
+//! `alphatest_func` passes against `alphatest_ref`; else `OPAQUE`. The alpha test itself is in
+//! the material's `extras`. Its metalness is 0, and its `tEmissionMap` is its emissive texture.
 
 use super::attributes;
 use super::document::{Builder, Stored, Use, extras};
@@ -109,6 +110,17 @@ struct MaterialExtras<'a> {
     material: Option<usize>,
     dti: Option<u32>,
     textures: &'a [TextureMap],
+    /// The alpha test, where `alphatest` is set: the document's alpha mode does not always
+    /// hold it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alphatest: Option<AlphaTest>,
+}
+
+/// A material's alpha test: its `nDraw::COMPARISON_FUNC` and its reference value.
+#[derive(Serialize)]
+struct AlphaTest {
+    alphatest_func: u8,
+    alphatest_ref: u8,
 }
 
 pub(super) fn export(
@@ -121,17 +133,17 @@ pub(super) fn export(
     let joint_nodes = joints(&mut builder, &model.joints);
     let skin = (!model.joints.is_empty()).then(|| skin(&mut builder, model));
     let mut images = Images::new(name);
-    let materials: Vec<MaterialMap> = model
+    let mut materials: Vec<MaterialMap> = model
         .materials
         .iter()
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
-    for material in &materials {
+    for material in &mut materials {
         let info = material
             .material
             .and_then(|index| source.materials?.materials.get(index));
-        let mut gltf_material = gltf_material(&mut builder, material, &mut images);
-        alpha(&mut gltf_material, info, source.effect);
+        let mut gltf_material = gltf_material(&mut builder, material, info, &mut images);
+        material.alpha_warning = alpha(&mut gltf_material, info, source.effect);
         builder.root.push(gltf_material);
     }
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
@@ -639,13 +651,22 @@ fn gaps(buffer: &[u8], covered: impl Iterator<Item = Range<usize>>) -> Vec<Gap> 
 }
 
 /// The glTF material of a material map: its albedo and normal textures, the rest in `extras`.
-fn gltf_material(builder: &mut Builder, map: &MaterialMap, images: &mut Images) -> Material {
+fn gltf_material(
+    builder: &mut Builder,
+    map: &MaterialMap,
+    info: Option<&MaterialInfo>,
+    images: &mut Images,
+) -> Material {
     let mut material = Material {
         name: Some(map.name.clone()),
         extras: extras(&MaterialExtras {
             material: map.material,
             dti: map.dti,
             textures: &map.textures,
+            alphatest: info.filter(|info| info.alphatest).map(|info| AlphaTest {
+                alphatest_func: info.alphatest_func,
+                alphatest_ref: info.alphatest_ref,
+            }),
         }),
         ..Material::default()
     };
@@ -691,18 +712,41 @@ fn gltf_material(builder: &mut Builder, map: &MaterialMap, images: &mut Images) 
     material
 }
 
-/// `material`'s alpha from its `MATERIAL_INFO`: `MASK` at `alphatest_ref / 255` where
-/// `alphatest` is set, `BLEND` where its blend state blends, else `OPAQUE`.
-fn alpha(material: &mut Material, info: Option<&MaterialInfo>, effect: &Effect) {
-    let Some(info) = info else {
-        return;
-    };
-    if info.alphatest {
-        material.alpha_mode = Checked::Valid(AlphaMode::Mask);
-        material.alpha_cutoff = Some(AlphaCutoff(f32::from(info.alphatest_ref) / 255.0));
-    } else if blends(effect, info.bsstate) {
+/// `nDraw::COMPARISON_FUNC`'s `GREATER`: the alpha passes above the reference.
+const GREATER: u8 = 4;
+/// `nDraw::COMPARISON_FUNC`'s `GREATER_EQUAL`: the alpha passes at the reference and above.
+const GREATER_EQUAL: u8 = 6;
+/// `nDraw::COMPARISON_FUNC`'s `ALWAYS`: every alpha passes.
+const ALWAYS: u8 = 7;
+
+/// `material`'s alpha from its `MATERIAL_INFO`: `BLEND` where its blend state blends the
+/// first render target; else, where `alphatest` is set, `MASK` at the least alpha the test
+/// passes in 8 bits (`(alphatest_ref + 1) / 255` for `GREATER`, `alphatest_ref / 255` for
+/// `GREATER_EQUAL`), `OPAQUE` for `ALWAYS`; else `OPAQUE`. A test of any other function draws
+/// opaque, and the reason is returned for the sidecar.
+fn alpha(material: &mut Material, info: Option<&MaterialInfo>, effect: &Effect) -> Option<String> {
+    let info = info?;
+    if blends(effect, info.bsstate) {
         material.alpha_mode = Checked::Valid(AlphaMode::Blend);
+        return None;
     }
+    if !info.alphatest {
+        return None;
+    }
+    let least = match info.alphatest_func {
+        GREATER => u16::from(info.alphatest_ref) + 1,
+        GREATER_EQUAL => u16::from(info.alphatest_ref),
+        ALWAYS => return None,
+        func => {
+            return Some(format!(
+                "alphatest_func {func} (alphatest_ref {}) has no glTF alpha mode: drawn opaque",
+                info.alphatest_ref
+            ));
+        }
+    };
+    material.alpha_mode = Checked::Valid(AlphaMode::Mask);
+    material.alpha_cutoff = Some(AlphaCutoff(f32::from(least) / 255.0));
+    None
 }
 
 /// `nDraw::BLEND_DESC::blend_enable`'s bit of the first render target: the bit after
