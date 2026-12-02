@@ -436,7 +436,7 @@ fn mesh(
     let mode = mode(primitive.topology)
         .ok_or_else(|| format!("topology {} has no glTF mode", primitive.topology))?;
     let vertices = model
-        .vertices(index, source.effect)
+        .vertices(index, source.effect, source.layout)
         .map_err(|error| error.to_string())?;
     let mapped = attributes::attributes(&vertices, model)?;
     let layout = primitive
@@ -444,6 +444,7 @@ fn mesh(
         .map_err(|error| error.to_string())?;
     let target = Target {
         layout,
+        client: source.layout,
         elements: &mapped.elements,
         model,
         count: vertices.count,
@@ -480,13 +481,12 @@ fn mesh(
     if !attributes.contains_key(&Checked::Valid(Semantic::TexCoords(0))) {
         material = material.map(|material| untextured(builder, material, model.materials.len()));
     }
-    let layout = map.input_layout.as_deref();
     let mesh = builder.root.push(Mesh {
         extensions: None,
         extras: extras(&PrimitiveExtras {
             primitive: index,
             inputlayout: primitive.inputlayout,
-            input_layout: layout,
+            input_layout: map.input_layout.as_deref(),
             lod: primitive.lod,
             parts_no: primitive.parts_no,
             material_no: primitive.material_no,

@@ -150,7 +150,7 @@ fn attributes(gltf: &gltf::Gltf) -> Vec<(Semantic, DataType, Dimensions, bool)> 
 #[rstest]
 #[case::position_f32(extra(vec![], &[]), Semantic::Positions, DataType::F32, Dimensions::Vec3, false)]
 #[case::normal_packed(
-    extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[0xff, 0xfd, 0xf7, 0xdf]),
+    extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[0xff, 0xfd, 0xf7, 0xff]),
     Semantic::Normals, DataType::F32, Dimensions::Vec3, false
 )]
 #[case::normal_s8n(

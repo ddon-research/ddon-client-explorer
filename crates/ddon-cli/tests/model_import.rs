@@ -77,7 +77,7 @@ fn four_joints() -> Extra {
 
 #[rstest]
 #[case::position_only(extra(vec![], &[]), 0)]
-#[case::normal_packed(extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[0xff, 0xfd, 0xf7, 0xdf]), 0)]
+#[case::normal_packed(extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[0xff, 0xfd, 0xf7, 0xff]), 0)]
 #[case::normal_shorter_than_unit(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[127, 187, 227, 0]), 0)]
 #[case::normal_of_no_length(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[127, 127, 127, 0]), 0)]
 #[case::tangent_and_sign(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[254, 127, 127, 0]), 0)]
@@ -264,7 +264,9 @@ fn a_moved_vertex_and_an_added_triangle_import_through_the_readers_invariants() 
     assert_eq!((read.vertex_num, read.polygon_num), (Some(4), Some(2)));
     let primitive = &read.primitives[0];
     assert_eq!((primitive.vertex_num, primitive.index_num), (4, 6));
-    let vertices = read.vertices(0, &effect).expect("the vertices decode");
+    let vertices = read
+        .vertices(0, &effect, Layout::Pc)
+        .expect("the vertices decode");
     let [min_x, min_y, min_z, _, max_x, max_y, max_z, _] = read.bounding_box;
     let [x, y, z, radius] = read.bounding_sphere;
     for vertex in 0..vertices.count {

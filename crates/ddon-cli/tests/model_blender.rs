@@ -108,7 +108,9 @@ fn a_model_written_back_by_blender_imports_through_the_readers_invariants() {
 fn holds_the_invariants(read: &Model, layouts: &Effect) {
     let [min_x, min_y, min_z, _, max_x, max_y, max_z, _] = read.bounding_box;
     for (index, primitive) in read.primitives.iter().enumerate() {
-        let vertices = read.vertices(index, layouts).expect("the vertices decode");
+        let vertices = read
+            .vertices(index, layouts, Layout::Pc)
+            .expect("the vertices decode");
         for vertex in 0..vertices.count {
             let position = vertices
                 .semantic("Position", 0, vertex)

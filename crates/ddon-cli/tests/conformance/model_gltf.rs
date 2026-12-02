@@ -222,11 +222,9 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
 /// `nDraw::MODE_DEFAULT`, the normal view's `draw_mode` bit.
 const MODE_DEFAULT: u16 = 1;
 /// The bound on the share of corners whose normal lies more than 60 degrees off their
-/// triangle's, in percent: cards drawn from both sides and hard edges keep some.
-const CORNERS_OFF_BOUND: f64 = 10.0;
-/// The normal format the bound holds for. `IEF_SCMP3N`'s normals are printed, not bounded: its
-/// three values, read as `(n - 511) / 511`, do not give a unit vector.
-const BOUNDED_FORMAT: &str = "S8N";
+/// triangle's, in percent, by the normal's stored format: cards drawn from both sides and hard
+/// edges keep some, vertex-coloured content more.
+const CORNERS_OFF_BOUNDS: [(&str, f64); 2] = [("S8N", 10.0), ("Scmp3N", 15.0)];
 
 /// Each exported mesh's normal format, by the mesh's index.
 fn normal_formats(sidecar: &Sidecar) -> BTreeMap<usize, String> {
@@ -401,15 +399,13 @@ fn assert_drawn(scene: &Scene) {
     assert_eq!(scene.joints_off, 0, "W · IBM is not I: {:?}", scene.models_off);
     assert_eq!(scene.outside, 0, "bind pose outside the box: {:?}", scene.models_outside);
     assert_eq!(scene.not_unit, 0, "normals not of unit length");
-    let (corners, off) = scene
-        .by_format
-        .get(BOUNDED_FORMAT)
-        .copied()
-        .unwrap_or_default();
-    assert!(
-        scene::percent(off, corners) <= CORNERS_OFF_BOUND,
-        "too many {BOUNDED_FORMAT} corners off their faces"
-    );
+    for (format, bound) in CORNERS_OFF_BOUNDS {
+        let (corners, off) = scene.by_format.get(format).copied().unwrap_or_default();
+        assert!(
+            scene::percent(off, corners) <= bound,
+            "too many {format} corners off their faces"
+        );
+    }
 }
 
 /// The conformance lines of the documents' checks and the census.
