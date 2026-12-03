@@ -1,6 +1,6 @@
 //! The PS4 layouts of the classes whose records the model keeps as PC bytes: rMaterial
 //! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage and rDDOModelMontageEm
-//! ([`montage`]), rMotionList ([`motion`]) and rGUI ([`gui`]).
+//! ([`montage`]), rMotionList ([`motion`]), rCameraList ([`camera_list`]) and rGUI ([`gui`]).
 //!
 //! Each module widens a whole PC image to the PS4 layout (`to_ps4`) and narrows a PS4 image
 //! back (`to_pc`); each module's table cites its records' headers. The PC client writes 4-byte
@@ -11,6 +11,7 @@
 //! layout says. A class reads a PS4 file by narrowing it, reading the PC image, and refusing
 //! the file unless that image widens back to it byte for byte ([`Crossing`]).
 
+pub(crate) mod camera_list;
 pub(crate) mod gui;
 pub(crate) mod material;
 pub(crate) mod montage;
@@ -175,4 +176,96 @@ fn narrow(value: u64, what: &'static str) -> Result<u32, Refused> {
 /// A size or count as an i64, for a signed growth (the sizes here are far below its range).
 fn signed(value: usize) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// One field of a record.
+#[derive(Clone, Copy)]
+enum Field {
+    /// A u32 carried as it is.
+    Word,
+    /// Bytes carried as they are.
+    Bytes(usize),
+    /// A pointer-width offset from the header the load moves; zero stays zero.
+    Offset,
+    /// A pointer-width value the load leaves (carried, zero-extended or narrowed).
+    Value,
+    /// A padding member only the PS4 side has.
+    Ps4Pad(usize),
+}
+
+impl Field {
+    fn size(self, side: Side) -> usize {
+        match self {
+            Self::Word => 4,
+            Self::Bytes(len) => len,
+            Self::Offset | Self::Value => side.width,
+            Self::Ps4Pad(len) => {
+                if side == PS4 {
+                    len
+                } else {
+                    0
+                }
+            }
+        }
+    }
+}
+
+/// `nMotion::MOTION_PARAM` before `pparamex` (`nMotion.h`): `header`, `weight`, `param_size`,
+/// the PS4's `padding`, `pparam` and `value`.
+const MOTION_PARAM: &[Field] = &[
+    Field::Word,
+    Field::Word,
+    Field::Word,
+    Field::Ps4Pad(4),
+    Field::Offset,
+    Field::Bytes(0x10),
+];
+
+/// The size of the record `fields` lay out on `side`.
+fn size(fields: &[Field], side: Side) -> usize {
+    fields.iter().map(|field| field.size(side)).sum()
+}
+
+/// What a translation's record walk asks of its layout: the two sides, and where an offset
+/// moves.
+trait Moves {
+    /// The source side and the target side.
+    fn sides(&self) -> (Side, Side);
+    /// The target offset of the source offset `value`; zero stays zero.
+    fn offset(&self, value: u64) -> Result<u64, Refused>;
+}
+
+/// The fields `plan` lays out from `at` in the source image, written in the target layout.
+fn fields(
+    image: &[u8],
+    mut at: usize,
+    plan: &[Field],
+    layout: &impl Moves,
+    out: &mut Vec<u8>,
+) -> Result<(), Refused> {
+    let (from, to) = layout.sides();
+    for field in plan {
+        match *field {
+            Field::Word => {
+                out.extend_from_slice(&u32_at(image, at, "a record")?.to_le_bytes());
+            }
+            Field::Bytes(len) => {
+                out.extend_from_slice(slice(image, at, len, "a record")?);
+            }
+            Field::Offset => {
+                let value = wide_at(image, at, from.width, "an offset")?;
+                put(out, layout.offset(value)?, to.width, "an offset")?;
+            }
+            Field::Value => {
+                let value = wide_at(image, at, from.width, "a value")?;
+                put(out, value, to.width, "a value")?;
+            }
+            Field::Ps4Pad(len) => {
+                zeros(image, at, field.size(from), "a record's padding")?;
+                out.resize(out.len() + Field::Ps4Pad(len).size(to), 0);
+            }
+        }
+        at += field.size(from);
+    }
+    Ok(())
 }

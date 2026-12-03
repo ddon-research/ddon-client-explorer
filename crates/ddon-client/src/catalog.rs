@@ -166,6 +166,7 @@ crate::tbl2::with_tables! {
     GuiFont(crate::gui_font::GuiFont);
     BrowserFont(crate::browser_font::BrowserFont);
     Gui(crate::gui::Gui);
+    CameraList(crate::camera_list::CameraList);
 }
 
 impl AnyResource {

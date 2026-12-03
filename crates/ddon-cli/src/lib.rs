@@ -28,6 +28,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+pub mod camera;
 pub mod document;
 pub mod fields;
 pub mod modding;
@@ -89,6 +90,9 @@ enum Command {
     /// Convert motion lists to glTF animations and back.
     #[command(subcommand)]
     Motion(motion::MotionCommand),
+    /// Convert camera lists to glTF cameras and back.
+    #[command(subcommand)]
+    Camera(camera::CameraCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -207,6 +211,7 @@ where
         Command::Font(command) => font::run(&command, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
         Command::Motion(command) => motion::run(&command, out)?,
+        Command::Camera(command) => camera::run(&command, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,

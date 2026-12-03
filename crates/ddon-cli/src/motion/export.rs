@@ -13,7 +13,7 @@
 //! A limb end's tracks are targets in the model's space, which the animation's `extras` list.
 
 use super::frames::{self, Rig};
-use super::gltf_io::{self, Accessors};
+use super::gltf_io::{self, Accessors, Keyed};
 use super::sidecar::{
     ChainMap, ExMap, JointMap, ListMap, MotionMap, NumberNode, RigMap, RootChoice, Sidecar, Span,
     TrackMap, TrsMap,
@@ -26,9 +26,8 @@ use ddon_client::motion_list::track::{Motion, Track, Usage};
 use ddon_client::motion_list::{MotionList, Motions};
 use ddon_client::pose::Trs;
 use glam::Mat4;
-use gltf::json::animation::{Animation, Channel, Interpolation, Property, Sampler, Target};
+use gltf::json::animation::{Animation, Property};
 use gltf::json::scene::UnitQuaternion;
-use gltf::json::validation::Checked;
 use gltf::json::{Index, Node, Root};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -528,13 +527,6 @@ impl Scaled {
     }
 }
 
-/// The node a channel drives and the times of its keys.
-#[derive(Clone, Copy)]
-struct Keyed {
-    times: Index<gltf::json::Accessor>,
-    node: usize,
-}
-
 /// The translation and rotation channels of `transforms`, one per key, and the scale's where
 /// `scaled`.
 fn transforms(
@@ -547,45 +539,16 @@ fn transforms(
     let values =
         |part: fn(&Trs) -> Vec<f32>| -> Vec<f32> { transforms.iter().flat_map(part).collect() };
     let translations = values(|trs| trs.translation.to_array().to_vec());
-    channel(out, animation, keyed, Property::Translation, &translations);
+    out.accessors
+        .channel(animation, keyed, Property::Translation, &translations);
     let rotations = values(|trs| trs.rotation.to_array().to_vec());
-    channel(out, animation, keyed, Property::Rotation, &rotations);
+    out.accessors
+        .channel(animation, keyed, Property::Rotation, &rotations);
     if scaled == Scaled::Yes {
         let scales = values(|trs| trs.scale.to_array().to_vec());
-        channel(out, animation, keyed, Property::Scale, &scales);
+        out.accessors
+            .channel(animation, keyed, Property::Scale, &scales);
     }
-}
-
-/// A channel of `node`'s `path` over `values`, keyed at `times`.
-fn channel(
-    out: &mut Output<'_>,
-    animation: &mut Animation,
-    keyed: Keyed,
-    path: Property,
-    values: &[f32],
-) {
-    let Keyed { times, node } = keyed;
-    let width = if path == Property::Rotation { 4 } else { 3 };
-    let output = out.accessors.floats(values, width);
-    let sampler = Index::new(u32::try_from(animation.samplers.len()).unwrap_or(u32::MAX));
-    animation.samplers.push(Sampler {
-        extensions: None,
-        extras: None,
-        input: times,
-        interpolation: Checked::Valid(Interpolation::Linear),
-        output,
-    });
-    animation.channels.push(Channel {
-        sampler,
-        target: Target {
-            extensions: None,
-            extras: None,
-            node: Index::new(u32::try_from(node).unwrap_or(u32::MAX)),
-            path: Checked::Valid(path),
-        },
-        extensions: None,
-        extras: None,
-    });
 }
 
 /// Where a track's channel goes with no model: its node and path, `None` for a track with no
@@ -690,7 +653,8 @@ fn stored(
             .flat_map(|(_, value)| value.iter().take(width).copied().collect::<Vec<_>>())
             .collect();
         let times = out.accessors.times(&frames);
-        channel(out, &mut animation, Keyed { times, node }, path, &values);
+        out.accessors
+            .channel(&mut animation, Keyed { times, node }, path, &values);
     }
     map.chains.sort_by_key(|chain| chain.root_no);
     map.chains.dedup();
