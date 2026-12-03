@@ -214,25 +214,53 @@ fn the_eyebrow_offset_negates_x(#[case] sliders: [f32; 2], #[case] expected: [f3
     assert_eq!(offset, expected);
 }
 
+/// A palette set, its folder's name and its two palettes' paths under the palettes' folder.
+#[derive(Clone, Copy)]
+struct SetPaths {
+    set: PaletteSet,
+    name: &'static str,
+    makeup: &'static str,
+    scar: &'static str,
+}
+
+const PLAYER: SetPaths = SetPaths {
+    set: PaletteSet::Player,
+    name: "pl",
+    makeup: "pl\\pl_makeup",
+    scar: "pl\\pl_scar",
+};
+const NPC: SetPaths = SetPaths {
+    set: PaletteSet::Npc,
+    name: "np",
+    makeup: "np\\npc_makeup",
+    scar: "np\\npc_scar",
+};
+const ONE_OFF_NPC: SetPaths = SetPaths {
+    set: PaletteSet::OneOffNpc,
+    name: "np_one",
+    makeup: "np_one\\npc_one_makeup",
+    scar: "np_one\\npc_one_scar",
+};
+
 #[rstest]
-#[case::player(0, Some((PaletteSet::Player, "pl", "pl\\pl_makeup", "pl\\pl_scar")))]
-#[case::pawn(1, Some((PaletteSet::Player, "pl", "pl\\pl_makeup", "pl\\pl_scar")))]
-#[case::npc(2, Some((PaletteSet::Npc, "np", "np\\npc_makeup", "np\\npc_scar")))]
-#[case::one_off_npc(3, Some((PaletteSet::OneOffNpc, "np_one", "np_one\\npc_one_makeup", "np_one\\npc_one_scar")))]
+#[case::player(0, Some(PLAYER))]
+#[case::pawn(1, Some(PLAYER))]
+#[case::npc(2, Some(NPC))]
+#[case::one_off_npc(3, Some(ONE_OFF_NPC))]
 #[case::past_the_names(4, None)]
 fn each_unit_type_reads_its_set_of_palettes(
     #[case] unit_type: u32,
-    #[case] expected: Option<(PaletteSet, &str, &str, &str)>,
+    #[case] expected: Option<SetPaths>,
 ) {
     let set = PaletteSet::of(UnitType::from_value(unit_type));
-    assert_eq!(set, expected.map(|(set, ..)| set));
+    assert_eq!(set, expected.map(|paths| paths.set));
     let folder = EYEBROW_PALETTE
         .strip_suffix("common\\eyebrow")
         .expect("the palettes' folder");
-    if let (Some(set), Some((_, name, makeup, scar))) = (set, expected) {
-        assert_eq!(set.name(), name);
-        assert_eq!(set.makeup_palette(), format!("{folder}{makeup}"));
-        assert_eq!(set.scar_palette(), format!("{folder}{scar}"));
+    if let (Some(set), Some(paths)) = (set, expected) {
+        assert_eq!(set.name(), paths.name);
+        assert_eq!(set.makeup_palette(), format!("{folder}{}", paths.makeup));
+        assert_eq!(set.scar_palette(), format!("{folder}{}", paths.scar));
     }
 }
 
