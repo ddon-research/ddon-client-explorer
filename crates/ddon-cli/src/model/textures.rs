@@ -8,7 +8,7 @@
 
 use super::Source;
 use super::document::Builder;
-use super::sidecar::{MaterialMap, TextureMap};
+use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
 use crate::texture::encode_png;
 use crate::texture::format::Pixels;
 use ddon_client::core::Resource;
@@ -20,8 +20,9 @@ use std::collections::BTreeMap;
 pub(super) struct Images {
     /// The glTF file's name, which each image's name starts with.
     name: String,
-    /// Each texture path converted, with the file it was written to or why it was not.
-    converted: BTreeMap<String, Result<String, String>>,
+    /// Each texture path converted, with the file it was written to or why it was not, and
+    /// where the lookup found it.
+    converted: BTreeMap<String, Converted>,
     /// The files, by name.
     files: BTreeMap<String, Vec<u8>>,
     /// The glTF texture made of each file.
@@ -57,17 +58,26 @@ impl Images {
         Ok(file)
     }
 
-    /// The PNG of texture `path`, converted once: its file name or why there is none.
-    fn convert(&mut self, source: &Source<'_>, path: &str) -> Result<String, String> {
+    /// The PNG of texture `path`, converted once: its file name or why there is none, and
+    /// where the lookup found it.
+    fn convert(&mut self, source: &Source<'_>, path: &str) -> Converted {
         if let Some(converted) = self.converted.get(path) {
             return converted.clone();
         }
-        let result = png(source, path).map(|bytes| {
-            let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
-            self.add(stem, bytes)
-        });
-        self.converted.insert(path.to_owned(), result.clone());
-        result
+        let lookup = (source.texture)(path);
+        let file = lookup
+            .bytes
+            .and_then(|bytes| encode_png(&rgba_of(&bytes, source)?))
+            .map(|bytes| {
+                let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
+                self.add(stem, bytes)
+            });
+        let converted = Converted {
+            file,
+            origin: lookup.origin,
+        };
+        self.converted.insert(path.to_owned(), converted.clone());
+        converted
     }
 
     /// The PNG `bytes` as a file named after the glTF file and `stem`, numbered where the name
@@ -117,15 +127,22 @@ impl Images {
     }
 }
 
-/// The PNG of the texture at `path`: its first mip level's first layer.
-fn png(source: &Source<'_>, path: &str) -> Result<Vec<u8>, String> {
-    encode_png(&rgba(source, path)?)
+/// A texture converted: the PNG file it was written to or why it was not, and where the lookup
+/// found it.
+#[derive(Clone)]
+struct Converted {
+    file: Result<String, String>,
+    origin: Option<TextureOrigin>,
 }
 
 /// The texture at `path` as RGBA: its first mip level's first layer.
 pub(super) fn rgba(source: &Source<'_>, path: &str) -> Result<image::RgbaImage, String> {
-    let bytes = (source.texture)(path)?;
-    let texture = Texture::read(&bytes, source.layout).map_err(|error| error.to_string())?;
+    rgba_of(&(source.texture)(path).bytes?, source)
+}
+
+/// The `.tex` file `bytes` as RGBA: its first mip level's first layer.
+fn rgba_of(bytes: &[u8], source: &Source<'_>) -> Result<image::RgbaImage, String> {
+    let texture = Texture::read(bytes, source.layout).map_err(|error| error.to_string())?;
     let image = match &texture {
         Texture::V209d(image) | Texture::Va09d(image) => image,
         Texture::Unknown { version, .. } => {
@@ -167,6 +184,7 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
                 path: String::new(),
                 file: None,
                 missing: Some(error.to_string()),
+                origin: None,
             });
             return map;
         }
@@ -194,11 +212,13 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
                     "texture {} is a lookup table or past the table",
                     texture + 1
                 )),
+                origin: None,
             });
             continue;
         };
         let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
-        let (file, missing) = match images.convert(source, &path) {
+        let converted = images.convert(source, &path);
+        let (file, missing) = match converted.file {
             Ok(file) => (Some(file), None),
             Err(why) => (None, Some(why)),
         };
@@ -207,6 +227,7 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
             path,
             file,
             missing,
+            origin: converted.origin,
         });
     }
     map

@@ -13,9 +13,10 @@ use super::format::{
     ArcHeader, ArcKind, DATA_VERSION, HEADER_SIZE, PATH_SIZE, PackedSize, RESOURCE_INFO_SIZE,
     ResourceInfo,
 };
+use super::table::{self, ID_SIZE};
 use super::zlib::{self, Inflated};
 use super::{ContainerError, slice_at};
-use binrw::{BinRead, BinWrite};
+use binrw::BinWrite;
 use std::io::Cursor;
 
 /// Where a rebuilt archive's data starts: the first multiple of this past the records.
@@ -27,9 +28,6 @@ pub const STORED_ALIGNMENT: usize = 8;
 
 /// The `orgsize` field's limit: 29 bits.
 const ORGSIZE_LIMIT: usize = 1 << 29;
-
-/// The size of one ARCS id.
-const ID_SIZE: usize = 8;
 
 /// An archive file of any kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,8 +88,8 @@ pub struct IdList {
 impl Archive {
     /// Takes `bytes` apart; `cipher` deciphers an ARCC file.
     pub fn read(bytes: &[u8], cipher: &Cipher) -> Result<Self, ContainerError> {
-        let header = ArcHeader::read(&mut Cursor::new(slice_at(bytes, 0, HEADER_SIZE)?))
-            .map_err(|error| malformed(&error))?;
+        slice_at(bytes, 0, HEADER_SIZE)?;
+        let header = table::header(bytes)?;
         let ciphering = match header.kind {
             ArcKind::Ids => return IdList::read(bytes, header).map(Self::Ids),
             ArcKind::Plain => Ciphering::Plain,
@@ -128,12 +126,7 @@ impl IdList {
 
     fn read(bytes: &[u8], header: ArcHeader) -> Result<Self, ContainerError> {
         let count = usize::from(header.resource_num);
-        let ids = slice_at(bytes, HEADER_SIZE, count * ID_SIZE)?
-            .as_chunks::<ID_SIZE>()
-            .0
-            .iter()
-            .map(|id| u64::from_le_bytes(*id))
-            .collect();
+        let ids = table::ids(bytes, header)?;
         trailing(bytes.len(), HEADER_SIZE + count * ID_SIZE)?;
         Ok(Self {
             version: header.version,
@@ -166,20 +159,14 @@ impl ResourceArchive {
         ciphering: Ciphering,
         cipher: &Cipher,
     ) -> Result<Self, ContainerError> {
-        let count = usize::from(header.resource_num);
-        let mut table = slice_at(bytes, HEADER_SIZE, count * RESOURCE_INFO_SIZE)?.to_vec();
-        if ciphering == Ciphering::Blowfish {
-            cipher.apply(&mut table, Direction::Decipher)?;
-        }
-        let mut records = Cursor::new(&table[..]);
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let info = ResourceInfo::read(&mut records).map_err(|error| malformed(&error))?;
-            let mut stored =
-                slice_at(bytes, to_usize(info.offset), to_usize(info.datasize))?.to_vec();
-            if ciphering == Ciphering::Blowfish {
-                cipher.apply(&mut stored, Direction::Decipher)?;
-            }
+        let records = table::records(bytes, header, ciphering, cipher)?;
+        let mut entries = Vec::with_capacity(records.len());
+        for info in records {
+            let stored = table::deciphered(
+                slice_at(bytes, to_usize(info.offset), to_usize(info.datasize))?,
+                ciphering,
+                cipher,
+            )?;
             entries.push(Entry { info, stored });
         }
         let archive = Self {
@@ -510,7 +497,7 @@ fn trailing(len: usize, end: usize) -> Result<(), ContainerError> {
 
 /// A file's `u32` as an index; every target this crate builds for has a `usize` of 32 bits or
 /// more, so the fallback never applies.
-fn to_usize(value: u32) -> usize {
+pub(super) fn to_usize(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 

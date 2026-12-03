@@ -13,7 +13,10 @@ use ddon_client::Layout;
 use ddon_client::core::{RelOffset, Resource, Rest};
 use ddon_client::material::{MaterialInfo, Materials, name_hash};
 use ddon_client::model::{Model, ModelFile};
-use ddon_client::shader::{Effect, Kept, Object, ObjectBody};
+use ddon_client::shader::{
+    self, BlendDesc, ConstantBuffer, DepthStencilDesc, Effect, HANDLE_ID_SHIFT, Object, ObjectBody,
+    Variable, object_id,
+};
 use gltf::material::AlphaMode;
 use model_fixture::{MATERIAL, effect, extra, model};
 use rstest::rstest;
@@ -74,7 +77,8 @@ fn skinned(bounding_box: [f32; 8]) -> Model {
 }
 
 fn exported(model: &Model, effect: &Effect, materials: Option<&Materials>) -> Exported {
-    let no_texture = |path: &str| Err(format!("no {path}.tex"));
+    let no_texture =
+        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model,
         layout: Layout::Pc,
@@ -133,29 +137,77 @@ fn every_joint_s_world_times_its_inverse_bind_matrix_is_the_identity(
     assert_eq!(round_trip(&layouts, &exported), original);
 }
 
-/// An effect file of [`effect`]'s objects and a blend state at object 3 whose
-/// `nDraw::BLEND_DESC` blends the first render target or not.
-fn effect_with_blend(blending: bool) -> Effect {
+/// `BSBlendAlpha`'s `nDraw::BLEND_DESC`: source alpha over the destination.
+const OVER: [u8; 16] = [2, 8, 10, 0, 1, 0, 0, 0, 15, 15, 15, 15, 15, 15, 15, 15];
+/// `BSSolid`'s: no blend.
+const SOLID: [u8; 16] = [0, 2, 0, 0, 1, 0, 0, 0, 15, 15, 15, 15, 15, 15, 15, 15];
+/// `BSAddAlpha`'s: source alpha added to the destination.
+const ADD: [u8; 16] = [2, 8, 2, 0, 1, 0, 0, 0, 15, 15, 15, 15, 15, 15, 15, 15];
+/// `BSSolidEx`'s: a blend that writes the source as it is.
+const SOURCE: [u8; 16] = [2, 2, 0, 0, 0, 0, 0, 0, 15, 15, 15, 15, 15, 15, 15, 15];
+/// `DSZTest`'s `nDraw::DEPTHSTENCIL_DESC`: the depth test `LESS_EQUAL`, no depth write.
+const Z_TEST: [u8; 8] = [0x8d, 0xff, 0x7f, 0, 0x70, 0, 0x70, 0];
+
+/// The blend state's name and object index in [`effect_with_states`].
+const BLEND: (&str, u32) = ("BSTest", 3);
+/// The depth state's.
+const DEPTH: (&str, u32) = ("DSZTest", 4);
+/// The material constant buffer's.
+const CB_MATERIAL: (&str, u32) = ("CBMaterial", 5);
+
+/// The handle of the object `name` at `index`.
+fn handle((name, index): (&str, u32)) -> u32 {
+    object_id(name.as_bytes()) << HANDLE_ID_SHIFT | index
+}
+
+/// An effect file of [`effect`]'s objects, then the blend state `desc` ([`BLEND`]), `DSZTest`
+/// ([`DEPTH`]) and `CBMaterial` with `fTransparency` ([`CB_MATERIAL`]).
+fn effect_with_states(desc: [u8; 16]) -> Effect {
     let mut layouts = effect(&extra(Vec::new(), &[]));
-    let mut desc = vec![0u8; 16];
-    desc[0] = if blending { 0x02 } else { 0x00 };
-    desc[1] = 0x02;
-    layouts.objects.push(Some(Object {
-        name: Some(ddon_client::Text::from("BSTest")),
-        sname: None,
-        kind: 4,
+    let object = |name: &str, kind, body| {
+        Some(Object {
+            name: Some(ddon_client::Text::from(name)),
+            sname: None,
+            kind,
+            attr: 0,
+            sindex: 0,
+            index: 0,
+            hash: 0,
+            body,
+        })
+    };
+    let blend = BlendDesc::read(&desc, Layout::Pc).expect("the blend desc reads");
+    let depth = DepthStencilDesc::read(&Z_TEST).expect("the depth desc reads");
+    let transparency = Variable {
+        name: Some(ddon_client::Text::from("fTransparency")),
         attr: 0,
+        ctype: 2,
+        size: 1,
+        type_info: 0,
+        sname: None,
         sindex: 0,
-        index: 3,
-        hash: 0,
-        body: ObjectBody::Kept(Kept {
-            layout: Layout::Pc,
-            at: 0,
-            annotation_num: 0,
-            annotations: 0,
-            bytes: desc,
-        }),
-    }));
+        offset: 0,
+        svalue: 0,
+        annotations: Vec::new(),
+        initial_values: None,
+    };
+    layouts.objects.extend([
+        object(BLEND.0, shader::BLEND, ObjectBody::Blend(blend)),
+        object(
+            DEPTH.0,
+            shader::DEPTHSTENCIL,
+            ObjectBody::DepthStencil(depth),
+        ),
+        object(
+            CB_MATERIAL.0,
+            shader::CBUFFER,
+            ObjectBody::ConstantBuffer(ConstantBuffer {
+                id: 0,
+                variables: vec![transparency],
+                initial_values: vec![0],
+            }),
+        ),
+    ]);
     layouts
 }
 
@@ -164,6 +216,8 @@ const EQUAL: u8 = 2;
 const GREATER: u8 = 4;
 const GREATER_EQUAL: u8 = 6;
 const ALWAYS: u8 = 7;
+/// `nDraw::PASS_TYPE`'s `PASS_OVERLAP`.
+const PASS_OVERLAP: u8 = 15;
 
 /// A material's alpha test: its function and reference.
 #[derive(Clone, Copy)]
@@ -172,20 +226,23 @@ struct AlphaTest {
     reference: u8,
 }
 
-/// A material file of one material named [`MATERIAL`] with no states, its alpha test and
-/// blend state as given.
-fn materials(alphatest: Option<AlphaTest>, bsstate: u32) -> Materials {
+/// A material file of one material named [`MATERIAL`] drawn in `PASS_OVERLAP` with `DSZTest`,
+/// its alpha test and blend state as given, and one state: `CBMaterial` with `fTransparency`
+/// `transparency`.
+fn materials(alphatest: Option<AlphaTest>, bsstate: u32, transparency: f32) -> Materials {
+    let words = [1, 12, handle(CB_MATERIAL), transparency.to_bits()];
+    let data: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
     Materials {
         shader_version: 0,
         textures: Vec::new(),
         materials: vec![MaterialInfo {
             dti: 0x7a11_6358,
             name: name_hash(MATERIAL.as_bytes()),
-            state_bufsize: 0,
+            state_bufsize: 16,
             bsstate,
-            dsstate: 0,
+            dsstate: handle(DEPTH),
             rsstate: 0,
-            state_num: 0,
+            state_num: 1,
             reserved1: false,
             id: 0,
             fog: false,
@@ -196,70 +253,177 @@ fn materials(alphatest: Option<AlphaTest>, bsstate: u32) -> Materials {
             polygon_offset: 0,
             alphatest: alphatest.is_some(),
             alphatest_func: alphatest.map_or(0, |test| test.func),
-            draw_pass: 0,
+            draw_pass: PASS_OVERLAP,
             layer_id: 0,
             deferred_lighting: false,
             blend_factor: [1.0; 4],
             animation_bufsize: 0,
-            states: RelOffset(None),
+            states: RelOffset(Some(0)),
             animation_list: RelOffset(None),
         }],
-        data: Rest(Vec::new()),
+        data: Rest(data),
     }
 }
 
+/// The blend state a material's `bsstate` names in the effect file.
+#[derive(Clone, Copy)]
+enum Bsstate {
+    /// The effect file's blend state, of these bytes.
+    Named([u8; 16]),
+    /// A handle whose id no object has.
+    Unresolved,
+}
+
+/// The sidecar's not-applied entry of `BSAddAlpha`.
+const ADDITIVE: &str = "blend state BSTest: SrcAlpha · source Add One · destination has no glTF \
+                        alpha mode, so the alpha test decides the alpha mode";
+/// The warning of a handle no object has.
+fn unresolved() -> String {
+    format!(
+        "bsstate {:#010x}: a state handle: no object of the effect file has its id: \
+         its blend is not applied",
+        handle(("BSNone", 3))
+    )
+}
+
 #[rstest]
-#[case::none(None, false, AlphaMode::Opaque, None, None)]
-#[case::blend(None, true, AlphaMode::Blend, None, None)]
-#[case::ref_0_with_blending(
-    Some(AlphaTest { func: GREATER, reference: 0 }), true, AlphaMode::Blend, None, None
+#[case::solid(None, Bsstate::Named(SOLID), AlphaMode::Opaque, None, None, None)]
+#[case::over(None, Bsstate::Named(OVER), AlphaMode::Blend, None, None, None)]
+#[case::writing_the_source(None, Bsstate::Named(SOURCE), AlphaMode::Opaque, None, None, None)]
+#[case::ref_0_over(
+    Some(AlphaTest { func: GREATER, reference: 0 }), Bsstate::Named(OVER), AlphaMode::Blend, None, None, None
 )]
-#[case::ref_0_without_blending(
-    Some(AlphaTest { func: GREATER, reference: 0 }), false, AlphaMode::Mask, Some(1.0 / 255.0), None
+#[case::ref_0_solid(
+    Some(AlphaTest { func: GREATER, reference: 0 }), Bsstate::Named(SOLID), AlphaMode::Mask, Some(1.0 / 255.0), None, None
 )]
-#[case::ref_120_greater(
-    Some(AlphaTest { func: GREATER, reference: 120 }), false, AlphaMode::Mask, Some(121.0 / 255.0), None
+#[case::ref_0_additive(
+    Some(AlphaTest { func: GREATER, reference: 0 }), Bsstate::Named(ADD), AlphaMode::Mask, Some(1.0 / 255.0), None, Some(ADDITIVE)
 )]
-#[case::ref_255_greater(
-    Some(AlphaTest { func: GREATER, reference: 255 }), false, AlphaMode::Mask, Some(256.0 / 255.0), None
-)]
-#[case::ref_120_greater_equal(
-    Some(AlphaTest { func: GREATER_EQUAL, reference: 120 }), false, AlphaMode::Mask, Some(120.0 / 255.0), None
-)]
-#[case::always(Some(AlphaTest { func: ALWAYS, reference: 120 }), false, AlphaMode::Opaque, None, None)]
-#[case::a_function_with_no_gltf_mode(
-    Some(AlphaTest { func: EQUAL, reference: 120 }),
-    false,
+#[case::additive_without_a_test(
+    None,
+    Bsstate::Named(ADD),
     AlphaMode::Opaque,
     None,
-    Some("alphatest_func 2 (alphatest_ref 120) has no glTF alpha mode: drawn opaque")
+    None,
+    Some(ADDITIVE)
+)]
+#[case::ref_0_unresolved(
+    Some(AlphaTest { func: GREATER, reference: 0 }), Bsstate::Unresolved, AlphaMode::Mask, Some(1.0 / 255.0), Some(unresolved()), None
+)]
+#[case::ref_120_greater(
+    Some(AlphaTest { func: GREATER, reference: 120 }), Bsstate::Named(SOLID), AlphaMode::Mask, Some(121.0 / 255.0), None, None
+)]
+#[case::ref_255_greater(
+    Some(AlphaTest { func: GREATER, reference: 255 }), Bsstate::Named(SOLID), AlphaMode::Mask, Some(256.0 / 255.0), None, None
+)]
+#[case::ref_120_greater_equal(
+    Some(AlphaTest { func: GREATER_EQUAL, reference: 120 }), Bsstate::Named(SOLID), AlphaMode::Mask, Some(120.0 / 255.0), None, None
+)]
+#[case::always(
+    Some(AlphaTest { func: ALWAYS, reference: 120 }), Bsstate::Named(SOLID), AlphaMode::Opaque, None, None, None
+)]
+#[case::a_function_with_no_gltf_mode(
+    Some(AlphaTest { func: EQUAL, reference: 120 }),
+    Bsstate::Named(SOLID),
+    AlphaMode::Opaque,
+    None,
+    Some("alphatest_func 2 (alphatest_ref 120) has no glTF alpha mode: drawn opaque".to_owned()),
+    None
+)]
+#[case::unresolved_and_a_function_with_no_gltf_mode(
+    Some(AlphaTest { func: EQUAL, reference: 120 }),
+    Bsstate::Unresolved,
+    AlphaMode::Opaque,
+    None,
+    Some(format!(
+        "{}; alphatest_func 2 (alphatest_ref 120) has no glTF alpha mode: drawn opaque",
+        unresolved()
+    )),
+    None
 )]
 fn a_material_s_alpha_follows_its_blend_state_then_its_alpha_test(
     #[case] alphatest: Option<AlphaTest>,
-    #[case] blending: bool,
+    #[case] bsstate: Bsstate,
     #[case] mode: AlphaMode,
     #[case] cutoff: Option<f32>,
-    #[case] warning: Option<&str>,
+    #[case] warning: Option<String>,
+    #[case] not_applied: Option<&str>,
 ) {
     let model = model(&extra(Vec::new(), &[]), 0);
-    let layouts = effect_with_blend(blending);
-    let materials = materials(alphatest, 3);
+    let (desc, bsstate) = match bsstate {
+        Bsstate::Named(desc) => (desc, handle(BLEND)),
+        Bsstate::Unresolved => (SOLID, handle(("BSNone", 3))),
+    };
+    let layouts = effect_with_states(desc);
+    let materials = materials(alphatest, bsstate, 1.0);
     let exported = exported(&model, &layouts, Some(&materials));
     let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
     let material = gltf.document.materials().next().expect("a material");
     assert_eq!(material.alpha_mode(), mode);
     assert_eq!(material.alpha_cutoff(), cutoff);
     assert_eq!(material.pbr_metallic_roughness().metallic_factor(), 0.0);
-    assert_eq!(
-        exported.sidecar.materials[0].alpha_warning.as_deref(),
-        warning
-    );
+    let sidecar = &exported.sidecar.materials[0];
+    assert_eq!(sidecar.alpha_warning, warning);
+    let expected: Vec<String> = not_applied.into_iter().map(str::to_owned).collect();
+    assert_eq!(sidecar.not_applied, expected);
     let extras = material.extras().as_ref().expect("the material's extras");
     let kept: serde_json::Value = serde_json::from_str(extras.get()).expect("JSON extras");
     let expected = alphatest.map(
         |test| serde_json::json!({"alphatest_func": test.func, "alphatest_ref": test.reference}),
     );
     assert_eq!(kept.get("alphatest").cloned(), expected);
+    assert_eq!(
+        kept["ddon"]["not_applied"].as_array().map_or(0, Vec::len),
+        sidecar.not_applied.len()
+    );
+}
+
+#[rstest]
+#[case::over(
+    OVER,
+    serde_json::json!({
+        "state": "BSTest",
+        "color": {"src": "SrcAlpha", "dest": "OneMinusSrcAlpha", "op": "Add"},
+        "alpha": {"src": "SrcAlpha", "dest": "OneMinusSrcAlpha", "op": "Add"},
+    })
+)]
+#[case::solid(SOLID, serde_json::json!({"state": "BSTest"}))]
+fn a_material_s_draw_pass_and_states_are_in_its_extras(
+    #[case] desc: [u8; 16],
+    #[case] blend: serde_json::Value,
+) {
+    let model = model(&extra(Vec::new(), &[]), 0);
+    let layouts = effect_with_states(desc);
+    let materials = materials(None, handle(BLEND), 1.0);
+    let exported = exported(&model, &layouts, Some(&materials));
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
+    let material = gltf.document.materials().next().expect("a material");
+    let extras = material.extras().as_ref().expect("the material's extras");
+    let kept: serde_json::Value = serde_json::from_str(extras.get()).expect("JSON extras");
+    assert_eq!(
+        kept["draw"],
+        serde_json::json!({
+            "draw_pass": 15,
+            "pass": "PASS_OVERLAP",
+            "blend": blend,
+            "depth": {"state": "DSZTest", "test": "LessEqual", "write": false},
+        })
+    );
+}
+
+#[rstest]
+#[case::opaque(1.0)]
+#[case::half(0.5)]
+#[case::clear(0.0)]
+fn a_material_s_transparency_is_its_base_colour_s_alpha(#[case] transparency: f32) {
+    let model = model(&extra(Vec::new(), &[]), 0);
+    let layouts = effect_with_states(OVER);
+    let materials = materials(None, handle(BLEND), transparency);
+    let exported = exported(&model, &layouts, Some(&materials));
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
+    let material = gltf.document.materials().next().expect("a material");
+    let factor = material.pbr_metallic_roughness().base_color_factor();
+    assert_eq!(factor, [1.0, 1.0, 1.0, transparency]);
 }
 
 #[rstest]

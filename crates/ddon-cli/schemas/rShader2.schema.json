@@ -1,5 +1,88 @@
 {
   "$defs": {
+    "BlendDesc": {
+      "additionalProperties": false,
+      "description": "`nDraw::BLEND_DESC`.",
+      "properties": {
+        "atc_enable": {
+          "description": "`atc_enable`, 1 bit: alpha to coverage.",
+          "type": "boolean"
+        },
+        "blend_adest": {
+          "description": "`blend_adest`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_aop": {
+          "description": "`blend_aop`, 7 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_asrc": {
+          "description": "`blend_asrc`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_dest": {
+          "description": "`blend_dest`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_enable": {
+          "description": "`blend_enable`, 8 bits: a bit per render target that blends, the first lowest.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_op": {
+          "description": "`blend_op`, 7 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_src": {
+          "description": "`blend_src`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wmask": {
+          "description": "`wmask`: a render target's written channels, a byte each.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        }
+      },
+      "required": [
+        "atc_enable",
+        "blend_enable",
+        "blend_src",
+        "blend_dest",
+        "blend_op",
+        "blend_asrc",
+        "blend_adest",
+        "blend_aop",
+        "wmask"
+      ],
+      "type": "object"
+    },
     "ConstantBuffer": {
       "additionalProperties": false,
       "description": "A constant buffer: its variables and the initial values of its words.",
@@ -30,6 +113,118 @@
         "id",
         "variables",
         "initial_values"
+      ],
+      "type": "object"
+    },
+    "DepthStencilDesc": {
+      "additionalProperties": false,
+      "description": "`nDraw::DEPTHSTENCIL_DESC`.",
+      "properties": {
+        "bface_func": {
+          "description": "`bface_func`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bface_op_dfail": {
+          "description": "`bface_op_dfail`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bface_op_fail": {
+          "description": "`bface_op_fail`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bface_op_pass": {
+          "description": "`bface_op_pass`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "depth_enable": {
+          "description": "`depth_enable`, 1 bit: the depth test.",
+          "type": "boolean"
+        },
+        "depth_func": {
+          "description": "`depth_func`, 4 bits: an `nDraw::COMPARISON_FUNC`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "depth_wmask": {
+          "description": "`depth_wmask`, 1 bit: the depth write.",
+          "type": "boolean"
+        },
+        "fface_func": {
+          "description": "`fface_func`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fface_op_dfail": {
+          "description": "`fface_op_dfail`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fface_op_fail": {
+          "description": "`fface_op_fail`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fface_op_pass": {
+          "description": "`fface_op_pass`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stencil_enable": {
+          "description": "`stencil_enable`, 1 bit.",
+          "type": "boolean"
+        },
+        "stencil_rmask": {
+          "description": "`stencil_rmask`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stencil_wmask": {
+          "description": "`stencil_wmask`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "depth_enable",
+        "depth_wmask",
+        "depth_func",
+        "stencil_enable",
+        "stencil_rmask",
+        "stencil_wmask",
+        "fface_op_fail",
+        "fface_op_dfail",
+        "fface_op_pass",
+        "fface_func",
+        "bface_op_fail",
+        "bface_op_dfail",
+        "bface_op_pass",
+        "bface_func"
       ],
       "type": "object"
     },
@@ -318,6 +513,32 @@
           },
           "required": [
             "constant_buffer"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A blend state (`OT_BLEND`) whose desc holds its bytes whole.",
+          "properties": {
+            "blend": {
+              "$ref": "#/$defs/BlendDesc"
+            }
+          },
+          "required": [
+            "blend"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A depth and stencil state (`OT_DEPTHSTENCIL`) whose desc holds its bytes whole.",
+          "properties": {
+            "depth_stencil": {
+              "$ref": "#/$defs/DepthStencilDesc"
+            }
+          },
+          "required": [
+            "depth_stencil"
           ],
           "type": "object"
         },

@@ -54,7 +54,7 @@ pub(crate) fn walked() -> Option<(PathBuf, &'static [PathBuf])> {
 /// The class of a file, by its extension.
 pub(crate) fn format_of(path: &Path) -> Option<&'static ClassInfo> {
     let extension = path.extension().and_then(|extension| extension.to_str());
-    extension.and_then(catalog::by_extension)
+    extension.and_then(catalog::by_file_extension)
 }
 
 /// Whether the class's PS4 layout differs from the PC's, so its files cross between them.

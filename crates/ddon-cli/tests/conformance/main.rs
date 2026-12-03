@@ -48,6 +48,7 @@ families!(
     gui,
     item,
     material,
+    material_blend,
     model,
     model_gltf,
     montage_color,
@@ -61,6 +62,7 @@ families!(
     tables,
     text,
     texture,
+    texture_paths,
     vertex,
     camera,
 );

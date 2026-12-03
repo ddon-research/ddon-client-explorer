@@ -32,8 +32,11 @@
 //!   variables' order (`rShader2::mapVariables`); then the buffer's initial values, its size
 //!   in words, at the next multiple of 16 bytes from the file's start, after zeros.
 //!
-//! Every other kind (functions, structures, textures, samplers, states, techniques), and an
-//! input layout or constant buffer with annotations of its own, is kept as the bytes after its
+//! A blend state and a depth and stencil state without annotations are read field by field
+//! where their desc holds every bit of them (`states`).
+//!
+//! Every other kind (functions, structures, textures, samplers, the other states, techniques),
+//! and an object of the kinds above with annotations of its own, is kept as the bytes after its
 //! `nDraw::OBJECT`. Those bytes hold file offsets for their own place, so the writer puts such
 //! an object back where it was read, in the layout it was read in, and refuses to move it.
 //!
@@ -47,6 +50,7 @@
 pub(crate) mod fields;
 mod pool;
 mod records;
+mod states;
 
 use crate::core::model;
 use crate::core::{
@@ -58,6 +62,11 @@ use crate::{Error, FieldRow, Layout, Text, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
+pub use states::{
+    BLEND_DESC_SIZE, BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc,
+    DEPTHSTENCIL_DESC_SIZE, DepthStencilDesc, HANDLE_ID_SHIFT, PASS_TYPES, UNRESOLVED_HANDLE,
+    object_id,
+};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 /// `magic`, `MFX\0`.
@@ -94,6 +103,10 @@ pub const TEXTURE: u8 = 1;
 pub const FUNCTION: u8 = 2;
 /// `OT_SAMPLER`.
 pub const SAMPLER: u8 = 3;
+/// `OT_BLEND`.
+pub const BLEND: u8 = 4;
+/// `OT_DEPTHSTENCIL`.
+pub const DEPTHSTENCIL: u8 = 5;
 /// `OT_TECHNIQUE`.
 pub const TECHNIQUE: u8 = 7;
 /// `OT_INPUTLAYOUT`.
@@ -190,6 +203,10 @@ pub struct Object {
 pub enum ObjectBody {
     InputLayout(InputLayout),
     ConstantBuffer(ConstantBuffer),
+    /// A blend state (`OT_BLEND`) whose desc holds its bytes whole.
+    Blend(BlendDesc),
+    /// A depth and stencil state (`OT_DEPTHSTENCIL`) whose desc holds its bytes whole.
+    DepthStencil(DepthStencilDesc),
     /// A kind read as bytes.
     Kept(Kept),
 }
@@ -470,13 +487,17 @@ fn read_object<R: Read + Seek>(
                     },
                 ));
             }
-            ObjectBody::Kept(Kept {
-                layout: ctx.layout,
-                at: at_object,
-                annotation_num,
-                annotations: record.annotations.0,
-                bytes: read_bytes(reader, end - here, "an object")?,
-            })
+            let bytes = read_bytes(reader, end - here, "an object")?;
+            match states::read_state(kind, &bytes, ctx.layout).filter(|_| plain) {
+                Some(state) => state,
+                None => ObjectBody::Kept(Kept {
+                    layout: ctx.layout,
+                    at: at_object,
+                    annotation_num,
+                    annotations: record.annotations.0,
+                    bytes,
+                }),
+            }
         }
     };
     if position(reader)? != end {
@@ -516,6 +537,8 @@ fn write_object<W: Write + Seek>(
         }
         ObjectBody::InputLayout(_) => (0, 0, Some(INPUTLAYOUT)),
         ObjectBody::ConstantBuffer(_) => (0, 0, Some(CBUFFER)),
+        ObjectBody::Blend(_) => (0, 0, Some(BLEND)),
+        ObjectBody::DepthStencil(_) => (0, 0, Some(DEPTHSTENCIL)),
     };
     if expected.is_some_and(|kind| kind != object.kind) {
         return Err(refused(
@@ -563,6 +586,16 @@ fn write_object<W: Write + Seek>(
     match &object.body {
         ObjectBody::InputLayout(input) => input.write(writer, out, pool),
         ObjectBody::ConstantBuffer(buffer) => buffer.write(writer, out, pool),
+        ObjectBody::Blend(desc) => {
+            let bytes = desc
+                .bytes(out.ctx.layout)
+                .map_err(|error| refused(at_object, error))?;
+            writer.write_all(&bytes).map_err(binrw::Error::Io)
+        }
+        ObjectBody::DepthStencil(desc) => {
+            let bytes = desc.bytes().map_err(|error| refused(at_object, error))?;
+            writer.write_all(&bytes).map_err(binrw::Error::Io)
+        }
         ObjectBody::Kept(kept) => writer.write_all(&kept.bytes).map_err(binrw::Error::Io),
     }
 }
