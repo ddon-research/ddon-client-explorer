@@ -24,8 +24,10 @@
 //! The counts that size the lists and the buffer size are computed on write; the trees' boxes
 //! and leaf counts, `TotalAABB` and each part's ranges are kept as the file holds them.
 
+mod mesh;
 mod records;
 
+pub use mesh::{NO_LAYOUT, PartMesh, PartTriangle};
 pub use records::{
     Bvh, Leaf, MaterialInfo, NodeBinaryOptimize, NodeCommon, NodeQuad, Nodes, Part, Triangle,
     Vertex,

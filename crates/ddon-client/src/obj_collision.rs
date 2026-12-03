@@ -125,3 +125,70 @@ embedded!(CollIndex);
 embedded!(CollNodes);
 embedded!(CollGeom);
 embedded!(AttackParam);
+
+/// One geometry record of a node: its shape's kind and extents.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    /// The node's position in rCollNode's table.
+    pub node: usize,
+    /// The node's `mNodeID`.
+    pub node_id: u16,
+    /// The record's position in the node's rCollGeom table.
+    pub geometry: usize,
+    /// `mShape`: the shape's kind.
+    pub kind: u8,
+    /// `mRadius`.
+    pub radius: f32,
+    /// `mOffset0` and `mOffset1`.
+    pub offsets: [[f32; 3]; 2],
+    /// `mExtent`.
+    pub extent: [f32; 3],
+    /// `mJnt0` and `mJnt1`: the joints the shape follows.
+    pub joints: [i16; 2],
+}
+
+/// The refusal of an object collision whose version, or an embedded table's, has no layout
+/// here.
+pub const NO_LAYOUT: Error = Error::Invalid {
+    what: "an object collision",
+    why: "its version, or an embedded table's, has no layout here",
+};
+
+impl ObjCollision {
+    /// Every node's geometry records as shapes, in the tables' order; a version with no layout
+    /// here is refused.
+    pub fn shapes(&self) -> Result<Vec<Shape>, Error> {
+        let Self::V110(tables) = self else {
+            return Err(NO_LAYOUT);
+        };
+        let CollNodes::V110(nodes) = &tables.nodes else {
+            return Err(NO_LAYOUT);
+        };
+        let mut shapes = Vec::new();
+        for (node_at, node) in nodes.records.iter().enumerate() {
+            let CollGeom::V110(geometry) = &node.geometry else {
+                return Err(NO_LAYOUT);
+            };
+            shapes.extend(
+                geometry
+                    .records
+                    .iter()
+                    .enumerate()
+                    .map(|(at, record)| Shape {
+                        node: node_at,
+                        node_id: node.node_id,
+                        geometry: at,
+                        kind: record.shape,
+                        radius: record.radius.0,
+                        offsets: [
+                            record.offset0.0.map(|value| value.0),
+                            record.offset1.0.map(|value| value.0),
+                        ],
+                        extent: record.extent.0.map(|value| value.0),
+                        joints: [record.jnt0, record.jnt1],
+                    }),
+            );
+        }
+        Ok(shapes)
+    }
+}

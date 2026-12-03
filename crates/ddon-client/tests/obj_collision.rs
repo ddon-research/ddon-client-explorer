@@ -8,8 +8,9 @@
 mod support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
-use ddon_client::obj_collision::{CollNode, CollNodes, CollisionTables, ObjCollision};
-use ddon_client::tbl2::{AttackParam, CollGeom, CollIndex, Tbl2Body};
+use ddon_client::obj_collision::{self, CollNode, CollNodes, CollisionTables, ObjCollision};
+use ddon_client::tbl2::types::{Array, Bool, F32};
+use ddon_client::tbl2::{AttackParam, CCollGeom, CollGeom, CollIndex, Tbl2Body};
 use ddon_client::{Error, Layout};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
@@ -166,4 +167,95 @@ fn the_field_table_is_the_header_the_tables_and_the_nodes_members() {
         ("u16", None, Some(2), Some(0x10))
     );
     assert_eq!(rows.len(), 6 + 6);
+}
+
+/// A geometry record of shape `kind`, its values numbered from `kind`.
+fn geometry(kind: u8) -> CCollGeom {
+    let value = f32::from(kind);
+    CCollGeom {
+        shape: kind,
+        option: 0,
+        scale_option: 0,
+        priority: 0,
+        layer: 0,
+        dmy0: 0,
+        index: 0,
+        jnt0: i16::from(kind),
+        jnt1: -1,
+        region_no: 0,
+        range_check_base_jnt: -1,
+        radius: F32(value + 0.5),
+        angle0_x: F32(0.0),
+        angle0_y: F32(0.0),
+        angle1_x: F32(0.0),
+        angle1_y: F32(0.0),
+        offset0: Array([F32(value); 3]),
+        offset1: Array([F32(-value); 3]),
+        extent: Array([F32(value), F32(2.0), F32(3.0)]),
+        is_use_data: Bool(true),
+    }
+}
+
+/// A collision of one node per entry, each with geometry records of those kinds.
+fn shaped(nodes: &[&[u8]]) -> ObjCollision {
+    let mut tables = tables(0);
+    tables.nodes = CollNodes::V110(Tbl2Body {
+        head: (),
+        records: nodes
+            .iter()
+            .zip(0u16..)
+            .map(|(kinds, id)| CollNode {
+                geometry: CollGeom::V110(Tbl2Body {
+                    head: (),
+                    records: kinds.iter().copied().map(geometry).collect(),
+                }),
+                ..node(id + 10)
+            })
+            .collect(),
+    });
+    ObjCollision::V110(tables)
+}
+
+#[rstest]
+#[case::no_node(shaped(&[]), Ok(vec![]))]
+#[case::a_node_without_geometry(shaped(&[&[]]), Ok(vec![]))]
+#[case::each_kind(
+    shaped(&[&[0, 1], &[], &[2, 3, 4]]),
+    Ok(vec![(0, 10, 0, 0), (0, 10, 1, 1), (2, 12, 0, 2), (2, 12, 1, 3), (2, 12, 2, 4)])
+)]
+#[case::another_version(
+    ObjCollision::Unknown { version: 111, bytes: Rest(vec![]) },
+    Err(obj_collision::NO_LAYOUT)
+)]
+#[case::a_geometry_table_of_another_version(
+    {
+        let mut model = shaped(&[&[0]]);
+        if let ObjCollision::V110(tables) = &mut model
+            && let CollNodes::V110(nodes) = &mut tables.nodes
+        {
+            nodes.records[0].geometry = CollGeom::Unknown { version: 111, bytes: Rest(vec![]) };
+        }
+        model
+    },
+    Err(obj_collision::NO_LAYOUT)
+)]
+fn a_collision_lists_each_geometry_record_as_a_shape(
+    #[case] model: ObjCollision,
+    #[case] expected: Result<Vec<(usize, u16, usize, u8)>, Error>,
+) {
+    let shapes = model.shapes();
+    let placed = shapes.as_ref().map(|shapes| {
+        shapes
+            .iter()
+            .map(|shape| (shape.node, shape.node_id, shape.geometry, shape.kind))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(placed, expected.as_ref().cloned());
+    for shape in shapes.iter().flatten() {
+        let value = f32::from(shape.kind);
+        assert_eq!(shape.radius, value + 0.5);
+        assert_eq!(shape.offsets, [[value; 3], [-value; 3]]);
+        assert_eq!(shape.extent, [value, 2.0, 3.0]);
+        assert_eq!(shape.joints, [i16::from(shape.kind), -1]);
+    }
 }

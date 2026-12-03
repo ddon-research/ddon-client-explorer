@@ -4,6 +4,7 @@
 
 use super::sidecar::{CutMap, ListMap, Sidecar, YfovRoute};
 use super::{CameraError, ExportOptions, Exported, ListSummary, look_at, views};
+use crate::gltf_builder;
 use crate::motion::ListSource;
 use crate::motion::gltf_io::{self, Accessors, Keyed};
 use ddon_client::camera_list::{Camera, CameraList, Cameras};
@@ -21,7 +22,7 @@ pub(super) fn export(
     lists: &[ListSource<'_>],
     options: &ExportOptions,
 ) -> Result<Exported, CameraError> {
-    let mut root = gltf_io::empty_root();
+    let mut root = gltf_builder::empty_root();
     let mut bin = Vec::new();
     let mut nodes = Vec::new();
     let mut maps = Vec::new();
@@ -131,7 +132,7 @@ fn cut(accessors: &mut Accessors<'_>, list: &str, camera: &Camera) -> Result<Cut
     let yfov: Vec<f32> = views.iter().map(|view| view.fov.to_radians()).collect();
     let mut animation = Animation {
         extensions: None,
-        extras: gltf_io::extras(&serde_json::json!({
+        extras: gltf_builder::extras(&serde_json::json!({
             "yfov": { "node": camera_node, "radians": yfov },
             "frame_num": camera.frame_num,
             "frames_per_second": ddon_client::pose::FRAMES_PER_SECOND,

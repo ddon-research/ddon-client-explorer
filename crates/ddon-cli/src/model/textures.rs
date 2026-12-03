@@ -7,8 +7,8 @@
 //! layer), and written once however many materials name it.
 
 use super::Source;
-use super::document::Builder;
 use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
+use crate::gltf_builder::Builder;
 use crate::texture::encode_png;
 use crate::texture::format::Pixels;
 use ddon_client::core::Resource;

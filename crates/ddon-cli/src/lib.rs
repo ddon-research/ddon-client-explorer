@@ -15,6 +15,7 @@ mod event;
 mod export;
 mod extract;
 pub mod font;
+mod gltf_builder;
 mod inputs;
 mod pack;
 mod shader;
@@ -30,6 +31,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 pub mod camera;
+pub mod collision;
 pub mod document;
 pub mod fields;
 pub mod modding;
@@ -94,6 +96,9 @@ enum Command {
     /// Convert camera lists to glTF cameras and back.
     #[command(subcommand)]
     Camera(camera::CameraCommand),
+    /// Convert collision meshes and object collisions to glTF.
+    #[command(subcommand)]
+    Collision(collision::CollisionCommand),
     /// List the client's events and their archives.
     #[command(subcommand)]
     Event(event::EventCommand),
@@ -216,6 +221,7 @@ where
         Command::Model(command) => model::run(&command, context, out)?,
         Command::Motion(command) => motion::run(&command, out)?,
         Command::Camera(command) => camera::run(&command, out)?,
+        Command::Collision(command) => collision::run(&command, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
