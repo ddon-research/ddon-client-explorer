@@ -11,7 +11,7 @@ use ddon_client::catalog;
 use ddon_client::container::{Archive, Cipher, Recompression, RoundTrip};
 use ddon_client::dti;
 use rayon::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -190,13 +190,15 @@ pub(super) fn print(census: &EntryCensus, out: &mut impl Write) -> io::Result<()
             line.bytes,
         )?;
     }
+    // An archive format is a line of the one class.
+    let read: BTreeSet<&str> = census.classes.iter().map(|line| line.class).collect();
     let classed = census.unread.iter().filter(|line| line.class.is_some());
     let unclassed = census.unread.iter().filter(|line| line.class.is_none());
     writeln!(
         out,
         "entry classes read: {}; classes with entries and no reader: {} ({} entries); ids with \
          no class: {} ({} entries)",
-        census.classes.len(),
+        read.len(),
         classed.clone().count(),
         classed.map(|line| line.entries).sum::<usize>(),
         unclassed.clone().count(),

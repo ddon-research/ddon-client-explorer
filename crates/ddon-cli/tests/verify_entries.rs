@@ -295,6 +295,11 @@ fn the_lead_numbers_count_the_entries_read(
     "an_archive_in_an_archive",
     "entry\trArchive\tARCC\t1\t1\t1\t-\t0\t-\t-"
 )]
+#[case::two_archive_formats_are_one_class(
+    "an_archive_in_an_archive",
+    "entry classes read: 2; classes with entries and no reader: 1 (1 entries); ids with no \
+     class: 0 (0 entries)"
+)]
 #[case::the_summary(
     "unread",
     "entry classes read: 0; classes with entries and no reader: 1 (1 entries); ids with no \
