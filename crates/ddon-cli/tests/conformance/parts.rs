@@ -2,7 +2,7 @@
 //! checks the display relies on (reported as warnings with their counts), and one NPC's look
 //! computed from its named files.
 
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
@@ -204,7 +204,7 @@ fn equip_parts(rom: &Path) -> PartsTable {
 
 #[test]
 fn the_part_lists_read_and_hold_no_scar_after_their_list() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let tables: Vec<_> = PL_PARTS.iter().map(|path| pl_parts(&rom, path)).collect();
@@ -360,7 +360,7 @@ fn leo_pieces(rom: &Path, equip_parts: &PartsTable) -> (Vec<Montage>, Vec<Vec<u1
 
 #[test]
 fn leo_s_look_draws_the_parts_the_game_draws() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let (_, pl_parts) = pl_parts(&rom, PL_PARTS[0]);

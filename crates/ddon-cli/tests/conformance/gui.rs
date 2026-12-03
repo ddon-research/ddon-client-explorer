@@ -3,7 +3,7 @@
 //! each slot and nothing in the others, and two screens, the title and the EXP gauge, export to
 //! JSON and YAML with their trees whole and import back byte for byte.
 
-use crate::support::{FamilyInfo, format_of, walked};
+use crate::support::{FamilyInfo, format_of, rom, walked};
 use ddon_cli::document::TextForm;
 use ddon_client::Layout;
 use ddon_client::browser_font::{
@@ -79,7 +79,7 @@ const SCREENS: [(&str, [usize; 5]); 2] = [
 
 #[test]
 fn the_title_and_the_exp_gauge_export_whole_and_import_back() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for (relative, counts) in SCREENS {

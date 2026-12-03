@@ -1,18 +1,7 @@
-# The conformance modules whose rows over named files still take them from the walked folder:
-# each leaves this list when its rows read their files from the folder's `rom` by path. `main.rs`
-# stays for the row that counts the classes with files and no reader, which lists the folder's
-# names and reads no file.
-crates/ddon-cli/tests/conformance/camera.rs
-crates/ddon-cli/tests/conformance/collision.rs
-crates/ddon-cli/tests/conformance/edit.rs
-crates/ddon-cli/tests/conformance/enemy.rs
+# The conformance modules with a row that is no milestone row and still takes its files from
+# the walked folder: each leaves this list when that row reads its files by path under `rom`
+# or becomes a milestone row. `main.rs` holds the row that counts the classes with files and no
+# reader, which lists the folder's names and reads no file.
 crates/ddon-cli/tests/conformance/font_export.rs
-crates/ddon-cli/tests/conformance/framed.rs
-crates/ddon-cli/tests/conformance/gui.rs
 crates/ddon-cli/tests/conformance/main.rs
-crates/ddon-cli/tests/conformance/montage_color.rs
-crates/ddon-cli/tests/conformance/parts.rs
-crates/ddon-cli/tests/conformance/scheduler.rs
 crates/ddon-cli/tests/conformance/stage.rs
-crates/ddon-cli/tests/conformance/stage_deps.rs
-crates/ddon-cli/tests/conformance/tables.rs

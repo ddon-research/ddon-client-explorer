@@ -249,6 +249,7 @@ fn entry_path(index: &ArchiveIndex, id: ResPathId) -> Option<String> {
 }
 
 #[test]
+#[ignore = "milestone: every character edit file, through the index of every archive"]
 fn the_edit_textures_resolve_through_the_archive_index() {
     let Some((rom, paths)) = walked() else {
         return;

@@ -241,6 +241,7 @@ fn stage_200(rom: &Path) -> (Node, String) {
 }
 
 #[test]
+#[ignore = "milestone: the index of every archive"]
 fn stage_200_resolves_its_models_and_marks_its_npcs() {
     let Some((rom, _)) = walked() else {
         return;

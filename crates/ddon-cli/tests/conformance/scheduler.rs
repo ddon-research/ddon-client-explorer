@@ -4,7 +4,7 @@
 //! event's timeline edited in one key changes that key's bytes alone.
 
 use crate::stage::dti_id;
-use crate::support::{FamilyInfo, cross, format_of, shown, walked};
+use crate::support::{FamilyInfo, cross, format_of, rom, shown, walked};
 use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -142,16 +142,12 @@ fn resource_class(value: &Value) -> Option<(&str, String)> {
 
 #[test]
 fn an_event_s_document_keys_its_camera_subtitles_and_actors() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let file = "event/st0120/st0120ev045/event/st0120/ev045/st0120ev045.sdl";
-    let path = paths
-        .iter()
-        .find(|path| shown(path, &rom).replace('\\', "/") == file)
-        .expect("the canary");
-    let bytes = std::fs::read(path).expect("the file reads");
-    let format = format_of(path).expect("the class");
+    let path = rom.join("event/st0120/st0120ev045/event/st0120/ev045/st0120ev045.sdl");
+    let bytes = std::fs::read(&path).expect("the file reads");
+    let format = format_of(&path).expect("the class");
     let exported = document::export(format, &bytes, Layout::Pc, TextForm::Json, "t.pixels")
         .expect("exports");
     let mut document: serde_json::Value =

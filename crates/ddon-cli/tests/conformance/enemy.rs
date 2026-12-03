@@ -3,7 +3,7 @@
 //! counts), and two enemies' parts computed from their named files.
 
 use crate::parts::{has_extension, listed};
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
@@ -299,7 +299,7 @@ fn drawn_parts(rom: &Path, enemy: &Enemy) -> (Vec<(u32, BTreeSet<u16>)>, BTreeSe
 
 #[test]
 fn two_enemies_draw_the_parts_their_montage_bits_choose() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     // The lists read with a group bit of the byte plus one, for montages 0 and 10.

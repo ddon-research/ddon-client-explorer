@@ -7,7 +7,7 @@
 //! models, its name's message and its schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
 //! scheduler's and navigation mesh's data is checked.
 
-use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, shown, walked};
+use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::container::{Archive, Cipher};
@@ -103,13 +103,9 @@ fn every_ranged_file_writes_back_without_its_derived_fields() {
     every_file_writes_back_stripped(&STRIPPED);
 }
 
-/// The walked file whose path under `rom` is `relative` (forward slashes).
-fn walked_file(rom: &Path, paths: &[PathBuf], relative: &str) -> Vec<u8> {
-    let path = paths
-        .iter()
-        .find(|path| shown(path, rom).replace('\\', "/") == relative)
-        .expect("the file is in the folder");
-    std::fs::read(path).expect("the file reads")
+/// The file whose path under `rom` is `relative`.
+fn rom_file(rom: &Path, relative: &str) -> Vec<u8> {
+    std::fs::read(rom.join(relative)).expect("the file reads")
 }
 
 /// MtDTI's id of a class: jamcrc of its name, the top bit clear.
@@ -154,10 +150,10 @@ const STAGE_200: [(&str, &str, &str); 27] = [
 
 #[test]
 fn stage_200_s_hub_names_its_resources() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let bytes = walked_file(&rom, paths, "stage/st0200/st0200/scr/st0200/etc/st0200.sti");
+    let bytes = rom_file(&rom, "stage/st0200/st0200/scr/st0200/etc/st0200.sti");
     let info = match StageInfo::read(&bytes, Layout::Pc).expect("reads") {
         StageInfo::V81(info) => Some(info),
         StageInfo::Unknown { .. } => None,
@@ -196,10 +192,10 @@ fn stage_200_s_hub_names_its_resources() {
 
 #[test]
 fn stage_200_s_locations_read_and_write_back() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let bytes = walked_file(&rom, paths, "stage/st0200/st0200/scr/st0200/etc/st0200.lcd");
+    let bytes = rom_file(&rom, "stage/st0200/st0200/scr/st0200/etc/st0200.lcd");
     let model = LocationData::read(&bytes, Layout::Pc).expect("reads");
     let data = &model
         .locations()
@@ -218,17 +214,17 @@ fn stage_200_s_locations_read_and_write_back() {
 
 #[test]
 fn stage_200_s_sky_and_stars_read_and_write_back() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let folder = "stage/st0200/st0200/scr/sky";
-    let bytes = walked_file(&rom, paths, &format!("{folder}/st_all_sky_F.sky"));
+    let bytes = rom_file(&rom, &format!("{folder}/st_all_sky_F.sky"));
     let sky = Sky::read(&bytes, Layout::Pc).expect("reads");
     let params = sky.params().expect("st_all_sky_F.sky is of version 6");
     let textures = [&params.sun_texture, &params.moon_texture].map(|path| text(path.as_bytes()));
     assert_eq!(textures, [r"scr\sky\sun", r"scr\sky\moon_BM"]);
     assert_eq!(sky.write(Layout::Pc), Ok(bytes));
-    let bytes = walked_file(&rom, paths, &format!("{folder}/ddstar.stc"));
+    let bytes = rom_file(&rom, &format!("{folder}/ddstar.stc"));
     let catalog = StarCatalog::read(&bytes, Layout::Pc).expect("reads");
     let stars = &catalog.stars().expect("ddstar.stc is of version 0").stars.0;
     assert_eq!(stars.len(), 9110);
@@ -244,10 +240,10 @@ fn stage_200_s_sky_and_stars_read_and_write_back() {
 
 #[test]
 fn stage_200_s_objects_name_their_models_by_id() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let bytes = walked_file(&rom, paths, "game_common/obj/om/pmparam.omp");
+    let bytes = rom_file(&rom, "game_common/obj/om/pmparam.omp");
     let table = match OmParamTable::read(&bytes, Layout::Pc).expect("reads") {
         OmParamTable::V56(table) => Some(table),
         OmParamTable::Unknown { .. } => None,
@@ -282,10 +278,10 @@ fn stage_200_s_objects_name_their_models_by_id() {
 
 #[test]
 fn stage_200_is_the_list_s_message_1() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let bytes = walked_file(&rom, paths, "base/scr/stage_list.slt");
+    let bytes = rom_file(&rom, "base/scr/stage_list.slt");
     let list = match StageList::read(&bytes, Layout::Pc).expect("reads") {
         StageList::V34(list) => Some(list),
         StageList::Unknown { .. } => None,
@@ -334,14 +330,11 @@ fn by_class(units: &[Unit]) -> BTreeMap<u32, usize> {
 
 #[test]
 fn stage_200_s_schedulers_place_its_models_and_lights() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let folder = "stage/st0200/st0200/scr/lb/lb000/sdl";
-    let models = schedule(&walked_file(
-        &rom,
-        paths,
-        &format!("{folder}/lb000_m00.sdl"),
+    let models = schedule(&rom_file(&rom, &format!("{folder}/lb000_m00.sdl"),
     ));
     let units = models.units();
     assert_eq!((models.tracks.len(), units.len()), (925, 90));
@@ -363,10 +356,7 @@ fn stage_200_s_schedulers_place_its_models_and_lights() {
         ),
         (86, 74, 3, 9)
     );
-    let lights = schedule(&walked_file(
-        &rom,
-        paths,
-        &format!("{folder}/lb000_l00.sdl"),
+    let lights = schedule(&rom_file(&rom, &format!("{folder}/lb000_l00.sdl"),
     ));
     let units = lights.units();
     let classes = [
@@ -405,11 +395,11 @@ fn keys(unit: &Unit, name: &str) -> usize {
 
 #[test]
 fn an_event_s_timeline_gives_its_camera_subtitles_and_actors() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let file = "event/st0120/st0120ev045/event/st0120/ev045/st0120ev045.sdl";
-    let timeline = schedule(&walked_file(&rom, paths, file));
+    let timeline = schedule(&rom_file(&rom, file));
     let units = timeline.units();
     let of = |class: &str| -> Vec<&Unit> {
         units
@@ -518,12 +508,12 @@ fn scheduler_warnings(schedule: &Schedule) -> Vec<String> {
 
 /// The box around stage 200's four collision meshes, in centimetres: each axis's least and
 /// greatest vertex.
-fn stage_200_collision_box(rom: &Path, paths: &[PathBuf]) -> [(f32, f32); 3] {
+fn stage_200_collision_box(rom: &Path) -> [(f32, f32); 3] {
     let mut bounds = [(f32::INFINITY, f32::NEG_INFINITY); 3];
     for part in ["h00", "e00", "h01", "e01"] {
         let file = format!("stage/st0200/st0200/scr/lb/lb000/collision/lb000_00_{part}.sbc");
         let collision =
-            Collision::read(&walked_file(rom, paths, &file), Layout::Pc).expect("reads");
+            Collision::read(&rom_file(rom, &file), Layout::Pc).expect("reads");
         let mesh = match collision.version {
             CollisionVersion::V2011120600(mesh) => Some(mesh),
             CollisionVersion::Unknown { .. } => None,
@@ -540,19 +530,16 @@ fn stage_200_collision_box(rom: &Path, paths: &[PathBuf]) -> [(f32, f32); 3] {
 
 #[test]
 fn stage_200_s_navigation_mesh_matches_its_collision() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let bytes = walked_file(
-        &rom,
-        paths,
-        "stage/st0200/st0200/scr/lb/lb000/etc/lb000_nav.nav",
+    let bytes = rom_file(&rom, "stage/st0200/st0200/scr/lb/lb000/etc/lb000_nav.nav",
     );
     let navigation = NavigationMesh::read(&bytes, Layout::Pc).expect("reads");
     let mesh = navigation.mesh().expect("lb000_nav.nav is of version 33");
     let (vertices, polygons) = (mesh.vertices(), mesh.polygons());
     assert_eq!((vertices.len(), polygons.len()), (3817, 5370));
-    let bounds = stage_200_collision_box(&rom, paths);
+    let bounds = stage_200_collision_box(&rom);
     let metres = bounds.map(|(least, most)| ((least / 100.0).round(), (most / 100.0).round()));
     assert_eq!(metres, [(-155.0, 185.0), (25.0, 238.0), (-182.0, 271.0)]);
     // Every vertex but six lies inside the collision's box; those six, two rows of three
@@ -650,11 +637,11 @@ const LAYOUT_GROUPS: [(&str, [usize; 3]); 4] = [
 
 #[test]
 fn stage_200_s_layout_groups_read_and_export() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for (file, expected) in LAYOUT_GROUPS {
-        let bytes = walked_file(&rom, paths, file);
+        let bytes = rom_file(&rom, file);
         let model = LayoutGroupParamList::read(&bytes, Layout::Pc).expect("reads");
         let groups = &model.list().expect("a file of version 64").groups;
         for group in groups {

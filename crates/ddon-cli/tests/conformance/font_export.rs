@@ -4,7 +4,7 @@
 //! on a new page writes a font and a page that read back. The browser font's two files go
 //! through one BMFont and back byte for byte.
 
-use crate::support::{FamilyInfo, format_of, shown, walked};
+use crate::support::{FamilyInfo, format_of, rom, shown, walked};
 use ddon_cli::font::browser::{self, BrowserFile, PageChange};
 use ddon_cli::font::{self, Exported, Imported, PageFiles};
 use ddon_cli::texture::{self, Coverage, Fidelity};
@@ -212,7 +212,7 @@ const NAMED: [Named; 3] = [
 
 #[test]
 fn the_named_fonts_show_their_pages_and_metrics() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for named in &NAMED {
@@ -260,7 +260,7 @@ fn the_named_fonts_show_their_pages_and_metrics() {
 
 #[test]
 fn a_glyph_added_on_a_new_page_writes_a_font_and_a_page_that_read_back() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let loaded = Loaded::read(&rom.join(NAMED[0].file)).expect("the font reads");
