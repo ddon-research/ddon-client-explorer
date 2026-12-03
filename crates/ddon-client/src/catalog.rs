@@ -127,6 +127,7 @@ crate::tbl2::with_tables! {
     ObjCollision(crate::obj_collision::ObjCollision);
     EffectProvider(crate::effect_provider::EffectProvider);
     ModelMontage(crate::montage::ModelMontage);
+    ModelMontageEm(crate::montage_em::ModelMontageEm);
     PlPartsInfo(crate::parts_info::PlPartsInfo);
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
     NpcEditData(crate::npc_edit::NpcEditData);
