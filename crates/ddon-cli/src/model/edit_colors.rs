@@ -24,23 +24,23 @@ use super::document::Builder;
 use super::textures::{Images, rgba};
 use super::{ExportArgs, Source};
 use crate::Failure;
-use crate::pack::entry_named;
 use crate::texture::encode_png;
 use clap::ValueEnum;
 use ddon_client::Layout;
-use ddon_client::character_edit::{CharacterEdit, EditParam};
-use ddon_client::container::{Archive, Cipher};
-use ddon_client::core::Resource;
-use ddon_client::tbl2::CharacterEditColorDef;
-use ddon_client_fs::ClientFolder;
-use std::path::Path;
 use ddon_client::character_edit::colors::{
     ALBEDO_BLEND_COLOR, ALBEDO_BLEND_RATE, ALBEDO_BLEND_RATE2, ALBEDO_COLOR, EditConstant,
     EditPalettes, EditPart, edit_constants,
 };
+use ddon_client::character_edit::{CharacterEdit, EditParam};
+use ddon_client::container::Cipher;
+use ddon_client::core::Resource;
+use ddon_client::dti;
 use ddon_client::material::{NamedMaterial, TextureRef};
+use ddon_client::tbl2::CharacterEditColorDef;
+use ddon_client_fs::{ArchiveIndex, ClientFolder, read_range};
 use gltf::json::{Index, Texture};
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 
 /// The `FAlbedo` choice that multiplies the albedo map by `fAlbedoColor`.
 const ALBEDO_MAP: &str = "FAlbedoMap";
@@ -130,22 +130,17 @@ pub(super) fn apply(
     edit: &Edit<'_>,
 ) -> (EditExtras, Vec<String>) {
     let param = edit.param;
-    let written: Vec<EditConstant> = edit_constants(
-        &param.colors(),
-        &param.values,
-        edit.palettes,
-        edit.part,
-        id,
-    )
-    .into_iter()
-    .filter_map(|constant| {
-        let target = constant.value.target;
-        let key = format!("{}.{}", target.buffer, target.member);
-        let slot = named.constants.get_mut(&key)?;
-        slot.clone_from(&constant.value.value);
-        Some(constant)
-    })
-    .collect();
+    let written: Vec<EditConstant> =
+        edit_constants(&param.colors(), &param.values, edit.palettes, edit.part, id)
+            .into_iter()
+            .filter_map(|constant| {
+                let target = constant.value.target;
+                let key = format!("{}.{}", target.buffer, target.member);
+                let slot = named.constants.get_mut(&key)?;
+                slot.clone_from(&constant.value.value);
+                Some(constant)
+            })
+            .collect();
     let albedo = named.functions.get("FAlbedo").map_or("", String::as_str);
     let mut not_applied: Vec<String> = written
         .iter()
@@ -269,9 +264,11 @@ pub(super) fn bake(
                 &format!("{stem}.albedo"),
                 || {
                     let map = rgba(source, &albedo)?;
-                    encode_png(&image::RgbaImage::from_fn(map.width(), map.height(), |x, y| {
-                        image::Rgba(albedo_color(map.get_pixel(x, y).0, color))
-                    }))
+                    encode_png(&image::RgbaImage::from_fn(
+                        map.width(),
+                        map.height(),
+                        |x, y| image::Rgba(albedo_color(map.get_pixel(x, y).0, color)),
+                    ))
                 },
             )
         }
@@ -315,10 +312,12 @@ pub(super) fn bake(
 const PALETTE_ARCHIVE: &str = "character_edit_common.arc";
 /// The palettes' entries in it, skin, hair and makeup (`cpCharacterEdit::updateBody`).
 const PALETTE_ENTRIES: [&str; 3] = [
-    "obj/pl/pl000000/edit/palette/common/color_skin.edt_color_def",
-    "obj/pl/pl000000/edit/palette/common/color_hair.edt_color_def",
-    "obj/pl/pl000000/edit/palette/common/color_makeup.edt_color_def",
+    "obj\\pl\\pl000000\\edit\\palette\\common\\color_skin",
+    "obj\\pl\\pl000000\\edit\\palette\\common\\color_hair",
+    "obj\\pl\\pl000000\\edit\\palette\\common\\color_makeup",
 ];
+/// The palettes' class.
+const PALETTE_CLASS: &str = "rCharacterEditColorDef";
 
 /// `--edit-part`: the model the edit colours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -348,7 +347,10 @@ impl ReadEdit {
 
 /// The edit `--edit` names with the palettes of `--palettes` (or the client folder's), `None`
 /// without `--edit`.
-pub(super) fn read(args: &ExportArgs, context: &crate::Context) -> Result<Option<ReadEdit>, Failure> {
+pub(super) fn read(
+    args: &ExportArgs,
+    context: &crate::Context,
+) -> Result<Option<ReadEdit>, Failure> {
     let Some(path) = &args.edit else {
         return Ok(None);
     };
@@ -363,7 +365,13 @@ pub(super) fn read(args: &ExportArgs, context: &crate::Context) -> Result<Option
         }
         Err(error) => return Err(refused(error.to_string())),
     };
-    let archive = match (&args.palettes, &context.client_from_env) {
+    let client = match &args.client {
+        Some(named) if !named.as_os_str().is_empty() => {
+            ClientFolder::resolve(Some(named.clone().into_os_string()), context.is_dir)
+        }
+        _ => context.client_from_env.clone(),
+    };
+    let archive = match (&args.palettes, &client) {
         (Some(path), _) => path.clone(),
         (None, ClientFolder::Available(dirs)) => dirs.rom.join(PALETTE_ARCHIVE),
         (None, ClientFolder::Unavailable(reason)) => {
@@ -388,17 +396,26 @@ pub(super) fn read(args: &ExportArgs, context: &crate::Context) -> Result<Option
     }))
 }
 
-/// The three palettes of the archive at `path`.
+/// The three palettes of the archive at `path`, read through an index of that archive.
 fn palettes(path: &Path, layout: Layout) -> Result<EditPalettes, String> {
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let folder = path.parent().unwrap_or_else(|| Path::new(""));
+    let file = PathBuf::from(path.file_name().unwrap_or_default());
+    let read_archive =
+        |archive: &Path, offset: u64, len: usize| read_range(&folder.join(archive), offset, len);
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
-    let mut archive = match Archive::read(&bytes, &cipher).map_err(|error| error.to_string())? {
-        Archive::Resources(archive) => archive,
-        Archive::Ids(_) => return Err("an ARCS file holds ids, not entries".to_owned()),
-    };
-    let mut read = |name: &str| {
-        let entry = entry_named(&mut archive, name)?;
-        let data = entry.inflate().map_err(|error| error.to_string())?.data;
+    let index = ArchiveIndex::build(&[file], &read_archive, &cipher);
+    if let Some(unindexed) = index.unindexed().first() {
+        return Err(unindexed.why.clone());
+    }
+    let class = dti::type_id_of_class(PALETTE_CLASS).unwrap_or_default();
+    let read = |name: &str| {
+        let holder = index
+            .holders(name, class)
+            .first()
+            .ok_or_else(|| format!("no {PALETTE_CLASS} entry {name}"))?;
+        let data = index
+            .read_entry(holder, &read_archive, &cipher)
+            .map_err(|error| error.to_string())?;
         CharacterEditColorDef::read(&data, layout).map_err(|error| format!("{name}: {error}"))
     };
     let [skin, hair, makeup] = PALETTE_ENTRIES;

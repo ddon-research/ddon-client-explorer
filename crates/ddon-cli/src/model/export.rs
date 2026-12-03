@@ -19,11 +19,11 @@
 use super::attributes;
 use super::document::{Builder, Stored, Use, extras};
 use super::invert::{self, Target};
+use super::materials::Applied;
 use super::sidecar::{
     Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, digest,
 };
 use super::textures::{self, Images};
-use super::materials::Applied;
 use super::{Container, ExportError, Exported, Source};
 use super::{colors, materials};
 use ddon_client::model::vertex::{self};

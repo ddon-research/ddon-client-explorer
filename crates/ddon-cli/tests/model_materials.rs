@@ -9,19 +9,27 @@
 mod model_fixture;
 
 use ddon_cli::model::{
-    Colors, Container, Exported, MaskConstants, Source, color_mask, export, export_colored,
-    roughness,
+    Colors, Container, Edit, Exported, MaskConstants, SkinConstants, Source, albedo_color,
+    color_mask, edit_skin, export, export_colored, export_edited, roughness,
 };
+use ddon_cli::verify::{self, Files};
+use ddon_cli::{Context, Failure, run};
+use ddon_client::character_edit::colors::{EditPalettes, EditPart};
+use ddon_client::character_edit::{EditParam, EditValues};
 use ddon_client::core::{RelOffset, Resource, Rest};
 use ddon_client::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
 use ddon_client::model::vertex::Format;
 use ddon_client::montage::color::ItemColor;
 use ddon_client::montage::{Montage, OtherInfo};
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
+use ddon_client::tbl2::types::{Bool, F32};
+use ddon_client::tbl2::{CCharacterEditColorDef, CharacterEditColorDef, Tbl2Body};
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
+use ddon_client_fs::{ClientFolder, Unavailable};
 use model_fixture::{MATERIAL, effect, element, extra, model};
 use rstest::rstest;
+use std::path::Path;
 
 /// The constants of the colour mask rows: rate 1, thresholds 1, the three colours each a
 /// quarter in one channel.
@@ -80,24 +88,20 @@ fn the_roughness_is_the_blinn_phong_exponent_s(#[case] shininess: f32, #[case] e
 const ALBEDO: &str = "obj\\test\\body_NUKI";
 const MASK: &str = "obj\\test\\body_CMM";
 
-/// The fixture's effect file with the colour mask's objects: 3 `FAlbedo`, 4
-/// `FAlbedoMapAddColorMask`, 5 `tColorMaskMap`, 6 `CBColorMask`, 7 `$Globals`.
-fn colour_effect() -> Effect {
-    let layout = extra(
-        vec![element("TexCoord", 0, Format::F16, 2, 12)],
-        &[0, 0x38, 0, 0x3c],
-    );
-    let mut effect = effect(&layout);
-    let kept = || {
-        ObjectBody::Kept(Kept {
-            layout: Layout::Pc,
-            at: 0,
-            annotation_num: 0,
-            annotations: 0,
-            bytes: Vec::new(),
-        })
-    };
-    let variable = |name: &str, offset, size| Variable {
+/// An object kept as bytes: a function or a texture slot.
+fn kept() -> ObjectBody {
+    ObjectBody::Kept(Kept {
+        layout: Layout::Pc,
+        at: 0,
+        annotation_num: 0,
+        annotations: 0,
+        bytes: Vec::new(),
+    })
+}
+
+/// A constant buffer's member `name`, `size` words at word `offset`.
+fn variable(name: &str, offset: u16, size: u16) -> Variable {
+    Variable {
         name: Some(Text::from(name)),
         attr: 0,
         ctype: 3,
@@ -109,27 +113,47 @@ fn colour_effect() -> Effect {
         svalue: 0,
         annotations: Vec::new(),
         initial_values: None,
-    };
-    let buffer = |variables, words| {
-        ObjectBody::ConstantBuffer(ConstantBuffer {
-            id: 0,
-            variables,
-            initial_values: vec![0; words],
-        })
-    };
-    let object = |name: &str, kind, body| {
-        Some(Object {
-            name: Some(Text::from(name)),
-            sname: None,
-            kind,
-            attr: 0,
-            sindex: 0,
-            index: 0,
-            hash: 0,
-            body,
-        })
-    };
-    effect.objects.extend([
+    }
+}
+
+/// A constant buffer of `words` words.
+fn buffer(variables: Vec<Variable>, words: usize) -> ObjectBody {
+    ObjectBody::ConstantBuffer(ConstantBuffer {
+        id: 0,
+        variables,
+        initial_values: vec![0; words],
+    })
+}
+
+/// An effect-file object `name` of `kind`.
+fn object(name: &str, kind: u8, body: ObjectBody) -> Option<Object> {
+    Some(Object {
+        name: Some(Text::from(name)),
+        sname: None,
+        kind,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body,
+    })
+}
+
+/// The fixture's effect file with `objects` from object 3.
+fn effect_with(objects: [Option<Object>; 5]) -> Effect {
+    let layout = extra(
+        vec![element("TexCoord", 0, Format::F16, 2, 12)],
+        &[0, 0x38, 0, 0x3c],
+    );
+    let mut effect = effect(&layout);
+    effect.objects.extend(objects);
+    effect
+}
+
+/// The fixture's effect file with the colour mask's objects: 3 `FAlbedo`, 4
+/// `FAlbedoMapAddColorMask`, 5 `tColorMaskMap`, 6 `CBColorMask`, 7 `$Globals`.
+fn colour_effect() -> Effect {
+    effect_with([
         object("FAlbedo", 2, kept()),
         object("FAlbedoMapAddColorMask", 2, kept()),
         object("tColorMaskMap", 1, kept()),
@@ -158,8 +182,7 @@ fn colour_effect() -> Effect {
                 4,
             ),
         ),
-    ]);
-    effect
+    ])
 }
 
 /// One STATE: its type, value and handle.
@@ -171,20 +194,28 @@ fn state(kind: u32, value: u32, handle: u32) -> [u32; 3] {
 /// [`MASK`], and holds `CBColorMask` (rate and thresholds 1, colours white) and `$Globals`
 /// (specular 0.5, shininess 30).
 fn colour_materials() -> Materials {
-    let states = [
-        state(0, 4, 3),
-        state(3, 1, 2),
-        state(3, 2, 5),
-        state(1, 60, 6),
-        state(1, 140, 7),
-    ];
-    let mut words: Vec<u32> = states.iter().flatten().copied().collect();
     let mask: [f32; 20] = [
         1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
         1.0, 1.0,
     ];
-    words.extend(mask.iter().map(|value| value.to_bits()));
-    words.extend([0.5f32, 0.5, 0.5, 30.0].iter().map(|value| value.to_bits()));
+    materials_of(&mask, &[0.5, 0.5, 0.5, 30.0], 0)
+}
+
+/// A material file whose material [`MATERIAL`], of `MATERIAL_INFO.id` `id`, chooses object 4
+/// for `FAlbedo` (object 3), samples [`ALBEDO`] (object 2) and [`MASK`] (object 5), and holds the
+/// words `first` for the buffer of object 6 and `second` for that of object 7.
+fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
+    let first_at = 60;
+    let second_at = first_at + 4 * u32::try_from(first.len()).expect("a few words");
+    let states = [
+        state(0, 4, 3),
+        state(3, 1, 2),
+        state(3, 2, 5),
+        state(1, first_at, 6),
+        state(1, second_at, 7),
+    ];
+    let mut words: Vec<u32> = states.iter().flatten().copied().collect();
+    words.extend(first.iter().chain(second).map(|value| value.to_bits()));
     let data: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
     let path = |path: &str| TextureInfo {
         dti: 0x241f_5deb,
@@ -205,7 +236,7 @@ fn colour_materials() -> Materials {
             rsstate: 0,
             state_num: 5,
             reserved1: false,
-            id: 0,
+            id,
             fog: false,
             tangent: false,
             half_lambert: false,
@@ -421,4 +452,223 @@ fn a_material_without_a_montage_keeps_one_material_with_its_own_colours() {
     let extras: serde_json::Value = serde_json::from_str(extras.get()).expect("JSON");
     let functions = &extras["ddon"]["states"]["functions"];
     assert_eq!(functions["FAlbedo"], "FAlbedoMapAddColorMask");
+}
+
+/// The edited skin's constants at rest: the blend colour white, both rates 0.
+const SKIN_REST: SkinConstants = SkinConstants {
+    blend_color: [1.0; 4],
+    rate: 0.0,
+    rate2: 0.0,
+};
+
+/// A mid-grey albedo texel, opaque or clear.
+const GREY: [u8; 4] = [128, 128, 128, 255];
+const CLEAR_GREY: [u8; 4] = [128, 128, 128, 0];
+const WHITE: [u8; 4] = [255; 4];
+
+#[rstest]
+#[case::a_white_opaque_mask_at_rest(GREY, WHITE, SKIN_REST, [128, 128, 128, 255])]
+#[case::a_white_opaque_mask_tinted(GREY, WHITE, SkinConstants { blend_color: [0.25, 1.0, 1.0, 1.0], ..SKIN_REST }, [64, 128, 128, 255])]
+#[case::a_grey_mask_darkens_at_rest(GREY, GREY, SKIN_REST, [64, 64, 64, 255])]
+#[case::a_clear_mask_blends_nothing(GREY, CLEAR_GREY, SKIN_REST, [128, 128, 128, 255])]
+#[case::albedo_alpha_0_takes_the_second_rate(CLEAR_GREY, WHITE, SkinConstants { rate2: 1.0, ..SKIN_REST }, [64, 64, 64, 0])]
+#[case::opaque_albedo_ignores_the_second_rate(GREY, WHITE, SkinConstants { rate2: 1.0, ..SKIN_REST }, [128, 128, 128, 255])]
+#[case::the_first_rate(GREY, WHITE, SkinConstants { rate: 1.0, ..SKIN_REST }, [64, 64, 64, 255])]
+fn the_edited_skin_blends_its_mask_by_the_edit_s_constants(
+    #[case] albedo: [u8; 4],
+    #[case] blend: [u8; 4],
+    #[case] constants: SkinConstants,
+    #[case] expected: [u8; 4],
+) {
+    assert_eq!(edit_skin(albedo, blend, &constants), expected);
+}
+
+#[rstest]
+#[case::white(GREY, [1.0; 3], [128, 128, 128, 255])]
+#[case::a_quarter_red_four_times_blue(GREY, [0.25, 1.0, 4.0], [64, 128, 255, 255])]
+#[case::black_keeps_its_alpha(CLEAR_GREY, [0.0; 3], [0, 0, 0, 0])]
+fn the_albedo_colour_multiplies_the_squared_albedo(
+    #[case] albedo: [u8; 4],
+    #[case] color: [f32; 3],
+    #[case] expected: [u8; 4],
+) {
+    assert_eq!(albedo_color(albedo, color), expected);
+}
+
+/// The fixture's effect file with the edited skin's objects: 3 `FAlbedo`, 4
+/// `FEditSimpleAlbedoMapAlphaMap`, 5 `tAlbedoBlendMap`, 6 `CBBurnCommon`, 7 `$Globals`.
+fn skin_effect() -> Effect {
+    effect_with([
+        object("FAlbedo", 2, kept()),
+        object("FEditSimpleAlbedoMapAlphaMap", 2, kept()),
+        object("tAlbedoBlendMap", 1, kept()),
+        object(
+            "CBBurnCommon",
+            0,
+            buffer(
+                vec![
+                    variable("fBAlbedoBlendRate", 0, 1),
+                    variable("fBAlbedoBlendRate2", 1, 1),
+                ],
+                2,
+            ),
+        ),
+        object(
+            "$Globals",
+            0,
+            buffer(vec![variable("fAlbedoBlendColor", 0, 4)], 4),
+        ),
+    ])
+}
+
+/// A character edit whose skin colour is row `skin`, every other index 0 and every slider 0.
+fn edit_param(skin: i32) -> EditParam {
+    EditParam {
+        version: 0,
+        unit_type: 2,
+        flag: 0,
+        body_type: 0,
+        hair: 0,
+        beard: 0,
+        makeup: 0,
+        scar: 0,
+        voice: 0,
+        voice_pitch: 0,
+        race: 0,
+        personality: 0,
+        speech_freq: 0,
+        eye_preset_no: 0,
+        nose_preset_no: 0,
+        mouth_preset_no: 0,
+        eyebrow_tex_no: 0,
+        color_skin: skin,
+        color_hair: 0,
+        color_beard: 0,
+        color_eyebrow: 0,
+        color_r_eye: 0,
+        color_l_eye: 0,
+        color_makeup: 0,
+        values: EditValues::default(),
+    }
+}
+
+/// Palettes of one row each, the skin's a quarter red.
+fn edit_palettes() -> EditPalettes {
+    let palette = |color: [f32; 4]| {
+        CharacterEditColorDef::V34(Tbl2Body {
+            head: (),
+            records: vec![CCharacterEditColorDef {
+                icon_no: 0,
+                release_version: 0,
+                flag: 0,
+                use_: Bool(true),
+                color_x: F32(color[0]),
+                color_y: F32(color[1]),
+                color_z: F32(color[2]),
+                color_w: F32(color[3]),
+                r32: 0,
+                g32: 0,
+                b32: 0,
+                a32: 0,
+            }],
+        })
+    };
+    let white = palette([1.0; 4]);
+    EditPalettes::new(&palette([0.25, 1.0, 1.0, 1.0]), &white, &white).expect("the palettes")
+}
+
+/// Whether the blend map reads.
+#[derive(Clone, Copy)]
+enum BlendMap {
+    Reads,
+    Missing,
+}
+
+#[rstest]
+#[case::at_rest(None, BlendMap::Reads, 255, 0, false)]
+#[case::the_edit_s_skin(Some(0), BlendMap::Reads, 128, 3, false)]
+#[case::an_index_past_the_palette(Some(1), BlendMap::Reads, 255, 1, false)]
+#[case::a_blend_map_that_does_not_read(None, BlendMap::Missing, 255, 0, true)]
+fn the_skin_is_baked_with_the_edit_s_constants(
+    #[case] skin: Option<i32>,
+    #[case] blend: BlendMap,
+    #[case] red: u8,
+    #[case] written: usize,
+    #[case] listed: bool,
+) {
+    let layout = extra(
+        vec![element("TexCoord", 0, Format::F16, 2, 12)],
+        &[0, 0x38, 0, 0x3c],
+    );
+    let model = model(&layout, 0);
+    let effect = skin_effect();
+    let materials = materials_of(&[0.0, 0.0], &[1.0; 4], 4);
+    let textures = |path: &str| match (path, blend) {
+        (ALBEDO, _) | (MASK, BlendMap::Reads) => {
+            ddon_cli::model::TextureLookup::from(Ok(texture()))
+        }
+        _ => ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex"))),
+    };
+    let source = Source {
+        model: &model,
+        layout: Layout::Pc,
+        effect: &effect,
+        materials: Some(&materials),
+        texture: &textures,
+    };
+    let palettes = edit_palettes();
+    let exported = match skin {
+        Some(skin) => {
+            let param = edit_param(skin);
+            let edit = Edit {
+                param: &param,
+                palettes: &palettes,
+                part: EditPart::Body,
+            };
+            export_edited(&source, None, &edit, Container::Gltf, "test")
+        }
+        None => export(&source, Container::Gltf, "test"),
+    }
+    .expect("the model exports");
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
+    assert_eq!(base_red(&exported, &gltf, 0), red);
+    let material = gltf.materials().next().expect("a material");
+    let extras = material.extras().as_ref().expect("the material's extras");
+    let extras: serde_json::Value = serde_json::from_str(extras.get()).expect("JSON");
+    let constants = extras["ddon"]["edit"]["constants"]
+        .as_array()
+        .map_or(0, Vec::len);
+    assert_eq!(constants, written);
+    let not_applied = &exported.sidecar.materials[0].not_applied;
+    assert_eq!(
+        not_applied
+            .iter()
+            .any(|why| why.contains("tAlbedoBlendMap")),
+        listed,
+        "{not_applied:?}"
+    );
+}
+
+#[test]
+fn an_edit_part_without_an_edit_is_refused() {
+    let context = Context {
+        client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
+    };
+    let args = [
+        "ddon-client-explorer",
+        "model",
+        "export",
+        "a.mod",
+        "--edit-part",
+        "body",
+        "--out",
+        "a.gltf",
+    ];
+    let result = run(args, &context, &mut Vec::new());
+    assert!(matches!(result, Err(Failure::Usage(_))), "{result:?}");
 }
