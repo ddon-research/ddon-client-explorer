@@ -276,3 +276,32 @@ fn a_weapons_hit_sounds_give_their_records_and_write_back() {
     assert_eq!(first.map(|hit| (hit.body, hit.bone)), Some((999, -1)));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
+
+#[test]
+fn the_reverb_and_equalizer_lists_give_their_records_and_write_back() {
+    use ddon_client::sound_eq::SoundEq;
+    use ddon_client::sound_reverb::SoundReverb;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let bytes = std::fs::read(rom.join("sound/sound_common/sound/set/rv/snd_reverb_list.revr"))
+        .expect("reads");
+    let model = SoundReverb::read(&bytes, Layout::Pc).expect("reads");
+    let reverbs = match &model {
+        SoundReverb::V1(reverbs) => reverbs.reverbs.as_slice(),
+        SoundReverb::Unknown { .. } => &[],
+    };
+    // 75 reverbs; the second is reverb 200, 6.5 dB down.
+    let second = reverbs.get(1).map(|reverb| (reverb.id, reverb.output_level.0));
+    assert_eq!((reverbs.len(), second), (75, Some((200, -6.5))));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = std::fs::read(rom.join("sound/sound_common/sound/set/eq/snd_int_eq_list.equr"))
+        .expect("reads");
+    let model = SoundEq::read(&bytes, Layout::Pc).expect("reads");
+    let ids: Vec<u32> = match &model {
+        SoundEq::V1(equalizers) => equalizers.equalizers.iter().map(|eq| eq.id).collect(),
+        SoundEq::Unknown { .. } => vec![],
+    };
+    assert_eq!((ids.len(), ids.first()), (9, Some(&0)));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}

@@ -43,12 +43,15 @@
 //! - [`deps`], the resources a file names that load with it
 //! - [`dti`], the class and extension an entry's DTI id names
 //! - [`edit_stage`] (rEditStageParam)
+//! - [`effect_2d`] (rEffect2D)
 //! - [`effect_anim`] (rEffectAnim)
 //! - [`effect_list`] (rEffectList)
 //! - [`effect_provider`] (rEffectProvider)
+//! - [`effect_strip`] (rEffectStrip)
 //! - [`event_list`] (rEventParam's event register as a list of events)
 //! - [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList)
 //! - [`framed`], the classes whose own load reads a magic, a version and their members
+//! - [`free_f32_tbl`] (rFreeF32Tbl)
 //! - [`grass`] (rGrass)
 //! - [`grass_wind`] (rGrassWind)
 //! - [`gui`] (rGUI)
@@ -56,6 +59,7 @@
 //! - [`gui_icon_info`] (rGUIIconInfo)
 //! - [`gui_message`] (rGUIMessage)
 //! - [`item_list`] (rItemList)
+//! - [`language_res_id`] (rLanguageResIDConverter)
 //! - [`layout_group`] (rLayoutGroupParamList)
 //! - [`location`] (rLocationData)
 //! - [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList)
@@ -69,6 +73,7 @@
 //! - [`npc_edit`] (rNpcEditData)
 //! - [`npc_ledger_list`] (rNpcLedgerList)
 //! - [`obj_collision`] (rObjCollision)
+//! - [`occluder`] (rOccluder)
 //! - [`om_param`] (rOmParam)
 //! - [`parts_display`], which parts a character draws
 //! - [`parts_info`] (rPlPartsInfo, rEquipPartsInfo)
@@ -81,8 +86,10 @@
 //! - [`shader_package`] (rShaderPackage)
 //! - [`sky`] (rSky, rStarCatalog)
 //! - [`sound_bank`] (rSoundBank)
+//! - [`sound_eq`] (rSoundEQ)
 //! - [`sound_hit_info`] (rSoundHitInfo)
 //! - [`sound_request`] (rSoundRequest)
+//! - [`sound_reverb`] (rSoundReverb)
 //! - [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet)
 //! - [`sound_source_ogg`] (rSoundSourceOggVorbis)
 //! - [`sound_sub_mixer`] (rSoundSubMixer)
@@ -99,6 +106,7 @@
 //! - [`texture`] (rTexture)
 //! - [`think_data`] (rkThinkData)
 //! - [`tiny_chain`] (rCnsTinyChain)
+//! - [`vibration`] (rVibration)
 //! - [`wave`] (rSoundSourceMSADPCM)
 //! - [`xfs`], `MtSerializer`'s binary object graph
 //! - [`zone`] (rZone)
@@ -121,13 +129,16 @@ pub mod deps;
 pub mod dti;
 mod dti_table;
 pub mod edit_stage;
+pub mod effect_2d;
 pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
+pub mod effect_strip;
 pub mod event_list;
 pub mod field_area;
 mod float;
 pub mod framed;
+pub mod free_f32_tbl;
 pub mod grass;
 pub mod grass_wind;
 pub mod gui;
@@ -135,6 +146,7 @@ pub mod gui_font;
 pub mod gui_icon_info;
 pub mod gui_message;
 pub mod item_list;
+pub mod language_res_id;
 pub mod layout_group;
 pub mod location;
 pub mod map;
@@ -148,6 +160,7 @@ pub mod navigation;
 pub mod npc_edit;
 pub mod npc_ledger_list;
 pub mod obj_collision;
+pub mod occluder;
 pub mod om_param;
 pub mod parts_display;
 pub mod parts_info;
@@ -161,8 +174,10 @@ pub mod shader;
 pub mod shader_package;
 pub mod sky;
 pub mod sound_bank;
+pub mod sound_eq;
 pub mod sound_hit_info;
 pub mod sound_request;
+pub mod sound_reverb;
 pub mod sound_set;
 pub mod sound_source_ogg;
 pub mod sound_sub_mixer;
@@ -179,6 +194,7 @@ pub mod tbl2;
 pub mod texture;
 pub mod think_data;
 pub mod tiny_chain;
+pub mod vibration;
 pub mod wave;
 pub mod xfs;
 pub mod zone;
