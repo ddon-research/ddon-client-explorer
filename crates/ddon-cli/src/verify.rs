@@ -12,6 +12,7 @@ use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::{Cipher, Recompression};
 use ddon_client::dti;
 use ddon_client_fs::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -151,22 +152,29 @@ pub fn unread(rom: &Path, files: &Files) -> io::Result<Vec<UnreadExtension>> {
 }
 
 fn unread_extensions(paths: &[PathBuf], files: &Files) -> Vec<UnreadExtension> {
+    // The files are read in parallel for their sizes, which keep the paths' order.
+    let sized: Vec<(String, Option<u64>)> = paths
+        .par_iter()
+        .filter_map(|path| {
+            let extension = path.extension().map_or_else(String::new, |extension| {
+                extension.to_string_lossy().into_owned()
+            });
+            let archive = extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION);
+            let read = catalog::by_file_extension(&extension).is_some();
+            if archive || read {
+                return None;
+            }
+            let size = (files.read)(path)
+                .ok()
+                .and_then(|bytes| u64::try_from(bytes.len()).ok());
+            Some((extension, size))
+        })
+        .collect();
     let mut unread = BTreeMap::<String, UnreadExtension>::new();
-    for path in paths {
-        let extension = path.extension().map_or_else(String::new, |extension| {
-            extension.to_string_lossy().into_owned()
-        });
+    for (extension, size) in sized {
         let class = dti::type_id_of(&extension)
             .and_then(dti::class_of)
             .map(|class| class.name);
-        let archive = extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION);
-        let read = catalog::by_file_extension(&extension).is_some();
-        if archive || read {
-            continue;
-        }
-        let size = (files.read)(path)
-            .ok()
-            .and_then(|bytes| u64::try_from(bytes.len()).ok());
         let line = unread
             .entry(extension.clone())
             .or_insert_with(|| UnreadExtension {
@@ -197,15 +205,21 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
         })
         .collect();
     paths.sort();
-    for path in paths {
-        let extension = path.extension().and_then(|extension| extension.to_str());
-        let Some(format) = extension.and_then(catalog::by_file_extension) else {
-            continue;
-        };
-        let outcome = match (files.read)(&path) {
-            Ok(bytes) => check(format, &bytes, layout),
-            Err(error) => Outcome::Refused(format!("not read: {error}")),
-        };
+    // The files are checked in parallel; the outcomes keep the paths' order, so each class's
+    // first failure is its first in path order.
+    let outcomes: Vec<(PathBuf, &ClassInfo, Outcome)> = paths
+        .into_par_iter()
+        .filter_map(|path| {
+            let extension = path.extension().and_then(|extension| extension.to_str());
+            let format = extension.and_then(catalog::by_file_extension)?;
+            let outcome = match (files.read)(&path) {
+                Ok(bytes) => check(format, &bytes, layout),
+                Err(error) => Outcome::Refused(format!("not read: {error}")),
+            };
+            Some((path, format, outcome))
+        })
+        .collect();
+    for (path, format, outcome) in outcomes {
         let Some(report) = reports.get_mut(format.class) else {
             continue;
         };

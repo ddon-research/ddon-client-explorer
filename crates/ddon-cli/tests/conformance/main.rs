@@ -279,29 +279,38 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
 /// The rTbl2 files, and those of each XFS class and each family's versioned class, counted by
 /// version status.
 fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str), usize> {
+    use rayon::prelude::*;
     let versioned = classes(|family| family.versioned);
+    // The files are read in parallel; the outcomes keep the paths' order, so the first that
+    // fails is the first in path order.
+    let read: Vec<_> = paths
+        .par_iter()
+        .filter_map(|path| {
+            let info = format_of(path)?;
+            let group = if info.family == Family::Tbl2 {
+                "rTbl2"
+            } else if info.family == Family::Xfs || versioned.contains(&info.class) {
+                info.class
+            } else {
+                return None;
+            };
+            let Kind::Resource(id) = info.kind;
+            let status = std::fs::read(path).map(|bytes| {
+                id.read(&bytes, Layout::Pc)
+                    .map(|model| match model.version_status() {
+                        VersionStatus::Season2 => "season2",
+                        VersionStatus::Other(_) => "other",
+                        VersionStatus::Unknown(_) => "unknown",
+                    })
+            });
+            Some((group, status))
+        })
+        .collect();
     let mut statuses = BTreeMap::new();
-    for path in paths {
-        let Some(info) = format_of(path) else {
-            continue;
-        };
-        let group = if info.family == Family::Tbl2 {
-            "rTbl2"
-        } else if info.family == Family::Xfs || versioned.contains(&info.class) {
-            info.class
-        } else {
-            continue;
-        };
-        let Kind::Resource(id) = info.kind;
-        let bytes = std::fs::read(path).expect("the file reads");
-        let model = id
-            .read(&bytes, Layout::Pc)
+    for (group, status) in read {
+        let status = status
+            .expect("the file reads")
             .expect("the file read once already");
-        let status = match model.version_status() {
-            VersionStatus::Season2 => "season2",
-            VersionStatus::Other(_) => "other",
-            VersionStatus::Unknown(_) => "unknown",
-        };
         *statuses.entry((group, status)).or_default() += 1;
     }
     statuses
