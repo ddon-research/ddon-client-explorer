@@ -204,6 +204,7 @@ crate::tbl2::with_tables! {
     SoundSubMixer(crate::sound_sub_mixer::SoundSubMixer);
     ThinkData(crate::think_data::ThinkData);
     CharParamEnemy(crate::char_param_enemy::CharParamEnemy);
+    SoundHitInfo(crate::sound_hit_info::SoundHitInfo);
 }
 
 impl AnyResource {

@@ -1,7 +1,8 @@
 //! The sound classes: their files are counted by version status, the banks and requests write
 //! back byte for byte with their derived ranges left out, and a sample of the waves converts to
 //! WAV and FLAC. The streams beside `rom` (`nativePC/sound`) each read, write back byte for
-//! byte and have every Ogg page checked, and a sample of them decodes to WAV.
+//! byte and have every Ogg page checked, and a sample of them decodes to WAV. A sub-mixer and a
+//! weapon's hit sounds are each read from a named file and written back.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, format_of, run_cli};
 use crate::support::{rom, shown, walked};
@@ -10,6 +11,7 @@ use ddon_client::Layout;
 use ddon_client::catalog::{Kind, ResourceId};
 use ddon_client::core::Resource;
 use ddon_client::sound_bank::SoundBank;
+use ddon_client::sound_hit_info::SoundHitInfo;
 use ddon_client::sound_request::SoundRequest;
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::sound_sub_mixer::SoundSubMixer;
@@ -23,8 +25,9 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rSoundRequest",
         "rSoundStreamRequest",
         "rSoundSubMixer",
+        "rSoundHitInfo",
     ],
-    same_crossed: &["rSoundSubMixer"],
+    same_crossed: &["rSoundSubMixer", "rSoundHitInfo"],
     beside_rom: &[OggVorbis::CLASS],
     ..FamilyInfo::NONE
 };
@@ -252,5 +255,24 @@ fn a_sub_mixer_gives_its_faders_and_writes_back() {
     };
     // Active, at priority -2, with 35 faders.
     assert_eq!(mixer, Some((1, -2, 35)));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn a_weapons_hit_sounds_give_their_records_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "sound/sound_battle_common/sound/se/game/hit/wep313.shi";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = SoundHitInfo::read(&bytes, Layout::Pc).expect("reads");
+    let hits = match &model {
+        SoundHitInfo::V5(infos) => Some(&infos.hits.0),
+        SoundHitInfo::Unknown { .. } => None,
+    };
+    // 26 records, the first with the sound 999 on a body and none on bone.
+    assert_eq!(hits.map(Vec::len), Some(26));
+    let first = hits.and_then(|hits| hits.first());
+    assert_eq!(first.map(|hit| (hit.body, hit.bone)), Some((999, -1)));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

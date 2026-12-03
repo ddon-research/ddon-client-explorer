@@ -79,6 +79,7 @@
 //! - [`shader_package`] (rShaderPackage)
 //! - [`sky`] (rSky, rStarCatalog)
 //! - [`sound_bank`] (rSoundBank)
+//! - [`sound_hit_info`] (rSoundHitInfo)
 //! - [`sound_request`] (rSoundRequest)
 //! - [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet)
 //! - [`sound_source_ogg`] (rSoundSourceOggVorbis)
@@ -155,6 +156,7 @@ pub mod shader;
 pub mod shader_package;
 pub mod sky;
 pub mod sound_bank;
+pub mod sound_hit_info;
 pub mod sound_request;
 pub mod sound_set;
 pub mod sound_source_ogg;
