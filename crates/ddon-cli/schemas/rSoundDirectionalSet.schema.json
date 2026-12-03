@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "DirectionalCurve2": {
+    "DirectionalCurve": {
       "additionalProperties": false,
       "description": "`rSoundDirectionalSet::DirectionalCurve`.",
       "properties": {
@@ -88,7 +88,7 @@
       "properties": {
         "curves": {
           "items": {
-            "$ref": "#/$defs/DirectionalCurve2"
+            "$ref": "#/$defs/DirectionalCurve"
           },
           "type": "array"
         },

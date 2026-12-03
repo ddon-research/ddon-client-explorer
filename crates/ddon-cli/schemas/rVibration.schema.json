@@ -1,0 +1,404 @@
+{
+  "$defs": {
+    "CamSingle": {
+      "additionalProperties": false,
+      "description": "`VIB_CAM_SINGLE`: `VIB_COMMON`'s members, then the camera's shake.",
+      "properties": {
+        "attenuate_time": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "common_3207": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cycle": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fade_end_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "fade_start_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "option_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_322c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "time": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vec": {
+          "description": "`VibVec`, an `MtFloat3`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "option_flag",
+        "common_3207",
+        "fade_start_dist",
+        "fade_end_dist",
+        "vec",
+        "target_scale",
+        "cycle",
+        "time",
+        "attenuate_time",
+        "single_322c"
+      ],
+      "type": "object"
+    },
+    "Entry": {
+      "additionalProperties": false,
+      "description": "One vibration: a `VIB_INDEX` and the parameters it names.",
+      "properties": {
+        "cam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CamSingle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The camera's shake, where the index's `CamVibType` is 1."
+        },
+        "index_3208": {
+          "description": "`VIBIndex3208`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index_320c": {
+          "description": "`VIBIndex320c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PadSingle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The pad's rumble, where the index's `PadVibType` is 1."
+        }
+      },
+      "required": [
+        "index_3208",
+        "index_320c"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "PadSingle": {
+      "additionalProperties": false,
+      "description": "`VIB_PAD_SINGLE`: `VIB_COMMON`'s members, then the high and the low motor's rumble.",
+      "properties": {
+        "common_3207": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fade_end_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "fade_start_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "high_end_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "high_start_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "high_time": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "low_end_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "low_start_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "low_time": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "option_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_321c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_322c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "option_flag",
+        "common_3207",
+        "fade_start_dist",
+        "fade_end_dist",
+        "high_start_rate",
+        "high_end_rate",
+        "high_time",
+        "single_321c",
+        "low_start_rate",
+        "low_end_rate",
+        "low_time",
+        "single_322c"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Vibration": {
+      "description": "A vibration file: `Magic`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`VIB_HEADER::Version`, the version the season 2 build loads.",
+          "properties": {
+            "V20110824": {
+              "$ref": "#/$defs/Vibrations"
+            }
+          },
+          "required": [
+            "V20110824"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Vibrations": {
+      "additionalProperties": false,
+      "description": "Version 0x20110824's header after `Version`, and its vibrations.",
+      "properties": {
+        "base_fps": {
+          "description": "`BaseFps`: the frame rate the vibrations' times count in.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "list": {
+          "description": "The vibrations, in the indices' order.",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "base_fps",
+        "list"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rVibration"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "vibration": {
+              "$ref": "#/$defs/Vibration"
+            }
+          },
+          "required": [
+            "vibration"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rVibration",
+  "type": "object"
+}

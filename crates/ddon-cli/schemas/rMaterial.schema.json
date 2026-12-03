@@ -222,7 +222,7 @@
         }
       ]
     },
-    "MaterialInfo2": {
+    "MaterialInfo": {
       "additionalProperties": false,
       "description": "`rMaterial::MATERIAL_INFO`, its bit fields apart.",
       "properties": {
@@ -437,7 +437,7 @@
         "materials": {
           "description": "The `MATERIAL_INFO` table.",
           "items": {
-            "$ref": "#/$defs/MaterialInfo2"
+            "$ref": "#/$defs/MaterialInfo"
           },
           "type": "array"
         },

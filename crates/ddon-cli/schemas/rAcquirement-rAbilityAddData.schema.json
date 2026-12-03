@@ -8,7 +8,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V1": {
-              "$ref": "#/$defs/Tbl2Body12"
+              "$ref": "#/$defs/Tbl2Body_RAcquirementCAbilityAddData"
             }
           },
           "required": [
@@ -61,7 +61,7 @@
         }
       ]
     },
-    "List45": {
+    "List_RAcquirementCAbilityLevelData": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RAcquirementCAbilityLevelData"
@@ -79,7 +79,7 @@
           "type": "integer"
         },
         "lv_array": {
-          "$ref": "#/$defs/List45"
+          "$ref": "#/$defs/List_RAcquirementCAbilityLevelData"
         },
         "sort_category": {
           "format": "uint8",
@@ -122,7 +122,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body12": {
+    "Tbl2Body_RAcquirementCAbilityAddData": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

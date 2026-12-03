@@ -33,11 +33,11 @@
           "type": "integer"
         },
         "pos": {
-          "$ref": "#/$defs/Param3",
+          "$ref": "#/$defs/Param",
           "description": "`mot_pos`: the eye."
         },
         "quat": {
-          "$ref": "#/$defs/Param3",
+          "$ref": "#/$defs/Param",
           "description": "`mot_quat`: the rotation of the camera's up vector."
         },
         "slot": {
@@ -48,7 +48,7 @@
           "type": "integer"
         },
         "target": {
-          "$ref": "#/$defs/Param3",
+          "$ref": "#/$defs/Param",
           "description": "`mot_target`: the point the camera looks at."
         },
         "userdata": {
@@ -309,7 +309,7 @@
         }
       ]
     },
-    "Key2": {
+    "Key": {
       "additionalProperties": false,
       "description": "One key of a track.",
       "properties": {
@@ -362,7 +362,7 @@
         }
       ]
     },
-    "Param3": {
+    "Param": {
       "additionalProperties": false,
       "description": "A track as a document holds it: `nMotion::MOTION_PARAM`'s fields, its `MOTION_PARAM_EX` and\nits keys as values. `param_size`, `pparam` and `pparamex` follow from where a writer places\nthem.",
       "properties": {
@@ -394,7 +394,7 @@
         "keys": {
           "description": "The keys at `pparam`, none for a constant track.",
           "items": {
-            "$ref": "#/$defs/Key2"
+            "$ref": "#/$defs/Key"
           },
           "type": "array"
         },

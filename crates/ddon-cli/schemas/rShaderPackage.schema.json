@@ -15,7 +15,7 @@
         }
       ]
     },
-    "Package2": {
+    "Package": {
       "additionalProperties": false,
       "description": "Version 36's counts, core and programs.",
       "properties": {
@@ -31,7 +31,7 @@
         "geometry": {
           "description": "`gs_list`.",
           "items": {
-            "$ref": "#/$defs/Program2"
+            "$ref": "#/$defs/Program"
           },
           "type": "array"
         },
@@ -50,7 +50,7 @@
         "pixel": {
           "description": "`ps_list`.",
           "items": {
-            "$ref": "#/$defs/Program2"
+            "$ref": "#/$defs/Program"
           },
           "type": "array"
         },
@@ -66,7 +66,7 @@
         "shaders": {
           "description": "The `shader_num` `nDraw::SHADER`s.",
           "items": {
-            "$ref": "#/$defs/Shader2"
+            "$ref": "#/$defs/Shader"
           },
           "type": "array"
         },
@@ -80,7 +80,7 @@
         "vertex": {
           "description": "`vs_list`.",
           "items": {
-            "$ref": "#/$defs/Program2"
+            "$ref": "#/$defs/Program"
           },
           "type": "array"
         }
@@ -106,7 +106,7 @@
           "description": "`rShaderPackage::DATA_VERSION`, the version the season 2 build loads.",
           "properties": {
             "V36": {
-              "$ref": "#/$defs/Package2"
+              "$ref": "#/$defs/Package"
             }
           },
           "required": [
@@ -145,7 +145,7 @@
         }
       ]
     },
-    "Program2": {
+    "Program": {
       "additionalProperties": false,
       "description": "`nDraw::SHADER_CODE` and its program.",
       "properties": {
@@ -189,7 +189,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Shader2": {
+    "Shader": {
       "additionalProperties": false,
       "description": "`nDraw::SHADER`.",
       "properties": {

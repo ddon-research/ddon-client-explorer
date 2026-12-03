@@ -2,10 +2,15 @@
 //!
 //! The sidecar's model gives every value but the vertex and index buffers. A sidecar
 //! primitive's mesh is the one its node `primitive_<n>` holds, or else the mesh whose `extras`
-//! name primitive `n`; a primitive with no mesh is left out. Each mesh's attributes give its
-//! vertex bytes ([`super::invert`]), each vertex taking its kept bytes from the sidecar where its
-//! values are still the ones those give, and the stored `_JOINT` and `_WEIGHT` values where they
-//! agree with `JOINTS_n` and `WEIGHTS_n`; its indices plus `vertex_ofs` give the stored ones.
+//! name primitive `n`; a primitive with no mesh is left out with a note, but for one the normal
+//! view does not draw, which is kept as the sidecar holds it ([`absent`]). Each mesh's
+//! attributes give its vertex bytes ([`super::invert`]), each vertex taking its kept bytes from
+//! the sidecar where its values are still the ones those give, and the stored `_JOINT` and
+//! `_WEIGHT` values where they agree with `JOINTS_n` and `WEIGHTS_n`; its indices plus
+//! `vertex_ofs` give the stored ones.
+//! An attribute the layout needs and the document lacks is refused, with the option of
+//! Blender's glTF export that writes it where its defaults do not; so is a document of one
+//! joint set for a vertex that weights more than four joints as stored.
 //!
 //! Where every primitive has its vertex and index counts, the buffers are written as the
 //! sidecar lays them out, with its gaps. Otherwise they are laid out again, the primitives one
@@ -19,6 +24,7 @@
 //! after the import ([`super::export::quantised`]), replaces the stored one where it is not the
 //! one the export wrote or the box grew.
 
+mod absent;
 mod buffers;
 
 use super::export::{affine, centre, mode, quantised, unquantised};
@@ -34,6 +40,8 @@ use std::collections::BTreeMap;
 const MAX_VERTICES: usize = 65_535;
 /// How far a weight may lie from the stored one and still agree: an editor's renormalising.
 const WEIGHT_TOLERANCE: f32 = 0.002;
+/// The joints one `JOINTS_n` attribute holds for a vertex.
+const SET_JOINTS: usize = 4;
 
 /// A primitive as the document gives it.
 struct Read {
@@ -80,7 +88,7 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
         let map = &sidecar.primitives[index];
         let primitive = &model.primitives[index];
         read.push(match mesh {
-            None => None,
+            None => absent::read(source, index, &mut notes)?,
             Some(mesh) => {
                 if let Some(why) = &map.refused {
                     return Err(refused(format!(
@@ -688,6 +696,21 @@ fn vertex_bytes(
             .filter(|vertex| !skin_agrees(&exported, &read.tables, *vertex))
             .collect();
         if !disagree.is_empty() {
+            // A document of one joint set cannot hold a vertex's fifth joint: its writer left
+            // the joints past four out, which is no edit of the weights.
+            if !read.tables.contains_key("JOINTS_1")
+                && let Some((at, stored)) = disagree
+                    .iter()
+                    .map(|at| (at, influences(&exported, *at).len()))
+                    .find(|(_, stored)| *stored > SET_JOINTS)
+            {
+                return Err(format!(
+                    "vertex {at} weights {stored} joints as stored and the document has no \
+                     JOINTS_1 attribute: Blender's glTF export writes every joint with \
+                     export_all_influences (Include All Bone Influences); to weight four \
+                     joints a vertex on purpose, remove the mesh's _JOINT attributes"
+                ));
+            }
             let weighted = invert::encode(&target, &restored, Skin::Weighted)?;
             for at in disagree {
                 bytes[vertex(at)].copy_from_slice(&weighted[vertex(at)]);

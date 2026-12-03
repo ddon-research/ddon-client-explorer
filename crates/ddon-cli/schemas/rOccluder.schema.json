@@ -19,7 +19,7 @@
         }
       ]
     },
-    "List44": {
+    "List_Quad": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Quad"
@@ -101,7 +101,7 @@
       "description": "Version 3411's members: the rest of the header, then the quads.",
       "properties": {
         "quads": {
-          "$ref": "#/$defs/List44"
+          "$ref": "#/$defs/List_Quad"
         }
       },
       "required": [

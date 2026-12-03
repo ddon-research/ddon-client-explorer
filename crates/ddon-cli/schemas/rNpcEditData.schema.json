@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List5": {
+    "List_uint32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "uint32",
@@ -29,7 +29,7 @@
       "description": "Version 3's members: the equipment's item ids and `mItem`.",
       "properties": {
         "equip": {
-          "$ref": "#/$defs/List5",
+          "$ref": "#/$defs/List_uint32",
           "description": "`mEquip`: an item id per slot, in [`EquipSlot`]'s order, 0 for an empty slot."
         },
         "item": {

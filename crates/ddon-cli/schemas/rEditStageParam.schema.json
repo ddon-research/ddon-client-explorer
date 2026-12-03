@@ -46,7 +46,7 @@
         }
       ]
     },
-    "Info6": {
+    "Info": {
       "additionalProperties": false,
       "description": "`rEditStageParam::Info`: one stage the edit mode offers.",
       "properties": {
@@ -173,17 +173,17 @@
         }
       ]
     },
-    "List30": {
+    "List_Info": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
-        "$ref": "#/$defs/Info6"
+        "$ref": "#/$defs/Info"
       },
       "type": "array"
     },
-    "List31": {
+    "List_StageList": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
-        "$ref": "#/$defs/StageList2"
+        "$ref": "#/$defs/StageList"
       },
       "type": "array"
     },
@@ -192,10 +192,10 @@
       "description": "Version 12's members: the stages, then the lists.",
       "properties": {
         "infos": {
-          "$ref": "#/$defs/List30"
+          "$ref": "#/$defs/List_Info"
         },
         "lists": {
-          "$ref": "#/$defs/List31"
+          "$ref": "#/$defs/List_StageList"
         }
       },
       "required": [
@@ -215,7 +215,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "StageList2": {
+    "StageList": {
       "additionalProperties": false,
       "description": "`rEditStageParam::List`: one list's entries; `getStageListNum` counts them up to the first\nnegative one.",
       "properties": {

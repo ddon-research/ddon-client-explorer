@@ -11,7 +11,7 @@
           "type": "integer"
         },
         "indices": {
-          "$ref": "#/$defs/List9",
+          "$ref": "#/$defs/List_uint16",
           "description": "`mIndex`: each `cIndex::mIndex`, an index into `mJumpPosition`."
         },
         "next_stage_no": {
@@ -50,7 +50,7 @@
           "type": "integer"
         },
         "jump_positions": {
-          "$ref": "#/$defs/List10"
+          "$ref": "#/$defs/List_JumpPosition"
         },
         "next_stage_no": {
           "format": "int32",
@@ -84,10 +84,10 @@
       "description": "Version 4's members: the stage, its adjoins and the jump positions they index.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List8"
+          "$ref": "#/$defs/List_AdjoinInfo"
         },
         "jump_positions": {
-          "$ref": "#/$defs/List10"
+          "$ref": "#/$defs/List_JumpPosition"
         },
         "stage_no": {
           "format": "uint16",
@@ -108,7 +108,7 @@
       "description": "Version 3's members: the stage and its adjoins.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List11"
+          "$ref": "#/$defs/List_AdjoinInfoV3"
         },
         "stage_no": {
           "format": "int32",
@@ -175,28 +175,28 @@
         }
       ]
     },
-    "List10": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/JumpPosition"
-      },
-      "type": "array"
-    },
-    "List11": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/AdjoinInfoV3"
-      },
-      "type": "array"
-    },
-    "List8": {
+    "List_AdjoinInfo": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AdjoinInfo"
       },
       "type": "array"
     },
-    "List9": {
+    "List_AdjoinInfoV3": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/AdjoinInfoV3"
+      },
+      "type": "array"
+    },
+    "List_JumpPosition": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/JumpPosition"
+      },
+      "type": "array"
+    },
+    "List_uint16": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "uint16",

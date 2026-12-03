@@ -12,7 +12,8 @@
 //!
 //! A primitive the normal view does not draw (a `draw_mode` without `nDraw::MODE_DEFAULT`, a
 //! `lod` mask without the first level) keeps its mesh with no node, so that no viewer draws it
-//! and the import still finds it by its `extras`.
+//! and the import still finds it by its `extras`; the sidecar holds its bytes as stored, for a
+//! document an editor wrote without it.
 //!
 //! Each material is built as [`super::materials`] builds it.
 
@@ -21,7 +22,8 @@ use super::edit_textures::{self, EditMap};
 use super::invert::{self, Target};
 use super::materials::Applied;
 use super::sidecar::{
-    Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, digest,
+    Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, StoredBytes,
+    digest,
 };
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
@@ -145,6 +147,7 @@ pub(super) fn export(
             index_offset: primitive.vertex_ofs,
             refused: None,
             hidden: hidden(primitive),
+            stored: None,
             replaced: BTreeMap::new(),
             kept: Vec::new(),
         };
@@ -212,15 +215,30 @@ fn named_files(root: &gltf::json::Root, materials: &[MaterialMap]) -> BTreeSet<S
     images.chain(textures).collect()
 }
 
-/// The sidecar of `source`'s model, its primitives and materials mapped.
+/// `primitive`'s vertices and indices as `model`'s buffers hold them, `None` where they lie
+/// past a buffer.
+fn stored_bytes(model: &Model, primitive: &Primitive) -> Option<StoredBytes> {
+    Some(StoredBytes {
+        vertices: model.vertices.get(primitive.vertex_range().ok()?)?.to_vec(),
+        indices: model.indices.get(index_range(primitive))?.to_vec(),
+    })
+}
+
+/// The sidecar of `source`'s model, its primitives and materials mapped, each exported
+/// primitive the normal view does not draw with its bytes as stored.
 fn sidecar(
     source: &Source<'_>,
-    primitives: Vec<PrimitiveMap>,
+    mut primitives: Vec<PrimitiveMap>,
     materials: Vec<MaterialMap>,
     positions: &[[f32; 3]],
 ) -> Sidecar {
     let model = source.model;
     let quantisation = model.quantisation();
+    for (map, primitive) in primitives.iter_mut().zip(&model.primitives) {
+        if map.hidden.is_some() && map.refused.is_none() {
+            map.stored = stored_bytes(model, primitive);
+        }
+    }
     Sidecar {
         format: FORMAT.to_owned(),
         layout: source.layout,
