@@ -26,21 +26,71 @@
 //!   defines it (`rMaterial.h`, `cTextData::load`) or a documented format; never a guess from
 //!   a sample.
 //!
-//! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`framed`], the classes whose own load
-//! reads a magic, a version and their members; [`xfs`], `MtSerializer`'s binary
-//! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
-//! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
-//! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
-//! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
-//! [`stage_adjoin`] (rStageAdjoinList), [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx), [`location`] (rLocationData), [`edit_stage`] (rEditStageParam), [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList), [`stage_connect`] (rStageConnect, rStageJoint), [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList), [`sky`] (rSky, rStarCatalog), [`tiny_chain`] (rCnsTinyChain),
-//! [`om_param`] (rOmParam),
-//! [`zone`], [`navigation`] (rNavigationMesh), [`layout_group`] (rLayoutGroupParamList), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`archive_list`] (rArchiveListArray), [`rigid_body`] (rRigidBody), [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet), [`parts_info`] (rPlPartsInfo,
-//! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
-//! [`effect_provider`],
-//! [`motion_list`], with [`pose`], a model posed by a motion, [`camera_list`] (rCameraList, an event's camera cuts), [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
-//! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`deps`], the resources a file names that load with it; [`container`], the archives
-//! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
-//! id names.
+//! # The modules
+//!
+//! One line per module, in the modules' order:
+//!
+//! - [`archive_list`]: rArchiveListArray
+//! - [`browser_font`]: rBrowserFont
+//! - [`camera_list`]: rCameraList, an event's camera cuts
+//! - [`catalog`]: which class reads which file
+//! - [`character_edit`]: rCharacterEdit
+//! - [`collision`]: rCollision
+//! - [`container`]: the archives (ARC, ARCC and ARCS) that hold the files
+//! - [`core`]: what every class shares
+//! - [`deps`]: the resources a file names that load with it
+//! - [`dti`]: the class and extension an entry's DTI id names
+//! - [`edit_stage`]: rEditStageParam
+//! - [`effect_anim`]: rEffectAnim
+//! - [`effect_list`]: rEffectList
+//! - [`effect_provider`]: rEffectProvider
+//! - [`event_list`]: rEventParam's event register as a list of events
+//! - [`field_area`]: rFieldAreaAdjoinList, rFieldAreaList
+//! - [`framed`]: the classes whose own load reads a magic, a version and their members
+//! - [`gui`]: rGUI
+//! - [`gui_font`]: rGUIFont
+//! - [`gui_message`]: rGUIMessage
+//! - [`item_list`]: rItemList
+//! - [`layout_group`]: rLayoutGroupParamList
+//! - [`location`]: rLocationData
+//! - [`map`]: rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList
+//! - [`material`]: rMaterial
+//! - [`model`]: rModel
+//! - [`montage`]: rDDOModelMontage
+//! - [`montage_em`]: rDDOModelMontageEm
+//! - [`motion_list`]: rMotionList
+//! - [`msg_set`]: rMsgSet
+//! - [`navigation`]: rNavigationMesh
+//! - [`npc_edit`]: rNpcEditData
+//! - [`obj_collision`]: rObjCollision
+//! - [`om_param`]: rOmParam
+//! - [`parts_display`]: which parts a character draws
+//! - [`parts_info`]: rPlPartsInfo, rEquipPartsInfo
+//! - [`pose`]: a model posed by a motion
+//! - [`quest_text`]: rQuestTextData
+//! - [`render_target`]: rRenderTargetTexture
+//! - [`rigid_body`]: rRigidBody
+//! - [`scheduler`]: rScheduler
+//! - [`shader`]: rShader2, the effect file
+//! - [`shader_package`]: rShaderPackage
+//! - [`sky`]: rSky, rStarCatalog
+//! - [`sound_bank`]: rSoundBank
+//! - [`sound_request`]: rSoundRequest
+//! - [`sound_set`]: rSoundDirectionalSet, rSoundCurveSet
+//! - [`sound_source_ogg`]: rSoundSourceOggVorbis
+//! - [`stage_adjoin`]: rStageAdjoinList
+//! - [`stage_connect`]: rStageConnect, rStageJoint
+//! - [`stage_custom`]: rStageCustom, rStageCustomParts, rStageCustomPartsEx
+//! - [`stage_info`]: rStageInfo
+//! - [`stage_layout`]: rLayout
+//! - [`stage_list`]: rStageList
+//! - [`stream_request`]: rSoundStreamRequest
+//! - [`tbl2`]: the generic `rTbl2<T>` table
+//! - [`texture`]: rTexture
+//! - [`tiny_chain`]: rCnsTinyChain
+//! - [`wave`]: rSoundSourceMSADPCM
+//! - [`xfs`]: `MtSerializer`'s binary object graph
+//! - [`zone`]: rZone
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
