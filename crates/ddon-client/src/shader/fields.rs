@@ -79,7 +79,58 @@ pub(crate) fn effect(layout: Layout) -> Vec<FieldRow> {
             8,
         ),
     ]);
+    rows.extend(states(layout));
     rows
+}
+
+/// `nDraw::BLEND_DESC` and `nDraw::DEPTHSTENCIL_DESC` in `layout`.
+fn states(layout: Layout) -> [FieldRow; 5] {
+    [
+        row(
+            "BLEND_DESC",
+            "atc_enable:blend_enable:blend_src:blend_dest:blend_op",
+            "u32",
+            0,
+            4,
+            0,
+        ),
+        row(
+            "BLEND_DESC",
+            "blend_asrc:blend_adest:blend_aop",
+            "u32",
+            4,
+            4,
+            4,
+        ),
+        row(
+            "BLEND_DESC",
+            "wmask",
+            "u8[8]",
+            match layout {
+                Layout::Pc => 8,
+                Layout::Ps4 => 7,
+            },
+            8,
+            7,
+        ),
+        row(
+            "DEPTHSTENCIL_DESC",
+            "depth_enable:depth_wmask:depth_func:stencil_enable:stencil_rmask:stencil_wmask:\
+             fface_op_fail:fface_op_dfail",
+            "u32",
+            0,
+            4,
+            0,
+        ),
+        row(
+            "DEPTHSTENCIL_DESC",
+            "fface_op_pass:fface_func:bface_op_fail:bface_op_dfail:bface_op_pass:bface_func",
+            "u32",
+            4,
+            4,
+            4,
+        ),
+    ]
 }
 
 /// `rShaderPackage::HEADER`, `nDraw::SHADER_CODE` and `SHADER_TABLE` in `layout`.
