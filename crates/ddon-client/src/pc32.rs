@@ -1,6 +1,6 @@
 //! The PS4 layouts of the classes whose records the model keeps as PC bytes: rMaterial
-//! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage ([`montage`]), rMotionList
-//! ([`motion`]) and rGUI ([`gui`]).
+//! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage and rDDOModelMontageEm
+//! ([`montage`]), rMotionList ([`motion`]) and rGUI ([`gui`]).
 //!
 //! Each module widens a whole PC image to the PS4 layout (`to_ps4`) and narrows a PS4 image
 //! back (`to_pc`); each module's table cites its records' headers. The PC client writes 4-byte

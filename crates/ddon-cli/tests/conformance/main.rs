@@ -42,6 +42,7 @@ families!(
     xfs,
     edit,
     effect,
+    enemy,
     gui,
     item,
     material,
