@@ -197,6 +197,19 @@ crate::tbl2::with_tables! {
     Sky(crate::sky::Sky);
     StarCatalog(crate::sky::StarCatalog);
     TinyChain(crate::tiny_chain::TinyChain);
+    GrassWind(crate::grass_wind::GrassWind);
+    Grass(crate::grass::Grass);
+    SwingModel(crate::swing_model::SwingModel);
+    DeformWeightMap(crate::deform_weight_map::DeformWeightMap);
+    SoundSubMixer(crate::sound_sub_mixer::SoundSubMixer);
+    Occluder(crate::occluder::Occluder);
+    SoundReverb(crate::sound_reverb::SoundReverb);
+    Vibration(crate::vibration::Vibration);
+    Effect2D(crate::effect_2d::Effect2D);
+    EffectStrip(crate::effect_strip::EffectStrip);
+    FreeF32Tbl(crate::free_f32_tbl::FreeF32Tbl);
+    SoundEq(crate::sound_eq::SoundEq);
+    LanguageResIdConverter(crate::language_res_id::LanguageResIdConverter);
 }
 
 impl AnyResource {
