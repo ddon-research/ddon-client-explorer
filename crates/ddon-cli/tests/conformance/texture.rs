@@ -234,23 +234,28 @@ impl Moved {
     }
 }
 
-#[test]
-fn a_sample_of_each_format_comes_back_from_its_png_within_its_tolerance() {
-    let Some((rom, paths)) = walked() else {
-        return;
-    };
+/// The PNG route's sample: [`PNG_SAMPLE`] textures of each format, spread over the sorted
+/// paths.
+fn png_sample(paths: &[PathBuf]) -> Vec<&PathBuf> {
     let mut by_code = BTreeMap::<u8, Vec<&PathBuf>>::new();
     for path in textures(paths) {
         by_code.entry(format_code(path)).or_default().push(path);
     }
-    let sample: Vec<&PathBuf> = by_code
+    by_code
         .values()
         .flat_map(|files| {
             let step = (files.len() / PNG_SAMPLE).max(1);
             files.iter().step_by(step).take(PNG_SAMPLE).copied()
         })
-        .collect();
-    let results: Vec<(&PathBuf, ThroughPng)> = sample
+        .collect()
+}
+
+#[test]
+fn a_sample_of_each_format_comes_back_from_its_png_within_its_tolerance() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let results: Vec<(&PathBuf, ThroughPng)> = png_sample(paths)
         .par_iter()
         .map(|path| (*path, through_png(path)))
         .collect();
@@ -380,19 +385,38 @@ const GUI_ATLASES: &[&str] = &[
     "title3_HQ_ID.tex",
 ];
 
-/// The largest mean absolute difference per channel, in levels of 255, a font page's PNG with
-/// its coverage in alpha may move by through `--from png --coverage alpha` and `--to png
-/// --coverage alpha` again.
-const FONT_PAGE_ALPHA_TOLERANCE: f64 = 0.5;
+/// The largest mean absolute difference per channel, in levels of 255, a YCCA font page's PNG
+/// with its coverage in alpha may move by through `--from png --coverage alpha` and `--to png
+/// --coverage alpha` again: none, since the luma's levels encode back to themselves.
+const FONT_PAGE_ALPHA_TOLERANCE: f64 = 0.0;
+
+/// The largest mean absolute difference per channel the same pages' colours, as stored, may
+/// move by: the import's alpha is opaque and its chroma zero, where the stored pages' alpha is
+/// a little under opaque and their chroma a five-bit step off zero.
+const FONT_PAGE_COLOUR_TOLERANCE: f64 = 7.0;
+
+/// `nDraw::FORMAT_TYPE`'s `BCX_YCCA` and `BCX_YCCA_SRGB`: the formats whose font pages hold
+/// their coverage in luma.
+const YCCA_CODES: [u8; 2] = [42, 43];
+
+/// The font pages of a YCCA format.
+fn ycca_pages(paths: &[PathBuf]) -> Vec<PathBuf> {
+    font_pages(paths)
+        .into_iter()
+        .filter(|path| YCCA_CODES.contains(&format_code(path)))
+        .collect()
+}
 
 /// Every font page, every GUI atlas, and the PNG route's sample: with their recorded hashes,
-/// their PNGs give the texture's bytes back, in each coverage the format takes.
+/// their PNGs give the texture's bytes back, and the YCCA font pages' too with their coverage
+/// in alpha.
 #[test]
 fn an_unchanged_png_gives_the_texture_back_byte_for_byte() {
     let Some((rom, paths)) = walked() else {
         return;
     };
     let pages = font_pages(paths);
+    let sample: Vec<PathBuf> = png_sample(paths).into_iter().cloned().collect();
     let atlases: Vec<PathBuf> = textures(paths)
         .into_iter()
         .filter(|path| {
@@ -402,9 +426,12 @@ fn an_unchanged_png_gives_the_texture_back_byte_for_byte() {
         })
         .cloned()
         .collect();
-    let mut sets = vec![("font pages", pages, Coverage::Colour)];
-    sets.push(("font pages", sets[0].1.clone(), Coverage::Alpha));
-    sets.push(("GUI atlases", atlases, Coverage::Colour));
+    let sets = [
+        ("font pages", pages, Coverage::Colour),
+        ("YCCA font pages", ycca_pages(paths), Coverage::Alpha),
+        ("GUI atlases", atlases, Coverage::Colour),
+        ("the PNG sample", sample, Coverage::Colour),
+    ];
     for (what, files, coverage) in sets {
         let outcomes: Vec<Result<&'static str, String>> = files
             .par_iter()
@@ -459,15 +486,15 @@ fn unchanged(path: &Path, coverage: Coverage) -> Result<&'static str, String> {
     }
 }
 
-/// Every font page's PNG with its coverage in alpha, encoded back (no recorded hash): how far
-/// its alpha moves, within [`FONT_PAGE_ALPHA_TOLERANCE`], and how far the page's own colours
-/// move from the stored ones (the stored alpha is not quite opaque, the import's is).
+/// Every YCCA font page's PNG with its coverage in alpha, encoded back (no recorded hash): how
+/// far its alpha moves, within [`FONT_PAGE_ALPHA_TOLERANCE`], and how far the page's colours as
+/// stored move, within [`FONT_PAGE_COLOUR_TOLERANCE`].
 #[test]
 fn every_font_page_comes_back_from_its_coverage_in_alpha() {
     let Some((rom, paths)) = walked() else {
         return;
     };
-    let pages = font_pages(paths);
+    let pages = ycca_pages(paths);
     let results: Vec<Result<(Moved, Moved), String>> = pages
         .par_iter()
         .map(|path| {
@@ -489,8 +516,8 @@ fn every_font_page_comes_back_from_its_coverage_in_alpha() {
     let (alpha, colour) = totals;
     eprintln!(
         "conformance: texture --from png --coverage alpha: {} font pages, alpha view mean error \
-         {:.3} (max {}), stored colours mean error {:.3} (max {}), tolerance \
-         {FONT_PAGE_ALPHA_TOLERANCE}",
+         {:.3} (max {}), stored colours mean error {:.3} (max {}), tolerances {FONT_PAGE_ALPHA_TOLERANCE} and \
+         {FONT_PAGE_COLOUR_TOLERANCE}",
         alpha.files,
         alpha.mean(),
         alpha.max,
@@ -499,4 +526,5 @@ fn every_font_page_comes_back_from_its_coverage_in_alpha() {
     );
     assert!(failures.is_empty(), "{failures:#?}");
     assert!(alpha.mean() <= FONT_PAGE_ALPHA_TOLERANCE, "{:.3}", alpha.mean());
+    assert!(colour.mean() <= FONT_PAGE_COLOUR_TOLERANCE, "{:.3}", colour.mean());
 }
