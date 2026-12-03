@@ -63,17 +63,12 @@
           },
           "type": "array"
         },
-        "shader_num": {
-          "description": "`shader_num`: the shaders `shaders` holds.",
-          "format": "uint16",
-          "maximum": 65535,
-          "minimum": 0,
-          "type": "integer"
-        },
         "shaders": {
-          "contentEncoding": "base64",
-          "description": "The `shader_num` `nDraw::SHADER`s, kept as bytes.",
-          "type": "string"
+          "description": "The `shader_num` `nDraw::SHADER`s.",
+          "items": {
+            "$ref": "#/$defs/Shader2"
+          },
+          "type": "array"
         },
         "tables": {
           "description": "`tables`.",
@@ -91,7 +86,6 @@
         }
       },
       "required": [
-        "shader_num",
         "buckets",
         "shaders",
         "params",
@@ -195,6 +189,102 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
+    "Shader2": {
+      "additionalProperties": false,
+      "description": "`nDraw::SHADER`.",
+      "properties": {
+        "desc": {
+          "description": "`desc`: `SHADER_DESC`'s word of bit fields.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "desc_padding": {
+          "description": "`SHADER_DESC::padding`, in the PS4 layout only.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "padding": {
+          "description": "`padding`, in the PS4 layout only.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_info": {
+          "description": "`vs_param` and `ps_param` in the PS4 layout; the PC layout's two parameter words.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "params": {
+          "$ref": "#/$defs/Word",
+          "description": "`params`: where the shader's parameters start."
+        },
+        "playout": {
+          "$ref": "#/$defs/Word",
+          "description": "`playout`: the input layouts."
+        },
+        "pps": {
+          "$ref": "#/$defs/Word",
+          "description": "`pps`: the pixel program."
+        },
+        "pvs": {
+          "$ref": "#/$defs/Word",
+          "description": "`pvs`: the vertex program."
+        },
+        "resource_num": {
+          "description": "`resource_num`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resources": {
+          "$ref": "#/$defs/Word",
+          "description": "`resources`: where the shader's resource handles start."
+        },
+        "stage_param_info": {
+          "description": "`gs_param`, `hs_param`, `ds_param` and `cs_param`, in the PS4 layout only.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "stage_programs": {
+          "description": "`pgs`, `phs`, `pds` and `pcs`, in the PS4 layout only.",
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "desc",
+        "desc_padding",
+        "params",
+        "param_info",
+        "stage_param_info",
+        "pvs",
+        "pps",
+        "stage_programs",
+        "playout",
+        "resources",
+        "resource_num",
+        "padding"
+      ],
+      "type": "object"
+    },
     "ShaderInput": {
       "additionalProperties": false,
       "description": "`nDraw::SHADER_INPUT`: up to four vertex streams' input layouts.",
@@ -276,6 +366,12 @@
         "conflict"
       ],
       "type": "object"
+    },
+    "Word": {
+      "description": "A pointer-width word: a `u32` in a PC file, a `u64` in a PS4 file. A value past `u32` is\nrefused when written in the PC layout.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

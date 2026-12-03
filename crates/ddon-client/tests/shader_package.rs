@@ -1,6 +1,7 @@
-//! rShaderPackage reads and writes back in both layouts, a replaced program writes with its
-//! offsets computed again, a program that runs past the body is refused with its offset, and
-//! another version is kept as bytes.
+//! rShaderPackage reads and writes back in both layouts with its shaders field by field, a
+//! replaced program writes with its offsets computed again, a program that runs past the body
+//! is refused with its offset, another version is kept as bytes, and a shader is found by its
+//! request's id through the table's buckets.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -12,12 +13,30 @@
 )]
 mod support;
 
+use ddon_client::core::Word;
 use ddon_client::core::{Resource, VersionStatus};
 use ddon_client::shader_package::{
-    self, Package, PackageData, Program, ShaderInput, ShaderPackage, ShaderTable,
+    self, Package, PackageData, Program, Shader, ShaderInput, ShaderPackage, ShaderTable,
+    TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID,
 };
 use ddon_client::{Error, Layout};
+use rstest::rstest;
 use support::{round_trip, set_word, word};
+
+/// A shader whose fields are each told apart by `seed`, the PS4's own fields 0.
+fn shader(seed: u64) -> Shader {
+    Shader {
+        desc: 0x101,
+        params: Word(seed),
+        param_info: [0x0102_0304, 0x0506_0708],
+        pvs: Word(seed + 1),
+        pps: Word(seed + 2),
+        playout: Word(seed + 3),
+        resources: Word(seed + 4),
+        resource_num: 5,
+        ..Shader::default()
+    }
+}
 
 fn program(byte: u8, length: usize) -> Program {
     Program {
@@ -30,14 +49,17 @@ fn program(byte: u8, length: usize) -> Program {
 }
 
 fn package() -> ShaderPackage {
+    with_shaders(vec![shader(0), shader(0x10)])
+}
+
+fn with_shaders(shaders: Vec<Shader>) -> ShaderPackage {
     let mut buckets = vec![0; shader_package::TABLE_SIZE];
     buckets[7] = 1;
     ShaderPackage {
         shader_version: 0x4363_cdf4,
         data: PackageData::V36(Package {
-            shader_num: 2,
             buckets,
-            shaders: vec![5; 72],
+            shaders,
             params: vec![6; 12],
             resources: vec![0x170, 0x20e, 0x16f],
             inputs: vec![ShaderInput {
@@ -115,4 +137,111 @@ fn another_version_is_kept_as_bytes() {
     let read = ShaderPackage::read(&changed, Layout::Pc).expect("reads");
     assert_eq!(read.version_status(), VersionStatus::Unknown(35));
     assert_eq!(read.write(Layout::Pc), Ok(changed));
+}
+
+/// The core's start in the PC layout, and the shaders' there: after the seven list offsets and
+/// the 4096 buckets.
+const CORE: usize = 0x24;
+const SHADERS: usize = CORE + 4 * (7 + shader_package::TABLE_SIZE);
+
+#[rstest]
+#[case::none(0)]
+#[case::one(1)]
+#[case::many(3)]
+fn the_shaders_round_trip_in_both_layouts_at_their_width(#[case] count: u64) {
+    let shaders: Vec<Shader> = (0..count).map(|seed| shader(seed * 0x10)).collect();
+    let pc = round_trip(&with_shaders(shaders.clone()));
+    // The parameters start where the shaders end: 36 bytes each in the PC layout.
+    let count = usize::try_from(count).expect("small");
+    assert_eq!(
+        word(&pc, CORE),
+        u32::try_from(SHADERS - CORE + 36 * count).expect("small")
+    );
+    for (at, shader) in (SHADERS..).step_by(36).zip(&shaders) {
+        assert_eq!(u64::from(word(&pc, at + 0x10)), shader.pvs.0);
+        assert_eq!(
+            u64::from(word(&pc, at + 0x20)),
+            u64::from(shader.resource_num)
+        );
+    }
+    let ps4 = with_shaders(shaders).write(Layout::Ps4).expect("writes");
+    let core = 0x28;
+    let params = u64::from(word(&ps4, core));
+    assert_eq!(
+        params,
+        8 * (7 + 4096) + 0x70 * u64::try_from(count).expect("small")
+    );
+}
+
+#[test]
+fn a_shader_s_ps4_stages_and_padding_round_trip_in_the_ps4_layout() {
+    let model = with_shaders(vec![Shader {
+        desc_padding: 1,
+        stage_param_info: [2, 3, 4, 5],
+        stage_programs: [Word(6), Word(7), Word(8), Word(9)],
+        padding: 10,
+        ..shader(0x20)
+    }]);
+    let bytes = model.write(Layout::Ps4).expect("writes");
+    assert_eq!(ShaderPackage::read(&bytes, Layout::Ps4), Ok(model));
+    let at = 0x28 + 8 * (7 + 4096);
+    assert_eq!(word(&bytes, at + 0x38), 6);
+    assert_eq!(word(&bytes, at + 0x6c), 10);
+}
+
+/// The bucket the table below fills: two entries chained in it.
+const BUCKET: u64 = 0x123;
+
+/// A package whose bucket [`BUCKET`] starts at entry 1 and chains to entry 2; entry 0 heads
+/// bucket 0x456 and every other bucket that holds 0.
+fn chained() -> Package {
+    let mut buckets = vec![0; shader_package::TABLE_SIZE];
+    buckets[usize::try_from(BUCKET).expect("small")] = 1;
+    let entry = |id, next, index| ShaderTable {
+        id,
+        next,
+        index,
+        conflict: false,
+    };
+    Package {
+        buckets,
+        shaders: vec![shader(0), shader(0x10), shader(0x20)],
+        params: Vec::new(),
+        resources: Vec::new(),
+        inputs: Vec::new(),
+        vertex: Vec::new(),
+        pixel: Vec::new(),
+        geometry: Vec::new(),
+        tables: vec![
+            entry(0xaaaa_0000_0000_0456, 0, 0),
+            entry(0x1111_0000_0000_0123, 2, 1),
+            entry(0x2222_0000_0000_0123, 0, 2),
+            entry(0x3333_0000_0000_0789, 0, 7),
+        ],
+    }
+}
+
+#[rstest]
+#[case::the_bucket_s_first(0x1111_0000_0000_0123, Ok(0x10))]
+#[case::the_second_along_next(0x2222_0000_0000_0123, Ok(0x20))]
+#[case::an_empty_bucket_s_through_entry_0(0xaaaa_0000_0000_0456, Ok(0))]
+#[case::absent_from_a_full_bucket(0x4444_0000_0000_0123, Err(UNKNOWN_SHADER_ID))]
+#[case::absent_from_an_empty_bucket(0x4444_0000_0000_0124, Err(UNKNOWN_SHADER_ID))]
+#[case::zero(0, Err(UNKNOWN_SHADER_ID))]
+fn a_shader_is_found_by_its_id_along_its_bucket(
+    #[case] id: u64,
+    #[case] expected: Result<u64, Error>,
+) {
+    let package = chained();
+    assert_eq!(package.shader(id).map(|shader| shader.params.0), expected);
+}
+
+#[test]
+fn an_entry_naming_a_shader_past_the_list_is_refused() {
+    let mut package = chained();
+    package.buckets[0x789] = 3;
+    assert_eq!(
+        package.shader(0x3333_0000_0000_0789),
+        Err(TABLE_PAST_THE_LISTS)
+    );
 }

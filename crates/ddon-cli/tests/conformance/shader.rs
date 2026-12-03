@@ -93,14 +93,14 @@ fn read_effect(bytes: &[u8], layout: Layout) -> Effect {
 }
 
 /// A shader package of an archive: its entry's path, its bytes and its model.
-struct PackageFile {
-    name: String,
+pub(crate) struct PackageFile {
+    pub(crate) name: String,
     bytes: Vec<u8>,
-    package: ShaderPackage,
+    pub(crate) package: ShaderPackage,
 }
 
 /// Each shader package in the archive at `path`, read and written back identically.
-fn packages(path: &Path, layout: Layout) -> Vec<PackageFile> {
+pub(crate) fn packages(path: &Path, layout: Layout) -> Vec<PackageFile> {
     let bytes = std::fs::read(path).expect("the archive reads");
     let cipher = Cipher::pc().expect("the PC key");
     let archive = match Archive::read(&bytes, &cipher).expect("the archive opens") {
@@ -223,10 +223,28 @@ fn same(written: &[u8], read: &[u8], what: &str) {
 fn report(name: &str, package: &ShaderPackage, layout: Layout) {
     let core = package.package().expect("version 36");
     let body: usize = core.programs().map(|program| program.code.len()).sum();
+    let span = |field: fn(&ddon_client::shader_package::Shader) -> u64| {
+        let values = core.shaders.iter().map(field);
+        (values.clone().min().unwrap_or(0), values.max().unwrap_or(0))
+    };
+    let ranges = [
+        ("pvs", span(|shader| shader.pvs.0), core.vertex.len()),
+        ("pps", span(|shader| shader.pps.0), core.pixel.len()),
+        ("playout", span(|shader| shader.playout.0), core.inputs.len()),
+    ];
+    for (field, (low, high), list) in ranges {
+        eprintln!(
+            "conformance: rShaderPackage ({layout}) {name}: SHADER {field} from {low} to {high}, \
+             of a list of {list}"
+        );
+        if layout == Layout::Pc && !core.shaders.is_empty() {
+            assert!(high < u64::try_from(list).expect("a count"), "{name}: {field} past its list");
+        }
+    }
     eprintln!(
         "conformance: rShaderPackage ({layout}) {name}: round-tripped; {} shaders, vs {}, ps {}, \
          gs {}, {} input sets, {} table entries, {} resources, body {body} bytes",
-        core.shader_num,
+        core.shaders.len(),
         core.vertex.len(),
         core.pixel.len(),
         core.geometry.len(),

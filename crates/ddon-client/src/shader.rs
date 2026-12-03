@@ -37,7 +37,8 @@
 //!
 //! Every other kind (functions, structures, textures, samplers, the other states, techniques),
 //! and an object of the kinds above with annotations of its own, is kept as the bytes after its
-//! `nDraw::OBJECT`. Those bytes hold file offsets for their own place, so the writer puts such
+//! `nDraw::OBJECT`; a function's object and dependency lists (`function`) and a technique's
+//! passes (`technique`) are read from and written back into those bytes. Those bytes hold file offsets for their own place, so the writer puts such
 //! an object back where it was read, in the layout it was read in, and refuses to move it.
 //!
 //! A file of another `major_version` or `minor_version` is kept as bytes
@@ -48,9 +49,11 @@
 //! the first place in the pool that holds its text and a NUL, where the reader also requires it.
 
 pub(crate) mod fields;
+mod function;
 mod pool;
 mod records;
 mod states;
+mod technique;
 
 use crate::core::model;
 use crate::core::{
@@ -60,6 +63,7 @@ use crate::core::{
 };
 use crate::{Error, FieldRow, Layout, Text, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+pub use function::{FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, NOT_A_FUNCTION};
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
 pub use states::{
@@ -68,6 +72,7 @@ pub use states::{
     object_id,
 };
 use std::io::{Read, Seek, SeekFrom, Write};
+pub use technique::{NOT_A_TECHNIQUE, PASS_COUNT, PASSES_PAST_THE_OBJECT, Pass};
 
 /// `magic`, `MFX\0`.
 pub const MAGIC: u32 = 0x0058_464d;
