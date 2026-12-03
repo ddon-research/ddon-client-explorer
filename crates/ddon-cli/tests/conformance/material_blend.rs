@@ -3,7 +3,7 @@
 //! an additive material listed as not applied.
 
 use crate::support::FamilyInfo;
-use ddon_cli::model::{Container, Exported, Source, export};
+use ddon_cli::model::{Container, Exported, Source, TextureLookup, export};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::Material;
@@ -39,7 +39,7 @@ fn exported(rom: &Path, stem: &str, effect: &Effect) -> Exported {
         _ => None,
     }
     .expect("a version 34 material file");
-    let no_texture = |_: &str| Err("not read here".to_owned());
+    let no_texture = |_: &str| TextureLookup::from(Err("not read here".to_owned()));
     let source = Source {
         model: &model,
         layout: Layout::Pc,
