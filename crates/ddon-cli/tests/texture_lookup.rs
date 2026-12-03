@@ -5,9 +5,10 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::model::{ClientTextures, TextureOrigin, TextureRoutes};
+use ddon_cli::model::TextureOrigin;
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
-use ddon_client_fs::ArchiveIndex;
+use ddon_client::deps::ResourceKey;
+use ddon_client_fs::{ArchiveIndex, ClientArchives, Resolver};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::io;
@@ -98,17 +99,19 @@ fn lookup(
     let paths: Vec<PathBuf> = files.keys().cloned().collect();
     let cipher = cipher();
     let index = ArchiveIndex::build(&paths, &reader, &cipher);
-    let routes = TextureRoutes {
+    let routes = Resolver {
         roots: vec![folder.path().to_path_buf()],
-        client: client.then(|| ClientTextures {
+        archives: client.then(|| ClientArchives {
             index: &index,
             read: &reader,
             cipher: &cipher,
             own: own.map(Path::new),
         }),
+        ..Resolver::default()
     };
-    let found = routes.lookup(path);
-    let located = shown(routes.locate(path));
+    let key = ResourceKey::of_class("rTexture", path).expect("rTexture has a DTI id");
+    let found = routes.lookup(&key);
+    let located = shown(routes.locate(&key));
     let origin = found.origin.map(shown);
     let without_differing = origin.clone().map(|origin| match origin {
         TextureOrigin::Indexed {
