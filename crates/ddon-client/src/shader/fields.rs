@@ -133,7 +133,7 @@ fn states(layout: Layout) -> [FieldRow; 5] {
     ]
 }
 
-/// `rShaderPackage::HEADER`, `nDraw::SHADER_CODE` and `SHADER_TABLE` in `layout`.
+/// `rShaderPackage::HEADER`, `nDraw::SHADER_CODE`, `SHADER_TABLE` and `nDraw::SHADER` in `layout`.
 pub(crate) fn package(layout: Layout) -> Vec<FieldRow> {
     let width = layout.pointer_width();
     let kind = word(layout);
@@ -170,5 +170,39 @@ pub(crate) fn package(layout: Layout) -> Vec<FieldRow> {
         row("SHADER_TABLE", "next", "u32", 8, 4, 8),
         row("SHADER_TABLE", "index:conflict", "u32", 0xc, 4, 0xc),
     ]);
+    rows.extend(shader(layout));
     rows
+}
+
+/// `nDraw::SHADER` in `layout`: the PC layout has the vertex and pixel stages alone and no
+/// padding.
+fn shader(layout: Layout) -> Vec<FieldRow> {
+    let kind = word(layout);
+    let row = |name, kind, offset, width, member| row("SHADER", name, kind, offset, width, member);
+    match layout {
+        Layout::Pc => vec![
+            row("desc", "u32", 0, 4, 0),
+            row("params", kind, 4, 4, 8),
+            row("param_info", "u32[2]", 8, 8, 0x10),
+            row("pvs", kind, 0x10, 4, 0x28),
+            row("pps", kind, 0x14, 4, 0x30),
+            row("playout", kind, 0x18, 4, 0x58),
+            row("resources", kind, 0x1c, 4, 0x60),
+            row("resource_num", "u32", 0x20, 4, 0x68),
+        ],
+        Layout::Ps4 => vec![
+            row("desc", "u32", 0, 4, 0),
+            row("desc_padding", "u32", 4, 4, 4),
+            row("params", kind, 8, 8, 8),
+            row("param_info", "u32[2]", 0x10, 8, 0x10),
+            row("stage_param_info", "u32[4]", 0x18, 0x10, 0x18),
+            row("pvs", kind, 0x28, 8, 0x28),
+            row("pps", kind, 0x30, 8, 0x30),
+            row("stage_programs", "u64[4]", 0x38, 0x20, 0x38),
+            row("playout", kind, 0x58, 8, 0x58),
+            row("resources", kind, 0x60, 8, 0x60),
+            row("resource_num", "u32", 0x68, 4, 0x68),
+            row("padding", "u32", 0x6c, 4, 0x6c),
+        ],
+    }
 }

@@ -467,14 +467,20 @@ impl Effect {
     /// is the handle's top 20 bits, whatever its low 12 bits say. Refused where no object has
     /// the id.
     pub fn object_by_handle(&self, handle: u32) -> Result<&Object, Error> {
+        let index = self.object_index_by_handle(handle)?;
+        self.object(index).ok_or(UNRESOLVED_HANDLE)
+    }
+
+    /// The index in the table of the object `handle` names, found as [`Self::object_by_handle`]
+    /// finds it: the handle `sShader2::remapObjectHandle` makes is the id with this index.
+    pub fn object_index_by_handle(&self, handle: u32) -> Result<usize, Error> {
         let id = handle >> HANDLE_ID_SHIFT;
         self.objects
             .iter()
-            .flatten()
-            .find(|object| {
+            .position(|object| {
                 object
-                    .name
                     .as_ref()
+                    .and_then(|object| object.name.as_ref())
                     .is_some_and(|name| object_id(name.as_bytes()) == id)
             })
             .ok_or(UNRESOLVED_HANDLE)

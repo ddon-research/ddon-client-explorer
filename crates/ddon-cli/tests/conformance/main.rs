@@ -58,6 +58,7 @@ families!(
     pose,
     scheduler,
     shader,
+    shader_pick,
     sound,
     stage,
     tables,

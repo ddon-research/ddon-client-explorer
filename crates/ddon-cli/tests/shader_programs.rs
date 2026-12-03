@@ -10,7 +10,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader_package::{self, Package, PackageData, Program, ShaderPackage};
+use ddon_client::shader_package::{self, Package, PackageData, Program, Shader, ShaderPackage};
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
@@ -85,9 +85,8 @@ fn package(vertex: Vec<Vec<u8>>, pixel: Vec<Vec<u8>>) -> ShaderPackage {
     ShaderPackage {
         shader_version: 0x4363_cdf4,
         data: PackageData::V36(Package {
-            shader_num: 1,
             buckets: vec![0; shader_package::TABLE_SIZE],
-            shaders: vec![5; 8],
+            shaders: vec![Shader::default()],
             params: vec![6; 4],
             resources: vec![0x170],
             inputs: Vec::new(),
