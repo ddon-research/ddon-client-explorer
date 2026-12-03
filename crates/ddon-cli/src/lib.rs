@@ -68,8 +68,8 @@ enum Command {
     /// Write an archive with one entry's content replaced by a file's, laid out again under
     /// its own cipher.
     Replace(pack::ReplaceArgs),
-    /// Build a mod's archives from its documents, or write the mod that rebuilds edited
-    /// archives.
+    /// Build a mod's archives from its edited files, check the built archives against the
+    /// mod and the client, or write the mod that rebuilds edited archives.
     Mod(modding::ModArgs),
     /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
     /// need; then list the converted files per format and each that failed.
@@ -214,7 +214,7 @@ where
         Command::Extract(args) => extract::run(&args, out)?,
         Command::Pack(args) => pack::pack(&args, out)?,
         Command::Replace(args) => pack::replace(&args, out)?,
-        Command::Mod(args) => modding::run(&args, out)?,
+        Command::Mod(args) => modding::run(&args, context, out)?,
         Command::Texture(args) => texture::run(&args, out)?,
         Command::Export(args) => export::export(&args, out)?,
         Command::Import(args) => export::import(&args, out)?,

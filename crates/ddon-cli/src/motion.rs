@@ -11,6 +11,7 @@
 //! table, in three digits; a stem an earlier list has takes `-<k>` after it, `k` from 2. A frame lasts `1 / FRAMES_PER_SECOND` seconds.
 
 mod asked;
+mod distance;
 mod export;
 pub(crate) mod frames;
 pub(crate) mod gltf_io;
@@ -21,6 +22,7 @@ mod relay;
 mod sidecar;
 
 pub use crate::model::Container;
+pub(crate) use distance::{Distance, between, distance};
 pub use sidecar::{
     ChainMap, ExMap, FORMAT, JointMap, ListMap, MotionMap, NumberNode, RigMap, RootChoice, Sidecar,
     Span, TrackMap, TrsMap,
@@ -362,22 +364,47 @@ fn uri_prefix(model: &Path, out: &Path) -> String {
     })
 }
 
-fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let sidecar: Sidecar = serde_json::from_slice(&read(&args.sidecar)?)
-        .map_err(|error| Failure::Refused(format!("{}: {error}", args.sidecar.display())))?;
-    let document = read(&args.document)?;
-    let folder = args
-        .document
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .to_path_buf();
-    let buffer = |uri: &str| buffer_under(&folder, uri);
+/// What an import reads, from its files: the document, the folder its buffers are under and
+/// its sidecar.
+pub(crate) struct ImportFiles<S> {
+    pub(crate) document: Vec<u8>,
+    folder: PathBuf,
+    pub(crate) sidecar: S,
+}
+
+impl<S: serde::de::DeserializeOwned> ImportFiles<S> {
+    pub(crate) fn read(document: &Path, sidecar: &Path) -> Result<Self, Failure> {
+        let parsed = serde_json::from_slice(&read(sidecar)?)
+            .map_err(|error| Failure::Refused(format!("{}: {error}", sidecar.display())))?;
+        Ok(Self {
+            document: read(document)?,
+            folder: document
+                .parent()
+                .unwrap_or_else(|| Path::new(""))
+                .to_path_buf(),
+            sidecar: parsed,
+        })
+    }
+
+    /// A buffer's bytes by its URI, beside the document.
+    pub(crate) fn buffer(&self, uri: &str) -> Result<Vec<u8>, String> {
+        buffer_under(&self.folder, uri)
+    }
+}
+
+/// The lists the document and sidecar of `files` build.
+pub(crate) fn import_files(files: &ImportFiles<Sidecar>) -> Result<Imported, Failure> {
+    let buffer = |uri: &str| files.buffer(uri);
     let source = ImportSource {
-        document: &document,
+        document: &files.document,
         buffer: &buffer,
-        sidecar: &sidecar,
+        sidecar: &files.sidecar,
     };
-    let imported = import(&source).map_err(|error| Failure::Refused(error.0))?;
+    import(&source).map_err(|error| Failure::Refused(error.0))
+}
+
+fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
+    let imported = import_files(&ImportFiles::read(&args.document, &args.sidecar)?)?;
     for list in &imported.lists {
         let extension = Path::new(&list.path).extension().map_or_else(
             || "lmt".to_owned(),

@@ -11,6 +11,7 @@
 //! and to the pixels the texture shows. `--coverage alpha` moves a `BCX_YCCA` font page's
 //! coverage from luma to alpha over white, and back.
 
+mod distance;
 pub(crate) mod format;
 mod import;
 mod recorded;
@@ -21,6 +22,7 @@ use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::{Image, Texture};
+pub(crate) use distance::{Distance, distance};
 use format::Pixels;
 pub use format::{ConvertError, Coverage, Extent};
 use image::RgbaImage;
@@ -268,25 +270,38 @@ fn run_import(
     Summary::of(Vec::new(), vec![(input, result)]).print("format", "imported", out)
 }
 
-fn imported(args: &TextureArgs, from: Target, like: &Path) -> Result<Imported, String> {
-    let read = |path: &Path| {
-        std::fs::read(path).map_err(|error| format!("{}: not read: {error}", path.display()))
-    };
-    let like = Texture::read(&read(like)?, args.layout).map_err(|error| error.to_string())?;
-    let pictures = args
+/// The picture files an import reads: the DDS file, or the PNG of each array layer in layer
+/// order with the hash recorded beside each.
+pub(crate) struct PictureFiles<'a> {
+    pub(crate) inputs: &'a [PathBuf],
+    pub(crate) from: Target,
+    pub(crate) layout: Layout,
+    pub(crate) coverage: Coverage,
+}
+
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| format!("{}: not read: {error}", path.display()))
+}
+
+/// `like` with its pixels from `files`, and the texture file's bytes.
+pub(crate) fn import_files(
+    files: &PictureFiles<'_>,
+    like: &Texture,
+) -> Result<(Imported, Vec<u8>), String> {
+    let pictures = files
         .inputs
         .iter()
-        .map(|path| read(path))
+        .map(|path| read_file(path))
         .collect::<Result<Vec<_>, _>>()?;
-    let recorded = match from {
-        Target::Png => args
+    let recorded = match files.from {
+        Target::Png => files
             .inputs
             .iter()
             .map(|path| recorded::read(path))
             .collect::<Result<Vec<_>, _>>()?,
         Target::Dds => Vec::new(),
     };
-    let picture = match (from, pictures.as_slice()) {
+    let picture = match (files.from, pictures.as_slice()) {
         (Target::Dds, [dds]) => Picture::Dds(dds),
         (Target::Dds, _) => {
             return Err(format!(
@@ -294,17 +309,29 @@ fn imported(args: &TextureArgs, from: Target, like: &Path) -> Result<Imported, S
                 pictures.len()
             ));
         }
-        (Target::Png, files) => Picture::Png(Pngs {
-            files,
+        (Target::Png, pngs) => Picture::Png(Pngs {
+            files: pngs,
             recorded: &recorded,
-            coverage: args.coverage,
+            coverage: files.coverage,
         }),
     };
-    let imported = import(picture, &like, args.layout).map_err(|error| error.to_string())?;
+    let imported = import(picture, like, files.layout).map_err(|error| error.to_string())?;
     let bytes = imported
         .texture
-        .write(args.layout)
+        .write(files.layout)
         .map_err(|error| error.to_string())?;
+    Ok((imported, bytes))
+}
+
+fn imported(args: &TextureArgs, from: Target, like: &Path) -> Result<Imported, String> {
+    let like = Texture::read(&read_file(like)?, args.layout).map_err(|error| error.to_string())?;
+    let files = PictureFiles {
+        inputs: &args.inputs,
+        from,
+        layout: args.layout,
+        coverage: args.coverage,
+    };
+    let (imported, bytes) = import_files(&files, &like)?;
     inputs::write(&args.out, &bytes).map_err(|error| format!("{}: {error}", args.out.display()))?;
     Ok(imported)
 }
