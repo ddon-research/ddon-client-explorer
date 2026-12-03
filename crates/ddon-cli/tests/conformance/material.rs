@@ -30,7 +30,11 @@ const CLASSES: [(&str, usize, usize); 7] = [
     ("nDraw::DDMrlStdEstVfx (TDDMaterialStdEstVfx)", 55_760, 6243),
     ("nDraw::DDMrlStdEstObj (TDDMaterialStdEstObj)", 35_910, 3212),
     ("nDraw::MaterialNull (TMaterialNull)", 12_357, 716),
-    ("dti 0x17ebebb4", 3581, 775),
+    (
+        "nDraw::DDMrlStdEstScrVtxAlpBld (TDDMaterialStdScrVtxAlpBld)",
+        3581,
+        775,
+    ),
     (
         "nDraw::DDMrlStdEstScrWater (TDDMaterialStdEstScrWater)",
         1095,
