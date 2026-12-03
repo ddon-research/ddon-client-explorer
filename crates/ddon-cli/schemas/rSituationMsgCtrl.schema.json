@@ -1,0 +1,167 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List41": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/RSituationMsgCtrlCSituationData"
+      },
+      "type": "array"
+    },
+    "RSituationMsgCtrlCSituationData": {
+      "additionalProperties": false,
+      "description": "`rSituationMsgCtrl::cSituationData`'s reads, in the load's order.",
+      "properties": {
+        "end_quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_end_quest_id_start": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_start_quest_id_start": {
+          "$ref": "#/$defs/Bool"
+        },
+        "start_quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "group_serial",
+        "start_quest_id",
+        "is_start_quest_id_start",
+        "end_quest_id",
+        "is_end_quest_id_start"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "SituationMsgCtrl": {
+      "description": "`rSituationMsgCtrl` (`.smc`): its magic, its version, then the members `load` reads.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The version `load` compares, the one the season 2 build loads.",
+          "properties": {
+            "V2": {
+              "$ref": "#/$defs/SituationMsgCtrlV2"
+            }
+          },
+          "required": [
+            "V2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SituationMsgCtrlV2": {
+      "additionalProperties": false,
+      "description": "`rSituationMsgCtrl`'s reads, in the load's order.",
+      "properties": {
+        "array": {
+          "$ref": "#/$defs/List41"
+        }
+      },
+      "required": [
+        "array"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rSituationMsgCtrl"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "situation_msg_ctrl": {
+              "$ref": "#/$defs/SituationMsgCtrl"
+            }
+          },
+          "required": [
+            "situation_msg_ctrl"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rSituationMsgCtrl",
+  "type": "object"
+}

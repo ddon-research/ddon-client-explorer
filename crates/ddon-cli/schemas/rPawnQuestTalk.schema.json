@@ -1,0 +1,164 @@
+{
+  "$defs": {
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List39": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/RPawnQuestTalkCTalkData"
+      },
+      "type": "array"
+    },
+    "PawnQuestTalk": {
+      "description": "`rPawnQuestTalk` (`.pqt`): its magic, its version, then the members `load` reads.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The version `load` compares, the one the season 2 build loads.",
+          "properties": {
+            "V1": {
+              "$ref": "#/$defs/PawnQuestTalkV1"
+            }
+          },
+          "required": [
+            "V1"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PawnQuestTalkV1": {
+      "additionalProperties": false,
+      "description": "`rPawnQuestTalk`'s reads, in the load's order.",
+      "properties": {
+        "talk_data_list": {
+          "$ref": "#/$defs/List39"
+        }
+      },
+      "required": [
+        "talk_data_list"
+      ],
+      "type": "object"
+    },
+    "RPawnQuestTalkCTalkData": {
+      "additionalProperties": false,
+      "description": "`rPawnQuestTalk::cTalkData`'s reads, in the load's order.",
+      "properties": {
+        "group_serial": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "msg_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parsonality": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "res_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "group_serial",
+        "msg_type",
+        "res_type",
+        "parsonality"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rPawnQuestTalk"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "pawn_quest_talk": {
+              "$ref": "#/$defs/PawnQuestTalk"
+            }
+          },
+          "required": [
+            "pawn_quest_talk"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rPawnQuestTalk",
+  "type": "object"
+}

@@ -26,7 +26,8 @@
 //!   defines it (`rMaterial.h`, `cTextData::load`) or a documented format; never a guess from
 //!   a sample.
 //!
-//! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
+//! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`framed`], the classes whose own load
+//! reads a magic, a version and their members; [`xfs`], `MtSerializer`'s binary
 //! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
@@ -57,6 +58,7 @@ pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
 mod float;
+pub mod framed;
 pub mod gui;
 pub mod gui_font;
 pub mod gui_message;

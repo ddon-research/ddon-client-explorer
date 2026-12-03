@@ -179,9 +179,20 @@ impl Interpreter<'_> {
         depth: usize,
     ) -> Result<(), Refusal> {
         let ty = place.ty.as_deref().unwrap_or_default();
-        let element = template_arg(ty)
-            .filter(|_| bare(ty) == "MtTypedArray")
+        // The array type itself, or the one an alias stands for (`using AdjoinInfoArray =
+        // MtTypedArray<rStageAdjoinList::cAdjoinInfo>;`).
+        // The class's own alias first: two classes may declare one of the same name.
+        let ty = self.source.scoped_alias(&frame.class, ty).unwrap_or(ty);
+        let array = self
+            .source
+            .spellings(ty)
+            .into_iter()
+            .find(|spelling| bare(spelling) == "MtTypedArray");
+        let element = array
+            .and_then(template_arg)
             .ok_or_else(|| format!("readMtArray of `{ty}`"))?;
+        // A class nested in the reading class before one of the same name outside it.
+        let element = &self.qualified(&frame.class, element);
         let mut sub = State::default();
         let nested = Nested {
             class: element,
@@ -211,11 +222,17 @@ impl Interpreter<'_> {
         depth: usize,
     ) -> Result<(), Refusal> {
         let ty = place.ty.as_deref().unwrap_or_default();
+        // A pointer member the constructor allocates (`cEditParam* mpEditParam`): the pointee's
+        // load, whose members lie in another object, so they have no offset in this one.
+        let (class, offset) = match ty.strip_suffix('*') {
+            Some(pointee) => (pointee.trim(), None),
+            None => (ty, place.offset),
+        };
         let nested = Nested {
-            class: ty,
+            class,
             method,
             prefix: format!("{}.", place.name),
-            offset: place.offset,
+            offset,
         };
         self.nested(frame, &nested, state, depth)
     }
