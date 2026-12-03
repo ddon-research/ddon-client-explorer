@@ -265,3 +265,79 @@ fn a_material_class_is_named_where_a_techniques_class_has_its_id(
 ) {
     assert_eq!(named(dti, &[], 0).expect("named").class, class);
 }
+
+/// The class id of `nDraw::DDMrlStdEstScrVtxAlpBld`.
+const ALPBLD: u32 = 0x17eb_ebb4;
+/// The class id of `nDraw::DDMrlStdEstScr`.
+const SCR: u32 = 0x7a11_6358;
+
+/// An effect file whose objects are `objects`, each a name and its `nDraw::OBJECT_TYPE`.
+fn effect_of(objects: &[(&str, u8)]) -> Effect {
+    Effect {
+        shader_version: 0,
+        objects: objects
+            .iter()
+            .map(|&(name, kind)| Some(object(Some(name), kind, kept())))
+            .collect(),
+        string_pool: vec![],
+        fill: 0,
+    }
+}
+
+fn class_name(class: &str, technique: &str) -> MaterialClass {
+    MaterialClass::Named(ClassName {
+        class: class.to_owned(),
+        technique: technique.to_owned(),
+    })
+}
+
+#[rstest]
+#[case::the_linked_technique_present(
+    &[("TDDMaterialStdEstScr", 7), ("TDDMaterialStdScrVtxAlpBld", 7)],
+    ALPBLD,
+    class_name("nDraw::DDMrlStdEstScrVtxAlpBld", "TDDMaterialStdScrVtxAlpBld")
+)]
+#[case::the_linked_technique_absent(&[], ALPBLD, MaterialClass::Unnamed(ALPBLD))]
+#[case::a_handle_no_technique_matches(
+    &[("TDDMaterialStdEstScr", 7), ("TMaterialNull", 7)],
+    ALPBLD,
+    MaterialClass::Unnamed(ALPBLD)
+)]
+#[case::the_linked_name_on_an_object_of_another_kind(
+    &[("TDDMaterialStdScrVtxAlpBld", 2)],
+    ALPBLD,
+    MaterialClass::Unnamed(ALPBLD)
+)]
+#[case::a_sibling_both_rules_name_alike(
+    &[("TDDMaterialStdEstScr", 7)],
+    SCR,
+    class_name("nDraw::DDMrlStdEstScr", "TDDMaterialStdEstScr")
+)]
+#[case::a_sibling_the_rules_name_apart(
+    &[("TDDMrlStdEstScr", 7), ("TDDMaterialStdEstScr", 7)],
+    SCR,
+    MaterialClass::Unnamed(SCR)
+)]
+#[case::the_other_sibling_the_rules_name_apart(
+    &[("TDDMrlStdEstObj", 7), ("TDDMaterialStdEstObj", 7)],
+    OBJ,
+    MaterialClass::Unnamed(OBJ)
+)]
+#[case::an_id_no_rule_names(
+    &[("TDDMaterialStdScrVtxAlpBld", 7)],
+    0x1234_5678,
+    MaterialClass::Unnamed(0x1234_5678)
+)]
+fn a_class_whose_instance_sets_its_technique_is_named_by_the_handle(
+    #[case] objects: &[(&str, u8)],
+    #[case] dti: u32,
+    #[case] class: MaterialClass,
+) {
+    assert_eq!(
+        name_hash(b"nDraw::DDMrlStdEstScrVtxAlpBld") & 0x7fff_ffff,
+        ALPBLD
+    );
+    assert_eq!(name_hash(b"nDraw::DDMrlStdEstScr") & 0x7fff_ffff, SCR);
+    let effect = effect_of(objects);
+    assert_eq!(EffectNames::new(&effect).class(dti), class);
+}

@@ -311,9 +311,9 @@ fn exported(colors: Option<&Colors<'_>>) -> Exported {
     let materials = colour_materials();
     let textures = |path: &str| {
         if path == ALBEDO || path == MASK {
-            Ok(texture())
+            ddon_cli::model::TextureLookup::from(Ok(texture()))
         } else {
-            Err(format!("no {path}.tex"))
+            ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")))
         }
     };
     let source = Source {

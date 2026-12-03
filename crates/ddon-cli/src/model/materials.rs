@@ -1,10 +1,18 @@
 //! A model's materials as glTF materials: the albedo, normal and emission textures, the alpha
 //! mode, and the material's fields glTF has no place for in its `extras`.
 //!
-//! A material's alpha follows its `MATERIAL_INFO`: `BLEND` where its blend state blends the
-//! first render target; else, where `alphatest` is set, `MASK` at the least alpha its
-//! `alphatest_func` passes against `alphatest_ref`; else `OPAQUE`. The alpha test itself is in
-//! the material's `extras`. Its metalness is 0, and its `tEmissionMap` is its emissive texture.
+//! A material's alpha follows its `MATERIAL_INFO`. Its `bsstate` names its blend state by the
+//! object's id (`sShader2::remapObjectHandle`): `BLEND` where that state draws the first render
+//! target as source alpha over the destination (`SrcAlpha`, `OneMinusSrcAlpha`, `Add`), which is
+//! glTF's `BLEND`; any other blend equation (an additive `SrcAlpha`, `One`) has no glTF alpha mode
+//! and is listed with its factors in what the document does not apply. Without that blend,
+//! where `alphatest` is set, `MASK` at the least alpha its `alphatest_func` passes against
+//! `alphatest_ref`; else `OPAQUE`. A handle no object has is refused with a warning. The alpha
+//! test, the draw pass, and the blend and depth states with their equation and depth test are in
+//! the material's `extras` under `draw`: glTF has no depth state, so a material drawn with the
+//! depth test and no depth write keeps that there only. Its `CBMaterial.fTransparency` is the
+//! alpha of its base colour factor. Its metalness is 0, and its `tEmissionMap` is its emissive
+//! texture.
 //!
 //! Its specular term is `pow(N.H, fShininess) * fSpecularColor`, masked by the specular map's
 //! green channel (`tSpecularMap`): `KHR_materials_specular`'s colour factor is
@@ -20,10 +28,13 @@ use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
 use super::{Colors, Source};
 use crate::texture::encode_png;
+use ddon_client::Text;
 use ddon_client::material::EffectNames;
 use ddon_client::material::{MaterialInfo, NamedMaterial, TextureRef};
-use ddon_client::model::vertex::HANDLE_INDEX;
-use ddon_client::shader::{Effect, ObjectBody};
+use ddon_client::shader::{
+    BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect,
+    Object, PASS_TYPES,
+};
 use gltf::json::extensions::material::SpecularColorFactor;
 use gltf::json::material::{AlphaCutoff, AlphaMode, EmissiveFactor, StrengthFactor};
 use gltf::json::validation::Checked;
@@ -40,6 +51,9 @@ struct MaterialExtras<'a> {
     /// hold it.
     #[serde(skip_serializing_if = "Option::is_none")]
     alphatest: Option<AlphaTest>,
+    /// The draw pass and the blend and depth states the material is drawn with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    draw: Option<DrawExtras<'a>>,
     /// The material's states named by the effect file, and what the document does not apply.
     #[serde(skip_serializing_if = "Option::is_none")]
     ddon: Option<DdonExtras<'a>>,
@@ -48,9 +62,155 @@ struct MaterialExtras<'a> {
 /// The named states and what of them the document does not apply.
 #[derive(Serialize)]
 struct DdonExtras<'a> {
-    states: &'a NamedMaterial,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    states: Option<&'a NamedMaterial>,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     not_applied: &'a [String],
+}
+
+/// A material's draw pass and the states its handles name.
+#[derive(Serialize)]
+struct DrawExtras<'a> {
+    /// `draw_pass`: an `nDraw::PASS_TYPE`.
+    draw_pass: u8,
+    /// The pass's name, where `nDraw::PASS_TYPE` names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pass: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blend: Option<BlendExtras<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    depth: Option<DepthExtras<'a>>,
+}
+
+/// A blend state: its name and, where it blends the first render target, its equations.
+#[derive(Serialize)]
+struct BlendExtras<'a> {
+    state: Option<&'a Text>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color: Option<BlendEquation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alpha: Option<BlendEquation>,
+}
+
+/// A depth state: its name, its depth test's function (`None` without the test) and whether it
+/// writes depth.
+#[derive(Serialize)]
+struct DepthExtras<'a> {
+    state: Option<&'a Text>,
+    test: Option<ComparisonFunc>,
+    write: bool,
+}
+
+/// The states a material's handles name in the effect file, each refused with why where its
+/// handle names no state read field by field.
+pub(super) struct DrawStates<'a> {
+    draw_pass: u8,
+    blend: Result<(&'a Object, &'a BlendDesc), String>,
+    depth: Result<(&'a Object, &'a DepthStencilDesc), String>,
+}
+
+/// The states `info`'s `bsstate` and `dsstate` name in `effect`.
+pub(super) fn draw_states<'a>(effect: &'a Effect, info: &MaterialInfo) -> DrawStates<'a> {
+    let blend = state(effect, "bsstate", info.bsstate, |object| object.blend());
+    let depth = state(effect, "dsstate", info.dsstate, |object| {
+        object.depth_stencil()
+    });
+    DrawStates {
+        draw_pass: info.draw_pass,
+        blend,
+        depth,
+    }
+}
+
+/// The state `handle` names, read by `read`; why not where its id is no object's or the object
+/// is not a state of the kind read field by field.
+fn state<'a, T>(
+    effect: &'a Effect,
+    field: &str,
+    handle: u32,
+    read: impl Fn(&'a Object) -> Option<&'a T>,
+) -> Result<(&'a Object, &'a T), String> {
+    let object = effect
+        .object_by_handle(handle)
+        .map_err(|why| format!("{field} {handle:#010x}: {why}"))?;
+    read(object).map(|desc| (object, desc)).ok_or_else(|| {
+        format!(
+            "{field} {handle:#010x}: its object {} is no {} state read field by field",
+            object
+                .name
+                .as_ref()
+                .map_or_else(String::new, |name| String::from_utf8_lossy(name.as_bytes())
+                    .into_owned()),
+            if field == "bsstate" { "blend" } else { "depth" },
+        )
+    })
+}
+
+impl<'a> DrawStates<'a> {
+    fn extras(&self) -> DrawExtras<'a> {
+        DrawExtras {
+            draw_pass: self.draw_pass,
+            pass: PASS_TYPES.get(usize::from(self.draw_pass)).copied(),
+            blend: self.blend.as_ref().ok().map(|(object, desc)| {
+                let blends = desc.blends(0);
+                BlendExtras {
+                    state: object.name.as_ref(),
+                    color: blends.then(|| desc.color()),
+                    alpha: blends.then(|| desc.alpha()),
+                }
+            }),
+            depth: self.depth.as_ref().ok().map(|(object, desc)| DepthExtras {
+                state: object.name.as_ref(),
+                test: desc.depth_enable.then(|| desc.depth_func()),
+                write: desc.depth_wmask,
+            }),
+        }
+    }
+
+    /// How the blend state draws the first render target, `None` where the handle names none.
+    fn blending(&self) -> Option<Blending> {
+        let (_, desc) = self.blend.as_ref().ok()?;
+        if !desc.blends(0) {
+            return Some(Blending::Opaque);
+        }
+        let color = desc.color();
+        Some(match (color.src, color.dest, color.op) {
+            (BlendFactor::SrcAlpha, BlendFactor::OneMinusSrcAlpha, BlendOp::Add) => Blending::Over,
+            (BlendFactor::One, BlendFactor::Zero, BlendOp::Add) => Blending::Opaque,
+            _ => Blending::Other(color),
+        })
+    }
+
+    /// What of the blend state the document does not apply: an equation glTF has no alpha mode
+    /// for.
+    pub(super) fn not_applied(&self) -> Option<String> {
+        let Some(Blending::Other(color)) = self.blending() else {
+            return None;
+        };
+        let name = self
+            .blend
+            .as_ref()
+            .ok()
+            .and_then(|(object, _)| object.name.as_ref())
+            .map_or_else(String::new, |name| {
+                String::from_utf8_lossy(name.as_bytes()).into_owned()
+            });
+        Some(format!(
+            "blend state {name}: {:?} · source {:?} {:?} · destination has no glTF alpha mode, \
+             so the alpha test decides the alpha mode",
+            color.src, color.op, color.dest
+        ))
+    }
+}
+
+/// How a blend state draws the first render target.
+enum Blending {
+    /// It does not blend, or writes the source as it is (`One`, `Zero`, `Add`).
+    Opaque,
+    /// Source alpha over the destination (`SrcAlpha`, `OneMinusSrcAlpha`, `Add`).
+    Over,
+    /// Another equation, which no glTF alpha mode draws.
+    Other(BlendEquation),
 }
 
 /// A material's alpha test: its `nDraw::COMPARISON_FUNC` and its reference value.
@@ -66,6 +226,7 @@ pub(super) fn gltf_material(
     map: &MaterialMap,
     info: Option<&MaterialInfo>,
     named: Option<&NamedMaterial>,
+    draw: Option<&DrawStates<'_>>,
     images: &mut Images,
 ) -> Material {
     let mut material = Material {
@@ -78,8 +239,9 @@ pub(super) fn gltf_material(
                 alphatest_func: info.alphatest_func,
                 alphatest_ref: info.alphatest_ref,
             }),
-            ddon: named.map(|states| DdonExtras {
-                states,
+            draw: draw.map(DrawStates::extras),
+            ddon: (named.is_some() || !map.not_applied.is_empty()).then_some(DdonExtras {
+                states: named,
                 not_applied: &map.not_applied,
             }),
         }),
@@ -134,61 +296,59 @@ const GREATER_EQUAL: u8 = 6;
 /// `nDraw::COMPARISON_FUNC`'s `ALWAYS`: every alpha passes.
 const ALWAYS: u8 = 7;
 
-/// `material`'s alpha from its `MATERIAL_INFO`: `BLEND` where its blend state blends the
-/// first render target; else, where `alphatest` is set, `MASK` at the least alpha the test
-/// passes in 8 bits (`(alphatest_ref + 1) / 255` for `GREATER`, `alphatest_ref / 255` for
+/// `material`'s alpha from its `MATERIAL_INFO`: `BLEND` where its blend state draws source
+/// alpha over the destination; else, where `alphatest` is set, `MASK` at the least alpha the
+/// test passes in 8 bits (`(alphatest_ref + 1) / 255` for `GREATER`, `alphatest_ref / 255` for
 /// `GREATER_EQUAL`), `OPAQUE` for `ALWAYS`; else `OPAQUE`. A test of any other function draws
-/// opaque, and the reason is returned for the sidecar.
+/// opaque, and the reason is returned for the sidecar, as is a `bsstate` that names no blend
+/// state.
 pub(super) fn alpha(
     material: &mut Material,
     info: Option<&MaterialInfo>,
-    effect: &Effect,
+    draw: Option<&DrawStates<'_>>,
 ) -> Option<String> {
     let info = info?;
-    if blends(effect, info.bsstate) {
-        material.alpha_mode = Checked::Valid(AlphaMode::Blend);
-        return None;
-    }
+    let blend_warning = match draw.map(|draw| (draw.blending(), &draw.blend)) {
+        Some((Some(Blending::Over), _)) => {
+            material.alpha_mode = Checked::Valid(AlphaMode::Blend);
+            return None;
+        }
+        Some((None, Err(why))) => Some(format!("{why}: its blend is not applied")),
+        _ => None,
+    };
     if !info.alphatest {
-        return None;
+        return blend_warning;
     }
     let least = match info.alphatest_func {
         GREATER => u16::from(info.alphatest_ref) + 1,
         GREATER_EQUAL => u16::from(info.alphatest_ref),
-        ALWAYS => return None,
+        ALWAYS => return blend_warning,
         func => {
-            return Some(format!(
+            let test = format!(
                 "alphatest_func {func} (alphatest_ref {}) has no glTF alpha mode: drawn opaque",
                 info.alphatest_ref
-            ));
+            );
+            return Some(match blend_warning {
+                Some(blend) => format!("{blend}; {test}"),
+                None => test,
+            });
         }
     };
     material.alpha_mode = Checked::Valid(AlphaMode::Mask);
     material.alpha_cutoff = Some(AlphaCutoff(f32::from(least) / 255.0));
-    None
+    blend_warning
 }
 
-/// `nDraw::BLEND_DESC::blend_enable`'s bit of the first render target: the bit after
-/// `atc_enable` in the desc's first word (`nDrawBlendState.h`).
-const BLEND_ENABLE_FIRST_TARGET: u32 = 1 << 1;
-
-/// Whether the blend state `handle` names blends the first render target: its object in the
-/// effect file holds an `nDraw::BLEND_DESC`.
-pub(super) fn blends(effect: &Effect, handle: u32) -> bool {
-    let Ok(index) = usize::try_from(handle & HANDLE_INDEX) else {
-        return false;
-    };
-    let Some(Some(object)) = effect.objects.get(index) else {
-        return false;
-    };
-    let ObjectBody::Kept(kept) = &object.body else {
-        return false;
-    };
-    let Some(word) = kept.bytes.first_chunk::<4>() else {
-        return false;
-    };
-    object.kind_name() == Some("BLEND")
-        && u32::from_le_bytes(*word) & BLEND_ENABLE_FIRST_TARGET != 0
+/// `material`'s base colour factor's alpha: the material's `CBMaterial.fTransparency`, which
+/// its programs multiply into the alpha they draw.
+fn transparency(material: &mut Material, named: &NamedMaterial) {
+    if let Some(&[alpha, ..]) = named
+        .constants
+        .get("CBMaterial.fTransparency")
+        .map(Vec::as_slice)
+    {
+        material.pbr_metallic_roughness.base_color_factor.0[3] = alpha;
+    }
 }
 
 /// The `FUVAlbedoBlendMap` choice that reads the albedo blend map at the view-space normal.
@@ -313,9 +473,21 @@ pub(super) fn build(
         if let Some(named) = &named {
             material.not_applied = not_applied(named);
         }
-        let mut gltf_material = gltf_material(builder, material, info, named.as_ref(), images);
-        material.alpha_warning = alpha(&mut gltf_material, info, source.effect);
+        let draw = info.map(|info| draw_states(source.effect, info));
+        material
+            .not_applied
+            .extend(draw.as_ref().and_then(DrawStates::not_applied));
+        let mut gltf_material = gltf_material(
+            builder,
+            material,
+            info,
+            named.as_ref(),
+            draw.as_ref(),
+            images,
+        );
+        material.alpha_warning = alpha(&mut gltf_material, info, draw.as_ref());
         if let Some(named) = &named {
+            transparency(&mut gltf_material, named);
             let colouring = colors::Colouring {
                 source,
                 colors,

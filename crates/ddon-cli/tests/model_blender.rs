@@ -55,7 +55,8 @@ fn a_model_written_back_by_blender_imports_through_the_readers_invariants() {
     original.bounding_box = [-1.0, -1.0, -1.0, 0.0, 2.0, 1.0, 1.0, 0.0];
     original.bounding_sphere = [0.0, 0.0, 0.0, 3.0];
     let layouts = effect(&vertex);
-    let no_texture = |path: &str| Err(format!("no {path}.tex"));
+    let no_texture =
+        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model: &original,
         layout: Layout::Pc,

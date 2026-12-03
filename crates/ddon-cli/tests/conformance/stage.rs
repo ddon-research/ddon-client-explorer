@@ -1,9 +1,10 @@
 //! The stage classes: their files are counted by version status, the layouts, adjoin lists,
-//! stage infos, stage lists, navigation meshes and object parameter tables (whose PS4 layout is
-//! the PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with
-//! its derived ranges left out. The White Dragon Temple (stage 200) is followed from its stage
-//! info to its references, its navigation mesh, its objects' models, its name's message and its
-//! schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
+//! stage infos, stage lists, navigation meshes, layout groups, object parameter tables,
+//! location lists, edit stage lists and stage-custom files and parts (whose PS4 layout is the
+//! PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with its
+//! derived ranges left out. The White Dragon Temple (stage 200) is followed from its stage info
+//! to its references, its locations, its navigation mesh, its layout groups, its objects'
+//! models, its name's message and its schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
 //! scheduler's and navigation mesh's data is checked.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, shown, walked};
@@ -12,6 +13,8 @@ use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Resource;
 use ddon_client::dti::{ResPathId, ResourcePath, type_id_of_class};
+use ddon_client::layout_group::{GroupParam, LayoutGroupParamList};
+use ddon_client::location::LocationData;
 use ddon_client::navigation::{NavigationMesh, Warning};
 use ddon_client::om_param::OmParamTable;
 use ddon_client::scheduler::{Problem, Schedule, Scheduler, Unit, Value};
@@ -23,20 +26,32 @@ use std::path::{Path, PathBuf};
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
         "rCollision",
+        "rEditStageParam",
         "rLayout",
+        "rLayoutGroupParamList",
+        "rLocationData",
         "rNavigationMesh",
         "rObjCollision",
         "rOmParam",
         "rStageAdjoinList",
+        "rStageCustom",
+        "rStageCustomParts",
+        "rStageCustomPartsEx",
         "rStageInfo",
         "rStageList",
         "rZone",
     ],
     same_crossed: &[
+        "rEditStageParam",
         "rLayout",
+        "rLayoutGroupParamList",
+        "rLocationData",
         "rNavigationMesh",
         "rOmParam",
         "rStageAdjoinList",
+        "rStageCustom",
+        "rStageCustomParts",
+        "rStageCustomPartsEx",
         "rStageInfo",
         "rStageList",
     ],
@@ -154,6 +169,28 @@ fn stage_200_s_hub_names_its_resources() {
         "conformance: st0200.sti: {} references, each a class and a path",
         found.len()
     );
+}
+
+#[test]
+fn stage_200_s_locations_read_and_write_back() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let bytes = walked_file(&rom, paths, "stage/st0200/st0200/scr/st0200/etc/st0200.lcd");
+    let model = LocationData::read(&bytes, Layout::Pc).expect("reads");
+    let data = &model
+        .locations()
+        .expect("st0200.lcd is of version 16")
+        .data
+        .0;
+    let safe = data.iter().filter(|location| location.safe_zone.0).count();
+    let messages: Vec<u16> = data.iter().map(|location| location.message_no).collect();
+    eprintln!(
+        "conformance: st0200.lcd: {} locations, {safe} safe zones, messages {messages:?}",
+        data.len(),
+    );
+    assert_eq!((messages.as_slice(), safe), ([534, 535, 536].as_slice(), 0));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 
 #[test]
@@ -515,4 +552,42 @@ fn every_navigation_mesh_s_data_is_checked() {
         eprintln!("conformance: rNavigationMesh data check: {kind}: {count}");
     }
     assert_eq!(files.len(), 438);
+}
+
+/// Stage 200's layout group files and a second stage's, with their groups, ids and area hit
+/// shapes.
+const LAYOUT_GROUPS: [(&str, [usize; 3]); 4] = [
+    ("stage/st0200/st0200/scr/st0200/etc/st0200_s.gpl", [10, 10, 0]),
+    ("stage/st0200/st0200/scr/st0200/etc/st0200_p.gpl", [15, 15, 0]),
+    ("stage/st0200/st0200/scr/st0200/etc/st0200_n.gpl", [14, 14, 0]),
+    ("stage/st0960/st0960/scr/st0960/etc/st0960_t.gpl", [11, 9, 0]),
+];
+
+#[test]
+fn stage_200_s_layout_groups_read_and_export() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    for (file, expected) in LAYOUT_GROUPS {
+        let bytes = walked_file(&rom, paths, file);
+        let model = LayoutGroupParamList::read(&bytes, Layout::Pc).expect("reads");
+        let groups = &model.list().expect("a file of version 64").groups;
+        for group in groups {
+            let json = serde_json::to_string(group).expect("the group exports");
+            let back: GroupParam = serde_json::from_str(&json).expect("and imports");
+            assert_eq!(&back, group);
+        }
+        let ids = groups.iter().map(|group| group.ids.0.len()).sum();
+        let shapes = groups.iter().map(|group| group.shapes().count()).sum();
+        eprintln!(
+            "conformance: {file}: {} groups, {ids} ids, {shapes} area hit shapes, quests {:?}",
+            groups.len(),
+            groups
+                .iter()
+                .map(|group| group.quest_no)
+                .collect::<std::collections::BTreeSet<_>>()
+        );
+        assert_eq!([groups.len(), ids, shapes], expected, "{file}");
+        assert_eq!(model.write(Layout::Pc), Ok(bytes), "{file}");
+    }
 }

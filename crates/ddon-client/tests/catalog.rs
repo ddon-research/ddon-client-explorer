@@ -18,7 +18,7 @@ use rstest::rstest;
 #[case::a_texture("tex", Some(("rTexture", Family::Texture)))]
 #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", Family::Class)))]
 #[case::the_last_resource("zon", Some(("rZone", Family::Class)))]
-#[case::a_class_without_a_source("gpl", None)]
+#[case::a_class_without_a_source("dwm", None)]
 #[case::unknown("arc", None)]
 #[case::empty("", None)]
 fn an_extension_names_its_class_and_family(
@@ -30,6 +30,23 @@ fn an_extension_names_its_class_and_family(
     if let Some(info) = found {
         assert_eq!(catalog::by_class(info.class), Some(info));
     }
+}
+
+#[rstest]
+#[case::its_extension("fsm", Some("rAIFSM"))]
+#[case::a_spelled_id_in_upper_case("66B45610", Some("rAIFSM"))]
+#[case::a_spelled_id_in_lower_case("66b45610", Some("rAIFSM"))]
+#[case::a_spelled_id_with_no_reader("785E6622", None)]
+#[case::an_id_no_class_has("00000000", None)]
+#[case::seven_digits("66B4561", None)]
+#[case::not_hex("66B4561G", None)]
+#[case::unknown("arc", None)]
+fn a_file_extension_names_its_class_or_its_spelled_id(
+    #[case] extension: &str,
+    #[case] expected: Option<&str>,
+) {
+    let found = catalog::by_file_extension(extension).map(|info| info.class);
+    assert_eq!(found, expected);
 }
 
 #[test]

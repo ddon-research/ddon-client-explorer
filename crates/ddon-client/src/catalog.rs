@@ -5,6 +5,7 @@
 
 use crate::core::model;
 use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus};
+use crate::dti;
 use crate::{Error, FieldRow, Layout};
 use serde::Serialize;
 use std::sync::LazyLock;
@@ -130,6 +131,10 @@ crate::tbl2::with_tables! {
     ModelMontageEm(crate::montage_em::ModelMontageEm);
     PlPartsInfo(crate::parts_info::PlPartsInfo);
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
+    ArchiveListArray(crate::archive_list::ArchiveListArray);
+    RigidBody(crate::rigid_body::RigidBody);
+    SoundDirectionalSet(crate::sound_set::SoundDirectionalSet);
+    SoundCurveSet(crate::sound_set::SoundCurveSet);
     NpcEditData(crate::npc_edit::NpcEditData);
     CharacterEdit(crate::character_edit::CharacterEdit);
     ItemList(crate::item_list::ItemList);
@@ -140,6 +145,7 @@ crate::tbl2::with_tables! {
     OmParamTable(crate::om_param::OmParamTable);
     Zone(crate::zone::Zone);
     NavigationMesh(crate::navigation::NavigationMesh);
+    LayoutGroupParamList(crate::layout_group::LayoutGroupParamList);
     AiFsm(crate::xfs::AiFsm);
     BowActParamList(crate::xfs::BowActParamList);
     CameraParamList(crate::xfs::CameraParamList);
@@ -166,6 +172,12 @@ crate::tbl2::with_tables! {
     GuiFont(crate::gui_font::GuiFont);
     BrowserFont(crate::browser_font::BrowserFont);
     Gui(crate::gui::Gui);
+    CameraList(crate::camera_list::CameraList);
+    LocationData(crate::location::LocationData);
+    StageCustom(crate::stage_custom::StageCustom);
+    StageCustomParts(crate::stage_custom::StageCustomParts);
+    StageCustomPartsEx(crate::stage_custom::StageCustomPartsEx);
+    EditStageParam(crate::edit_stage::EditStageParam);
 }
 
 impl AnyResource {
@@ -202,6 +214,17 @@ pub fn by_extension(extension: &str) -> Option<&'static ClassInfo> {
 /// The class named `class`, if this crate reads it.
 pub fn by_class(class: &str) -> Option<&'static ClassInfo> {
     all().iter().find(|info| info.class == class)
+}
+
+/// The class a file's `extension` (without the dot) names, if this crate reads it: the class
+/// whose extension it is, else the class whose DTI id it spells in eight hex digits, in either
+/// case.
+pub fn by_file_extension(extension: &str) -> Option<&'static ClassInfo> {
+    by_extension(extension).or_else(|| {
+        dti::type_id_of(extension)
+            .and_then(dti::class_of)
+            .and_then(|class| by_class(class.name))
+    })
 }
 
 impl ClassInfo {

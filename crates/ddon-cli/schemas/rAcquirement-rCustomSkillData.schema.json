@@ -61,7 +61,7 @@
         }
       ]
     },
-    "List18": {
+    "List33": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RAcquirementCSkillLevelData"
@@ -85,7 +85,7 @@
           "type": "integer"
         },
         "lv_array": {
-          "$ref": "#/$defs/List18"
+          "$ref": "#/$defs/List33"
         },
         "msg_name_index": {
           "format": "uint16",

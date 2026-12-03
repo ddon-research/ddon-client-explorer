@@ -110,9 +110,9 @@ fn exported(
 ) -> Exported {
     let texture = move |path: &str| {
         if textures && path == ALBEDO {
-            Ok(texture())
+            ddon_cli::model::TextureLookup::from(Ok(texture()))
         } else {
-            Err(format!("no {path}.tex"))
+            ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")))
         }
     };
     let source = Source {

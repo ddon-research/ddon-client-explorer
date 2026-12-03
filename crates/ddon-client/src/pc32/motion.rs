@@ -23,7 +23,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{PC, PS4, Refused, Side, put, u32_at, wide_at, zeros};
+use super::{
+    Field, MOTION_PARAM, Moves, PC, PS4, Refused, Side, fields, size, u32_at, wide_at, zeros,
+};
 
 /// The class's two translations. The PS4 layout cannot hold the note: a PC file with one is
 /// refused ([`AMBIGUOUS`]), and a PS4 file is narrowed with none.
@@ -64,38 +66,6 @@ const SEQUENCES: usize = 4;
 /// The alignment carried data keeps.
 const ALIGN: usize = 16;
 
-/// One field of a record.
-#[derive(Clone, Copy)]
-enum Field {
-    /// A u32 carried as it is.
-    Word,
-    /// Bytes carried as they are.
-    Bytes(usize),
-    /// A pointer-width offset from the header the load moves; zero stays zero.
-    Offset,
-    /// A pointer-width value the load leaves (carried, zero-extended or narrowed).
-    Value,
-    /// A padding member only the PS4 side has.
-    Ps4Pad(usize),
-}
-
-impl Field {
-    fn size(self, side: Side) -> usize {
-        match self {
-            Self::Word => 4,
-            Self::Bytes(len) => len,
-            Self::Offset | Self::Value => side.width,
-            Self::Ps4Pad(len) => {
-                if side == PS4 {
-                    len
-                } else {
-                    0
-                }
-            }
-        }
-    }
-}
-
 /// A record's kind, with the element count of an array.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
@@ -125,26 +95,12 @@ const SEQUENCE: &[Field] = &[
     Field::Offset,
 ];
 const KEYFRAME: &[Field] = &[Field::Word, Field::Word, Field::Offset];
-/// `MOTION_PARAM` before `pparamex`.
-const PARAM: &[Field] = &[
-    Field::Word,
-    Field::Word,
-    Field::Word,
-    Field::Ps4Pad(4),
-    Field::Offset,
-    Field::Bytes(0x10),
-];
-
-fn size(fields: &[Field], side: Side) -> usize {
-    fields.iter().map(|field| field.size(side)).sum()
-}
-
 impl Kind {
     fn size(self, side: Side) -> usize {
         match self {
             Self::Header { motions } => 8 + side.width * motions,
             Self::Motion => size(MOTION, side),
-            Self::Params { count } => (size(PARAM, side) + side.width) * count,
+            Self::Params { count } => (size(MOTION_PARAM, side) + side.width) * count,
             Self::Sequences => size(SEQUENCE, side) * SEQUENCES,
             Self::Keyframes { count } => size(KEYFRAME, side) * count,
         }
@@ -326,6 +282,16 @@ impl Layout {
             return Err(Refused::Layout("a motion offset into padding"));
         }
         Ok((carried.to + (offset - carried.from)) as u64)
+    }
+}
+
+impl Moves for Layout {
+    fn sides(&self) -> (Side, Side) {
+        (self.from, self.to)
+    }
+
+    fn offset(&self, value: u64) -> Result<u64, Refused> {
+        self.moved(value)
     }
 }
 
@@ -532,54 +498,21 @@ fn record(
             )
         }),
         Kind::Params { count } => (0..count).try_for_each(|index| {
-            let element = at + (size(PARAM, from) + from.width) * index;
+            let element = at + (size(MOTION_PARAM, from) + from.width) * index;
             let kind = u32_at(image, element, "a MOTION_PARAM")? & 0xff;
             let paramex = if kind <= 9 && PARAMEX_KEPT & (1 << kind) != 0 {
                 Field::Value
             } else {
                 Field::Offset
             };
-            fields(image, element, PARAM, layout, out)?;
-            fields(image, element + size(PARAM, from), &[paramex], layout, out)
+            fields(image, element, MOTION_PARAM, layout, out)?;
+            fields(
+                image,
+                element + size(MOTION_PARAM, from),
+                &[paramex],
+                layout,
+                out,
+            )
         }),
     }
-}
-
-/// The fields at `at` in the target layout.
-fn fields(
-    image: &[u8],
-    mut at: usize,
-    plan: &[Field],
-    layout: &Layout,
-    out: &mut Vec<u8>,
-) -> Result<(), Refused> {
-    let (from, to) = (layout.from, layout.to);
-    for field in plan {
-        match *field {
-            Field::Word => {
-                out.extend_from_slice(&u32_at(image, at, "a motion record")?.to_le_bytes());
-            }
-            Field::Bytes(len) => {
-                out.extend_from_slice(
-                    image
-                        .get(at..at + len)
-                        .ok_or(Refused::Truncated("a motion record"))?,
-                );
-            }
-            Field::Offset => {
-                let value = wide_at(image, at, from.width, "a motion offset")?;
-                put(out, layout.moved(value)?, to.width, "a motion offset")?;
-            }
-            Field::Value => {
-                let value = wide_at(image, at, from.width, "a motion value")?;
-                put(out, value, to.width, "a motion value")?;
-            }
-            Field::Ps4Pad(len) => {
-                zeros(image, at, field.size(from), "a motion record's padding")?;
-                out.resize(out.len() + Field::Ps4Pad(len).size(to), 0);
-            }
-        }
-        at += field.size(from);
-    }
-    Ok(())
 }

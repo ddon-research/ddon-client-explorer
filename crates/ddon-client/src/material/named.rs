@@ -20,12 +20,19 @@
 //! draws the class `nDraw::<name>`, whose class names shorten `DDMaterial` to `DDMrl`
 //! (`TDDMaterialStdEstObj` draws `nDraw::DDMrlStdEstObj`); a class is named only where the hash
 //! of one of those names is the material's `dti`.
+//!
+//! A class whose `MyDTI::newInstance` sets its technique (the inlined
+//! `nDraw::Material::setTechnique`) names its technique by handle: the handle's bits above its
+//! object index are the low 20 bits of the technique name's hash. Such a class is named where
+//! its name's hash is the material's `dti` and exactly one technique's name hash has the
+//! handle's bits; where both rules name one id and disagree, the id stays unnamed.
 
 use super::{Materials, State, StateKind, TextureData, name_hash};
 use crate::core::model;
 use crate::shader::{CBUFFER, Effect, FUNCTION, Object, SAMPLER, TECHNIQUE, TEXTURE};
 use crate::{Error, Text};
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 /// The refusal of a constant buffer whose words lie past its material's state block.
 pub const BUFFER_PAST_THE_BLOCK: Error = Error::Invalid {
@@ -51,6 +58,36 @@ const DTI_BITS: u32 = 0x7fff_ffff;
 const HANDLE_INDEX: u32 = 0xfff;
 /// A 32-bit word's size in bytes.
 const WORD: usize = 4;
+/// The shift that brings a technique handle's name bits down: the bits above its object index.
+const HANDLE_NAME_SHIFT: u32 = 12;
+/// The bits of a technique name's hash that a technique handle holds above its object index.
+const HANDLE_NAME: u32 = 0xf_ffff;
+
+/// A material class whose `MyDTI::newInstance` sets its technique (the inlined
+/// `nDraw::Material::setTechnique`): the class's name and the technique handle it stores.
+struct TechniqueLink {
+    class: &'static str,
+    handle: u32,
+}
+
+/// The classes whose `MyDTI::newInstance` sets a technique handle.
+const TECHNIQUE_LINKS: [TechniqueLink; 3] = [
+    // nDraw::DDMrlStdEstScrVtxAlpBld::MyDTI::newInstance
+    TechniqueLink {
+        class: "nDraw::DDMrlStdEstScrVtxAlpBld",
+        handle: 0xf5c0_bb53,
+    },
+    // nDraw::DDMrlStdEstScr::MyDTI::newInstance
+    TechniqueLink {
+        class: "nDraw::DDMrlStdEstScr",
+        handle: 0x6702_6b52,
+    },
+    // nDraw::DDMrlStdEstObj::MyDTI::newInstance
+    TechniqueLink {
+        class: "nDraw::DDMrlStdEstObj",
+        handle: 0xd832_5b56,
+    },
+];
 
 /// The effect file's names for materials: its objects, and the material classes its techniques
 /// draw by their DTI ids.
@@ -63,14 +100,15 @@ pub struct EffectNames<'e> {
 impl<'e> EffectNames<'e> {
     /// The names `effect` gives.
     pub fn new(effect: &'e Effect) -> Self {
+        let techniques: Vec<String> = effect
+            .objects
+            .iter()
+            .flatten()
+            .filter(|object| object.kind == TECHNIQUE)
+            .filter_map(|object| object.name.as_ref().map(text))
+            .collect();
         let mut classes = BTreeMap::new();
-        for object in effect.objects.iter().flatten() {
-            if object.kind != TECHNIQUE {
-                continue;
-            }
-            let Some(technique) = object.name.as_ref().map(text) else {
-                continue;
-            };
+        for technique in &techniques {
             let Some(drawn) = technique.strip_prefix('T') else {
                 continue;
             };
@@ -81,6 +119,28 @@ impl<'e> EffectNames<'e> {
                     class,
                     technique: technique.clone(),
                 });
+            }
+        }
+        for link in &TECHNIQUE_LINKS {
+            let id = name_hash(link.class.as_bytes()) & DTI_BITS;
+            let mut set = techniques.iter().filter(|technique| {
+                name_hash(technique.as_bytes()) & HANDLE_NAME == link.handle >> HANDLE_NAME_SHIFT
+            });
+            let (Some(technique), None) = (set.next(), set.next()) else {
+                continue;
+            };
+            let linked = ClassName {
+                class: link.class.to_owned(),
+                technique: technique.clone(),
+            };
+            match classes.entry(id) {
+                Entry::Vacant(entry) => {
+                    entry.insert(linked);
+                }
+                Entry::Occupied(entry) if *entry.get() != linked => {
+                    entry.remove();
+                }
+                Entry::Occupied(_) => {}
             }
         }
         Self { effect, classes }

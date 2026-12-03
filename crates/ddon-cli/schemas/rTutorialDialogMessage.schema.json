@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List41": {
+    "List56": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RTutorialDialogMessageCDialogPage"
@@ -104,7 +104,7 @@
           "type": "integer"
         },
         "page_info": {
-          "$ref": "#/$defs/List41"
+          "$ref": "#/$defs/List56"
         },
         "title_gmd_idx": {
           "format": "uint32",

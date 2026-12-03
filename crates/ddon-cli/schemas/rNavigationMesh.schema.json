@@ -28,7 +28,7 @@
         "geometries": {
           "description": "`mpGeometryList`.",
           "items": {
-            "$ref": "#/$defs/Geometry"
+            "$ref": "#/$defs/Geometry2"
           },
           "type": "array"
         },
@@ -82,7 +82,7 @@
       "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
       "type": "boolean"
     },
-    "Geometry": {
+    "Geometry2": {
       "description": "An area's shape: a type byte, then its values (`MtGeomAABB`, `MtGeomOBB`, `MtGeomSphere`).",
       "oneOf": [
         {

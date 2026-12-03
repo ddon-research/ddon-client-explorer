@@ -149,7 +149,7 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
         .collect();
-    let no_texture = |_: &str| Err("not read here".to_owned());
+    let no_texture = |_: &str| ddon_cli::model::TextureLookup::from(Err("not read here".to_owned()));
     let no_buffer = |uri: &str| Err(format!("no {uri}"));
     let trips = models
         .par_iter()
@@ -330,7 +330,7 @@ fn every_model_exports_to_gltf_that_validates() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
         .collect();
-    let no_texture = |_: &str| Err("not read here".to_owned());
+    let no_texture = |_: &str| ddon_cli::model::TextureLookup::from(Err("not read here".to_owned()));
     let tally = models
         .par_iter()
         .map(|path| {
