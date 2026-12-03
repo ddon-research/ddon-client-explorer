@@ -365,12 +365,9 @@ pub(super) fn read(
         }
         Err(error) => return Err(refused(error.to_string())),
     };
-    let client = match &args.client {
-        Some(Some(named)) => {
-            ClientFolder::resolve(Some(named.clone().into_os_string()), context.is_dir)
-        }
-        _ => context.client_from_env.clone(),
-    };
+    let client = args
+        .client_folder(context)
+        .unwrap_or_else(|| context.client_from_env.clone());
     let archive = match (&args.palettes, &client) {
         (Some(path), _) => path.clone(),
         (None, ClientFolder::Available(dirs)) => dirs.rom.join(PALETTE_ARCHIVE),

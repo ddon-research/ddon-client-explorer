@@ -53,7 +53,7 @@ use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::ItemColor;
 use ddon_client::shader::{Effect, Shader};
-use ddon_client_fs::{ClientDirs, Strictness};
+use ddon_client_fs::{ClientDirs, ClientFolder, Strictness};
 use materials::Applied;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -106,6 +106,10 @@ pub(crate) struct ExportArgs {
     /// Looks a texture no loose file holds up in the client's archives: the client folder
     /// (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
     #[arg(long, num_args = 0..=1)]
+    #[expect(
+        clippy::option_option,
+        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
+    )]
     client: Option<Option<PathBuf>>,
     /// The model's own archive, relative to the client's `rom` folder: its textures are taken
     /// from it before any other archive.
@@ -149,6 +153,19 @@ pub(crate) struct ExportArgs {
 }
 
 impl ExportArgs {
+    /// The client folder `--client` names: a folder, or bare the one `DDON_CLIENT_DIR` names;
+    /// `None` without the flag.
+    fn client_folder(&self, context: &crate::Context) -> Option<ClientFolder> {
+        match &self.client {
+            None => None,
+            Some(None) => Some(context.client_from_env.clone()),
+            Some(Some(named)) => Some(ClientFolder::resolve(
+                Some(named.clone().into_os_string()),
+                context.is_dir,
+            )),
+        }
+    }
+
     /// How the export judges its dependency tree.
     fn strictness(&self) -> Strictness {
         if self.strict_applied {
@@ -373,7 +390,7 @@ fn run_export(
         }
         Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
     };
-    let client = lookup::client(args.client.as_ref().map(Option::as_deref), context)?;
+    let client = lookup::client(args.client_folder(context))?;
     let dirs = client.as_ref().map(|client| &client.dirs);
     let (effect_path, shader) = effect_file(args.effect.as_deref(), dirs, context, args.layout)?;
     let Some(effect) = shader.effect() else {

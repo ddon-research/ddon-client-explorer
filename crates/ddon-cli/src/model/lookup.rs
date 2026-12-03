@@ -31,18 +31,10 @@ pub(super) struct Client {
     pub(super) index: ArchiveIndex,
 }
 
-/// The client folder `named` names (with no value, the one `DDON_CLIENT_DIR` names) and the
-/// index of its archives; `None` without `--client`.
-pub(super) fn client(
-    named: Option<Option<&Path>>,
-    context: &crate::Context,
-) -> Result<Option<Client>, Failure> {
-    let folder = match named {
-        None => return Ok(None),
-        Some(None) => context.client_from_env.clone(),
-        Some(Some(named)) => {
-            ClientFolder::resolve(Some(named.as_os_str().to_owned()), context.is_dir)
-        }
+/// The client folder `--client` names and the index of its archives; `None` without it.
+pub(super) fn client(folder: Option<ClientFolder>) -> Result<Option<Client>, Failure> {
+    let Some(folder) = folder else {
+        return Ok(None);
     };
     let dirs = match folder {
         ClientFolder::Available(dirs) => dirs,
