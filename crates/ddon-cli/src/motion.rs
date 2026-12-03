@@ -10,10 +10,13 @@
 //! An animation is named `<list>_<index>`: the list's file stem and the motion's index in its
 //! table, in three digits; a stem an earlier list has takes `-<k>` after it, `k` from 2. A frame lasts `1 / FRAMES_PER_SECOND` seconds.
 
+mod asked;
 mod export;
 pub(crate) mod frames;
 pub(crate) mod gltf_io;
 mod import;
+mod limbs;
+mod nodes;
 mod relay;
 mod sidecar;
 

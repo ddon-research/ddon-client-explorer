@@ -4,7 +4,7 @@
 //! Per list, its path, its file's hash and the bytes of its PC image outside the tracks' keys;
 //! per motion, its fields and the animation that holds it; per track, its header, its range and
 //! bottom and its keys as stored, with their hash. The rig the animations drive: the model's
-//! joints with their rest, or one node per joint number.
+//! joints with their rest, or one node per joint number, each node by its index and its name.
 
 use ddon_client::Layout;
 use serde::{Deserialize, Serialize};
@@ -61,6 +61,8 @@ impl RigMap {
 pub struct JointMap {
     /// The node, by its index in the document.
     pub node: usize,
+    /// The node's name, which finds it again in a document whose nodes changed places.
+    pub name: String,
     /// The joint's number (`mJointTable`).
     pub no: u8,
     /// The parent joint, by its index among the joints; `None` for a root.
@@ -80,12 +82,13 @@ pub struct TrsMap {
     pub scale: [f32; 3],
 }
 
-/// A joint number and its node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A joint number and its node, by its index in the document and by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NumberNode {
     pub no: u8,
     pub node: usize,
+    pub name: String,
 }
 
 /// How the root tracks move the document's `root_motion` node.

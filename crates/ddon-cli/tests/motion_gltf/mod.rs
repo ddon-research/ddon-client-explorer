@@ -271,3 +271,41 @@ pub(crate) fn walk(glb: &[u8], name: &str) -> Walked {
         rest: worlds(None),
     }
 }
+
+/// `glb` with its JSON passed through `edit`.
+pub(crate) fn edit_document(glb: &[u8], edit: impl FnOnce(&mut gltf::json::Root)) -> Vec<u8> {
+    let (mut root, bin) = glb_parts(glb);
+    edit(&mut root);
+    glb_of(&root, bin)
+}
+
+/// `glb` with its nodes in another order, as an editor writes them back: the node at
+/// `order[k]` becomes node `k`, and every child, scene, skin and channel follows it.
+pub(crate) fn reordered(glb: &[u8], order: &[usize]) -> Vec<u8> {
+    use gltf::json::{Index, Node};
+    edit_document(glb, |root| {
+        let new_of: BTreeMap<usize, u32> = order
+            .iter()
+            .enumerate()
+            .map(|(new, old)| (*old, u32::try_from(new).expect("a small index")))
+            .collect();
+        let moved = |index: &mut Index<Node>| *index = Index::new(new_of[&index.value()]);
+        let nodes = std::mem::take(&mut root.nodes);
+        root.nodes = order.iter().map(|&old| nodes[old].clone()).collect();
+        for node in &mut root.nodes {
+            node.children.iter_mut().flatten().for_each(moved);
+        }
+        for scene in &mut root.scenes {
+            scene.nodes.iter_mut().for_each(moved);
+        }
+        for skin in &mut root.skins {
+            skin.joints.iter_mut().for_each(moved);
+            skin.skeleton.iter_mut().for_each(moved);
+        }
+        for animation in &mut root.animations {
+            for channel in &mut animation.channels {
+                moved(&mut channel.target.node);
+            }
+        }
+    })
+}

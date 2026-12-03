@@ -14,6 +14,7 @@
 
 use super::frames::{self, Rig};
 use super::gltf_io::{self, Accessors, Keyed};
+use super::nodes;
 use super::sidecar::{
     ChainMap, ExMap, JointMap, ListMap, MotionMap, NumberNode, RigMap, RootChoice, Sidecar, Span,
     TrackMap, TrsMap,
@@ -86,6 +87,7 @@ pub(super) fn export(
         RigSource::Model(_) => model_rig(out.accessors.root())?,
         RigSource::None => stored_rig(out.accessors.root(), &read)?,
     };
+    nodes::held_once(out.accessors.root(), &rig_map)?;
     let built = match &rig_map {
         RigMap::Model { joints, .. } => Some(Rig::new(joints).map_err(MotionError)?),
         RigMap::Stored { .. } => None,
@@ -338,10 +340,11 @@ fn model_rig(root: &mut Root) -> Result<RigMap, MotionError> {
             .nodes
             .get_mut(node_index)
             .ok_or_else(|| MotionError(format!("the skin names node {node_index}, none")))?;
-        let name = node
-            .name
-            .clone()
-            .unwrap_or_else(|| format!("node {node_index}"));
+        let name = node.name.clone().ok_or_else(|| {
+            MotionError(format!(
+                "the skin's node {node_index} has no name, which an import finds it by"
+            ))
+        })?;
         let extras: JointExtras = node
             .extras
             .as_ref()
@@ -354,6 +357,7 @@ fn model_rig(root: &mut Root) -> Result<RigMap, MotionError> {
         node.scale = Some(rest.scale);
         joints.push(JointMap {
             node: node_index,
+            name: name.clone(),
             no: extras.no,
             parent: parent_of
                 .get(&node_index)
@@ -437,15 +441,19 @@ fn stored_rig(root: &mut Root, read: &[ReadList]) -> Result<RigMap, MotionError>
     }
     let nodes: Vec<NumberNode> = numbers
         .into_iter()
-        .map(|no| NumberNode {
-            no,
-            node: root
-                .push(Node {
-                    name: Some(format!("jnt_{no}")),
-                    extras: gltf_builder::extras(&serde_json::json!({ "no": no })),
-                    ..Node::default()
-                })
-                .value(),
+        .map(|no| {
+            let name = format!("jnt_{no}");
+            NumberNode {
+                no,
+                node: root
+                    .push(Node {
+                        name: Some(name.clone()),
+                        extras: gltf_builder::extras(&serde_json::json!({ "no": no })),
+                        ..Node::default()
+                    })
+                    .value(),
+                name,
+            }
         })
         .collect();
     let children: Vec<usize> = nodes.iter().map(|node| node.node).collect();

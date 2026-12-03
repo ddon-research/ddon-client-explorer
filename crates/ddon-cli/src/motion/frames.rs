@@ -285,6 +285,17 @@ pub(super) fn role(rig: &Rig, baked: &Baked, track: &Track<'_>, root: RootChoice
     }
 }
 
+/// Whether `track` turns a limb's first or middle joint. The pose solves the limb to its end's
+/// target, so that joint's rotation in a frame carries the target tracks' steps as well as the
+/// track's own.
+pub(super) fn solved(rig: &Rig, baked: &Baked, track: &Track<'_>) -> bool {
+    track.usage == Usage::JointRotation
+        && baked.limbs.iter().any(|limb| {
+            [limb.map.root_no, limb.map.mid_no].contains(&track.jnt_no)
+                && rig.index(track.jnt_no).is_some()
+        })
+}
+
 /// The value of a track of `usage` and `role` in `frame`; `None` for [`Role::Unheld`].
 pub(super) fn value(
     rig: &Rig,

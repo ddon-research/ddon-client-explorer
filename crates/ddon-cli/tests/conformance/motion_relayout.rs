@@ -5,7 +5,7 @@
 //! the frame grid and refused off it.
 
 use crate::motion::LEO;
-use crate::motion_gltf::{node_numbered, replace_channel};
+use crate::motion_gltf::{edit_document, node_numbered, reordered, replace_channel};
 use ddon_cli::motion::{
     self, Container, ExportOptions, ImportSource, ListSource, Outcome, RigSource, RootChoice,
 };
@@ -323,8 +323,12 @@ fn a_motion_sharing_its_tracks_is_refused_by_name() {
 }
 
 /// np400000_co's motion 6 exported with no model, its track 3's channel keyed again at
-/// `frames`, and imported.
-fn through_a_document(rom: &std::path::Path, frames: &[f32]) -> Vec<Outcome> {
+/// `frames`, the document's nodes as `nodes` leaves them, and imported.
+fn through_a_document(
+    rom: &std::path::Path,
+    frames: &[f32],
+    nodes: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<Outcome> {
     let (bytes, _) = read(rom, CO);
     let motions = v67(&bytes);
     let track = &tracks(&motions, 6)[3];
@@ -359,6 +363,7 @@ fn through_a_document(rom: &std::path::Path, frames: &[f32]) -> Vec<Outcome> {
         &times,
         &values,
     );
+    let document = nodes(&document);
     let no_buffer = |uri: &str| Err(format!("no {uri}"));
     let back = motion::import(&ImportSource {
         document: &document,
@@ -382,12 +387,8 @@ fn leo_s_keys_moved_through_a_document_are_laid_out_on_the_frame_grid() {
         ("on the grid", [0.0, 3.0, 9.0, 17.0, 30.0]),
         ("one off it", [0.0, 3.0, 9.5, 17.0, 30.0]),
     ] {
-        let outcomes = through_a_document(&rom, &frames);
-        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-        for outcome in &outcomes {
-            let (word, why) = outcome.label();
-            *counts.entry(format!("{word} {why}")).or_default() += 1;
-        }
+        let outcomes = through_a_document(&rom, &frames, <[u8]>::to_vec);
+        let counts = per_cause(&outcomes);
         eprintln!("conformance: motion relayout: row 6, key times {name}: {counts:?}");
         let (word, why) = outcomes[3].label();
         if name == "on the grid" {
@@ -400,4 +401,60 @@ fn leo_s_keys_moved_through_a_document_are_laid_out_on_the_frame_grid() {
             outcomes.len() - 1
         );
     }
+}
+
+/// How many tracks came to each outcome, by its word and its detail.
+fn per_cause(outcomes: &[Outcome]) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for outcome in outcomes {
+        let (word, why) = outcome.label();
+        *counts.entry(format!("{word} {why}")).or_default() += 1;
+    }
+    counts
+}
+
+/// `document` with its nodes in the reverse order, as an editor may write them back.
+fn reversed(document: &[u8]) -> Vec<u8> {
+    let count = gltf::Gltf::from_slice(document)
+        .expect("the document reads")
+        .nodes()
+        .count();
+    let order: Vec<usize> = (0..count).rev().collect();
+    reordered(document, &order)
+}
+
+/// `document` with its nodes reversed and each named as the node the export had at its index:
+/// what reading the reversed document's channels by node index comes to.
+fn reversed_by_index(document: &[u8]) -> Vec<u8> {
+    let names: Vec<Option<String>> = gltf::Gltf::from_slice(document)
+        .expect("the document reads")
+        .nodes()
+        .map(|node| node.name().map(str::to_owned))
+        .collect();
+    edit_document(&reversed(document), |root| {
+        for (node, name) in root.nodes.iter_mut().zip(names) {
+            node.name = name;
+        }
+    })
+}
+
+#[test]
+fn leo_s_document_with_its_nodes_reordered_imports_by_node_name() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let frames = [0.0, 3.0, 9.0, 17.0, 30.0];
+    let in_order = through_a_document(&rom, &frames, <[u8]>::to_vec);
+    let by_index = through_a_document(&rom, &frames, reversed_by_index);
+    let by_name = through_a_document(&rom, &frames, reversed);
+    eprintln!(
+        "conformance: motion relayout: nodes reversed, read by index (before): {:?}",
+        per_cause(&by_index)
+    );
+    eprintln!(
+        "conformance: motion relayout: nodes reversed, found by name (after): {:?}",
+        per_cause(&by_name)
+    );
+    assert_eq!(by_name, in_order);
+    assert_ne!(by_index, in_order);
 }
