@@ -207,6 +207,7 @@ crate::tbl2::with_tables! {
     SoundHitInfo(crate::sound_hit_info::SoundHitInfo);
     StaminaDecTbl(crate::stamina_dec_tbl::StaminaDecTbl);
     GuiIconInfo(crate::gui_icon_info::GuiIconInfo);
+    NpcLedgerList(crate::npc_ledger_list::NpcLedgerList);
 }
 
 impl AnyResource {

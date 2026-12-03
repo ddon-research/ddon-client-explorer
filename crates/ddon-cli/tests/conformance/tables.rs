@@ -1,20 +1,27 @@
 //! The classes of leading record tables (rArchiveListArray, rRigidBody, rSoundDirectionalSet,
-//! rSoundCurveSet): their files are counted by version status, and an object's archive is
-//! named through the archive lists.
+//! rSoundCurveSet, rStaminaDecTbl, rNpcLedgerList): their files are counted by version status,
+//! an object's archive is named through the archive lists, and a job's stamina table and the
+//! NPC ledger are each read from a named file and written back.
 
 use crate::support::{FamilyInfo, rom, shown};
 use ddon_client::Layout;
 use ddon_client::archive_list::{ArchiveListArray, tag_id, target_tag_no};
 use ddon_client::core::Resource;
+use ddon_client::npc_ledger_list::NpcLedgerList;
+use ddon_client::stamina_dec_tbl::StaminaDecTbl;
 
-// The four classes, counted by version status.
+// The classes, counted by version status; the stamina table and the ledger cross to the PS4
+// and back.
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
         "rArchiveListArray",
         "rRigidBody",
         "rSoundDirectionalSet",
         "rSoundCurveSet",
+        "rStaminaDecTbl",
+        "rNpcLedgerList",
     ],
+    same_crossed: &["rStaminaDecTbl", "rNpcLedgerList"],
     ..FamilyInfo::NONE
 };
 
@@ -58,4 +65,49 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
             found.node_num
         );
     }
+}
+
+#[test]
+fn a_jobs_stamina_table_gives_its_lists_and_writes_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "job01/obj/pl/pl000000/param/stamina/job01.sdt";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = StaminaDecTbl::read(&bytes, Layout::Pc).expect("reads");
+    let lists = match &model {
+        StaminaDecTbl::V5(table) => Some(&table.lists.0),
+        StaminaDecTbl::Unknown { .. } => None,
+    };
+    // 21 lists, the second of stamina type 3, one time, with the amounts 0 and 100.
+    assert_eq!(lists.map(Vec::len), Some(21));
+    let second = lists.and_then(|lists| lists.get(1)).map(|list| {
+        let amounts: Vec<f32> = list.params.iter().map(|param| param.stamina.0).collect();
+        (list.stamina_type, list.c_type, amounts)
+    });
+    assert_eq!(second, Some((3, 1, vec![0.0, 100.0])));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn the_npc_ledger_gives_its_npcs_and_writes_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "npc/npc_common/etc/npc/npc.nll";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = NpcLedgerList::read(&bytes, Layout::Pc).expect("reads");
+    let items = match &model {
+        NpcLedgerList::V6(ledger) => Some(&ledger.items.0),
+        NpcLedgerList::Unknown { .. } => None,
+    };
+    // 704 NPCs, the first with the id 1 and three institutions, the first of them 18.
+    assert_eq!(items.map(Vec::len), Some(704));
+    let first = items.and_then(|items| items.first()).map(|item| {
+        let institutions = &item.institutions.0;
+        let first = institutions.first().map(|institution| institution.institution_id);
+        (item.npc_id, institutions.len(), first)
+    });
+    assert_eq!(first, Some((1, 3, Some(18))));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

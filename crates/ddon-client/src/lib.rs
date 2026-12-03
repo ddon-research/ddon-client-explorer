@@ -67,6 +67,7 @@
 //! - [`msg_set`] (rMsgSet)
 //! - [`navigation`] (rNavigationMesh)
 //! - [`npc_edit`] (rNpcEditData)
+//! - [`npc_ledger_list`] (rNpcLedgerList)
 //! - [`obj_collision`] (rObjCollision)
 //! - [`om_param`] (rOmParam)
 //! - [`parts_display`], which parts a character draws
@@ -145,6 +146,7 @@ pub mod motion_list;
 pub mod msg_set;
 pub mod navigation;
 pub mod npc_edit;
+pub mod npc_ledger_list;
 pub mod obj_collision;
 pub mod om_param;
 pub mod parts_display;
