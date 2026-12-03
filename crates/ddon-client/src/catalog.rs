@@ -191,6 +191,7 @@ crate::tbl2::with_tables! {
     TinyChain(crate::tiny_chain::TinyChain);
     GrassWind(crate::grass_wind::GrassWind);
     Grass(crate::grass::Grass);
+    SwingModel(crate::swing_model::SwingModel);
 }
 
 impl AnyResource {
