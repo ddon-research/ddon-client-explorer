@@ -1,10 +1,12 @@
-//! `check`'s conformance step: the client suites in release for an available client folder,
-//! and an `unavailable` line naming why for each way the folder can be missing.
+//! `check`'s plan, which holds no client suite with or without a client folder, and
+//! `conformance`'s: the suite listed, then every test in release or the tests the filters
+//! name in debug, a refusal for a filter that names no test, and an `unavailable` line naming
+//! why for each way the folder can be missing.
 
 use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
-use xtask::check::{ConformanceStep, conformance_step};
+use xtask::check::{ConformanceStep, Selection, Step, Suite, check_plan, conformance_step};
 
 /// The folder `named` resolves to when `c/nativePC` and its `rom` are the only directories.
 fn resolved(named: &str) -> ClientFolder {
@@ -21,27 +23,137 @@ fn resolved(named: &str) -> ClientFolder {
     folder
 }
 
-const RELEASE_SUITES: [&str; 11] = [
-    "test",
-    "--release",
-    "--locked",
-    "-p",
-    "ddon-cli",
-    "-p",
-    "ddon-client-fs",
-    "--test",
-    "conformance",
-    "--",
-    "--nocapture",
-];
+#[rstest]
+#[case::folder_set(resolved("c/nativePC"), "the milestone run")]
+#[case::folder_unset(
+    ClientFolder::Unavailable(Unavailable::NotNamed),
+    "the milestone run, with DDON_CLIENT_DIR naming the client folder"
+)]
+fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &str) {
+    let plan = check_plan(&folder);
+    assert_eq!(
+        plan.steps,
+        [Step::Schemas, Step::Lint, Step::Deny, Step::Coverage]
+    );
+    let names: Vec<&str> = plan.steps.iter().map(|step| step.name()).collect();
+    assert_eq!(names, ["schemas", "lint", "deny", "coverage"]);
+    assert!(
+        plan.closing
+            .starts_with("check ran no client suite: `cargo xtask conformance <family>...`"),
+        "{}",
+        plan.closing
+    );
+    assert!(plan.closing.ends_with(ending), "{}", plan.closing);
+}
+
+/// What the suite's binary prints for `--list`.
+const EVERY: &str = "the_classes_with_files_and_no_reader_only_fall: test\n\
+     texture::every_texture_decodes: test\n\
+     texture::mips::case_1_one: test\n\
+     texture_paths::every_path_resolves: test\n\
+     stage::every_stage_reads: test\n\
+     stage::stage_200_reads: test\n\
+     \n\
+     6 tests, 0 benchmarks\n";
+
+/// What it prints for `--list --ignored`, with the line ends of a Windows console.
+const MILESTONE: &str = "texture::every_texture_decodes: test\r\n\
+     texture_paths::every_path_resolves: test\r\n\
+     stage::every_stage_reads: test\r\n\
+     \r\n\
+     3 tests, 0 benchmarks\r\n";
+
+/// What cargo lists and then runs for `filters`, as lines: the two listings, the run's first
+/// line, and the run's arguments. A refusal is its message.
+fn conformance(folder: &ClientFolder, filters: &[&str]) -> Result<Vec<String>, String> {
+    let filters: Vec<String> = filters.iter().map(|&filter| filter.to_owned()).collect();
+    let listing = match conformance_step(folder, &filters) {
+        ConformanceStep::List(listing) => listing,
+        ConformanceStep::Unavailable(line) => return Err(line),
+    };
+    let suite = Suite::listed(EVERY, MILESTONE);
+    let selection = Selection::of(&filters, &suite).map_err(|error| error.to_string())?;
+    Ok(vec![
+        listing.every.join(" "),
+        listing.milestone.join(" "),
+        selection.line,
+        selection.cargo.join(" "),
+    ])
+}
 
 #[rstest]
-#[case::native_folder(resolved("c/nativePC"))]
-#[case::rom_folder(resolved("c/nativePC/rom"))]
-fn an_available_folder_runs_the_suites_in_release(#[case] folder: ClientFolder) {
+#[case::no_filter_is_every_test_in_release(
+    &[],
+    [
+        "test --release --locked -p ddon-cli --test conformance -- --list",
+        "test --release --locked -p ddon-cli --test conformance -- --list --ignored",
+        "conformance: every test, the milestone run: 6 tests in release, 3 of them milestone rows",
+        "test --release --locked -p ddon-cli --test conformance -- --nocapture --include-ignored",
+    ]
+)]
+#[case::one_family_is_its_module_alone_in_debug(
+    &["texture"],
+    [
+        "test --locked -p ddon-cli --test conformance -- --list",
+        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "conformance: 1 of 6 tests in debug: texture; 1 milestone rows of theirs wait for the \
+         run with no filter",
+        "test --locked -p ddon-cli --test conformance -- --nocapture texture::",
+    ]
+)]
+#[case::two_families_in_the_order_named(
+    &["stage", "texture_paths"],
+    [
+        "test --locked -p ddon-cli --test conformance -- --list",
+        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "conformance: 1 of 6 tests in debug: stage texture_paths; 2 milestone rows of theirs \
+         wait for the run with no filter",
+        "test --locked -p ddon-cli --test conformance -- --nocapture stage:: texture_paths::",
+    ]
+)]
+#[case::a_part_of_a_test_s_name(
+    &["no_reader"],
+    [
+        "test --locked -p ddon-cli --test conformance -- --list",
+        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "conformance: 1 of 6 tests in debug: no_reader; 0 milestone rows of theirs wait for the \
+         run with no filter",
+        "test --locked -p ddon-cli --test conformance -- --nocapture no_reader",
+    ]
+)]
+#[case::a_family_and_a_part_of_a_name(
+    &["texture_paths", "200"],
+    [
+        "test --locked -p ddon-cli --test conformance -- --list",
+        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "conformance: 1 of 6 tests in debug: texture_paths 200; 1 milestone rows of theirs wait \
+         for the run with no filter",
+        "test --locked -p ddon-cli --test conformance -- --nocapture texture_paths:: 200",
+    ]
+)]
+fn conformance_lists_the_suite_and_runs_what_the_filters_name(
+    #[case] filters: &[&str],
+    #[case] lines: [&str; 4],
+    #[values("c/nativePC", "c/nativePC/rom")] named: &str,
+) {
     assert_eq!(
-        conformance_step(&folder),
-        ConformanceStep::Run(RELEASE_SUITES.map(str::to_owned).to_vec())
+        conformance(&resolved(named), filters),
+        Ok(lines.map(str::to_owned).to_vec())
+    );
+}
+
+#[rstest]
+#[case::unknown_alone(&["textures"], "`textures`")]
+#[case::unknown_after_a_family(&["stage", "main"], "`main`")]
+fn a_filter_that_names_no_test_is_refused_with_the_families(
+    #[case] filters: &[&str],
+    #[case] unknown: &str,
+) {
+    let refusal = conformance(&resolved("c/nativePC"), filters).expect_err("refused");
+    assert!(refusal.starts_with(unknown), "{refusal}");
+    assert!(
+        refusal.ends_with("the families: stage, texture, texture_paths"),
+        "{refusal}"
     );
 }
 
@@ -52,11 +164,12 @@ fn an_available_folder_runs_the_suites_in_release(#[case] folder: ClientFolder) 
     Unavailable::NoRom { child: PathBuf::from("x/rom"), named: PathBuf::from("x") },
     "no rom folder"
 )]
-fn an_unavailable_folder_says_why_and_runs_nothing(#[case] reason: Unavailable, #[case] why: &str) {
-    let line = match conformance_step(&ClientFolder::Unavailable(reason)) {
-        ConformanceStep::Unavailable(line) => line,
-        ConformanceStep::Run(args) => format!("ran {args:?}"),
-    };
+fn an_unavailable_folder_says_why_and_lists_nothing(
+    #[case] reason: Unavailable,
+    #[case] why: &str,
+    #[values(&[], &["texture"])] filters: &[&str],
+) {
+    let line = conformance(&ClientFolder::Unavailable(reason), filters).expect_err("unavailable");
     assert!(line.starts_with("conformance: unavailable ("), "{line}");
     assert!(line.contains(why), "{line}");
     assert!(line.contains("did not run"), "{line}");

@@ -3,7 +3,7 @@
 //! timeline names, its 15 cuts switching where the timeline's `mCut` keys do.
 
 use crate::stage::dti_id;
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_cli::camera::{self, Container, ExportOptions, ImportSource, ListSource, Outcome};
 use ddon_client::Layout;
 use ddon_client::camera_list::{CameraList, Cameras};
@@ -29,6 +29,7 @@ fn lists(paths: &[PathBuf]) -> Vec<&PathBuf> {
 }
 
 #[test]
+#[ignore = "milestone: every camera list"]
 fn every_camera_list_comes_back_through_gltf() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -86,16 +87,12 @@ fn every_camera_list_comes_back_through_gltf() {
 
 #[test]
 fn the_event_canary_s_cuts_switch_where_its_timeline_keys_them() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
-    let file = |name: &str| {
-        paths
-            .iter()
-            .find(|path| shown(path, &rom).replace('\\', "/").ends_with(name))
-            .expect("the canary")
-    };
-    let sdl = std::fs::read(file("st0120ev045/event/st0120/ev045/st0120ev045.sdl"))
+    // The event's folder under `rom`, which its resources' paths start from.
+    let event = rom.join("event/st0120/st0120ev045");
+    let sdl = std::fs::read(event.join("event/st0120/ev045/st0120ev045.sdl"))
         .expect("the timeline reads");
     let schedule = match Scheduler::read(&sdl, Layout::Pc).expect("reads") {
         Scheduler::V22(schedule) => Some(schedule),
@@ -113,7 +110,7 @@ fn the_event_canary_s_cuts_switch_where_its_timeline_keys_them() {
         return;
     };
     let named = String::from_utf8_lossy(resource.path.as_bytes()).replace('\\', "/");
-    let lcm = std::fs::read(file(&format!("{named}.lcm"))).expect("the camera list reads");
+    let lcm = std::fs::read(event.join(format!("{named}.lcm"))).expect("the camera list reads");
     let model = cameras(&lcm);
     let cut = camera.property("mCut").expect("mCut");
     let switches: Vec<(u32, u16)> = cut

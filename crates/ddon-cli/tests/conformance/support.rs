@@ -37,12 +37,20 @@ impl FamilyInfo {
 /// The folder's files, walked once for every check.
 pub(crate) static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
-/// The client folder's files, or `None` (reported `unavailable`) without the folder.
-pub(crate) fn walked() -> Option<(PathBuf, &'static [PathBuf])> {
+/// The client's `rom` folder, or `None` (reported `unavailable`) without it: what a row over
+/// named files takes, reading them by their paths under it.
+pub(crate) fn rom() -> Option<PathBuf> {
     let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
         eprintln!("conformance: unavailable (DDON_CLIENT_DIR names no folder)");
         return None;
     };
+    Some(rom)
+}
+
+/// The client's `rom` folder and every file under it, walked once for the milestone rows, or
+/// `None` (reported `unavailable`) without the folder.
+pub(crate) fn walked() -> Option<(PathBuf, &'static [PathBuf])> {
+    let rom = rom()?;
     let paths = WALKED.get_or_init(|| {
         let mut paths = verify::walk(&rom).expect("the folder lists");
         paths.sort();

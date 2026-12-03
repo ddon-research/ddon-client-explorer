@@ -3,7 +3,7 @@
 //! triangle count the file's; the White Dragon Temple's (stage 200's) four stage meshes export
 //! with their vertices, triangles and extent.
 
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_cli::collision::{self, Container, ExportSource, Kind, Layer, Summary};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
@@ -82,6 +82,7 @@ fn of_extension<'p>(paths: &'p [PathBuf], extension: &str) -> Vec<&'p PathBuf> {
 }
 
 #[test]
+#[ignore = "milestone: every collision mesh"]
 fn every_collision_mesh_resolves_its_parts() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -149,6 +150,7 @@ fn every_collision_mesh_resolves_its_parts() {
 }
 
 #[test]
+#[ignore = "milestone: every object collision"]
 fn every_object_collision_lists_its_shapes() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -186,6 +188,7 @@ fn every_object_collision_lists_its_shapes() {
 }
 
 #[test]
+#[ignore = "milestone: every collision file"]
 fn every_collision_file_exports_as_gltf() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -242,7 +245,7 @@ fn every_collision_file_exports_as_gltf() {
 
 #[test]
 fn the_white_dragon_temple_s_meshes_export_whole() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     let folder = "stage/st0200/st0200/scr/lb/lb000/collision/";
@@ -255,12 +258,8 @@ fn the_white_dragon_temple_s_meshes_export_whole() {
         ("lb000_00_e00", Layer::Effect),
         ("lb000_00_e01", Layer::Effect),
     ] {
-        let name = format!("{folder}{stem}.sbc");
-        let path = paths
-            .iter()
-            .find(|path| shown(path, &rom).replace('\\', "/").ends_with(&name))
-            .expect("the stage mesh");
-        let outcome = exported(path, Kind::Mesh).expect("exports");
+        let path = rom.join(format!("{folder}{stem}.sbc"));
+        let outcome = exported(&path, Kind::Mesh).expect("exports");
         assert_eq!(outcome.summary.layer, Some(layer), "{stem}");
         assert_eq!(outcome.triangles, outcome.summary.triangles, "{stem}");
         for axis in 0..3 {

@@ -52,6 +52,7 @@ impl Tally {
 }
 
 #[test]
+#[ignore = "milestone: every model's primitives"]
 fn every_primitive_decodes_and_encodes_back() {
     use rayon::prelude::*;
     let Some((rom, paths)) = walked() else {

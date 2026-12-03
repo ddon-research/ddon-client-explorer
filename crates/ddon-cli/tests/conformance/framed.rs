@@ -2,7 +2,7 @@
 //! by version status and cross to the PS4 and back, and one file of four classes exports to
 //! JSON with the records its arrays hold.
 
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom};
 use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog;
@@ -71,15 +71,11 @@ fn arrays(value: &Value, out: &mut Vec<(String, usize)>) {
 
 #[test]
 fn a_framed_file_of_each_canary_class_exports_its_records() {
-    let Some((rom, paths)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for (relative, expected) in CANARIES {
-        let path = paths
-            .iter()
-            .find(|path| shown(path, &rom).replace('\\', "/") == relative)
-            .expect("the file is in the folder");
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = std::fs::read(rom.join(relative)).expect("the file reads");
         let extension = relative.rsplit('.').next().expect("an extension");
         let format = catalog::by_extension(extension).expect("a framed class");
         let exported = document::export(format, &bytes, Layout::Pc, TextForm::Json, "t.pixels")

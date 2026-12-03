@@ -1,12 +1,10 @@
 //! The enemy montages: what every `.dme` holds (its counts, the groups, bytes and types its
 //! parts take), the data checks the montages rely on (reported as warnings with their
-//! counts), the erosion and bit tables read and written back, and two enemies' parts computed
-//! from their named files.
+//! counts), and two enemies' parts computed from their named files.
 
 use crate::parts::{has_extension, listed};
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_client::Layout;
-use ddon_client::catalog;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use ddon_client::montage::parts::Part;
@@ -20,17 +18,6 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &["rDDOModelMontageEm"],
     ..FamilyInfo::NONE
 };
-
-/// The tables an enemy's montages and erosion read.
-const TABLES: [&str; 7] = [
-    "rBitTable",
-    "rErosionInfoRes",
-    "rErosionRegion",
-    "rErosionRegionScaleChange",
-    "rErosionShakeConvert",
-    "rErosionSmallInfoRes",
-    "rErosionSuperInfoRes",
-];
 
 /// The montage numbers the bit data holds.
 const MONTAGE_BITS: u32 = 64;
@@ -161,6 +148,7 @@ fn montage_em(bytes: &[u8]) -> Option<MontageEm> {
 }
 
 #[test]
+#[ignore = "milestone: every enemy montage"]
 fn every_enemy_montage_is_counted() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -249,40 +237,6 @@ fn every_enemy_montage_is_counted() {
     assert!(census.files > 0, "no .dme file");
 }
 
-#[test]
-fn the_erosion_and_bit_tables_write_back() {
-    let Some((rom, paths)) = walked() else {
-        return;
-    };
-    for class in TABLES {
-        let info = catalog::by_class(class).expect("a known class");
-        let files: Vec<_> = paths
-            .iter()
-            .filter(|path| catalog::by_extension(extension(path)).is_some_and(|i| i.class == class))
-            .collect();
-        let failed: Vec<String> = files
-            .iter()
-            .filter(|path| {
-                let bytes = std::fs::read(path).expect("the table reads");
-                info.round_trip(&bytes, Layout::Pc).as_ref() != Ok(&bytes)
-            })
-            .map(|path| shown(path, &rom))
-            .collect();
-        eprintln!(
-            "conformance: enemy: {class}: {} of {} files written back byte for byte",
-            files.len() - failed.len(),
-            files.len()
-        );
-        assert!(failed.is_empty(), "{class}: {failed:?}");
-    }
-}
-
-fn extension(path: &Path) -> &str {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-}
-
 /// An enemy's named files: its montage, its bit table and the montages the canary applies.
 struct Enemy {
     montage: &'static str,
@@ -345,7 +299,7 @@ fn drawn_parts(rom: &Path, enemy: &Enemy) -> (Vec<(u32, BTreeSet<u16>)>, BTreeSe
 
 #[test]
 fn two_enemies_draw_the_parts_their_montage_bits_choose() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     // The lists read with a group bit of the byte plus one, for montages 0 and 10.

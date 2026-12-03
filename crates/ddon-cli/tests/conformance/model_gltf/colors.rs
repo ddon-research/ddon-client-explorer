@@ -27,6 +27,7 @@ const LEO_COLOR: i32 = 20;
 const BELT: &str = "armor/ac260000_00/obj/ac/ac260000/model/ac260000_00";
 
 #[test]
+#[ignore = "milestone: every model's materials"]
 fn the_models_materials_are_counted_and_leo_s_armour_is_coloured() {
     let Some((rom, paths)) = walked() else {
         return;

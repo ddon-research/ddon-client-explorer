@@ -1,0 +1,35 @@
+id: conformance-walk-is-milestone
+valid:
+  - '#[test]
+    #[ignore = "milestone: every texture"]
+    fn every_texture_decodes() { let Some((rom, paths)) = walked() else { return; }; }'
+  - '#[rstest]
+    #[ignore = "milestone: every model"]
+    #[case::one(1)]
+    fn every_model_reads(#[case] n: usize) { let files = walked(); }'
+  - '#[ignore = "milestone: every stage"]
+    #[test]
+    fn every_stage_reads() { walked(); }'
+  - '#[test]
+    fn stage_200_reads() { let rom = rom(); }'
+  - 'fn files_of(class: &str) -> Vec<PathBuf> { walked().into_iter().collect() }'
+  - '/// The folder, walked.
+    pub(crate) fn walked() -> Option<(PathBuf, &''static [PathBuf])> { None }'
+invalid:
+  - '#[test]
+    fn every_texture_decodes() { let Some((rom, paths)) = walked() else { return; }; }'
+  - '#[rstest]
+    #[case::one(1)]
+    fn every_model_reads(#[case] n: usize) { let files = walked(); }'
+  - '#[test]
+    #[ignore]
+    fn every_stage_reads() { walked(); }'
+  - '#[test]
+    #[ignore = "slow"]
+    fn every_stage_reads() { walked(); }'
+  - '#[test]
+    #[ignore = "milestone: "]
+    fn every_stage_reads() { walked(); }'
+  - '#[test]
+    /* The folder''s files. */
+    fn a_named_file_reads() { if let Some((rom, _)) = walked() { read(rom); } }'

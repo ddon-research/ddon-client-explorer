@@ -23,6 +23,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 const TEXTURE_SAMPLE: usize = 40;
 
 #[test]
+#[ignore = "milestone: a sample across every texture"]
 fn a_sample_of_the_textures_converts_to_dds_and_png() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -125,6 +126,7 @@ fn class(reason: &str) -> String {
 }
 
 #[test]
+#[ignore = "milestone: every texture"]
 fn every_texture_comes_back_from_its_dds_byte_for_byte() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -251,6 +253,7 @@ fn png_sample(paths: &[PathBuf]) -> Vec<&PathBuf> {
 }
 
 #[test]
+#[ignore = "milestone: a sample across every texture"]
 fn a_sample_of_each_format_comes_back_from_its_png_within_its_tolerance() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -411,6 +414,7 @@ fn ycca_pages(paths: &[PathBuf]) -> Vec<PathBuf> {
 /// their PNGs give the texture's bytes back, and the YCCA font pages' too with their coverage
 /// in alpha.
 #[test]
+#[ignore = "milestone: every font page and GUI atlas"]
 fn an_unchanged_png_gives_the_texture_back_byte_for_byte() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -490,6 +494,7 @@ fn unchanged(path: &Path, coverage: Coverage) -> Result<&'static str, String> {
 /// far its alpha moves, within [`FONT_PAGE_ALPHA_TOLERANCE`], and how far the page's colours as
 /// stored move, within [`FONT_PAGE_COLOUR_TOLERANCE`].
 #[test]
+#[ignore = "milestone: every font page"]
 fn every_font_page_comes_back_from_its_coverage_in_alpha() {
     let Some((rom, paths)) = walked() else {
         return;

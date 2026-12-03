@@ -1,12 +1,15 @@
-//! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): every
-//! loose file of each class the schema knows reads, writes back byte for byte, and a file of a
-//! class whose PS4 layout differs (XFS, rTexture, rGUIMessage…) also crosses to it and back, but
-//! for the rMotionList files its PS4 writer refuses by name; every loose file imports back from
-//! its JSON and YAML export; the classes with files and no reader are listed, and their number
-//! only falls. Each family's own checks are in its module, with what it adds to
-//! these (its classes counted by version status, crossed, or read beside `rom`). Without the
-//! folder each test reports `unavailable` and checks nothing. The folder is walked once
-//! (370,000 files; tens of seconds cold).
+//! Conformance on the real client folder `DDON_CLIENT_DIR` names (its `nativePC/rom`): each
+//! class the schema knows has its files, and a file of a class whose PS4 layout differs (XFS,
+//! rTexture, rGUIMessage…) crosses to it and back, but for the rMotionList files its PS4 writer
+//! refuses by name; every loose file imports back from its JSON and YAML export; the classes
+//! with files and no reader are listed, and their number only falls. That every loose file
+//! writes back byte for byte is the `verify` command's check, not this suite's. Each family's
+//! own checks are in its module, with what it adds to these (its classes counted by version
+//! status, crossed, or read beside `rom`). Without the folder each test reports `unavailable`
+//! and checks nothing.
+//!
+//! A test that walks the folder's files is a milestone row, `#[ignore = "milestone: …"]` with
+//! what it walks: it runs only when the whole suite does. The other rows read named files.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -20,7 +23,7 @@ mod motion_relayout;
 mod support;
 
 use ddon_cli::document::{self, TextForm};
-use ddon_cli::verify::{self, ClassReport, Files, UnreadTally};
+use ddon_cli::verify::{self, Files, UnreadTally};
 use ddon_client::Layout;
 use ddon_client::catalog::{ClassInfo, Kind, ResourceId};
 use ddon_client::core::{Family, VersionStatus};
@@ -118,29 +121,28 @@ fn the_classes_with_files_and_no_reader_only_fall() {
 }
 
 #[test]
-fn every_loose_file_of_a_known_class_round_trips() {
+#[ignore = "milestone: every loose file of a class that crosses to the PS4"]
+fn every_class_has_its_files_and_every_file_that_crosses_comes_back() {
     let Some((rom, paths)) = walked() else {
         return;
     };
-    let files = Files {
-        walk: |_| Ok(WALKED.get().cloned().unwrap_or_default()),
-        read: |path| std::fs::read(path),
-    };
-    let reports = verify::verify(&rom, Layout::Pc, &files).expect("the folder lists");
-    let failed: Vec<&ClassReport> = reports
-        .iter()
-        .filter(|report| report.round_tripped != report.files)
-        .collect();
-    assert!(failed.is_empty(), "{failed:#?}");
+    // Each class's files, under its family.
+    let mut files = BTreeMap::<(&str, &str), usize>::new();
+    for format in paths.iter().filter_map(|path| format_of(path)) {
+        *files
+            .entry((format.family.name(), format.class))
+            .or_default() += 1;
+    }
     for (family, least) in FAMILIES.iter().filter_map(|family| family.least) {
-        let whole = reports
+        let whole: Vec<usize> = files
             .iter()
-            .filter(|report| report.family == family && report.files > 0)
-            .collect::<Vec<_>>();
-        let files: usize = whole.iter().map(|report| report.files).sum();
+            .filter(|((of, _), _)| *of == family)
+            .map(|(_, &count)| count)
+            .collect();
         eprintln!(
-            "conformance: {family}: {} classes, {files} files, every one round-tripped",
-            whole.len()
+            "conformance: {family}: {} classes, {} files",
+            whole.len(),
+            whole.iter().sum::<usize>()
         );
         assert!(whole.len() >= least, "{family}: {}", whole.len());
     }
@@ -161,11 +163,11 @@ fn every_loose_file_of_a_known_class_round_trips() {
         .map(|id| id.info())
         .filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs))
         .filter(|info| !beside_rom.contains(&info.class));
-    for class in classes_with_files.map(|info| info.class) {
-        let report = reports.iter().find(|report| report.class == class);
-        let files = report.map_or(0, |report| report.files);
-        eprintln!("conformance: {class}: {files} files, every one round-tripped");
-        assert!(files > 0, "{class} has no file");
+    for info in classes_with_files {
+        let count = files.get(&(info.family.name(), info.class));
+        let count = count.copied().unwrap_or(0);
+        eprintln!("conformance: {}: {count} files", info.class);
+        assert!(count > 0, "{} has no file", info.class);
     }
     cross_every_file(&rom, paths);
 }
@@ -235,6 +237,7 @@ enum Crossing<'p> {
 }
 
 #[test]
+#[ignore = "milestone: every loose file, through JSON and YAML"]
 fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
     use rayon::prelude::*;
     let Some((rom, paths)) = walked() else {
