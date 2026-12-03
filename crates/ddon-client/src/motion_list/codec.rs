@@ -544,6 +544,23 @@ fn frames_within(frames: u32, max: u32, why: &'static str) -> Result<u32, Error>
     }
 }
 
+/// The largest frame count one key of `kind` holds: a `u32` for `T_LINEARKEY`, a `u16` for
+/// `T_LINEARKEY_16`, a `u8` for `T_LINEARKEY_8` and `T_POLAR3KEY`, 4 bits for the other
+/// quantised types, and one frame for `T_VECTOR3` and `T_QUATERNION4`. A constant type and a
+/// type with no key codec are refused by name.
+pub fn frame_limit(kind: TrackType) -> Result<u32, Error> {
+    if kind.key_size()? == 0 {
+        return Err(CONSTANT);
+    }
+    Ok(match kind {
+        TrackType::LinearKey => u32::MAX,
+        TrackType::LinearKey16 => FRAMES_16,
+        TrackType::LinearKey8 | TrackType::Polar3Key => FRAMES_8,
+        TrackType::Vector3 | TrackType::Quaternion4 => 1,
+        _ => FRAMES_4,
+    })
+}
+
 const PAST_4: &str = "it is past what a 4-bit frames field holds";
 const PAST_8: &str = "it is past what a u8 frames field holds";
 const PAST_16: &str = "it is past what a u16 frames field holds";

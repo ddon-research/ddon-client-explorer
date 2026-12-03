@@ -99,6 +99,87 @@ pub(crate) fn edit_channel(
     glb_of(&root, bin)
 }
 
+/// `glb` with animation `name`'s channel on `node`'s `path` keyed again at `times` (seconds)
+/// with `values` (each key's components), as an editor writes keys added, moved or removed.
+pub(crate) fn replace_channel(
+    glb: &[u8],
+    name: &str,
+    node: usize,
+    path: gltf::json::animation::Property,
+    times: &[f32],
+    values: &[f32],
+) -> Vec<u8> {
+    use gltf::json::accessor::{Accessor, ComponentType, GenericComponentType, Type};
+    use gltf::json::validation::{Checked, USize64};
+    let (mut root, mut bin) = glb_parts(glb);
+    let width = if path == gltf::json::animation::Property::Rotation {
+        Type::Vec4
+    } else {
+        Type::Vec3
+    };
+    let mut push = |root: &mut gltf::json::Root, floats: &[f32], kind: Type| {
+        while bin.len() % 4 != 0 {
+            bin.push(0);
+        }
+        let offset = bin.len();
+        bin.extend(floats.iter().flat_map(|value| value.to_le_bytes()));
+        let view = root.push(gltf::json::buffer::View {
+            buffer: gltf::json::Index::new(0),
+            byte_length: USize64::from(floats.len() * 4),
+            byte_offset: Some(USize64::from(offset)),
+            byte_stride: None,
+            target: None,
+            extensions: None,
+            extras: None,
+            name: None,
+        });
+        let (min, max) = if kind == Type::Scalar {
+            let least = floats.iter().copied().fold(f32::INFINITY, f32::min);
+            let most = floats.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            (
+                Some(serde_json::json!([least])),
+                Some(serde_json::json!([most])),
+            )
+        } else {
+            (None, None)
+        };
+        root.push(Accessor {
+            buffer_view: Some(view),
+            byte_offset: None,
+            count: USize64::from(floats.len() / kind.multiplicity()),
+            component_type: Checked::Valid(GenericComponentType(ComponentType::F32)),
+            extensions: None,
+            extras: None,
+            type_: Checked::Valid(kind),
+            min,
+            max,
+            name: None,
+            normalized: false,
+            sparse: None,
+        })
+    };
+    let input = push(&mut root, times, Type::Scalar);
+    let output = push(&mut root, values, width);
+    let animation = root
+        .animations
+        .iter_mut()
+        .find(|animation| animation.name.as_deref() == Some(name))
+        .expect("the animation");
+    let sampler = animation
+        .channels
+        .iter()
+        .find(|channel| {
+            channel.target.node.value() == node && channel.target.path == Checked::Valid(path)
+        })
+        .expect("the channel")
+        .sampler
+        .value();
+    animation.samplers[sampler].input = input;
+    animation.samplers[sampler].output = output;
+    root.buffers[0].byte_length = USize64::from(bin.len());
+    glb_of(&root, bin)
+}
+
 /// Each node's world matrix on each frame of an animation: every channel keyed at the same
 /// frames, the nodes without one at their rest.
 pub(crate) struct Walked {
