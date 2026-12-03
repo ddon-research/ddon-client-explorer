@@ -8,15 +8,18 @@
 
 mod support;
 
+use ddon_client::catalog::{self, Kind};
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::framed::{
-    AIPawnAutoMotionTbl, CAIPawnAutoMotionNode, JobTutorialQuestList, JobTutorialQuestListV1,
-    RJobTutorialQuestListCQuestId, RWaypointCPoint, RWaypointCRoute, Waypoint, WaypointV2,
+    AIPawnAutoMotionTbl, CAIPawnAutoMotionNode, CPoint, JobTutorialQuestList,
+    JobTutorialQuestListV1, RJobTutorialQuestListCQuestId, RTutorialQuestGroupCGroup,
+    RTutorialQuestGroupCGroupCQuestId, RWaypoint2CRoute2, RWaypointCPoint, RWaypointCRoute,
+    TutorialQuestGroup, TutorialQuestGroupV1, Waypoint, Waypoint2, Waypoint2V1, WaypointV2,
 };
 use ddon_client::tbl2::types::{Array, F32, List, Words};
 use ddon_client::{Error, Layout};
 use rstest::rstest;
-use support::{round_trip, row, set_word, word};
+use support::{round_trip, row, set_word, with_version, word};
 
 fn route(n: i32) -> RWaypointCRoute {
     RWaypointCRoute {
@@ -146,6 +149,127 @@ fn a_malformed_waypoint_file_is_refused(
 ) {
     let bytes = waypoints(1).write(Layout::Pc).expect("writes");
     assert_eq!(Waypoint::read(&spoil(bytes), Layout::Pc), Err(expected));
+}
+
+fn route2(n: i32) -> RWaypoint2CRoute2 {
+    RWaypoint2CRoute2 {
+        point_idx: List((0..n).collect()),
+        weight: List((0..n).map(|_| F32(0.25)).collect()),
+    }
+}
+
+fn waypoints2(routes: i32) -> Waypoint2 {
+    Waypoint2::V1(Box::new(Waypoint2V1 {
+        point_list: List(vec![CPoint {
+            pos: Array([F32(1.0), F32(2.0), F32(3.0)]),
+            radius: F32(4.0),
+        }]),
+        route_list2: List((0..routes).map(route2).collect()),
+    }))
+}
+
+fn groups(records: u32) -> TutorialQuestGroup {
+    TutorialQuestGroup::V1(Box::new(TutorialQuestGroupV1 {
+        groups: List(
+            (0..records)
+                .map(|n| RTutorialQuestGroupCGroup {
+                    group_id: n,
+                    quest_ids: List(
+                        (0..n)
+                            .map(|id| RTutorialQuestGroupCGroupCQuestId { id })
+                            .collect(),
+                    ),
+                })
+                .collect(),
+        ),
+    }))
+}
+
+#[rstest]
+#[case::no_route(0, 32)]
+#[case::one_route_of_no_point(1, 40)]
+#[case::many_routes_of_many_points(3, 80)]
+fn a_waypoint2_file_round_trips_with_its_counts(#[case] routes: i32, #[case] size: usize) {
+    let bytes = round_trip(&waypoints2(routes));
+    assert_eq!(word(&bytes, 0), 0x0032_5057, "WP2\\0");
+    assert_eq!(word(&bytes, 4), 1, "the version");
+    assert_eq!(word(&bytes, 28), u32::try_from(routes).expect("few"));
+    assert_eq!(bytes.len(), size);
+}
+
+#[rstest]
+#[case::no_group(0, 10)]
+#[case::one_group_of_no_quest(1, 18)]
+#[case::many_groups_of_many_quests(3, 46)]
+fn a_tutorial_quest_group_file_round_trips_with_its_counts(
+    #[case] records: u32,
+    #[case] size: usize,
+) {
+    let model = groups(records);
+    let bytes = round_trip(&model);
+    assert_eq!(word(&bytes, 0), 0x0047_5154, "TQG\\0");
+    assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 1, "the version");
+    assert_eq!(word(&bytes, 6), records, "the group count");
+    assert_eq!(bytes.len(), size);
+    assert_eq!(model.version_status(), VersionStatus::Season2);
+}
+
+#[test]
+fn another_u32_version_is_kept_as_bytes() {
+    let (read, bytes) = with_version(&waypoints2(1), 2);
+    let model = read.expect("reads");
+    let kept = Waypoint2::Unknown {
+        version: 2,
+        bytes: Rest(bytes[8..].to_vec()),
+    };
+    assert_eq!(model, kept);
+    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+/// A class's file of two records, as its extension's reader takes it.
+fn file_of(extension: &str) -> Vec<u8> {
+    let written = match extension {
+        "wpt" => waypoints(2).write(Layout::Pc),
+        "wp2" => waypoints2(2).write(Layout::Pc),
+        "jtq" => quests(2).write(Layout::Pc),
+        "tqg" => groups(2).write(Layout::Pc),
+        _ => motions(2).write(Layout::Pc),
+    };
+    written.expect("writes")
+}
+
+fn truncated(mut bytes: Vec<u8>) -> Vec<u8> {
+    bytes.truncate(bytes.len() - 1);
+    bytes
+}
+
+fn magic(why: &str) -> Error {
+    Error::Binary {
+        at: Some(0),
+        why: why.to_owned(),
+    }
+}
+
+#[rstest]
+#[case::a_waypoint_of_a_wrong_magic("wpt", |b| set_word(b, 0, 0x0054_5058), magic("the magic is 5525592"))]
+#[case::a_waypoint_truncated("wpt", truncated, Error::Truncated { what: "rWaypoint", at: 0 })]
+#[case::a_waypoint2_of_a_wrong_magic("wp2", |b| set_word(b, 0, 0x0032_5058), magic("the magic is 3297368"))]
+#[case::a_waypoint2_truncated("wp2", truncated, Error::Truncated { what: "rWaypoint2", at: 0 })]
+#[case::a_job_tutorial_list_of_a_wrong_magic("jtq", |b| set_word(b, 0, 0x0051_544b), magic("the magic is 5329995"))]
+#[case::a_job_tutorial_list_truncated("jtq", truncated, Error::Truncated { what: "rJobTutorialQuestList", at: 0 })]
+#[case::a_quest_group_of_a_wrong_magic("tqg", |b| set_word(b, 0, 0x0047_5155), magic("the magic is 4673877"))]
+#[case::a_quest_group_truncated("tqg", truncated, Error::Truncated { what: "rTutorialQuestGroup", at: 0 })]
+#[case::a_motion_table_truncated("pam", truncated, Error::Truncated { what: "rAIPawnAutoMotionTbl", at: 0 })]
+fn a_malformed_file_of_each_class_is_refused(
+    #[case] extension: &str,
+    #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
+    #[case] expected: Error,
+) {
+    let class = catalog::by_extension(extension).expect("a class the crate reads");
+    let Kind::Resource(id) = class.kind;
+    let read = id.read(&spoil(file_of(extension)), Layout::Pc);
+    assert_eq!(read.err(), Some(expected));
 }
 
 #[rstest]

@@ -154,7 +154,11 @@ impl Interpreter<'_> {
                         && let Some(found) = shapes.header_read.captures(line)
                     {
                         header.names.push(found[1].to_owned());
-                        header.kinds.push(if &found[2] == "U16" { Kind::U16 } else { Kind::U32 });
+                        header.kinds.push(if &found[2] == "U16" {
+                            Kind::U16
+                        } else {
+                            Kind::U32
+                        });
                         continue;
                     }
                     if let Some(found) = shapes.word_local.captures(line) {

@@ -1,0 +1,167 @@
+{
+  "$defs": {
+    "AIPawnAutoMotionTbl": {
+      "additionalProperties": false,
+      "description": "`rAIPawnAutoMotionTbl` (`.pam`): the values `load` reads, none of them compared.",
+      "properties": {
+        "array": {
+          "$ref": "#/$defs/List41"
+        },
+        "unused": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unused_2": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unused",
+        "unused_2",
+        "array"
+      ],
+      "type": "object"
+    },
+    "CAIPawnAutoMotionNode": {
+      "additionalProperties": false,
+      "description": "`cAIPawnAutoMotionNode`'s reads, in the load's order.",
+      "properties": {
+        "begin_max_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "begin_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "e_mot_action_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_situation": {
+          "$ref": "#/$defs/Words"
+        },
+        "group_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_select_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mot_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wait_move_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "e_mot_action_no",
+        "mot_type",
+        "group_no",
+        "group_select_type",
+        "begin_min_frame",
+        "begin_max_frame",
+        "enable_situation",
+        "wait_move_type"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List41": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CAIPawnAutoMotionNode"
+      },
+      "type": "array"
+    },
+    "Words": {
+      "description": "`cBitSet<N>`: a `u32` word count and the words; the writer counts the words it holds.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rAIPawnAutoMotionTbl"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "a_i_pawn_auto_motion_tbl": {
+              "$ref": "#/$defs/AIPawnAutoMotionTbl"
+            }
+          },
+          "required": [
+            "a_i_pawn_auto_motion_tbl"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rAIPawnAutoMotionTbl",
+  "type": "object"
+}

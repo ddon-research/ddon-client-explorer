@@ -179,7 +179,10 @@ fn class(module: &mut Module, row: &FramedRow, framed: &Framed, name: &str) {
     let _ = writeln!(text, "    #[brw(magic = {version}{width})]");
     let _ = writeln!(text, "    V{version}(Box<{record}>),");
     text.push_str("    /// A version with no layout here, kept as bytes.\n");
-    let _ = writeln!(text, "    Unknown {{ version: {width}, bytes: Rest }},\n}}\n");
+    let _ = writeln!(
+        text,
+        "    Unknown {{ version: {width}, bytes: Rest }},\n}}\n"
+    );
 }
 
 /// The Rust type of the version a load compares: `u16` or `u32`.
