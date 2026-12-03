@@ -17,6 +17,7 @@ base64.workspace = true
 bmfont_rs.workspace = true
 clap.workspace = true
 ddsfile.workspace = true
+encoding_rs.workspace = true
 globset.workspace = true
 gltf.workspace = true
 glam.workspace = true

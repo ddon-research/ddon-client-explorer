@@ -460,11 +460,32 @@ impl Interpreter<'_> {
                 dims = member.dims;
             }
         }
+        let array = (!dims.is_empty()).then(|| ty.clone());
         Ok(Place {
             name: shown,
             ty: dims.is_empty().then_some(ty),
+            array,
             offset,
         })
+    }
+
+    /// `nDDOIO::readDataArray(r, member, N)` of an array of scalars: a `u32` count and that
+    /// many values, whatever `N` says (`nDDOIO.h`).
+    pub(super) fn values(&self, place: Place, state: &mut State) -> Result<(), Refusal> {
+        let element = place
+            .array
+            .as_deref()
+            .and_then(|ty| self.kind_of(ty))
+            .filter(|kind| !matches!(kind, Kind::Words | Kind::String | Kind::Resource))
+            .ok_or_else(|| format!("readDataArray of `{}`, not an array of values", place.name))?;
+        state.out.push(Read {
+            name: place.name,
+            kind: Kind::Values {
+                element: Box::new(element),
+            },
+            offset: place.offset,
+        });
+        Ok(())
     }
 }
 

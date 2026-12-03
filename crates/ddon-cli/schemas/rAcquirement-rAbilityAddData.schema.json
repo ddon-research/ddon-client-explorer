@@ -61,7 +61,7 @@
         }
       ]
     },
-    "List32": {
+    "List43": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RAcquirementCAbilityLevelData"
@@ -79,7 +79,7 @@
           "type": "integer"
         },
         "lv_array": {
-          "$ref": "#/$defs/List32"
+          "$ref": "#/$defs/List43"
         },
         "sort_category": {
           "format": "uint8",

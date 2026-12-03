@@ -463,6 +463,7 @@ dependencies = [
  "ddon-client",
  "ddon-client-fs",
  "ddsfile",
+ "encoding_rs",
  "flacenc",
  "flate2",
  "glam",

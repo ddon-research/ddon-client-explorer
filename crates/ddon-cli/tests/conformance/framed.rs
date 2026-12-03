@@ -10,6 +10,7 @@ use serde_json::Value;
 
 /// The framed classes the generator reads, by name.
 const CLASSES: &[&str] = &[
+    "rAIPawnAutoMotionTbl",
     "rAISensor",
     "rAreaInfo",
     "rAreaInfoJointArea",
@@ -17,6 +18,7 @@ const CLASSES: &[&str] = &[
     "rCycleQuestInfo",
     "rDungeonMarker",
     "rFieldAreaMarkerInfo",
+    "rJobTutorialQuestList",
     "rLandInfo",
     "rPawnQuestTalk",
     "rQuestMarkerInfo",
@@ -24,6 +26,9 @@ const CLASSES: &[&str] = &[
     "rSoundAreaInfo",
     "rTutorialDialogMessage",
     "rTutorialList",
+    "rTutorialQuestGroup",
+    "rWaypoint",
+    "rWaypoint2",
     "rWeatherEffectParam",
     "rWeatherStageInfo",
 ];
