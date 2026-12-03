@@ -186,6 +186,9 @@ crate::tbl2::with_tables! {
     StageJoint(crate::stage_connect::StageJoint);
     FieldAreaAdjoinList(crate::field_area::FieldAreaAdjoinList);
     FieldAreaList(crate::field_area::FieldAreaList);
+    Sky(crate::sky::Sky);
+    StarCatalog(crate::sky::StarCatalog);
+    TinyChain(crate::tiny_chain::TinyChain);
 }
 
 impl AnyResource {

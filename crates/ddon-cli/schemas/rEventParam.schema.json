@@ -43,7 +43,7 @@
           "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
         },
         "om_list": {
-          "$ref": "#/$defs/List48"
+          "$ref": "#/$defs/List49"
         },
         "quest_id": {
           "format": "uint32",
@@ -202,7 +202,7 @@
         }
       ]
     },
-    "List48": {
+    "List49": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CEventParamCOmList"
