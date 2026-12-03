@@ -33,6 +33,7 @@ fn kind(edge: Option<&Edge>) -> &'static str {
         Some(Edge::Effect) => "effect",
         Some(Edge::Montage) => "montage",
         Some(Edge::Texture { .. }) => "texture",
+        Some(_) => "stage",
     }
 }
 
@@ -110,6 +111,7 @@ fn every_model_s_dependencies_resolve_through_the_index() {
     let reading = Reading {
         layout: Layout::Pc,
         effect: Some(effect),
+        objects: None,
     };
     let models: Vec<&PathBuf> = paths
         .iter()

@@ -134,6 +134,7 @@ fn each_class_names_its_references(
     let reading = Reading {
         layout: Layout::Pc,
         effect: with_effect.then_some(&effect),
+        objects: None,
     };
     assert_eq!(
         references(&named, &reading).expect("the file reads"),
@@ -162,6 +163,7 @@ fn a_file_that_does_not_read_says_why(
     let reading = Reading {
         layout: Layout::Pc,
         effect: None,
+        objects: None,
     };
     let error = references(&named, &reading).expect_err("the file does not read");
     assert!(error.to_string().contains(why), "{error}");

@@ -153,6 +153,11 @@ impl ArchiveIndex {
             .collect()
     }
 
+    /// Every indexed record, by path (without ASCII case) and class, then in archive order.
+    pub fn entries(&self) -> impl Iterator<Item = &Holder> {
+        self.by_path.values().flatten()
+    }
+
     /// The indexed archives' paths, sorted: a [`Holder::archive`] is a place in it.
     pub fn archives(&self) -> Vec<&Path> {
         self.archives

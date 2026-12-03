@@ -10,9 +10,14 @@
 //! inversion, over each word's bytes from the most significant; its low half is 32-bit FNV-1
 //! (multiply, then xor) from the offset basis `0x811C9DC5` over each word xored with
 //! `0x14DA14DA`, from the least significant byte.
+//!
+//! The states come from the effect file's defaults, the material's states and the draw's: a
+//! texture state's `crc` holds its texture's `getCRC` (the format's decode mode,
+//! [`texture_crc`]) under the slot's id, and a draw sets the skinning, G-buffer encoding and
+//! colour-space slots ([`DrawState`]).
 
 use crate::Error;
-use crate::shader::{Effect, FUNCTION, Pass};
+use crate::shader::{Effect, FUNCTION, HANDLE_ID_SHIFT, Pass, object_id};
 
 /// A shader request's words before the stage functions': its input layouts and its render
 /// targets' encodings.
@@ -188,4 +193,194 @@ fn add_shader_crc(
         }
     }
     Ok(())
+}
+
+/// A texture's usage, `nDraw::Texture::mUsageType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureUsage(pub u32);
+
+impl TextureUsage {
+    /// `USAGE_DEFAULT`: the usage `rTexture::load` builds a texture file's texture with.
+    pub const DEFAULT: Self = Self(0);
+    /// The usage of a render target.
+    pub const RENDER_TARGET: Self = Self(2);
+}
+
+/// The value `getCRC` gives for each format in the PC layout: the decode mode
+/// `nDraw::Texture::init` puts in `misc_flags`, as `(misc_flags >> 12) & 0xFF`. Any other
+/// format's is 0.
+pub const PC_DECODE_MODES: [(u8, u32); 13] = [
+    (15, 0xa),
+    (25, 5),
+    (30, 1),
+    (31, 3),
+    (32, 8),
+    (33, 9),
+    (35, 8),
+    (36, 9),
+    (37, 0xf),
+    (41, 0x14),
+    (42, 0x15),
+    (43, 0x16),
+    (47, 0x18),
+];
+
+/// The sRGB formats: in the PC layout each adds `0x80000` to `misc_flags`, so `0x80` to
+/// `getCRC`, unless the texture is a render target.
+pub const PC_SRGB_FORMATS: [u8; 8] = [9, 20, 22, 24, 35, 36, 40, 47];
+
+/// The value `getCRC` gives for each format in the PS4 layout, the decode mode
+/// `nDraw::Texture::init` puts in `misc_flags`. Any other format's is 0. A texture file's
+/// texture gets no sRGB bit there: only a render target or a display buffer does.
+pub const PS4_DECODE_MODES: [(u8, u32); 12] = [
+    (25, 4),
+    (30, 2),
+    (31, 2),
+    (32, 8),
+    (33, 9),
+    (35, 8),
+    (36, 9),
+    (37, 0xf),
+    (41, 0x14),
+    (42, 0x15),
+    (43, 0x16),
+    (47, 0x18),
+];
+
+/// The format's value in `map`, 0 for a format it lacks.
+fn decode_mode(map: &[(u8, u32)], format: u8) -> u32 {
+    map.iter()
+        .find(|(mapped, _)| *mapped == format)
+        .map_or(0, |(_, mode)| *mode)
+}
+
+/// What a texture of `format` and `usage` gives as `getCRC` in the PC layout, the low bits of a
+/// texture state's `crc` (`rMaterial::loadEnd`: `texture's getCRC | slot & 0xFFFFF000`).
+pub fn texture_crc(format: u8, usage: TextureUsage) -> u32 {
+    let srgb = PC_SRGB_FORMATS.contains(&format) && usage != TextureUsage::RENDER_TARGET;
+    decode_mode(&PC_DECODE_MODES, format) | if srgb { 0x80 } else { 0 }
+}
+
+/// What a texture file's texture of `format` gives as `getCRC` in the PS4 layout.
+pub fn ps4_texture_crc(format: u8) -> u32 {
+    decode_mode(&PS4_DECODE_MODES, format)
+}
+
+/// The input layout whose primitives skin with four weights at most, whatever their count.
+pub const BRIDGE_LAYOUT: u32 = 0x2f55_c03d;
+/// `PASS_OVERLAP`: the scene pass a material draws in the G-buffer's overlap pass.
+pub const PASS_OVERLAP: u32 = 15;
+/// `PASS_TRANSPARENT`: the scene pass a material draws in the G-buffer's transparent pass.
+pub const PASS_TRANSPARENT: u32 = 17;
+
+/// The lighting a G-buffer draw encodes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lambert {
+    /// Lambert's.
+    Full,
+    /// Half-Lambert's, where the material's info asks for it and the scene's attributes allow
+    /// it (`0x200000`).
+    Half,
+}
+
+/// The colour space `FLinearColor` converts from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorSpace {
+    /// The slot's own function.
+    Linear,
+    /// `FLinearColorSRGB`, which `cDraw::beginScene` chooses.
+    Srgb,
+}
+
+/// One function slot a draw sets, and the function it sets it to, by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotChoice {
+    pub slot: &'static str,
+    pub function: &'static str,
+}
+
+/// What a model's draw sets on top of its material's states, and its request's head:
+/// `uBaseModel::setPrimState` chooses `FSkinning` and `FSkinningPF` by the primitive's weight
+/// count and input layout, `nDraw::MaterialStd::beginDraw` chooses the technique's pass and
+/// `FDeferredLightingEncodeParameter` by the scene pass, and `cDraw::beginScene` chooses
+/// `FLinearColor`. `encode_targets` comes from the render targets the draw binds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawState {
+    /// The primitive's weight count: bits 3 to 7 of its third word.
+    pub weights: u8,
+    /// The primitive's input layout handle.
+    pub inputlayout: u32,
+    /// The scene pass the model draws in (`nDraw::PASS_TYPE`).
+    pub scene_pass: u32,
+    pub lambert: Lambert,
+    pub color: ColorSpace,
+    /// `encode_targets`.
+    pub encode_targets: u32,
+}
+
+impl DrawState {
+    /// The technique's pass the draw requests: 2 in the transparent pass, else 1.
+    pub const fn technique_pass(&self) -> usize {
+        if self.scene_pass == PASS_TRANSPARENT {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// The function slots the draw sets, each to its function.
+    pub fn choices(&self) -> Vec<SlotChoice> {
+        let choice = |slot, function| SlotChoice { slot, function };
+        let mut choices = Vec::new();
+        let skinning = match self.weights {
+            0 => None,
+            1 => Some(("FSkinning1Weight", "FSkinningPF1Weight")),
+            2 => Some(("FSkinning2Weight", "FSkinningPF2Weight")),
+            3 | 4 => Some(("FSkinning4WeightBranch", "FSkinningPF4WeightBranch")),
+            _ if self.inputlayout == BRIDGE_LAYOUT => {
+                Some(("FSkinning4WeightBranch", "FSkinningPF4WeightBranch"))
+            }
+            _ => Some(("FSkinning8WeightBranch", "FSkinningPF8WeightBranch")),
+        };
+        if let Some((vertex, pf)) = skinning {
+            choices.push(choice("FSkinning", vertex));
+            choices.push(choice("FSkinningPF", pf));
+        }
+        let encode = "FDeferredLightingEncodeParameter";
+        choices.push(choice(
+            encode,
+            match (self.scene_pass, self.lambert) {
+                (PASS_OVERLAP, _) => "FDeferredLightingEncodeParameterOverlap",
+                (_, Lambert::Half) => "FDeferredLightingEncodeParameterHalfLambert",
+                (_, Lambert::Full) => encode,
+            },
+        ));
+        choices.push(choice(
+            "FLinearColor",
+            match self.color {
+                ColorSpace::Linear => "FLinearColor",
+                ColorSpace::Srgb => "FLinearColorSRGB",
+            },
+        ));
+        choices
+    }
+
+    /// `states` with each of the draw's slots set to its function, each found by its name's id
+    /// in `effect`.
+    pub fn apply(&self, effect: &Effect, states: &mut States) -> Result<(), Error> {
+        let handle = |name: &str| object_id(name.as_bytes()) << HANDLE_ID_SHIFT;
+        for SlotChoice { slot, function } in self.choices() {
+            states.set_function(effect, handle(slot), handle(function))?;
+        }
+        Ok(())
+    }
+
+    /// The request's head: the primitive's input layout in the first stream, and the draw's
+    /// `encode_targets`.
+    pub const fn head(&self) -> RequestHead {
+        RequestHead {
+            layouts: [self.inputlayout, 0, 0, 0],
+            encode_targets: self.encode_targets,
+        }
+    }
 }
