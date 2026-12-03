@@ -223,19 +223,11 @@ fn exported(
     effect: &Effect,
 ) -> Exported {
     let roots: Vec<PathBuf> = model_path.ancestors().skip(1).map(Path::to_path_buf).collect();
-    let texture = |path: &str| {
-        let relative: PathBuf = path.split(['\\', '/']).collect();
-        roots
-            .iter()
-            .map(|root| {
-                let mut file = root.join(&relative).into_os_string();
-                file.push(".tex");
-                PathBuf::from(file)
-            })
-            .find(|file| file.is_file())
-            .ok_or_else(|| format!("no {path}.tex"))
-            .and_then(|file| std::fs::read(file).map_err(|error| error.to_string()))
+    let routes = ddon_cli::model::TextureRoutes {
+        roots,
+        client: None,
     };
+    let texture = |path: &str| routes.lookup(path);
     let source = Source {
         model,
         layout: Layout::Pc,

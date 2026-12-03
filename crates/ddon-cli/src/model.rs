@@ -1,7 +1,7 @@
-//! `model export <.mod> [--effect <.mfx>] [--mrl <.mrl>] [--tex-root <dir>] --out <.gltf|.glb>`:
-//! a model as a glTF 2.0 document, with its skeleton as a skin, its materials and their
-//! textures as PNG images beside it, and a `.ddon.json` sidecar ([`Sidecar`]) of what glTF has
-//! no place for.
+//! `model export <.mod> [--effect <.mfx>] [--mrl <.mrl>] [--tex-root <dir>] [--client [<dir>]]
+//! [--arc <archive>] --out <.gltf|.glb>`: a model as a glTF 2.0 document, with its skeleton as
+//! a skin, its materials and their textures as PNG images beside it, and a `.ddon.json`
+//! sidecar ([`Sidecar`]) of what glTF has no place for.
 //!
 //! `model import <.gltf|.glb> --sidecar <.ddon.json> [--effect <.mfx>] --out <.mod>`: the model
 //! built again from the two, byte for byte where neither was edited.
@@ -9,8 +9,11 @@
 //! The vertices decode and encode through the effect file's input layouts: `--effect`, or the
 //! client folder's `usershader/DDOShaderPackage.mfx` in its native folder, whether
 //! `DDON_CLIENT_DIR` names the native folder (`nativePC`) or its `rom`. A texture's path is
-//! looked up under `--tex-root`, or else under each folder above the material file in turn, as
-//! `<folder>/<path>.tex`.
+//! looked up, in order: as a loose `<folder>/<path>.tex` under `--tex-root`, or else under each
+//! folder above the material file in turn; then, with `--client` (a client folder, or the one
+//! `DDON_CLIENT_DIR` names), in the client's archives through their index: the model's own
+//! archive `--arc` first, then the archives in sorted path order. A path the archives hold only
+//! as a render target is drawn at run time; the sidecar names each texture's route.
 
 mod attributes;
 mod colors;
@@ -19,21 +22,22 @@ mod edit_colors;
 mod export;
 mod import;
 mod invert;
+mod lookup;
 mod materials;
 mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
 pub use edit_colors::{Edit, SkinConstants, albedo_color, edit_skin};
+pub use lookup::{ClientTextures, TextureRoutes};
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
-    Replaced, Sidecar, TextureMap,
+    Replaced, Sidecar, TextureLookup, TextureMap, TextureOrigin,
 };
 
 use crate::Failure;
 use crate::inputs;
-use materials::Applied;
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -42,6 +46,7 @@ use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::color::ItemColor;
 use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::{Effect, Shader};
+use materials::Applied;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -51,7 +56,7 @@ pub(crate) enum ModelCommand {
     /// Write a model as a glTF document (`.gltf` with a `.bin` buffer, or one `.glb`), its
     /// textures as PNG images beside it and a `.ddon.json` sidecar of what glTF has no place
     /// for; then list each primitive that was not exported, and exit 1 on any.
-    Export(ExportArgs),
+    Export(Box<ExportArgs>),
     /// Build a model again from a glTF document `model export` wrote and its `.ddon.json`
     /// sidecar, as edited: byte for byte where neither was; then list what the import changed.
     Import(ImportArgs),
@@ -90,6 +95,14 @@ pub(crate) struct ExportArgs {
     /// folder above the material file that holds the texture.
     #[arg(long)]
     tex_root: Option<PathBuf>,
+    /// Looks a texture no loose file holds up in the client's archives: the client folder
+    /// (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
+    #[arg(long, num_args = 0..=1, default_missing_value = "")]
+    client: Option<PathBuf>,
+    /// The model's own archive, relative to the client's `rom` folder: its textures are taken
+    /// from it before any other archive.
+    #[arg(long, requires = "client")]
+    arc: Option<PathBuf>,
     /// The file to write: `.gltf` or `.glb`.
     #[arg(long)]
     out: PathBuf,
@@ -143,8 +156,9 @@ pub struct Source<'a> {
     pub layout: Layout,
     pub effect: &'a Effect,
     pub materials: Option<&'a Materials>,
-    /// A texture's `.tex` file by the path a material names, or why there is none.
-    pub texture: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    /// A texture's `.tex` file by the path a material names, or why there is none, and where
+    /// the lookup went ([`TextureRoutes::lookup`]).
+    pub texture: &'a dyn Fn(&str) -> TextureLookup,
 }
 
 /// An exported model: the document, the `.bin` buffer of a `.gltf` file, the PNG images by
@@ -169,7 +183,15 @@ pub fn export(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
-    export::export(source, &Applied { colors: None, edit: None }, container, name)
+    export::export(
+        source,
+        &Applied {
+            colors: None,
+            edit: None,
+        },
+        container,
+        name,
+    )
 }
 
 /// [`export`]'s document, each material's colour mask baked by the montage's colour sets, each
@@ -328,19 +350,25 @@ fn run_export(
         )));
     };
     let materials = match &args.mrl {
-        Some(path) => match Material::read(&read(path)?, args.layout) {
-            Ok(Material::V34(materials)) => Some(materials),
-            Ok(Material::Unknown { version, .. }) => {
-                return Err(refused(format!(
-                    "material version {version} has no layout here"
-                )));
-            }
-            Err(error) => return Err(refused(format!("{}: {error}", path.display()))),
-        },
+        Some(path) => Some(material_file(path, args.layout)?),
         None => None,
     };
-    let roots = texture_roots(args);
-    let texture = |path: &str| texture_file(&roots, path);
+    let client = client_index(args, context)?;
+    let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
+    let read_archive = |archive: &Path, offset: u64, len: usize| match &client {
+        Some((rom, _)) => ddon_client_fs::read_range(&rom.join(archive), offset, len),
+        None => Ok(Vec::new()),
+    };
+    let routes = TextureRoutes {
+        roots: texture_roots(args),
+        client: client.as_ref().map(|(_, index)| ClientTextures {
+            index,
+            read: &read_archive,
+            cipher: &cipher,
+            own: args.arc.as_deref(),
+        }),
+    };
+    let texture = |path: &str| routes.lookup(path);
     let source = Source {
         model: &model,
         layout: args.layout,
@@ -420,8 +448,20 @@ fn write_files(
     }
     for material in &exported.sidecar.materials {
         for texture in &material.textures {
-            if let Some(why) = &texture.missing {
-                writeln!(out, "missing\t{}\t{}\t{why}", material.name, texture.path)?;
+            let (name, path) = (&material.name, &texture.path);
+            match (&texture.origin, &texture.missing) {
+                (Some(TextureOrigin::RunTimeOnly { holder }), _) => {
+                    writeln!(out, "run-time\t{name}\t{path}\ta render target in {holder}")?;
+                }
+                (_, Some(why)) => writeln!(out, "missing\t{name}\t{path}\t{why}")?,
+                (Some(TextureOrigin::Indexed { differing, .. }), None) if !differing.is_empty() => {
+                    writeln!(
+                        out,
+                        "warning\t{name}\t{path}\tother content in {}",
+                        differing.join(", ")
+                    )?;
+                }
+                _ => {}
             }
         }
     }
@@ -451,14 +491,42 @@ fn texture_roots(args: &ExportArgs) -> Vec<PathBuf> {
     })
 }
 
-/// The `.tex` file of `path` under the first root that holds it.
-fn texture_file(roots: &[PathBuf], path: &str) -> Result<Vec<u8>, String> {
-    let relative: PathBuf = path.split(['\\', '/']).collect();
-    for root in roots {
-        let file = inputs::with_suffix(&root.join(&relative), "tex");
-        if file.is_file() {
-            return std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()));
-        }
+/// The materials of the material file at `path`.
+fn material_file(path: &Path, layout: Layout) -> Result<Materials, Failure> {
+    match Material::read(&read(path)?, layout) {
+        Ok(Material::V34(materials)) => Ok(materials),
+        Ok(Material::Unknown { version, .. }) => Err(Failure::Refused(format!(
+            "material version {version} has no layout here"
+        ))),
+        Err(error) => Err(Failure::Refused(format!("{}: {error}", path.display()))),
     }
-    Err(format!("no {path}.tex under the texture root"))
+}
+
+/// The client's `rom` folder and the index of its archives, with `--client`: the folder it
+/// names, or without a value the one `DDON_CLIENT_DIR` names.
+fn client_index(
+    args: &ExportArgs,
+    context: &crate::Context,
+) -> Result<Option<(PathBuf, ddon_client_fs::ArchiveIndex)>, Failure> {
+    let Some(named) = &args.client else {
+        return Ok(None);
+    };
+    let folder = if named.as_os_str().is_empty() {
+        context.client_from_env.clone()
+    } else {
+        ddon_client_fs::ClientFolder::resolve(Some(named.clone().into_os_string()), context.is_dir)
+    };
+    let rom = match folder {
+        ddon_client_fs::ClientFolder::Available(dirs) => dirs.rom,
+        ddon_client_fs::ClientFolder::Unavailable(reason) => {
+            return Err(Failure::Refused(format!("no client folder: {reason}")));
+        }
+    };
+    let archives = ddon_client_fs::archive_paths(&rom).map_err(Failure::Input)?;
+    let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
+    let read = |archive: &Path, offset: u64, len: usize| {
+        ddon_client_fs::read_range(&rom.join(archive), offset, len)
+    };
+    let index = ddon_client_fs::ArchiveIndex::build(&archives, &read, &cipher);
+    Ok(Some((rom, index)))
 }
