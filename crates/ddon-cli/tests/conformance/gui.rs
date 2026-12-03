@@ -3,7 +3,7 @@
 //! each slot and nothing in the others, and two screens, the title and the EXP gauge, export to
 //! JSON and YAML with their trees whole and import back byte for byte.
 
-use crate::support::{FamilyInfo, format_of, walked};
+use crate::support::{FamilyInfo, format_of, rom, walked};
 use ddon_cli::document::TextForm;
 use ddon_client::Layout;
 use ddon_client::browser_font::{
@@ -24,6 +24,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 /// `fontjpn01` the rest: each slot's glyph cell has coverage on its page, and every other cell
 /// of every page is empty.
 #[test]
+#[ignore = "milestone: every page of the browser font"]
 fn every_browser_font_slot_has_its_glyph() {
     let Some((_, paths)) = walked() else {
         return;
@@ -78,7 +79,7 @@ const SCREENS: [(&str, [usize; 5]); 2] = [
 
 #[test]
 fn the_title_and_the_exp_gauge_export_whole_and_import_back() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for (relative, counts) in SCREENS {

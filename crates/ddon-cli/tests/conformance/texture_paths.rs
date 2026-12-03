@@ -247,6 +247,7 @@ impl Tally {
 }
 
 #[test]
+#[ignore = "milestone: every model, through the index of every archive"]
 fn every_model_s_texture_paths_are_found_or_named_by_class() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -396,6 +397,7 @@ fn exported_routes(
 }
 
 #[test]
+#[ignore = "milestone: the index of every archive"]
 fn leo_s_models_find_every_texture_with_the_client_alone() {
     let Some((rom, _)) = walked() else {
         return;
@@ -432,6 +434,7 @@ fn leo_s_models_find_every_texture_with_the_client_alone() {
 }
 
 #[test]
+#[ignore = "milestone: the index of every archive"]
 fn an_effect_model_finds_its_textures_in_its_archive_and_in_index_order() {
     let Some((rom, _)) = walked() else {
         return;

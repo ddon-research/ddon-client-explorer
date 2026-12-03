@@ -49,6 +49,7 @@ fn read_list(rom: &Path) -> ItemList {
 }
 
 #[test]
+#[ignore = "milestone: every NPC item of the catalogue"]
 fn the_catalogue_gives_each_npc_item_its_model() {
     let Some((rom, paths)) = walked() else {
         return;

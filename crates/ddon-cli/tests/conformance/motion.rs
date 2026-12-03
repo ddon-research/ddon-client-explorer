@@ -221,6 +221,7 @@ fn counted() -> Option<Counts> {
 }
 
 #[test]
+#[ignore = "milestone: every motion list"]
 fn every_motion_list_s_tracks_read_decode_and_encode_back() {
     let Some(counts) = counted() else {
         return;
@@ -410,6 +411,7 @@ fn leo() -> Option<(Vec<u8>, Vec<Read>)> {
 }
 
 #[test]
+#[ignore = "milestone: every motion of Leo's lists, through glTF"]
 fn leo_s_lists_come_back_byte_for_byte_on_his_body() {
     let Some((body, lists)) = leo() else {
         return;
@@ -591,6 +593,7 @@ fn a_joint_turned_by_10_degrees_decodes_back_within_its_codec_s_step() {
 }
 
 #[test]
+#[ignore = "milestone: every motion list"]
 fn every_motion_list_comes_back_byte_for_byte_with_no_model() {
     let Some((rom, paths)) = walked() else {
         return;

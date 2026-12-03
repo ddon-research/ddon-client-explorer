@@ -1,0 +1,31 @@
+id: conformance-walk-is-milestone
+message: "A conformance test that calls `walked()` walks every file of the client folder: mark it `#[ignore = \"milestone: <what it walks>\"]` so it runs only in the milestone run, or take the folder's `rom` and read the named files the test needs."
+language: rust
+severity: error
+files:
+  - "crates/ddon-cli/tests/conformance/**/*.rs"
+rule:
+  all:
+    - kind: function_item
+    - has:
+        stopBy: end
+        pattern: walked()
+    - follows:
+        stopBy:
+          not:
+            any:
+              - kind: attribute_item
+              - kind: line_comment
+              - kind: block_comment
+        kind: attribute_item
+        regex: '^#\[\s*(test|rstest)\s*\]'
+    - not:
+        follows:
+          stopBy:
+            not:
+              any:
+                - kind: attribute_item
+                - kind: line_comment
+                - kind: block_comment
+          kind: attribute_item
+          regex: '^#\[\s*ignore\s*=\s*"milestone: [^"\s]'

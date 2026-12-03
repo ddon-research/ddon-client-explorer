@@ -21,7 +21,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
-use xtask::check::{ConformanceStep, conformance_step};
+use xtask::check::{ConformanceStep, Selection, Step, Suite, check_plan, conformance_step};
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
 use xtask::guards;
@@ -39,19 +39,27 @@ enum Task {
     Fmt,
     /// The format check, clippy at `-D warnings`, ast-grep's rules and the file-size pin.
     Lint,
-    /// Every crate's tests.
+    /// Every crate's tests, without the client folder: `DDON_CLIENT_DIR` is removed from the
+    /// run's environment, so the client suites report `unavailable`.
     Test,
     /// cargo-deny: licences, advisories, bans and sources.
     Deny,
     /// The tests, instrumented, with 80% line coverage for the workspace and each crate. The
     /// run reads no client folder: `DDON_CLIENT_DIR` is removed from its environment.
     Coverage,
-    /// The client conformance suites in release, when `DDON_CLIENT_DIR` names the client
-    /// folder; without it they are `unavailable`, and the step says so.
-    Conformance,
-    /// `schemas --check`, `lint`, `deny`, `coverage` (which runs the tests without the client
-    /// folder) and `conformance` (the client suites in release, when `DDON_CLIENT_DIR` names
-    /// the folder): the whole gate. Each step's time is printed after it.
+    /// The client conformance tests the filters name, but for the milestone rows (the tests
+    /// that walk the client folder), in a debug build, when `DDON_CLIENT_DIR` names the
+    /// client folder; without it they are `unavailable`, and the command says so. With no
+    /// filter it runs every test in release, the milestone rows included: the milestone run.
+    Conformance {
+        /// A family (a module of `crates/ddon-cli/tests/conformance`, which selects that
+        /// module's tests alone) or a part of a test's name.
+        filters: Vec<String>,
+    },
+    /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests without the
+    /// client folder): the gate. It runs no suite that reads the client folder, whatever
+    /// `DDON_CLIENT_DIR` says; its last line names `conformance` for those. Each step's time
+    /// is printed after it.
     Check,
     /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
@@ -103,19 +111,29 @@ fn run(task: Task) -> Result<()> {
     match task {
         Task::Fmt => cargo(&root, &["fmt", "--all"]),
         Task::Lint => lint(&root),
-        Task::Test => cargo(&root, &["test", "--workspace", "--locked"]),
+        Task::Test => tool(
+            &root,
+            "cargo",
+            &["test", "--workspace", "--locked"],
+            ClientEnv::Remove,
+        ),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
         Task::Coverage => coverage::run(&root),
-        Task::Conformance => conformance(&root),
-        Task::Check => [
-            ("schemas", Task::Schemas { check: true }),
-            ("lint", Task::Lint),
-            ("deny", Task::Deny),
-            ("coverage", Task::Coverage),
-            ("conformance", Task::Conformance),
-        ]
-        .into_iter()
-        .try_for_each(|(name, task)| step(name, task)),
+        Task::Conformance { filters } => conformance(&root, &filters),
+        Task::Check => {
+            let plan = check_plan(&ddon_client_fs::ClientFolder::from_env());
+            for planned in plan.steps {
+                let task = match planned {
+                    Step::Schemas => Task::Schemas { check: true },
+                    Step::Lint => Task::Lint,
+                    Step::Deny => Task::Deny,
+                    Step::Coverage => Task::Coverage,
+                };
+                step(planned.name(), task)?;
+            }
+            eprintln!("xtask: {}", plan.closing);
+            Ok(())
+        }
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
@@ -144,18 +162,47 @@ fn step(name: &str, task: Task) -> Result<()> {
     }
 }
 
-/// The client conformance suites in release, or the line that says they are unavailable.
-fn conformance(root: &Path) -> Result<()> {
-    match conformance_step(&ddon_client_fs::ClientFolder::from_env()) {
-        ConformanceStep::Run(args) => {
-            let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            tool(root, "cargo", &args, ClientEnv::Inherit)
-        }
+/// The client conformance tests the `filters` name, or every test without one: the suite
+/// lists its tests, the run's first line counts those selected, and cargo runs them. Without
+/// the client folder, the line that says they are unavailable.
+fn conformance(root: &Path, filters: &[String]) -> Result<()> {
+    let listing = match conformance_step(&ddon_client_fs::ClientFolder::from_env(), filters) {
+        ConformanceStep::List(listing) => listing,
         ConformanceStep::Unavailable(line) => {
             eprintln!("xtask: {line}");
-            Ok(())
+            return Ok(());
         }
+    };
+    let start = Instant::now();
+    let suite = Suite::listed(
+        &listed(root, &listing.every)?,
+        &listed(root, &listing.milestone)?,
+    );
+    let selection = Selection::of(filters, &suite)?;
+    eprintln!("xtask: {}", selection.line);
+    let cargo: Vec<&str> = selection.cargo.iter().map(String::as_str).collect();
+    let outcome = tool(root, "cargo", &cargo, ClientEnv::Inherit);
+    eprintln!(
+        "xtask: conformance took {:.1} s",
+        start.elapsed().as_secs_f64()
+    );
+    outcome
+}
+
+/// What `cargo` with `args` prints to its standard output, in `root`; its build's lines pass
+/// through.
+fn listed(root: &Path, args: &[String]) -> Result<String> {
+    eprintln!("xtask: cargo {}", args.join(" "));
+    let output = Command::new("cargo")
+        .args(args)
+        .current_dir(root)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|error| missing("cargo", error))?;
+    if !output.status.success() {
+        bail!("`cargo {}` failed ({})", args.join(" "), output.status);
     }
+    String::from_utf8(output.stdout).context("the test list is UTF-8")
 }
 
 /// `docs-check` over the real file system, its report on stdout.

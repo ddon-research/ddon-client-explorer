@@ -133,6 +133,7 @@ fn differs(original: &Model, imported: &Model) -> &'static str {
 }
 
 #[test]
+#[ignore = "milestone: every model"]
 fn every_model_round_trips_through_gltf_byte_for_byte() {
     use rayon::prelude::*;
     let Some((rom, paths)) = walked() else {
@@ -314,6 +315,7 @@ fn census(
 }
 
 #[test]
+#[ignore = "milestone: every model"]
 fn every_model_exports_to_gltf_that_validates() {
     use rayon::prelude::*;
     let Some((rom, paths)) = walked() else {

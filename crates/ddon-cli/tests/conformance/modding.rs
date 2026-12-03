@@ -34,6 +34,7 @@ enum Outcome {
 }
 
 #[test]
+#[ignore = "milestone: a sample across every archive"]
 fn a_sample_of_archives_round_trips_an_edit_through_mod_build_and_mod_diff() {
     let Some((rom, paths)) = walked() else {
         return;
