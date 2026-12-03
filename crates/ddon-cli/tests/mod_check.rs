@@ -1,6 +1,7 @@
 //! `mod build` from the edited file itself and `mod check`, through the CLI's `run`, over a
 //! client folder of one archive written in a temporary folder of each test's own: a document,
-//! a glTF model, a glTF motion and a PNG each build into the archive and check against it, an
+//! a glTF model, a glTF motion, a glTF camera and a PNG each build into the archive and check
+//! against it, an
 //! importer's refusal comes through by name, and a built archive that is not the mod's edit,
 //! or not the client's elsewhere, fails the check naming the entry.
 #![expect(
@@ -8,6 +9,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+mod camera_lists;
 mod model_fixture;
 #[expect(dead_code, reason = "these tests edit a channel and walk no skeleton")]
 mod motion_gltf;
@@ -44,6 +46,7 @@ const ADJUST_PARAM: u32 = 0x4046_f1e1;
 const MODEL: u32 = 0x58a1_5856;
 const MOTION_LIST: u32 = 0x7682_0d81;
 const TEXTURE: u32 = 0x241f_5deb;
+const CAMERA_LIST: u32 = 0x39c5_2040;
 /// The archive, under the client folder.
 const ARCHIVE: &str = "obj/pack.arc";
 /// The entries, as `extract` names their files.
@@ -51,6 +54,7 @@ const TABLE: &str = "param/adjust.ajp";
 const TRIANGLE: &str = "model/tri.mod";
 const LIST: &str = "motion/x.lmt";
 const PICTURE: &str = "tex/t.tex";
+const CUTS: &str = "camera/camera.lcm";
 
 fn cipher() -> Cipher {
     Cipher::pc().expect("the PC key suits Blowfish")
@@ -124,7 +128,8 @@ fn picture() -> Texture {
 }
 
 /// The client's native folder: its `rom` folder with `obj/pack.arc` (the table, the triangle,
-/// the list with `info` and the picture), and the effect file the triangle's layout is in.
+/// the list with `info`, the picture and the cuts), and the effect file the triangle's layout
+/// is in.
 struct Client {
     root: TempDir,
     info: u32,
@@ -140,6 +145,7 @@ impl Client {
             ("model\\tri", MODEL, triangle()),
             ("motion\\x", MOTION_LIST, list(info)),
             ("tex\\t", TEXTURE, picture),
+            ("camera\\camera", CAMERA_LIST, camera_lists::two_cuts()),
         ] {
             let name = EntryName {
                 path,
@@ -194,6 +200,9 @@ enum Kind {
     Motion,
     /// The picture's PNG, a texel repainted.
     Png,
+    /// The cuts' glTF document with its sidecar beside it, the first cut's eye moved at every
+    /// frame.
+    Camera,
 }
 
 /// The triangle's glTF document (a `.glb`), its first vertex moved by `by` along x, and its
@@ -242,6 +251,22 @@ fn list_document(info: u32, degrees: f32) -> (Vec<u8>, Vec<u8>) {
             let turned = Quat::from_slice(q) * turn;
             q.copy_from_slice(&turned.to_array());
         },
+    );
+    let sidecar = serde_json::to_vec(&exported.sidecar).expect("the sidecar writes");
+    (document, sidecar)
+}
+
+/// The cuts' glTF document, the first cut's eye moved by `by` along x at every frame, and its
+/// sidecar.
+fn cuts_document(by: f32) -> (Vec<u8>, Vec<u8>) {
+    let exported = camera_lists::exported(&camera_lists::two_cuts());
+    let node = exported.sidecar.lists[0].cuts[0].camera_node;
+    let document = motion_gltf::edit_channel(
+        &exported.document,
+        "camera_000",
+        node,
+        Property::Translation,
+        |_, values| values[0] += by,
     );
     let sidecar = serde_json::to_vec(&exported.sidecar).expect("the sidecar writes");
     (document, sidecar)
@@ -313,6 +338,12 @@ fn write_mod(folder: &Path, client: &Client, kind: Kind, amount: f32) {
             write("t.png", &picture_png([level, 20, 30, 255]));
             let base = picture().write(Layout::Pc).expect("the texture writes");
             file("t.png", PICTURE, &base)
+        }
+        Kind::Camera => {
+            let (document, sidecar) = cuts_document(amount);
+            write("camera.glb", &document);
+            write("camera.glb.ddon-camera.json", &sidecar);
+            file("camera.glb", CUTS, &camera_lists::two_cuts())
         }
     };
     let manifest = json!({ "client": "02030004", "files": [file] });
@@ -390,6 +421,12 @@ fn entries(path: &Path) -> Vec<(String, Vec<u8>)> {
     "tex/t",
     "texture\tobj/pack.arc\ttex/t.tex\ttexels 16\tdiffering "
 )]
+#[case::a_gltf_camera(
+    Kind::Camera,
+    5.0,
+    "camera/camera",
+    "camera\tobj/pack.arc\tcamera/camera.lcm\tanimations 2\tchannels 4\tlargest translation 0.00"
+)]
 fn an_edited_file_builds_into_its_entry_and_checks_against_it(
     #[case] kind: Kind,
     #[case] amount: f32,
@@ -415,8 +452,8 @@ fn an_edited_file_builds_into_its_entry_and_checks_against_it(
     assert_eq!(
         lines[1..],
         [
-            "read-back\tobj/pack.arc\t4 of 4 entries",
-            "unchanged\tobj/pack.arc\t3 of 3 entries byte for byte",
+            "read-back\tobj/pack.arc\t5 of 5 entries",
+            "unchanged\tobj/pack.arc\t4 of 4 entries byte for byte",
             "checked\t1 archives\t1 files",
         ]
     );
@@ -431,6 +468,8 @@ enum Spoil {
     AnotherEntry,
     /// The built archive is the client's own.
     NeverBuilt,
+    /// The model's sidecar is gone from the mod's folder.
+    SidecarGone,
 }
 
 #[rstest]
@@ -452,6 +491,12 @@ enum Spoil {
     1,
     "tex/t.tex in obj/pack.arc: a texel's channel lies "
 )]
+#[case::an_eye_past_the_tolerance(
+    Kind::Camera,
+    Spoil::EditedAgain(7.0),
+    1,
+    "camera/camera.lcm in obj/pack.arc: a translation lies 2.00"
+)]
 #[case::a_document_the_entry_is_not(
     Kind::Document,
     Spoil::EditedAgain(3.5),
@@ -470,6 +515,12 @@ enum Spoil {
     1,
     "model/tri.mod in obj/pack.arc: a vertex lies 0.2500 cm"
 )]
+#[case::a_named_entry_that_cannot_be_compared(
+    Kind::Model,
+    Spoil::SidecarGone,
+    1,
+    "tri.ddon.json: "
+)]
 fn a_built_archive_that_is_not_the_mod_s_fails_the_check_naming_the_entry(
     #[case] kind: Kind,
     #[case] spoil: Spoil,
@@ -483,6 +534,7 @@ fn a_built_archive_that_is_not_the_mod_s_fails_the_check_naming_the_entry(
         Kind::Model => 0.25,
         Kind::Motion => 10.0,
         Kind::Png => 200.0,
+        Kind::Camera => 5.0,
     };
     write_mod(folder.path(), &client, kind, first);
     let out = tempfile::tempdir().expect("a temporary folder");
@@ -506,6 +558,9 @@ fn a_built_archive_that_is_not_the_mod_s_fails_the_check_naming_the_entry(
         }
         Spoil::NeverBuilt => {
             std::fs::copy(client.rom().join(ARCHIVE), &built).expect("a copy");
+        }
+        Spoil::SidecarGone => {
+            std::fs::remove_file(folder.path().join("tri.ddon.json")).expect("the sidecar");
         }
     }
     let (result, output) = check(folder.path(), &client, out.path());

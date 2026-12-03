@@ -22,7 +22,7 @@ mod relay;
 mod sidecar;
 
 pub use crate::model::Container;
-pub(crate) use distance::{Distance, between, distance};
+pub(crate) use distance::{Compared, Distance, between, distance};
 pub use sidecar::{
     ChainMap, ExMap, FORMAT, JointMap, ListMap, MotionMap, NumberNode, RigMap, RootChoice, Sidecar,
     Span, TrackMap, TrsMap,

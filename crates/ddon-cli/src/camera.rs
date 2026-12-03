@@ -252,8 +252,9 @@ pub(crate) fn import_files(files: &ImportFiles<Sidecar>) -> Result<Imported, Fai
 }
 
 /// The camera list `built`, the list `list` of `files`' sidecar, beside the document of
-/// `files`, which it was imported from: the list exported again, and each cut's eye and target
-/// channels beside the document's at every frame.
+/// `files`, which it was imported from: the list exported again, and where each cut's eye and
+/// target are beside the document's at every frame. The camera's rotation follows from the two,
+/// and the field of view is no channel: neither is compared.
 pub(crate) fn distance(
     files: &ImportFiles<Sidecar>,
     list: &str,
@@ -281,7 +282,11 @@ pub(crate) fn distance(
     let again = gltf_io::read(&exported.document, &no_buffer).map_err(|error| error.0)?;
     let edited =
         gltf_io::read(&files.document, &|uri| files.buffer(uri)).map_err(|error| error.0)?;
-    Ok(crate::motion::between(&edited, &again))
+    Ok(crate::motion::between(
+        &edited,
+        &again,
+        crate::motion::Compared::Places,
+    ))
 }
 
 fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {

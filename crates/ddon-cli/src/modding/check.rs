@@ -3,13 +3,14 @@
 //!
 //! Each entry the mod names is read from its built archive and set beside the mod's edited
 //! file, in the file's own unit: a model exported again, by the largest distance between a
-//! vertex's two positions in centimetres; a motion list or a camera list exported again, by
-//! the largest angle in degrees and the largest distance between a channel's two values at a
-//! frame; a texture decoded again, by the largest difference of a texel's channel; a document,
-//! by its bytes. A distance past its tolerance is a finding, and so is a file nothing of which
-//! could be compared. Then every entry of each built archive is inflated and, where a class
-//! reads it, read and written back to its own bytes; and every entry the mod does not name is
-//! compared with the client's, byte for byte.
+//! vertex's two positions in centimetres; a motion list exported again, by the largest angle
+//! in degrees and the largest distance between a channel's two values at a frame; a camera
+//! list exported again, by the largest distance between where its eye or target is at a frame
+//! (its rotation follows from the two); a texture decoded again, by the largest difference of a
+//! texel's channel; a document, by its bytes. A distance past its tolerance is a finding, and
+//! so is a file nothing of which could be compared. Then every entry of each built archive is
+//! inflated and, where a class reads it, read and written back to its own bytes; and every
+//! entry the mod does not name is compared with the client's, byte for byte.
 
 use super::diff::{key, shown};
 use super::edited::{Edited, Measured, Tools};
@@ -125,9 +126,11 @@ fn check_archive(
     let mut named = BTreeSet::new();
     for file in files {
         let document = args.folder.join(file.document.replace('\\', "/"));
+        if let Ok(entry) = entry_named(&mut client, &file.entry) {
+            named.insert(key(entry));
+        }
         match check_file(args, tools, file, &mut client, &mut built) {
             Ok(checked) => {
-                named.insert(checked.key);
                 found.lines.push(checked.line);
                 if let Some(past) = checked.past {
                     found.finding(document, past);
@@ -140,9 +143,8 @@ fn check_archive(
     unchanged(archive, &built, &client, &named, &built_path, found);
 }
 
-/// One file's check: its entry's key, its line, and what is past a tolerance.
+/// One file's check: its line, and what is past a tolerance.
 struct Checked {
-    key: (String, u32),
     line: String,
     past: Option<String>,
 }
@@ -166,7 +168,6 @@ fn check_file(
     let measured = edited.measure(file, &content.data).map_err(in_archive)?;
     let (kind, what, past) = judged(args, &measured);
     Ok(Checked {
-        key: key(entry),
         line: format!("{kind}\t{}\t{}\t{what}", file.archive, file.entry),
         past: past.map(in_archive),
     })
@@ -205,6 +206,7 @@ fn judged(args: &CheckArgs, measured: &Measured) -> (&'static str, String, Optio
         }
         Measured::Motion(distance) | Measured::Camera(distance) => {
             let (turn, shift) = (args.rotation_tolerance, args.translation_tolerance);
+            let camera = matches!(measured, Measured::Camera(_));
             let past = if distance.rotation > turn {
                 Some(format!(
                     "a rotation lies {:.4} degrees from the edited document's, past the {turn} \
@@ -220,16 +222,20 @@ fn judged(args: &CheckArgs, measured: &Measured) -> (&'static str, String, Optio
             } else {
                 None
             };
-            (
-                if matches!(measured, Measured::Camera(_)) {
-                    "camera"
-                } else {
-                    "motion"
-                },
+            let turned = if camera {
+                String::new()
+            } else {
                 format!(
-                    "animations {}\tchannels {}\tlargest rotation {:.4} degrees\ttolerance \
-                     {turn} degrees\tlargest translation {:.4} cm\ttolerance {shift} cm",
-                    distance.animations, distance.channels, distance.rotation, distance.translation
+                    "\tlargest rotation {:.4} degrees\ttolerance {turn} degrees",
+                    distance.rotation
+                )
+            };
+            (
+                if camera { "camera" } else { "motion" },
+                format!(
+                    "animations {}\tchannels {}{turned}\tlargest translation {:.4} cm\ttolerance \
+                     {shift} cm",
+                    distance.animations, distance.channels, distance.translation
                 ),
                 nothing(distance.channels).or(past),
             )

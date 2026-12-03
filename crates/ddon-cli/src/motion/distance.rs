@@ -24,9 +24,24 @@ pub(crate) struct Distance {
     pub(crate) translation: f32,
 }
 
+/// The channels a comparison reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Compared {
+    /// Rotations and translations: a skeleton's pose.
+    Poses,
+    /// Translations alone: where a camera's eye and target are, which its rotation follows
+    /// from.
+    Places,
+}
+
 /// `built`'s animations beside `edited`'s of the same names, over each channel's frames in
 /// `built`.
-pub(crate) fn between(edited: &Read, built: &Read) -> Distance {
+pub(crate) fn between(edited: &Read, built: &Read, compared: Compared) -> Distance {
+    let skipped = |path: PathKey| match path {
+        PathKey::Scale => true,
+        PathKey::Rotation => compared == Compared::Places,
+        PathKey::Translation => false,
+    };
     let name_of = |read: &Read, node: usize| -> Option<String> { read.names.get(node)?.clone() };
     let mut distance = Distance::default();
     for (animation, channels) in &built.animations {
@@ -40,7 +55,7 @@ pub(crate) fn between(edited: &Read, built: &Read) -> Distance {
             .collect();
         for ((node, path), found) in channels {
             let wanted = name_of(built, *node).and_then(|name| by_name.get(&(name, *path)));
-            let (Some(wanted), false) = (wanted, *path == PathKey::Scale) else {
+            let (Some(wanted), false) = (wanted, skipped(*path)) else {
                 continue;
             };
             distance.channels += 1;
@@ -163,5 +178,5 @@ pub(crate) fn distance(
     let again = gltf_io::read(&exported.document, &no_buffer).map_err(|error| error.0)?;
     let edited =
         gltf_io::read(&files.document, &|uri| files.buffer(uri)).map_err(|error| error.0)?;
-    Ok(between(&edited, &again))
+    Ok(between(&edited, &again, Compared::Poses))
 }
