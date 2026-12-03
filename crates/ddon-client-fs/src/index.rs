@@ -210,6 +210,35 @@ impl ArchiveIndex {
         self.by_key.get(&key).map_or(&[], Vec::as_slice)
     }
 
+    /// The record a file of class `type_id` extracted from the archives is: the longest tail
+    /// of the file's path (without its extension) the index holds as that class, in the
+    /// archive whose folder (its path without the extension) the file lies under, else the
+    /// first in sorted archive order.
+    pub fn find_file(&self, file: &Path, type_id: u32) -> Option<&Holder> {
+        let parts: Vec<String> = file
+            .with_extension("")
+            .components()
+            .filter_map(|component| match component {
+                std::path::Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect();
+        (0..parts.len()).find_map(|start| {
+            let holders = self.holders(&parts.get(start..)?.join("\\"), type_id);
+            let folder = parts.get(..start)?.join("/").to_ascii_lowercase();
+            let under = |holder: &&Holder| {
+                let archive = self
+                    .archive_of(holder)
+                    .with_extension("")
+                    .to_string_lossy()
+                    .replace('\\', "/")
+                    .to_ascii_lowercase();
+                folder == archive || folder.ends_with(&format!("/{archive}"))
+            };
+            holders.iter().find(under).or_else(|| holders.first())
+        })
+    }
+
     /// The record of `path` and `type_id` the fixed order picks: the one in `own` (an archive
     /// path as [`ArchiveIndex::archives`] has it) where it holds one, else the first in sorted
     /// archive order.

@@ -220,7 +220,7 @@ fn material(file: &Named<'_>, reading: &Reading<'_>) -> Result<Vec<Reference>, R
         Material::Unknown { version, .. } => {
             return Err(ReferenceError::Version {
                 class: Material::CLASS,
-                version: version.into(),
+                version,
             });
         }
     };

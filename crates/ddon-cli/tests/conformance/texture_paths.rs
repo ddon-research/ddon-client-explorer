@@ -5,7 +5,7 @@
 //! time.
 
 use crate::support::{FamilyInfo, walked};
-use ddon_cli::model::{ClientTextures, Container, Source, TextureOrigin, TextureRoutes, export};
+use ddon_cli::model::{Container, Source, TextureOrigin, export};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
@@ -13,7 +13,10 @@ use ddon_client::dti;
 use ddon_client::material::Material;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
-use ddon_client_fs::{ArchiveIndex, EFFECT_FILE, archive_paths, read_range};
+use ddon_client::deps::ResourceKey;
+use ddon_client_fs::{
+    ArchiveIndex, ClientArchives, EFFECT_FILE, Resolver, archive_paths, read_range,
+};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -89,6 +92,11 @@ fn folder_key(path: &Path) -> String {
     path.to_string_lossy()
         .replace('\\', "/")
         .to_ascii_lowercase()
+}
+
+/// The key of the texture at `path`.
+fn texture_key(path: &str) -> ResourceKey {
+    ResourceKey::of_class("rTexture", path).expect("rTexture has a DTI id")
 }
 
 /// The texture paths a material file's table names.
@@ -195,23 +203,24 @@ impl Tally {
             return tally;
         };
         let read = |archive: &Path, offset: u64, len: usize| client.read(archive, offset, len);
-        let loose_only = TextureRoutes {
+        let loose_only = Resolver {
             roots: mrl.ancestors().skip(1).map(Path::to_path_buf).collect(),
-            client: None,
+            ..Resolver::default()
         };
-        let archives_only = TextureRoutes {
-            roots: Vec::new(),
-            client: Some(ClientTextures {
+        let archives_only = Resolver {
+            archives: Some(ClientArchives {
                 index: &client.index,
                 read: &read,
                 cipher: &client.cipher,
                 own: client.own_archive(model),
             }),
+            ..Resolver::default()
         };
         for path in textures {
             tally.lookups += 1;
-            let before = loose_only.locate(&path);
-            let after = archives_only.locate(&path);
+            let key = texture_key(&path);
+            let before = loose_only.locate(&key);
+            let after = archives_only.locate(&key);
             tally.loose.add(&before, &path);
             tally.archives.add(&after, &path);
             let both = if matches!(before, TextureOrigin::Loose { .. }) {
@@ -359,16 +368,16 @@ fn exported_routes(
     .expect("the effect file parses");
     let effect = shader.effect().expect("an effect version with layouts");
     let read = |archive: &Path, offset: u64, len: usize| client.read(archive, offset, len);
-    let routes = TextureRoutes {
-        roots: Vec::new(),
-        client: Some(ClientTextures {
+    let routes = Resolver {
+        archives: Some(ClientArchives {
             index: &client.index,
             read: &read,
             cipher: &client.cipher,
             own,
         }),
+        ..Resolver::default()
     };
-    let texture = |path: &str| routes.lookup(path);
+    let texture = |path: &str| routes.lookup(&texture_key(path));
     let source = Source {
         model: &model,
         layout: Layout::Pc,

@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 ddon-client.workspace = true
 rayon.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
 

@@ -223,11 +223,15 @@ fn exported(
     effect: &Effect,
 ) -> Exported {
     let roots: Vec<PathBuf> = model_path.ancestors().skip(1).map(Path::to_path_buf).collect();
-    let routes = ddon_cli::model::TextureRoutes {
+    let routes = ddon_client_fs::Resolver {
         roots,
-        client: None,
+        ..ddon_client_fs::Resolver::default()
     };
-    let texture = |path: &str| routes.lookup(path);
+    let texture = |path: &str| {
+        let key = ddon_client::deps::ResourceKey::of_class("rTexture", path)
+            .expect("rTexture has a DTI id");
+        routes.lookup(&key)
+    };
     let source = Source {
         model,
         layout: Layout::Pc,

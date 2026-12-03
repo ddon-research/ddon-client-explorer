@@ -222,6 +222,7 @@ fn sidecar(
         index_gaps: gaps(&model.indices, model.primitives.iter().map(index_range)),
         materials,
         color: None,
+        dependencies: None,
     }
 }
 

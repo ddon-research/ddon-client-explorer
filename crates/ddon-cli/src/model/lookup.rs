@@ -1,232 +1,326 @@
-//! Where a texture a material names is found: a loose `<path>.tex` under a texture folder
-//! first, then the client's archives through their index, the model's own archive before the
-//! others. A path the archives hold only as a render target (`rRenderTargetTexture`) is drawn at
-//! run time and has no file; the class decides it, never the path.
+//! Where an export finds the files a model names: the files its arguments give, loose files
+//! under the folders above them, and with a client folder its archives through their index,
+//! as [`Resolver`] looks them up. The model's own path in the archives is the longest tail of
+//! its file's path the index holds as a model; without one, the file's name.
+//!
+//! The model's dependency tree is walked the same way, and then marked with what the export
+//! found: a texture whose file did not convert is unreadable, and each material's state the
+//! document does not apply is not applied.
 
-use super::sidecar::{TextureLookup, TextureOrigin};
-use crate::inputs;
+use super::sidecar::{Sidecar, TextureOrigin};
+use super::{ExportArgs, material_file, read};
+use crate::Failure;
+use ddon_client::Layout;
 use ddon_client::container::Cipher;
-use ddon_client::dti;
-use ddon_client_fs::{ArchiveIndex, Holder, ReadRange};
+use ddon_client::core::Resource;
+use ddon_client::deps::{EFFECT_FILE, Edge, Reading, ResourceKey};
+use ddon_client::material::{Material, Materials};
+use ddon_client::model::ModelFile;
+use ddon_client::montage::{ModelMontage, Montage};
+use ddon_client::shader::Effect;
+use ddon_client_fs::{
+    ArchiveIndex, ClientArchives, ClientDirs, ClientFolder, Completeness, Lookup, Node, Pinned,
+    ReadRange, Resolver, Status, Strictness,
+};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The client's archives a lookup reads: their index, how an archive's bytes are read, the
-/// cipher, and the model's own archive.
-pub struct ClientTextures<'a> {
-    /// The index of the client's archives.
-    pub index: &'a ArchiveIndex,
-    /// Reads a range of an archive by its path in the index.
-    pub read: &'a ReadRange<'a>,
-    /// The ARCC cipher.
-    pub cipher: &'a Cipher,
-    /// The model's own archive, as the index names it (relative to `rom`), looked in first.
-    pub own: Option<&'a Path>,
+/// A client folder and the index of its archives.
+pub(super) struct Client {
+    pub(super) dirs: ClientDirs,
+    pub(super) index: ArchiveIndex,
 }
 
-/// The routes a texture is looked up through, in order: loose files under `roots`, then the
-/// client's archives where there are some.
-pub struct TextureRoutes<'a> {
-    /// The folders a loose `<path>.tex` is looked for under, in order.
-    pub roots: Vec<PathBuf>,
-    /// The client's archives.
-    pub client: Option<ClientTextures<'a>>,
+/// The client folder `named` names (with no value, the one `DDON_CLIENT_DIR` names) and the
+/// index of its archives; `None` without `--client`.
+pub(super) fn client(
+    named: Option<&Path>,
+    context: &crate::Context,
+) -> Result<Option<Client>, Failure> {
+    let Some(named) = named else {
+        return Ok(None);
+    };
+    let folder = if named.as_os_str().is_empty() {
+        context.client_from_env.clone()
+    } else {
+        ClientFolder::resolve(Some(named.as_os_str().to_owned()), context.is_dir)
+    };
+    let dirs = match folder {
+        ClientFolder::Available(dirs) => dirs,
+        ClientFolder::Unavailable(reason) => {
+            return Err(Failure::Refused(format!("no client folder: {reason}")));
+        }
+    };
+    let archives = ddon_client_fs::archive_paths(&dirs.rom).map_err(Failure::Input)?;
+    let cipher = Cipher::pc().map_err(Failure::Container)?;
+    let read = |archive: &Path, offset: u64, len: usize| {
+        ddon_client_fs::read_range(&dirs.rom.join(archive), offset, len)
+    };
+    let index = ArchiveIndex::build(&archives, &read, &cipher);
+    Ok(Some(Client { dirs, index }))
 }
 
-impl TextureRoutes<'_> {
-    /// The `.tex` file of `path` (as a material names it, without its extension) and where it
-    /// was found, or why it was not.
-    pub fn lookup(&self, path: &str) -> TextureLookup {
-        self.route(path, Reading::Content)
-    }
+/// The model's place in the archives: its path, and the archive the file was extracted from.
+pub(super) struct Entry {
+    /// The path, without the extension.
+    pub(super) path: String,
+    /// The archive, relative to `rom`.
+    pub(super) archive: Option<PathBuf>,
+}
 
-    /// Where the `.tex` file of `path` is, or why there is none, as [`TextureRoutes::lookup`]
-    /// finds it, without reading it: an indexed entry names no differing holder.
-    pub fn locate(&self, path: &str) -> TextureOrigin {
-        let found = self.route(path, Reading::LocationOnly).origin;
-        found.unwrap_or_else(|| TextureOrigin::Absent {
-            tried: Vec::new(),
-            held_as: Vec::new(),
+impl Entry {
+    /// The entry of the model file `file`: the index's record of it, or else its file name.
+    pub(super) fn of(file: &Path, client: Option<&Client>) -> Self {
+        let held = client.and_then(|client| {
+            let model = ddon_client::dti::type_id_of_class(ModelFile::CLASS)?;
+            let holder = client.index.find_file(file, model)?;
+            Some(Self {
+                path: holder.info.path_text(),
+                archive: Some(client.index.archive_of(holder).to_path_buf()),
+            })
+        });
+        held.unwrap_or_else(|| Self {
+            path: file
+                .file_stem()
+                .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned()),
+            archive: None,
         })
     }
 
-    fn route(&self, path: &str, reading: Reading) -> TextureLookup {
-        let mut tried = Vec::new();
-        if let Some(found) = loose(&self.roots, path, &mut tried, reading) {
-            return found;
-        }
-        match &self.client {
-            Some(client) => client.lookup(path, tried, reading),
-            None => absent(path, tried, Vec::new()),
-        }
+    /// The key of the resource of class `class` at the model's path.
+    pub(super) fn key(&self, class: &str) -> Option<ResourceKey> {
+        ResourceKey::of_class(class, &self.path)
     }
 }
 
-/// Whether a lookup reads the file it finds.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reading {
-    /// The file is read, and an indexed entry compared with the other holders.
-    Content,
-    /// Only where the file is.
-    LocationOnly,
+/// The files the arguments give for the model's keys.
+fn pinned(args: &ExportArgs, entry: &Entry, effect: &Path) -> Vec<Pinned> {
+    let given = [
+        (ModelFile::CLASS, Some(&args.model)),
+        (Material::CLASS, args.mrl.as_ref()),
+        (ModelMontage::CLASS, args.montage.as_ref()),
+    ];
+    let mut pinned: Vec<Pinned> = given
+        .into_iter()
+        .filter_map(|(class, file)| {
+            Some(Pinned {
+                key: entry.key(class)?,
+                file: file?.clone(),
+            })
+        })
+        .collect();
+    pinned.push(Pinned {
+        key: ResourceKey::File(EFFECT_FILE.to_owned()),
+        file: effect.to_path_buf(),
+    });
+    pinned
 }
 
-/// The bytes of a lookup that read nothing.
-fn not_read() -> Result<Vec<u8>, String> {
-    Err("not read".to_owned())
+/// The folders a loose file is looked up under, in order: `--tex-root`, or else each folder
+/// above the material file, or above the model file.
+fn roots(args: &ExportArgs) -> Vec<PathBuf> {
+    if let Some(root) = &args.tex_root {
+        return vec![root.clone()];
+    }
+    let beside = args.mrl.as_deref().unwrap_or(&args.model);
+    beside.ancestors().skip(1).map(Path::to_path_buf).collect()
 }
 
-impl ClientTextures<'_> {
-    fn lookup(&self, path: &str, mut tried: Vec<String>, reading: Reading) -> TextureLookup {
-        let texture = dti::type_id_of_class("rTexture");
-        let render_target = dti::type_id_of_class("rRenderTargetTexture");
-        if let Some(own) = self.own {
-            tried.push(format!("the model's archive {}", shown(own)));
+/// What an export's lookups read: the client's archives, how they read, and the cipher.
+pub(super) struct Archives<'a> {
+    pub(super) client: Option<&'a Client>,
+    pub(super) read: &'a ReadRange<'a>,
+    pub(super) cipher: &'a Cipher,
+}
+
+/// The routes the export of `args`'s model looks its files up through.
+pub(super) fn resolver<'a>(
+    args: &'a ExportArgs,
+    entry: &'a Entry,
+    effect: &Path,
+    archives: &Archives<'a>,
+) -> Resolver<'a> {
+    let own = args.arc.as_deref().or(entry.archive.as_deref());
+    Resolver {
+        pinned: pinned(args, entry, effect),
+        roots: roots(args),
+        native: archives.client.map(|client| client.dirs.native.clone()),
+        archives: archives.client.map(|client| ClientArchives {
+            index: &client.index,
+            read: archives.read,
+            cipher: archives.cipher,
+            own,
+        }),
+    }
+}
+
+/// The file of the resource of class `class` at the model's path, as `resolver` finds it:
+/// `None` where no route finds one.
+pub(super) fn at_model_path(
+    resolver: &Resolver<'_>,
+    entry: &Entry,
+    class: &str,
+) -> Option<Found> {
+    let lookup = resolver.lookup(&entry.key(class)?);
+    let shown = match &lookup.origin {
+        Some(TextureOrigin::Loose { file }) => file.clone(),
+        Some(TextureOrigin::OwnArchive { archive, .. } | TextureOrigin::Indexed { archive, .. }) => {
+            format!("{archive}: {}", entry.path)
         }
-        tried.push(format!(
-            "the index of {} archives",
-            self.index.archives().len()
-        ));
-        let found = texture.and_then(|texture| self.index.resolve(path, texture, self.own));
-        if let Some(holder) = found {
-            return self.found(path, holder, texture, reading);
+        _ => return None,
+    };
+    Some(Found {
+        shown,
+        bytes: lookup.bytes,
+    })
+}
+
+/// A file found for the model: how it is shown, and its bytes or why there are none.
+pub(super) struct Found {
+    pub(super) shown: String,
+    pub(super) bytes: Result<Vec<u8>, String>,
+}
+
+/// The montage whose colour sets the export applies: with a client folder, the one at the
+/// model's path as `resolver` finds it (`--montage` first); without, `--montage` or the `.dmt`
+/// of the model's path beside it.
+pub(super) fn montage(
+    args: &ExportArgs,
+    resolver: &Resolver<'_>,
+    entry: &Entry,
+    client: bool,
+) -> Result<Option<Montage>, Failure> {
+    let found = if client {
+        at_model_path(resolver, entry, ModelMontage::CLASS)
+    } else {
+        args.montage
+            .clone()
+            .or_else(|| {
+                let beside = args.model.with_extension("dmt");
+                beside.is_file().then_some(beside)
+            })
+            .map(|file| Found {
+                shown: file.display().to_string(),
+                bytes: read(&file).map_err(|error| error.to_string()),
+            })
+    };
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    let shown = &found.shown;
+    match ModelMontage::read(&found.bytes.map_err(Failure::Refused)?, args.layout) {
+        Ok(ModelMontage::V10(montage)) => Ok(Some(montage)),
+        Ok(ModelMontage::Unknown { version, .. }) => Err(Failure::Refused(format!(
+            "{shown}: montage version {version} has no layout here"
+        ))),
+        Err(error) => Err(Failure::Refused(format!("{shown}: {error}"))),
+    }
+}
+
+/// The materials the export finds the model's names in: `--mrl`, or with a client folder the
+/// material file at the model's path as `resolver` finds it, where it reads.
+pub(super) fn materials(
+    args: &ExportArgs,
+    resolver: &Resolver<'_>,
+    entry: &Entry,
+    client: bool,
+) -> Result<Option<Materials>, Failure> {
+    if let Some(path) = &args.mrl {
+        return material_file(path, args.layout).map(Some);
+    }
+    if !client {
+        return Ok(None);
+    }
+    let found = at_model_path(resolver, entry, Material::CLASS);
+    Ok(found
+        .and_then(|found| found.bytes.ok())
+        .and_then(|bytes| match Material::read(&bytes, args.layout) {
+            Ok(Material::V34(materials)) => Some(materials),
+            _ => None,
+        }))
+}
+
+/// The `.tex` file of `path` as `resolver` finds it.
+pub(super) fn texture(resolver: &Resolver<'_>, path: &str) -> Lookup {
+    match ResourceKey::of_class("rTexture", path) {
+        Some(key) => resolver.lookup(&key),
+        None => Lookup::from(Err("rTexture has no DTI id".to_owned())),
+    }
+}
+
+/// The dependency tree of the model at `entry`, marked with what the export of `sidecar`
+/// found.
+pub(super) fn tree(
+    resolver: &Resolver<'_>,
+    entry: &Entry,
+    layout: Layout,
+    effect: &Effect,
+    sidecar: &Sidecar,
+) -> Option<Node> {
+    let reading = Reading {
+        layout,
+        effect: Some(effect),
+    };
+    let mut tree = resolver.tree(&entry.key(ModelFile::CLASS)?, &reading);
+    tree.visit_mut(&mut |node| mark(node, sidecar));
+    Some(tree)
+}
+
+/// `node` marked with what the export found: a texture whose file did not convert, and the
+/// materials' states not applied.
+fn mark(node: &mut Node, sidecar: &Sidecar) {
+    match (&node.edge, &node.key) {
+        (Some(Edge::Material), _) => {
+            for material in &sidecar.materials {
+                for what in &material.not_applied {
+                    node.not_applied.push(format!("{}: {what}", material.name));
+                }
+            }
         }
-        let others = self.index.holders_of_path(path);
-        if let Some(target) = others
-            .iter()
-            .find(|holder| Some(holder.info.type_id) == render_target)
+        (Some(Edge::Texture { .. }), ResourceKey::Path { path, .. })
+            if node.origin.found() && node.unreadable.is_none() =>
         {
-            let holder = shown(self.index.archive_of(target));
-            return TextureLookup {
-                bytes: Err(format!(
-                    "{path} is a render target in {holder}, drawn at run time: no file holds it"
-                )),
-                origin: Some(TextureOrigin::RunTimeOnly { holder }),
-            };
+            let why = sidecar
+                .materials
+                .iter()
+                .flat_map(|material| &material.textures)
+                .filter(|texture| texture.path.eq_ignore_ascii_case(path))
+                .filter(|texture| texture.origin.as_ref().is_some_and(TextureOrigin::found))
+                .find_map(|texture| texture.missing.clone());
+            node.unreadable = why;
         }
-        let mut held_as: Vec<String> = others
-            .iter()
-            .map(|holder| {
-                dti::class_of(holder.info.type_id).map_or_else(
-                    || format!("0x{:08x}", holder.info.type_id),
-                    |class| class.name.to_owned(),
-                )
-            })
-            .collect();
-        held_as.dedup();
-        absent(path, tried, held_as)
+        _ => {}
     }
+}
 
-    /// The entry `holder` records, and where it was: the own archive, or another the index
-    /// order picked, with the other holders whose content differs.
-    fn found(
-        &self,
-        path: &str,
-        holder: &Holder,
-        texture: Option<u32>,
-        reading: Reading,
-    ) -> TextureLookup {
-        let archive = self.index.archive_of(holder);
-        let bytes = match reading {
-            Reading::Content => self
-                .index
-                .read_entry(holder, self.read, self.cipher)
-                .map_err(|error| error.to_string()),
-            Reading::LocationOnly => not_read(),
-        };
-        let is_own = self.own.is_some_and(|own| same_archive(own, archive));
-        let origin = if is_own {
-            TextureOrigin::OwnArchive {
-                archive: shown(archive),
-                record: holder.record,
-            }
+/// A line for each node of `tree` that is missing or not applied, then the completeness line;
+/// the number of findings `strictness` counts.
+pub(super) fn report(
+    tree: &Node,
+    strictness: Strictness,
+    out: &mut impl Write,
+) -> Result<usize, Failure> {
+    for placed in tree.walk() {
+        let node = placed.node;
+        let path = if placed.path.is_empty() {
+            "model"
         } else {
-            let differing = match (&bytes, texture) {
-                (Ok(content), Some(texture)) => self.differing(path, texture, holder, content),
-                _ => Vec::new(),
-            };
-            TextureOrigin::Indexed {
-                archive: shown(archive),
-                record: holder.record,
-                differing,
-            }
+            placed.path.as_str()
         };
-        TextureLookup {
-            origin: Some(origin),
-            bytes,
+        match node.status() {
+            Status::Resolved => {}
+            Status::NotApplied => {
+                for what in &node.not_applied {
+                    writeln!(out, "not-applied\t{path}\t{what}")?;
+                }
+            }
+            Status::RunTimeOnly | Status::Absent | Status::Unreadable => {
+                let why = node.why().unwrap_or_default();
+                writeln!(out, "missing\t{path}\t{}\t{why}", node.key)?;
+            }
         }
     }
-
-    /// The other archives holding `path` whose entry is not `content`, or does not read.
-    fn differing(&self, path: &str, texture: u32, chosen: &Holder, content: &[u8]) -> Vec<String> {
-        self.index
-            .holders(path, texture)
-            .iter()
-            .filter(|other| other.archive != chosen.archive)
-            .filter(|other| {
-                self.index
-                    .read_entry(other, self.read, self.cipher)
-                    .map_or(true, |other| other != content)
-            })
-            .map(|other| shown(self.index.archive_of(other)))
-            .collect()
-    }
-}
-
-/// The loose `<path>.tex` under the first of `roots` that holds it, noting the route in
-/// `tried` when none does.
-fn loose(
-    roots: &[PathBuf],
-    path: &str,
-    tried: &mut Vec<String>,
-    reading: Reading,
-) -> Option<TextureLookup> {
-    let relative: PathBuf = path.split(['\\', '/']).collect();
-    for root in roots {
-        let file = inputs::with_suffix(&root.join(&relative), "tex");
-        if file.is_file() {
-            return Some(TextureLookup {
-                bytes: match reading {
-                    Reading::Content => {
-                        std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))
-                    }
-                    Reading::LocationOnly => not_read(),
-                },
-                origin: Some(TextureOrigin::Loose {
-                    file: file.display().to_string(),
-                }),
-            });
-        }
-    }
-    if !roots.is_empty() {
-        tried.push(format!("loose files under {} folders", roots.len()));
-    }
-    None
-}
-
-/// No route found `path`.
-fn absent(path: &str, tried: Vec<String>, held_as: Vec<String>) -> TextureLookup {
-    let routes = if tried.is_empty() {
-        "no texture folder or client folder".to_owned()
-    } else {
-        tried.join(", ")
-    };
-    let held = if held_as.is_empty() {
-        String::new()
-    } else {
-        format!("; the archives hold it as {}", held_as.join(", "))
-    };
-    TextureLookup {
-        bytes: Err(format!("no {path}.tex in {routes}{held}")),
-        origin: Some(TextureOrigin::Absent { tried, held_as }),
-    }
-}
-
-/// An archive's path as the sidecar shows it: `/` between folders.
-fn shown(archive: &Path) -> String {
-    archive.to_string_lossy().replace('\\', "/")
-}
-
-/// Whether two archive paths name the same archive: without ASCII case, either separator.
-fn same_archive(a: &Path, b: &Path) -> bool {
-    shown(a).eq_ignore_ascii_case(&shown(b))
+    let completeness: Completeness = tree.completeness();
+    writeln!(out, "completeness\t{completeness}")?;
+    Ok(completeness.findings(strictness))
 }
