@@ -119,7 +119,12 @@ fn a_grass_round_trips(#[case] field: Field, #[case] clusters: u32, #[case] sett
 
 #[test]
 fn the_writer_counts_a_path_with_its_nul() {
-    let model = grass(0, 0, vec![], vec![setting(texture("ab"), TextureSlot(None))]);
+    let model = grass(
+        0,
+        0,
+        vec![],
+        vec![setting(texture("ab"), TextureSlot(None))],
+    );
     let bytes = model.write(Layout::Pc).expect("writes");
     let albedo = VERTICES + 4 + 4 + SETTING;
     assert_eq!(word(&bytes, albedo), 3, "the path's length");
@@ -161,7 +166,12 @@ fn the_writer_counts_a_path_with_its_nul() {
     Error::Trailing { at: VERTICES + 8 + 4 + CLUSTER + 4 + SETTING + 18, count: 1 }
 )]
 fn a_malformed_grass_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
-    let model = grass(0, 1, vec![cluster(0)], vec![setting(texture("a"), TextureSlot(None))]);
+    let model = grass(
+        0,
+        1,
+        vec![cluster(0)],
+        vec![setting(texture("a"), TextureSlot(None))],
+    );
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(Grass::read(&spoil(bytes), Layout::Pc), Err(expected));
 }

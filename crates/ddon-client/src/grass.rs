@@ -140,11 +140,7 @@ pub struct Setting {
     #[field(name = "mChain.normal", kind = "MtVector3[16]", member_offset = 0x190)]
     pub normal: ChainVectors,
     /// `mChain.tangent`.
-    #[field(
-        name = "mChain.tangent",
-        kind = "MtVector3[16]",
-        member_offset = 0x290
-    )]
+    #[field(name = "mChain.tangent", kind = "MtVector3[16]", member_offset = 0x290)]
     pub tangent: ChainVectors,
     #[field(name = "mScale", member_offset = 0x508)]
     pub scale: F32,

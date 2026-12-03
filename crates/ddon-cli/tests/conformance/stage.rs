@@ -12,6 +12,7 @@ use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Resource;
+use ddon_client::grass::Grass;
 use ddon_client::dti::{ResPathId, ResourcePath, type_id_of_class};
 use ddon_client::layout_group::{GroupParam, LayoutGroupParamList};
 use ddon_client::location::LocationData;
@@ -32,6 +33,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rFieldAreaAdjoinList",
         "rFieldAreaList",
         "rFieldMapData",
+        "rGrass",
         "rGUIMapSetting",
         "rLayout",
         "rLayoutGroupParamList",
@@ -58,6 +60,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rFieldAreaAdjoinList",
         "rFieldAreaList",
         "rFieldMapData",
+        "rGrass",
         "rGUIMapSetting",
         "rLayout",
         "rLayoutGroupParamList",
@@ -662,4 +665,42 @@ fn stage_200_s_layout_groups_read_and_export() {
         assert_eq!([groups.len(), ids, shapes], expected, "{file}");
         assert_eq!(model.write(Layout::Pc), Ok(bytes), "{file}");
     }
+}
+
+#[test]
+fn stage_200_s_grass_reads_and_writes_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let mut fields = Vec::new();
+    for part in ["00", "01", "02"] {
+        let file = format!("stage/st0200/st0200/scr/lb/lb000/model/grass/lb000_{part}.grs");
+        let bytes = rom_file(&rom, &file);
+        let model = Grass::read(&bytes, Layout::Pc).expect("reads");
+        if let Grass::V4048(field) = &model {
+            let textures = field
+                .settings
+                .0
+                .iter()
+                .filter(|setting| setting.albedo_map.0.is_some())
+                .count();
+            fields.push((
+                field.dummy,
+                field.vertex_count,
+                field.vertex_stride,
+                field.clusters.0.len(),
+                field.settings.0.len(),
+                textures,
+            ));
+        }
+        assert_eq!(model.write(Layout::Pc), Ok(bytes), "{file}");
+    }
+    // Each file: the header's dummy, the vertices and their stride, the clusters, the
+    // settings and those of them with an albedo texture.
+    let expected = [
+        (0xcdcd, 1648, 8, 4, 8, 3),
+        (0xcdcd, 11288, 8, 104, 8, 2),
+        (0xcdcd, 4560, 8, 43, 8, 2),
+    ];
+    assert_eq!(fields, expected);
 }

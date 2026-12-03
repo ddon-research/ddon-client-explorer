@@ -51,7 +51,11 @@ const FADER: usize = 20;
 #[case::many_faders(mixer(vec![fader(3), fader(0), fader(255)]), 3)]
 fn a_sub_mixer_round_trips(#[case] model: SoundSubMixer, #[case] faders: u8) {
     let bytes = round_trip(&model);
-    assert_eq!(word(&bytes, FADER_COUNT), u32::from(faders), "the fader count");
+    assert_eq!(
+        word(&bytes, FADER_COUNT),
+        u32::from(faders),
+        "the fader count"
+    );
     assert_eq!(bytes.len(), FADER_COUNT + 4 + FADER * usize::from(faders));
     assert_eq!(&bytes[10..12], &[0, 0], "the padding before the presets");
     assert_eq!(model.version_status(), VersionStatus::Season2);
@@ -75,9 +79,15 @@ fn a_sub_mixer_round_trips(#[case] model: SoundSubMixer, #[case] faders: u8) {
     |mut b: Vec<u8>| { b.push(0); b },
     Error::Trailing { at: FADER_COUNT + 4 + FADER, count: 1 }
 )]
-fn a_malformed_sub_mixer_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
+fn a_malformed_sub_mixer_is_refused(
+    #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
+    #[case] expected: Error,
+) {
     let bytes = mixer(vec![fader(1)]).write(Layout::Pc).expect("writes");
-    assert_eq!(SoundSubMixer::read(&spoil(bytes), Layout::Pc), Err(expected));
+    assert_eq!(
+        SoundSubMixer::read(&spoil(bytes), Layout::Pc),
+        Err(expected)
+    );
 }
 
 #[test]
