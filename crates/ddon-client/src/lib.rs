@@ -38,6 +38,7 @@
 //! - [`collision`] (rCollision)
 //! - [`container`], the archives (ARC, ARCC and ARCS) that hold the files
 //! - [`core`], what every class shares
+//! - [`deform_weight_map`] (rDeformWeightMap)
 //! - [`deps`], the resources a file names that load with it
 //! - [`dti`], the class and extension an entry's DTI id names
 //! - [`edit_stage`] (rEditStageParam)
@@ -50,6 +51,8 @@
 //! - [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList)
 //! - [`framed`], the classes whose own load reads a magic, a version and their members
 //! - [`free_f32_tbl`] (rFreeF32Tbl)
+//! - [`grass`] (rGrass)
+//! - [`grass_wind`] (rGrassWind)
 //! - [`gui`] (rGUI)
 //! - [`gui_font`] (rGUIFont)
 //! - [`gui_message`] (rGUIMessage)
@@ -85,6 +88,7 @@
 //! - [`sound_reverb`] (rSoundReverb)
 //! - [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet)
 //! - [`sound_source_ogg`] (rSoundSourceOggVorbis)
+//! - [`sound_sub_mixer`] (rSoundSubMixer)
 //! - [`stage_adjoin`] (rStageAdjoinList)
 //! - [`stage_connect`] (rStageConnect, rStageJoint)
 //! - [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx)
@@ -92,6 +96,7 @@
 //! - [`stage_layout`] (rLayout)
 //! - [`stage_list`] (rStageList)
 //! - [`stream_request`] (rSoundStreamRequest)
+//! - [`swing_model`] (rSwingModel)
 //! - [`tbl2`], the generic `rTbl2<T>` table
 //! - [`texture`] (rTexture)
 //! - [`tiny_chain`] (rCnsTinyChain)
@@ -112,6 +117,7 @@ pub mod character_edit;
 pub mod collision;
 pub mod container;
 pub mod core;
+pub mod deform_weight_map;
 pub mod deps;
 pub mod dti;
 mod dti_table;
@@ -126,6 +132,8 @@ pub mod field_area;
 mod float;
 pub mod framed;
 pub mod free_f32_tbl;
+pub mod grass;
+pub mod grass_wind;
 pub mod gui;
 pub mod gui_font;
 pub mod gui_message;
@@ -162,6 +170,7 @@ pub mod sound_request;
 pub mod sound_reverb;
 pub mod sound_set;
 pub mod sound_source_ogg;
+pub mod sound_sub_mixer;
 pub mod stage_adjoin;
 pub mod stage_connect;
 pub mod stage_custom;
@@ -169,6 +178,7 @@ pub mod stage_info;
 pub mod stage_layout;
 pub mod stage_list;
 pub mod stream_request;
+pub mod swing_model;
 pub mod tbl2;
 pub mod texture;
 pub mod tiny_chain;
