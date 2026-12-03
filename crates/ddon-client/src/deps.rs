@@ -68,8 +68,10 @@ impl fmt::Display for ResourceKey {
         match self {
             Self::Path { type_id, path } => write!(f, "{path}.{}", extension_of(*type_id)),
             Self::Id(id) => {
-                let class = class_of(id.type_id())
-                    .map_or_else(|| format!("{:08x}", id.type_id()), |class| class.name.to_owned());
+                let class = class_of(id.type_id()).map_or_else(
+                    || format!("{:08x}", id.type_id()),
+                    |class| class.name.to_owned(),
+                );
                 write!(f, "{class} 0x{:016x}", id.0)
             }
             Self::File(path) => f.write_str(path),

@@ -14,9 +14,9 @@ use ddon_client::Layout;
 use ddon_client::model::Model;
 /// A texture lookup: where it went, and the `.tex` file's bytes or why there are none.
 pub use ddon_client_fs::Lookup as TextureLookup;
+use ddon_client_fs::Node;
 /// Where a texture lookup found the `.tex` file a material names, or why it found none.
 pub use ddon_client_fs::Origin as TextureOrigin;
-use ddon_client_fs::Node;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

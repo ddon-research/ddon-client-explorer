@@ -156,15 +156,13 @@ pub(super) fn resolver<'a>(
 
 /// The file of the resource of class `class` at the model's path, as `resolver` finds it:
 /// `None` where no route finds one.
-pub(super) fn at_model_path(
-    resolver: &Resolver<'_>,
-    entry: &Entry,
-    class: &str,
-) -> Option<Found> {
+pub(super) fn at_model_path(resolver: &Resolver<'_>, entry: &Entry, class: &str) -> Option<Found> {
     let lookup = resolver.lookup(&entry.key(class)?);
     let shown = match &lookup.origin {
         Some(TextureOrigin::Loose { file }) => file.clone(),
-        Some(TextureOrigin::OwnArchive { archive, .. } | TextureOrigin::Indexed { archive, .. }) => {
+        Some(
+            TextureOrigin::OwnArchive { archive, .. } | TextureOrigin::Indexed { archive, .. },
+        ) => {
             format!("{archive}: {}", entry.path)
         }
         _ => return None,
@@ -232,12 +230,12 @@ pub(super) fn materials(
         return Ok(None);
     }
     let found = at_model_path(resolver, entry, Material::CLASS);
-    Ok(found
-        .and_then(|found| found.bytes.ok())
-        .and_then(|bytes| match Material::read(&bytes, args.layout) {
+    Ok(found.and_then(|found| found.bytes.ok()).and_then(|bytes| {
+        match Material::read(&bytes, args.layout) {
             Ok(Material::V34(materials)) => Some(materials),
             _ => None,
-        }))
+        }
+    }))
 }
 
 /// The `.tex` file of `path` as `resolver` finds it.
