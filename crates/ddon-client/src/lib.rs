@@ -38,7 +38,7 @@
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`camera_list`] (rCameraList, an event's camera cuts), [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
-//! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
+//! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`deps`], the resources a file names that load with it; [`container`], the archives
 //! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
 //! id names.
 
@@ -54,6 +54,7 @@ pub mod character_edit;
 pub mod collision;
 pub mod container;
 pub mod core;
+pub mod deps;
 pub mod dti;
 mod dti_table;
 pub mod effect_anim;
