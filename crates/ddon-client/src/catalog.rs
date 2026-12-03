@@ -130,6 +130,10 @@ crate::tbl2::with_tables! {
     ModelMontageEm(crate::montage_em::ModelMontageEm);
     PlPartsInfo(crate::parts_info::PlPartsInfo);
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
+    ArchiveListArray(crate::archive_list::ArchiveListArray);
+    RigidBody(crate::rigid_body::RigidBody);
+    SoundDirectionalSet(crate::sound_set::SoundDirectionalSet);
+    SoundCurveSet(crate::sound_set::SoundCurveSet);
     NpcEditData(crate::npc_edit::NpcEditData);
     CharacterEdit(crate::character_edit::CharacterEdit);
     ItemList(crate::item_list::ItemList);
@@ -140,6 +144,7 @@ crate::tbl2::with_tables! {
     OmParamTable(crate::om_param::OmParamTable);
     Zone(crate::zone::Zone);
     NavigationMesh(crate::navigation::NavigationMesh);
+    LayoutGroupParamList(crate::layout_group::LayoutGroupParamList);
     AiFsm(crate::xfs::AiFsm);
     BowActParamList(crate::xfs::BowActParamList);
     CameraParamList(crate::xfs::CameraParamList);

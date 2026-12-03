@@ -34,7 +34,7 @@
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
-//! [`zone`], [`navigation`] (rNavigationMesh), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`parts_info`] (rPlPartsInfo,
+//! [`zone`], [`navigation`] (rNavigationMesh), [`layout_group`] (rLayoutGroupParamList), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`archive_list`] (rArchiveListArray), [`rigid_body`] (rRigidBody), [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`camera_list`] (rCameraList, an event's camera cuts), [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
@@ -45,6 +45,7 @@
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
 
+pub mod archive_list;
 pub mod browser_font;
 mod bytes;
 pub mod camera_list;
@@ -64,6 +65,7 @@ pub mod gui;
 pub mod gui_font;
 pub mod gui_message;
 pub mod item_list;
+pub mod layout_group;
 pub mod material;
 pub mod model;
 pub mod montage;
@@ -80,11 +82,13 @@ mod pc32;
 pub mod pose;
 pub mod quest_text;
 pub mod render_target;
+pub mod rigid_body;
 pub mod scheduler;
 pub mod shader;
 pub mod shader_package;
 pub mod sound_bank;
 pub mod sound_request;
+pub mod sound_set;
 pub mod sound_source_ogg;
 pub mod stage_adjoin;
 pub mod stage_info;

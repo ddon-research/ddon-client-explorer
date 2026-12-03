@@ -1,0 +1,503 @@
+{
+  "$defs": {
+    "Geometry": {
+      "additionalProperties": false,
+      "description": "`rRigidBody::GEOMETRY`.",
+      "properties": {
+        "density": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "kind": {
+          "description": "`Type`, a signed 16-bit field.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "material_no": {
+          "description": "`MaterialNo`, a signed 16-bit field.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "parameter": {
+          "$ref": "#/$defs/Word",
+          "description": "`Parameter` as the file holds it."
+        },
+        "use_bit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "material_no",
+        "parameter",
+        "use_bit",
+        "density"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "RigidBodies": {
+      "additionalProperties": false,
+      "description": "`HEADER` after `Version`, the records, and the parameters after them.",
+      "properties": {
+        "geometries": {
+          "items": {
+            "$ref": "#/$defs/Geometry"
+          },
+          "type": "array"
+        },
+        "model_scale": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "num_level": {
+          "description": "`NumLevel`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "num_parameter": {
+          "description": "`NumParameter`: the `f32`s in [`RigidBodies::parameters`] the load reads.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parameters": {
+          "$ref": "#/$defs/Rest",
+          "description": "The parameters after the geometries, to the end of the file."
+        },
+        "rigid_bodies": {
+          "items": {
+            "$ref": "#/$defs/RigidBodyRecord"
+          },
+          "type": "array"
+        },
+        "start_show_bit": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "num_level",
+        "model_scale",
+        "num_parameter",
+        "start_show_bit",
+        "rigid_bodies",
+        "geometries",
+        "parameters"
+      ],
+      "type": "object"
+    },
+    "RigidBody": {
+      "description": "A rigid body file: `Magic`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The version the season 2 build loads.",
+          "properties": {
+            "V77de39d8": {
+              "$ref": "#/$defs/RigidBodies"
+            }
+          },
+          "required": [
+            "V77de39d8"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RigidBodyRecord": {
+      "additionalProperties": false,
+      "description": "`rRigidBody::RIGID_BODY`.",
+      "properties": {
+        "angular_damping": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "angular_velocity": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "center_offset": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "collision_bit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "collision_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "geometry": {
+          "$ref": "#/$defs/Word",
+          "description": "`Geometry` as the file holds it."
+        },
+        "inertia_tensor": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "joint_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "kinetic_friction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "level_bit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "linear_damping": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "linear_velocity": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "mass": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "max_angular_velocity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "max_linear_velocity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "num_geometry": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "part_bit": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "primary_attribute": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "primary_filter": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserve": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "restitution": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "scroll_filter": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scroll_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "secondary_attribute": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "secondary_filter": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state_bit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "static_friction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "joint_no",
+        "state_bit",
+        "collision_id",
+        "collision_bit",
+        "part_bit",
+        "center_offset",
+        "restitution",
+        "static_friction",
+        "kinetic_friction",
+        "linear_damping",
+        "angular_damping",
+        "inertia_tensor",
+        "geometry",
+        "num_geometry",
+        "mass",
+        "linear_velocity",
+        "max_linear_velocity",
+        "angular_velocity",
+        "max_angular_velocity",
+        "reserve",
+        "level_bit",
+        "primary_filter",
+        "primary_attribute",
+        "secondary_filter",
+        "secondary_attribute",
+        "scroll_type",
+        "scroll_filter"
+      ],
+      "type": "object"
+    },
+    "Word": {
+      "description": "A pointer-width word: a `u32` in a PC file, a `u64` in a PS4 file. A value past `u32` is\nrefused when written in the PC layout.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rRigidBody"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "rigid_body": {
+              "$ref": "#/$defs/RigidBody"
+            }
+          },
+          "required": [
+            "rigid_body"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rRigidBody",
+  "type": "object"
+}

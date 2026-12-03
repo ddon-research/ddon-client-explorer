@@ -1,0 +1,201 @@
+{
+  "$defs": {
+    "ArchiveList": {
+      "additionalProperties": false,
+      "description": "Version 11's `stHeader` after `Version`, its tags, and the data the tags point into.",
+      "properties": {
+        "conv_hash": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data": {
+          "$ref": "#/$defs/Rest",
+          "description": "The paths and node arrays after the tags, to the end of the file."
+        },
+        "magic_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tags": {
+          "items": {
+            "$ref": "#/$defs/ArchiveListTag"
+          },
+          "type": "array"
+        },
+        "target_tag_no": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "magic_no",
+        "conv_hash",
+        "target_tag_no",
+        "tags",
+        "data"
+      ],
+      "type": "object"
+    },
+    "ArchiveListArray": {
+      "description": "An archive list file: the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`rArchiveListArray::DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V11": {
+              "$ref": "#/$defs/ArchiveList"
+            }
+          },
+          "required": [
+            "V11"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ArchiveListTag": {
+      "additionalProperties": false,
+      "description": "`cArchiveListTag` (`rArchiveListTag.h`): an archive's tag.",
+      "properties": {
+        "arc_path": {
+          "$ref": "#/$defs/RelOffset",
+          "description": "`mpArcPath`: the archive's path's offset in [`ArchiveList::data`], a string to its NUL."
+        },
+        "group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`mType`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "node_array": {
+          "$ref": "#/$defs/RelOffset",
+          "description": "`mpNodeArray`: the `cArchiveListNode`s' offset in [`ArchiveList::data`]."
+        },
+        "node_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tag_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "arc_path",
+        "tag_id",
+        "group",
+        "kind",
+        "node_num",
+        "node_array"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "RelOffset": {
+      "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rArchiveListArray"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "archive_list_array": {
+              "$ref": "#/$defs/ArchiveListArray"
+            }
+          },
+          "required": [
+            "archive_list_array"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rArchiveListArray",
+  "type": "object"
+}
