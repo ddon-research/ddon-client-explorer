@@ -228,58 +228,22 @@ fn leo_s_models_export_with_the_client_alone() {
         },
     };
     let folder = tempfile::tempdir().expect("a temporary folder");
+    // The models export in parallel; their outcomes keep LEO's order.
+    let exported: Vec<Exported> = LEO
+        .par_iter()
+        .enumerate()
+        .map(|(at, model)| {
+            let out = folder.path().join(format!("model_{at}.glb"));
+            export_with_the_client(&context, &rom.join(model), &out, model)
+        })
+        .collect();
     let mut missing = BTreeSet::new();
     let mut completeness = Vec::new();
     let mut failures = Vec::new();
-    for (at, model) in LEO.iter().enumerate() {
-        let file = rom.join(model);
-        let out = folder.path().join(format!("model_{at}.glb"));
-        let args = [
-            "ddon-client-explorer".to_owned(),
-            "model".to_owned(),
-            "export".to_owned(),
-            file.display().to_string(),
-            "--strict".to_owned(),
-            "--out".to_owned(),
-            out.display().to_string(),
-            "--client".to_owned(),
-        ];
-        let mut output = Vec::new();
-        let result = run(args, &context, &mut output);
-        let output = String::from_utf8(output).expect("UTF-8");
-        if let Err(error) = &result {
-            failures.push(format!("{model}: {error}: {output}"));
-        }
-        for line in output.lines() {
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["missing", _, key, why] => {
-                    missing.insert(format!("{key}\t{}", why.split(':').next().unwrap_or("")));
-                }
-                ["completeness", counts] => completeness.push(format!("{model}: {counts}")),
-                _ => {}
-            }
-        }
-        let Ok(document) = std::fs::read(&out) else {
-            failures.push(format!("{model}: no document"));
-            continue;
-        };
-        if let Err(error) = gltf::Gltf::from_slice(&document) {
-            failures.push(format!("{model}: does not validate: {error}"));
-        }
-        let Ok(ModelFile::V210(read)) =
-            ModelFile::read(&std::fs::read(&file).expect("the model reads"), Layout::Pc)
-        else {
-            failures.push(format!("{model}: does not read"));
-            continue;
-        };
-        let checked = scene::check(&document, &read, &BTreeMap::new(), model);
-        if checked.joints_off != 0 || checked.outside != 0 {
-            failures.push(format!(
-                "{model}: W · IBM is not I for {} joints, {} bind-pose positions outside the box",
-                checked.joints_off, checked.outside
-            ));
-        }
+    for model in exported {
+        missing.extend(model.missing);
+        completeness.extend(model.completeness);
+        failures.extend(model.failures);
     }
     eprintln!("conformance: Leo with --client alone: {completeness:#?}; missing {missing:?}");
     assert_eq!(failures, Vec::<String>::new());
@@ -287,4 +251,70 @@ fn leo_s_models_export_with_the_client_alone() {
         missing,
         BTreeSet::from(["scr\\sky\\DDCube0_CM.rtex\trun-time only".to_owned()])
     );
+}
+
+/// One model exported with the client alone: what failed, the keys it reports missing and its
+/// completeness lines.
+#[derive(Default)]
+struct Exported {
+    failures: Vec<String>,
+    missing: Vec<String>,
+    completeness: Vec<String>,
+}
+
+/// The model `file` (`model` under `rom`) exported to `out` with `--strict --client`, its
+/// document validated and its skin checked against the model.
+fn export_with_the_client(context: &Context, file: &Path, out: &Path, model: &str) -> Exported {
+    let mut exported = Exported::default();
+    let args = [
+        "ddon-client-explorer".to_owned(),
+        "model".to_owned(),
+        "export".to_owned(),
+        file.display().to_string(),
+        "--strict".to_owned(),
+        "--out".to_owned(),
+        out.display().to_string(),
+        "--client".to_owned(),
+    ];
+    let mut output = Vec::new();
+    let result = run(args, context, &mut output);
+    let output = String::from_utf8(output).expect("UTF-8");
+    if let Err(error) = &result {
+        exported
+            .failures
+            .push(format!("{model}: {error}: {output}"));
+    }
+    for line in output.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        match fields.as_slice() {
+            ["missing", _, key, why] => exported
+                .missing
+                .push(format!("{key}\t{}", why.split(':').next().unwrap_or(""))),
+            ["completeness", counts] => exported.completeness.push(format!("{model}: {counts}")),
+            _ => {}
+        }
+    }
+    let Ok(document) = std::fs::read(out) else {
+        exported.failures.push(format!("{model}: no document"));
+        return exported;
+    };
+    if let Err(error) = gltf::Gltf::from_slice(&document) {
+        exported
+            .failures
+            .push(format!("{model}: does not validate: {error}"));
+    }
+    let Ok(ModelFile::V210(read)) =
+        ModelFile::read(&std::fs::read(file).expect("the model reads"), Layout::Pc)
+    else {
+        exported.failures.push(format!("{model}: does not read"));
+        return exported;
+    };
+    let checked = scene::check(&document, &read, &BTreeMap::new(), model);
+    if checked.joints_off != 0 || checked.outside != 0 {
+        exported.failures.push(format!(
+            "{model}: W · IBM is not I for {} joints, {} bind-pose positions outside the box",
+            checked.joints_off, checked.outside
+        ));
+    }
+    exported
 }
