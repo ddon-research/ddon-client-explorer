@@ -64,6 +64,9 @@ which = "8.0"
 ddsfile = "0.5"
 image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+# `texture --from png`: BC1, BC2 and BC3 blocks encoded by texpresso (MIT, pure Rust; libm,
+# MIT OR Apache-2.0), which builds for every target the workspace does.
+texpresso = "2.0"
 
 # `model export`: glTF 2.0 documents and GLB containers through gltf and its gltf-json
 # (MIT OR Apache-2.0), with names and extras and without its importer.
