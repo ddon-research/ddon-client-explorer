@@ -1,13 +1,14 @@
 //! The archives' entries by class: every entry of every archive inflated, read by the class
 //! its DTI id names, written back and compared, the way the loose files are. One line per
-//! class with entries and a reader, and one per DTI id whose class has no reader. An archive
-//! that does not read and an entry that does not inflate are the archive check's findings,
-//! and are not counted here.
+//! class with entries and a reader, and one per DTI id whose class has no reader. An entry
+//! that is an archive itself is written back as one, and its own entries are read in turn. An
+//! archive that does not read and an entry that does not inflate are the archive check's
+//! findings, and are not counted here.
 
-use super::{ClassReport, Files, check, print_rows};
+use super::{ARCHIVE_CLASS, ClassReport, Files, Kept, Outcome, check, print_rows};
 use ddon_client::Layout;
 use ddon_client::catalog;
-use ddon_client::container::{Archive, Cipher};
+use ddon_client::container::{Archive, Cipher, Recompression, RoundTrip};
 use ddon_client::dti;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
@@ -39,17 +40,17 @@ pub struct UnreadEntries {
 /// Every archive entry, by class.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EntryCensus {
-    /// One line per class with entries and a reader, by class name; a line's files are the
-    /// class's entries.
+    /// One line per class with entries and a reader, and per archive format with entries, by
+    /// class name; a line's files are the class's entries.
     pub classes: Vec<ClassReport>,
     /// One line per DTI id whose class has no reader, by id.
     pub unread: Vec<UnreadEntries>,
 }
 
-/// One archive's entries, by class and by unread DTI id.
+/// One archive's entries, by class and format and by unread DTI id.
 #[derive(Default)]
 struct Read {
-    classes: BTreeMap<&'static str, ClassReport>,
+    classes: BTreeMap<(&'static str, &'static str), ClassReport>,
     unread: BTreeMap<u32, UnreadEntries>,
 }
 
@@ -63,14 +64,20 @@ pub(super) fn census(
 ) -> EntryCensus {
     let read: Vec<Read> = archives
         .par_iter()
-        .map(|archive| read_archive(rom, archive, cipher, files))
+        .map(|archive| {
+            let mut read = Read::default();
+            if let Ok(bytes) = (files.read)(&rom.join(archive)) {
+                read.count(&archive.display().to_string(), &bytes, cipher);
+            }
+            read
+        })
         .collect();
     // The archives' lines are summed in the archives' order, so each class's first failure is
     // its first in path order and then in record order.
     let mut whole = Read::default();
     for archive in read {
         for (class, report) in archive.classes {
-            match whole.classes.get_mut(class) {
+            match whole.classes.get_mut(&class) {
                 Some(sum) => sum.add(report),
                 None => {
                     whole.classes.insert(class, report);
@@ -95,40 +102,69 @@ pub(super) fn census(
     }
 }
 
-fn read_archive(rom: &Path, archive: &Path, cipher: &Cipher, files: &Files) -> Read {
-    let mut read = Read::default();
-    let Ok(bytes) = (files.read)(&rom.join(archive)) else {
-        return read;
-    };
-    let Ok(Archive::Resources(resources)) = Archive::read(&bytes, cipher) else {
-        return read;
-    };
-    for entry in &resources.entries {
-        let Ok(content) = entry.inflate() else {
-            continue;
+impl Read {
+    /// Counts the entries of the archive `bytes`, which a failure names `archive`. An entry
+    /// that is an archive itself is written back as one, under its format, and its own
+    /// entries are counted after it.
+    fn count(&mut self, archive: &str, bytes: &[u8], cipher: &Cipher) {
+        let Ok(Archive::Resources(resources)) = Archive::read(bytes, cipher) else {
+            return;
         };
-        let type_id = entry.info().type_id;
-        let class = dti::class_of(type_id);
-        if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
-            let (kept, outcome) = check(format, &content.data, Layout::Pc);
-            let report = read.classes.entry(format.class);
-            let report = report.or_insert_with(|| ClassReport::of(format));
-            report.count(kept, outcome, || {
-                format!("{}: {}", archive.display(), entry.info().path_text())
-            });
-        } else {
-            let line = read.unread.entry(type_id).or_insert(UnreadEntries {
-                type_id,
-                class: class.map(|class| class.name),
-                entries: 0,
-                bytes: 0,
-            });
-            line.entries += 1;
-            let size = u64::try_from(content.data.len()).unwrap_or(u64::MAX);
-            line.bytes = line.bytes.saturating_add(size);
+        for entry in &resources.entries {
+            let Ok(content) = entry.inflate() else {
+                continue;
+            };
+            let info = entry.info();
+            let name = || format!("{archive}: {}", info.path_text());
+            let class = dti::class_of(info.type_id);
+            if class.is_some_and(|class| class.name == ARCHIVE_CLASS) {
+                let (line, kept, outcome) = archive_entry(&content.data, cipher);
+                let report = self.classes.entry((line.class, line.family));
+                report.or_insert(line).count(kept, outcome, name);
+                self.count(&name(), &content.data, cipher);
+            } else if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
+                let (kept, outcome) = check(format, &content.data, Layout::Pc);
+                let report = self.classes.entry((format.class, format.family.name()));
+                let report = report.or_insert_with(|| ClassReport::of(format));
+                report.count(kept, outcome, name);
+            } else {
+                let line = self.unread.entry(info.type_id).or_insert(UnreadEntries {
+                    type_id: info.type_id,
+                    class: class.map(|class| class.name),
+                    entries: 0,
+                    bytes: 0,
+                });
+                line.entries += 1;
+                let size = u64::try_from(content.data.len()).unwrap_or(u64::MAX);
+                line.bytes = line.bytes.saturating_add(size);
+            }
         }
     }
-    read
+}
+
+/// An entry that is an archive, written back as one: its format's line before any entry,
+/// what its model keeps as bytes when it read (nothing), and how the written bytes compare.
+fn archive_entry(bytes: &[u8], cipher: &Cipher) -> (ClassReport, Option<Kept>, Outcome) {
+    let checked = ddon_client::container::check(bytes, cipher, Recompression::Skip);
+    let line = ClassReport {
+        class: ARCHIVE_CLASS,
+        family: checked.kind.map_or("unknown", |kind| kind.name()),
+        files: 0,
+        read: 0,
+        round_tripped: 0,
+        carried: 0,
+        region: None,
+        first_failure: None,
+    };
+    let fields = Kept {
+        carried: false,
+        region: None,
+    };
+    match checked.round_trip {
+        RoundTrip::Identical => (line, Some(fields), Outcome::Identical),
+        RoundTrip::Differs { offset } => (line, Some(fields), Outcome::Differs(offset)),
+        RoundTrip::Refused(error) => (line, None, Outcome::Refused(error.to_string())),
+    }
 }
 
 /// Writes the census: a header, one line per class with entries and the totals, each after

@@ -24,6 +24,8 @@ const FSM: u32 = 0x66b4_5610;
 const LIST: u32 = 0x0464_0630;
 const TREE: u32 = 0x785e_6622;
 const NO_CLASS: u32 = 1;
+/// rArchive's DTI id.
+const ARCHIVE: u32 = 0x7385_0d05;
 
 /// The fake folder's files, each folder named for the case that walks it.
 fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
@@ -36,6 +38,7 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
         Some("unread") => &["tree.arc", "noclass.arc"],
         Some("summed") => &["fsm2.arc", "sub/mixed.arc", "list.arc"],
         Some("a_loose_file_beside") => &["q.fsm", "tree.arc"],
+        Some("an_archive_in_an_archive") => &["outer.arc"],
         _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
     };
     Ok(files.iter().map(|file| root.join(file)).collect())
@@ -107,6 +110,10 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
         Some("bad") => archive(&[(FSM, vec![1, 2, 3])]),
         Some("tree") => archive(&[(TREE, vec![1, 2, 3, 4])]),
         Some("noclass") => archive(&[(NO_CLASS, vec![9; 5]), (NO_CLASS, vec![9; 2])]),
+        Some("outer") => archive(&[
+            (ARCHIVE, archive(&[(FSM, fsm()), (TREE, vec![1])])?),
+            (ARCHIVE, vec![1, 2, 3]),
+        ]),
         Some("mixed") => archive(&[
             (FSM, fsm()),
             (TREE, vec![1, 2]),
@@ -201,6 +208,11 @@ const fn unread(
     ],
     vec![unread(TREE, Some("rAIConditionTree"), 1, 2)]
 )]
+#[case::an_archive_in_an_archive(
+    "an_archive_in_an_archive",
+    vec![deep("rAIFSM", 1), deep("rArchive", 1), Line { counts: (1, 0, 0), level: None, ..deep("rArchive", 1) }],
+    vec![unread(TREE, Some("rAIConditionTree"), 1, 1)]
+)]
 fn every_entry_is_read_by_the_class_its_id_names(
     #[case] rom: &str,
     #[case] classes: Vec<Line>,
@@ -279,6 +291,10 @@ fn the_lead_numbers_count_the_entries_read(
 #[case::the_total("summed", "entry\ttotal\t-\t5\t5\t5\t-\t0\t8\t-")]
 #[case::an_unread_class("summed", "unread entry\t785e6622\trAIConditionTree\t1\t2")]
 #[case::an_id_with_no_class("unread", "unread entry\t00000001\tno class\t2\t7")]
+#[case::an_archive_in_an_archive(
+    "an_archive_in_an_archive",
+    "entry\trArchive\tARCC\t1\t1\t1\t-\t0\t-\t-"
+)]
 #[case::the_summary(
     "unread",
     "entry classes read: 0; classes with entries and no reader: 1 (1 entries); ids with no \
