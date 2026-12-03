@@ -2,17 +2,24 @@
 //!
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
 //! where it is: its native folder and the `rom` folder in it), lists its archives, places their
-//! entries' files by path and class extension, checks every archive, and indexes their tables
-//! by entry path and class and by resource key.
+//! entries' files by path and class extension, checks every archive, indexes their tables
+//! by entry path and class and by resource key, and resolves the resources a file names into
+//! a dependency tree.
 
 mod archives;
 mod index;
+mod resolve;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
     entry_path, relative_path, verify_archives,
 };
+pub use ddon_client::deps::EFFECT_FILE;
 pub use index::{ArchiveIndex, EntryError, Holder, KeyCollision, ReadRange, Unindexed, read_range};
+pub use resolve::{
+    ClientArchives, Completeness, Lookup, Node, Origin, Pinned, Placed, Resolver, Status,
+    Strictness,
+};
 
 use std::ffi::OsString;
 use std::fmt;
@@ -22,9 +29,6 @@ use std::path::{Path, PathBuf};
 /// native folder (`nativePC`) or the `rom` folder in it. Conformance tests read it, and report
 /// `unavailable` without it.
 pub const CLIENT_DIR_VAR: &str = "DDON_CLIENT_DIR";
-
-/// The effect file's path under a client's native folder: the input layouts and the shaders.
-pub const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
 
 /// The name of the folder in the native folder that holds the archives.
 const ROM: &str = "rom";

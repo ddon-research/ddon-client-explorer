@@ -11,6 +11,7 @@
     )
 )]
 
+mod event;
 mod export;
 mod extract;
 pub mod font;
@@ -98,6 +99,9 @@ enum Command {
     /// Convert collision meshes and object collisions to glTF.
     #[command(subcommand)]
     Collision(collision::CollisionCommand),
+    /// List the client's events and their archives.
+    #[command(subcommand)]
+    Event(event::EventCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -218,6 +222,7 @@ where
         Command::Motion(command) => motion::run(&command, out)?,
         Command::Camera(command) => camera::run(&command, out)?,
         Command::Collision(command) => collision::run(&command, out)?,
+        Command::Event(command) => event::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,
