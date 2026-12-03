@@ -160,8 +160,7 @@ fn unread_extensions(paths: &[PathBuf], files: &Files) -> Vec<UnreadExtension> {
             .and_then(dti::class_of)
             .map(|class| class.name);
         let archive = extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION);
-        let read = catalog::by_extension(&extension).is_some()
-            || class.is_some_and(|class| catalog::by_class(class).is_some());
+        let read = catalog::by_file_extension(&extension).is_some();
         if archive || read {
             continue;
         }
@@ -200,7 +199,7 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
     paths.sort();
     for path in paths {
         let extension = path.extension().and_then(|extension| extension.to_str());
-        let Some(format) = extension.and_then(catalog::by_extension) else {
+        let Some(format) = extension.and_then(catalog::by_file_extension) else {
             continue;
         };
         let outcome = match (files.read)(&path) {
