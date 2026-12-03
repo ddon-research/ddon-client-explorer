@@ -4,7 +4,7 @@
 //! `loadCore` override reads. Do not edit by hand; `cargo xtask tbl2 --check` proves it current.
 
 use super::Unread;
-use super::types::{self as t, Tbl2Body, table_rows};
+use super::types::{self as t, Tbl2Body, rtable_rows, table_rows};
 use crate::core::{Family, FieldTable, Ps4Route, Rest, model, resource};
 use binrw::binrw;
 
@@ -342,6 +342,253 @@ pub enum AchievementHeader {
 impl FieldTable for AchievementHeader {
     fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
         table_rows::<(), CAchievementHeaderData>(layout)
+    }
+}
+
+/// `rAcquirement::cAbilityLevelData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAcquirement::cAbilityLevelData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct RAcquirementCAbilityLevelData {
+    #[field(name = "mNeedLv", member_offset = 0x8)]
+    pub need_lv: u16,
+    #[field(name = "mNeedJp", member_offset = 0xc)]
+    pub need_jp: u32,
+}
+
+/// `rAcquirement::cAbilityAddData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAcquirement::cAbilityAddData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct RAcquirementCAbilityAddData {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u16,
+    #[field(name = "mSortCategory", member_offset = 0xa)]
+    pub sort_category: u8,
+    #[field(name = "mLvArray", member_offset = 0x10, elements)]
+    pub lv_array: t::List<RAcquirementCAbilityLevelData>,
+}
+
+// DD_ONLINE/prog/rAcquirement.cpp, DD_ONLINE/prog/rAcquirement.h
+/// `rAcquirement::rAbilityAddData` (`.aad`): a table of `rAcquirement::cAbilityAddData`.
+#[resource(class = "rAcquirement-rAbilityAddData", ext = "aad", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcquirementAbilityAddData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), RAcquirementCAbilityAddData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AcquirementAbilityAddData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), RAcquirementCAbilityAddData>(layout)
+    }
+}
+
+/// `rAcquirement::cAbilityData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAcquirement::cAbilityData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct RAcquirementCAbilityData {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u16,
+    #[field(name = "mMsgNameIndex", member_offset = 0xa)]
+    pub msg_name_index: u16,
+    #[field(name = "mMsgExpIndex", member_offset = 0xc)]
+    pub msg_exp_index: u16,
+    #[field(name = "mIconId", member_offset = 0xe)]
+    pub icon_id: u16,
+    #[field(name = "mCost", member_offset = 0x10)]
+    pub cost: u16,
+    #[field(name = "mSortNo", member_offset = 0x12)]
+    pub sort_no: u16,
+    #[field(name = "mIsPawnDisable", member_offset = 0x14)]
+    pub is_pawn_disable: t::Bool,
+}
+
+// DD_ONLINE/prog/rAcquirement.cpp, DD_ONLINE/prog/rAcquirement.h
+/// `rAcquirement::rAbilityData` (`.abd`): a table of `rAcquirement::cAbilityData`.
+#[resource(class = "rAcquirement-rAbilityData", ext = "abd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V3)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcquirementAbilityData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), RAcquirementCAbilityData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AcquirementAbilityData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), RAcquirementCAbilityData>(layout)
+    }
+}
+
+/// `rAcquirement::cSkillLevelData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAcquirement::cSkillLevelData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct RAcquirementCSkillLevelData {
+    #[field(name = "mMsgExpIndex", member_offset = 0x8)]
+    pub msg_exp_index: u16,
+    #[field(name = "mNeedLv", member_offset = 0xa)]
+    pub need_lv: u16,
+    #[field(name = "mNeedJp", member_offset = 0xc)]
+    pub need_jp: u32,
+}
+
+/// `rAcquirement::cCustomSkillData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAcquirement::cCustomSkillData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct RAcquirementCCustomSkillData {
+    #[field(name = "mId", member_offset = 0x8)]
+    pub id: u16,
+    #[field(name = "mMsgNameIndex", member_offset = 0xa)]
+    pub msg_name_index: u16,
+    #[field(name = "mIconId", member_offset = 0xc)]
+    pub icon_id: u16,
+    #[field(name = "mLvArray", member_offset = 0x10, elements)]
+    pub lv_array: t::List<RAcquirementCSkillLevelData>,
+}
+
+// DD_ONLINE/prog/rAcquirement.cpp, DD_ONLINE/prog/rAcquirement.h
+/// `rAcquirement::rCustomSkillData` (`.csd`): a table of `rAcquirement::cCustomSkillData`.
+#[resource(class = "rAcquirement-rCustomSkillData", ext = "csd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcquirementCustomSkillData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), RAcquirementCCustomSkillData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AcquirementCustomSkillData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), RAcquirementCCustomSkillData>(layout)
+    }
+}
+
+/// `rAcquirement::cNormalSkillData`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rAcquirement::cNormalSkillData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct RAcquirementCNormalSkillData {
+    #[field(name = "mNeedJp", member_offset = 0x8)]
+    pub need_jp: u32,
+    #[field(name = "mNeedLv", member_offset = 0xc)]
+    pub need_lv: u16,
+    #[field(name = "mSkillNo", member_offset = 0xe)]
+    pub skill_no: u16,
+    #[field(name = "mIconId", member_offset = 0x10)]
+    pub icon_id: u16,
+    #[field(name = "mIndex", member_offset = 0x12)]
+    pub index: u8,
+    #[field(name = "mMsgIndex", member_offset = 0x13)]
+    pub msg_index: u8,
+    #[field(name = "mCategory", member_offset = 0x14)]
+    pub category: u8,
+    #[field(name = "mPreSkillIndex", member_offset = 0x15)]
+    pub pre_skill_index: u8,
+    #[field(name = "mSlotNo", member_offset = 0x16)]
+    pub slot_no: u8,
+}
+
+// DD_ONLINE/prog/rAcquirement.cpp, DD_ONLINE/prog/rAcquirement.h
+/// `rAcquirement::rNormalSkillData` (`.nsd`): a table of `rAcquirement::cNormalSkillData`.
+#[resource(class = "rAcquirement-rNormalSkillData", ext = "nsd", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V5)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcquirementNormalSkillData {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 5u32)]
+    V5(Tbl2Body<(), RAcquirementCNormalSkillData>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for AcquirementNormalSkillData {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), RAcquirementCNormalSkillData>(layout)
+    }
+}
+
+/// `rActorLight`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rActorLight")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActorLightHead {
+    #[field(name = "dmy")]
+    pub dmy: u16,
+}
+
+/// `cActorLight`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cActorLight")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CActorLight {
+    #[field(name = "mColor", kind = "vector3", member_offset = 0x20)]
+    pub color: t::Array<t::F32, 3>,
+    #[field(name = "mBalance", member_offset = 0x30)]
+    pub balance: t::F32,
+    #[field(name = "mShadowAtten.x", member_offset = 0x34)]
+    pub shadow_atten_x: t::F32,
+    #[field(name = "mShadowAtten.y", member_offset = 0x38)]
+    pub shadow_atten_y: t::F32,
+    #[field(name = "mPos", kind = "vector3", member_offset = 0x40)]
+    pub pos: t::Array<t::F32, 3>,
+    #[field(name = "mStart", member_offset = 0x50)]
+    pub start: t::F32,
+    #[field(name = "mEnd", member_offset = 0x54)]
+    pub end: t::F32,
+}
+
+// DD_ONLINE/prog/sLightExt.cpp, DD_ONLINE/prog/sLightExt.h
+/// `rActorLight` (`.ali`): an `rTable` of `cActorLight`.
+#[resource(class = "rActorLight", ext = "ali", magic = 0x004c_4254_u32, ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V1)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum ActorLight {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 1u16)]
+    V1(Tbl2Body<ActorLightHead, CActorLight>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u16, bytes: Rest },
+}
+
+impl FieldTable for ActorLight {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        rtable_rows::<ActorLightHead, CActorLight>(layout)
     }
 }
 
@@ -2357,6 +2604,65 @@ pub enum EmDmgTimerTbl {
 impl FieldTable for EmDmgTimerTbl {
     fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
         table_rows::<(), CEmDmgTimerTbl>(layout)
+    }
+}
+
+/// `rEmEffectTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rEmEffectTable")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmEffectTableHead {
+    #[field(name = "dmy")]
+    pub dmy: u16,
+}
+
+/// `cEmEffectTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cEmEffectTable")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CEmEffectTable {
+    #[field(name = "mIdx", member_offset = 0x8)]
+    pub idx: u32,
+    #[field(name = "mEffectSyncBitNo", member_offset = 0xc)]
+    pub effect_sync_bit_no: u32,
+    #[field(name = "mEffectResNo", member_offset = 0x10)]
+    pub effect_res_no: u32,
+    #[field(name = "mEffectEndType", member_offset = 0x14)]
+    pub effect_end_type: i32,
+    #[field(name = "mEffectIndexNo", member_offset = 0x18)]
+    pub effect_index_no: i32,
+    #[field(name = "mEffectElementNo", member_offset = 0x1c)]
+    pub effect_element_no: i32,
+    #[field(name = "mBoneNo", member_offset = 0x24)]
+    pub bone_no: u32,
+    #[field(name = "mOffsetPos", kind = "vector3", member_offset = 0x30)]
+    pub offset_pos: t::Array<t::F32, 3>,
+    #[field(name = "mDieNoCall", member_offset = 0x20)]
+    pub die_no_call: t::Bool,
+}
+
+// DD_ONLINE/prog/rEmEffectTable.cpp, DD_ONLINE/prog/rEmEffectTable.h
+/// `rEmEffectTable` (`.eef`): an `rTable` of `cEmEffectTable`.
+#[resource(class = "rEmEffectTable", ext = "eef", magic = 0x004c_4254_u32, ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V258)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum EmEffectTable {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 258u16)]
+    V258(Tbl2Body<EmEffectTableHead, CEmEffectTable>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u16, bytes: Rest },
+}
+
+impl FieldTable for EmEffectTable {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        rtable_rows::<EmEffectTableHead, CEmEffectTable>(layout)
     }
 }
 
@@ -6493,6 +6799,87 @@ impl FieldTable for ShlLimit {
     }
 }
 
+/// `rShopGoods`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rShopGoods")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShopGoodsHead {
+    #[field(name = "dmy")]
+    pub dmy: u16,
+}
+
+/// `cShopGoods`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cShopGoods")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CShopGoods {
+    #[field(name = "mCategory", member_offset = 0x8)]
+    pub category: u8,
+    #[field(name = "mID", member_offset = 0xc)]
+    pub id: u32,
+    #[field(name = "mPrice", member_offset = 0x10)]
+    pub price: u64,
+    #[field(name = "mGoldType", member_offset = 0x18)]
+    pub gold_type: u8,
+    #[field(name = "mSaleType", member_offset = 0x20)]
+    pub sale_type: u8,
+    #[field(name = "mRequiedFavorite", member_offset = 0x22)]
+    pub requied_favorite: u16,
+    #[field(name = "mStartDate.mYear", member_offset = 0x30)]
+    pub start_date_year: u16,
+    #[field(name = "mStartDate.mMonth", member_offset = 0x32)]
+    pub start_date_month: u8,
+    #[field(name = "mStartDate.mDay", member_offset = 0x33)]
+    pub start_date_day: u8,
+    #[field(name = "mEndDate.mYear", member_offset = 0x40)]
+    pub end_date_year: u16,
+    #[field(name = "mEndDate.mMonth", member_offset = 0x42)]
+    pub end_date_month: u8,
+    #[field(name = "mEndDate.mDay", member_offset = 0x43)]
+    pub end_date_day: u8,
+    #[field(name = "mStockNum", member_offset = 0x48)]
+    pub stock_num: u8,
+    #[field(name = "mMaxStockNum", member_offset = 0x49)]
+    pub max_stock_num: u8,
+    #[field(name = "mReplenishRate", member_offset = 0x4a)]
+    pub replenish_rate: u8,
+    #[field(name = "mReplenishType", member_offset = 0x4b)]
+    pub replenish_type: u8,
+    #[field(name = "mInGameDays", member_offset = 0x4c)]
+    pub in_game_days: u16,
+    #[field(name = "mRealDate.mYear", member_offset = 0x58)]
+    pub real_date_year: u16,
+    #[field(name = "mRealDate.mMonth", member_offset = 0x5a)]
+    pub real_date_month: u8,
+    #[field(name = "mRealDate.mDay", member_offset = 0x5b)]
+    pub real_date_day: u8,
+}
+
+// DD_ONLINE/prog/rShopGoods.cpp, DD_ONLINE/prog/rShopGoods.h
+/// `rShopGoods` (`.spg_tbl`): an `rTable` of `cShopGoods`.
+#[resource(class = "rShopGoods", ext = "spg_tbl", magic = 0x004c_4254_u32, ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V259)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum ShopGoods {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 259u16)]
+    V259(Tbl2Body<ShopGoodsHead, CShopGoods>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u16, bytes: Rest },
+}
+
+impl FieldTable for ShopGoods {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        rtable_rows::<ShopGoodsHead, CShopGoods>(layout)
+    }
+}
+
 /// `cShotReqInfo`'s reads, in the load's order.
 #[derive(FieldTable)]
 #[field_table(record = "cShotReqInfo")]
@@ -7518,6 +7905,7 @@ impl FieldTable for WepCateResTbl {
 pub static UNREAD: &[Unread] = &[
     Unread { class: "rCollNode", extension: "coll_node", reason: "`if (pData->mpCollGeom != nullptr) {`: a block that reads, which the generator does not recognize" },
     Unread { class: "rOmLoadList", extension: "oll", reason: "loadData is a stub" },
+    Unread { class: "rOmParam", extension: "omp", reason: "read by `ddon_client::om_param`" },
     Unread { class: "rPawnAIAction", extension: "paa", reason: "no `cPawnAIActInter::load` body" },
     Unread { class: "rPriorityThink", extension: "ptk", reason: "`nDDOIO::readMtArrayEx(in, pData->mCommands);`: a read the generator does not recognize" },
     Unread { class: "rWeatherInfoTbl", extension: "wta", reason: "`nDDOIO::readMtArrayEx(r, mScripts.elems[1]);`: a read the generator does not recognize" },
@@ -7535,6 +7923,11 @@ macro_rules! with_tables {
             AIPawnSkillParamTbl(crate::tbl2::AIPawnSkillParamTbl);
             Achievement(crate::tbl2::Achievement);
             AchievementHeader(crate::tbl2::AchievementHeader);
+            AcquirementAbilityAddData(crate::tbl2::AcquirementAbilityAddData);
+            AcquirementAbilityData(crate::tbl2::AcquirementAbilityData);
+            AcquirementCustomSkillData(crate::tbl2::AcquirementCustomSkillData);
+            AcquirementNormalSkillData(crate::tbl2::AcquirementNormalSkillData);
+            ActorLight(crate::tbl2::ActorLight);
             AdjLimitParam(crate::tbl2::AdjLimitParam);
             AdjustParam(crate::tbl2::AdjustParam);
             AnimalData(crate::tbl2::AnimalData);
@@ -7579,6 +7972,7 @@ macro_rules! with_tables {
             EmBaseInfoSv(crate::tbl2::EmBaseInfoSv);
             EmDamageDirInfo(crate::tbl2::EmDamageDirInfo);
             EmDmgTimerTbl(crate::tbl2::EmDmgTimerTbl);
+            EmEffectTable(crate::tbl2::EmEffectTable);
             EmLvUpParam(crate::tbl2::EmLvUpParam);
             EmScaleTable(crate::tbl2::EmScaleTable);
             EmScrAdjust(crate::tbl2::EmScrAdjust);
@@ -7663,6 +8057,7 @@ macro_rules! with_tables {
             RoomWearParam(crate::tbl2::RoomWearParam);
             ShakeCtrl(crate::tbl2::ShakeCtrl);
             ShlLimit(crate::tbl2::ShlLimit);
+            ShopGoods(crate::tbl2::ShopGoods);
             ShotReqInfo(crate::tbl2::ShotReqInfo);
             ShotReqInfo2(crate::tbl2::ShotReqInfo2);
             ShrinkBlowValue(crate::tbl2::ShrinkBlowValue);

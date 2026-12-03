@@ -15,6 +15,7 @@ mod emit;
 pub(crate) mod framed;
 mod interpret;
 mod source;
+mod table;
 
 use anyhow::{Context as _, Result};
 use interpret::{Frame, Interpreter, Read, Shapes};
@@ -32,9 +33,20 @@ pub(crate) struct Row {
     pub(crate) element: String,
     pub(crate) extension: Option<String>,
     pub(crate) version: Option<u32>,
+    /// What the file holds around the records.
+    pub(crate) container: Container,
     /// The files the row comes from, from `recompilation/src`.
     pub(crate) sources: Vec<String>,
     pub(crate) outcome: Result<Layout, String>,
+}
+
+/// What a table's file holds around its records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Container {
+    /// `rTbl2<T>`: a `u32` version, the head a `loadCore` override reads, a `u32` count.
+    Tbl2,
+    /// `rTable`: the magic, a `u16` version, the words before a `u32` count.
+    Table { magic: u32 },
 }
 
 /// A readable class's layout: the head `loadCore` reads, then each record's reads.
@@ -96,6 +108,8 @@ pub(crate) fn rows(source: &Source) -> Result<Vec<Row>> {
         .iter()
         .map(|(class, element)| row(&interpreter, class, element))
         .collect();
+    rows.extend(table::rows(&interpreter, framed::READ_ELSEWHERE)?);
+    rows.sort_by(|a, b| a.class.cmp(&b.class));
     // A class that embeds a table reads only when that table's class does: refuse each one
     // whose embedded class is refused, until none changes.
     loop {
@@ -134,20 +148,10 @@ fn embedded_classes(reads: &[Read], out: &mut Vec<String>) {
 
 fn row(interpreter: &Interpreter<'_>, class: &str, element: &str) -> Row {
     let source = interpreter.source;
-    let returned = |method: &str| {
-        source
-            .bodies(class, method)
-            .first()
-            .and_then(|body| {
-                body.lines
-                    .iter()
-                    .find_map(|line| line.trim().strip_prefix("return "))
-            })
-            .map(|value| value.trim_end_matches(';').to_owned())
-    };
-    let extension = returned("getExt").map(|value| value.trim_matches('"').to_owned());
-    let version =
-        returned("getDataVersion").and_then(|value| value.trim_end_matches('u').parse().ok());
+    let extension =
+        returned(source, class, "getExt").map(|value| value.trim_matches('"').to_owned());
+    let version = returned(source, class, "getDataVersion")
+        .and_then(|value| value.trim_end_matches('u').parse().ok());
     let load = source
         .bodies(class, "loadData")
         .iter()
@@ -170,9 +174,23 @@ fn row(interpreter: &Interpreter<'_>, class: &str, element: &str) -> Row {
         element: element.to_owned(),
         extension,
         version,
+        container: Container::Tbl2,
         sources,
         outcome,
     }
+}
+
+/// The value the first body of `Class::method` returns, as written.
+fn returned(source: &Source, class: &str, method: &str) -> Option<String> {
+    source
+        .bodies(class, method)
+        .first()
+        .and_then(|body| {
+            body.lines
+                .iter()
+                .find_map(|line| line.trim().strip_prefix("return "))
+        })
+        .map(|value| value.trim_end_matches(';').to_owned())
 }
 
 fn layout(
@@ -219,3 +237,5 @@ mod tests;
 mod tests_embedded;
 #[cfg(test)]
 mod tests_framed;
+#[cfg(test)]
+mod tests_table;

@@ -2,7 +2,7 @@
 //! version and then its members through an `MtDataReader` (`interpret::framed`), written as
 //! `ddon-client`'s typed framed classes, and the framed classes it cannot read with the reason.
 
-use super::emit::{self, Module};
+use super::emit::{self, Module, hex_u32};
 use super::interpret::{Frame, Framed, Interpreter};
 use super::source::Source;
 use std::fmt::Write as _;
@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 /// Where the framed table goes, under the workspace root.
 pub(crate) const TABLE: &str = "crates/ddon-client/src/framed/classes.rs";
 
-/// The framed classes a module of their own reads, which the generator leaves to it, with the
-/// module: a class read twice fails the catalog's listed-once check.
+/// The framed and `rTable` classes a module of their own reads, which the generator leaves to
+/// it, with the module: a class read twice fails the catalog's listed-once check.
 pub(crate) const READ_ELSEWHERE: &[(&str, &str)] = &[
     ("rCharacterEdit", "character_edit"),
     ("rGUIFont", "gui_font"),
@@ -19,6 +19,7 @@ pub(crate) const READ_ELSEWHERE: &[(&str, &str)] = &[
     ("rItemList", "item_list"),
     ("rLayout", "stage_layout"),
     ("rNpcEditData", "npc_edit"),
+    ("rOmParam", "om_param"),
     ("rQuestTextData", "quest_text"),
     ("rStageAdjoinList", "stage_adjoin"),
     ("rStageInfo", "stage_info"),
@@ -154,13 +155,6 @@ fn class(module: &mut Module, row: &FramedRow, framed: &Framed, name: &str) {
     let _ = writeln!(text, "    V{version}(Box<{record}>),");
     text.push_str("    /// A version with no layout here, kept as bytes.\n");
     text.push_str("    Unknown { version: u32, bytes: Rest },\n}\n\n");
-}
-
-/// A `u32` as a hex literal in groups of four digits: `0x0049_4d51_u32`.
-fn hex_u32(value: u32) -> String {
-    let high = value >> 16;
-    let low = value & 0xffff;
-    format!("0x{high:04x}_{low:04x}_u32")
 }
 
 const HEADER: &str = "\
