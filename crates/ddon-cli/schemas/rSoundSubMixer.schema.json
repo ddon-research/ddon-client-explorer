@@ -1,0 +1,249 @@
+{
+  "$defs": {
+    "Fader": {
+      "additionalProperties": false,
+      "description": "`rSoundSubMixer::Fader`: what one fader sets a send to, and over which times.",
+      "properties": {
+        "abs": {
+          "description": "`mAbs`: the byte as the file holds it.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "curve": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "effect_no": {
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        },
+        "eq_no": {
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        },
+        "fader_id": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "release_time": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "send_id": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "sustain_time": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "transition_time": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vol": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "fader_id",
+        "send_id",
+        "vol",
+        "eq_no",
+        "effect_no",
+        "abs",
+        "transition_time",
+        "curve",
+        "sustain_time",
+        "release_time"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List47": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Fader"
+      },
+      "type": "array"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "SoundSubMixer": {
+      "description": "A sub-mixer file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`NativeFileVersion`, the version the season 2 build loads.",
+          "properties": {
+            "V1": {
+              "$ref": "#/$defs/SubMixer"
+            }
+          },
+          "required": [
+            "V1"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SubMixer": {
+      "additionalProperties": false,
+      "description": "Version 1's members, in the load's order.",
+      "properties": {
+        "active": {
+          "description": "`mActive`: the byte as the file holds it.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "eq_preset": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 9,
+          "minItems": 9,
+          "type": "array"
+        },
+        "faders": {
+          "$ref": "#/$defs/List47"
+        },
+        "priority": {
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        },
+        "reverb_preset": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "active",
+        "priority",
+        "eq_preset",
+        "reverb_preset",
+        "faders"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rSoundSubMixer"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "sound_sub_mixer": {
+              "$ref": "#/$defs/SoundSubMixer"
+            }
+          },
+          "required": [
+            "sound_sub_mixer"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rSoundSubMixer",
+  "type": "object"
+}

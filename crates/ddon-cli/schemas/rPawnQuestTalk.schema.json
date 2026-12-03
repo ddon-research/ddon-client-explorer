@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List67": {
+    "List71": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RPawnQuestTalkCTalkData"
@@ -73,7 +73,7 @@
       "description": "`rPawnQuestTalk`'s reads, in the load's order.",
       "properties": {
         "talk_data_list": {
-          "$ref": "#/$defs/List67"
+          "$ref": "#/$defs/List71"
         }
       },
       "required": [

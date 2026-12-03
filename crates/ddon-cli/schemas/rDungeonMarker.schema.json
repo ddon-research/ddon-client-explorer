@@ -51,10 +51,10 @@
       "description": "`rDungeonMarker`'s reads, in the load's order.",
       "properties": {
         "position_list": {
-          "$ref": "#/$defs/List62"
+          "$ref": "#/$defs/List66"
         },
         "warp_info_list": {
-          "$ref": "#/$defs/List60"
+          "$ref": "#/$defs/List64"
         },
         "warp_stage_no": {
           "format": "uint16",
@@ -85,21 +85,21 @@
         }
       ]
     },
-    "List60": {
+    "List64": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RDungeonMarkerCWarpInfo"
       },
       "type": "array"
     },
-    "List61": {
+    "List65": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RDungeonMarkerCWarpInfoCIndex"
       },
       "type": "array"
     },
-    "List62": {
+    "List66": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RDungeonMarkerCPosition"
@@ -144,7 +144,7 @@
           "type": "integer"
         },
         "pos_index": {
-          "$ref": "#/$defs/List61"
+          "$ref": "#/$defs/List65"
         },
         "target_group_no": {
           "format": "int16",

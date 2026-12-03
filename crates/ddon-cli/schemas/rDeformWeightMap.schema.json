@@ -1,0 +1,488 @@
+{
+  "$defs": {
+    "Bool32": {
+      "description": "`readU32() != 0`: four bytes, 0 or 1.",
+      "type": "boolean"
+    },
+    "DeformWeightMap": {
+      "description": "A deform weight map file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V53": {
+              "$ref": "#/$defs/SoftBody"
+            }
+          },
+          "required": [
+            "V53"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Lod": {
+      "additionalProperties": false,
+      "description": "`rDeformWeightMap::LOD`: one level of detail's particles, textures and vertex buffer.",
+      "properties": {
+        "num_particles": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "soft_body_vb": {
+          "$ref": "#/$defs/SizedPayload",
+          "description": "`mpSoftBodyVB`'s content, after its size in bytes."
+        },
+        "tex_batch_vtx": {
+          "items": {
+            "$ref": "#/$defs/Payload"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "tex_fix_joint": {
+          "$ref": "#/$defs/Payload"
+        },
+        "tex_fix_normal": {
+          "$ref": "#/$defs/Payload"
+        },
+        "tex_fix_prim_vtx": {
+          "$ref": "#/$defs/Payload"
+        },
+        "tex_fix_weight": {
+          "$ref": "#/$defs/Payload"
+        },
+        "tex_init": {
+          "$ref": "#/$defs/Payload"
+        },
+        "tex_wind_normal": {
+          "$ref": "#/$defs/Payload"
+        },
+        "vb_byte_idx": {
+          "$ref": "#/$defs/Payload",
+          "description": "`mVbByteIdx`: a `u32` per particle."
+        },
+        "vb_prim_idx": {
+          "$ref": "#/$defs/Payload",
+          "description": "`mVbPrimIdx`: a `u32` per particle."
+        },
+        "vtx_tex_h": {
+          "description": "`mVtxTexH`: the rows of each of the level's textures.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wind_barycentric_idx": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "num_particles",
+        "vtx_tex_h",
+        "wind_barycentric_idx",
+        "tex_init",
+        "tex_batch_vtx",
+        "tex_fix_prim_vtx",
+        "tex_fix_joint",
+        "tex_fix_weight",
+        "tex_fix_normal",
+        "tex_wind_normal",
+        "soft_body_vb",
+        "vb_byte_idx",
+        "vb_prim_idx"
+      ],
+      "type": "object"
+    },
+    "Payload": {
+      "contentEncoding": "base64",
+      "description": "A buffer a load copies whole from the stream: its bytes as the file holds them, with no\nfield of it read here. Its length comes from the fields before it ([`PayloadSize`]).",
+      "type": "string"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "SizedPayload": {
+      "contentEncoding": "base64",
+      "description": "A buffer a load copies whole after reading its size: a `u32` length in bytes and that many\nbytes, kept as the file holds them. The writer computes the length from the bytes it holds.",
+      "type": "string"
+    },
+    "SoftBody": {
+      "additionalProperties": false,
+      "description": "Version 53's members, in the load's order.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "approx_scr_collision": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "avoid_z_fight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "base_joint_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "collider_collision": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "collider_filter": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "collider_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "detailed_wind": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "grass_wind": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "gravity": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "image_space_collision": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "is_sim_per_prim": {
+          "$ref": "#/$defs/Payload",
+          "description": "`mpIsSimPerPrim`: `mPrimNum` `s32`s."
+        },
+        "local_only": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "lods": {
+          "description": "`mpLOD`: a level per `mNumLOD`, one where that is zero.",
+          "items": {
+            "$ref": "#/$defs/Lod"
+          },
+          "type": "array"
+        },
+        "max_iterate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "n_collision": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "nc_global_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "num_lod": {
+          "description": "`mNumLOD`: the levels of detail; a file of none still holds one level.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prim_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pseudo_wind": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "reduction_vertex_base": {
+          "$ref": "#/$defs/Payload",
+          "description": "`mpReductionVertexBase`: `mPrimNum` `u32`s."
+        },
+        "reset_restart": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "sbc_filter": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sbc_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scr_collision": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "sim_culling": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "soft_body_vb_stride": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sound_threashold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "vertex_base": {
+          "$ref": "#/$defs/Payload",
+          "description": "`mpVertexBase`: `mVertexBaseNum` `u32`s."
+        },
+        "vertex_base_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vtx_col_size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "weight_offset": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "wind_group_mask": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wind_scale_direction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "wind_scale_point": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "world_coeff_rot": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "world_coeff_trans": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "grass_wind",
+        "detailed_wind",
+        "pseudo_wind",
+        "wind_scale_point",
+        "wind_scale_direction",
+        "n_collision",
+        "nc_global_weight",
+        "image_space_collision",
+        "approx_scr_collision",
+        "scr_collision",
+        "sbc_type",
+        "sbc_filter",
+        "collider_collision",
+        "collider_type",
+        "collider_filter",
+        "vtx_col_size",
+        "reset_restart",
+        "sim_culling",
+        "alpha",
+        "max_iterate",
+        "gravity",
+        "weight_offset",
+        "avoid_z_fight",
+        "world_coeff_trans",
+        "world_coeff_rot",
+        "base_joint_no",
+        "wind_group_mask",
+        "sound_threashold",
+        "local_only",
+        "num_lod",
+        "lods",
+        "soft_body_vb_stride",
+        "vertex_base_num",
+        "vertex_base",
+        "prim_num",
+        "is_sim_per_prim",
+        "reduction_vertex_base"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rDeformWeightMap"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "deform_weight_map": {
+              "$ref": "#/$defs/DeformWeightMap"
+            }
+          },
+          "required": [
+            "deform_weight_map"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rDeformWeightMap",
+  "type": "object"
+}
