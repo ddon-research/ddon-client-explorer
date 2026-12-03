@@ -53,6 +53,7 @@
 //! - [`grass_wind`] (rGrassWind)
 //! - [`gui`] (rGUI)
 //! - [`gui_font`] (rGUIFont)
+//! - [`gui_icon_info`] (rGUIIconInfo)
 //! - [`gui_message`] (rGUIMessage)
 //! - [`item_list`] (rItemList)
 //! - [`layout_group`] (rLayoutGroupParamList)
@@ -130,6 +131,7 @@ pub mod grass;
 pub mod grass_wind;
 pub mod gui;
 pub mod gui_font;
+pub mod gui_icon_info;
 pub mod gui_message;
 pub mod item_list;
 pub mod layout_group;
