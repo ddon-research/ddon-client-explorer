@@ -133,7 +133,7 @@
         }
       ]
     },
-    "List78": {
+    "List79": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CEffectCorrectParam"
@@ -196,25 +196,25 @@
       "description": "`rWeatherEffectParam`'s reads, in the load's order.",
       "properties": {
         "mp_param_list_0": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         },
         "mp_param_list_1": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         },
         "mp_param_list_2": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         },
         "mp_param_list_3": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         },
         "mp_param_list_4": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         },
         "mp_param_list_5": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         },
         "mp_param_list_6": {
-          "$ref": "#/$defs/List78"
+          "$ref": "#/$defs/List79"
         }
       },
       "required": [

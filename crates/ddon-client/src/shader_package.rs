@@ -26,12 +26,13 @@
 //! - `table_num` `SHADER_TABLE`s: `id` (`u64`), `next`, and a word of `index:31` and
 //!   `conflict:1`.
 //!
-//! The body is the programs, each list's in its order, one after another. The shaders
-//! (`nDraw::SHADER`, whose PC form is not the PS4's) are kept as bytes. The writer lays the
+//! The body is the programs, each list's in its order, one after another. The shaders are
+//! read field by field ([`Shader`], whose PC form is not the PS4's). The writer lays the
 
 pub mod hlsl;
 pub mod key;
 pub mod program;
+mod shader;
 
 use crate::core::model;
 use crate::core::{
@@ -41,6 +42,7 @@ use crate::core::{
 use crate::shader::{count_at, expect_at, read_bytes};
 use crate::{Error, FieldRow, Layout, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+pub use shader::{Shader, TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID};
 use std::io::{Read, Seek, Write};
 
 /// `magic`, `SPK\0`.
@@ -86,13 +88,10 @@ pub enum PackageData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Package {
-    /// `shader_num`: the shaders `shaders` holds.
-    pub shader_num: u16,
     /// `ptable`: each bucket's first table entry.
     pub buckets: Vec<u64>,
-    /// The `shader_num` `nDraw::SHADER`s, kept as bytes.
-    #[serde(with = "crate::bytes")]
-    pub shaders: Vec<u8>,
+    /// The `shader_num` `nDraw::SHADER`s.
+    pub shaders: Vec<Shader>,
     /// The parameters, kept as bytes.
     #[serde(with = "crate::bytes")]
     pub params: Vec<u8>,
@@ -257,7 +256,7 @@ impl BinRead for Package {
         for _ in 0..TABLE_SIZE {
             buckets.push(Word::read_le_args(reader, ctx)?.0);
         }
-        let [params, resources, ..] = lists;
+        let [_, resources, ..] = lists;
         // Each list starts where the one before it ends, at the offset the core holds for it.
         let placed = |reader: &mut R, slot: usize| -> BinResult<()> {
             let here = position(reader)?;
@@ -268,12 +267,10 @@ impl BinRead for Package {
                 here.saturating_sub(core),
             )
         };
-        let here = position(reader)?;
-        let shaders = read_bytes(
-            reader,
-            core.saturating_add(params).saturating_sub(here),
-            "the shaders",
-        )?;
+        let mut shaders = Vec::with_capacity(usize::from(counts.shader_num));
+        for _ in 0..counts.shader_num {
+            shaders.push(Shader::read_le_args(reader, ctx)?);
+        }
         placed(reader, 0)?;
         let here = position(reader)?;
         let params = read_bytes(
@@ -319,7 +316,6 @@ impl BinRead for Package {
         expect_at("body_offset", 0x20, counts.body_offset.0, position(reader)?)?;
         let mut lists = read_body(reader, codes, counts.body_size)?.into_iter();
         Ok(Self {
-            shader_num: counts.shader_num,
             buckets,
             shaders,
             params,
@@ -390,7 +386,7 @@ impl BinWrite for Package {
         }
         let core = start + COUNTS + width;
         let shaders = wide(LISTS + TABLE_SIZE) * width;
-        let params = shaders + wide(self.shaders.len());
+        let params = shaders + shader::shader_width(layout) * wide(self.shaders.len());
         let resources = params + wide(self.params.len());
         let ia = resources + 4 * wide(self.resources.len());
         let vs = ia + input_width(layout) * wide(self.inputs.len());
@@ -400,7 +396,7 @@ impl BinWrite for Package {
         let body_offset = core + tables + TABLE_WIDTH * wide(self.tables.len());
         let body_size: usize = self.programs().map(|program| program.code.len()).sum();
         Counts {
-            shader_num: self.shader_num,
+            shader_num: count_at(writer, self.shaders.len(), "shader_num")?,
             vs_num: count_at(writer, self.vertex.len(), "vs_num")?,
             ps_num: count_at(writer, self.pixel.len(), "ps_num")?,
             gs_num: count_at(writer, self.geometry.len(), "gs_num")?,
@@ -417,7 +413,9 @@ impl BinWrite for Package {
         for bucket in &self.buckets {
             Word(*bucket).write_le_args(writer, ctx)?;
         }
-        writer.write_all(&self.shaders).map_err(binrw::Error::Io)?;
+        for shader in &self.shaders {
+            shader.write_le_args(writer, ctx)?;
+        }
         writer.write_all(&self.params).map_err(binrw::Error::Io)?;
         self.resources.write_le(writer)?;
         for input in &self.inputs {
@@ -435,32 +433,36 @@ impl BinWrite for Package {
             pcode += wide(program.code.len());
         }
         for table in &self.tables {
-            let here = position(writer)?;
-            let bits = pack_bits(&[
-                Bits {
-                    name: "a table's index",
-                    value: table.index,
-                    width: 31,
-                },
-                Bits {
-                    name: "a table's conflict",
-                    value: table.conflict.into(),
-                    width: 1,
-                },
-            ])
-            .map_err(|error| refused(here, error))?;
-            TableRecord {
-                id: table.id,
-                next: table.next,
-                bits,
-            }
-            .write_le(writer)?;
+            write_table(writer, table)?;
         }
         for program in self.programs() {
             writer.write_all(&program.code).map_err(binrw::Error::Io)?;
         }
         Ok(())
     }
+}
+
+fn write_table<W: Write + Seek>(writer: &mut W, table: &ShaderTable) -> BinResult<()> {
+    let here = position(writer)?;
+    let bits = pack_bits(&[
+        Bits {
+            name: "a table's index",
+            value: table.index,
+            width: 31,
+        },
+        Bits {
+            name: "a table's conflict",
+            value: table.conflict.into(),
+            width: 1,
+        },
+    ])
+    .map_err(|error| refused(here, error))?;
+    TableRecord {
+        id: table.id,
+        next: table.next,
+        bits,
+    }
+    .write_le(writer)
 }
 
 fn write_code<W: Write + Seek>(

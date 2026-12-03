@@ -59,6 +59,7 @@ families!(
     pose,
     scheduler,
     shader,
+    shader_pick,
     sound,
     stage,
     tables,
@@ -68,6 +69,7 @@ families!(
     dependencies,
     vertex,
     camera,
+    collision,
 );
 
 /// Each family's classes the whole folder's checks read through `field`.
@@ -81,7 +83,7 @@ fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static st
 
 /// The most classes with files under `rom` that may have no reader: a new reader lowers it,
 /// and nothing raises it.
-const UNREAD_CLASSES: usize = 34;
+const UNREAD_CLASSES: usize = 31;
 
 #[test]
 fn the_classes_with_files_and_no_reader_only_fall() {
