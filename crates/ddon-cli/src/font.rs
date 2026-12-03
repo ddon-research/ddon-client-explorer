@@ -417,7 +417,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Failure> {
         .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
 }
 
-fn refused(path: &Path) -> impl Fn(FontError) -> Failure + '_ {
+fn refused(path: &Path) -> impl Fn(FontError) -> Failure {
     move |error| Failure::Refused(format!("{}: {error}", path.display()))
 }
 
