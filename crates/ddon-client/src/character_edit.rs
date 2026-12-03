@@ -10,6 +10,7 @@
 //! are the same bytes.
 
 pub mod colors;
+pub mod textures;
 
 use crate::core::model;
 use crate::core::{Ctx, FieldTable, FieldType, Ps4Route, Rest, resource};
