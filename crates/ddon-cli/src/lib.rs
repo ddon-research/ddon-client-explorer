@@ -17,7 +17,7 @@ mod inputs;
 mod pack;
 mod shader;
 mod sound;
-mod texture;
+pub mod texture;
 
 use clap::{Parser, Subcommand};
 use ddon_client::Layout;
