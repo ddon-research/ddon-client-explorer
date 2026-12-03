@@ -1,13 +1,21 @@
 //! The NPC edit files: rNpcEditData (`.ned`, what an NPC wears) and rCharacterEdit (`.edt`, its
 //! look). What the files hold (their versions, sizes, `.ned` counts, and the `.edt` body types,
 //! unit types and scar bits), the data checks a look relies on (reported as warnings with their
-//! counts), and two NPCs' files read by name.
+//! counts), and two NPCs' files read by name. The texture palettes' rows resolved through the
+//! archive index, and every edit's eyebrow, makeup and scar looked up in them.
 
 use crate::support::{FamilyInfo, shown, walked};
 use ddon_client::Layout;
+use ddon_client::character_edit::textures::{
+    EYEBROW_PALETTE, PaletteSet, TexturePalettes, TextureRow, edit_textures,
+};
 use ddon_client::character_edit::{CharacterEdit, EditParam, UnitType};
+use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
+use ddon_client::dti::ResPathId;
 use ddon_client::npc_edit::{EQUIP_SLOTS, EquipSlot, NpcEditData};
+use ddon_client::tbl2::CharacterEditTexturePalette;
+use ddon_client_fs::{ArchiveIndex, archive_paths, read_range};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -222,4 +230,158 @@ fn edit_of(rom: &Path, path: &str) -> EditParam {
         .param()
         .cloned()
         .expect("version 23")
+}
+
+/// The texture palette at `path` (an entry path, without its extension) of the loose
+/// `character_edit_common` folder.
+fn texture_palette(rom: &Path, path: &str) -> CharacterEditTexturePalette {
+    let file = format!("character_edit_common/{}.edt_tex_pal", path.replace('\\', "/"));
+    let bytes = std::fs::read(rom.join(file)).expect("the palette reads");
+    CharacterEditTexturePalette::read(&bytes, Layout::Pc).expect("the palette reads")
+}
+
+/// The path of the archive entry with resource id `id`.
+fn entry_path(index: &ArchiveIndex, id: ResPathId) -> Option<String> {
+    let holder = index.holders_of_key(id).first()?;
+    Some(holder.info.path_text())
+}
+
+#[test]
+fn the_edit_textures_resolve_through_the_archive_index() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let archives = archive_paths(&rom).expect("the archives list");
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let read =
+        |archive: &Path, offset: u64, len: usize| read_range(&rom.join(archive), offset, len);
+    let index = ArchiveIndex::build(&archives, &read, &cipher);
+    let eyebrow = texture_palette(&rom, EYEBROW_PALETTE);
+    let palettes: Vec<TexturePalettes> = SETS
+        .iter()
+        .map(|set| {
+            let makeup = texture_palette(&rom, set.makeup_palette());
+            let scar = texture_palette(&rom, set.scar_palette());
+            TexturePalettes::new(&eyebrow, &makeup, &scar).expect("version 34")
+        })
+        .collect();
+    // Each palette's rows, and how many of them name an archive entry by their `mPath`.
+    let resolved = |rows: &[TextureRow]| {
+        let found = rows
+            .iter()
+            .filter(|row| entry_path(&index, row.path).is_some())
+            .count();
+        (rows.len(), found)
+    };
+    let makeup: Vec<(usize, usize)> = palettes.iter().map(|set| resolved(&set.makeup)).collect();
+    let scar: Vec<(usize, usize)> = palettes.iter().map(|set| resolved(&set.scar)).collect();
+    let eyebrows = resolved(&palettes[0].eyebrow);
+    eprintln!(
+        "conformance: rCharacterEditTexturePalette rows (resolved by mPath through the archive \
+         index): makeup pl, np, np_one {makeup:?}; scar pl, np, np_one {scar:?}; eyebrow \
+         {eyebrows:?}"
+    );
+    assert_eq!(makeup, [(26, 26), (26, 26), (27, 27)]);
+    assert_eq!(scar, [(23, 23), (28, 28), (28, 28)]);
+    assert_eq!(eyebrows, (28, 28));
+    every_edit_picks_its_textures_by_uid(&rom, paths, &palettes);
+    the_named_edits_pick_their_textures(&rom, &index, &palettes[2]);
+}
+
+/// The palette sets, in the order the checks hold their palettes.
+const SETS: [PaletteSet; 3] = [PaletteSet::Player, PaletteSet::Npc, PaletteSet::OneOffNpc];
+
+/// Every edit file's three texture fields, looked up in the set of its unit type: by `mUID`
+/// each picks a record; as a row number a scar past 0 is past every palette.
+fn every_edit_picks_its_textures_by_uid(rom: &Path, paths: &[PathBuf], palettes: &[TexturePalettes]) {
+    let (mut edits, mut by_uid, mut scars, mut scar_rows) = (0, 0, 0, 0);
+    let mut unpicked = Vec::new();
+    for path in files(paths, "edt") {
+        let bytes = std::fs::read(path).expect("the file reads");
+        let file = CharacterEdit::read(&bytes, Layout::Pc).expect("the file reads");
+        let Some(param) = file.param() else {
+            continue;
+        };
+        edits += 1;
+        let set = PaletteSet::of(param.unit_type()).and_then(|set| {
+            let at = SETS.iter().position(|held| *held == set)?;
+            palettes.get(at)
+        });
+        let Some(set) = set else {
+            unpicked.push(path);
+            continue;
+        };
+        let textures = edit_textures(param, set);
+        let picked = [textures.eyebrow, textures.makeup, textures.scar]
+            .iter()
+            .all(|texture| texture.picked.is_ok());
+        if picked {
+            by_uid += 1;
+        } else {
+            unpicked.push(path);
+        }
+        if param.scar != 0 {
+            scars += 1;
+            if usize::try_from(param.scar).is_ok_and(|row| row < set.scar.len()) {
+                scar_rows += 1;
+            }
+        }
+    }
+    eprintln!(
+        "conformance: rCharacterEdit textures: {edits} files; {by_uid} pick a record for \
+         mEyebrowTexNo, mMakeup and mScar by mUID in their unit type's palettes; {scars} with \
+         mScar past 0, {scar_rows} of them a row number of their scar palette"
+    );
+    warn(
+        rom,
+        "rCharacterEdit files with a texture field no palette record holds",
+        &unpicked,
+    );
+    assert_eq!((edits, by_uid, scar_rows), (610, 610, 0));
+}
+
+/// Two one-off NPCs' textures by their archive entries' paths: one whose three fields are 0,
+/// and one with a makeup, a scar and the Arisen scar shown.
+fn the_named_edits_pick_their_textures(rom: &Path, index: &ArchiveIndex, one_off: &TexturePalettes) {
+    let texture_paths = |edit: &str| {
+        let textures = edit_textures(&edit_of(rom, edit), one_off);
+        [textures.eyebrow, textures.makeup, textures.scar].map(|texture| {
+            let picked = texture.picked.expect("a record");
+            entry_path(index, picked.path).expect("an archive entry")
+        })
+    };
+    let leo = edit_of(rom, "npc/n0005/obj/np/np400000/edit/n0005_00.edt");
+    let leo_textures = edit_textures(&leo, one_off);
+    assert_eq!(
+        texture_paths("npc/n0005/obj/np/np400000/edit/n0005_00.edt"),
+        [
+            "obj\\pl\\pl000000\\model\\pl000000_eyebrow_00_BM",
+            "obj\\mk\\mk120000\\model\\mk120000_000_BM",
+            "obj\\mk\\mk120000\\model\\mk120000_000_BM",
+        ]
+    );
+    assert_eq!(leo_textures.parts_disp.bits(), 0x1000);
+    eprintln!(
+        "conformance: n0005_00.edt: eyebrow, makeup and scar row 0; UV offset {:?}; mPartsDisp \
+         bits {:#x}",
+        leo_textures.uv_offset,
+        leo_textures.parts_disp.bits()
+    );
+    let canary = edit_of(rom, "npc/n0549/obj/np/np400000/edit/n0549_00.edt");
+    assert_eq!(
+        (canary.unit_type(), canary.makeup, canary.scar, canary.flag),
+        (UnitType::OneOffNpc, 16, 101, 5)
+    );
+    let canary_paths = texture_paths("npc/n0549/obj/np/np400000/edit/n0549_00.edt");
+    assert_eq!(
+        canary_paths[1..],
+        [
+            "obj\\mk\\mk120000\\model\\mk120000_016_BM",
+            "obj\\mk\\mk120000\\model\\mk120000_101_BM",
+        ]
+    );
+    assert_eq!(
+        edit_textures(&canary, one_off).parts_disp.bits(),
+        0x3000
+    );
 }

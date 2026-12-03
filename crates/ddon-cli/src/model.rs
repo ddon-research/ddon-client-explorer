@@ -27,6 +27,8 @@ mod attributes;
 mod colors;
 mod document;
 mod edit_colors;
+mod edit_textures;
+mod edit_variants;
 mod export;
 mod import;
 mod invert;
@@ -36,7 +38,12 @@ mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
-pub use edit_colors::{Edit, SkinConstants, albedo_color, edit_skin};
+pub use edit_colors::{
+    Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, edit_makeup, edit_skin,
+};
+pub use edit_textures::{
+    EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap,
+};
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
@@ -143,6 +150,10 @@ pub(crate) struct ExportArgs {
     /// `rom/character_edit_common.arc`.
     #[arg(long, requires = "edit")]
     palettes: Option<PathBuf>,
+    /// Writes each row of each edit palette as a variant of the materials whose baked colour
+    /// it gives, beside the row the edit picks.
+    #[arg(long, requires = "edit")]
+    palette_variants: bool,
     /// Exits 1 on each resource of the dependency tree that is missing, but for a render
     /// target the game draws at run time.
     #[arg(long, requires = "client")]
@@ -438,9 +449,12 @@ fn run_export(
         },
     });
     let edit = edit_colors::read(args, context)?;
+    let texture_path = |id| edit_textures::path_of(client.as_ref(), id);
+    let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
     let exported = match (&edit, &colors) {
         (Some(edit), colors) => {
-            export_edited(&source, colors.as_ref(), &edit.edit(), container, &name)
+            let edit = edit.edit(edit_textures.as_ref());
+            export_edited(&source, colors.as_ref(), &edit, container, &name)
         }
         (None, Some(colors)) => export_colored(&source, colors, container, &name),
         (None, None) => export(&source, container, &name),

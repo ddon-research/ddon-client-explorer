@@ -74,6 +74,9 @@ pub enum Palette {
 }
 
 impl Palette {
+    /// The three palettes, in the order `cpCharacterEdit::mpColorDef` holds them.
+    pub const ALL: [Self; 3] = [Self::Skin, Self::Hair, Self::Makeup];
+
     /// The palette's name, `skin`, `hair` or `makeup`.
     pub const fn name(self) -> &'static str {
         match self {
@@ -106,14 +109,43 @@ impl EditPalettes {
         })
     }
 
-    /// The `mColor` of row `index` of `palette`; `None` below 0 or at or past the row count.
-    pub fn row(&self, palette: Palette, index: i32) -> Option<[f32; 4]> {
-        let rows = match palette {
+    /// The rows of `palette`.
+    pub fn rows(&self, palette: Palette) -> &[[f32; 4]] {
+        match palette {
             Palette::Skin => &self.skin,
             Palette::Hair => &self.hair,
             Palette::Makeup => &self.makeup,
-        };
-        rows.get(usize::try_from(index).ok()?).copied()
+        }
+    }
+
+    /// The `mColor` of row `index` of `palette`; `None` below 0 or at or past the row count.
+    pub fn row(&self, palette: Palette, index: i32) -> Option<[f32; 4]> {
+        self.rows(palette)
+            .get(usize::try_from(index).ok()?)
+            .copied()
+    }
+}
+
+impl EditColors {
+    /// These indices with every colour field that indexes `palette` at `row`: the skin's one
+    /// field; the hair's, the beard's and the eyebrow's; both eyes' and the makeup's.
+    #[must_use]
+    pub const fn with_row(self, palette: Palette, row: i32) -> Self {
+        match palette {
+            Palette::Skin => Self { skin: row, ..self },
+            Palette::Hair => Self {
+                hair: row,
+                beard: row,
+                eyebrow: row,
+                ..self
+            },
+            Palette::Makeup => Self {
+                r_eye: row,
+                l_eye: row,
+                makeup: row,
+                ..self
+            },
+        }
     }
 }
 

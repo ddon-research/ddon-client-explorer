@@ -13,13 +13,19 @@
 //!   `albedo = a.rgb² · lerp(1, a.rgb², r) · lerp(1, a.rgb², (1 − a.a) · r2) · lerp(1, b.rgb² ·
 //!   C.rgb, b.a · C.w)`. At rest (`C` white, `r` and `r2` 0) the blend map still darkens the
 //!   albedo where it is not white.
+//! - `FAlbedoMapBlendMaxAlpha` (the makeup), with the blend map's texel `b` read where the
+//!   albedo texel is and `C = $Globals.fAlbedoBlendColor`: `albedo = lerp(a.rgb² ·
+//!   fAlbedoColor, b.rgb² · C.rgb, b.a · C.w)`, and the alpha written is `max(a.a, b.a)`. Its
+//!   detail layer (`tDDMaterialAlbedoMapEx` by `CBDDMaterialParam.fDDMaterialFactor.x`) is not
+//!   baked: a material whose factor is not 0 keeps its albedo map.
 //!
-//! An edit constant no bake reads (`FAlbedoMapAdd`'s, which reads the albedo map at another
-//! place than its blend map, the detail normal power) is listed with its value in what the
-//! document does not apply, as are the edit's textures (the eyebrow texture and its offset, the
-//! makeup and scar textures) and its part display bits.
+//! The edit's textures replace the material's own before the bake
+//! ([`super::edit_textures`]). An edit constant no bake reads (`FAlbedoMapAdd`'s, which reads
+//! the albedo map at another place than its blend map, the detail normal power) is listed with
+//! its value in what the document does not apply.
 
 use super::colors::{baked, byte, unit};
+use super::edit_textures::EditTextureSource;
 use super::textures::{Images, rgba};
 use super::{ExportArgs, Source};
 use crate::Failure;
@@ -31,12 +37,15 @@ use ddon_client::character_edit::colors::{
     ALBEDO_BLEND_COLOR, ALBEDO_BLEND_RATE, ALBEDO_BLEND_RATE2, ALBEDO_COLOR, EditConstant,
     EditPalettes, EditPart, edit_constants,
 };
-use ddon_client::character_edit::{CharacterEdit, EditParam};
+use ddon_client::character_edit::textures::{
+    EYEBROW_PALETTE, EditTextures, PaletteSet, TexturePalettes, edit_textures,
+};
+use ddon_client::character_edit::{CharacterEdit, EditColors, EditParam};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
-use ddon_client::dti;
+use ddon_client::dti::{self, ResPathId};
 use ddon_client::material::{NamedMaterial, TextureRef};
-use ddon_client::tbl2::CharacterEditColorDef;
+use ddon_client::tbl2::{CharacterEditColorDef, CharacterEditTexturePalette};
 use ddon_client_fs::{ArchiveIndex, ClientFolder, read_range};
 use gltf::json::{Index, Texture};
 use serde::Serialize;
@@ -49,12 +58,28 @@ const EDIT_SKIN: &str = "FEditSimpleAlbedoMapAlphaMap";
 /// The `FAlbedo` choice that tints the albedo map by its colour mask, which reads
 /// `fAlbedoColor` too.
 const COLOR_MASK: &str = "FAlbedoMapAddColorMask";
+/// The `FAlbedo` choice of the makeup: the albedo map under its blend map, the greater alpha.
+const MAKEUP: &str = "FAlbedoMapBlendMaxAlpha";
+
+/// Which palette rows an export writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaletteVariants {
+    /// The rows the edit picks.
+    #[default]
+    Off,
+    /// Those, and each other row of a palette as a `KHR_materials_variants` variant of the
+    /// materials whose baked colour it gives ([`super::edit_variants`]).
+    EachRow,
+}
 
 /// The character edit an export applies: its values, the palettes and the model it colours.
 pub struct Edit<'a> {
     pub param: &'a EditParam,
     pub palettes: &'a EditPalettes,
     pub part: EditPart,
+    /// The edit's textures; `None` where no texture palette was read.
+    pub textures: Option<&'a EditTextureSource<'a>>,
+    pub variants: PaletteVariants,
 }
 
 /// The constants the edited skin's albedo reads.
@@ -96,6 +121,28 @@ pub fn edit_skin(albedo: [u8; 4], blend: [u8; 4], constants: &SkinConstants) -> 
     out
 }
 
+/// The constants the makeup's albedo reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MakeupConstants {
+    /// `$Globals.fAlbedoColor`.
+    pub color: [f32; 3],
+    /// `$Globals.fAlbedoBlendColor`.
+    pub blend_color: [f32; 4],
+}
+
+/// The texel `FAlbedoMapBlendMaxAlpha` makes of albedo texel `albedo` and blend map texel
+/// `blend` (RGBA, 8 bits each) with `constants`.
+pub fn edit_makeup(albedo: [u8; 4], blend: [u8; 4], constants: &MakeupConstants) -> [u8; 4] {
+    let weight = unit(blend[3]) * constants.blend_color[3];
+    let mut out = [0, 0, 0, albedo[3].max(blend[3])];
+    for channel in 0..3 {
+        let base = unit(albedo[channel]).powi(2) * constants.color[channel];
+        let over = unit(blend[channel]).powi(2) * constants.blend_color[channel];
+        out[channel] = byte(base + weight * (over - base));
+    }
+    out
+}
+
 /// An edit constant as the material's `extras` give it.
 #[derive(Serialize)]
 pub(super) struct EditedConstant {
@@ -129,20 +176,9 @@ pub(super) fn apply(
     id: u16,
     edit: &Edit<'_>,
 ) -> (EditExtras, Vec<String>) {
-    let param = edit.param;
-    let written: Vec<EditConstant> =
-        edit_constants(&param.colors(), &param.values, edit.palettes, edit.part, id)
-            .into_iter()
-            .filter_map(|constant| {
-                let target = constant.value.target;
-                let key = format!("{}.{}", target.buffer, target.member);
-                let slot = named.constants.get_mut(&key)?;
-                slot.clone_from(&constant.value.value);
-                Some(constant)
-            })
-            .collect();
+    let written = write(named, id, edit, &edit.param.colors());
     let albedo = named.functions.get("FAlbedo").map_or("", String::as_str);
-    let mut not_applied: Vec<String> = written
+    let not_applied: Vec<String> = written
         .iter()
         .filter(|constant| !baked_by(albedo, constant))
         .map(|constant| {
@@ -153,7 +189,6 @@ pub(super) fn apply(
             )
         })
         .collect();
-    not_applied.extend(textures_not_applied(param, edit.part, id));
     let extras = EditExtras {
         part: part_name(edit.part),
         id,
@@ -174,46 +209,39 @@ pub(super) fn apply(
     (extras, not_applied)
 }
 
+/// The constants `edit` gives a material with `MATERIAL_INFO.id` `id` for the colour indices
+/// `colors`, written over `named`'s own: each whose member the material's buffers hold.
+pub(super) fn write(
+    named: &mut NamedMaterial,
+    id: u16,
+    edit: &Edit<'_>,
+    colors: &EditColors,
+) -> Vec<EditConstant> {
+    edit_constants(colors, &edit.param.values, edit.palettes, edit.part, id)
+        .into_iter()
+        .filter_map(|constant| {
+            let target = constant.value.target;
+            let key = format!("{}.{}", target.buffer, target.member);
+            let slot = named.constants.get_mut(&key)?;
+            slot.clone_from(&constant.value.value);
+            Some(constant)
+        })
+        .collect()
+}
+
 /// Whether a bake of `albedo` reads `constant`.
-fn baked_by(albedo: &str, constant: &EditConstant) -> bool {
+pub(super) fn baked_by(albedo: &str, constant: &EditConstant) -> bool {
     let target = constant.value.target;
     match albedo {
         ALBEDO_MAP | COLOR_MASK => target == ALBEDO_COLOR,
         EDIT_SKIN => [ALBEDO_BLEND_COLOR, ALBEDO_BLEND_RATE, ALBEDO_BLEND_RATE2].contains(&target),
+        MAKEUP => [ALBEDO_COLOR, ALBEDO_BLEND_COLOR].contains(&target),
         _ => false,
     }
 }
 
-/// The edit's textures and part display bits a material of `part` with `MATERIAL_INFO.id` `id`
-/// would take, which the document does not apply.
-fn textures_not_applied(param: &EditParam, part: EditPart, id: u16) -> Vec<String> {
-    let value = |name: &str| param.values.get(name).map_or(0.0, |value| value.value.0);
-    let parts = param.colors().parts;
-    match (part, id) {
-        (EditPart::Body, 6) => vec![
-            format!(
-                "tAlbedoMap: the eyebrow texture pl000000_eyebrow_{:02}_BM (mEyebrowTexNo {}) \
-                 at the UV offset ({}, {}) (-mEyebrowUVOffsetX, mEyebrowUVOffsetY)",
-                parts.eyebrow_tex,
-                parts.eyebrow_tex,
-                -value("mEyebrowUVOffsetX"),
-                value("mEyebrowUVOffsetY"),
-            ),
-            "mPartsDisp: the eyebrow texture bit 0x1000 and the scar bits 0x2000 and 0x4000 \
-             (mFlag 4 and 8)"
-                .to_owned(),
-        ],
-        (EditPart::Makeup, 10) => vec![format!(
-            "tAlbedoMap and tAlbedoBlendMap: the makeup texture (mMakeup {}) and the scar texture \
-             (mScar {})",
-            parts.makeup, parts.scar
-        )],
-        _ => Vec::new(),
-    }
-}
-
 /// The name of `part` in the `extras`.
-const fn part_name(part: EditPart) -> &'static str {
+pub(super) const fn part_name(part: EditPart) -> &'static str {
     match part {
         EditPart::Body => "body",
         EditPart::Hair => "hair",
@@ -222,17 +250,17 @@ const fn part_name(part: EditPart) -> &'static str {
     }
 }
 
-// The base colour texture baked by its `FAlbedo` program where it is `FAlbedoMap` with an
-/// `fAlbedoColor` other than white, or `FEditSimpleAlbedoMapAlphaMap`, for a material whose
-/// states are `named`; `None` for any other. Why not where its maps do not read.
-pub(super) fn bake(
-    builder: &mut Builder,
-    images: &mut Images,
-    source: &Source<'_>,
-    named: &NamedMaterial,
-) -> Result<Option<Index<Texture>>, String> {
-    let three = |name: &str, default: f32| {
-        let values = named.constants.get(name);
+/// What a bake reads and writes: the material's states, the textures and the images made.
+struct Baking<'s, 'a> {
+    images: &'s mut Images,
+    source: &'s Source<'a>,
+    named: &'s NamedMaterial,
+}
+
+impl Baking<'_, '_> {
+    /// The first four words of constant `name`, `default` for each it does not hold.
+    fn words(&self, name: &str, default: f32) -> [f32; 4] {
+        let values = self.named.constants.get(name);
         let at = |index: usize| {
             values
                 .and_then(|values| values.get(index))
@@ -240,26 +268,50 @@ pub(super) fn bake(
                 .unwrap_or(default)
         };
         [at(0), at(1), at(2), at(3)]
-    };
-    let path = |slot: &str| match named.textures.get(slot) {
-        Some(TextureRef::Path(path)) => Ok(String::from_utf8_lossy(path.as_bytes()).into_owned()),
-        _ => Err(format!("{slot} holds no texture path")),
-    };
-    let file = match named.functions.get("FAlbedo").map(String::as_str) {
-        Some(ALBEDO_MAP) => {
-            let [r, g, b, _] = three("$Globals.fAlbedoColor", 1.0);
-            let color = [r, g, b];
-            #[expect(
-                clippy::float_cmp,
-                reason = "white is the one colour the multiply leaves every texel as it is"
-            )]
-            let white = color == [1.0; 3];
-            if white {
-                return Ok(None);
+    }
+
+    /// The path of the texture in `slot`.
+    fn path(&self, slot: &str) -> Result<String, String> {
+        match self.named.textures.get(slot) {
+            Some(TextureRef::Path(path)) => {
+                Ok(String::from_utf8_lossy(path.as_bytes()).into_owned())
             }
-            let albedo = path("tAlbedoMap")?;
-            let stem = albedo.rsplit(['\\', '/']).next().unwrap_or(&albedo);
-            images.made(
+            _ => Err(format!("{slot} holds no texture path")),
+        }
+    }
+
+    /// Refuses `program`'s bake where the blend map is read at another place than the albedo
+    /// map.
+    fn same_place(&self, program: &str) -> Result<(), String> {
+        let uv = |name: &str| self.named.functions.get(name);
+        if uv("FUVAlbedoBlendMap") == uv("FUVAlbedoMap") {
+            return Ok(());
+        }
+        Err(format!(
+            "{program}: tAlbedoBlendMap is read at {:?}, tAlbedoMap at {:?}, so the blend is not \
+             baked",
+            uv("FUVAlbedoBlendMap"),
+            uv("FUVAlbedoMap")
+        ))
+    }
+
+    /// `FAlbedoMap`'s image; `None` for a white `fAlbedoColor`.
+    fn color(&mut self) -> Result<Option<String>, String> {
+        let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
+        let color = [r, g, b];
+        #[expect(
+            clippy::float_cmp,
+            reason = "white is the one colour the multiply leaves every texel as it is"
+        )]
+        let white = color == [1.0; 3];
+        if white {
+            return Ok(None);
+        }
+        let albedo = self.path("tAlbedoMap")?;
+        let stem = albedo.rsplit(['\\', '/']).next().unwrap_or(&albedo);
+        let source = self.source;
+        self.images
+            .made(
                 &format!("albedo color {albedo} {color:?}"),
                 &format!("{stem}.albedo"),
                 || {
@@ -271,41 +323,95 @@ pub(super) fn bake(
                     ))
                 },
             )
+            .map(Some)
+    }
+
+    /// The image of `program`, which makes each texel of the albedo map and the blend map's
+    /// texel at its place by `texel`; `key` tells its constants apart, and the image is named
+    /// after the albedo map and `suffix`.
+    fn blended(
+        &mut self,
+        program: &str,
+        (key, suffix): (&str, &str),
+        texel: impl Fn([u8; 4], [u8; 4]) -> [u8; 4],
+    ) -> Result<String, String> {
+        self.same_place(program)?;
+        let albedo = self.path("tAlbedoMap")?;
+        let blend = self.path("tAlbedoBlendMap")?;
+        let stem = albedo.rsplit(['\\', '/']).next().unwrap_or(&albedo);
+        let source = self.source;
+        self.images.made(
+            &format!("{program} {albedo} {blend} {key}"),
+            &format!("{stem}.{suffix}"),
+            || {
+                let albedo = rgba(source, &albedo)?;
+                let blend = rgba(source, &blend)
+                    .map_err(|why| format!("tAlbedoBlendMap {blend}: {why}"))?;
+                encode_png(&baked(&albedo, &blend, texel))
+            },
+        )
+    }
+
+    /// `FEditSimpleAlbedoMapAlphaMap`'s image.
+    fn skin(&mut self) -> Result<String, String> {
+        let constants = SkinConstants {
+            blend_color: self.words("$Globals.fAlbedoBlendColor", 1.0),
+            rate: self.words("CBBurnCommon.fBAlbedoBlendRate", 0.0)[0],
+            rate2: self.words("CBBurnCommon.fBAlbedoBlendRate2", 0.0)[0],
+        };
+        self.blended(
+            EDIT_SKIN,
+            (&format!("{constants:?}"), "skin"),
+            |texel, blend| edit_skin(texel, blend, &constants),
+        )
+    }
+
+    /// `FAlbedoMapBlendMaxAlpha`'s image; refused where the detail layer's factor is not 0.
+    fn makeup(&mut self) -> Result<String, String> {
+        let factor = self.words("CBDDMaterialParam.fDDMaterialFactor", 0.0)[0];
+        if factor != 0.0 {
+            return Err(format!(
+                "{MAKEUP}: the detail layer tDDMaterialAlbedoMapEx at \
+                 CBDDMaterialParam.fDDMaterialFactor.x {factor} is not baked, so the albedo is \
+                 not baked"
+            ));
         }
-        Some(EDIT_SKIN) => {
-            let uv = |name: &str| named.functions.get(name);
-            if uv("FUVAlbedoBlendMap") != uv("FUVAlbedoMap") {
-                return Err(format!(
-                    "{EDIT_SKIN}: tAlbedoBlendMap is read at {:?}, tAlbedoMap at {:?}, so the \
-                     blend is not baked",
-                    uv("FUVAlbedoBlendMap"),
-                    uv("FUVAlbedoMap")
-                ));
-            }
-            let constants = SkinConstants {
-                blend_color: three("$Globals.fAlbedoBlendColor", 1.0),
-                rate: three("CBBurnCommon.fBAlbedoBlendRate", 0.0)[0],
-                rate2: three("CBBurnCommon.fBAlbedoBlendRate2", 0.0)[0],
-            };
-            let albedo = path("tAlbedoMap")?;
-            let blend = path("tAlbedoBlendMap")?;
-            let stem = albedo.rsplit(['\\', '/']).next().unwrap_or(&albedo);
-            images.made(
-                &format!("edit skin {albedo} {blend} {constants:?}"),
-                &format!("{stem}.skin"),
-                || {
-                    let albedo = rgba(source, &albedo)?;
-                    let blend = rgba(source, &blend)
-                        .map_err(|why| format!("tAlbedoBlendMap {blend}: {why}"))?;
-                    encode_png(&baked(&albedo, &blend, |texel, blend| {
-                        edit_skin(texel, blend, &constants)
-                    }))
-                },
-            )
-        }
-        _ => return Ok(None),
-    }?;
-    Ok(Some(images.texture(builder, &file)))
+        let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
+        let constants = MakeupConstants {
+            color: [r, g, b],
+            blend_color: self.words("$Globals.fAlbedoBlendColor", 1.0),
+        };
+        self.blended(
+            MAKEUP,
+            (&format!("{constants:?}"), "makeup"),
+            |texel, blend| edit_makeup(texel, blend, &constants),
+        )
+    }
+}
+
+/// The base colour texture baked by its `FAlbedo` program where it is `FAlbedoMap` with an
+/// `fAlbedoColor` other than white, `FEditSimpleAlbedoMapAlphaMap` or
+/// `FAlbedoMapBlendMaxAlpha`, for a material whose states are `named`; `None` for any other.
+/// Why not where its maps do not read, or where the blend map is read at another place than the
+/// albedo map.
+pub(super) fn bake(
+    builder: &mut Builder,
+    images: &mut Images,
+    source: &Source<'_>,
+    named: &NamedMaterial,
+) -> Result<Option<Index<Texture>>, String> {
+    let mut baking = Baking {
+        images,
+        source,
+        named,
+    };
+    let file = match named.functions.get("FAlbedo").map(String::as_str) {
+        Some(ALBEDO_MAP) => baking.color()?,
+        Some(EDIT_SKIN) => Some(baking.skin()?),
+        Some(MAKEUP) => Some(baking.makeup()?),
+        _ => None,
+    };
+    Ok(file.map(|file| images.texture(builder, &file)))
 }
 
 /// The archive in a client's `rom` folder that holds the edit palettes.
@@ -318,6 +424,8 @@ const PALETTE_ENTRIES: [&str; 3] = [
 ];
 /// The palettes' class.
 const PALETTE_CLASS: &str = "rCharacterEditColorDef";
+/// The texture palettes' class.
+const TEXTURE_PALETTE_CLASS: &str = "rCharacterEditTexturePalette";
 
 /// `--edit-part`: the model the edit colours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -328,19 +436,45 @@ pub(crate) enum PartArg {
     Makeup,
 }
 
+/// An edit's textures with the set its makeup and scar palettes are of.
+struct ReadTextures {
+    textures: EditTextures,
+    set: PaletteSet,
+}
+
 /// An edit read from its files, which [`Edit`] borrows.
 pub(super) struct ReadEdit {
     param: EditParam,
     palettes: EditPalettes,
     part: EditPart,
+    /// `None` for a unit type with no set of palettes.
+    textures: Option<ReadTextures>,
+    variants: PaletteVariants,
 }
 
 impl ReadEdit {
-    pub(super) const fn edit(&self) -> Edit<'_> {
+    /// The edit's textures, each found by its resource id through `path`.
+    pub(super) fn textures<'a>(
+        &'a self,
+        path: &'a dyn Fn(ResPathId) -> Result<String, String>,
+    ) -> Option<EditTextureSource<'a>> {
+        self.textures.as_ref().map(|read| EditTextureSource {
+            textures: &read.textures,
+            set: read.set,
+            path,
+        })
+    }
+
+    pub(super) const fn edit<'a>(
+        &'a self,
+        textures: Option<&'a EditTextureSource<'a>>,
+    ) -> Edit<'a> {
         Edit {
             param: &self.param,
             palettes: &self.palettes,
             part: self.part,
+            textures,
+            variants: self.variants,
         }
     }
 }
@@ -378,7 +512,8 @@ pub(super) fn read(
             )));
         }
     };
-    let palettes = palettes(&archive, args.layout)
+    let set = PaletteSet::of(param.unit_type());
+    let (palettes, textures) = palettes(&archive, args.layout, set)
         .map_err(|why| Failure::Refused(format!("{}: {why}", archive.display())))?;
     let part = match args.edit_part.unwrap_or(PartArg::Body) {
         PartArg::Body => EditPart::Body,
@@ -386,15 +521,31 @@ pub(super) fn read(
         PartArg::Beard => EditPart::Beard,
         PartArg::Makeup => EditPart::Makeup,
     };
+    let textures = set.zip(textures).map(|(set, palettes)| ReadTextures {
+        textures: edit_textures(&param, &palettes),
+        set,
+    });
+    let variants = if args.palette_variants {
+        PaletteVariants::EachRow
+    } else {
+        PaletteVariants::Off
+    };
     Ok(Some(ReadEdit {
         param,
         palettes,
         part,
+        textures,
+        variants,
     }))
 }
 
-/// The three palettes of the archive at `path`, read through an index of that archive.
-fn palettes(path: &Path, layout: Layout) -> Result<EditPalettes, String> {
+/// The three colour palettes of the archive at `path` and, with a `set`, the eyebrow palette
+/// and that set's makeup and scar palettes, read through an index of that archive.
+fn palettes(
+    path: &Path,
+    layout: Layout,
+    set: Option<PaletteSet>,
+) -> Result<(EditPalettes, Option<TexturePalettes>), String> {
     let folder = path.parent().unwrap_or_else(|| Path::new(""));
     let file = PathBuf::from(path.file_name().unwrap_or_default());
     let read_archive =
@@ -404,18 +555,37 @@ fn palettes(path: &Path, layout: Layout) -> Result<EditPalettes, String> {
     if let Some(unindexed) = index.unindexed().first() {
         return Err(unindexed.why.clone());
     }
-    let class = dti::type_id_of_class(PALETTE_CLASS).unwrap_or_default();
-    let read = |name: &str| {
+    let entry = |name: &str, class: &str| {
+        let type_id = dti::type_id_of_class(class).unwrap_or_default();
         let holder = index
-            .holders(name, class)
+            .holders(name, type_id)
             .first()
-            .ok_or_else(|| format!("no {PALETTE_CLASS} entry {name}"))?;
-        let data = index
+            .ok_or_else(|| format!("no {class} entry {name}"))?;
+        index
             .read_entry(holder, &read_archive, &cipher)
-            .map_err(|error| error.to_string())?;
-        CharacterEditColorDef::read(&data, layout).map_err(|error| format!("{name}: {error}"))
+            .map_err(|error| error.to_string())
+    };
+    let color = |name: &str| {
+        CharacterEditColorDef::read(&entry(name, PALETTE_CLASS)?, layout)
+            .map_err(|error| format!("{name}: {error}"))
     };
     let [skin, hair, makeup] = PALETTE_ENTRIES;
-    let (skin, hair, makeup) = (read(skin)?, read(hair)?, read(makeup)?);
-    EditPalettes::new(&skin, &hair, &makeup).map_err(|error| error.to_string())
+    let colors = EditPalettes::new(&color(skin)?, &color(hair)?, &color(makeup)?)
+        .map_err(|error| error.to_string())?;
+    let texture = |name: &str| {
+        CharacterEditTexturePalette::read(&entry(name, TEXTURE_PALETTE_CLASS)?, layout)
+            .map_err(|error| format!("{name}: {error}"))
+    };
+    let textures = match set {
+        Some(set) => Some(
+            TexturePalettes::new(
+                &texture(EYEBROW_PALETTE)?,
+                &texture(set.makeup_palette())?,
+                &texture(set.scar_palette())?,
+            )
+            .map_err(|error| error.to_string())?,
+        ),
+        None => None,
+    };
+    Ok((colors, textures))
 }

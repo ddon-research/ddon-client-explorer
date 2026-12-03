@@ -20,10 +20,14 @@
 //! the Blinn-Phong exponent `n = fShininess` as a microfacet roughness: `alpha² = 2 / (n + 2)`,
 //! and glTF's roughness is `sqrt(alpha)`, so `(2 / (n + 2))^(1/4)`. The material's named states
 //! are in its `extras` under `ddon.states`, with what the document does not apply: an albedo
-//! blend map read at the view-space normal (`FUVViewNormal`) depends on the view.
+//! blend map read at the view-space normal (`FUVViewNormal`) depends on the view. A base UV
+//! offset a character edit gives a material is its base colour texture's
+//! `KHR_texture_transform` offset.
 
 use super::colors::{self, Variants};
 use super::edit_colors::{self, Edit, EditExtras};
+use super::edit_textures;
+use super::edit_variants::{self, RowMaterials, RowSource};
 use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
 use super::{Colors, Source};
@@ -387,6 +391,27 @@ pub(super) fn set_base_color(material: &mut Material, texture: Index<gltf::json:
     });
 }
 
+/// `material`'s base colour texture read at its coordinate plus `offset`, through
+/// `KHR_texture_transform`; whether it holds one and the offset moves it. The transform names
+/// the texture's own coordinate set, which the document needs as a number.
+fn set_uv_offset(material: &mut Material, offset: [f32; 2]) -> bool {
+    use gltf::json::extensions::texture::{Info, TextureTransform, TextureTransformOffset};
+    let Some(texture) = &mut material.pbr_metallic_roughness.base_color_texture else {
+        return false;
+    };
+    if offset.iter().all(|value| *value == 0.0) {
+        return false;
+    }
+    texture.extensions = Some(Info {
+        texture_transform: Some(TextureTransform {
+            offset: TextureTransformOffset(offset),
+            tex_coord: Some(texture.tex_coord),
+            ..TextureTransform::default()
+        }),
+    });
+    true
+}
+
 /// `material`'s `KHR_materials_specular` colour factor `color`.
 pub(super) fn set_specular_color(material: &mut Material, color: [f32; 3]) {
     let extensions = material.extensions.get_or_insert_with(Default::default);
@@ -465,21 +490,31 @@ pub(super) struct Applied<'s, 'a> {
     pub(super) edit: Option<&'s Edit<'a>>,
 }
 
+/// The materials [`build`] made beside the model's own, each list by the slot of the material
+/// they are of, to be pushed after the rest.
+#[derive(Default)]
+pub(super) struct Built {
+    /// Each coloured material's other colour sets.
+    pub(super) colors: Vec<(usize, Variants)>,
+    /// Each edited material's palette rows.
+    pub(super) rows: Vec<(usize, Vec<RowMaterials>)>,
+}
+
 /// Each of the model's materials as a glTF material pushed in slot order: its textures, alpha,
 /// specular and roughness, the character edit's constants written over its own, and its albedo
-/// program and colour mask baked; each coloured material's other colour sets, to be pushed after
-/// the rest.
+/// program and colour mask baked; each coloured material's other colour sets and each edited
+/// material's palette rows.
 pub(super) fn build(
     builder: &mut Builder,
     images: &mut Images,
     source: &Source<'_>,
     applied: &Applied<'_, '_>,
     maps: &mut [MaterialMap],
-) -> Vec<(usize, Variants)> {
+) -> Built {
     let Applied { colors, edit } = *applied;
     let count = source.model.materials.len();
     let names = EffectNames::new(source.effect);
-    let mut variants = Vec::new();
+    let mut built = Built::default();
     for (slot, material) in maps.iter_mut().enumerate() {
         let info = material
             .material
@@ -489,9 +524,13 @@ pub(super) fn build(
             .and_then(|index| source.materials?.named(index, &names).ok());
         let mut edited = None;
         let mut baked = None;
+        let mut uv_offset = None;
         if let Some(named) = &mut named {
             material.not_applied = not_applied(named);
             if let (Some(edit), Some(info)) = (edit, info) {
+                let textures = edit_textures::apply(named, material, info.id, edit, source, images);
+                material.not_applied.extend(textures.not_applied);
+                uv_offset = textures.uv_offset;
                 let (extras, not_applied) = edit_colors::apply(named, info.id, edit);
                 material.not_applied.extend(not_applied);
                 edited = Some(extras);
@@ -517,6 +556,9 @@ pub(super) fn build(
         if let Some(texture) = baked {
             set_base_color(&mut gltf_material, texture);
         }
+        if uv_offset.is_some_and(|offset| set_uv_offset(&mut gltf_material, offset)) {
+            uses(&mut builder.root, "KHR_texture_transform");
+        }
         material.alpha_warning = alpha(&mut gltf_material, info, draw.as_ref());
         if let Some(named) = &named {
             transparency(&mut gltf_material, named);
@@ -534,19 +576,35 @@ pub(super) fn build(
                 &mut gltf_material,
             ));
             match colors::colour(builder, images, &colouring, named, &mut gltf_material) {
-                Ok(found) => variants.push((slot, found)),
+                Ok(found) => built.colors.push((slot, found)),
+                Err(why) => material.color_warnings.push(why),
+            }
+            let rows = RowSource {
+                edit,
+                info,
+                named,
+                material: &gltf_material,
+                map: material,
+            };
+            match edit_variants::rows(builder, images, source, &rows) {
+                Ok(found) => built.rows.push((slot, found)),
                 Err(why) => material.color_warnings.push(why),
             }
         }
         builder.root.push(gltf_material);
     }
-    if builder.root.materials.iter().any(|material| {
+    uses_specular(&mut builder.root);
+    built
+}
+
+/// `KHR_materials_specular` listed where a material of `root` holds it.
+fn uses_specular(root: &mut gltf::json::Root) {
+    if root.materials.iter().any(|material| {
         material
             .extensions
             .as_ref()
             .is_some_and(|e| e.specular.is_some())
     }) {
-        uses(&mut builder.root, "KHR_materials_specular");
+        uses(root, "KHR_materials_specular");
     }
-    variants
 }

@@ -17,6 +17,7 @@
 //! Each material is built as [`super::materials`] builds it.
 
 use super::attributes;
+use super::edit_textures::{self, EditMap};
 use super::invert::{self, Target};
 use super::materials::Applied;
 use super::sidecar::{
@@ -24,7 +25,7 @@ use super::sidecar::{
 };
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
-use super::{colors, materials};
+use super::{colors, edit_variants, materials};
 use crate::gltf_builder::{Builder, Stored, Use, extras};
 use ddon_client::model::vertex::{self};
 use ddon_client::model::{Joint, Model, Primitive};
@@ -34,7 +35,7 @@ use gltf::json::mesh::{Mode, Semantic};
 use gltf::json::validation::Checked;
 use gltf::json::{Index, Material, Mesh, Node, Scene, Skin};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 /// `nDraw::MODE_DEFAULT` (`nDraw.h`): the `draw_mode` bit of the normal view's pass.
@@ -100,6 +101,16 @@ struct JointExtras {
     offset: [f32; 3],
 }
 
+/// The document's `extras`: its sidecar's name, the digest of the sidecar's model, and what a
+/// character edit gave the model beside its colours.
+#[derive(Serialize)]
+struct RootExtras<'a> {
+    model: String,
+    sidecar: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edit: Option<&'a EditMap>,
+}
+
 pub(super) fn export(
     source: &Source<'_>,
     applied: &Applied<'_, '_>,
@@ -116,7 +127,7 @@ pub(super) fn export(
         .iter()
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
-    let variants = materials::build(&mut builder, &mut images, source, applied, &mut materials);
+    let built = materials::build(&mut builder, &mut images, source, applied, &mut materials);
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
         .iter()
         .zip(&model.joints)
@@ -166,22 +177,39 @@ pub(super) fn export(
     }
     let color = applied
         .colors
-        .map(|colors| colors::variants(&mut builder, colors, variants, model.materials.len()));
+        .map(|colors| colors::variants(&mut builder, colors, built.colors, model.materials.len()));
+    let palette_variants = edit_variants::variants(&mut builder, built.rows);
     let mut sidecar = sidecar(source, primitives, materials, &positions);
     sidecar.color = color;
-    builder.root.extras = extras(&serde_json::json!({
-        "sidecar": format!("{name}.ddon.json"),
-        "model": digest(&sidecar.model),
-    }));
+    sidecar.edit = applied.edit.map(|edit| EditMap {
+        variants: palette_variants,
+        ..edit_textures::map(edit)
+    });
+    builder.root.extras = extras(&RootExtras {
+        sidecar: format!("{name}.ddon.json"),
+        model: digest(&sidecar.model),
+        edit: sidecar.edit.as_ref(),
+    });
+    let named = named_files(&builder.root, &sidecar.materials);
     let written = builder
         .write(container, name)
         .map_err(|why| ExportError(format!("the glTF document does not write: {why}")))?;
     Ok(Exported {
         document: written.document,
         buffer: written.buffer,
-        images: images.into_files(),
+        images: images.into_files(&named),
         sidecar,
     })
+}
+
+/// The image files the document's images and the sidecar's materials name.
+fn named_files(root: &gltf::json::Root, materials: &[MaterialMap]) -> BTreeSet<String> {
+    let images = root.images.iter().filter_map(|image| image.uri.clone());
+    let textures = materials
+        .iter()
+        .flat_map(|material| &material.textures)
+        .filter_map(|texture| texture.file.clone());
+    images.chain(textures).collect()
 }
 
 /// The sidecar of `source`'s model, its primitives and materials mapped.
@@ -217,6 +245,7 @@ fn sidecar(
         index_gaps: gaps(&model.indices, model.primitives.iter().map(index_range)),
         materials,
         color: None,
+        edit: None,
         dependencies: None,
     }
 }

@@ -10,6 +10,7 @@
 //! bytes no primitive covers, and each texture a material names with the file it was written to
 //! or why it was not.
 
+use super::edit_textures::EditMap;
 use ddon_client::Layout;
 use ddon_client::model::Model;
 /// A texture lookup: where it went, and the `.tex` file's bytes or why there are none.
@@ -49,6 +50,9 @@ pub struct Sidecar {
     /// The montage's colour sets the document's variants hold, where a montage was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ColorMap>,
+    /// What the character edit gave the model beside its colours, where an edit was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<EditMap>,
     /// The model's dependency tree: every resource it names, where each was found or why not,
     /// and what the export read and did not apply; `None` where no client folder was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
