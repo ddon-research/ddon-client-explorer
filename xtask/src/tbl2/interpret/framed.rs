@@ -1,13 +1,16 @@
 //! A resource's own `load(MtStream&)` read as a framed file: an `MtDataReader` over the stream,
-//! a `u32` magic and a `u32` version the body compares with constants, then reads the body
-//! makes into the resource's members, each recognized as a `loadData`'s are. The checks may be
-//! nested `if`s around the reads (`if (r.readU32() == 0x494D51) { if (r.readU32() == 1) {`),
-//! comparisons of temporaries or members read first (`if (magic == 0x544445)`), or one early
-//! return (`if (magic != 0x726173u || version != DATA_VERSION) { return false; }`). A body
-//! without both checks is not framed; a framed body with a read the generator does not
-//! recognize is refused with the statement.
+//! a `u32` magic and a `u32` or `u16` version the body compares with constants, then reads the
+//! body makes into the resource's members, each recognized as a `loadData`'s are. The checks
+//! may be nested `if`s around the reads (`if (r.readU32() == 0x494D51) { if (r.readU32() == 1)
+//! {`), comparisons of temporaries or members read first (`if (magic == 0x544445)`), or one
+//! early return (`if (magic != 0x726173u || version != DATA_VERSION) { return false; }`). A
+//! framed body with a read the generator does not recognize is refused with the statement.
+//!
+//! A body that compares nothing is framed when it reads nothing but reads the generator
+//! recognizes (`rAIPawnAutoMotionTbl::load`: two words it does not compare, then a list): each
+//! read, the words it discards too, is data. Otherwise it is not framed.
 
-use super::{Frame, Interpreter, Read, Refusal, State, Stmt, tree};
+use super::{Frame, Interpreter, Kind, Read, Refusal, State, Stmt, tree};
 use regex::Regex;
 
 /// The patterns of a framed load's own statements.
@@ -15,7 +18,7 @@ use regex::Regex;
 pub(crate) struct Shapes {
     /// `(&r)->readU32()`: a call through the reader's address, written as `r.readU32()`.
     through_address: Regex,
-    /// `u32 magic = r.readU32();`, `mMagic = r.readU32();`.
+    /// `u32 magic = r.readU32();`, `mMagic = r.readU32();`, `u32 version = r.readU16();`.
     header_read: Regex,
     /// `x == 0x494D51`, `r.readU32() == 1`, `version != DATA_VERSION`: one comparison.
     comparison: Regex,
@@ -33,7 +36,7 @@ impl Shapes {
     pub(crate) fn new() -> Result<Self, regex::Error> {
         Ok(Self {
             through_address: Regex::new(r"\(&(\w+)\)->")?,
-            header_read: Regex::new(r"^(?:[\w:]+ )?([\w.>-]+) = \w+\.readU32\(\);$")?,
+            header_read: Regex::new(r"^(?:[\w:]+ )?([\w.>-]+) = \w+\.read(U32|U16)\(\);$")?,
             comparison: Regex::new(r"^([\w.>()-]+) (==|!=) (0x[0-9A-Fa-f]+|\d+|\w+)u?$")?,
             reader: Regex::new(r"^(?:MtDataReader|MtSerializer) \w+\(.*\);$")?,
             word_local: Regex::new(r"^u32 (\w+);$")?,
@@ -43,25 +46,35 @@ impl Shapes {
     }
 }
 
-/// A framed load's magic and version and the reads after them.
+/// A framed load's magic and version, when it compares them, and the reads after them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Framed {
-    pub(crate) magic: u32,
-    pub(crate) version: u32,
+    pub(crate) compared: Option<Compared>,
     pub(crate) fields: Vec<Read>,
 }
 
-/// The two header words: what holds each once read, and the constant each is compared with.
+/// The magic and version a framed load compares, and the version's width.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Compared {
+    pub(crate) magic: u32,
+    pub(crate) version: u32,
+    /// [`Kind::U32`] or [`Kind::U16`].
+    pub(crate) version_kind: Kind,
+}
+
+/// The two header words: what holds each once read, its read's kind, and the constant each is
+/// compared with.
 #[derive(Debug, Default)]
 struct Header {
     names: Vec<String>,
+    kinds: Vec<Kind>,
     constants: [Option<u32>; 2],
     /// The `u32` locals declared so far, which a `readData` header read may fill.
     words: Vec<String>,
 }
 
-/// The name a direct `readU32()` in a condition stands for.
-const DIRECT: &str = "readU32()";
+/// A direct `readU32()` or `readU16()` in a condition, the read and its kind.
+const DIRECT: [(&str, Kind); 2] = [("readU32()", Kind::U32), ("readU16()", Kind::U16)];
 
 impl Interpreter<'_> {
     /// The framed reads of `lines`, a resource's `load(MtStream&)`, in the resource's frame:
@@ -89,19 +102,36 @@ impl Interpreter<'_> {
             .collect();
         let mut header = Header::default();
         let body = self.strip(frame, &tree(&lines), &mut header);
-        let [Some(magic), Some(version)] = header.constants else {
-            return Ok(None);
+        let compared = match (header.constants, header.kinds.as_slice()) {
+            ([Some(magic), Some(version)], [Kind::U32, version_kind @ (Kind::U32 | Kind::U16)]) => {
+                Some(Compared {
+                    magic,
+                    version,
+                    version_kind: version_kind.clone(),
+                })
+            }
+            ([None, None], []) => None,
+            _ => return Ok(None),
         };
         let mut state = State::default();
-        self.block(frame, &body?, &mut state, 0)?;
-        if state.reader.pending.is_some() {
-            return Err("a load from the buffer that the seek never moves past".to_owned());
+        let read = body.and_then(|body| self.block(frame, &body, &mut state, 0));
+        let pending = state.reader.pending.is_some();
+        match (compared, read) {
+            (Some(compared), Ok(())) if !pending => Ok(Some(Framed {
+                compared: Some(compared),
+                fields: state.out,
+            })),
+            (Some(_), Ok(())) => {
+                Err("a load from the buffer that the seek never moves past".to_owned())
+            }
+            (Some(_), Err(refusal)) => Err(refusal),
+            // A body that compares nothing is framed only when the generator reads all of it.
+            (None, Ok(())) if !pending && !state.out.is_empty() => Ok(Some(Framed {
+                compared: None,
+                fields: state.out,
+            })),
+            (None, _) => Ok(None),
         }
-        Ok(Some(Framed {
-            magic,
-            version,
-            fields: state.out,
-        }))
     }
 
     /// The statements without the reader's construction, the header's reads and the checks of
@@ -124,6 +154,11 @@ impl Interpreter<'_> {
                         && let Some(found) = shapes.header_read.captures(line)
                     {
                         header.names.push(found[1].to_owned());
+                        header.kinds.push(if &found[2] == "U16" {
+                            Kind::U16
+                        } else {
+                            Kind::U32
+                        });
                         continue;
                     }
                     if let Some(found) = shapes.word_local.captures(line) {
@@ -134,6 +169,7 @@ impl Interpreter<'_> {
                         && header.words.iter().any(|word| *word == found[1])
                     {
                         header.names.push(found[1].to_owned());
+                        header.kinds.push(Kind::U32);
                         continue;
                     }
                     if let Some(found) = shapes.kept_load.captures(line) {
@@ -220,11 +256,13 @@ impl Interpreter<'_> {
         header: &mut Header,
     ) -> Option<()> {
         let subject = captures[1].rsplit('.').next().unwrap_or_default();
-        let index = if subject == DIRECT {
+        let direct = DIRECT.iter().find(|(read, _)| *read == subject);
+        let index = if let Some((read, kind)) = direct {
             if header.names.len() >= 2 {
                 return None;
             }
-            header.names.push(DIRECT.to_owned());
+            header.names.push((*read).to_owned());
+            header.kinds.push(kind.clone());
             header.names.len() - 1
         } else {
             let name = &captures[1];

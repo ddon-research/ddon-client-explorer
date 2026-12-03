@@ -7,7 +7,7 @@ mod framed;
 mod inlined;
 mod members;
 
-pub(crate) use framed::Framed;
+pub(crate) use framed::{Compared, Framed};
 
 use super::source::Source;
 use regex::Regex;
@@ -33,6 +33,10 @@ pub(crate) enum Kind {
     Resource,
     /// `cBitSet<N>`: a word count and the words.
     Words,
+    /// `readDataArray` of an array of scalars: a `u32` count and that many values of `element`.
+    Values {
+        element: Box<Kind>,
+    },
     /// A counted list of records of `element`: a `u32` count and each record's reads.
     List {
         element: String,
@@ -103,6 +107,7 @@ pub(crate) struct Shapes {
     read_data: Regex,
     read_class: Regex,
     read_array: Regex,
+    read_values: Regex,
     assign_read: Regex,
     temp_read: Regex,
     discard_read: Regex,
@@ -133,6 +138,7 @@ impl Shapes {
             read_data: Regex::new(r"^nDDOIO::readData\((\w+), (.+)\);$")?,
             read_class: Regex::new(r"^nDDOIO::readClass\((\w+), (.+)\);$")?,
             read_array: Regex::new(r"^nDDOIO::readMtArray\((\w+), (.+)\);$")?,
+            read_values: Regex::new(r"^nDDOIO::readDataArray\((\w+), ([^,]+), [\w:]+\);$")?,
             assign_read: Regex::new(r"^([\w>.\[\]-]+) = (\w+)\.read(\w+)\(\)( != 0)?;$")?,
             temp_read: Regex::new(
                 r"^(?:const )?[\w:]+ (\w+) = (\w+)\.(?:::MtDataReader::)?read(\w+)\(\)( != 0)?;$",
@@ -264,6 +270,8 @@ struct State {
 struct Place {
     name: String,
     ty: Option<String>,
+    /// An array member's element type.
+    array: Option<String>,
     offset: Option<usize>,
 }
 
@@ -434,6 +442,10 @@ impl Interpreter<'_> {
         if let Some(found) = shapes.read_array.captures(line) {
             let place = self.place(frame, &found[2])?;
             return self.list(frame, &place, state, depth);
+        }
+        if let Some(found) = shapes.read_values.captures(line) {
+            let place = self.place(frame, &found[2])?;
+            return self.values(place, state);
         }
         if let Some(found) = shapes.temp_read.captures(line) {
             let kind = read_kind(&found[3], found.get(4).is_some())

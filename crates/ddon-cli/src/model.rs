@@ -18,6 +18,7 @@
 mod attributes;
 mod colors;
 mod document;
+mod edit_colors;
 mod export;
 mod import;
 mod invert;
@@ -27,6 +28,7 @@ mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
+pub use edit_colors::{Edit, SkinConstants, albedo_color, edit_skin};
 pub use lookup::{ClientTextures, TextureRoutes};
 pub use materials::roughness;
 pub use sidecar::{
@@ -44,6 +46,7 @@ use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::color::ItemColor;
 use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::{Effect, Shader};
+use materials::Applied;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -53,7 +56,7 @@ pub(crate) enum ModelCommand {
     /// Write a model as a glTF document (`.gltf` with a `.bin` buffer, or one `.glb`), its
     /// textures as PNG images beside it and a `.ddon.json` sidecar of what glTF has no place
     /// for; then list each primitive that was not exported, and exit 1 on any.
-    Export(ExportArgs),
+    Export(Box<ExportArgs>),
     /// Build a model again from a glTF document `model export` wrote and its `.ddon.json`
     /// sidecar, as edited: byte for byte where neither was; then list what the import changed.
     Import(ImportArgs),
@@ -118,6 +121,16 @@ pub(crate) struct ExportArgs {
     /// applies.
     #[arg(long, default_value_t = 0)]
     model_parts: u32,
+    /// The character edit (`.edt`) whose colours the model's materials take.
+    #[arg(long)]
+    edit: Option<PathBuf>,
+    /// The model the edit colours; `body` without it.
+    #[arg(long, value_enum, requires = "edit")]
+    edit_part: Option<edit_colors::PartArg>,
+    /// The archive that holds the edit palettes; without it, the client folder's
+    /// `rom/character_edit_common.arc`.
+    #[arg(long, requires = "edit")]
+    palettes: Option<PathBuf>,
 }
 
 /// The colour sets an export applies: the model's montage and the item's numbers that pick the
@@ -170,7 +183,15 @@ pub fn export(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
-    export::export(source, None, container, name)
+    export::export(
+        source,
+        &Applied {
+            colors: None,
+            edit: None,
+        },
+        container,
+        name,
+    )
 }
 
 /// [`export`]'s document, each material's colour mask baked by the montage's colour sets, each
@@ -181,7 +202,27 @@ pub fn export_colored(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
-    export::export(source, Some(colors), container, name)
+    let applied = Applied {
+        colors: Some(colors),
+        edit: None,
+    };
+    export::export(source, &applied, container, name)
+}
+
+/// [`export_colored`]'s document, or [`export`]'s without `colors`, with the character edit's
+/// constants written into each material's before any bake.
+pub fn export_edited(
+    source: &Source<'_>,
+    colors: Option<&Colors<'_>>,
+    edit: &Edit<'_>,
+    container: Container,
+    name: &str,
+) -> Result<Exported, ExportError> {
+    let applied = Applied {
+        colors,
+        edit: Some(edit),
+    };
+    export::export(source, &applied, container, name)
 }
 
 /// What an import reads: the glTF document, its sidecar, the effect file its layouts are in,
@@ -357,18 +398,20 @@ fn run_export(
         },
         None => None,
     };
-    let exported = match &montage {
-        Some(montage) => {
-            let colors = Colors {
-                montage,
-                item: ItemColor {
-                    model_parts: args.model_parts,
-                    color_no: args.color,
-                },
-            };
-            export_colored(&source, &colors, container, &name)
+    let colors = montage.as_ref().map(|montage| Colors {
+        montage,
+        item: ItemColor {
+            model_parts: args.model_parts,
+            color_no: args.color,
+        },
+    });
+    let edit = edit_colors::read(args, context)?;
+    let exported = match (&edit, &colors) {
+        (Some(edit), colors) => {
+            export_edited(&source, colors.as_ref(), &edit.edit(), container, &name)
         }
-        None => export(&source, container, &name),
+        (None, Some(colors)) => export_colored(&source, colors, container, &name),
+        (None, None) => export(&source, container, &name),
     };
     let exported = exported.map_err(|error| refused(error.0))?;
     write_files(&args.out, &name, &exported, out)

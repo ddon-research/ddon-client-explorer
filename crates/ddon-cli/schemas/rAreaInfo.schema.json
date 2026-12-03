@@ -51,7 +51,7 @@
       "description": "`rAreaInfo`'s reads, in the load's order.",
       "properties": {
         "area_info": {
-          "$ref": "#/$defs/List53"
+          "$ref": "#/$defs/List54"
         }
       },
       "required": [
@@ -74,7 +74,7 @@
         }
       ]
     },
-    "List53": {
+    "List54": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RAreaInfoCAreaInfo"
