@@ -23,11 +23,11 @@
 //! blend map read at the view-space normal (`FUVViewNormal`) depends on the view.
 
 use super::colors::{self, Variants};
-use super::document::{Builder, extras};
 use super::edit_colors::{self, Edit, EditExtras};
 use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
 use super::{Colors, Source};
+use crate::gltf_builder::{Builder, extras};
 use crate::texture::encode_png;
 use ddon_client::Text;
 use ddon_client::material::EffectNames;

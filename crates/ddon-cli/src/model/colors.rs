@@ -22,10 +22,10 @@
 //! material's own constants where it picks none; each set is a variant.
 
 use super::Colors;
-use super::document::Builder;
 use super::sidecar::ColorMap;
 use super::textures::{Images, rgba};
 use super::{Source, materials};
+use crate::gltf_builder::Builder;
 use crate::texture::encode_png;
 use ddon_client::material::NamedMaterial;
 use ddon_client::montage::color::ColorChoice;

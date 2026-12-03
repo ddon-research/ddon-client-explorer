@@ -19,6 +19,7 @@ use super::sidecar::{
     TrackMap, TrsMap,
 };
 use super::{ExportOptions, Exported, ListSource, ListSummary, MotionError, RigSource};
+use crate::gltf_builder;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::Key;
@@ -75,7 +76,7 @@ pub(super) fn export(
         .collect::<Result<_, _>>()?;
     let (mut root, mut bin) = match rig {
         RigSource::Model(model) => gltf_io::open(model)?,
-        RigSource::None => (gltf_io::empty_root(), Vec::new()),
+        RigSource::None => (gltf_builder::empty_root(), Vec::new()),
     };
     gltf_io::prefix_images(&mut root, &options.uri_prefix);
     let mut out = Output {
@@ -441,7 +442,7 @@ fn stored_rig(root: &mut Root, read: &[ReadList]) -> Result<RigMap, MotionError>
             node: root
                 .push(Node {
                     name: Some(format!("jnt_{no}")),
-                    extras: gltf_io::extras(&serde_json::json!({ "no": no })),
+                    extras: gltf_builder::extras(&serde_json::json!({ "no": no })),
                     ..Node::default()
                 })
                 .value(),
@@ -506,7 +507,7 @@ fn baked(
         };
         transforms(out, &mut animation, keyed, &placements, Scaled::No);
     }
-    animation.extras = gltf_io::extras(&serde_json::json!({
+    animation.extras = gltf_builder::extras(&serde_json::json!({
         "frame_num": map.frame_num,
         "loop_frame": map.loop_frame,
         "frames_per_second": ddon_client::pose::FRAMES_PER_SECOND,
@@ -658,7 +659,7 @@ fn stored(
     }
     map.chains.sort_by_key(|chain| chain.root_no);
     map.chains.dedup();
-    animation.extras = gltf_io::extras(&serde_json::json!({
+    animation.extras = gltf_builder::extras(&serde_json::json!({
         "frame_num": motion.frame_num,
         "loop_frame": motion.loop_frame,
         "frames_per_second": ddon_client::pose::FRAMES_PER_SECOND,

@@ -65,6 +65,7 @@ families!(
     texture_paths,
     vertex,
     camera,
+    collision,
 );
 
 /// Each family's classes the whole folder's checks read through `field`.

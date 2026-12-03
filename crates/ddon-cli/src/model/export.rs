@@ -17,7 +17,6 @@
 //! Each material is built as [`super::materials`] builds it.
 
 use super::attributes;
-use super::document::{Builder, Stored, Use, extras};
 use super::invert::{self, Target};
 use super::materials::Applied;
 use super::sidecar::{
@@ -26,6 +25,7 @@ use super::sidecar::{
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
 use super::{colors, materials};
+use crate::gltf_builder::{Builder, Stored, Use, extras};
 use ddon_client::model::vertex::{self};
 use ddon_client::model::{Joint, Model, Primitive};
 use gltf::json::accessor::{ComponentType, Type};
@@ -173,19 +173,12 @@ pub(super) fn export(
         "sidecar": format!("{name}.ddon.json"),
         "model": digest(&sidecar.model),
     }));
-    let uri = match container {
-        Container::Gltf => Some(format!("{name}.bin")),
-        Container::Glb => None,
-    };
-    let (root, bin) = builder.finish(uri);
-    let document = match container {
-        Container::Gltf => root.to_vec_pretty().map_err(document_error)?,
-        Container::Glb => glb(&root, &bin)?,
-    };
-    let buffer = (container == Container::Gltf && !bin.is_empty()).then_some(bin);
+    let written = builder
+        .write(container, name)
+        .map_err(|why| ExportError(format!("the glTF document does not write: {why}")))?;
     Ok(Exported {
-        document,
-        buffer,
+        document: written.document,
+        buffer: written.buffer,
         images: images.into_files(),
         sidecar,
     })
@@ -225,29 +218,6 @@ fn sidecar(
         materials,
         color: None,
     }
-}
-
-fn document_error(error: impl std::fmt::Display) -> ExportError {
-    ExportError(format!("the glTF document does not write: {error}"))
-}
-
-/// A `.glb` file of `root` and its buffer.
-fn glb(root: &gltf::json::Root, bin: &[u8]) -> Result<Vec<u8>, ExportError> {
-    let mut json = root.to_vec().map_err(document_error)?;
-    while !json.len().is_multiple_of(4) {
-        json.push(b' ');
-    }
-    let length = 12 + 8 + json.len() + if bin.is_empty() { 0 } else { 8 + bin.len() };
-    let glb = gltf::binary::Glb {
-        header: gltf::binary::Header {
-            magic: *b"glTF",
-            version: 2,
-            length: u32::try_from(length).map_err(document_error)?,
-        },
-        json: json.into(),
-        bin: (!bin.is_empty()).then(|| bin.into()),
-    };
-    glb.to_vec().map_err(document_error)
 }
 
 /// The name of the input layout `primitive`'s handle names.
