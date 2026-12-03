@@ -293,7 +293,7 @@ fn every_motion_list_s_tracks_read_decode_and_encode_back() {
 }
 
 /// Leo's lists under the client's `rom` folder: his own motion sets, then his event motions.
-const LEO: [&str; 29] = [
+pub(crate) const LEO: [&str; 29] = [
     "npc/npc_co_fsm/obj/np/np400000/motion/np400000_fsm/np400000_fsm.lmt",
     "npc/npc_co_fsm/obj/np/np400000/motion/np400000_sp/np400000_sp_fsm.lmt",
     "npc/npc_co_fsm/obj/np/np400000/motion/np400000_ss/np400000_ss.lmt",
