@@ -1,10 +1,12 @@
 //! The enemy montages: what every `.dme` holds (its counts, the groups, bytes and types its
 //! parts take), the data checks the montages rely on (reported as warnings with their
-//! counts), and two enemies' parts computed from their named files.
+//! counts), and two enemies' parts computed from their named files. An enemy's think data and
+//! a flying enemy's parameters, each read from its named file and written back.
 
 use crate::parts::{has_extension, listed};
 use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_client::Layout;
+use ddon_client::char_param_enemy::CharParamEnemy;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use ddon_client::montage::parts::Part;
@@ -14,9 +16,10 @@ use ddon_client::think_data::{ThinkData, ThinkTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-// The enemy montages, counted by version status.
+// The enemy classes, counted by version status; the parameters cross to the PS4 and back.
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rDDOModelMontageEm", "rkThinkData"],
+    versioned: &["rDDOModelMontageEm", "rkThinkData", "rCharParamEnemy"],
+    same_crossed: &["rCharParamEnemy"],
     ..FamilyInfo::NONE
 };
 
@@ -354,7 +357,29 @@ fn an_enemys_think_data_gives_its_tables_and_writes_back() {
     let rows = |tables: &Vec<ThinkTable>| tables.iter().map(|table| table.0.len()).sum();
     // 38 tables, the first of 11 rows, 495 rows in all.
     assert_eq!(tables.map(Vec::len), Some(38));
-    assert_eq!(tables.and_then(|tables| tables.first()).map(|table| table.0.len()), Some(11));
+    let first = tables.and_then(|tables| tables.first());
+    assert_eq!(first.map(|table| table.0.len()), Some(11));
     assert_eq!(tables.map(rows), Some(495_usize));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn a_flying_enemys_parameters_give_its_values_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "EM/EM100105/obj/em/em015300/params/em015300.cpe";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = CharParamEnemy::read(&bytes, Layout::Pc).expect("reads");
+    let values = match &model {
+        CharParamEnemy::V10(param) => Some((
+            param.enemy.attack_base_phys.0,
+            param.enemy.evaluation_pl_jobs.0.len(),
+            param.fly.as_ref().map(|fly| fly.hover_altitude.0.len()),
+        )),
+        CharParamEnemy::Unknown { .. } => None,
+    };
+    // A physical attack base of 170, a weight for each of ten jobs, four hover altitudes.
+    assert_eq!(values, Some((170.0, 10, Some(4))));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

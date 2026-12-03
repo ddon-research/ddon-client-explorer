@@ -34,6 +34,7 @@
 //! - [`browser_font`] (rBrowserFont)
 //! - [`camera_list`] (rCameraList, an event's camera cuts)
 //! - [`catalog`], which class reads which file
+//! - [`char_param_enemy`] (rCharParamEnemy)
 //! - [`character_edit`] (rCharacterEdit)
 //! - [`collision`] (rCollision)
 //! - [`container`], the archives (ARC, ARCC and ARCS) that hold the files
@@ -106,6 +107,7 @@ pub mod browser_font;
 mod bytes;
 pub mod camera_list;
 pub mod catalog;
+pub mod char_param_enemy;
 pub mod character_edit;
 pub mod collision;
 pub mod container;
