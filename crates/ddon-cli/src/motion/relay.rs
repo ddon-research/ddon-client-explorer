@@ -98,18 +98,42 @@ pub(super) fn frames_change(track: &Track<'_>, values: &[[f32; 4]]) -> Change {
     Change::Keys(simplified(values, half, rotation))
 }
 
+/// A track's values at every frame from 0 as its keys, one at each frame.
+pub(super) fn every_frame(values: &[[f32; 4]]) -> Change {
+    Change::Keys(
+        values
+            .iter()
+            .enumerate()
+            .map(|(frame, value)| key(frame, *value))
+            .collect(),
+    )
+}
+
 /// The fewest keys, from frame 0 to the last, whose interpolation gives each of `values` within
-/// `tolerance`.
+/// `tolerance`; the frames where a component is least or greatest are always keys, so that the
+/// keys' range is the values'.
 fn simplified(values: &[[f32; 4]], tolerance: [f32; 4], rotation: bool) -> Vec<FrameValue> {
     let mut keys = Vec::new();
     let Some(last) = values.len().checked_sub(1) else {
         return keys;
     };
+    let mut extremes = std::collections::BTreeSet::new();
+    for at in 0..4 {
+        let by = |a: &&[f32; 4], b: &&[f32; 4]| a[at].total_cmp(&b[at]);
+        let position = |found: Option<&[f32; 4]>| {
+            found.and_then(|found| values.iter().position(|value| std::ptr::eq(value, found)))
+        };
+        extremes.extend(position(values.iter().min_by(by)));
+        extremes.extend(position(values.iter().max_by(by)));
+    }
     let mut start = 0;
     keys.push(key(start, values[start]));
     while start < last {
         let mut end = start + 1;
-        while end < last && spans(values, start, end + 1, tolerance, rotation) {
+        while end < last
+            && !extremes.contains(&end)
+            && spans(values, start, end + 1, tolerance, rotation)
+        {
             end += 1;
         }
         keys.push(key(end, values[end]));

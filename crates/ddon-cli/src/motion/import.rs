@@ -216,19 +216,68 @@ fn motion_outcomes(
         }
     }
     let relays = refused_relays(asked.relays, &mut outcomes);
-    let before = image.clone();
-    let relaid = relay(map.index, &relays, image, &mut outcomes);
-    if let (Some(on), false) = (on, relaid.is_empty()) {
-        let wrong: Vec<usize> = unheld(on, motion_at, &relaid, animation, image, list)?
-            .into_iter()
-            .map(|unheld| unheld.track)
-            .collect();
-        if !wrong.is_empty() {
-            *image = before;
-            relay_again(map.index, relays, &wrong, image, &mut outcomes);
-        }
+    if let Some(on) = on {
+        let checking = Checking {
+            on,
+            motion_at,
+            animation,
+            list,
+        };
+        relay_checked(&checking, relays, image, &mut outcomes)?;
+    } else {
+        relay(map.index, &relays, image, &mut outcomes);
     }
     Ok(outcomes)
+}
+
+/// What checks a motion's tracks laid out again on its model: the model, the motion before its
+/// edits, the document's channels and the list.
+struct Checking<'a> {
+    on: OnModel<'a>,
+    motion_at: (usize, &'a Motion<'a>),
+    animation: &'a BTreeMap<(usize, PathKey), Keys>,
+    list: &'a ListMap,
+}
+
+/// `relays` written into `image` and checked against the document on every frame: a track
+/// whose fewest keys do not give its values within one step is laid out again with a key at
+/// every frame, and one that still does not is `not-applied`.
+fn relay_checked(
+    checking: &Checking<'_>,
+    mut relays: Vec<(usize, Change)>,
+    image: &mut Vec<u8>,
+    outcomes: &mut [Outcome],
+) -> Result<(), MotionError> {
+    let Checking {
+        on,
+        motion_at,
+        animation,
+        list,
+    } = *checking;
+    let before = image.clone();
+    let relaid = relay(motion_at.0, &relays, image, outcomes);
+    let wrong = unheld(on, motion_at, &relaid, animation, image, list)?;
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    let mut retried = Vec::new();
+    for Unheld { track, values } in wrong {
+        if let Some(slot) = relays.iter_mut().find(|(index, _)| *index == track) {
+            slot.1 = relay::every_frame(&values);
+        }
+        retried.push(track);
+    }
+    *image = before.clone();
+    relay(motion_at.0, &relays, image, outcomes);
+    let wrong: Vec<usize> = unheld(on, motion_at, &retried, animation, image, list)?
+        .into_iter()
+        .map(|unheld| unheld.track)
+        .collect();
+    if !wrong.is_empty() {
+        *image = before;
+        relay_again(motion_at.0, relays, &wrong, image, outcomes);
+    }
+    Ok(())
 }
 
 /// `relays` written again into `image` but those of `wrong`, which are `not-applied`: their
