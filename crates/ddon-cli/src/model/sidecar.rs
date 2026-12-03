@@ -7,8 +7,9 @@
 //! stored, where glTF's nodes and inverse bind matrices hold them with their last row exactly
 //! 0, 0, 0, 1). Beside them: how the positions scale, each primitive's elements and the glTF
 //! attribute each went to, the values glTF cannot hold, the buffer
-//! bytes no primitive covers, and each texture a material names with the file it was written to
-//! or why it was not.
+//! bytes no primitive covers, the vertices and indices of each primitive the normal view does
+//! not draw, and each texture a material names with the file it was written to or why it was
+//! not.
 
 use super::edit_textures::EditMap;
 use ddon_client::Layout;
@@ -143,6 +144,11 @@ pub struct PrimitiveMap {
     /// stays in the document for the import, and no scene draws it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<Hidden>,
+    /// The bytes of a primitive the normal view does not draw, as the model's buffers hold
+    /// them: an import takes them where the document has no mesh for the primitive, as one
+    /// written by an editor that keeps only the meshes a node names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored: Option<StoredBytes>,
     /// The values glTF cannot hold (a float that is not finite, a normal or tangent of no
     /// length), by attribute: each vertex's values as they were before glTF's replaced them.
     pub replaced: BTreeMap<String, Vec<Replaced>>,
@@ -157,6 +163,27 @@ pub enum Hidden {
     NotInDefaultPass,
     /// Its `lod` mask lacks the first level of detail.
     LowerLod,
+}
+
+impl Hidden {
+    /// The reason in words.
+    #[must_use]
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::NotInDefaultPass => "drawn in no default pass",
+            Self::LowerLod => "a lower level of detail",
+        }
+    }
+}
+
+/// A primitive's vertices and indices as the model's vertex and index buffers hold them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredBytes {
+    #[serde(with = "base64_bytes")]
+    pub vertices: Vec<u8>,
+    #[serde(with = "base64_bytes")]
+    pub indices: Vec<u8>,
 }
 
 /// A vertex's values of an attribute before they were replaced, as `f32` bit patterns.

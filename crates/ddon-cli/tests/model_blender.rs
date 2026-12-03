@@ -1,5 +1,6 @@
 //! A model exported to glTF, imported into Blender and written back by it, then imported with
-//! its sidecar: the model reads back with its counts, indices and bounds agreeing. Blender is
+//! its sidecar: the model reads back with every primitive, the one the normal view does not
+//! draw as stored, a moved mesh moved, and its counts, indices and bounds agreeing. Blender is
 //! the program `BLENDER` names, or `blender` on the path; without it the test reports
 //! `unavailable` and checks nothing.
 #![expect(
@@ -8,6 +9,7 @@
 )]
 
 mod model_fixture;
+mod model_two_primitives;
 
 use ddon_cli::model::{Container, ImportSource, Source, export, import};
 use ddon_client::Layout;
@@ -16,17 +18,26 @@ use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::Effect;
 use model_fixture::{effect, element, extra, model};
+use model_two_primitives::two_primitives;
+use rstest::rstest;
 use std::path::PathBuf;
 use std::process::Command;
 
-/// Blender's command: import the first file's glTF and write it as the second, with the
-/// meshes' `extras`, the custom attributes and every joint influence.
+/// Blender's command: import the first file's glTF, move every vertex of each primitive's mesh
+/// by the third argument along x, and write it as the second file, with the meshes' `extras`
+/// and the three options an import needs: the custom attributes, the tangents and every joint
+/// influence.
 const ROUND_TRIP: &str = "import bpy, sys
 args = sys.argv[sys.argv.index('--') + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=args[0])
+for o in bpy.data.objects:
+    if o.type == 'MESH' and o.name.startswith('primitive_'):
+        for v in o.data.vertices:
+            v.co.x += float(args[2])
+        o.data.update()
 bpy.ops.export_scene.gltf(filepath=args[1], export_format='GLB', export_extras=True, \
-export_attributes=True, export_all_influences=True)";
+export_attributes=True, export_tangents=True, export_all_influences=True)";
 
 fn blender() -> Option<PathBuf> {
     std::env::var_os("BLENDER")
@@ -35,8 +46,24 @@ fn blender() -> Option<PathBuf> {
         .or_else(|| which::which("blender").ok())
 }
 
-#[test]
-fn a_model_written_back_by_blender_imports_through_the_readers_invariants() {
+/// The positions of primitive `index` of `model`.
+fn positions(model: &Model, index: usize, layouts: &Effect) -> Vec<Vec<f32>> {
+    let vertices = model
+        .vertices(index, layouts, Layout::Pc)
+        .expect("the vertices decode");
+    (0..vertices.count)
+        .map(|vertex| {
+            vertices
+                .semantic("Position", 0, vertex)
+                .expect("a position")
+        })
+        .collect()
+}
+
+#[rstest]
+#[case::unedited(0.0)]
+#[case::a_mesh_moved(1.0)]
+fn a_model_written_back_by_blender_imports_whole(#[case] moved: f32) {
     let Some(blender) = blender() else {
         eprintln!("blender: unavailable (BLENDER names no program and none is on the path)");
         return;
@@ -46,14 +73,28 @@ fn a_model_written_back_by_blender_imports_through_the_readers_invariants() {
             element("Joint", 0, Format::U8, 4, 12),
             element("Weight", 0, Format::U8N, 4, 16),
             element("Normal", 0, Format::S8N, 3, 20),
-            element("TexCoord", 0, Format::F16, 2, 24),
+            element("Tangent", 0, Format::S8N, 4, 24),
+            element("TexCoord", 0, Format::F16, 2, 28),
         ],
-        &[0, 1, 0, 0, 128, 127, 0, 0, 0, 0, 127, 0, 0, 0x38, 0, 0x3c],
+        &[
+            0, 1, 0, 0, 128, 127, 0, 0, 0, 0, 127, 0, 127, 0, 0, 127, 0, 0x38, 0, 0x3c,
+        ],
     );
-    let mut original = model(&vertex, 2);
+    // The second primitive is a lower level of detail, which the normal view does not draw.
+    let mut original = two_primitives(model(&vertex, 2), 1, 0x0e);
     // Bounds that hold every vertex, as the invariant checks.
     original.bounding_box = [-1.0, -1.0, -1.0, 0.0, 2.0, 1.0, 1.0, 0.0];
     original.bounding_sphere = [0.0, 0.0, 0.0, 3.0];
+    // Each joint's inverse matrix as the model stores it for a joint at the origin,
+    // `T(offset) · S(scale)`, so that the skin binds the mesh where its vertices are.
+    let quantisation = original.quantisation();
+    let [x, y, z] = quantisation.offset;
+    let scale = quantisation.scale;
+    for joint in &mut original.joints {
+        joint.inverse = [
+            scale, 0.0, 0.0, 0.0, 0.0, scale, 0.0, 0.0, 0.0, 0.0, scale, 0.0, x, y, z, 1.0,
+        ];
+    }
     let layouts = effect(&vertex);
     let no_texture =
         |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
@@ -73,6 +114,7 @@ fn a_model_written_back_by_blender_imports_through_the_readers_invariants() {
         .args(["-b", "--factory-startup", "--python-expr", ROUND_TRIP, "--"])
         .arg(&written)
         .arg(&back)
+        .arg(moved.to_string())
         .output()
         .expect("blender runs");
     assert!(
@@ -90,18 +132,39 @@ fn a_model_written_back_by_blender_imports_through_the_readers_invariants() {
     })
     .expect("blender's document imports");
     eprintln!("blender: {:?}", imported.notes);
+    assert!(
+        imported.notes.iter().any(|note| note
+            == "primitive 1 (a lower level of detail, which the normal view does not draw) has \
+                no mesh in the document: kept as the model stores it"),
+        "{:?}",
+        imported.notes
+    );
     let bytes = ModelFile::V210(imported.model)
         .write(Layout::Pc)
         .expect("the model writes");
-    let unedited = ModelFile::V210(original.clone())
-        .write(Layout::Pc)
-        .expect("the original writes");
-    eprintln!("blender: byte for byte: {}", bytes == unedited);
     let read = match ModelFile::read(&bytes, Layout::Pc) {
         Ok(ModelFile::V210(model)) => Some(model),
         _ => None,
     }
     .expect("the imported model reads back");
+    assert_eq!(read.primitives.len(), 2, "every primitive is kept");
+    let stored = |model: &Model| {
+        let range = model.primitives[1].vertex_range().expect("a range");
+        model.vertices[range].to_vec()
+    };
+    assert_eq!(stored(&read), stored(&original), "the primitive not drawn");
+    let before = positions(&original, 0, &layouts);
+    let after = positions(&read, 0, &layouts);
+    let near = |a: &[f32], b: &[f32]| {
+        (a[0] + moved - b[0]).abs() < 1e-4
+            && (a[1] - b[1]).abs() < 1e-4
+            && (a[2] - b[2]).abs() < 1e-4
+    };
+    assert!(
+        before.iter().all(|a| after.iter().any(|b| near(a, b)))
+            && after.iter().all(|b| before.iter().any(|a| near(a, b))),
+        "{before:?} moved by {moved} along x are {after:?}"
+    );
     holds_the_invariants(&read, &layouts);
 }
 
@@ -126,11 +189,13 @@ fn holds_the_invariants(read: &Model, layouts: &Effect) {
         let start = usize::try_from(primitive.index_ofs).expect("an index") * 2;
         let end = start + usize::try_from(primitive.index_num).expect("a count") * 2;
         let indices = read.indices[start..end].as_chunks::<2>().0;
+        let first = primitive.vertex_ofs;
         assert!(
-            indices
-                .iter()
-                .all(|pair| u16::from_le_bytes(*pair) < primitive.vertex_num),
-            "every index names a vertex"
+            indices.iter().all(|pair| {
+                let stored = u32::from(u16::from_le_bytes(*pair));
+                (first..first + u32::from(primitive.vertex_num)).contains(&stored)
+            }),
+            "every index names a vertex of its primitive"
         );
         eprintln!(
             "blender: primitive {index}: {} vertices, {} indices",
