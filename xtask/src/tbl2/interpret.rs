@@ -3,8 +3,11 @@
 //! with a read the generator does not recognize is refused with that statement, never guessed.
 
 mod embedded;
+mod framed;
 mod inlined;
 mod members;
+
+pub(crate) use framed::Framed;
 
 use super::source::Source;
 use regex::Regex;
@@ -121,6 +124,7 @@ pub(crate) struct Shapes {
     local: Regex,
     reference: Regex,
     inlined: inlined::Shapes,
+    framed: framed::Shapes,
 }
 
 impl Shapes {
@@ -137,9 +141,9 @@ impl Shapes {
             assign_temp: Regex::new(
                 r"^([\w>.\[\]-]+) = (?:static_cast<[\w ]+>\()?(\w+)\)?( != 0)?;$",
             )?,
-            held: Regex::new(r"^[\w:]+\* (\w+) = &(.+);$")?,
+            held: Regex::new(r"^[\w:]+(?: [\w:]+)?\* (\w+) = &(.+);$")?,
             raw_read: Regex::new(
-                r"^\w+\.read\(static_cast<void\*>\((&?[\w>.\[\]-]+)\), (\w+) \* 4u\);$",
+                r"^\w+\.read\((?:static_cast<void\*>\()?(&?[\w>.\[\]-]+)\)?, (\w+) \* 4u\);$",
             )?,
             load: Regex::new(r"^(.+?)(?:->|\.)(load|loadData)\((\w+)\);$")?,
             load_root: Regex::new(r"^(?:\w+ = )?(.+?)->loadRoot\(\w+\);$")?,
@@ -160,6 +164,7 @@ impl Shapes {
             local: Regex::new(r"^([\w:]+(?: [\w:]+)?) (\w+);$")?,
             reference: Regex::new(r"^[\w:]+(?:&|\*) (\w+) = (\w+->[\w.\[\]]+);$")?,
             inlined: inlined::Shapes::new()?,
+            framed: framed::Shapes::new()?,
         })
     }
 }
@@ -378,6 +383,28 @@ impl Interpreter<'_> {
                     name: found[2].to_owned(),
                     kind,
                     offset: None,
+                });
+                return Ok(());
+            }
+            // `readData(r, cResource*&)`: a class name and, when it is not empty, a path, read
+            // into any resource pointer cast to it; `readData(r, MT_STR, N)`: a string to its
+            // NUL (`MtDataReader::readString`), whatever `N` keeps.
+            let resource = found[2]
+                .strip_prefix("reinterpret_cast<cResource*&>(")
+                .and_then(|path| path.strip_suffix(')'));
+            let string = found[2]
+                .rsplit_once(", ")
+                .filter(|(_, size)| size.trim_end_matches('u').parse::<usize>().is_ok())
+                .map(|(path, _)| path);
+            let special = resource
+                .map(|path| (path, Kind::Resource))
+                .or_else(|| string.map(|path| (path, Kind::String)));
+            if let Some((path, kind)) = special {
+                let place = self.place(frame, path)?;
+                state.out.push(Read {
+                    name: place.name,
+                    kind,
+                    offset: place.offset,
                 });
                 return Ok(());
             }

@@ -20,7 +20,7 @@ struct Oversized {
 
 /// The generated tables, which the pin leaves alone: no one edits them, and the generators that
 /// write them are pinned like every other file.
-const GENERATED: [&str; 1] = [crate::tbl2::TABLE];
+const GENERATED: [&str; 2] = [crate::tbl2::TABLE, crate::tbl2::framed::TABLE];
 
 /// Fails naming every `.rs` file under [`SOURCE_DIRS`] past [`MAX_LINES`].
 pub(crate) fn check(root: &Path) -> Result<()> {
