@@ -9,6 +9,8 @@
 //! write the same fields in the same order. No value is a pointer, so the PC and PS4 layouts
 //! are the same bytes.
 
+pub mod colors;
+
 use crate::core::model;
 use crate::core::{Ctx, FieldTable, FieldType, Ps4Route, Rest, resource};
 use crate::parts_display::Scars;
