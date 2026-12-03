@@ -58,7 +58,7 @@ pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
         steps: vec![Step::Schemas, Step::Lint, Step::Deny, Step::Coverage],
         closing: format!(
             "check ran no client suite: `cargo xtask conformance <family>...` runs the families \
-             a change touched, and `cargo xtask conformance` alone every suite, the milestone \
+             a change touched, and `cargo xtask conformance` alone every row, the milestone \
              run{with_folder}"
         ),
     }
@@ -69,12 +69,12 @@ pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
 pub enum Profile {
     /// The development build, for the tests a filter names.
     Debug,
-    /// The release build, for every suite.
+    /// The release build, for every test.
     Release,
 }
 
 impl Profile {
-    /// The profile for a run with these filters: release for every suite, debug for a part.
+    /// The profile for a run with these filters: release for every test, debug for a part.
     pub fn of(filters: &[String]) -> Self {
         if filters.is_empty() {
             Self::Release
