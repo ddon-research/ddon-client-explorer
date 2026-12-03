@@ -118,7 +118,7 @@ fn every_pads_parameter_comes_before_every_cameras() {
     Error::Truncated { what: "the parameter buffer", at: 16 }
 )]
 #[case::a_count_past_the_buffer(
-    |b: Vec<u8>| set_word(b, 12, 30 | 8 << 16),
+    |b: Vec<u8>| set_word(b, 12, 30 + (8 << 16)),
     Error::Truncated { what: "the parameter buffer", at: 16 }
 )]
 #[case::a_parameter_past_the_buffer(

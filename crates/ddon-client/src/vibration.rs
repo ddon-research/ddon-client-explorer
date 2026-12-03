@@ -108,9 +108,9 @@ struct Index {
     #[field(bits = "CamVibType:8, CamVibParamOffset:24")]
     cam: u32,
     #[field(name = "VIBIndex3208")]
-    index_3208: u32,
+    word_3208: u32,
     #[field(name = "VIBIndex320c")]
-    index_320c: u32,
+    word_320c: u32,
 }
 
 /// `VIB_PAD_SINGLE`: `VIB_COMMON`'s members, then the high and the low motor's rumble.
@@ -320,8 +320,8 @@ fn read_list(size: u32, list_num: u16) -> BinResult<Vec<Entry>> {
         .map(|((index, pad), cam)| Entry {
             pad,
             cam,
-            index_3208: index.index_3208,
-            index_320c: index.index_320c,
+            index_3208: index.word_3208,
+            index_320c: index.word_320c,
         })
         .collect())
 }
@@ -351,6 +351,10 @@ fn index_word(named: bool, device: Device, top: &mut usize) -> Result<u32, Error
 /// The indices, each with its parameters' types and offsets, then every pad's parameter and
 /// every camera's.
 #[binrw::writer(writer, endian)]
+#[expect(
+    clippy::ptr_arg,
+    reason = "binrw's writer takes the field by reference"
+)]
 fn write_list(list: &Vec<Entry>) -> BinResult<()> {
     let pos = position(writer)?;
     let mut top = INDEX_SIZE * list.len();
@@ -368,8 +372,8 @@ fn write_list(list: &Vec<Entry>) -> BinResult<()> {
         let index = Index {
             pad,
             cam,
-            index_3208: entry.index_3208,
-            index_320c: entry.index_320c,
+            word_3208: entry.index_3208,
+            word_320c: entry.index_320c,
         };
         index.write_options(writer, endian, ())?;
     }

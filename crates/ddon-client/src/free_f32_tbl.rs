@@ -9,12 +9,16 @@
 //! The model keeps each tag's offset as the file holds it and the floats after the tags in the
 //! file's order; the writer computes `TagNum`. A tag's pointer is four bytes in a PC file and
 //! eight in a PS4 file, whose offsets differ with it, so the PS4 layout is refused by name.
+#![expect(
+    clippy::unit_arg,
+    reason = "binrw passes the unit to a parser that takes no argument"
+)]
 
 use crate::Error;
 use crate::core::model;
-use crate::core::{FieldTable, Ps4Route, Rest, resource};
+use crate::core::{FieldTable, Ps4Route, Rest, position, resource, stream_end};
 use crate::tbl2::types::{F32, List};
-use binrw::binrw;
+use binrw::{BinRead, BinResult, binrw};
 
 /// What a PS4 file is refused for.
 pub const PS4_WHAT: &str = "rFreeF32Tbl's PS4 layout";
@@ -58,7 +62,7 @@ pub struct Table {
     pub tags: List<Tag>,
     /// The floats after the tags, to the file's end.
     #[field(name = "the floats", kind = "f32[]")]
-    #[br(parse_with = binrw::helpers::until_eof)]
+    #[br(parse_with = read_floats)]
     pub values: Vec<F32>,
 }
 
@@ -79,4 +83,13 @@ pub struct Tag {
     /// `pVal`: the offset of the tag's first float from the file's start.
     #[field(name = "pVal", member_offset = 0x8)]
     pub val: u32,
+}
+
+/// The floats from the stream's position to its end; bytes short of a float stay unread.
+#[binrw::parser(reader, endian)]
+fn read_floats() -> BinResult<Vec<F32>> {
+    let room = stream_end(reader)?.saturating_sub(position(reader)?);
+    (0..room / 4)
+        .map(|_| F32::read_options(reader, endian, ()))
+        .collect()
 }
