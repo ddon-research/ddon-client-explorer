@@ -61,7 +61,8 @@ const PATH: usize = 64;
     ext = "mrl",
     magic = 0x004c_524d_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING),
-    season2 = V34
+    season2 = V34,
+    region = V34.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
