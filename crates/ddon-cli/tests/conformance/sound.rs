@@ -4,7 +4,7 @@
 //! byte and have every Ogg page checked, and a sample of them decodes to WAV.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, format_of, run_cli};
-use crate::support::{shown, walked};
+use crate::support::{rom, shown, walked};
 use ddon_cli::verify;
 use ddon_client::Layout;
 use ddon_client::catalog::{Kind, ResourceId};
@@ -12,12 +12,19 @@ use ddon_client::core::Resource;
 use ddon_client::sound_bank::SoundBank;
 use ddon_client::sound_request::SoundRequest;
 use ddon_client::sound_source_ogg::OggVorbis;
+use ddon_client::sound_sub_mixer::SoundSubMixer;
 use ddon_client::stream_request::SoundStreamRequest;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rSoundBank", "rSoundRequest", "rSoundStreamRequest"],
+    versioned: &[
+        "rSoundBank",
+        "rSoundRequest",
+        "rSoundStreamRequest",
+        "rSoundSubMixer",
+    ],
+    same_crossed: &["rSoundSubMixer"],
     beside_rom: &[OggVorbis::CLASS],
     ..FamilyInfo::NONE
 };
@@ -229,4 +236,50 @@ fn a_sample_of_the_streams_decodes_to_wav() {
         sample.len(),
         streams.len()
     );
+}
+
+#[test]
+fn a_sub_mixer_gives_its_faders_and_writes_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "sound/sound_common/sound/set/submix/smx/mix509_quest.smxr";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = SoundSubMixer::read(&bytes, Layout::Pc).expect("reads");
+    let mixer = match &model {
+        SoundSubMixer::V1(mixer) => Some((mixer.active, mixer.priority, mixer.faders.0.len())),
+        SoundSubMixer::Unknown { .. } => None,
+    };
+    // Active, at priority -2, with 35 faders.
+    assert_eq!(mixer, Some((1, -2, 35)));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn the_reverb_and_equalizer_lists_give_their_records_and_write_back() {
+    use ddon_client::sound_eq::SoundEq;
+    use ddon_client::sound_reverb::SoundReverb;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let bytes = std::fs::read(rom.join("sound/sound_common/sound/set/rv/snd_reverb_list.revr"))
+        .expect("reads");
+    let model = SoundReverb::read(&bytes, Layout::Pc).expect("reads");
+    let reverbs = match &model {
+        SoundReverb::V1(reverbs) => reverbs.reverbs.as_slice(),
+        SoundReverb::Unknown { .. } => &[],
+    };
+    // 75 reverbs; the second is reverb 200, 6.5 dB down.
+    let second = reverbs.get(1).map(|reverb| (reverb.id, reverb.output_level.0));
+    assert_eq!((reverbs.len(), second), (75, Some((200, -6.5))));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = std::fs::read(rom.join("sound/sound_common/sound/set/eq/snd_int_eq_list.equr"))
+        .expect("reads");
+    let model = SoundEq::read(&bytes, Layout::Pc).expect("reads");
+    let ids: Vec<u32> = match &model {
+        SoundEq::V1(equalizers) => equalizers.equalizers.iter().map(|eq| eq.id).collect(),
+        SoundEq::Unknown { .. } => vec![],
+    };
+    assert_eq!((ids.len(), ids.first()), (9, Some(&0)));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
