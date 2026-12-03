@@ -439,6 +439,8 @@ fn the_body_s_id_6_material_takes_the_eyebrow_texture_and_its_offset(
     let transform = &info["extensions"]["KHR_texture_transform"]["offset"];
     let written: Option<[f32; 2]> = serde_json::from_value(transform.clone()).ok();
     assert_eq!(written, offset);
+    let coordinate_set = info["extensions"]["KHR_texture_transform"]["texCoord"].as_u64();
+    assert_eq!(coordinate_set, offset.map(|_| 0));
     let used = document["extensionsUsed"].to_string();
     assert_eq!(used.contains("KHR_texture_transform"), offset.is_some());
     let edit = &document["extras"]["edit"];

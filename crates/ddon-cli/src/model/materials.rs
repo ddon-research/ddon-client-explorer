@@ -391,7 +391,8 @@ pub(super) fn set_base_color(material: &mut Material, texture: Index<gltf::json:
 }
 
 /// `material`'s base colour texture read at its coordinate plus `offset`, through
-/// `KHR_texture_transform`; whether it holds one and the offset moves it.
+/// `KHR_texture_transform`; whether it holds one and the offset moves it. The transform names
+/// the texture's own coordinate set, which the document needs as a number.
 fn set_uv_offset(material: &mut Material, offset: [f32; 2]) -> bool {
     use gltf::json::extensions::texture::{Info, TextureTransform, TextureTransformOffset};
     let Some(texture) = &mut material.pbr_metallic_roughness.base_color_texture else {
@@ -403,6 +404,7 @@ fn set_uv_offset(material: &mut Material, offset: [f32; 2]) -> bool {
     texture.extensions = Some(Info {
         texture_transform: Some(TextureTransform {
             offset: TextureTransformOffset(offset),
+            tex_coord: Some(texture.tex_coord),
             ..TextureTransform::default()
         }),
     });
