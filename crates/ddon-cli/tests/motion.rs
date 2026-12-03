@@ -1,6 +1,6 @@
 //! `motion export` and `motion import` over synthetic motion lists: each list comes back byte
-//! for byte from its document and sidecar, an edited track is encoded again in its codec, and
-//! an edit that cannot be written alone is reported `not-applied`.
+//! for byte from its document and sidecar, an edited track is encoded again in its codec or
+//! laid out again, and an edit that cannot be written alone is reported `not-applied`.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -16,10 +16,11 @@ use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::MotionList;
 use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
+use ddon_client::motion_list::relayout::fit;
 use glam::{Mat4, Quat, Vec3};
 use gltf::json::animation::Property;
 use gltf::json::{Index, Node, Root, Scene, Skin};
-use motion_gltf::{edit_channel, node_numbered, walk};
+use motion_gltf::{edit_channel, node_numbered, replace_channel, walk};
 use rstest::rstest;
 
 /// One track: its `MOTION_PARAM` header bytes, value, range and bottom, and keys.
@@ -513,15 +514,20 @@ fn hip_keys(bytes: &[u8]) -> (Vec<[f32; 4]>, ParamEx) {
 }
 
 #[rstest]
-#[case::every_key_turned_on_the_model(On::Leg, 0, Edit::TurnEveryKey, None)]
-#[case::every_key_turned_with_no_model(On::NoModel, 0, Edit::TurnEveryKey, None)]
-#[case::a_d_motion_motion(On::Leg, 1 << 24, Edit::TurnEveryKey, Some("shares its records"))]
-#[case::between_its_keys(On::Leg, 0, Edit::BetweenKeys, Some("between its keys"))]
+#[case::every_key_turned_on_the_model(On::Leg, 0, Edit::TurnEveryKey, Expect::ReEncoded)]
+#[case::every_key_turned_with_no_model(On::NoModel, 0, Edit::TurnEveryKey, Expect::ReEncoded)]
+#[case::a_d_motion_motion(
+    On::Leg,
+    1 << 24,
+    Edit::TurnEveryKey,
+    Expect::NotApplied("shares its records")
+)]
+#[case::between_its_keys(On::Leg, 0, Edit::BetweenKeys, Expect::Relaid("keys of QUATKEY_48"))]
 fn an_edited_track_is_encoded_again_or_not_applied(
     #[case] on: On,
     #[case] info: u32,
     #[case] edit: Edit,
-    #[case] refused: Option<&str>,
+    #[case] expected: Expect,
 ) {
     let spec = MotionSpec {
         frame_num: 5,
@@ -548,14 +554,23 @@ fn an_edited_track_is_encoded_again_or_not_applied(
     let back = imported(&document, &exported);
     let outcome = &back.report[0].outcome;
     assert_eq!(back.report[1].outcome, Outcome::Kept);
-    if let Some(why) = refused {
-        assert!(
-            matches!(outcome, Outcome::NotApplied(found) if found.contains(why)),
-            "{outcome:?}"
-        );
+    assert!(expected.matches(outcome), "{outcome:?}");
+    if let Expect::Relaid(_) = expected {
+        let (keys, _) = hip_keys(&back.lists[0].bytes);
+        let turned = (Quat::from_slice(&hip_keys(&original).0[0])
+            .slerp(Quat::from_slice(&hip_keys(&original).0[1]), 0.5)
+            * turn)
+            .to_array();
+        assert!(keys.iter().any(|key| {
+            (Quat::from_array(*key)
+                .normalize()
+                .dot(Quat::from_array(turned)))
+            .abs()
+                > 0.9999
+        }));
+    } else if let Expect::NotApplied(_) = expected {
         assert_eq!(back.lists[0].bytes, original);
     } else {
-        assert_eq!(*outcome, Outcome::ReEncoded);
         let (keys, ex) = hip_keys(&back.lists[0].bytes);
         let steps = codec::steps(TrackType::QuatKey48, Some(&ex)).expect("steps");
         for (key, angle) in keys.iter().zip([0.0f32, 0.4]) {
@@ -569,4 +584,136 @@ fn an_edited_track_is_encoded_again_or_not_applied(
             }
         }
     }
+}
+
+/// What became of an edited track.
+#[derive(Clone, Copy, Debug)]
+enum Expect {
+    ReEncoded,
+    /// Laid out again, its report naming the text.
+    Relaid(&'static str),
+    /// Not written, its reason naming the text.
+    NotApplied(&'static str),
+}
+
+impl Expect {
+    fn matches(self, outcome: &Outcome) -> bool {
+        match (self, outcome) {
+            (Self::ReEncoded, Outcome::ReEncoded) => true,
+            (Self::Relaid(text), Outcome::Relaid(what)) => what.contains(text),
+            (Self::NotApplied(text), Outcome::NotApplied(why)) => why.contains(text),
+            _ => false,
+        }
+    }
+}
+
+/// A keyed track of `kind`, its range and bottom fitted to its keys, `(value, frames)` each.
+fn fitted(kind: TrackType, usage: u8, no: u8, keys: &[([f32; 4], u32)]) -> TrackSpec {
+    let values: Vec<[f32; 4]> = keys.iter().map(|(value, _)| *value).collect();
+    keyed(kind, usage, no, Some(fit(&values)), keys)
+}
+
+/// A motion of 5 frames: the hip turning and bobbing, joint 1's constant translation and
+/// rotation, joint 2's 4-bit rotation and `u8`-framed translation.
+fn laid_out(info: u32) -> MotionSpec {
+    MotionSpec {
+        frame_num: 5,
+        info,
+        tracks: vec![
+            turning(),
+            bobbing(),
+            constant(1, 0, 1, [1.0, 2.0, 3.0, 0.0]),
+            constant(0, 0, 1, about_x(0.1)),
+            fitted(
+                TrackType::Polar3Key32,
+                0,
+                2,
+                &[(about_x(0.0), 4), (about_x(0.3), 0)],
+            ),
+            fitted(
+                TrackType::LinearKey8,
+                1,
+                2,
+                &[([0.0, 1.0, 0.0, 0.0], 4), ([2.0, 1.0, 0.0, 0.0], 0)],
+            ),
+        ],
+    }
+}
+
+/// Each track of [`laid_out`]: its joint number and its channel's path.
+const LAID_OUT: [(u8, Property); 6] = [
+    (0, Property::Rotation),
+    (0, Property::Translation),
+    (1, Property::Translation),
+    (1, Property::Rotation),
+    (2, Property::Rotation),
+    (2, Property::Translation),
+];
+
+const UP: [f32; 4] = [5.0, 6.0, 7.0, 0.0];
+
+#[rstest]
+#[case::a_key_added(0, 0, vec![(0.0, about_x(0.0)), (2.0, about_x(0.25)), (4.0, about_x(0.4))], Expect::Relaid("3 keys of QUATKEY_48 appended"))]
+#[case::a_key_moved(0, 0, vec![(0.0, about_x(0.0)), (3.0, about_x(0.4))], Expect::Relaid("3 keys of QUATKEY_48 appended"))]
+#[case::a_4_bit_gap_of_20(4, 0, vec![(0.0, about_x(0.0)), (20.0, about_x(0.3))], Expect::Relaid("1 keys split from long gaps; frame_num now 21"))]
+#[case::a_u8_gap_of_300(5, 0, vec![(0.0, [0.0, 1.0, 0.0, 0.0]), (300.0, [2.0, 1.0, 0.0, 0.0])], Expect::Relaid("1 keys split from long gaps; frame_num now 301"))]
+#[case::a_new_constant(2, 0, vec![(0.0, UP)], Expect::Relaid("its constant value written in place"))]
+#[case::a_constant_rotation_keyed(3, 0, vec![(0.0, about_x(0.1)), (4.0, about_x(0.5))], Expect::Relaid("a constant made keyed takes"))]
+#[case::a_d_motion_motion(0, 1 << 24, vec![(0.0, about_x(0.0)), (2.0, about_x(0.25)), (4.0, about_x(0.4))], Expect::NotApplied("D_MOTION"))]
+#[case::a_key_off_the_frame_grid(0, 0, vec![(0.0, about_x(0.0)), (2.5, about_x(0.25)), (4.0, about_x(0.4))], Expect::NotApplied("off the 1/30 s frame grid"))]
+fn a_channel_s_keys_lay_its_track_out_again(
+    #[case] track: usize,
+    #[case] info: u32,
+    #[case] keys: Vec<(f32, [f32; 4])>,
+    #[case] expected: Expect,
+) {
+    let original = lmt(&[laid_out(info)], &[Some(0)]);
+    let exported =
+        exported(&[("x", &original)], On::NoModel, RootChoice::InPlace).expect("the list exports");
+    let (no, path) = LAID_OUT[track];
+    let width = if path == Property::Rotation { 4 } else { 3 };
+    let times: Vec<f32> = keys.iter().map(|(frame, _)| frame / 30.0).collect();
+    let values: Vec<f32> = keys
+        .iter()
+        .flat_map(|(_, value)| value[..width].to_vec())
+        .collect();
+    let node = node_numbered(&exported.document, no);
+    let document = replace_channel(&exported.document, "x_000", node, path, &times, &values);
+    let back = imported(&document, &exported);
+    for report in &back.report {
+        if report.track == track {
+            assert!(expected.matches(&report.outcome), "{:?}", report.outcome);
+        } else {
+            assert_eq!(report.outcome, Outcome::Kept, "track {}", report.track);
+        }
+    }
+    let bytes = &back.lists[0].bytes;
+    if let Expect::NotApplied(_) = expected {
+        assert_eq!(*bytes, original);
+        return;
+    }
+    let motions = match MotionList::read(bytes, Layout::Pc).expect("reads") {
+        MotionList::V67(motions) => Some(motions),
+        MotionList::Unknown { .. } => None,
+    }
+    .expect("a version 67 list");
+    let motion = motions.motion(0).expect("reads").expect("motion 0");
+    let edited = motion.tracks().expect("tracks")[track];
+    let steps = codec::steps(edited.kind, edited.ex.as_ref()).unwrap_or([Some(0.0); 4]);
+    for (frame, value) in &keys {
+        let now = edited.sample(*frame).expect("samples");
+        let flip = if now.iter().zip(value).map(|(a, b)| a * b).sum::<f32>() < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        for at in 0..width {
+            let step = steps[at].unwrap_or(0.0);
+            assert!(
+                (now[at] * flip - value[at]).abs() <= step + 1e-4,
+                "{now:?} {value:?}"
+            );
+        }
+    }
+    assert_eq!(&bytes[..12], &original[..12]);
 }
