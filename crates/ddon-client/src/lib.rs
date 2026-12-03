@@ -34,7 +34,7 @@
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
 //! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`parts_info`] (rPlPartsInfo,
-//! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit),
+//! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
 //! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
@@ -60,6 +60,7 @@ mod float;
 pub mod gui;
 pub mod gui_font;
 pub mod gui_message;
+pub mod item_list;
 pub mod material;
 pub mod model;
 pub mod montage;

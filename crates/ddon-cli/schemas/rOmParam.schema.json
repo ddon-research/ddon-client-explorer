@@ -38,7 +38,7 @@
         }
       ]
     },
-    "List11": {
+    "List13": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/OmParam"
@@ -514,7 +514,7 @@
       "description": "Version 56's records after the ignored `u16`.",
       "properties": {
         "records": {
-          "$ref": "#/$defs/List11"
+          "$ref": "#/$defs/List13"
         }
       },
       "required": [

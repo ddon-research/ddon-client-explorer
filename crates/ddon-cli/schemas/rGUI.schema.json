@@ -772,7 +772,7 @@
       ],
       "type": "object"
     },
-    "Param": {
+    "Param2": {
       "additionalProperties": false,
       "description": "`nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and\nits values a run in a value pool.",
       "properties": {
@@ -1115,7 +1115,7 @@
         },
         "params": {
           "items": {
-            "$ref": "#/$defs/Param"
+            "$ref": "#/$defs/Param2"
           },
           "type": "array"
         },
