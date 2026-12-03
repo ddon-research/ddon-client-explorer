@@ -120,7 +120,11 @@ fn lookup(
         },
         other => other,
     });
-    assert_eq!(Some(located), without_differing, "locate finds what lookup finds");
+    assert_eq!(
+        Some(located),
+        without_differing,
+        "locate finds what lookup finds"
+    );
     (origin, found.bytes)
 }
 
