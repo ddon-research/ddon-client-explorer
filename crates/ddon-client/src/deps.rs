@@ -10,13 +10,13 @@
 //! Every other class names nothing here.
 
 use crate::core::Resource;
+use crate::core::model;
 use crate::dti::{ResPathId, class_of, extension_of, type_id_of_class};
 use crate::material::{Material, Materials, TextureData};
 use crate::model::ModelFile;
 use crate::montage::ModelMontage;
 use crate::shader::Effect;
 use crate::{Error, Layout};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -25,8 +25,9 @@ pub const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
 
 /// A resource another names: by its class and path in the archives, by the `u64` id a
 /// `cResPath` holds, or as a file of the client's native folder outside the archives.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "snake_case")]
 pub enum ResourceKey {
     /// A resource of the archives by its class's DTI id and its path, without the extension,
     /// its folders separated by backslashes.
@@ -80,8 +81,9 @@ impl fmt::Display for ResourceKey {
 }
 
 /// How a file names a resource it loads.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "snake_case")]
 pub enum Edge {
     /// A model's material file, at the model's path.
     Material,
