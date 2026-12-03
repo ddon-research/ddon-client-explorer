@@ -237,7 +237,24 @@ impl Resolver<'_> {
         node
     }
 
+    /// The lookup of `key`; a render target found by any route is drawn at run time.
     fn route(&self, key: &ResourceKey, reading: Mode) -> Lookup {
+        let found = self.find(key, reading);
+        let render_target = dti::type_id_of_class("rRenderTargetTexture");
+        let holder = match &found.origin {
+            Some(Origin::Loose { file }) => file,
+            Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => archive,
+            _ => return found,
+        };
+        match key {
+            ResourceKey::Path { type_id, path } if Some(*type_id) == render_target => {
+                run_time_only(path, holder)
+            }
+            _ => found,
+        }
+    }
+
+    fn find(&self, key: &ResourceKey, reading: Mode) -> Lookup {
         if let Some(pinned) = self.pinned.iter().find(|pinned| &pinned.key == key) {
             return loose_file(&pinned.file, reading);
         }
@@ -334,8 +351,8 @@ impl ClientArchives<'_> {
         let render_target = dti::type_id_of_class("rRenderTargetTexture");
         if let Some(holder) = found {
             if Some(holder.info.type_id) == render_target {
-                let archive = self.index.archive_of(holder);
-                return run_time_only(&holder.info.path_text(), archive);
+                let archive = shown(self.index.archive_of(holder));
+                return run_time_only(&holder.info.path_text(), &archive);
             }
             return self.found(holder, reading);
         }
@@ -349,7 +366,7 @@ impl ClientArchives<'_> {
                 .iter()
                 .find(|holder| Some(holder.info.type_id) == render_target)
         {
-            return run_time_only(path, self.index.archive_of(target));
+            return run_time_only(path, &shown(self.index.archive_of(target)));
         }
         let mut held_as: Vec<String> = others
             .iter()
@@ -415,10 +432,10 @@ impl ClientArchives<'_> {
     }
 }
 
-/// The render target at `path`, whose record `archive` holds: drawn at run time, no file holds
-/// its pixels.
-fn run_time_only(path: &str, archive: &Path) -> Lookup {
-    let holder = shown(archive);
+/// The render target at `path`, whose record `holder` (an archive or a loose file) holds: drawn
+/// at run time, no file holds its pixels.
+fn run_time_only(path: &str, holder: &str) -> Lookup {
+    let holder = holder.to_owned();
     Lookup {
         bytes: Err(format!(
             "{path} is a render target in {holder}, drawn at run time: no file holds it"

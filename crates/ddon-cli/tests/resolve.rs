@@ -142,7 +142,7 @@ enum Folder {
     Absent,
     /// The material file names a texture the archives hold only as a render target.
     RenderTarget,
-    /// The material file names a render target as one.
+    /// The material file names a render target as one, its record extracted beside the model.
     RenderTargetByClass,
     /// The material file's entry is not a material file.
     Unreadable,
@@ -194,6 +194,12 @@ fn client(root: &Path, folder: Folder) -> std::path::PathBuf {
     std::fs::write(&file, model).expect("the model writes");
     if matches!(folder, Folder::LooseOverride) {
         std::fs::write(extracted.join("m01_BM.tex"), texture()).expect("the texture writes");
+    }
+    if matches!(folder, Folder::RenderTargetByClass) {
+        // The render target's record as the archive extracts it: still drawn at run time.
+        let scr = rom.join("em/em01/scr");
+        std::fs::create_dir_all(&scr).expect("the folder is made");
+        std::fs::write(scr.join("Cube_CM.rtex"), b"target").expect("the record writes");
     }
     file
 }
