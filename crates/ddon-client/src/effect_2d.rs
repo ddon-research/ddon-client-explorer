@@ -1,7 +1,7 @@
 //! rEffect2D (`.e2d`): a 2D effect's units and their parameters.
 //!
 //! `rEffect2D::save` (`rEffect2D.cpp`, its types in `rEffect2D.h`) writes `E2D_HEADER` (32
-//! bytes: `Magic` `E2D\0`, `Version` 0x20120306, `ParamBuffSize`, `ListNum`, `BaseFps` and
+//! bytes: `Magic` 0x00443245, `Version` 0x20120306, `ParamBuffSize`, `ListNum`, `BaseFps` and
 //! three words it writes as zero, `E2DHeader3214`, `E2DHeader3218` and `E2DHeader321c`), then
 //! the `ParamBuffSize` bytes of `mpParamBuff`, nothing more, so a byte after them is refused
 //! here. `rEffect2D::load` reads the whole file, refuses another magic or version, keeps
