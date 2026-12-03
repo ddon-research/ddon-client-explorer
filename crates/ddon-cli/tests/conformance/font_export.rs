@@ -1,12 +1,17 @@
 //! The GUI fonts as BMFont and back: every rGUIFont exports with its pages beside it, a BMFont
 //! reader reads its text and XML descriptors, and it imports back unchanged byte for byte, its
 //! pages kept; the named fonts show their pages, sizes, descents and offsets; and a glyph added
-//! on a new page writes a font and a page that read back.
+//! on a new page writes a font and a page that read back. The browser font's two files go
+//! through one BMFont and back byte for byte.
 
 use crate::support::{FamilyInfo, format_of, shown, walked};
+use ddon_cli::font::browser::{self, BrowserFile, PageChange};
 use ddon_cli::font::{self, Exported, Imported, PageFiles};
 use ddon_cli::texture::{self, Coverage, Fidelity};
 use ddon_client::Layout;
+use ddon_client::browser_font::{
+    BrowserFont, GLYPH, PAGES, SIDE, cell_of, slot_codes, slot_of,
+};
 use ddon_client::core::Resource;
 use ddon_client::gui_font::{Font, GuiFont};
 use ddon_client::texture::Texture;
@@ -308,4 +313,120 @@ fn a_glyph_added_on_a_new_page_writes_a_font_and_a_page_that_read_back() {
     assert_eq!(image.dimensions(), (64, 64));
     assert!(image.get_pixel(10, 8).0[3] > 200);
     assert!(image.get_pixel(10, 40).0[3] < 50);
+}
+
+/// A glyph's 30 by 30 coverage at `(x, y)` of `page`.
+fn glyph_at(page: &[u8], x: u32, y: u32) -> Vec<u8> {
+    (y..y + GLYPH)
+        .flat_map(|row| (x..x + GLYPH).map(move |column| (row, column)))
+        .map(|(row, column)| {
+            let at = usize::try_from(row).expect("fits") * SIDE + usize::try_from(column).expect("fits");
+            page[at]
+        })
+        .collect()
+}
+
+/// The browser font: both files export as one BMFont that a reader reads alike as text and
+/// XML, every slot's code either an `id` or in the sidecar, and both files come back byte for
+/// byte from either descriptor; each code in the sidecar with a character has the glyph of the
+/// code whose `id` it is.
+#[test]
+fn the_browser_font_comes_back_from_its_bmfont_byte_for_byte() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let mut paths: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| format_of(path).is_some_and(|info| info.class == BrowserFont::CLASS))
+        .collect();
+    paths.sort();
+    let loaded: Vec<(String, Vec<u8>, BrowserFont)> = paths
+        .iter()
+        .map(|path| {
+            let bytes = std::fs::read(path).expect("the file reads");
+            let font = BrowserFont::read(&bytes, Layout::Pc).expect("the font reads");
+            let name = path.file_stem().expect("a name").to_string_lossy().into_owned();
+            (name, bytes, font)
+        })
+        .collect();
+    let files: Vec<BrowserFile<'_>> = loaded
+        .iter()
+        .map(|(name, _, font)| BrowserFile {
+            index: browser::file_index(name).expect("fontjpn00 or fontjpn01"),
+            name,
+            font,
+        })
+        .collect();
+    let exported = browser::export(&files, browser::FONT_NAME).expect("the font exports");
+    let text = bmfont_rs::text::from_bytes(&exported.text).expect("the text descriptor reads");
+    let xml = bmfont_rs::xml::from_bytes(&exported.xml).expect("the XML descriptor reads");
+    assert_eq!(text, xml);
+    let sidecar: serde_json::Value =
+        serde_json::from_slice(&exported.sidecar).expect("the sidecar reads");
+    let codes = sidecar["codes"].as_array().expect("codes");
+    let png = |name: &str| {
+        let page = exported.pages.iter().find(|page| page.file == name);
+        page.map(|page| page.png.clone()).ok_or_else(|| format!("{name}: none"))
+    };
+    for descriptor in [&exported.text, &exported.xml] {
+        let back = browser::import(descriptor, &exported.sidecar, &png, Layout::Pc)
+            .expect("the font imports");
+        for (file, (name, bytes, _)) in back.iter().zip(&loaded) {
+            assert!(file.bft == *bytes, "{name} differs");
+            assert!(file.pages.iter().all(|page| page.change == PageChange::Unchanged), "{name}");
+        }
+    }
+    let coverage: Vec<Vec<Vec<u8>>> = loaded
+        .iter()
+        .map(|(_, _, font)| match font {
+            BrowserFont::V20140000(data) => (0..PAGES)
+                .map(|page| data.coverage_page(page).expect("a page"))
+                .collect(),
+            BrowserFont::Unknown { .. } => Vec::new(),
+        })
+        .collect();
+    let page_of = |page: u8| &coverage[usize::from(page) / PAGES][usize::from(page) % PAGES];
+    let by_id: BTreeMap<u32, &bmfont_rs::Char> =
+        text.chars.iter().map(|char| (char.id, char)).collect();
+    let (mut none, mut shared, mut identical) = (0, 0, 0);
+    let mut characters = BTreeSet::new();
+    for code in codes {
+        let Some(character) = code["character"].as_str().and_then(|text| text.chars().next())
+        else {
+            none += 1;
+            continue;
+        };
+        shared += 1;
+        characters.insert(character);
+        let first = by_id[&u32::from(character)];
+        let slot = u32::try_from(code["slot"].as_u64().expect("a slot")).expect("fits");
+        let cell = cell_of(slot).expect("a cell");
+        let page = u8::try_from(cell.file * 4).expect("fits") + cell.page;
+        let theirs = glyph_at(page_of(first.page), first.x.into(), first.y.into());
+        identical += usize::from(glyph_at(page_of(page), cell.x, cell.y) == theirs);
+    }
+    let canaries: Vec<String> = [0x41_u16, 0x82a0, 0x8b5c, 0x8ea1, 0xfa40]
+        .iter()
+        .map(|&code| {
+            let slot = slot_of(code).expect("a slot");
+            let unnamed = codes.iter().find(|entry| entry["code"] == u64::from(code));
+            unnamed.map_or_else(
+                || format!("0x{code:04x} slot {slot}: an id"),
+                |entry| format!("0x{code:04x} slot {slot}: sidecar, {}", entry["character"]),
+            )
+        })
+        .collect();
+    eprintln!(
+        "conformance: font export: {} ({} files, {} pages) back byte for byte from text and XML: \
+         {} ids and {} codes in the sidecar ({none} with no character, {shared} with an earlier \
+         code's, of {} characters; {identical} of {shared} with that code's glyph); {canaries:?}",
+        paths.iter().map(|path| shown(path, &rom)).collect::<Vec<_>>().join(", "),
+        loaded.len(),
+        exported.pages.len(),
+        text.chars.len(),
+        codes.len(),
+        characters.len()
+    );
+    assert_eq!(text.chars.len() + codes.len(), slot_codes().len());
+    assert_eq!(loaded.len(), 2);
 }

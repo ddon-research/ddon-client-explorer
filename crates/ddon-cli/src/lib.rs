@@ -81,7 +81,7 @@ enum Command {
     /// makes; then print how many documents are clean, and each problem with the place in the
     /// document it is at. Exits 1 when a document has one.
     Check(export::CheckArgs),
-    /// Convert GUI fonts to BMFont descriptors with PNG pages, and back.
+    /// Convert GUI and browser fonts to BMFont descriptors with PNG pages, and back.
     #[command(subcommand)]
     Font(font::FontCommand),
     /// Convert models to glTF.

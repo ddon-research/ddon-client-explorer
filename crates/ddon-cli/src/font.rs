@@ -8,8 +8,13 @@
 //! texture's bytes, a changed or new one is encoded to the page format. The pages as they were
 //! are read from `--pages`, by default the output's folder. A font and its pages exported and
 //! imported unchanged are the same bytes.
+//!
+//! The launcher browser's font (rBrowserFont, `.bft`) goes the same way through [`browser`]:
+//! `font export` takes one or both of its files, and `font import` writes them into the
+//! `--out` folder when the sidecar is a browser font's.
 
 mod bmfont;
+pub mod browser;
 mod pages;
 mod sidecar;
 
@@ -19,6 +24,7 @@ use crate::texture::{ConvertError, Extent};
 use bmfont::{Characters, PageSet};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
+use ddon_client::browser_font::BrowserFont;
 use ddon_client::core::Resource;
 use ddon_client::gui_font::{ATTR_DYNAMIC, Font, GuiFont};
 use ddon_client::texture::Texture;
@@ -41,11 +47,20 @@ pub(crate) enum FontCommand {
 /// The arguments of `font export`.
 #[derive(Args, Debug)]
 pub(crate) struct ExportArgs {
-    /// The `.gfd` file; its pages are read from its folder.
-    input: PathBuf,
+    /// The `.gfd` file, its pages read from its folder; or one or both `.bft` files of a
+    /// browser font.
+    #[arg(required = true, num_args = 1..=2)]
+    inputs: Vec<PathBuf>,
     /// The folder the descriptor, the pages and the sidecar go to.
     #[arg(long)]
     out: PathBuf,
+    /// A `.bft` file's place in the font, 0 or 1, for a file not named `fontjpn00` or
+    /// `fontjpn01`.
+    #[arg(long)]
+    file: Option<u32>,
+    /// Write a `.bft` file's coverage pages alone, with no descriptor or sidecar.
+    #[arg(long)]
+    pages: bool,
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
@@ -59,10 +74,11 @@ pub(crate) struct ImportArgs {
     /// The sidecar `font export` wrote beside it.
     #[arg(long)]
     sidecar: PathBuf,
-    /// The `.gfd` file to write; the pages go beside it.
+    /// The `.gfd` file to write, the pages beside it; for a browser font's sidecar, the folder
+    /// its `.bft` files go to.
     #[arg(long)]
     out: PathBuf,
-    /// The folder of the font's pages as they were; by default the output's.
+    /// The folder of an rGUIFont's pages as they were; by default the output's.
     #[arg(long)]
     pages: Option<PathBuf>,
     /// The layout the files are in.
@@ -110,6 +126,33 @@ pub enum FontError {
     MissingTexture(String),
     #[error("{0}")]
     File(String),
+    #[error("file {0}: a browser font's slots fill files 0 and 1")]
+    FileIndex(u32),
+    #[error("file {0} is in the font twice")]
+    FileTwice(u32),
+    #[error("{pages} pages for {files} files: a browser font file has 4")]
+    BrowserPages { pages: usize, files: usize },
+    #[error("page {file}: pixel ({x}, {y})'s alpha {alpha} is not a coverage, a multiple of 17")]
+    Level {
+        file: String,
+        x: u32,
+        y: u32,
+        alpha: u8,
+    },
+    #[error("character {0}: no code in the font's files decodes to it first")]
+    NoGlyph(u32),
+    #[error(
+        "character {id} (code 0x{code:04x}) is at {found:?} (x, y, page): its code's cell is at \
+         {cell:?}"
+    )]
+    Misplaced {
+        id: u32,
+        code: u16,
+        found: (u16, u16, u8),
+        cell: (u16, u16, u8),
+    },
+    #[error("code 0x{code:04x} has no slot {slot} in the font's files")]
+    CodeSlot { code: u16, slot: u32 },
 }
 
 impl FontError {
@@ -421,12 +464,32 @@ fn refused(path: &Path) -> impl Fn(FontError) -> Failure {
     move |error| Failure::Refused(format!("{}: {error}", path.display()))
 }
 
+/// Whether `path` is a browser font's `.bft` file.
+fn is_browser(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(BrowserFont::EXTENSION))
+}
+
 /// `font export`: the files written, then `font\t<name>`, `characters\t<n>` and `pages\t<n>`.
 fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let refused = refused(&args.input);
-    let font = GuiFont::read(&read(&args.input)?, args.layout)
-        .map_err(|error| Failure::Refused(format!("{}: {error}", args.input.display())))?;
-    let folder = args.input.parent().unwrap_or(Path::new(""));
+    if args.inputs.iter().all(|path| is_browser(path)) {
+        return browser::run_export(args, out);
+    }
+    let [input] = args.inputs.as_slice() else {
+        return Err(Failure::Refused(
+            "font export: two files are a browser font's `.bft` files".to_owned(),
+        ));
+    };
+    if args.file.is_some() || args.pages {
+        return Err(Failure::Refused(format!(
+            "{}: --file and --pages are for a browser font's `.bft` files",
+            input.display()
+        )));
+    }
+    let refused = refused(input);
+    let font = GuiFont::read(&read(input)?, args.layout)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", input.display())))?;
+    let folder = input.parent().unwrap_or(Path::new(""));
     let textures = texture_files(font_of(&font).map_err(&refused)?);
     let pages = textures
         .iter()
@@ -436,8 +499,7 @@ fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
                 .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let name = args
-        .input
+    let name = input
         .file_stem()
         .map_or_default(|stem| stem.to_string_lossy().into_owned());
     let exported = export(&font, &name, &pages, args.layout).map_err(&refused)?;
@@ -470,6 +532,11 @@ fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
         .parent()
         .unwrap_or(Path::new(""))
         .to_path_buf();
+    let class = serde_json::from_slice::<sidecar::Class>(&sidecar)
+        .map_err(|error| refused(&args.sidecar)(FontError::Sidecar(error.to_string())))?;
+    if class.class.as_deref() == Some(BrowserFont::CLASS) {
+        return browser::run_import(args, &descriptor, &sidecar, &pngs, out);
+    }
     let output = args.out.parent().unwrap_or(Path::new("")).to_path_buf();
     let originals = args.pages.clone().unwrap_or_else(|| output.clone());
     let png = |name: &str| {
