@@ -192,6 +192,7 @@ crate::tbl2::with_tables! {
     GrassWind(crate::grass_wind::GrassWind);
     Grass(crate::grass::Grass);
     SwingModel(crate::swing_model::SwingModel);
+    DeformWeightMap(crate::deform_weight_map::DeformWeightMap);
 }
 
 impl AnyResource {
