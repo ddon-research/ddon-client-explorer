@@ -5,7 +5,8 @@
 //! the ones the export wrote, each component within half its codec's step (`range / S`); the
 //! values are compared, never the bytes. An edited track is encoded again in its own codec,
 //! keys at the same frames, its range and bottom fitted to the new values, and its new keys
-//! must give the document's values back within one step. On a model, the values are taken back
+//! must give the document's values back within one step, as the game interpolates them (a
+//! rotation at unit length). On a model, the values are taken back
 //! from the baked frames: a joint's local rotation, translation or scale, a limb end's
 //! transform in the model's space, the placement through the root values at frame 0.
 //!
@@ -499,7 +500,10 @@ struct Unheld {
 
 /// The tracks of `checked` whose keys in `image` do not give the document's values on every
 /// frame within one step of their codec, each with the document's value at every frame (none
-/// where the document gives no value at some frame).
+/// where the document gives no value at some frame). A track's value in a frame is the posed
+/// joint's, but for the rotation of a limb's first or middle joint: the pose solves those to
+/// the end's target, whose own tracks are checked on the pose, so the track is held by what
+/// its keys give as `nMotion::calcMotionKey` interpolates them, a rotation at unit length.
 fn unheld(
     on: OnModel<'_>,
     (index, motion): (usize, &Motion<'_>),
@@ -532,6 +536,15 @@ fn unheld(
         let role = frames::role(on.rig, &before, track, on.root);
         let value = |frame: &Frame| frames::value(on.rig, frame, &before.seed, role, track.usage);
         let holds = match &after {
+            Some(Ok(_)) if frames::solved(on.rig, &before, track) => {
+                doc.iter().zip(0u32..).all(|(d, frame)| {
+                    match (now.sample(frames::frame_value(frame)), value(d)) {
+                        (Ok(own), Some(d)) => !differs(d, own, steps, 1.0, rotation),
+                        (Err(_), _) => false,
+                        (Ok(_), None) => true,
+                    }
+                })
+            }
             Some(Ok(after)) => {
                 after
                     .frames
