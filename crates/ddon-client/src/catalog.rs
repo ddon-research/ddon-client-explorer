@@ -195,6 +195,7 @@ crate::tbl2::with_tables! {
     Effect2D(crate::effect_2d::Effect2D);
     EffectStrip(crate::effect_strip::EffectStrip);
     FreeF32Tbl(crate::free_f32_tbl::FreeF32Tbl);
+    SoundEq(crate::sound_eq::SoundEq);
 }
 
 impl AnyResource {

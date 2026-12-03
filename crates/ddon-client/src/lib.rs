@@ -32,7 +32,7 @@
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
-//! [`stage_adjoin`] (rStageAdjoinList), [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx), [`location`] (rLocationData), [`edit_stage`] (rEditStageParam), [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList), [`stage_connect`] (rStageConnect, rStageJoint), [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList), [`sky`] (rSky, rStarCatalog), [`tiny_chain`] (rCnsTinyChain), [`occluder`] (rOccluder), [`sound_reverb`] (rSoundReverb), [`vibration`] (rVibration), [`effect_2d`] (rEffect2D), [`effect_strip`] (rEffectStrip), [`free_f32_tbl`] (rFreeF32Tbl),
+//! [`stage_adjoin`] (rStageAdjoinList), [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx), [`location`] (rLocationData), [`edit_stage`] (rEditStageParam), [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList), [`stage_connect`] (rStageConnect, rStageJoint), [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList), [`sky`] (rSky, rStarCatalog), [`tiny_chain`] (rCnsTinyChain), [`occluder`] (rOccluder), [`sound_reverb`] (rSoundReverb), [`vibration`] (rVibration), [`effect_2d`] (rEffect2D), [`effect_strip`] (rEffectStrip), [`free_f32_tbl`] (rFreeF32Tbl), [`sound_eq`] (rSoundEQ),
 //! [`om_param`] (rOmParam),
 //! [`zone`], [`navigation`] (rNavigationMesh), [`layout_group`] (rLayoutGroupParamList), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`archive_list`] (rArchiveListArray), [`rigid_body`] (rRigidBody), [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
@@ -98,6 +98,7 @@ pub mod shader;
 pub mod shader_package;
 pub mod sky;
 pub mod sound_bank;
+pub mod sound_eq;
 pub mod sound_request;
 pub mod sound_reverb;
 pub mod sound_set;
