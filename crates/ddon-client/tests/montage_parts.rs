@@ -66,9 +66,9 @@ fn the_parts_read_in_file_order() {
 }
 
 #[rstest]
-#[case::a_type_past_the_data(
+#[case::a_type_past_the_kind_bytes(
     |_: &mut ddon_client::montage::Montage| {},
-    Error::Invalid { what: "PARTS", why: "a type names a byte past the data" }
+    Error::Invalid { what: "PARTS", why: "a type of 32 or more, past the kind bytes" }
 )]
 #[case::a_table_past_the_data(
     |m: &mut ddon_client::montage::Montage| m.parts_num = 1000,
