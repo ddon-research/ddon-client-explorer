@@ -191,6 +191,7 @@ crate::tbl2::with_tables! {
     TinyChain(crate::tiny_chain::TinyChain);
     Occluder(crate::occluder::Occluder);
     SoundReverb(crate::sound_reverb::SoundReverb);
+    Vibration(crate::vibration::Vibration);
 }
 
 impl AnyResource {
