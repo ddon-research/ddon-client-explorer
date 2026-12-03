@@ -231,7 +231,7 @@ fn decode_png(png: &[u8]) -> Result<RgbaImage, ConvertError> {
 }
 
 /// The image of a version with a layout.
-fn image_of(texture: &Texture) -> Result<&Image, ConvertError> {
+pub(crate) fn image_of(texture: &Texture) -> Result<&Image, ConvertError> {
     match texture {
         Texture::V209d(image) | Texture::Va09d(image) => Ok(image),
         Texture::Unknown { version, .. } => Err(ConvertError::Version(*version)),

@@ -13,6 +13,7 @@
 
 mod export;
 mod extract;
+pub mod font;
 mod inputs;
 mod pack;
 mod shader;
@@ -79,6 +80,9 @@ enum Command {
     /// makes; then print how many documents are clean, and each problem with the place in the
     /// document it is at. Exits 1 when a document has one.
     Check(export::CheckArgs),
+    /// Convert GUI fonts to BMFont descriptors with PNG pages, and back.
+    #[command(subcommand)]
+    Font(font::FontCommand),
     /// Convert models to glTF.
     #[command(subcommand)]
     Model(model::ModelCommand),
@@ -200,6 +204,7 @@ where
         Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
         Command::Shader(args) => shader::run(&args, out)?,
+        Command::Font(command) => font::run(&command, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
         Command::Motion(command) => motion::run(&command, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
