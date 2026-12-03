@@ -274,7 +274,7 @@
         },
         "parts": {
           "items": {
-            "$ref": "#/$defs/Part2"
+            "$ref": "#/$defs/Part"
           },
           "type": "array"
         },
@@ -427,7 +427,7 @@
       ],
       "type": "object"
     },
-    "Part2": {
+    "Part": {
       "additionalProperties": false,
       "description": "`rModel::PARTS_INFO`.",
       "properties": {

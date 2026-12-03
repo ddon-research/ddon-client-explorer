@@ -343,7 +343,7 @@
       "description": "Version 64's members: the group words, the totals and the groups.",
       "properties": {
         "group_list": {
-          "$ref": "#/$defs/List5",
+          "$ref": "#/$defs/List_uint32",
           "description": "`mGroupList`: a word per group slot, negative as an `s32` for each slot whose group the\nfile holds."
         },
         "groups": {
@@ -369,7 +369,7 @@
           "description": "`mSetCondition.mAreaHit`."
         },
         "area_hit_shapes": {
-          "$ref": "#/$defs/List18",
+          "$ref": "#/$defs/List_AreaHitShape",
           "description": "`mAreaHitShapeList`."
         },
         "data_common": {
@@ -393,7 +393,7 @@
           "description": "`mDeleteCondition.mLotFlag`."
         },
         "ids": {
-          "$ref": "#/$defs/List17",
+          "$ref": "#/$defs/List_Id",
           "description": "`mLayoutIDArray`."
         },
         "kill_area_type": {
@@ -402,7 +402,7 @@
           "type": "integer"
         },
         "kill_areas": {
-          "$ref": "#/$defs/List18",
+          "$ref": "#/$defs/List_AreaHitShape",
           "description": "`mKillAreaList`."
         },
         "layout_flag_no": {
@@ -411,7 +411,7 @@
           "type": "integer"
         },
         "life_areas": {
-          "$ref": "#/$defs/List19",
+          "$ref": "#/$defs/List_LifeArea",
           "description": "`mLifeAreaArray`."
         },
         "load_layout_flag": {
@@ -473,7 +473,7 @@
       ],
       "type": "object"
     },
-    "Id2": {
+    "Id": {
       "additionalProperties": false,
       "description": "`cGroupParam::cID`: a layout cell the group covers.",
       "properties": {
@@ -572,7 +572,7 @@
       "description": "`cGroupParam::cLifeArea`: the shapes a group's enemies stay inside.",
       "properties": {
         "shapes": {
-          "$ref": "#/$defs/List18"
+          "$ref": "#/$defs/List_AreaHitShape"
         }
       },
       "required": [
@@ -605,28 +605,28 @@
       ],
       "type": "object"
     },
-    "List17": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/Id2"
-      },
-      "type": "array"
-    },
-    "List18": {
+    "List_AreaHitShape": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AreaHitShape"
       },
       "type": "array"
     },
-    "List19": {
+    "List_Id": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Id"
+      },
+      "type": "array"
+    },
+    "List_LifeArea": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/LifeArea"
       },
       "type": "array"
     },
-    "List5": {
+    "List_uint32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "uint32",

@@ -12,16 +12,16 @@ use std::collections::BTreeMap;
 
 /// Every class's document schema, by class name.
 pub fn json_schemas() -> BTreeMap<&'static str, Value> {
-    let mut generator = SchemaSettings::draft2020_12()
-        .for_deserialize()
-        .into_generator();
-    let mut document = generator.root_schema_for::<Document>().to_value();
-    if let Some(object) = document.as_object_mut() {
-        object.remove("$defs");
-    }
-    let texture = generator.subschema_for::<TextureData>().to_value();
-    let any = generator.subschema_for::<AnyResource>().to_value();
-    let definitions = generator.take_definitions(true);
+    let generator = || {
+        SchemaSettings::draft2020_12()
+            .for_deserialize()
+            .into_generator()
+    };
+    // Each class's variant of the whole enum: the object that holds the class's model under
+    // the variant's name.
+    let mut whole = generator();
+    let any = whole.subschema_for::<AnyResource>().to_value();
+    let definitions = whole.take_definitions(true);
     let variants = referenced(&any, &definitions)
         .and_then(|any| any.get("oneOf"))
         .and_then(Value::as_array)
@@ -30,19 +30,48 @@ pub fn json_schemas() -> BTreeMap<&'static str, Value> {
         .iter()
         .zip(variants)
         .map(|(id, variant)| {
+            // A class's schema comes from a generator of its own, which sees the class's
+            // types before the document's: where two types share a name the generator
+            // numbers the later one, so a definition's name follows the class's own types
+            // and no other class's.
+            let mut generator = generator();
             let info = id.info();
             let data = match (id, info.family) {
-                (ResourceId::Texture, _) => family("texture", &texture),
-                (_, Family::Tbl2) => family("tbl2", variant),
-                (_, Family::Xfs) => family("xfs", variant),
-                _ => family("class", variant),
+                (ResourceId::Texture, _) => {
+                    let texture = generator.subschema_for::<TextureData>().to_value();
+                    family("texture", &texture)
+                }
+                (_, of) => {
+                    let model = id.schema(&mut generator).to_value();
+                    let name = match of {
+                        Family::Tbl2 => "tbl2",
+                        Family::Xfs => "xfs",
+                        _ => "class",
+                    };
+                    family(name, &holding(variant, &model))
+                }
             };
+            let mut document = generator.root_schema_for::<Document<()>>().to_value();
+            if let Some(object) = document.as_object_mut() {
+                object.remove("$defs");
+            }
+            let definitions = generator.take_definitions(true);
             (
                 info.class,
                 class_schema(&document, info.class, data, &definitions),
             )
         })
         .collect()
+}
+
+/// `variant`, an object schema with one property, holding `model` as that property's schema.
+fn holding(variant: &Value, model: &Value) -> Value {
+    let mut variant = variant.clone();
+    let properties = variant.get_mut("properties").and_then(Value::as_object_mut);
+    for property in properties.into_iter().flat_map(|map| map.values_mut()) {
+        *property = model.clone();
+    }
+    variant
 }
 
 /// The values under the family's name in a document's `data`.

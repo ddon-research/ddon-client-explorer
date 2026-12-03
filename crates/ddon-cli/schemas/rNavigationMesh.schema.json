@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "Area2": {
+    "Area": {
       "additionalProperties": false,
       "description": "`rAIPathBase::HierarchyArea`: an area of the hierarchy, its shapes, its range of nodes, its\nparent, its children and its links.",
       "properties": {
@@ -28,7 +28,7 @@
         "geometries": {
           "description": "`mpGeometryList`.",
           "items": {
-            "$ref": "#/$defs/Geometry2"
+            "$ref": "#/$defs/Geometry"
           },
           "type": "array"
         },
@@ -82,7 +82,7 @@
       "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
       "type": "boolean"
     },
-    "Geometry2": {
+    "Geometry": {
       "description": "An area's shape: a type byte, then its values (`MtGeomAABB`, `MtGeomOBB`, `MtGeomSphere`).",
       "oneOf": [
         {
@@ -340,7 +340,21 @@
       ],
       "type": "object"
     },
-    "List14": {
+    "List_LinkInfo": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/LinkInfo"
+      },
+      "type": "array"
+    },
+    "List_QuadObject": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/QuadObject"
+      },
+      "type": "array"
+    },
+    "List_int32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "int32",
@@ -348,21 +362,7 @@
       },
       "type": "array"
     },
-    "List15": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/LinkInfo"
-      },
-      "type": "array"
-    },
-    "List16": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/QuadObject"
-      },
-      "type": "array"
-    },
-    "List5": {
+    "List_uint32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "uint32",
@@ -371,7 +371,7 @@
       },
       "type": "array"
     },
-    "Mesh2": {
+    "Mesh": {
       "additionalProperties": false,
       "description": "Version 33's header after the version, and the mesh `loadNavigation` reads.",
       "properties": {
@@ -431,7 +431,7 @@
           "description": "Version 33, the version the season 2 build loads.",
           "properties": {
             "V33": {
-              "$ref": "#/$defs/Mesh2"
+              "$ref": "#/$defs/Mesh"
             }
           },
           "required": [
@@ -474,7 +474,7 @@
       "description": "`rNavigationMesh::nodeData`: a convex polygon the AI can stand on, its attributes and its\nlinks to the neighbouring nodes.",
       "properties": {
         "attributes": {
-          "$ref": "#/$defs/List5",
+          "$ref": "#/$defs/List_uint32",
           "description": "`mpAttribute`, after its count `mNumberOfAttribute`."
         },
         "c_attributes": {
@@ -524,11 +524,11 @@
           "description": "`mLength`."
         },
         "links": {
-          "$ref": "#/$defs/List15",
+          "$ref": "#/$defs/List_LinkInfo",
           "description": "`mpLinkInformation`, after its count `mNumberOfLink`."
         },
         "polygon": {
-          "$ref": "#/$defs/List14",
+          "$ref": "#/$defs/List_int32",
           "description": "`mPolygonArea.mpVertexIndex`, after its count `mPolygonArea.mNumberOfIndex`: indices into\nthe vertices."
         }
       },
@@ -583,7 +583,7 @@
         "areas": {
           "description": "`mpHierarchyArea`.",
           "items": {
-            "$ref": "#/$defs/Area2"
+            "$ref": "#/$defs/Area"
           },
           "type": "array"
         }
@@ -598,7 +598,7 @@
       "description": "`cAITreeBase::Node`: a cell and the objects (nodes of the mesh) in it.",
       "properties": {
         "objects": {
-          "$ref": "#/$defs/List16",
+          "$ref": "#/$defs/List_QuadObject",
           "description": "`mpObjectList`, after its count `mNumberOfObject`."
         }
       },

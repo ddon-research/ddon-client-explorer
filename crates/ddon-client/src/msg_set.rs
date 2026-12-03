@@ -147,6 +147,7 @@ pub fn enabled_messages(groups: &[Slot<MsgGroup>]) -> usize {
 #[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(transparent)]
+#[schemars(rename = "Slot_{T}")]
 pub struct Slot<T>(pub Option<T>);
 
 impl<T: for<'a> BinRead<Args<'a> = ()>> BinRead for Slot<T> {

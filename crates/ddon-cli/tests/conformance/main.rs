@@ -2,7 +2,7 @@
 //! class the schema knows has its files, and a file of a class whose PS4 layout differs (XFS,
 //! rTexture, rGUIMessage…) crosses to it and back, but for the rMotionList files its PS4 writer
 //! refuses by name; every loose file imports back from its JSON and YAML export; the classes
-//! with files and no reader are listed, and their number only falls. That every loose file
+//! with files and no reader are listed in `unread.txt`, and no class joins them. That every loose file
 //! writes back byte for byte is the `verify` command's check, not this suite's. Each family's
 //! own checks are in its module, with what it adds to these (its classes counted by version
 //! status, crossed, or read beside `rom`). Without the folder each test reports `unavailable`
@@ -27,7 +27,7 @@ use ddon_cli::verify::{self, Files, UnreadTally};
 use ddon_client::Layout;
 use ddon_client::catalog::{ClassInfo, Kind, ResourceId};
 use ddon_client::core::{Family, VersionStatus};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use support::{FamilyInfo, WALKED, cross, format_of, shown, walked, widths_differ};
 
@@ -85,9 +85,11 @@ fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static st
         .collect()
 }
 
-/// The most classes with files under `rom` that may have no reader: a new reader lowers it,
-/// and nothing raises it.
-const UNREAD_CLASSES: usize = 31;
+/// The classes that may have files under `rom` and no reader, one per line: a class with
+/// files and no reader that the list does not name fails the row, so nothing joins them. A
+/// line whose class has a reader is reported and goes whenever the list is next edited; a new
+/// reader need not touch the list.
+const UNREAD_CLASSES: &str = include_str!("unread.txt");
 
 #[test]
 fn the_classes_with_files_and_no_reader_only_fall() {
@@ -113,10 +115,15 @@ fn the_classes_with_files_and_no_reader_only_fall() {
          class: {} ({} files)",
         tally.classes, tally.class_files, tally.unclassed, tally.unclassed_files
     );
+    let listed: BTreeSet<&str> = UNREAD_CLASSES.lines().collect();
+    let found: BTreeSet<&str> = unread.iter().filter_map(|line| line.class).collect();
+    for class in listed.difference(&found) {
+        eprintln!("conformance: unread list: {class} has a reader or no file: its line can go");
+    }
+    let unlisted: Vec<&str> = found.difference(&listed).copied().collect();
     assert!(
-        tally.classes <= UNREAD_CLASSES,
-        "{} classes with files and no reader, past the {UNREAD_CLASSES} allowed",
-        tally.classes
+        unlisted.is_empty(),
+        "classes with files and no reader that `unread.txt` does not list: {unlisted:?}"
     );
 }
 
@@ -263,7 +270,7 @@ fn every_loose_file_imports_back_from_its_json_and_yaml_export() {
         })
         .collect();
     let mut families = BTreeMap::<&str, (usize, usize)>::new();
-    let mut classes = std::collections::BTreeSet::new();
+    let mut classes = BTreeSet::new();
     for (_, format) in &files {
         let family = families.entry(format.family.name()).or_default();
         family.0 += 1;

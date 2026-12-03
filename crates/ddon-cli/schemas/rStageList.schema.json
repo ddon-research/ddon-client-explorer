@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "Info4": {
+    "Info": {
       "additionalProperties": false,
       "description": "`rStageList::Info`: one stage.",
       "properties": {
@@ -57,10 +57,10 @@
         }
       ]
     },
-    "List12": {
+    "List_Info": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
-        "$ref": "#/$defs/Info4"
+        "$ref": "#/$defs/Info"
       },
       "type": "array"
     },
@@ -120,7 +120,7 @@
       "description": "Version 34's records.",
       "properties": {
         "stages": {
-          "$ref": "#/$defs/List12"
+          "$ref": "#/$defs/List_Info"
         }
       },
       "required": [

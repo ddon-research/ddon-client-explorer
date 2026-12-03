@@ -235,7 +235,7 @@
           "type": "integer"
         },
         "params": {
-          "$ref": "#/$defs/List6",
+          "$ref": "#/$defs/List_Param",
           "description": "`mParamNum` and the `rParam` records `mpItemParamList` points to."
         },
         "price": {
@@ -272,7 +272,7 @@
           "type": "integer"
         },
         "vs_enemy": {
-          "$ref": "#/$defs/List7",
+          "$ref": "#/$defs/List_VsEnemyParam",
           "description": "`mVsEmNum` and the `rVsEnemyParam` records `mpVsEmList` points to."
         },
         "weapon": {
@@ -341,14 +341,14 @@
         }
       ]
     },
-    "List6": {
+    "List_Param": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Param"
       },
       "type": "array"
     },
-    "List7": {
+    "List_VsEnemyParam": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/VsEnemyParam"

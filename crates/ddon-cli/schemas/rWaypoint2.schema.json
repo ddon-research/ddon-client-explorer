@@ -55,29 +55,14 @@
         }
       ]
     },
-    "List14": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "format": "int32",
-        "type": "integer"
-      },
-      "type": "array"
-    },
-    "List74": {
+    "List_CPoint": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CPoint"
       },
       "type": "array"
     },
-    "List75": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/RWaypoint2CRoute2"
-      },
-      "type": "array"
-    },
-    "List76": {
+    "List_F32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "anyOf": [
@@ -93,15 +78,30 @@
       },
       "type": "array"
     },
+    "List_RWaypoint2CRoute2": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/RWaypoint2CRoute2"
+      },
+      "type": "array"
+    },
+    "List_int32": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "type": "array"
+    },
     "RWaypoint2CRoute2": {
       "additionalProperties": false,
       "description": "`rWaypoint2::cRoute2`'s reads, in the load's order.",
       "properties": {
         "point_idx": {
-          "$ref": "#/$defs/List14"
+          "$ref": "#/$defs/List_int32"
         },
         "weight": {
-          "$ref": "#/$defs/List76"
+          "$ref": "#/$defs/List_F32"
         }
       },
       "required": [
@@ -166,10 +166,10 @@
       "description": "`rWaypoint2`'s reads, in the load's order.",
       "properties": {
         "point_list": {
-          "$ref": "#/$defs/List74"
+          "$ref": "#/$defs/List_CPoint"
         },
         "route_list2": {
-          "$ref": "#/$defs/List75"
+          "$ref": "#/$defs/List_RWaypoint2CRoute2"
         }
       },
       "required": [
