@@ -1,5 +1,5 @@
 //! `model export <.mod> [--effect <.mfx>] [--mrl <.mrl>] [--tex-root <dir>] [--client [<dir>]]
-//! [--arc <archive>] --out <.gltf|.glb>`: a model as a glTF 2.0 document, with its skeleton as
+//! [--arc <archive>] [--strict | --strict-applied] --out <.gltf|.glb>`: a model as a glTF 2.0 document, with its skeleton as
 //! a skin, its materials and their textures as PNG images beside it, and a `.ddon.json`
 //! sidecar ([`Sidecar`]) of what glTF has no place for.
 //!
@@ -10,10 +10,18 @@
 //! client folder's `usershader/DDOShaderPackage.mfx` in its native folder, whether
 //! `DDON_CLIENT_DIR` names the native folder (`nativePC`) or its `rom`. A texture's path is
 //! looked up, in order: as a loose `<folder>/<path>.tex` under `--tex-root`, or else under each
-//! folder above the material file in turn; then, with `--client` (a client folder, or the one
-//! `DDON_CLIENT_DIR` names), in the client's archives through their index: the model's own
-//! archive `--arc` first, then the archives in sorted path order. A path the archives hold only
-//! as a render target is drawn at run time; the sidecar names each texture's route.
+//! folder above the material file (or the model file) in turn; then, with `--client` (a client
+//! folder, or the one `DDON_CLIENT_DIR` names), in the client's archives through their index:
+//! the model's own archive (`--arc`, or the one the model file was extracted from) first, then
+//! the archives in sorted path order. A path the archives hold only as a render target is drawn
+//! at run time; the sidecar names each texture's route.
+//!
+//! With `--client`, the model's material file, montage and effect file are looked up the same
+//! way at the model's path, so a client file needs no `--effect`, `--mrl` or `--montage`; each
+//! given still wins. The export then lists each resource of the model's dependency tree that
+//! is missing or not applied, and a `completeness` line; the sidecar holds the tree. `--strict`
+//! counts each missing resource but one drawn at run time as a finding, `--strict-applied` each
+//! resource not applied as well.
 
 mod attributes;
 mod colors;
@@ -29,7 +37,6 @@ mod textures;
 
 pub use colors::{MaskConstants, color_mask};
 pub use edit_colors::{Edit, SkinConstants, albedo_color, edit_skin};
-pub use lookup::{ClientTextures, TextureRoutes};
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
@@ -43,9 +50,10 @@ use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::{Model, ModelFile};
+use ddon_client::montage::Montage;
 use ddon_client::montage::color::ItemColor;
-use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::{Effect, Shader};
+use ddon_client_fs::{ClientDirs, ClientFolder, Strictness};
 use materials::Applied;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -97,8 +105,12 @@ pub(crate) struct ExportArgs {
     tex_root: Option<PathBuf>,
     /// Looks a texture no loose file holds up in the client's archives: the client folder
     /// (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
-    #[arg(long, num_args = 0..=1, default_missing_value = "")]
-    client: Option<PathBuf>,
+    #[arg(long, num_args = 0..=1)]
+    #[expect(
+        clippy::option_option,
+        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
+    )]
+    client: Option<Option<PathBuf>>,
     /// The model's own archive, relative to the client's `rom` folder: its textures are taken
     /// from it before any other archive.
     #[arg(long, requires = "client")]
@@ -131,6 +143,39 @@ pub(crate) struct ExportArgs {
     /// `rom/character_edit_common.arc`.
     #[arg(long, requires = "edit")]
     palettes: Option<PathBuf>,
+    /// Exits 1 on each resource of the dependency tree that is missing, but for a render
+    /// target the game draws at run time.
+    #[arg(long, requires = "client")]
+    strict: bool,
+    /// As `--strict`, and on each resource the export read and did not apply.
+    #[arg(long, requires = "client")]
+    strict_applied: bool,
+}
+
+impl ExportArgs {
+    /// The client folder `--client` names: a folder, or bare the one `DDON_CLIENT_DIR` names;
+    /// `None` without the flag.
+    fn client_folder(&self, context: &crate::Context) -> Option<ClientFolder> {
+        match &self.client {
+            None => None,
+            Some(None) => Some(context.client_from_env.clone()),
+            Some(Some(named)) => Some(ClientFolder::resolve(
+                Some(named.clone().into_os_string()),
+                context.is_dir,
+            )),
+        }
+    }
+
+    /// How the export judges its dependency tree.
+    fn strictness(&self) -> Strictness {
+        if self.strict_applied {
+            Strictness::MissingAndNotApplied
+        } else if self.strict {
+            Strictness::Missing
+        } else {
+            Strictness::Lenient
+        }
+    }
 }
 
 /// The colour sets an export applies: the model's montage and the item's numbers that pick the
@@ -157,7 +202,7 @@ pub struct Source<'a> {
     pub effect: &'a Effect,
     pub materials: Option<&'a Materials>,
     /// A texture's `.tex` file by the path a material names, or why there is none, and where
-    /// the lookup went ([`TextureRoutes::lookup`]).
+    /// the lookup went ([`ddon_client_fs::Resolver::lookup`]).
     pub texture: &'a dyn Fn(&str) -> TextureLookup,
 }
 
@@ -268,16 +313,19 @@ fn read(path: &Path) -> Result<Vec<u8>, Failure> {
     std::fs::read(path).map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
 }
 
-/// The effect file `effect` names, or the client folder's.
+/// The effect file `effect` names, or the client folder's: `client`'s, or else the one
+/// `DDON_CLIENT_DIR` names.
 fn effect_file(
     effect: Option<&Path>,
+    client: Option<&ClientDirs>,
     context: &crate::Context,
     layout: Layout,
 ) -> Result<(PathBuf, Shader), Failure> {
     let refused = |what: String| Failure::Refused(what);
-    let effect_path = match effect {
-        Some(path) => path.to_path_buf(),
-        None => context.client_from_env.effect_file().map_err(|reason| {
+    let effect_path = match (effect, client) {
+        (Some(path), _) => path.to_path_buf(),
+        (None, Some(dirs)) => dirs.effect_file(),
+        (None, None) => context.client_from_env.effect_file().map_err(|reason| {
             refused(format!(
                 "no effect file: name one with --effect, or a client folder ({reason})"
             ))
@@ -296,7 +344,7 @@ fn run_import(
     let refused = |what: String| Failure::Refused(what);
     let sidecar: Sidecar = serde_json::from_slice(&read(&args.sidecar)?)
         .map_err(|error| refused(format!("{}: {error}", args.sidecar.display())))?;
-    let (effect_path, shader) = effect_file(args.effect.as_deref(), context, sidecar.layout)?;
+    let (effect_path, shader) = effect_file(args.effect.as_deref(), None, context, sidecar.layout)?;
     let Some(effect) = shader.effect() else {
         return Err(refused(format!(
             "{}: an effect file version with no layout here",
@@ -342,33 +390,29 @@ fn run_export(
         }
         Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
     };
-    let (effect_path, shader) = effect_file(args.effect.as_deref(), context, args.layout)?;
+    let client = lookup::client(args.client_folder(context))?;
+    let dirs = client.as_ref().map(|client| &client.dirs);
+    let (effect_path, shader) = effect_file(args.effect.as_deref(), dirs, context, args.layout)?;
     let Some(effect) = shader.effect() else {
         return Err(refused(format!(
             "{}: an effect file version with no layout here",
             effect_path.display()
         )));
     };
-    let materials = match &args.mrl {
-        Some(path) => Some(material_file(path, args.layout)?),
-        None => None,
-    };
-    let client = client_index(args, context)?;
     let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
-    let read_archive = |archive: &Path, offset: u64, len: usize| match &client {
-        Some((rom, _)) => ddon_client_fs::read_range(&rom.join(archive), offset, len),
+    let read_archive = |archive: &Path, offset: u64, len: usize| match dirs {
+        Some(dirs) => ddon_client_fs::read_range(&dirs.rom.join(archive), offset, len),
         None => Ok(Vec::new()),
     };
-    let routes = TextureRoutes {
-        roots: texture_roots(args),
-        client: client.as_ref().map(|(_, index)| ClientTextures {
-            index,
-            read: &read_archive,
-            cipher: &cipher,
-            own: args.arc.as_deref(),
-        }),
+    let entry = lookup::Entry::of(&args.model, client.as_ref());
+    let archives = lookup::Archives {
+        client: client.as_ref(),
+        read: &read_archive,
+        cipher: &cipher,
     };
-    let texture = |path: &str| routes.lookup(path);
+    let resolver = lookup::resolver(args, &entry, &effect_path, &archives);
+    let materials = lookup::materials(args, &resolver, &entry, client.is_some())?;
+    let texture = |path: &str| lookup::texture(&resolver, path);
     let source = Source {
         model: &model,
         layout: args.layout,
@@ -385,19 +429,7 @@ fn run_export(
         .out
         .file_stem()
         .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    let montage = match montage_file(args) {
-        Some(path) => match ModelMontage::read(&read(&path)?, args.layout) {
-            Ok(ModelMontage::V10(montage)) => Some(montage),
-            Ok(ModelMontage::Unknown { version, .. }) => {
-                return Err(refused(format!(
-                    "{}: montage version {version} has no layout here",
-                    path.display()
-                )));
-            }
-            Err(error) => return Err(refused(format!("{}: {error}", path.display()))),
-        },
-        None => None,
-    };
+    let montage = lookup::montage(args, &resolver, &entry, client.is_some())?;
     let colors = montage.as_ref().map(|montage| Colors {
         montage,
         item: ItemColor {
@@ -413,17 +445,30 @@ fn run_export(
         (None, Some(colors)) => export_colored(&source, colors, container, &name),
         (None, None) => export(&source, container, &name),
     };
-    let exported = exported.map_err(|error| refused(error.0))?;
-    write_files(&args.out, &name, &exported, out)
+    let mut exported = exported.map_err(|error| refused(error.0))?;
+    if client.is_some() {
+        exported.sidecar.dependencies =
+            lookup::tree(&resolver, &entry, args.layout, effect, &exported.sidecar);
+    }
+    let findings = write_files(&args.out, &name, &exported, out)?;
+    let judged = match &exported.sidecar.dependencies {
+        Some(tree) => lookup::report(tree, args.strictness(), out)?,
+        None => 0,
+    };
+    match findings + judged {
+        0 => Ok(()),
+        count => Err(Failure::Findings(count)),
+    }
 }
 
-/// The exported files beside `out`, then a line for each and for each primitive not exported.
+/// The exported files beside `out`, then a line for each, for each primitive not exported and
+/// for each texture not found; the number of primitives not exported.
 fn write_files(
     out_path: &Path,
     name: &str,
     exported: &Exported,
     out: &mut impl Write,
-) -> Result<(), Failure> {
+) -> Result<usize, Failure> {
     let folder = out_path.parent().unwrap_or_else(|| Path::new(""));
     let sidecar = serde_json::to_vec_pretty(&exported.sidecar)
         .map_err(|error| Failure::Refused(format!("the sidecar does not write: {error}")))?;
@@ -465,30 +510,7 @@ fn write_files(
             }
         }
     }
-    match refused {
-        0 => Ok(()),
-        count => Err(Failure::Findings(count)),
-    }
-}
-
-/// The montage whose colour sets the export applies: `--montage`, or the `.dmt` of the model's
-/// path beside it.
-fn montage_file(args: &ExportArgs) -> Option<PathBuf> {
-    if let Some(path) = &args.montage {
-        return Some(path.clone());
-    }
-    let beside = args.model.with_extension("dmt");
-    beside.is_file().then_some(beside)
-}
-
-/// The folders a texture's path is looked up under, in order.
-fn texture_roots(args: &ExportArgs) -> Vec<PathBuf> {
-    if let Some(root) = &args.tex_root {
-        return vec![root.clone()];
-    }
-    args.mrl.as_deref().map_or_else(Vec::new, |mrl| {
-        mrl.ancestors().skip(1).map(Path::to_path_buf).collect()
-    })
+    Ok(refused)
 }
 
 /// The materials of the material file at `path`.
@@ -500,33 +522,4 @@ fn material_file(path: &Path, layout: Layout) -> Result<Materials, Failure> {
         ))),
         Err(error) => Err(Failure::Refused(format!("{}: {error}", path.display()))),
     }
-}
-
-/// The client's `rom` folder and the index of its archives, with `--client`: the folder it
-/// names, or without a value the one `DDON_CLIENT_DIR` names.
-fn client_index(
-    args: &ExportArgs,
-    context: &crate::Context,
-) -> Result<Option<(PathBuf, ddon_client_fs::ArchiveIndex)>, Failure> {
-    let Some(named) = &args.client else {
-        return Ok(None);
-    };
-    let folder = if named.as_os_str().is_empty() {
-        context.client_from_env.clone()
-    } else {
-        ddon_client_fs::ClientFolder::resolve(Some(named.clone().into_os_string()), context.is_dir)
-    };
-    let rom = match folder {
-        ddon_client_fs::ClientFolder::Available(dirs) => dirs.rom,
-        ddon_client_fs::ClientFolder::Unavailable(reason) => {
-            return Err(Failure::Refused(format!("no client folder: {reason}")));
-        }
-    };
-    let archives = ddon_client_fs::archive_paths(&rom).map_err(Failure::Input)?;
-    let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
-    let read = |archive: &Path, offset: u64, len: usize| {
-        ddon_client_fs::read_range(&rom.join(archive), offset, len)
-    };
-    let index = ddon_client_fs::ArchiveIndex::build(&archives, &read, &cipher);
-    Ok(Some((rom, index)))
 }

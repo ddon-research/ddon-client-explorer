@@ -64,6 +64,7 @@ families!(
     text,
     texture,
     texture_paths,
+    dependencies,
     vertex,
     camera,
 );

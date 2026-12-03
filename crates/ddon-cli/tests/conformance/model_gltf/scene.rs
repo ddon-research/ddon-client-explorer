@@ -19,15 +19,15 @@ const OFF_COSINE: f32 = 0.5;
 
 /// What the documents drew.
 #[derive(Default)]
-pub(super) struct Scene {
+pub(crate) struct Scene {
     pub(super) joints: usize,
     /// The joints whose `W · IBM` lies farther than the tolerance from the identity.
-    pub(super) joints_off: usize,
+    pub(crate) joints_off: usize,
     /// The models with such a joint, the first few by name.
     pub(super) models_off: (usize, Vec<String>),
     pub(super) vertices: usize,
     /// The bind-pose positions outside the model's box.
-    pub(super) outside: usize,
+    pub(crate) outside: usize,
     pub(super) models_outside: (usize, Vec<String>),
     pub(super) normals: usize,
     /// The normals not of unit length.
@@ -134,7 +134,7 @@ fn bounds(model: &Model) -> ([f32; 3], [f32; 3], f32) {
 
 /// What `document` (a `.glb` of `model`) draws, `shown` naming the model.
 /// `formats` names each mesh's normal format, by the mesh's index.
-pub(super) fn check(
+pub(crate) fn check(
     document: &[u8],
     model: &Model,
     formats: &BTreeMap<usize, String>,
