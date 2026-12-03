@@ -1,4 +1,5 @@
-//! Line coverage: one instrumented run of every crate's tests (cargo-llvm-cov), then 80% of
+//! Line coverage: one instrumented run of every crate's tests (cargo-llvm-cov), without the
+//! client folder, so the client conformance suites report `unavailable`; then 80% of
 //! lines for the workspace and for each crate under `crates/`. xtask itself is not floored:
 //! it starts processes, and its pure parts carry their own tests.
 
@@ -40,8 +41,9 @@ impl Lines {
 
 pub(crate) fn run(root: &Path) -> Result<()> {
     std::fs::create_dir_all(root.join("target/coverage")).context("creating target/coverage")?;
-    crate::cargo(
+    crate::tool(
         root,
+        "cargo",
         &[
             "llvm-cov",
             "--workspace",
@@ -53,6 +55,7 @@ pub(crate) fn run(root: &Path) -> Result<()> {
             "--output-path",
             SUMMARY,
         ],
+        crate::ClientEnv::Remove,
     )?;
     let text = std::fs::read_to_string(root.join(SUMMARY)).context("reading the summary")?;
     let summary: Value = serde_json::from_str(&text).context("parsing the summary")?;
