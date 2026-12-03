@@ -196,6 +196,7 @@ crate::tbl2::with_tables! {
     EffectStrip(crate::effect_strip::EffectStrip);
     FreeF32Tbl(crate::free_f32_tbl::FreeF32Tbl);
     SoundEq(crate::sound_eq::SoundEq);
+    LanguageResIdConverter(crate::language_res_id::LanguageResIdConverter);
 }
 
 impl AnyResource {
