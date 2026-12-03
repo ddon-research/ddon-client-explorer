@@ -224,6 +224,72 @@ pub struct TextureMap {
     pub file: Option<String>,
     /// Why it was not written, where it was not.
     pub missing: Option<String>,
+    /// Where the texture was found, or why it was not, where the lookup said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<TextureOrigin>,
+}
+
+/// Where a texture lookup found the `.tex` file a material names, or why it found none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TextureOrigin {
+    /// A loose `.tex` file under a texture folder, which wins over every archive.
+    Loose {
+        /// The file.
+        file: String,
+    },
+    /// An entry of the model's own archive.
+    OwnArchive {
+        /// The archive, relative to the client's `rom` folder.
+        archive: String,
+        /// The entry's place in the archive's table.
+        record: usize,
+    },
+    /// An entry the client's archive index found in another archive: the first holder in
+    /// sorted archive order.
+    Indexed {
+        /// The archive, relative to the client's `rom` folder.
+        archive: String,
+        /// The entry's place in the archive's table.
+        record: usize,
+        /// The other archives that hold the path with other content.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        differing: Vec<String>,
+    },
+    /// The path is a render target (`rRenderTargetTexture`), which the game draws at run time:
+    /// no file holds its pixels.
+    RunTimeOnly {
+        /// The first archive that holds the render target's record.
+        holder: String,
+    },
+    /// No route found the texture.
+    Absent {
+        /// The routes tried, in order.
+        tried: Vec<String>,
+        /// The classes the client's archives hold the path as, where they hold it as other
+        /// than a texture, by name.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        held_as: Vec<String>,
+    },
+}
+
+/// A texture lookup: where it went, and the `.tex` file's bytes or why there are none.
+#[derive(Debug)]
+pub struct TextureLookup {
+    /// Where the file was found, or why it was not; `None` where the caller does not say.
+    pub origin: Option<TextureOrigin>,
+    /// The file's bytes, or why there are none.
+    pub bytes: Result<Vec<u8>, String>,
+}
+
+impl From<Result<Vec<u8>, String>> for TextureLookup {
+    /// A lookup that says only what it found.
+    fn from(bytes: Result<Vec<u8>, String>) -> Self {
+        Self {
+            origin: None,
+            bytes,
+        }
+    }
 }
 
 /// The SHA-256 of `model`'s JSON, in hexadecimal: the document names it in its `extras`, so

@@ -23,7 +23,8 @@ use rstest::rstest;
 
 /// A model's glTF document (a `.glb`) and its sidecar, through the sidecar's JSON.
 fn exported(model: &Model, effect: &Effect) -> (Vec<u8>, Sidecar) {
-    let no_texture = |path: &str| Err(format!("no {path}.tex"));
+    let no_texture =
+        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model,
         layout: Layout::Pc,
