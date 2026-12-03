@@ -9,6 +9,9 @@
 //! with the recorded hash: an unchanged page keeps its texture's bytes, a changed one is
 //! encoded to its texture's format. A page past the recorded ones is encoded to the first
 //! page's format at its PNG's size.
+//!
+//! A coverage page, one value from 0 to 15 per texel, is a white image with the coverage in
+//! alpha at 17 steps per level, and comes back exactly from an alpha that is a multiple of 17.
 
 use super::FontError;
 use super::sidecar::{CoverageName, PageRecord};
@@ -65,6 +68,58 @@ pub(super) fn padded_png(shown: &Shown, width: u32, height: u32) -> Result<Vec<u
     let mut padded = RgbaImage::from_pixel(width, height, clear);
     image::imageops::replace(&mut padded, &shown.image, 0, 0);
     texture::encode_png(&padded)
+}
+
+/// The step from one coverage level to the next in a PNG's alpha: 255 / 15.
+const LEVEL: u8 = 17;
+
+/// A coverage page, `side` by `side` values from 0 to 15, as a white image with the coverage
+/// in alpha, `value * 17`.
+pub(super) fn coverage_image(values: &[u8], side: u32) -> Result<RgbaImage, String> {
+    let mut pixels = vec![u8::MAX; values.len() * 4];
+    for (pixel, value) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+        pixel[3] = value.saturating_mul(LEVEL);
+    }
+    RgbaImage::from_raw(side, side, pixels)
+        .ok_or_else(|| format!("{} coverage values for {side} by {side}", values.len()))
+}
+
+/// A coverage page's values from its image's alpha, `alpha / 17`, refused at the first pixel
+/// whose alpha is not a multiple of 17.
+pub(super) fn coverage_values(image: &RgbaImage, file: &str) -> Result<Vec<u8>, FontError> {
+    let pixels = image.as_raw().as_chunks::<4>().0;
+    match pixels.iter().position(|pixel| pixel[3] % LEVEL != 0) {
+        None => Ok(pixels.iter().map(|pixel| pixel[3] / LEVEL).collect()),
+        Some(at) => {
+            let width = usize::try_from(image.width()).unwrap_or(1).max(1);
+            let coordinate = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+            Err(FontError::Level {
+                file: file.to_owned(),
+                x: coordinate(at % width),
+                y: coordinate(at / width),
+                alpha: pixels.get(at).map_or(0, |pixel| pixel[3]),
+            })
+        }
+    }
+}
+
+/// A page's PNG file decoded, refused when it is not `side` by `side`.
+pub(super) fn decoded(png: &[u8], file: &str, side: u32) -> Result<RgbaImage, FontError> {
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map_err(|error| FontError::page(file, codec(error)))?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    if (width, height) != (side, side) {
+        return Err(FontError::PngSize {
+            file: file.to_owned(),
+            found: texture::Extent { width, height },
+            expected: texture::Extent {
+                width: side,
+                height: side,
+            },
+        });
+    }
+    Ok(image)
 }
 
 /// The record of a page shown as `shown`.

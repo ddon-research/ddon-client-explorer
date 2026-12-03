@@ -70,6 +70,9 @@ texpresso = "2.0"
 # `font export` and `font import`: AngelCode BMFont descriptors, text and XML, written and read
 # by bmfont_rs (MIT OR Apache-2.0; XML read through roxmltree, MIT OR Apache-2.0).
 bmfont_rs = { version = "0.4", features = ["xml"] }
+# The launcher browser font's Shift-JIS codes decoded to characters by encoding_rs
+# ((Apache-2.0 OR MIT) AND BSD-3-Clause).
+encoding_rs = "0.8"
 
 # `model export`: glTF 2.0 documents and GLB containers through gltf and its gltf-json
 # (MIT OR Apache-2.0), with names and extras and without its importer.
@@ -168,6 +171,23 @@ similar_names = "allow"
 # target directory stays small (set `CARGO_PROFILE_DEV_DEBUG=full` for a debugger session).
 [profile.dev]
 debug = "line-tables-only"
+
+# The PNG codec, its deflate and checksums, and SHA-256 optimised in dev and test builds: a
+# 1024 by 1024 page encodes, decodes and hashes in milliseconds rather than tenths of a second.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
 
 [profile.release]
 strip = true

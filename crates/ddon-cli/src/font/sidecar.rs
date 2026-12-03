@@ -5,6 +5,9 @@
 //! `mpDescent` value (BMFont's `base` and `lineHeight` are integers), the texture path and
 //! page count, each character's flags by its code, each page's texture file, size, coverage
 //! and decoded pixels' hash, and the dynamic part of a font that has one.
+//!
+//! An rBrowserFont's sidecar names its class, and holds its version, its files with each
+//! coverage page's hash, and each code whose glyph has no `id`, with its slot.
 
 use crate::texture::{Coverage, PixelHash};
 use ddon_client::Text;
@@ -130,6 +133,74 @@ impl Default for Inferred {
         Self {
             yoffset: "inferred: round(maxAscent - (th - descent[descentIndex])), ties to even"
                 .to_owned(),
+        }
+    }
+}
+
+/// What every sidecar holds: its class, which an rGUIFont's has none of.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(super) struct Class {
+    #[serde(default)]
+    pub(super) class: Option<String>,
+}
+
+/// The sidecar of an rBrowserFont: the files of the font, each page's hash, and the codes whose
+/// glyph has no `id` in the descriptor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct BrowserSidecar {
+    /// `rBrowserFont`.
+    pub(super) class: String,
+    /// `DATA_VERSION`.
+    pub(super) version: u32,
+    /// Each file of the font, in the descriptor's page order.
+    pub(super) files: Vec<BrowserFileRecord>,
+    /// Each code whose glyph has no `id`, in slot order: one that decodes to no character, or
+    /// to a character an earlier slot's code decodes to.
+    pub(super) codes: Vec<UnnamedCode>,
+    /// The descriptor's values that are inferred rather than read, with their rule.
+    pub(super) inferred: BrowserInferred,
+}
+
+/// One file of a browser font.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct BrowserFileRecord {
+    /// Its place in the font: 0 for `fontjpn00`, 1 for `fontjpn01`.
+    pub(super) index: u32,
+    /// Its file name without `.bft`.
+    pub(super) name: String,
+    /// The SHA-256 of each coverage page's values, one byte per texel, in page order.
+    pub(super) coverage_sha256: Vec<String>,
+}
+
+/// A code whose glyph has no `id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct UnnamedCode {
+    /// The Shift-JIS code.
+    pub(super) code: u16,
+    /// Its slot.
+    pub(super) slot: u32,
+    /// The character it decodes to, which an earlier slot's code has as its `id`; none when it
+    /// decodes to no character.
+    pub(super) character: Option<char>,
+}
+
+/// The browser font descriptor's inferred values and their rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct BrowserInferred {
+    /// `xadvance`: no source states how far the browser moves after a glyph.
+    pub(super) xadvance: String,
+    /// `lineHeight` and `base`.
+    pub(super) line: String,
+}
+
+impl Default for BrowserInferred {
+    fn default() -> Self {
+        Self {
+            xadvance: "inferred: the glyph's width, 30".to_owned(),
+            line: "inferred: lineHeight and base the glyph's height, 30".to_owned(),
         }
     }
 }
