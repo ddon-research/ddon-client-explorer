@@ -1,13 +1,16 @@
 //! `verify <rom>`: reads every loose file of a class the schema knows and every archive, writes
 //! each back and compares the bytes, and reports per class and per archive format, the way the
 //! format census does: the files, how many were read, how many round-tripped byte for byte, and
-//! the first that did not. The archives' entries follow: how many inflate to their `orgsize`,
-//! and with `--recompress` how many a level-6 rewrite reproduces.
+//! the first that did not. Beside them, the files no reader handles: one line per extension
+//! whose class has no reader, and the classes read against the classes with files left unread.
+//! The archives' entries follow: how many inflate to their `orgsize`, and with `--recompress`
+//! how many a level-6 rewrite reproduces.
 
 use crate::Failure;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::{Cipher, Recompression};
+use ddon_client::dti;
 use ddon_client_fs::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -36,11 +39,57 @@ pub struct ClassReport {
     pub first_failure: Option<String>,
 }
 
-/// The whole report: the schema's classes and the archives.
+/// The files of one extension whose class has no reader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadExtension {
+    /// The extension, without the dot, as the files spell it; empty for a file with none.
+    pub extension: String,
+    /// The class the DTI table names for the extension, or `None` when it names none.
+    pub class: Option<&'static str>,
+    pub files: usize,
+    /// Their bytes, or `None` when one of them did not read.
+    pub bytes: Option<u64>,
+}
+
+/// The unread extensions summed: the classes they name, and the extensions that name none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UnreadTally {
+    /// The classes with files and no reader.
+    pub classes: usize,
+    /// Their files.
+    pub class_files: usize,
+    /// The extensions the DTI table names no class for.
+    pub unclassed: usize,
+    /// Their files.
+    pub unclassed_files: usize,
+}
+
+impl UnreadTally {
+    /// The tally of `unread`, each class counted once whatever its extensions.
+    pub fn of(unread: &[UnreadExtension]) -> Self {
+        let mut classes = std::collections::BTreeSet::new();
+        let mut tally = Self::default();
+        for extension in unread {
+            if let Some(class) = extension.class {
+                classes.insert(class);
+                tally.class_files += extension.files;
+            } else {
+                tally.unclassed += 1;
+                tally.unclassed_files += extension.files;
+            }
+        }
+        tally.classes = classes.len();
+        tally
+    }
+}
+
+/// The whole report: the schema's classes, the files no reader handles and the archives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     /// One line per class the schema knows, by class name.
     pub classes: Vec<ClassReport>,
+    /// One line per extension whose class has no reader, by extension.
+    pub unread: Vec<UnreadExtension>,
     /// The archives, by format.
     pub archives: ArchiveReport,
 }
@@ -89,9 +138,48 @@ pub fn report(
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let read = |archive: &Path| (files.read)(&rom.join(archive));
     Ok(Report {
+        unread: unread_extensions(&paths, files),
         classes: classes(rom, paths, layout, files),
         archives: verify_archives(&archives, read, &cipher, recompression),
     })
+}
+
+/// The files under `rom` whose class has no reader, one line per extension, by extension.
+pub fn unread(rom: &Path, files: &Files) -> io::Result<Vec<UnreadExtension>> {
+    let paths = (files.walk)(rom)?;
+    Ok(unread_extensions(&paths, files))
+}
+
+fn unread_extensions(paths: &[PathBuf], files: &Files) -> Vec<UnreadExtension> {
+    let mut unread = BTreeMap::<String, UnreadExtension>::new();
+    for path in paths {
+        let extension = path.extension().map_or_else(String::new, |extension| {
+            extension.to_string_lossy().into_owned()
+        });
+        let class = dti::type_id_of(&extension)
+            .and_then(dti::class_of)
+            .map(|class| class.name);
+        let archive = extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION);
+        let read = catalog::by_extension(&extension).is_some()
+            || class.is_some_and(|class| catalog::by_class(class).is_some());
+        if archive || read {
+            continue;
+        }
+        let size = (files.read)(path)
+            .ok()
+            .and_then(|bytes| u64::try_from(bytes.len()).ok());
+        let line = unread
+            .entry(extension.clone())
+            .or_insert_with(|| UnreadExtension {
+                extension,
+                class,
+                files: 0,
+                bytes: Some(0),
+            });
+        line.files += 1;
+        line.bytes = line.bytes.zip(size).map(|(sum, size)| sum + size);
+    }
+    unread.into_values().collect()
 }
 
 fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -> Vec<ClassReport> {
@@ -194,7 +282,51 @@ pub fn print(report: &Report, out: &mut impl Write) -> io::Result<()> {
         sum(|row| row.read),
         sum(|row| row.round_tripped),
     )?;
+    print_unread(&rows, &report.unread, out)?;
     print_archives(&report.archives, out)
+}
+
+/// The extensions whose class has no reader, then the classes read beside those left unread.
+fn print_unread(
+    rows: &[ClassReport],
+    unread: &[UnreadExtension],
+    out: &mut impl Write,
+) -> io::Result<()> {
+    if !unread.is_empty() {
+        writeln!(out, "unread\textension\tclass\tfiles\tbytes")?;
+    }
+    for line in unread {
+        let bytes = line
+            .bytes
+            .map_or_else(|| "-".to_owned(), |bytes| bytes.to_string());
+        writeln!(
+            out,
+            "unread\t{}\t{}\t{}\t{bytes}",
+            if line.extension.is_empty() {
+                "-"
+            } else {
+                &line.extension
+            },
+            line.class.unwrap_or("no class"),
+            line.files,
+        )?;
+    }
+    let read: std::collections::BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| row.files > 0)
+        .map(|row| row.class)
+        .collect();
+    let tally = UnreadTally::of(unread);
+    writeln!(
+        out,
+        "classes read: {} with files; classes with files and no reader: {} ({} files); \
+         extensions with no class: {} ({} files)",
+        read.len(),
+        tally.classes,
+        tally.class_files,
+        tally.unclassed,
+        tally.unclassed_files,
+    )
 }
 
 fn print_archives(report: &ArchiveReport, out: &mut impl Write) -> io::Result<()> {
