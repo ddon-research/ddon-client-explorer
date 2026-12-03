@@ -1,40 +1,254 @@
-//! The steps of `cargo xtask check` that depend on the client folder: the coverage run reads no
-//! client file, and the client conformance suites run in release when a folder is named.
+//! What `cargo xtask check` runs, which is no suite that reads the client folder, and what
+//! `cargo xtask conformance` runs of the client conformance suites: the tests its filters name,
+//! or every one of them.
 
+use anyhow::{Result, bail};
 use ddon_client_fs::{CLIENT_DIR_VAR, ClientFolder};
+use std::collections::BTreeSet;
 
-/// The test targets that read the client folder: each crate's `conformance` suite.
-pub const CONFORMANCE_PACKAGES: [&str; 2] = ["ddon-cli", "ddon-client-fs"];
+/// The package whose `conformance` test target reads the client folder.
+pub const CONFORMANCE_PACKAGE: &str = "ddon-cli";
 
-/// What the conformance step does for a client folder.
+/// What marks a test that walks the client folder: its `#[ignore]` reason starts with this, a
+/// filtered run leaves it out, and the run with no filter includes it.
+pub const MILESTONE: &str = "milestone";
+
+/// A step of `check`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// The committed schemas are what the schema crate gives.
+    Schemas,
+    /// The format check, clippy, the ast-grep rules and the file-size pin.
+    Lint,
+    /// cargo-deny.
+    Deny,
+    /// The tests, instrumented, without the client folder.
+    Coverage,
+}
+
+impl Step {
+    /// The step's name in `check`'s lines.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Schemas => "schemas",
+            Self::Lint => "lint",
+            Self::Deny => "deny",
+            Self::Coverage => "coverage",
+        }
+    }
+}
+
+/// What `check` does: its steps in order, and the line it ends with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckPlan {
+    /// The steps, none of which reads the client folder.
+    pub steps: Vec<Step>,
+    /// The line that names the commands for the client suites, which `check` leaves out.
+    pub closing: String,
+}
+
+/// `check`'s plan. The steps are the same with and without a client `folder`: the suites that
+/// read it are `cargo xtask conformance`'s, and the closing line says how to run them.
+pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
+    let with_folder = match folder {
+        ClientFolder::Available(_) => String::new(),
+        ClientFolder::Unavailable(_) => format!(", with {CLIENT_DIR_VAR} naming the client folder"),
+    };
+    CheckPlan {
+        steps: vec![Step::Schemas, Step::Lint, Step::Deny, Step::Coverage],
+        closing: format!(
+            "check ran no client suite: `cargo xtask conformance <family>...` runs the families \
+             a change touched, and `cargo xtask conformance` alone every suite, the milestone \
+             run{with_folder}"
+        ),
+    }
+}
+
+/// The build a conformance run uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// The development build, for the tests a filter names.
+    Debug,
+    /// The release build, for every suite.
+    Release,
+}
+
+impl Profile {
+    /// The profile for a run with these filters: release for every suite, debug for a part.
+    pub fn of(filters: &[String]) -> Self {
+        if filters.is_empty() {
+            Self::Release
+        } else {
+            Self::Debug
+        }
+    }
+
+    /// `cargo test` with the profile's flag.
+    fn cargo_test(self) -> Vec<String> {
+        let flags: &[&str] = match self {
+            Self::Debug => &["test", "--locked"],
+            Self::Release => &["test", "--release", "--locked"],
+        };
+        flags.iter().map(|&flag| flag.to_owned()).collect()
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Debug => "debug",
+            Self::Release => "release",
+        }
+    }
+}
+
+/// The conformance suite: the tests its binary lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suite {
+    /// Each test's path, as the binary names it.
+    pub tests: Vec<String>,
+    /// Those of them a filtered run leaves out: the milestone rows.
+    pub milestone: BTreeSet<String>,
+}
+
+impl Suite {
+    /// The suite from its binary's `--list` output, `every` test and the ignored ones (the
+    /// `milestone` rows): each `<path>: test` line.
+    pub fn listed(every: &str, milestone: &str) -> Self {
+        fn paths(listing: &str) -> impl Iterator<Item = String> {
+            listing
+                .lines()
+                .filter_map(|line| line.trim().strip_suffix(": test"))
+                .map(str::to_owned)
+        }
+        Self {
+            tests: paths(every).collect(),
+            milestone: paths(milestone).collect(),
+        }
+    }
+}
+
+/// What the conformance command does for a client folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConformanceStep {
-    /// Run cargo with these arguments, the client folder's variable kept in its environment.
-    Run(Vec<String>),
-    /// No client folder: the suites are `unavailable`, never passed; the line says why.
+    /// List the suite's tests, then run the [`Selection`] of them.
+    List(Listing),
+    /// No client folder: the suite is `unavailable`, never passed; the line says why.
     Unavailable(String),
 }
 
-/// The conformance step for `folder`: the client suites in release when it is available, or
-/// the `unavailable` line that names why not.
-pub fn conformance_step(folder: &ClientFolder) -> ConformanceStep {
+/// The cargo arguments that make the suite list its tests; each run's standard output is one
+/// of [`Suite::listed`]'s listings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    /// Lists every test.
+    pub every: Vec<String>,
+    /// Lists the milestone rows.
+    pub milestone: Vec<String>,
+}
+
+/// The conformance step for `folder`: the suite listed in the `filters`' profile when the
+/// folder is available, or the `unavailable` line that names why not.
+pub fn conformance_step(folder: &ClientFolder, filters: &[String]) -> ConformanceStep {
     match folder {
         ClientFolder::Available(_) => {
-            let mut args = vec![
-                "test".to_owned(),
-                "--release".to_owned(),
-                "--locked".to_owned(),
-            ];
-            for package in CONFORMANCE_PACKAGES {
-                args.push("-p".to_owned());
-                args.push(package.to_owned());
-            }
-            args.extend(["--test", "conformance", "--", "--nocapture"].map(str::to_owned));
-            ConformanceStep::Run(args)
+            let mut every = Profile::of(filters).cargo_test();
+            every.extend(
+                [
+                    "-p",
+                    CONFORMANCE_PACKAGE,
+                    "--test",
+                    "conformance",
+                    "--",
+                    "--list",
+                ]
+                .map(str::to_owned),
+            );
+            let mut milestone = every.clone();
+            milestone.push("--ignored".to_owned());
+            ConformanceStep::List(Listing { every, milestone })
         }
         ClientFolder::Unavailable(reason) => ConformanceStep::Unavailable(format!(
-            "conformance: unavailable ({reason}); the client suites did not run: set \
-             {CLIENT_DIR_VAR} to run them"
+            "conformance: unavailable ({reason}); the client suite did not run: set \
+             {CLIENT_DIR_VAR} to run it"
         )),
+    }
+}
+
+/// The conformance tests one run takes of the suite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selection {
+    /// The run's first line: how many tests run of how many exist, in which build.
+    pub line: String,
+    /// What cargo runs.
+    pub cargo: Vec<String>,
+}
+
+impl Selection {
+    /// The tests `filters` name in the `suite`. A filter is a family (a module of the suite,
+    /// which selects the module's tests alone) or a part of a test's path, and a filtered run
+    /// leaves the milestone rows out. No filter selects every test, the milestone rows
+    /// included. A filter that names no test is refused with the list of the families.
+    pub fn of(filters: &[String], suite: &Suite) -> Result<Self> {
+        let profile = Profile::of(filters);
+        let families: BTreeSet<&str> = suite
+            .tests
+            .iter()
+            .filter_map(|test| test.split_once("::").map(|(family, _)| family))
+            .collect();
+        // What the test binary is given: a family's filter is its module's path, which the
+        // path of each of its tests starts with.
+        let mut given = Vec::new();
+        for filter in filters {
+            if families.contains(filter.as_str()) {
+                given.push(format!("{filter}::"));
+            } else if suite.tests.iter().any(|test| test.contains(filter)) {
+                given.push(filter.clone());
+            } else {
+                let families: Vec<&str> = families.into_iter().collect();
+                bail!(
+                    "`{filter}` is no conformance family and part of no test's name; the \
+                     families: {}",
+                    families.join(", ")
+                );
+            }
+        }
+        let exist = suite.tests.len();
+        let mut cargo = profile.cargo_test();
+        cargo.extend(
+            [
+                "-p",
+                CONFORMANCE_PACKAGE,
+                "--test",
+                "conformance",
+                "--",
+                "--nocapture",
+            ]
+            .map(str::to_owned),
+        );
+        let line = if given.is_empty() {
+            cargo.push("--include-ignored".to_owned());
+            format!(
+                "conformance: every test, the {MILESTONE} run: {exist} tests in {}, {} of them \
+                 {MILESTONE} rows",
+                profile.name(),
+                suite.milestone.len()
+            )
+        } else {
+            let named = suite
+                .tests
+                .iter()
+                .filter(|test| given.iter().any(|part| test.contains(part)));
+            let (left, run): (Vec<_>, Vec<_>) =
+                named.partition(|test| suite.milestone.contains(*test));
+            format!(
+                "conformance: {} of {exist} tests in {}: {}; {} {MILESTONE} rows of theirs wait \
+                 for the run with no filter",
+                run.len(),
+                profile.name(),
+                filters.join(" "),
+                left.len()
+            )
+        };
+        cargo.extend(given);
+        Ok(Self { line, cargo })
     }
 }
