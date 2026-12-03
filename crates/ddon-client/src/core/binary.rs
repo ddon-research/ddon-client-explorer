@@ -434,6 +434,17 @@ pub struct RelBounds {
     pub end: Option<u64>,
     /// The field, as a refusal names it.
     pub what: &'static str,
+    /// How the file writes a null pointer.
+    pub null: NullOffset,
+}
+
+/// How a file writes a [`RelOffset`]'s null pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NullOffset {
+    /// 0, the file's start.
+    Zero,
+    /// -1, pointer-wide.
+    MinusOne,
 }
 
 impl RelBounds {
@@ -443,6 +454,25 @@ impl RelBounds {
             start,
             end,
             what,
+            null: NullOffset::Zero,
+        }
+    }
+
+    /// These bounds for a file that writes a null pointer as -1.
+    #[must_use]
+    pub const fn null_at_minus_one(self) -> Self {
+        Self {
+            null: NullOffset::MinusOne,
+            ..self
+        }
+    }
+
+    /// The word a null pointer is in the file.
+    const fn null_word(self) -> u64 {
+        match (self.null, self.ctx.layout) {
+            (NullOffset::Zero, _) => 0,
+            (NullOffset::MinusOne, Layout::Pc) => u32::MAX as u64,
+            (NullOffset::MinusOne, Layout::Ps4) => u64::MAX,
         }
     }
 }
@@ -466,7 +496,7 @@ impl BinRead for RelOffset {
     ) -> BinResult<Self> {
         let pos = position(reader)?;
         let Word(word) = Word::read_options(reader, endian, bounds.ctx)?;
-        if word == 0 {
+        if word == bounds.null_word() {
             return Ok(Self(None));
         }
         let end = match bounds.end {
@@ -497,7 +527,7 @@ impl BinWrite for RelOffset {
     ) -> BinResult<()> {
         let pos = position(writer)?;
         let Some(relative) = self.0 else {
-            return Word(0).write_options(writer, endian, bounds.ctx);
+            return Word(bounds.null_word()).write_options(writer, endian, bounds.ctx);
         };
         let at = bounds.start.saturating_add(relative.into());
         if bounds.end.is_some_and(|end| at > end) {
@@ -509,12 +539,17 @@ impl BinWrite for RelOffset {
                 },
             ));
         }
-        if at == 0 {
+        if at == bounds.null_word() {
             return Err(refused(
                 pos,
                 Error::Invalid {
                     what: bounds.what,
-                    why: "offset 0 is the file's start, which the file writes as a null pointer",
+                    why: match bounds.null {
+                        NullOffset::Zero => {
+                            "offset 0 is the file's start, which the file writes as a null pointer"
+                        }
+                        NullOffset::MinusOne => "it is -1, which the file writes as a null pointer",
+                    },
                 },
             ));
         }

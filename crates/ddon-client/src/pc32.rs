@@ -1,6 +1,7 @@
 //! The PS4 layouts of the classes whose records the model keeps as PC bytes: rMaterial
 //! ([`material`]), rScheduler ([`scheduler`]), rDDOModelMontage and rDDOModelMontageEm
-//! ([`montage`]), rMotionList ([`motion`]), rCameraList ([`camera_list`]) and rGUI ([`gui`]).
+//! ([`montage`]), rMotionList ([`motion`]), rCameraList ([`camera_list`]), rGUI ([`gui`]), and
+//! the classes of leading record tables ([`tables`]).
 //!
 //! Each module widens a whole PC image to the PS4 layout (`to_ps4`) and narrows a PS4 image
 //! back (`to_pc`); each module's table cites its records' headers. The PC client writes 4-byte
@@ -17,6 +18,7 @@ pub(crate) mod material;
 pub(crate) mod montage;
 pub(crate) mod motion;
 pub(crate) mod scheduler;
+pub(crate) mod tables;
 
 use crate::{Error, Layout};
 
@@ -28,6 +30,17 @@ struct Side {
 
 const PC: Side = Side { width: 4 };
 const PS4: Side = Side { width: 8 };
+
+impl Side {
+    /// -1 as this side's pointer-width word.
+    const fn minus_one(self) -> u64 {
+        if self.width == 8 {
+            u64::MAX
+        } else {
+            u32::MAX as u64
+        }
+    }
+}
 
 /// Why a translation refuses an image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,6 +200,9 @@ enum Field {
     Bytes(usize),
     /// A pointer-width offset from the header the load moves; zero stays zero.
     Offset,
+    /// A pointer-width offset the load moves, but for -1, which it makes a null pointer and
+    /// which stays -1.
+    OffsetOrMinusOne,
     /// A pointer-width value the load leaves (carried, zero-extended or narrowed).
     Value,
     /// A padding member only the PS4 side has.
@@ -198,7 +214,7 @@ impl Field {
         match self {
             Self::Word => 4,
             Self::Bytes(len) => len,
-            Self::Offset | Self::Value => side.width,
+            Self::Offset | Self::OffsetOrMinusOne | Self::Value => side.width,
             Self::Ps4Pad(len) => {
                 if side == PS4 {
                     len
@@ -255,6 +271,15 @@ fn fields(
             Field::Offset => {
                 let value = wide_at(image, at, from.width, "an offset")?;
                 put(out, layout.offset(value)?, to.width, "an offset")?;
+            }
+            Field::OffsetOrMinusOne => {
+                let value = wide_at(image, at, from.width, "an offset")?;
+                let moved = if value == from.minus_one() {
+                    to.minus_one()
+                } else {
+                    layout.offset(value)?
+                };
+                put(out, moved, to.width, "an offset")?;
             }
             Field::Value => {
                 let value = wide_at(image, at, from.width, "a value")?;
