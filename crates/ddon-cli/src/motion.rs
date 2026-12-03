@@ -5,7 +5,7 @@
 //!
 //! `motion import <.gltf|.glb> --sidecar <.ddon-motion.json> --out-dir <dir>`: each list built
 //! again from the two, byte for byte where the document's values did not change, and a report
-//! of each track: `kept`, `re-encoded` or `not-applied` with why.
+//! of each track: `kept`, `re-encoded`, `relaid` with what moved or `not-applied` with why.
 //!
 //! An animation is named `<list>_<index>`: the list's file stem and the motion's index in its
 //! table, in three digits; a stem an earlier list has takes `-<k>` after it, `k` from 2. A frame lasts `1 / FRAMES_PER_SECOND` seconds.
@@ -14,6 +14,7 @@ mod export;
 pub(crate) mod frames;
 pub(crate) mod gltf_io;
 mod import;
+mod relay;
 mod sidecar;
 
 pub use crate::model::Container;
@@ -39,7 +40,7 @@ pub(crate) enum MotionCommand {
     /// motion not exported.
     Export(ExportArgs),
     /// Build each motion list again from a document `motion export` wrote and its sidecar, as
-    /// edited; then list each track `kept`, `re-encoded` or `not-applied`, and exit 1 when a
+    /// edited; then list each track `kept`, `re-encoded`, `relaid` or `not-applied`, and exit 1 when a
     /// track's edit was not applied.
     Import(ImportArgs),
 }
@@ -177,8 +178,23 @@ pub enum Outcome {
     Kept,
     /// Its keys encoded again from the document's values.
     ReEncoded,
+    /// The document's edit written with the track laid out again (new keys appended, or a
+    /// constant's value in place), with what moved.
+    Relaid(String),
     /// The document's edit is not written, with why; its keys are kept.
     NotApplied(String),
+}
+
+impl Outcome {
+    /// The outcome's word in a report, and its detail.
+    pub fn label(&self) -> (&'static str, &str) {
+        match self {
+            Self::Kept => ("kept", ""),
+            Self::ReEncoded => ("re-encoded", ""),
+            Self::Relaid(what) => ("relaid", what.as_str()),
+            Self::NotApplied(why) => ("not-applied", why.as_str()),
+        }
+    }
 }
 
 /// One track's outcome: its list, its motion's table index and its index in the motion.
@@ -375,14 +391,10 @@ fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
     }
     let mut not_applied = 0;
     for report in &imported.report {
-        let (word, why) = match &report.outcome {
-            Outcome::Kept => ("kept", ""),
-            Outcome::ReEncoded => ("re-encoded", ""),
-            Outcome::NotApplied(why) => {
-                not_applied += 1;
-                ("not-applied", why.as_str())
-            }
-        };
+        let (word, why) = report.outcome.label();
+        if matches!(report.outcome, Outcome::NotApplied(_)) {
+            not_applied += 1;
+        }
         writeln!(
             out,
             "{word}\t{}_{:03}\ttrack {}\t{why}",
