@@ -14,6 +14,8 @@
 //! zeros the PS4 layout cannot tell from its padding has no PS4 write ([`PS4_AMBIGUOUS`]).
 
 pub mod codec;
+pub mod curve;
+pub mod param;
 pub mod track;
 
 use crate::Error;

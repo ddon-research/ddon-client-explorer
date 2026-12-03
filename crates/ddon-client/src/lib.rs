@@ -37,7 +37,7 @@
 //! [`zone`], [`navigation`] (rNavigationMesh), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`archive_list`] (rArchiveListArray), [`rigid_body`] (rRigidBody), [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
-//! [`motion_list`], with [`pose`], a model posed by a motion, [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
+//! [`motion_list`], with [`pose`], a model posed by a motion, [`camera_list`] (rCameraList, an event's camera cuts), [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
 //! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
 //! (ARC, ARCC and ARCS) that hold the files; [`dti`], the class and extension an entry's DTI
 //! id names.
@@ -48,6 +48,7 @@ extern crate self as ddon_client;
 pub mod archive_list;
 pub mod browser_font;
 mod bytes;
+pub mod camera_list;
 pub mod catalog;
 pub mod character_edit;
 pub mod collision;

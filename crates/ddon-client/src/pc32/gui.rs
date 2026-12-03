@@ -22,8 +22,7 @@
 //! ending the file. A pointer the load fills in is zero on both sides, and so is each PS4
 //! padding member.
 
-use super::walk::Walk;
-use super::{PC, PS4, Refused, Side, u32_at, wide_at};
+use super::{PC, PS4, Refused, Side, put, slice, u32_at, wide_at, zeros};
 use crate::gui::values::STRING;
 
 /// The class's two translations.
@@ -286,4 +285,81 @@ fn record(walk: &mut Walk<'_>, parts: &[Part]) -> Result<(), Refused> {
         }
     }
     Ok(())
+}
+
+/// A translation that reads the source front to back and writes the target's twin of each
+/// part.
+struct Walk<'a> {
+    image: &'a [u8],
+    at: usize,
+    out: Vec<u8>,
+    from: Side,
+    to: Side,
+}
+
+impl<'a> Walk<'a> {
+    fn new(image: &'a [u8], from: Side, to: Side) -> Self {
+        Self {
+            image,
+            at: 0,
+            out: Vec::with_capacity(image.len() * 2),
+            from,
+            to,
+        }
+    }
+
+    /// `len` bytes, the same on both sides.
+    fn bytes(&mut self, len: usize, what: &'static str) -> Result<(), Refused> {
+        self.out
+            .extend_from_slice(slice(self.image, self.at, len, what)?);
+        self.at += len;
+        Ok(())
+    }
+
+    /// A pointer-width value, carried zero-extended or narrowed.
+    fn value(&mut self, what: &'static str) -> Result<(), Refused> {
+        let value = wide_at(self.image, self.at, self.from.width, what)?;
+        self.at += self.from.width;
+        put(&mut self.out, value, self.to.width, what)
+    }
+
+    /// An offset that must be `source` on this side and is `target` on the other.
+    fn fixed(&mut self, source: usize, target: usize, what: &'static str) -> Result<(), Refused> {
+        let value = wide_at(self.image, self.at, self.from.width, what)?;
+        self.at += self.from.width;
+        if usize::try_from(value).ok() != Some(source) {
+            return Err(Refused::Layout(
+                "an offset not where its block's rule puts it",
+            ));
+        }
+        put(&mut self.out, crate::wide(target), self.to.width, what)
+    }
+
+    /// `len` bytes of padding only `side` has.
+    fn pad(&mut self, side: Side, len: usize, what: &'static str) -> Result<(), Refused> {
+        if self.from == side {
+            zeros(self.image, self.at, len, what)?;
+            self.at += len;
+        }
+        if self.to == side {
+            self.out.resize(self.out.len() + len, 0);
+        }
+        Ok(())
+    }
+
+    /// Zero padding to the next multiple of `align` on each side.
+    fn align(&mut self, align: usize, what: &'static str) -> Result<(), Refused> {
+        let next = self.at.next_multiple_of(align);
+        zeros(self.image, self.at, next - self.at, what)?;
+        self.at = next;
+        self.out.resize(self.out.len().next_multiple_of(align), 0);
+        Ok(())
+    }
+
+    /// The translation, the source's last bytes carried as they are.
+    fn finish(mut self) -> Vec<u8> {
+        self.out
+            .extend_from_slice(self.image.get(self.at..).unwrap_or_default());
+        self.out
+    }
 }

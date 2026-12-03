@@ -139,7 +139,7 @@ fn a_pointer_the_pc_layout_cannot_hold_is_refused() {
 )]
 #[case::a_pointer_s_high_half(
     |b: Vec<u8>| set_word(b, 0x30 + 0x6c, 1),
-    Error::Overflow { what: "a record's pointer" }
+    Error::Overflow { what: "a value" }
 )]
 #[case::the_padding(
     |b: Vec<u8>| set_word(b, 0x30 + 0x64, 1),
