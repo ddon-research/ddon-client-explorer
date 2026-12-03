@@ -63,7 +63,7 @@ impl Patterns {
                 r"^\s+(?:static const \w+ (\w+) = (\d+)u?;|([A-Z][A-Z0-9_]*) = (\d+),?$)",
             )?,
             alias: Regex::new(r"^\s*using (\w+) = (.+);$")?,
-            table: Regex::new(r"^class (\w+) : public rTbl2<([\w:]+)>$")?,
+            table: Regex::new(r"^(\s*)class (\w+) : public (?:::)?rTbl2<([\w:]+)>$")?,
             function: Regex::new(
                 r"^(?:inline |__attribute__\(\(weak\)\) )?[\w:<>*& ]+? ((?:[\w<>]+::)+)(\w+)\(([^)]*)\)[^;{]*\{$",
             )?,
@@ -142,9 +142,7 @@ impl Source {
                 index += 1;
                 continue;
             }
-            if let Some(found) = self.patterns.table.captures(line) {
-                self.tables.insert(found[1].to_owned(), found[2].to_owned());
-            }
+            self.table(line, open.last().map(|(_, scope)| scope.as_str()));
             if let Some(found) = self.patterns.alias.captures(line) {
                 self.aliases
                     .entry(found[1].to_owned())
@@ -180,12 +178,7 @@ impl Source {
                 continue;
             }
             if let Some((indent, _)) = open.last()
-                && line
-                    .get(*indent..)
-                    .is_some_and(|rest| rest.starts_with("};") || rest.trim_end() == "}")
-                && line
-                    .get(..*indent)
-                    .is_some_and(|lead| lead.trim().is_empty())
+                && closes(line, *indent)
             {
                 open.pop();
             } else if let Some((_, class)) = open.last() {
@@ -213,6 +206,20 @@ impl Source {
             }
             index += 1;
         }
+    }
+
+    /// Records `line` when it declares an `rTbl2<T>` subclass: one declared in a namespace
+    /// (`rAcquirement::rAbilityData`) by its qualified name, as its methods' definitions name
+    /// it.
+    fn table(&mut self, line: &str, scope: Option<&str>) {
+        let Some(found) = self.patterns.table.captures(line) else {
+            return;
+        };
+        let name = match scope {
+            Some(outer) if !found[1].is_empty() => format!("{outer}::{}", &found[2]),
+            _ => found[2].to_owned(),
+        };
+        self.tables.insert(name, found[3].to_owned());
     }
 
     fn member(&mut self, class: &str, line: &str) {
@@ -301,6 +308,14 @@ impl Source {
             .is_some_and(|(_, decl)| decl.bases.iter().any(|next| self.derives(next, base)))
     }
 
+    /// Every class that derives from `base`, not `base` itself, by name.
+    pub(crate) fn subclasses<'a>(&'a self, base: &'a str) -> impl Iterator<Item = &'a str> {
+        self.classes
+            .keys()
+            .map(String::as_str)
+            .filter(move |class| bare(class) != base && self.derives(class, base))
+    }
+
     /// The method `Class::method` whose one parameter is a `MtDataReader&`, found in the class
     /// or, failing that, its bases; with the class that defines it.
     pub(crate) fn reader_method(&self, class: &str, method: &str) -> Option<(String, &Body)> {
@@ -364,6 +379,18 @@ impl Source {
         }
         chain
     }
+}
+
+/// Whether `line` closes the class or namespace opened at `indent`: `};`, `}`, or
+/// `}  // namespace rAcquirement`.
+fn closes(line: &str, indent: usize) -> bool {
+    let lead = line
+        .get(..indent)
+        .is_some_and(|lead| lead.trim().is_empty());
+    lead && line.get(indent..).is_some_and(|rest| {
+        let code = rest.split_once("//").map_or(rest, |(code, _)| code);
+        code.starts_with("};") || code.trim_end() == "}"
+    })
 }
 
 /// An alias's name as a member's type spells it, without the class or namespace it is in.

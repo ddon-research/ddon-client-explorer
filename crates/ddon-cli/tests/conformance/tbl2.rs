@@ -4,6 +4,6 @@
 use crate::support::FamilyInfo;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    least: Some(("rTbl2", 153)),
+    least: Some(("rTbl2", 160)),
     ..FamilyInfo::NONE
 };

@@ -5,7 +5,7 @@
       "description": "`cStageMap`'s reads, in the load's order.",
       "properties": {
         "n_array": {
-          "$ref": "#/$defs/List22"
+          "$ref": "#/$defs/List27"
         },
         "offset_y": {
           "anyOf": [
@@ -111,7 +111,7 @@
         }
       ]
     },
-    "List22": {
+    "List27": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CStageMapCParam"
@@ -131,7 +131,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V1": {
-              "$ref": "#/$defs/Tbl2Body143"
+              "$ref": "#/$defs/Tbl2Body150"
             }
           },
           "required": [
@@ -169,7 +169,7 @@
         }
       ]
     },
-    "Tbl2Body143": {
+    "Tbl2Body150": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {
