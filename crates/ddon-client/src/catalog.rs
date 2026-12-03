@@ -139,6 +139,7 @@ crate::tbl2::with_tables! {
     StageList(crate::stage_list::StageList);
     OmParamTable(crate::om_param::OmParamTable);
     Zone(crate::zone::Zone);
+    NavigationMesh(crate::navigation::NavigationMesh);
     AiFsm(crate::xfs::AiFsm);
     BowActParamList(crate::xfs::BowActParamList);
     CameraParamList(crate::xfs::CameraParamList);

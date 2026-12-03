@@ -51,7 +51,7 @@
       "description": "`rAreaInfoJointArea`'s reads, in the load's order.",
       "properties": {
         "area_info_joint_area": {
-          "$ref": "#/$defs/List23"
+          "$ref": "#/$defs/List26"
         }
       },
       "required": [
@@ -74,7 +74,7 @@
         }
       ]
     },
-    "List23": {
+    "List26": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RAreaInfoJointAreaCAreaInfoJointArea"

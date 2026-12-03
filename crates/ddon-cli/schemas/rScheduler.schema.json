@@ -15,6 +15,62 @@
         }
       ]
     },
+    "MetaText": {
+      "additionalProperties": false,
+      "description": "A text in `meta_data`: where it lies and its bytes before their NUL.",
+      "properties": {
+        "at": {
+          "default": null,
+          "description": "Its offset in `meta_data`; `None` places it at the end of the data.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "Name": {
+      "description": "A track's name.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The name in `meta_data` the load points to; offset 0 is the block's first entry.",
+          "properties": {
+            "meta": {
+              "$ref": "#/$defs/MetaText"
+            }
+          },
+          "required": [
+            "meta"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The word of a track the load gives no name (`TYPE_SCHEDULER`, the unnamed numbers).",
+          "properties": {
+            "word": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "word"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "RelOffset": {
       "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
       "format": "uint32",
@@ -24,6 +80,44 @@
         "null"
       ]
     },
+    "Resource": {
+      "additionalProperties": false,
+      "description": "A resource value: its entry in `meta_data`, the class's DTI id and then its path.",
+      "properties": {
+        "at": {
+          "default": null,
+          "description": "Its offset in `meta_data`; `None` places it at the end of the data.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "class": {
+          "description": "The class `type_id` names, when the DTI table knows it: written out, checked when given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "$ref": "#/$defs/Text",
+          "description": "The path, its folders separated by backslashes."
+        },
+        "type_id": {
+          "description": "The class's DTI id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type_id",
+        "path"
+      ],
+      "type": "object"
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
@@ -31,7 +125,7 @@
     },
     "Schedule": {
       "additionalProperties": false,
-      "description": "Version 22's header after `version`, its tracks, and the data their offsets point into.",
+      "description": "Version 22's header after `version`, and its tracks with their keys.",
       "properties": {
         "base_track": {
           "format": "uint32",
@@ -42,10 +136,6 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
-        },
-        "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The keys, values and meta data, from the end of the track table to the end of the file."
         },
         "floor_frame": {
           "description": "`floor_frame`, 1 bit.",
@@ -59,7 +149,7 @@
         },
         "meta_data": {
           "$ref": "#/$defs/RelOffset",
-          "description": "`meta_data`'s offset in [`Schedule::data`], `None` for a null pointer."
+          "description": "`meta_data`'s offset in the data after the track table, `None` for a null pointer. The\ndata reaches at least to it."
         },
         "reserved": {
           "description": "`reserved`, 7 bits.",
@@ -69,6 +159,7 @@
           "type": "integer"
         },
         "tracks": {
+          "description": "The tracks, each with its name and keys; the data after the table is written from them.",
           "items": {
             "$ref": "#/$defs/Track"
           },
@@ -82,8 +173,7 @@
         "reserved",
         "base_track",
         "meta_data",
-        "tracks",
-        "data"
+        "tracks"
       ],
       "type": "object"
     },
@@ -134,30 +224,55 @@
         }
       ]
     },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
     "Track": {
       "additionalProperties": false,
-      "description": "`rScheduler::TRACK`.",
+      "description": "`rScheduler::TRACK` with its name and its keys.",
       "properties": {
         "key_frame": {
           "$ref": "#/$defs/RelOffset",
-          "description": "`key_frame`'s offset in [`Schedule::data`], `None` for a null pointer."
+          "description": "`key_frame`'s offset in the data, `None` for a null pointer."
         },
         "key_num": {
-          "description": "`key_num`, 16 bits.",
+          "description": "`key_num` of a track whose type holds no values; a value track's is its keys' count.",
           "format": "uint16",
           "maximum": 65535,
           "minimum": 0,
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "key_value": {
           "$ref": "#/$defs/RelOffset",
-          "description": "`key_value`'s offset in [`Schedule::data`], `None` for a null pointer."
+          "description": "`key_value`'s offset in the data, `None` for a null pointer."
+        },
+        "keys": {
+          "description": "Its keys, empty for a track that holds none.",
+          "items": {
+            "$ref": "#/$defs/TrackKey"
+          },
+          "type": "array"
         },
         "name": {
-          "description": "`prop_name` or `track_name`: the name's offset in the meta data, 0 for none.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
+          "$ref": "#/$defs/Name",
+          "description": "`prop_name` or `track_name`."
         },
         "parent_index": {
           "description": "`parent_index`, or `move_line` as its bits.",
@@ -172,14 +287,13 @@
           "type": "integer"
         },
         "prop_type": {
-          "description": "`prop_type`, 8 bits.",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
         },
         "track_type": {
-          "description": "`track_type`, 8 bits.",
+          "description": "`track_type` ([`TrackType::of`]).",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
@@ -194,7 +308,6 @@
       "required": [
         "track_type",
         "prop_type",
-        "key_num",
         "parent_index",
         "name",
         "prop_index",
@@ -203,6 +316,232 @@
         "key_value"
       ],
       "type": "object"
+    },
+    "TrackKey": {
+      "additionalProperties": false,
+      "description": "One key: its frame and mode (`None` on a track with no `key_frame`) and its value.",
+      "properties": {
+        "frame": {
+          "description": "`KEY::frame`, 24 bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mode": {
+          "description": "`KEY::mode`, `MODE_CONSTANT` to `MODE_HERMITE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/TrackValue"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "TrackValue": {
+      "description": "One key's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "int": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "int"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "int64": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "int64"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "vector": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                    "type": "string"
+                  }
+                ],
+                "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "vector"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "float": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                  "type": "string"
+                }
+              ],
+              "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+            }
+          },
+          "required": [
+            "float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "float64": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "float64"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The byte, true when it is not 0.",
+          "properties": {
+            "bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The resource, `None` for none (offset 0).",
+          "properties": {
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "resource"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The string, `None` for none (offset 0).",
+          "properties": {
+            "string": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MetaText"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "string"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "matrix": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                    "type": "string"
+                  }
+                ],
+                "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "matrix"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
