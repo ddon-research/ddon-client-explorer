@@ -14,11 +14,12 @@
 //! 3. the data the tracks' and the header's offsets point into: each track's `KEY`s and values
 //!    and the meta data, whose resource and string values are pointer-sized offsets.
 //!
-//! The data after the track table is kept as bytes in the PC layout, each offset into it
-//! relative to its start. The PS4 layout is the PC image widened by [`crate::pc32`]'s
-//! rScheduler rules (the header, the tracks and each resource track's values to 8-byte words,
-//! the data placed to keep its PC offsets modulo 16), and a PS4 file is read through the PC
-//! image it narrows to.
+//! The model holds each track with its name and its keys as typed values ([`Track`]), and the
+//! offsets where the file places them: the data after the track table is written back from
+//! them, each offset into it relative to its start. The PS4 layout is the PC image widened by
+//! [`crate::pc32`]'s rScheduler rules (the header, the tracks and each resource track's values
+//! to 8-byte words, the data placed to keep its PC offsets modulo 16), and a PS4 file is read
+//! through the PC image it narrows to.
 
 use crate::core::model;
 use crate::core::{
@@ -28,9 +29,12 @@ use crate::core::{
 use crate::pc32::scheduler::CROSSING;
 use binrw::binrw;
 
+mod block;
 mod tracks;
 
-pub use tracks::{Key, Problem, TrackType, TrackValues, Unit, Value, Warning};
+pub use tracks::{
+    Indexed, Key, MetaText, Name, Problem, Resource, Track, TrackType, Unit, Value, Warning,
+};
 
 /// `sizeof(HEADER)` and `sizeof(TRACK)` in the PC layout.
 const HEADER: usize = 0x18;
@@ -45,7 +49,7 @@ const TRACK: usize = 0x20;
     season2 = V22
 )]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum Scheduler {
     /// `rScheduler::DATA_VERSION`, the version the season 2 build loads.
@@ -55,13 +59,13 @@ pub enum Scheduler {
     Unknown { version: u16, bytes: Rest },
 }
 
-/// Version 22's header after `version`, its tracks, and the data their offsets point into.
+/// Version 22's header after `version`, and its tracks with their keys.
 #[derive(FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Schedule {
     #[field(member_offset = 6)]
     #[br(temp)]
@@ -94,33 +98,32 @@ pub struct Schedule {
     pub reserved: u8,
     #[field(member_offset = 0x10)]
     pub base_track: u32,
-    /// `meta_data`'s offset in [`Schedule::data`], `None` for a null pointer.
+    /// `meta_data`'s offset in the data after the track table, `None` for a null pointer. The
+    /// data reaches at least to it.
     #[field(member_offset = 0x18)]
     #[br(args_raw = RelBounds { what: "meta_data", ..bounds(ctx, track_num.into(), None) })]
-    #[bw(args_raw = RelBounds { what: "meta_data", ..bounds(ctx, tracks.len(), Some(data)) })]
+    #[bw(args_raw = RelBounds { what: "meta_data", ..bounds(ctx, tracks.len(), None) })]
     pub meta_data: RelOffset,
+    /// The tracks, each with its name and keys; the data after the table is written from them.
     #[field(
         name = "track",
         kind = "TRACK[track_num]",
         member_offset = 0x20,
-        elements
+        elements = "Record"
     )]
-    #[br(count = track_num, args { inner: bounds(ctx, track_num.into(), None) })]
-    #[bw(args_raw = bounds(ctx, tracks.len(), Some(data)))]
+    #[br(parse_with = block::read, args(ctx, track_num, meta_data))]
+    #[bw(write_with = block::write, args(ctx, *meta_data))]
     pub tracks: Vec<Track>,
-    /// The keys, values and meta data, from the end of the track table to the end of the file.
-    #[field(skip)]
-    pub data: Rest,
 }
 
-/// `rScheduler::TRACK`.
+/// `rScheduler::TRACK` as the file holds it: a [`Track`] without its name's text and its keys,
+/// which lie in the data after the table.
 #[derive(FieldTable)]
 #[field_table(record = "TRACK", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(bounds: RelBounds))]
-#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Track {
+struct Record {
     #[field(bits = "track_type:8, prop_type:8, key_num:16", member_offset = 0)]
     #[br(temp)]
     #[bw(try_calc = pack_bits(&[
@@ -133,47 +136,52 @@ pub struct Track {
     #[field(skip)]
     #[br(calc = bit_field(kind, 0, 8))]
     #[bw(ignore)]
-    pub track_type: u8,
+    track_type: u8,
     /// `prop_type`, 8 bits.
     #[field(skip)]
     #[br(calc = bit_field(kind, 8, 8))]
     #[bw(ignore)]
-    pub prop_type: u8,
+    prop_type: u8,
     /// `key_num`, 16 bits.
     #[field(skip)]
     #[br(calc = bit_field(kind, 16, 16))]
     #[bw(ignore)]
-    pub key_num: u16,
+    key_num: u16,
     /// `parent_index`, or `move_line` as its bits.
     #[field(member_offset = 4)]
-    pub parent_index: u32,
-    /// `prop_name` or `track_name`: the name's offset in the meta data, 0 for none.
+    parent_index: u32,
+    /// `prop_name` or `track_name`: the name's offset in the meta data.
     #[field(name = "track_name", member_offset = 8)]
-    pub name: u32,
+    name: u32,
     /// `prop_index`, or `dti_id` for a unit's or a system's track.
     #[field(member_offset = 0x10)]
-    pub prop_index: u32,
+    prop_index: u32,
     #[field(member_offset = 0x18)]
-    pub unit_group: u64,
-    /// `key_frame`'s offset in [`Schedule::data`], `None` for a null pointer.
+    unit_group: u64,
+    /// `key_frame`'s offset in the data, `None` for a null pointer.
     #[field(member_offset = 0x20)]
     #[brw(args_raw = RelBounds { what: "key_frame", ..bounds })]
-    pub key_frame: RelOffset,
-    /// `key_value`'s offset in [`Schedule::data`], `None` for a null pointer.
+    key_frame: RelOffset,
+    /// `key_value`'s offset in the data, `None` for a null pointer.
     #[field(member_offset = 0x28)]
     #[brw(args_raw = RelBounds { what: "key_value", ..bounds })]
-    pub key_value: RelOffset,
+    key_value: RelOffset,
 }
 
-/// Where the data lies: after the header and a table of `tracks` tracks, `data` long when it is
+/// Where the data lies: after the header and a table of `tracks` tracks, `len` long when it is
 /// known (on write) or to the end of the file.
-fn bounds(ctx: Ctx, tracks: usize, data: Option<&Rest>) -> RelBounds {
-    let start = tracks.saturating_mul(TRACK).saturating_add(HEADER);
+fn bounds(ctx: Ctx, tracks: usize, len: Option<usize>) -> RelBounds {
+    let start = data_start(tracks);
     let offset = |at: usize| u64::try_from(at).unwrap_or(u64::MAX);
     RelBounds::new(
         ctx,
         offset(start),
-        data.map(|data| offset(start.saturating_add(data.0.len()))),
+        len.map(|len| offset(start.saturating_add(len))),
         "TRACK",
     )
+}
+
+/// The file offset where the data after a table of `tracks` tracks starts.
+fn data_start(tracks: usize) -> usize {
+    tracks.saturating_mul(TRACK).saturating_add(HEADER)
 }
