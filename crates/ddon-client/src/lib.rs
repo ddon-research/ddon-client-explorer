@@ -32,7 +32,7 @@
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
-//! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
+//! [`stage_adjoin`] (rStageAdjoinList), [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx), [`location`] (rLocationData), [`edit_stage`] (rEditStageParam), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
 //! [`zone`], [`navigation`] (rNavigationMesh), [`layout_group`] (rLayoutGroupParamList), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`archive_list`] (rArchiveListArray), [`rigid_body`] (rRigidBody), [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
@@ -57,6 +57,7 @@ pub mod core;
 pub mod deps;
 pub mod dti;
 mod dti_table;
+pub mod edit_stage;
 pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
@@ -67,6 +68,7 @@ pub mod gui_font;
 pub mod gui_message;
 pub mod item_list;
 pub mod layout_group;
+pub mod location;
 pub mod material;
 pub mod model;
 pub mod montage;
@@ -92,6 +94,7 @@ pub mod sound_request;
 pub mod sound_set;
 pub mod sound_source_ogg;
 pub mod stage_adjoin;
+pub mod stage_custom;
 pub mod stage_info;
 pub mod stage_layout;
 pub mod stage_list;
