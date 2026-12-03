@@ -126,7 +126,12 @@ fn another_version_is_kept_as_bytes() {
 #[case::the_reverbs("rSoundReverb", "mReverb", Some(12), Some(0x80))]
 #[case::the_id("rSoundReverb::cSoundReverbData", "mId", Some(0), Some(0x8))]
 #[case::the_level("rSoundReverb::cSoundReverbData", "mOutputLevel", Some(4), Some(0x44))]
-#[case::the_last("rSoundReverb::cSoundReverbData", "mReverbData.mRoomLF", Some(60), Some(0x40))]
+#[case::the_last(
+    "rSoundReverb::cSoundReverbData",
+    "mReverbData.mRoomLF",
+    Some(60),
+    Some(0x40)
+)]
 fn the_field_table_names_each_member(
     #[case] record: &str,
     #[case] name: &str,

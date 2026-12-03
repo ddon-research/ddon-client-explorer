@@ -69,7 +69,12 @@ pub struct Reverbs {
     #[bw(calc = Zeros)]
     header_pad: Zeros<2>,
     /// `mReverb`: the reverbs, in the file's order.
-    #[field(name = "mReverb", kind = "cSoundReverbData[ArrayNum]", member_offset = 0x80, elements)]
+    #[field(
+        name = "mReverb",
+        kind = "cSoundReverbData[ArrayNum]",
+        member_offset = 0x80,
+        elements
+    )]
     #[br(count = array_num)]
     pub reverbs: Vec<ReverbData>,
 }
