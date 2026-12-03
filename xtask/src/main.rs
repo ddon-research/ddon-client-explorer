@@ -65,6 +65,9 @@ enum Task {
     /// reports each disagreement with the side the declaring header supports. Fails when it
     /// finds a disagreement or a page it cannot read.
     DocsCheck(DocsCheckArgs),
+    /// Prints how far two pictures differ: each one's size, the pixels that differ, and the
+    /// mean and largest difference per channel.
+    ComparePng { a: PathBuf, b: PathBuf },
     /// Writes ddon-client's DTI table from the client documentation's extension table.
     Dti {
         /// The client documentation folder (its `reference/versions-and-extensions.md`).
@@ -107,6 +110,13 @@ fn run(task: Task) -> Result<()> {
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
         Task::DocsCheck(args) => docs_check(&args),
+        Task::ComparePng { a, b } => {
+            let mut out = std::io::stdout().lock();
+            for line in xtask::compare_png::run(&a, &b)? {
+                std::io::Write::write_all(&mut out, format!("{line}\n").as_bytes())?;
+            }
+            Ok(())
+        }
     }
 }
 
