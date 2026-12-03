@@ -1,9 +1,10 @@
 //! The stage classes: their files are counted by version status, the layouts, adjoin lists,
-//! stage infos, stage lists and object parameter tables (whose PS4 layout is the PC's) cross to
-//! the PS4 and back, and every collision mesh writes back byte for byte with its derived ranges
-//! left out. The White Dragon Temple (stage 200) is followed from its stage info to its
-//! references, its objects' models, its name's message and its schedulers' units; an event's
-//! timeline gives its camera, subtitles and actors; and every scheduler's data is checked.
+//! stage infos, stage lists, navigation meshes and object parameter tables (whose PS4 layout is
+//! the PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with
+//! its derived ranges left out. The White Dragon Temple (stage 200) is followed from its stage
+//! info to its references, its navigation mesh, its objects' models, its name's message and its
+//! schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
+//! scheduler's and navigation mesh's data is checked.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, shown, walked};
 use ddon_client::Layout;
@@ -11,6 +12,7 @@ use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Resource;
 use ddon_client::dti::{ResPathId, ResourcePath, type_id_of_class};
+use ddon_client::navigation::{NavigationMesh, Warning};
 use ddon_client::om_param::OmParamTable;
 use ddon_client::scheduler::{Problem, Schedule, Scheduler, Unit, Value};
 use ddon_client::stage_info::StageInfo;
@@ -22,6 +24,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
         "rCollision",
         "rLayout",
+        "rNavigationMesh",
         "rObjCollision",
         "rOmParam",
         "rStageAdjoinList",
@@ -31,6 +34,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     ],
     same_crossed: &[
         "rLayout",
+        "rNavigationMesh",
         "rOmParam",
         "rStageAdjoinList",
         "rStageInfo",
@@ -401,4 +405,114 @@ fn every_scheduler_s_data_is_checked() {
         eprintln!("conformance: rScheduler data check: {group}: {kind}: {count}");
     }
     assert_eq!((files.len(), events), (2476, 538));
+}
+
+/// The box around stage 200's four collision meshes, in centimetres: each axis's least and
+/// greatest vertex.
+fn stage_200_collision_box(rom: &Path, paths: &[PathBuf]) -> [(f32, f32); 3] {
+    let mut bounds = [(f32::INFINITY, f32::NEG_INFINITY); 3];
+    for part in ["h00", "e00", "h01", "e01"] {
+        let file = format!("stage/st0200/st0200/scr/lb/lb000/collision/lb000_00_{part}.sbc");
+        let collision =
+            Collision::read(&walked_file(rom, paths, &file), Layout::Pc).expect("reads");
+        let mesh = match collision.version {
+            CollisionVersion::V2011120600(mesh) => Some(mesh),
+            CollisionVersion::Unknown { .. } => None,
+        }
+        .expect("a collision mesh of version 2011120600");
+        for vertex in &mesh.vertices {
+            for (axis, value) in bounds.iter_mut().zip([vertex.x, vertex.y, vertex.z]) {
+                *axis = (axis.0.min(value), axis.1.max(value));
+            }
+        }
+    }
+    bounds
+}
+
+#[test]
+fn stage_200_s_navigation_mesh_matches_its_collision() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let bytes = walked_file(
+        &rom,
+        paths,
+        "stage/st0200/st0200/scr/lb/lb000/etc/lb000_nav.nav",
+    );
+    let navigation = NavigationMesh::read(&bytes, Layout::Pc).expect("reads");
+    let mesh = navigation.mesh().expect("lb000_nav.nav is of version 33");
+    let (vertices, polygons) = (mesh.vertices(), mesh.polygons());
+    assert_eq!((vertices.len(), polygons.len()), (3817, 5370));
+    let bounds = stage_200_collision_box(&rom, paths);
+    let metres = bounds.map(|(least, most)| ((least / 100.0).round(), (most / 100.0).round()));
+    assert_eq!(metres, [(-155.0, 185.0), (25.0, 238.0), (-182.0, 271.0)]);
+    // Every vertex but six lies inside the collision's box; those six, two rows of three
+    // across an 8-metre strip at a height of 127 to 129 metres, lie 3.6 to 8.7 metres west of
+    // it, past its least x and inside its other bounds.
+    let (inside, west): (Vec<&[f32; 3]>, Vec<&[f32; 3]>) =
+        vertices.iter().partition(|vertex| {
+            vertex
+                .iter()
+                .zip(bounds)
+                .all(|(value, (least, most))| (least..=most).contains(value))
+        });
+    let (least_x, _) = bounds[0];
+    let past = |vertex: &[f32; 3]| (least_x - vertex[0]) / 100.0;
+    assert_eq!(west.len(), 6);
+    assert!(west.iter().all(|vertex| (3.6..8.8).contains(&past(vertex))
+        && vertex[1..]
+            .iter()
+            .zip(bounds.into_iter().skip(1))
+            .all(|(value, (least, most))| (least..=most).contains(value))));
+    assert_eq!(mesh.warnings(), []);
+    eprintln!(
+        "conformance: lb000_nav.nav: {} vertices, {} polygons; {} vertices inside stage 200's \
+         collision box, {} up to {:.1} m west of it",
+        vertices.len(),
+        polygons.len(),
+        inside.len(),
+        west.len(),
+        west.iter().map(|vertex| past(vertex)).fold(0.0, f32::max)
+    );
+}
+
+#[test]
+fn every_navigation_mesh_s_data_is_checked() {
+    let Some((_, paths)) = walked() else {
+        return;
+    };
+    let files: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| path.extension().is_some_and(|extension| extension == "nav"))
+        .collect();
+    let mut counts = BTreeMap::<&str, usize>::new();
+    let (mut vertices, mut polygons) = (0, 0);
+    for path in &files {
+        let bytes = std::fs::read(path).expect("the file reads");
+        let navigation = NavigationMesh::read(&bytes, Layout::Pc).expect("reads");
+        let Some(mesh) = navigation.mesh() else {
+            *counts.entry("a version with no layout").or_default() += 1;
+            continue;
+        };
+        vertices += mesh.vertices().len();
+        polygons += mesh.polygons().len();
+        for warning in mesh.warnings() {
+            let kind = match warning {
+                Warning::Vertex { .. } => "a polygon's vertex past the vertices",
+                Warning::Link { .. } => "a link naming no node",
+                Warning::Object { .. } => "a quad tree object naming no node",
+            };
+            *counts.entry(kind).or_default() += 1;
+        }
+    }
+    eprintln!(
+        "conformance: rNavigationMesh data checks: {} files, {vertices} vertices, {polygons} \
+         polygons, {} warnings",
+        files.len(),
+        counts.values().sum::<usize>()
+    );
+    for (kind, count) in &counts {
+        eprintln!("conformance: rNavigationMesh data check: {kind}: {count}");
+    }
+    assert_eq!(files.len(), 438);
 }
