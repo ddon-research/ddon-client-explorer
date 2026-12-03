@@ -50,6 +50,7 @@ families!(
     motion,
     parts,
     pose,
+    scheduler,
     shader,
     sound,
     stage,
