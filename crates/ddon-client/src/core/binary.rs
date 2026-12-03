@@ -459,6 +459,7 @@ impl RelBounds {
     }
 
     /// These bounds for a file that writes a null pointer as -1.
+    #[must_use]
     pub const fn null_at_minus_one(self) -> Self {
         Self {
             null: NullOffset::MinusOne,

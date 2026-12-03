@@ -186,6 +186,11 @@ fn read_curve(table: CurveTable) -> BinResult<Option<u32>> {
 }
 
 #[binrw::writer(writer, endian)]
+#[expect(
+    clippy::ref_option,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "binrw's writer takes the field by reference"
+)]
 fn write_curve(curve: &Option<u32>, table: CurveTable) -> BinResult<()> {
     let pos = position(writer)?;
     let word = match *curve {
