@@ -5,7 +5,7 @@
       "description": "`rAIPawnAutoMotionTbl` (`.pam`): the values `load` reads, none of them compared.",
       "properties": {
         "array": {
-          "$ref": "#/$defs/List41"
+          "$ref": "#/$defs/List52"
         },
         "unused": {
           "format": "uint32",
@@ -109,7 +109,7 @@
         }
       ]
     },
-    "List41": {
+    "List52": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CAIPawnAutoMotionNode"

@@ -246,7 +246,7 @@
     },
     "Sbc2": {
       "additionalProperties": false,
-      "description": "One turn of `Info::load`'s loop over the collision meshes: `mScrSbc[i]`, then `mEffSbc[i]`.",
+      "description": "One turn of an `Info::load`'s loop over the collision meshes (`rStageCustomParts::Info`,\n`rStageJoint::Info`): `mScrSbc[i]`, then `mEffSbc[i]`.",
       "properties": {
         "eff": {
           "$ref": "#/$defs/Text"

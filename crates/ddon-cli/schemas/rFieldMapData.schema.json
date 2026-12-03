@@ -1,0 +1,209 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "FieldMapData": {
+      "description": "A field map file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V18": {
+              "$ref": "#/$defs/FieldMapPoints"
+            }
+          },
+          "required": [
+            "V18"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FieldMapPoint": {
+      "additionalProperties": false,
+      "description": "`rFieldMapData::Data`: one point a field map marks.",
+      "properties": {
+        "disp_wide_map": {
+          "$ref": "#/$defs/Bool"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mess_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "point": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "world_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "mess_id",
+        "id",
+        "stage_no",
+        "point",
+        "world_pos",
+        "disp_wide_map",
+        "quest_id"
+      ],
+      "type": "object"
+    },
+    "FieldMapPoints": {
+      "additionalProperties": false,
+      "description": "Version 18's members: the points.",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/List33"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List33": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/FieldMapPoint"
+      },
+      "type": "array"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rFieldMapData"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "field_map_data": {
+              "$ref": "#/$defs/FieldMapData"
+            }
+          },
+          "required": [
+            "field_map_data"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rFieldMapData",
+  "type": "object"
+}

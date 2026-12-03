@@ -1,7 +1,7 @@
 //! The stage classes: their files are counted by version status, the layouts, adjoin lists,
 //! stage infos, stage lists, navigation meshes, layout groups, object parameter tables,
-//! location lists, edit stage lists and stage-custom files and parts (whose PS4 layout is the
-//! PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with its
+//! location lists, edit stage lists, stage-custom files and parts, map settings, field maps, map
+//! spots, stage connections and joints and field area lists (whose PS4 layout is the PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with its
 //! derived ranges left out. The White Dragon Temple (stage 200) is followed from its stage info
 //! to its references, its locations, its navigation mesh, its layout groups, its objects'
 //! models, its name's message and its schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
@@ -27,32 +27,48 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
         "rCollision",
         "rEditStageParam",
+        "rFieldAreaAdjoinList",
+        "rFieldAreaList",
+        "rFieldMapData",
+        "rGUIMapSetting",
         "rLayout",
         "rLayoutGroupParamList",
         "rLocationData",
+        "rMapSpotData",
+        "rMapSpotStageList",
         "rNavigationMesh",
         "rObjCollision",
         "rOmParam",
         "rStageAdjoinList",
+        "rStageConnect",
         "rStageCustom",
         "rStageCustomParts",
         "rStageCustomPartsEx",
         "rStageInfo",
+        "rStageJoint",
         "rStageList",
         "rZone",
     ],
     same_crossed: &[
         "rEditStageParam",
+        "rFieldAreaAdjoinList",
+        "rFieldAreaList",
+        "rFieldMapData",
+        "rGUIMapSetting",
         "rLayout",
         "rLayoutGroupParamList",
         "rLocationData",
+        "rMapSpotData",
+        "rMapSpotStageList",
         "rNavigationMesh",
         "rOmParam",
         "rStageAdjoinList",
+        "rStageConnect",
         "rStageCustom",
         "rStageCustomParts",
         "rStageCustomPartsEx",
         "rStageInfo",
+        "rStageJoint",
         "rStageList",
     ],
     ..FamilyInfo::NONE

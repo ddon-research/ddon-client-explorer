@@ -15,14 +15,14 @@
         }
       ]
     },
-    "List60": {
+    "List71": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RTutorialQuestGroupCGroup"
       },
       "type": "array"
     },
-    "List61": {
+    "List72": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RTutorialQuestGroupCGroupCQuestId"
@@ -39,7 +39,7 @@
           "type": "integer"
         },
         "quest_ids": {
-          "$ref": "#/$defs/List61"
+          "$ref": "#/$defs/List72"
         }
       },
       "required": [
@@ -120,7 +120,7 @@
       "description": "`rTutorialQuestGroup`'s reads, in the load's order.",
       "properties": {
         "groups": {
-          "$ref": "#/$defs/List60"
+          "$ref": "#/$defs/List71"
         }
       },
       "required": [
