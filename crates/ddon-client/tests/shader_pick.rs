@@ -2,7 +2,8 @@
 //! dependencies and the request's states, the shader its id finds in a package, and the refusal
 //! of a handle that names no object and of functions that depend on themselves. A function's
 //! lists and a technique's passes read from the bytes their objects are kept as and are written
-//! back in place, byte for byte.
+//! back in place, byte for byte. A texture state's crc from its format and usage, and the
+//! slots a draw sets, at the crcs the game writes.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -14,7 +15,9 @@ use ddon_client::shader::{
     Object, ObjectBody, PASS_COUNT, Pass, TECHNIQUE, TEXTURE, UNRESOLVED_HANDLE, object_id,
 };
 use ddon_client::shader_package::key::{
-    DEPENDENCY_CYCLE, RequestHead, States, request_words, shader_id,
+    BRIDGE_LAYOUT, ColorSpace, DEPENDENCY_CYCLE, DrawState, Lambert, PASS_OVERLAP,
+    PASS_TRANSPARENT, RequestHead, States, TextureUsage, ps4_texture_crc, request_words, shader_id,
+    texture_crc,
 };
 use ddon_client::shader_package::{Package, Shader, ShaderTable, TABLE_SIZE};
 use ddon_client::{Error, Layout, Text};
@@ -313,4 +316,138 @@ fn another_kind_s_lists_are_refused(#[case] object: Object, #[case] refusal: Err
         object.passes().map(|_| ())
     };
     assert_eq!(read, Err(refusal));
+}
+
+#[rstest]
+#[case::dummy_nm(31, TextureUsage::DEFAULT, 3)]
+#[case::dummy_mm(25, TextureUsage::DEFAULT, 5)]
+#[case::mk120000_bm_as_a_render_target(24, TextureUsage::RENDER_TARGET, 0)]
+#[case::mk120000_bm_loaded(24, TextureUsage::DEFAULT, 0x80)]
+#[case::srgb_with_a_decode_mode(47, TextureUsage::DEFAULT, 0x98)]
+#[case::srgb_with_a_decode_mode_as_a_render_target(47, TextureUsage::RENDER_TARGET, 0x18)]
+#[case::the_lowest_mapped(15, TextureUsage::DEFAULT, 0xa)]
+#[case::unmapped(0, TextureUsage::DEFAULT, 0)]
+#[case::the_largest_format(u8::MAX, TextureUsage::DEFAULT, 0)]
+fn a_pc_texture_s_crc_is_its_format_s_decode_mode(
+    #[case] format: u8,
+    #[case] usage: TextureUsage,
+    #[case] crc: u32,
+) {
+    assert_eq!(texture_crc(format, usage), crc);
+}
+
+#[rstest]
+#[case::nm2(31, 2)]
+#[case::grayscale(25, 4)]
+#[case::srgb_with_no_decode_mode(24, 0)]
+#[case::srgba(47, 0x18)]
+#[case::unmapped(0, 0)]
+fn a_ps4_texture_s_crc_is_its_format_s_decode_mode(#[case] format: u8, #[case] crc: u32) {
+    assert_eq!(ps4_texture_crc(format), crc);
+}
+
+/// An effect file holding the slots a draw sets and their functions at the indexes the client's
+/// effect file has them.
+fn draw_effect() -> Effect {
+    let named = [
+        (1024, "FLinearColor"),
+        (1025, "FLinearColorSRGB"),
+        (1290, "FSkinning"),
+        (1292, "FSkinning1Weight"),
+        (1293, "FSkinning2Weight"),
+        (1295, "FSkinning4WeightBranch"),
+        (1297, "FSkinning8WeightBranch"),
+        (1298, "FSkinningPF"),
+        (1300, "FSkinningPF1Weight"),
+        (1301, "FSkinningPF2Weight"),
+        (1303, "FSkinningPF4WeightBranch"),
+        (1305, "FSkinningPF8WeightBranch"),
+        (1784, "FDeferredLightingEncodeParameter"),
+        (1785, "FDeferredLightingEncodeParameterHalfLambert"),
+        (1786, "FDeferredLightingEncodeParameterOverlap"),
+    ];
+    let mut objects = vec![None; 1787];
+    for (index, name) in named {
+        objects[index] = Some(function(name, index, &[]));
+    }
+    Effect {
+        shader_version: 0,
+        objects,
+        string_pool: Vec::new(),
+        fill: 0,
+    }
+}
+
+fn draw(weights: u8, inputlayout: u32, scene_pass: u32, lambert: Lambert) -> DrawState {
+    DrawState {
+        weights,
+        inputlayout,
+        scene_pass,
+        lambert,
+        color: ColorSpace::Srgb,
+        encode_targets: 13,
+    }
+}
+
+/// The skinned layout with eight weights.
+const SKIN_8: u32 = 0xbb42_4024;
+
+/// Each row's crcs are the literals the game's draw writes to the slots `FSkinning`,
+/// `FSkinningPF` and `FDeferredLightingEncodeParameter`, with `FLinearColor` set to
+/// `FLinearColorSRGB` (0x45EF7401).
+#[rstest]
+#[case::no_weights(draw(0, SKIN_8, 4, Lambert::Full), [1290, 1298, 1784], 1)]
+#[case::one_weight(draw(1, SKIN_8, 4, Lambert::Full), [0xf68a_c50c, 0xc2ef_c514, 1784], 1)]
+#[case::two_weights(draw(2, SKIN_8, 4, Lambert::Full), [0x7723_150d, 0x4346_1515, 1784], 1)]
+#[case::three_weights(draw(3, SKIN_8, 4, Lambert::Full), [0x21d7_b50f, 0x2177_0517, 1784], 1)]
+#[case::four_weights(draw(4, SKIN_8, 4, Lambert::Full), [0x21d7_b50f, 0x2177_0517, 1784], 1)]
+#[case::eight_weights(draw(8, SKIN_8, 4, Lambert::Full), [0x8a48_0511, 0x8ae8_b519, 1784], 1)]
+#[case::eight_weights_on_the_bridge_layout(
+    draw(8, BRIDGE_LAYOUT, 4, Lambert::Full),
+    [0x21d7_b50f, 0x2177_0517, 1784],
+    1
+)]
+#[case::the_overlap_pass(draw(8, SKIN_8, PASS_OVERLAP, Lambert::Half), [0x8a48_0511, 0x8ae8_b519, 0x9ac5_06fa], 1)]
+#[case::the_transparent_pass_half_lambert(
+    draw(8, SKIN_8, PASS_TRANSPARENT, Lambert::Half),
+    [0x8a48_0511, 0x8ae8_b519, 0x86c2_76f9],
+    2
+)]
+#[case::the_transparent_pass(draw(8, SKIN_8, PASS_TRANSPARENT, Lambert::Full), [0x8a48_0511, 0x8ae8_b519, 1784], 2)]
+fn a_draw_sets_its_slots_to_the_crcs_the_game_writes(
+    #[case] draw: DrawState,
+    #[case] crcs: [u32; 3],
+    #[case] technique_pass: usize,
+) {
+    let effect = draw_effect();
+    let mut states = States::defaults(&effect);
+    draw.apply(&effect, &mut states)
+        .expect("every slot resolves");
+    let set = [1290, 1298, 1784].map(|slot| states.crc(slot).expect("a state"));
+    assert_eq!(set, crcs);
+    assert_eq!(states.crc(1024), Ok(0x45ef_7401));
+    assert_eq!(draw.technique_pass(), technique_pass);
+    assert_eq!(draw.head().words(), [draw.inputlayout & 0xffff_f000, 13]);
+}
+
+#[test]
+fn a_draw_s_linear_colour_keeps_the_slot_s_own_function() {
+    let effect = draw_effect();
+    let mut states = States::defaults(&effect);
+    let linear = DrawState {
+        color: ColorSpace::Linear,
+        ..draw(0, SKIN_8, 4, Lambert::Full)
+    };
+    linear
+        .apply(&effect, &mut states)
+        .expect("every slot resolves");
+    assert_eq!(states.crc(1024), Ok(1024));
+}
+
+#[test]
+fn a_draw_in_an_effect_file_without_its_slots_is_refused() {
+    let effect = effect();
+    let mut states = States::defaults(&effect);
+    let draw = draw(8, SKIN_8, 4, Lambert::Full);
+    assert_eq!(draw.apply(&effect, &mut states), Err(UNRESOLVED_HANDLE));
 }
