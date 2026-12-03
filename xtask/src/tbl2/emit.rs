@@ -46,10 +46,10 @@ pub(crate) fn table(rows: &[Row]) -> String {
     }
     out.push_str("];\n\n");
     out.push_str(
-        "/// The table classes' registry lines, after the caller's: `resources!` over both.\n",
+        "/// The table classes' registry lines, after the caller's: the framed classes' over both.\n",
     );
     out.push_str("macro_rules! with_tables {\n    ($($resources:tt)*) => {\n");
-    out.push_str("        resources! {\n            $($resources)*\n");
+    out.push_str("        crate::framed::with_framed! {\n            $($resources)*\n");
     for (row, ..) in &readable {
         let name = &module.class_names[&row.class];
         let _ = writeln!(out, "            {name}(crate::tbl2::{name});");
@@ -86,8 +86,8 @@ fn embedded(reads: &[Read], out: &mut BTreeSet<String>) {
 
 /// The module's text as it grows, and the types it has declared.
 #[derive(Default)]
-struct Module {
-    text: String,
+pub(super) struct Module {
+    pub(super) text: String,
     /// Each readable class's enum type, by class name.
     class_names: BTreeMap<String, String>,
     /// The record types declared, by their Rust name: the reads each holds.
@@ -145,7 +145,7 @@ impl Module {
 
     /// Declares the record type `name` (the record class `record`) of `reads`, unless a type of
     /// that name with the same reads is declared already; its Rust name.
-    fn record(&mut self, name: &str, record: &str, reads: &[Read]) -> String {
+    pub(super) fn record(&mut self, name: &str, record: &str, reads: &[Read]) -> String {
         let mut candidate = name.to_owned();
         let mut suffix = 2;
         while let Some(declared) = self.records.get(&candidate) {
@@ -367,12 +367,12 @@ fn element_index(name: &str) -> Option<usize> {
 }
 
 /// A resource class's enum type: its name without the `r` prefix.
-fn class_type(class: &str) -> String {
+pub(super) fn class_type(class: &str) -> String {
     rust_type(class.strip_prefix('r').unwrap_or(class))
 }
 
 /// A C++ type name as a Rust type name: its words joined, each first letter upper case.
-fn rust_type(name: &str) -> String {
+pub(super) fn rust_type(name: &str) -> String {
     name.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(|word| {

@@ -7523,10 +7523,10 @@ pub static UNREAD: &[Unread] = &[
     Unread { class: "rWeatherInfoTbl", extension: "wta", reason: "`nDDOIO::readMtArrayEx(r, mScripts.elems[1]);`: a read the generator does not recognize" },
 ];
 
-/// The table classes' registry lines, after the caller's: `resources!` over both.
+/// The table classes' registry lines, after the caller's: the framed classes' over both.
 macro_rules! with_tables {
     ($($resources:tt)*) => {
-        resources! {
+        crate::framed::with_framed! {
             $($resources)*
             AIPawnActNoSwitch(crate::tbl2::AIPawnActNoSwitch);
             AIPawnAutoWordTbl(crate::tbl2::AIPawnAutoWordTbl);
