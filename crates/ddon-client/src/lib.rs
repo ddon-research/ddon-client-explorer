@@ -61,6 +61,7 @@ pub mod edit_stage;
 pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
+pub mod event_list;
 pub mod field_area;
 mod float;
 pub mod framed;
