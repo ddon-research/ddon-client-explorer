@@ -51,7 +51,7 @@
       "description": "`rCycleQuestInfo`'s reads, in the load's order.",
       "properties": {
         "cycle_quest_info": {
-          "$ref": "#/$defs/List58"
+          "$ref": "#/$defs/List59"
         }
       },
       "required": [
@@ -74,14 +74,14 @@
         }
       ]
     },
-    "List58": {
+    "List59": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RCycleQuestInfoCCycleQuestInfo"
       },
       "type": "array"
     },
-    "List59": {
+    "List60": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RCycleQuestInfoCCycleQuestSituationInfo"
@@ -133,7 +133,7 @@
           "type": "integer"
         },
         "situation_info": {
-          "$ref": "#/$defs/List59"
+          "$ref": "#/$defs/List60"
         }
       },
       "required": [

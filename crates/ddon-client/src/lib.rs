@@ -32,7 +32,7 @@
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
-//! [`stage_adjoin`] (rStageAdjoinList), [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx), [`location`] (rLocationData), [`edit_stage`] (rEditStageParam), [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList), [`stage_connect`] (rStageConnect, rStageJoint), [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList), [`sky`] (rSky, rStarCatalog), [`tiny_chain`] (rCnsTinyChain),
+//! [`stage_adjoin`] (rStageAdjoinList), [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx), [`location`] (rLocationData), [`edit_stage`] (rEditStageParam), [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList), [`stage_connect`] (rStageConnect, rStageJoint), [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList), [`sky`] (rSky, rStarCatalog), [`tiny_chain`] (rCnsTinyChain), [`occluder`] (rOccluder),
 //! [`om_param`] (rOmParam),
 //! [`zone`], [`navigation`] (rNavigationMesh), [`layout_group`] (rLayoutGroupParamList), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`archive_list`] (rArchiveListArray), [`rigid_body`] (rRigidBody), [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
@@ -81,6 +81,7 @@ pub mod msg_set;
 pub mod navigation;
 pub mod npc_edit;
 pub mod obj_collision;
+pub mod occluder;
 pub mod om_param;
 pub mod parts_display;
 pub mod parts_info;
