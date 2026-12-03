@@ -24,7 +24,7 @@ use ddon_client::Layout;
 use ddon_client::catalog::{ClassInfo, Kind, ResourceId};
 use ddon_client::core::{Family, VersionStatus};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use support::{FamilyInfo, WALKED, cross, format_of, shown, walked, widths_differ};
 
 /// The families, each a module of its own, and what each adds to the whole folder's checks.
@@ -161,34 +161,71 @@ fn every_loose_file_of_a_known_class_round_trips() {
         eprintln!("conformance: {class}: {files} files, every one round-tripped");
         assert!(files > 0, "{class} has no file");
     }
+    cross_every_file(&rom, paths);
+}
+
+/// Every file of a class whose PS4 layout differs, or of a family that crosses its own, crosses
+/// to the PS4 and back byte for byte, counted per family.
+fn cross_every_file(rom: &Path, paths: &[PathBuf]) {
+    use rayon::prelude::*;
     let same_crossed = classes(|family| family.same_crossed);
-    let crossed = paths.iter().filter_map(|path| {
-        let format = format_of(path)
-            .filter(|format| widths_differ(format) || same_crossed.contains(&format.class))?;
-        let pc = std::fs::read(path).expect("the file reads");
-        let family = match format.family {
-            Family::Class => format.class,
-            family => family.name(),
-        };
-        let crossed = cross(format, &pc);
-        // The one named refusal: an rMotionList file whose PS4 image could not say whether
-        // four zeros are its data or the PS4's padding.
-        if crossed == Err(ddon_client::motion_list::PS4_AMBIGUOUS) {
-            return Some((
-                family,
-                "were refused by the PS4 writer, which could not give them back",
-            ));
-        }
-        assert_eq!(crossed, Ok(pc), "{}", shown(path, &rom));
-        Some((family, "crossed PC to PS4 to PC"))
-    });
+    // The files cross in parallel; the outcomes keep the paths' order, so the first file that
+    // does not come back is the first in path order.
+    let crossings: Vec<Crossing<'_>> = paths
+        .par_iter()
+        .filter_map(|path| {
+            let format = format_of(path)
+                .filter(|format| widths_differ(format) || same_crossed.contains(&format.class))?;
+            let pc = std::fs::read(path).expect("the file reads");
+            let family = match format.family {
+                Family::Class => format.class,
+                family => family.name(),
+            };
+            let crossed = cross(format, &pc);
+            // The one named refusal: an rMotionList file whose PS4 image could not say whether
+            // four zeros are its data or the PS4's padding.
+            if crossed == Err(ddon_client::motion_list::PS4_AMBIGUOUS) {
+                return Some(Crossing::Counted(
+                    family,
+                    "were refused by the PS4 writer, which could not give them back",
+                ));
+            }
+            if crossed.as_ref() == Ok(&pc) {
+                return Some(Crossing::Counted(family, "crossed PC to PS4 to PC"));
+            }
+            Some(Crossing::Differs { path, crossed, pc })
+        })
+        .collect();
     let mut families = BTreeMap::<(&str, &str), usize>::new();
-    for key in crossed {
-        *families.entry(key).or_default() += 1;
+    let mut differs = Vec::new();
+    for crossing in crossings {
+        match crossing {
+            Crossing::Counted(family, outcome) => {
+                *families.entry((family, outcome)).or_default() += 1;
+            }
+            Crossing::Differs { path, crossed, pc } => differs.push((path, crossed, pc)),
+        }
+    }
+    for (path, _, _) in &differs {
+        eprintln!("conformance: {} did not cross back", shown(path, rom));
+    }
+    if let Some((path, crossed, pc)) = differs.into_iter().next() {
+        assert_eq!(crossed, Ok(pc), "{}", shown(path, rom));
     }
     for ((family, outcome), count) in families {
         eprintln!("conformance: {count} {family} files {outcome}");
     }
+}
+
+/// A file crossed to the PS4 and back: counted under its family with what came of it, or the
+/// bytes that came back other than the file's.
+enum Crossing<'p> {
+    Counted(&'static str, &'static str),
+    Differs {
+        path: &'p PathBuf,
+        crossed: Result<Vec<u8>, ddon_client::Error>,
+        pc: Vec<u8>,
+    },
 }
 
 #[test]
