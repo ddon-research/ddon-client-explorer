@@ -108,7 +108,25 @@ fn lookup(
         }),
     };
     let found = routes.lookup(path);
-    let origin = found.origin.map(|origin| match origin {
+    let located = shown(routes.locate(path));
+    let origin = found.origin.map(shown);
+    let without_differing = origin.clone().map(|origin| match origin {
+        TextureOrigin::Indexed {
+            archive, record, ..
+        } => TextureOrigin::Indexed {
+            archive,
+            record,
+            differing: Vec::new(),
+        },
+        other => other,
+    });
+    assert_eq!(Some(located), without_differing, "locate finds what lookup finds");
+    (origin, found.bytes)
+}
+
+/// `origin` with the temporary folder's paths left out.
+fn shown(origin: TextureOrigin) -> TextureOrigin {
+    match origin {
         TextureOrigin::Loose { .. } => TextureOrigin::Loose {
             file: "<loose>".to_owned(),
         },
@@ -126,8 +144,7 @@ fn lookup(
             held_as,
         },
         other => other,
-    });
-    (origin, found.bytes)
+    }
 }
 
 fn in_own(record: usize) -> TextureOrigin {
@@ -219,4 +236,22 @@ fn without_the_client_only_loose_files_are_found(
         );
         assert!(bytes.is_err_and(|why| why.starts_with("no common\\only_BM.tex in")));
     }
+}
+
+#[rstest]
+#[case::an_old_sidecar_without_a_route(
+    r#"{"slot":"tAlbedoMap","path":"a","file":null,"missing":"gone"}"#,
+    None
+)]
+#[case::a_run_time_route(
+    r#"{"slot":"tAlbedoMap","path":"a","file":null,"missing":"gone","origin":{"route":"run_time_only","holder":"x.arc"}}"#,
+    Some(TextureOrigin::RunTimeOnly { holder: "x.arc".to_owned() })
+)]
+fn a_texture_s_route_is_optional_in_the_sidecar(
+    #[case] json: &str,
+    #[case] origin: Option<TextureOrigin>,
+) {
+    let map: ddon_cli::model::TextureMap = serde_json::from_str(json).expect("the map reads");
+    assert_eq!(map.origin, origin);
+    assert_eq!(serde_json::to_string(&map).expect("the map writes"), json);
 }

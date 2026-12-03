@@ -36,19 +36,47 @@ impl TextureRoutes<'_> {
     /// The `.tex` file of `path` (as a material names it, without its extension) and where it
     /// was found, or why it was not.
     pub fn lookup(&self, path: &str) -> TextureLookup {
+        self.route(path, Reading::Content)
+    }
+
+    /// Where the `.tex` file of `path` is, or why there is none, as [`TextureRoutes::lookup`]
+    /// finds it, without reading it: an indexed entry names no differing holder.
+    pub fn locate(&self, path: &str) -> TextureOrigin {
+        let found = self.route(path, Reading::LocationOnly).origin;
+        found.unwrap_or_else(|| TextureOrigin::Absent {
+            tried: Vec::new(),
+            held_as: Vec::new(),
+        })
+    }
+
+    fn route(&self, path: &str, reading: Reading) -> TextureLookup {
         let mut tried = Vec::new();
-        if let Some(found) = loose(&self.roots, path, &mut tried) {
+        if let Some(found) = loose(&self.roots, path, &mut tried, reading) {
             return found;
         }
         match &self.client {
-            Some(client) => client.lookup(path, tried),
+            Some(client) => client.lookup(path, tried, reading),
             None => absent(path, tried, Vec::new()),
         }
     }
 }
 
+/// Whether a lookup reads the file it finds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// The file is read, and an indexed entry compared with the other holders.
+    Content,
+    /// Only where the file is.
+    LocationOnly,
+}
+
+/// The bytes of a lookup that read nothing.
+fn not_read() -> Result<Vec<u8>, String> {
+    Err("not read".to_owned())
+}
+
 impl ClientTextures<'_> {
-    fn lookup(&self, path: &str, mut tried: Vec<String>) -> TextureLookup {
+    fn lookup(&self, path: &str, mut tried: Vec<String>, reading: Reading) -> TextureLookup {
         let texture = dti::type_id_of_class("rTexture");
         let render_target = dti::type_id_of_class("rRenderTargetTexture");
         if let Some(own) = self.own {
@@ -60,7 +88,7 @@ impl ClientTextures<'_> {
         ));
         let found = texture.and_then(|texture| self.index.resolve(path, texture, self.own));
         if let Some(holder) = found {
-            return self.found(path, holder, texture);
+            return self.found(path, holder, texture, reading);
         }
         let others = self.index.holders_of_path(path);
         if let Some(target) = others
@@ -90,12 +118,21 @@ impl ClientTextures<'_> {
 
     /// The entry `holder` records, and where it was: the own archive, or another the index
     /// order picked, with the other holders whose content differs.
-    fn found(&self, path: &str, holder: &Holder, texture: Option<u32>) -> TextureLookup {
+    fn found(
+        &self,
+        path: &str,
+        holder: &Holder,
+        texture: Option<u32>,
+        reading: Reading,
+    ) -> TextureLookup {
         let archive = self.index.archive_of(holder);
-        let bytes = self
-            .index
-            .read_entry(holder, self.read, self.cipher)
-            .map_err(|error| error.to_string());
+        let bytes = match reading {
+            Reading::Content => self
+                .index
+                .read_entry(holder, self.read, self.cipher)
+                .map_err(|error| error.to_string()),
+            Reading::LocationOnly => not_read(),
+        };
         let is_own = self.own.is_some_and(|own| same_archive(own, archive));
         let origin = if is_own {
             TextureOrigin::OwnArchive {
@@ -137,13 +174,23 @@ impl ClientTextures<'_> {
 
 /// The loose `<path>.tex` under the first of `roots` that holds it, noting the route in
 /// `tried` when none does.
-fn loose(roots: &[PathBuf], path: &str, tried: &mut Vec<String>) -> Option<TextureLookup> {
+fn loose(
+    roots: &[PathBuf],
+    path: &str,
+    tried: &mut Vec<String>,
+    reading: Reading,
+) -> Option<TextureLookup> {
     let relative: PathBuf = path.split(['\\', '/']).collect();
     for root in roots {
         let file = inputs::with_suffix(&root.join(&relative), "tex");
         if file.is_file() {
             return Some(TextureLookup {
-                bytes: std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display())),
+                bytes: match reading {
+                    Reading::Content => {
+                        std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))
+                    }
+                    Reading::LocationOnly => not_read(),
+                },
                 origin: Some(TextureOrigin::Loose {
                     file: file.display().to_string(),
                 }),
