@@ -6,7 +6,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::{self, Files, Lead, Level, Report};
+use ddon_cli::verify::{self, Entries, Files, Lead, Level, Report};
 use ddon_client::Layout;
 use ddon_client::archive_list::{ArchiveList, ArchiveListArray};
 use ddon_client::container::Recompression;
@@ -79,8 +79,14 @@ const FILES: Files = Files {
 };
 
 fn report(rom: &str) -> (Report, String) {
-    let report = verify::report(Path::new(rom), Layout::Pc, Recompression::Skip, &FILES)
-        .expect("the folder lists");
+    let report = verify::report(
+        Path::new(rom),
+        Layout::Pc,
+        Recompression::Skip,
+        Entries::Skip,
+        &FILES,
+    )
+    .expect("the folder lists");
     let mut out = Vec::new();
     verify::print(&report, &mut out).expect("the report prints");
     (report, String::from_utf8(out).expect("UTF-8"))

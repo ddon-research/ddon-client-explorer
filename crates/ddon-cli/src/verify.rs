@@ -6,8 +6,13 @@
 //! end. Beside them, the files no reader handles: one line per extension whose class has no
 //! reader, and the classes read against the classes with files left unread. The archives'
 //! entries follow: how many inflate to their `orgsize`, and with `--recompress` how many a
-//! level-6 rewrite reproduces. The last line is the [`Lead`]: the classes read of those with
-//! files, the classes writing back, the files kept whole and the classes with a region.
+//! level-6 rewrite reproduces. With `--entries` every archive entry is read by its class as
+//! well ([`EntryCensus`]). The last line is the [`Lead`]: the classes read of those with files
+//! or entries, the classes writing back, the files kept whole and the classes with a region.
+
+mod entries;
+
+pub use entries::{Entries, EntryCensus, UnreadEntries};
 
 use crate::Failure;
 use ddon_client::Layout;
@@ -72,6 +77,63 @@ impl Level {
 }
 
 impl ClassReport {
+    /// `format`'s line before any file.
+    fn of(format: &ClassInfo) -> Self {
+        Self {
+            class: format.class,
+            family: format.family.name(),
+            files: 0,
+            read: 0,
+            round_tripped: 0,
+            carried: 0,
+            region: None,
+            first_failure: None,
+        }
+    }
+
+    /// Counts one file: what its model keeps as bytes, when it read, and what came of writing
+    /// it back; `name` names the file in the class's first failure.
+    fn count(&mut self, kept: Option<Kept>, outcome: Outcome, name: impl FnOnce() -> String) {
+        self.files += 1;
+        if let Some(kept) = kept {
+            self.carried += usize::from(kept.carried);
+            if let Some(region) = kept.region {
+                let region = u64::try_from(region).unwrap_or(u64::MAX);
+                self.region = Some(self.region.unwrap_or(0).saturating_add(region));
+            }
+        }
+        let failure = match outcome {
+            Outcome::Identical => {
+                self.read += 1;
+                self.round_tripped += 1;
+                None
+            }
+            Outcome::Differs(at) => {
+                self.read += 1;
+                Some(format!("first differing byte 0x{at:x}"))
+            }
+            Outcome::Refused(why) => Some(why),
+        };
+        if let Some(why) = failure.filter(|_| self.first_failure.is_none()) {
+            self.first_failure = Some(format!("{}: {why}", name()));
+        }
+    }
+
+    /// Adds `other`'s counts, a line of the same class counted after this one.
+    fn add(&mut self, other: Self) {
+        self.files += other.files;
+        self.read += other.read;
+        self.round_tripped += other.round_tripped;
+        self.carried += other.carried;
+        self.region = match (self.region, other.region) {
+            (Some(sum), Some(more)) => Some(sum.saturating_add(more)),
+            (sum, more) => sum.or(more),
+        };
+        if self.first_failure.is_none() {
+            self.first_failure = other.first_failure;
+        }
+    }
+
     /// The class's level over the files read; `None` when none was read.
     pub const fn level(&self) -> Option<Level> {
         if self.read == 0 {
@@ -94,9 +156,9 @@ impl ClassReport {
 /// The lead numbers: how far the classes with files are read, written back and held as fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Lead {
-    /// The classes with files and a reader, the archives' class among them.
+    /// The classes with files or entries and a reader, the archives' class among them.
     pub read: usize,
-    /// The classes with files: those read and those with no reader.
+    /// The classes with files or entries: those read and those with no reader.
     pub classes: usize,
     /// The classes read whose every file writes back byte for byte, none kept whole as bytes.
     pub writing_back: usize,
@@ -159,6 +221,8 @@ pub struct Report {
     pub unread: Vec<UnreadExtension>,
     /// The archives, by format.
     pub archives: ArchiveReport,
+    /// The archives' entries read by class, when they were.
+    pub entries: Option<EntryCensus>,
 }
 
 impl Report {
@@ -181,9 +245,15 @@ impl Report {
         rows
     }
 
-    /// The lead numbers, a class counted once whatever its lines.
+    /// The lead numbers, a class counted once whatever its lines: over the loose files, and
+    /// over the archives' entries when they were read.
     pub fn lead(&self) -> Lead {
-        let rows = self.rows();
+        let mut rows = self.rows();
+        let mut unread: BTreeSet<&str> = self.unread.iter().filter_map(|line| line.class).collect();
+        if let Some(census) = &self.entries {
+            rows.extend(census.classes.iter().cloned());
+            unread.extend(census.unread.iter().filter_map(|line| line.class));
+        }
         let with_files = rows.iter().filter(|row| row.files > 0);
         let read: BTreeSet<&str> = with_files.clone().map(|row| row.class).collect();
         let fails: BTreeSet<&str> = with_files
@@ -197,17 +267,18 @@ impl Report {
             .collect();
         Lead {
             read: read.len(),
-            classes: read.len() + UnreadTally::of(&self.unread).classes,
+            classes: read.len() + unread.len(),
             writing_back: read.difference(&fails).count(),
             carried: rows.iter().map(|row| row.carried).sum(),
             framed: framed.len(),
         }
     }
 
-    /// The files that did not round-trip and the archives' findings: what makes `verify`
-    /// exit 1. An entry that only keeps its stored stream is not one.
+    /// The files and entries that did not round-trip and the archives' findings: what makes
+    /// `verify` exit 1. An entry that only keeps its stored stream is not one.
     pub fn failures(&self) -> usize {
-        let classes = self.classes.iter();
+        let entries = self.entries.iter().flat_map(|census| &census.classes);
+        let classes = self.classes.iter().chain(entries);
         let files: usize = classes.map(|class| class.files - class.round_tripped).sum();
         files + self.archives.findings.len()
     }
@@ -235,12 +306,14 @@ pub fn verify(rom: &Path, layout: Layout, files: &Files) -> io::Result<Vec<Class
     Ok(classes(rom, paths, layout, files))
 }
 
-/// The whole report over `rom`, its folder walked once: the classes in `layout`, and every
-/// archive (the archives have one layout, the PC client's).
+/// The whole report over `rom`, its folder walked once: the classes in `layout`, every archive
+/// (the archives have one layout, the PC client's), and when `entries` asks, every archive
+/// entry by its class.
 pub fn report(
     rom: &Path,
     layout: Layout,
     recompression: Recompression,
+    entries: Entries,
     files: &Files,
 ) -> Result<Report, Failure> {
     let paths = (files.walk)(rom).map_err(Failure::Input)?;
@@ -259,6 +332,10 @@ pub fn report(
         unread: unread_extensions(&paths, files),
         classes: classes(rom, paths, layout, files),
         archives: verify_archives(&archives, read, &cipher, recompression),
+        entries: match entries {
+            Entries::Skip => None,
+            Entries::ReadByClass => Some(entries::census(rom, &archives, &cipher, files)),
+        },
     })
 }
 
@@ -309,19 +386,7 @@ fn unread_extensions(paths: &[PathBuf], files: &Files) -> Vec<UnreadExtension> {
 fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -> Vec<ClassReport> {
     let mut reports: BTreeMap<&str, ClassReport> = catalog::all()
         .iter()
-        .map(|format| {
-            let report = ClassReport {
-                class: format.class,
-                family: format.family.name(),
-                files: 0,
-                read: 0,
-                round_tripped: 0,
-                carried: 0,
-                region: None,
-                first_failure: None,
-            };
-            (format.class, report)
-        })
+        .map(|format| (format.class, ClassReport::of(format)))
         .collect();
     paths.sort();
     // The files are checked in parallel; the outcomes keep the paths' order, so each class's
@@ -342,30 +407,13 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
         let Some(report) = reports.get_mut(format.class) else {
             continue;
         };
-        report.files += 1;
-        if let Some(kept) = kept {
-            report.carried += usize::from(kept.carried);
-            if let Some(region) = kept.region {
-                let region = u64::try_from(region).unwrap_or(u64::MAX);
-                report.region = Some(report.region.unwrap_or(0).saturating_add(region));
-            }
-        }
-        let failure = match outcome {
-            Outcome::Identical => {
-                report.read += 1;
-                report.round_tripped += 1;
-                None
-            }
-            Outcome::Differs(at) => {
-                report.read += 1;
-                Some(format!("first differing byte 0x{at:x}"))
-            }
-            Outcome::Refused(why) => Some(why),
+        let shown = || {
+            path.strip_prefix(rom)
+                .unwrap_or(&path)
+                .display()
+                .to_string()
         };
-        if let Some(why) = failure.filter(|_| report.first_failure.is_none()) {
-            let shown = path.strip_prefix(rom).unwrap_or(&path).display();
-            report.first_failure = Some(format!("{shown}: {why}"));
-        }
+        report.count(kept, outcome, shown);
     }
     reports.into_values().collect()
 }
@@ -399,20 +447,39 @@ const ARCHIVE_CLASS: &str = "rArchive";
 
 /// Writes the report: a header, one tab-separated line per class and per archive format, the
 /// totals; then the archives' entries per format, each finding, and each entry that keeps its
-/// stored stream; last, the lead numbers on one line.
+/// stored stream; the entries by class, when they were read; last, the lead numbers on one
+/// line.
 pub fn print(report: &Report, out: &mut impl Write) -> io::Result<()> {
     let rows = report.rows();
-    let bytes = |region: Option<u64>| region.map_or_else(|| "-".to_owned(), |sum| sum.to_string());
     writeln!(
         out,
         "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
     )?;
-    for row in &rows {
+    print_rows("", &rows, out)?;
+    print_unread(&rows, &report.unread, out)?;
+    print_archives(&report.archives, out)?;
+    if let Some(census) = &report.entries {
+        entries::print(census, out)?;
+    }
+    let lead = report.lead();
+    writeln!(
+        out,
+        "lead: classes read {} of {}; classes writing back {}; files carried {}; classes \
+         framed {}",
+        lead.read, lead.classes, lead.writing_back, lead.carried, lead.framed,
+    )
+}
+
+/// One line per row and their totals, each line after `prefix`: the counts, the level, the
+/// files kept whole, the regions' bytes and the first failure.
+fn print_rows(prefix: &str, rows: &[ClassReport], out: &mut impl Write) -> io::Result<()> {
+    let bytes = |region: Option<u64>| region.map_or_else(|| "-".to_owned(), |sum| sum.to_string());
+    for row in rows {
         // The archives' level is not measured: an archive is its entries, read apart.
         let level = row.level().filter(|_| row.class != ARCHIVE_CLASS);
         writeln!(
             out,
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{prefix}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             row.class,
             row.family,
             row.files,
@@ -428,21 +495,12 @@ pub fn print(report: &Report, out: &mut impl Write) -> io::Result<()> {
     let regions = rows.iter().filter_map(|row| row.region);
     writeln!(
         out,
-        "total\t-\t{}\t{}\t{}\t-\t{}\t{}\t-",
+        "{prefix}total\t-\t{}\t{}\t{}\t-\t{}\t{}\t-",
         sum(|row| row.files),
         sum(|row| row.read),
         sum(|row| row.round_tripped),
         sum(|row| row.carried),
         bytes(regions.reduce(u64::saturating_add)),
-    )?;
-    print_unread(&rows, &report.unread, out)?;
-    print_archives(&report.archives, out)?;
-    let lead = report.lead();
-    writeln!(
-        out,
-        "lead: classes read {} of {}; classes writing back {}; files carried {}; classes \
-         framed {}",
-        lead.read, lead.classes, lead.writing_back, lead.carried, lead.framed,
     )
 }
 
