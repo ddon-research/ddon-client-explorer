@@ -4,10 +4,11 @@
 
 use crate::support::{FamilyInfo, context, format_of, shown, walked};
 use ddon_cli::run;
-use ddon_cli::texture::{self, Fidelity, Picture};
+use ddon_cli::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs};
 use ddon_client::Layout;
 use ddon_client::catalog::{Kind, ResourceId};
 use ddon_client::core::{FieldTable, Resource};
+use ddon_client::gui_font::GuiFont;
 use ddon_client::texture::Texture;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
@@ -290,30 +291,212 @@ type ThroughPng = Result<(&'static str, Moved), String>;
 /// The texture's mip-0 PNGs through `--from png --like` itself and `--to png` again, and how
 /// far their pixels moved.
 fn through_png(path: &Path) -> ThroughPng {
+    let texture = read_texture(path)?;
+    let (imported, _) = encoded(&texture, Coverage::Colour)?;
+    let moved = moved(&texture, &imported.texture, Coverage::Colour)?;
+    Ok((imported.format, moved))
+}
+
+fn read_texture(path: &Path) -> Result<Texture, String> {
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-    let texture = Texture::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let pngs = texture::to_png(&texture, Layout::Pc, 0).map_err(|error| error.to_string())?;
-    let imported = texture::import(Picture::Png(&pngs), &texture, Layout::Pc)
-        .map_err(|error| error.to_string())?;
-    let again =
-        texture::to_png(&imported.texture, Layout::Pc, 0).map_err(|error| error.to_string())?;
+    Texture::read(&bytes, Layout::Pc).map_err(|error| error.to_string())
+}
+
+/// `texture`'s mip-0 PNGs with their coverage where `coverage` puts it, imported back with no
+/// recorded hash, so encoded; with the PNGs.
+fn encoded(
+    texture: &Texture,
+    coverage: Coverage,
+) -> Result<(texture::Imported, Vec<Vec<u8>>), String> {
+    let pngs =
+        texture::to_png(texture, Layout::Pc, 0, coverage).map_err(|error| error.to_string())?;
+    let picture = Picture::Png(Pngs {
+        files: &pngs,
+        recorded: &[],
+        coverage,
+    });
+    let imported =
+        texture::import(picture, texture, Layout::Pc).map_err(|error| error.to_string())?;
+    Ok((imported, pngs))
+}
+
+/// How far `after`'s mip-0 PNGs moved from `before`'s, both shown with `coverage`.
+fn moved(before: &Texture, after: &Texture, coverage: Coverage) -> Result<Moved, String> {
+    let pngs = |texture| {
+        texture::to_png(texture, Layout::Pc, 0, coverage).map_err(|error| error.to_string())
+    };
     let mut moved = Moved {
         files: 1,
         ..Moved::default()
     };
-    for (before, after) in pngs.iter().zip(&again) {
-        let decode = |png: &[u8]| {
-            image::load_from_memory(png)
-                .map(|image| image.to_rgba8().into_raw())
-                .map_err(|error| error.to_string())
-        };
+    for (before, after) in pngs(before)?.iter().zip(&pngs(after)?) {
         let (before, after) = (decode(before)?, decode(after)?);
-        for (a, b) in before.iter().zip(&after) {
+        for (a, b) in before.as_raw().iter().zip(after.as_raw()) {
             let difference = a.abs_diff(*b);
             moved.sum += u64::from(difference);
             moved.max = moved.max.max(difference);
         }
-        moved.channels += u64::try_from(before.len()).unwrap_or(u64::MAX);
+        moved.channels += u64::try_from(before.as_raw().len()).unwrap_or(u64::MAX);
     }
-    Ok((imported.format, moved))
+    Ok(moved)
+}
+
+fn decode(png: &[u8]) -> Result<image::RgbaImage, String> {
+    image::load_from_memory(png)
+        .map(|image| image.to_rgba8())
+        .map_err(|error| error.to_string())
+}
+
+/// The font pages: each rGUIFont's pages, named by the font beside it, each path once.
+fn font_pages(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut pages = std::collections::BTreeSet::new();
+    for path in paths
+        .iter()
+        .filter(|path| format_of(path).is_some_and(|info| info.class == GuiFont::CLASS))
+    {
+        let bytes = std::fs::read(path).expect("the font reads");
+        let GuiFont::V10C06(font) = GuiFont::read(&bytes, Layout::Pc).expect("the font reads")
+        else {
+            continue;
+        };
+        let folder = path.parent().expect("a folder");
+        for page in font.page_paths() {
+            let name = page.as_bytes().rsplit(|byte| *byte == b'\\').next();
+            let name = name.and_then(|name| std::str::from_utf8(name).ok());
+            pages.insert(folder.join(name.expect("an ASCII page name")));
+        }
+    }
+    pages.into_iter().collect()
+}
+
+/// The GUI atlases the unchanged-page rule is shown on, by file name: the HUD, the windows and
+/// the title pages.
+const GUI_ATLASES: &[&str] = &[
+    "hud00_ID.tex",
+    "window_ID.tex",
+    "title0_HQ_ID.tex",
+    "title1_HQ_ID.tex",
+    "title2_HQ_ID.tex",
+    "title3_HQ_ID.tex",
+];
+
+/// The largest mean absolute difference per channel, in levels of 255, a font page's PNG with
+/// its coverage in alpha may move by through `--from png --coverage alpha` and `--to png
+/// --coverage alpha` again.
+const FONT_PAGE_ALPHA_TOLERANCE: f64 = 0.5;
+
+/// Every font page, every GUI atlas, and the PNG route's sample: with their recorded hashes,
+/// their PNGs give the texture's bytes back, in each coverage the format takes.
+#[test]
+fn an_unchanged_png_gives_the_texture_back_byte_for_byte() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let pages = font_pages(paths);
+    let atlases: Vec<PathBuf> = textures(paths)
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| GUI_ATLASES.contains(&name))
+        })
+        .cloned()
+        .collect();
+    let mut sets = vec![("font pages", pages, Coverage::Colour)];
+    sets.push(("font pages", sets[0].1.clone(), Coverage::Alpha));
+    sets.push(("GUI atlases", atlases, Coverage::Colour));
+    for (what, files, coverage) in sets {
+        let outcomes: Vec<Result<&'static str, String>> = files
+            .par_iter()
+            .map(|path| {
+                unchanged(path, coverage).map_err(|why| format!("{}: {why}", shown(path, &rom)))
+            })
+            .collect();
+        let mut formats = BTreeMap::<&str, usize>::new();
+        for format in outcomes.iter().flatten() {
+            *formats.entry(format).or_default() += 1;
+        }
+        let failures: Vec<&String> = outcomes.iter().filter_map(|o| o.as_ref().err()).collect();
+        eprintln!(
+            "conformance: texture --from png, unchanged: {what} ({coverage:?}): {} of {} byte \
+             for byte, formats {formats:?}",
+            files.len() - failures.len(),
+            files.len()
+        );
+        assert!(!files.is_empty() && failures.is_empty(), "{what}: {failures:#?}");
+    }
+}
+
+/// `path` through `--to png` and `--from png` with the hashes `--to png` records: its format if
+/// the bytes come back, else why not.
+fn unchanged(path: &Path, coverage: Coverage) -> Result<&'static str, String> {
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let texture = Texture::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
+    let pngs =
+        texture::to_png(&texture, Layout::Pc, 0, coverage).map_err(|error| error.to_string())?;
+    let recorded = pngs
+        .iter()
+        .map(|png| decode(png).map(|image| Some(PixelHash::of(&image))))
+        .collect::<Result<Vec<_>, _>>()?;
+    let picture = Picture::Png(Pngs {
+        files: &pngs,
+        recorded: &recorded,
+        coverage,
+    });
+    let imported =
+        texture::import(picture, &texture, Layout::Pc).map_err(|error| error.to_string())?;
+    if imported.fidelity != Fidelity::Unchanged {
+        return Err(format!("the PNG route is {}", imported.fidelity));
+    }
+    let written = imported
+        .texture
+        .write(Layout::Pc)
+        .map_err(|error| error.to_string())?;
+    if written == bytes {
+        Ok(imported.format)
+    } else {
+        Err("differs".to_owned())
+    }
+}
+
+/// Every font page's PNG with its coverage in alpha, encoded back (no recorded hash): how far
+/// its alpha moves, within [`FONT_PAGE_ALPHA_TOLERANCE`], and how far the page's own colours
+/// move from the stored ones (the stored alpha is not quite opaque, the import's is).
+#[test]
+fn every_font_page_comes_back_from_its_coverage_in_alpha() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let pages = font_pages(paths);
+    let results: Vec<Result<(Moved, Moved), String>> = pages
+        .par_iter()
+        .map(|path| {
+            let texture = read_texture(path)?;
+            let (imported, _) = encoded(&texture, Coverage::Alpha)?;
+            let alpha = moved(&texture, &imported.texture, Coverage::Alpha)?;
+            let colour = moved(&texture, &imported.texture, Coverage::Colour)?;
+            Ok((alpha, colour))
+        })
+        .collect();
+    let mut totals = (Moved::default(), Moved::default());
+    let mut failures = Vec::new();
+    for (path, result) in pages.iter().zip(results) {
+        match result {
+            Ok((alpha, colour)) => totals = (totals.0.add(alpha), totals.1.add(colour)),
+            Err(why) => failures.push(format!("{}: {why}", shown(path, &rom))),
+        }
+    }
+    let (alpha, colour) = totals;
+    eprintln!(
+        "conformance: texture --from png --coverage alpha: {} font pages, alpha view mean error \
+         {:.3} (max {}), stored colours mean error {:.3} (max {}), tolerance \
+         {FONT_PAGE_ALPHA_TOLERANCE}",
+        alpha.files,
+        alpha.mean(),
+        alpha.max,
+        colour.mean(),
+        colour.max
+    );
+    assert!(failures.is_empty(), "{failures:#?}");
+    assert!(alpha.mean() <= FONT_PAGE_ALPHA_TOLERANCE, "{:.3}", alpha.mean());
 }

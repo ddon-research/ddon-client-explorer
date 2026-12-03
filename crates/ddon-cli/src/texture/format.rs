@@ -364,6 +364,8 @@ pub enum ConvertError {
     Volume(u16),
     #[error("{0} has no encoder here: import it from a DDS")]
     NoEncoder(&'static str),
+    #[error("{0} does not hold a coverage in its luma: --coverage alpha takes a BCX_YCCA format")]
+    Coverage(&'static str),
     #[error("{0}")]
     Codec(String),
 }
@@ -439,6 +441,17 @@ impl Pixels {
 
     /// Mip `mip` of each array layer, decoded and transformed.
     pub(crate) fn images(&self, mip: u32) -> Result<Vec<RgbaImage>, ConvertError> {
+        self.images_as(mip, Coverage::Colour)
+    }
+
+    /// Mip `mip` of each array layer, decoded and shown with its coverage where `coverage`
+    /// puts it.
+    pub(crate) fn images_as(
+        &self,
+        mip: u32,
+        coverage: Coverage,
+    ) -> Result<Vec<RgbaImage>, ConvertError> {
+        coverage.check(self.format)?;
         if mip >= self.surface.mipmaps {
             return Err(ConvertError::Mip {
                 mip,
@@ -455,7 +468,7 @@ impl Pixels {
                     .get_image(layer, 0, 0)
                     .ok_or_else(|| ConvertError::Codec(format!("layer {layer} did not decode")))?;
                 for pixel in image.pixels_mut() {
-                    pixel.0 = transform(self.format.transform, pixel.0);
+                    pixel.0 = view(self.format.transform, coverage, pixel.0);
                 }
                 Ok(image)
             })
@@ -514,6 +527,45 @@ pub(crate) fn untransform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
                 alpha,
             ]
         }
+    }
+}
+
+/// Where an image holds a coverage format's coverage (a font page's glyphs).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Coverage {
+    /// In the colours the format's transform gives.
+    #[default]
+    Colour,
+    /// In alpha over white, the bitmap-font convention: luma becomes alpha and back. Only the
+    /// `BCX_YCCA` formats take it, whose font pages hold their coverage in luma.
+    Alpha,
+}
+
+impl Coverage {
+    /// The refusal of [`Coverage::Alpha`] for a format whose coverage is not its luma.
+    pub(crate) fn check(self, format: MtFormat) -> Result<(), ConvertError> {
+        match (self, format.transform) {
+            (Self::Alpha, Transform::YCoCg) | (Self::Colour, _) => Ok(()),
+            (Self::Alpha, _) => Err(ConvertError::Coverage(format.name)),
+        }
+    }
+}
+
+/// One decoded pixel as an image shows it: through `transform`, or, with the coverage in
+/// alpha, white with the luma (green) as alpha.
+pub(crate) fn view(transform: Transform, coverage: Coverage, rgba: [u8; 4]) -> [u8; 4] {
+    match coverage {
+        Coverage::Colour => self::transform(transform, rgba),
+        Coverage::Alpha => [u8::MAX, u8::MAX, u8::MAX, rgba[1]],
+    }
+}
+
+/// One image pixel back to the channels the format stores: [`view`]'s inverse. With the
+/// coverage in alpha, alpha becomes the luma, the chroma zero (128) and the alpha opaque.
+pub(crate) fn unview(transform: Transform, coverage: Coverage, rgba: [u8; 4]) -> [u8; 4] {
+    match coverage {
+        Coverage::Colour => untransform(transform, rgba),
+        Coverage::Alpha => [128, rgba[3], 128, u8::MAX],
     }
 }
 

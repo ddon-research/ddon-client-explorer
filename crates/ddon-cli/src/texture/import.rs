@@ -7,7 +7,7 @@
 //! was written with, the texture's mip levels are generated from it, and each level is encoded
 //! to the texture's format.
 
-use super::format::{ConvertError, Extent, MtFormat, codec, untransform};
+use super::format::{ConvertError, Coverage, Extent, MtFormat, codec, unview};
 use ddon_client::Layout;
 use ddon_client::texture::{Header, Image};
 use image::RgbaImage;
@@ -53,21 +53,24 @@ pub(crate) fn from_dds(dds: &[u8], like: &Image, layout: Layout) -> Result<Image
     })
 }
 
-/// `like` with its pixels encoded from `pngs`, one PNG per array layer at `like`'s size.
+/// `like` with its pixels encoded from `images`, one decoded PNG per array layer at `like`'s
+/// size, with its coverage where `coverage` puts it.
 pub(crate) fn from_png(
-    pngs: &[Vec<u8>],
+    images: &[RgbaImage],
     like: &Image,
     layout: Layout,
+    coverage: Coverage,
 ) -> Result<Image, ConvertError> {
     let header = like.header;
     let format = MtFormat::of_header(&header, layout)?;
     let encoder = Encoder::of(format)?;
+    coverage.check(format)?;
     if header.depth != 1 {
         return Err(ConvertError::Volume(header.depth));
     }
-    if pngs.len() != usize::from(header.array_count) {
+    if images.len() != usize::from(header.array_count) {
         return Err(ConvertError::Layers {
-            found: pngs.len(),
+            found: images.len(),
             what: "PNG images",
             expected: header.array_count,
         });
@@ -81,10 +84,8 @@ pub(crate) fn from_png(
     }
     let levels = u32::from(header.level_count);
     let mut encoded = Vec::new();
-    for (layer, png) in pngs.iter().enumerate() {
-        let mut base = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-            .map_err(codec)?
-            .to_rgba8();
+    for (layer, image) in images.iter().enumerate() {
+        let mut base = image.clone();
         let found = Extent {
             width: base.width(),
             height: base.height(),
@@ -97,7 +98,7 @@ pub(crate) fn from_png(
             });
         }
         for pixel in base.pixels_mut() {
-            pixel.0 = untransform(format.transform, pixel.0);
+            pixel.0 = unview(format.transform, coverage, pixel.0);
         }
         for level in 0..levels {
             let width = image_dds::mip_dimension(expected.width, level);
