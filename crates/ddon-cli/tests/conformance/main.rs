@@ -43,6 +43,7 @@ families!(
     edit,
     effect,
     gui,
+    item,
     material,
     model,
     model_gltf,
@@ -70,7 +71,7 @@ fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static st
 
 /// The most classes with files under `rom` that may have no reader: a new reader lowers it,
 /// and nothing raises it.
-const UNREAD_CLASSES: usize = 84;
+const UNREAD_CLASSES: usize = 83;
 
 #[test]
 fn the_classes_with_files_and_no_reader_only_fall() {

@@ -22,6 +22,7 @@ glam.workspace = true
 image.workspace = true
 pathdiff.workspace = true
 image_dds.workspace = true
+texpresso.workspace = true
 rayon.workspace = true
 hound.workspace = true
 flacenc.workspace = true
