@@ -171,7 +171,7 @@ fn another_version_is_kept_as_bytes() {
 
 /// A key of a quantised type whose stored components are all `stored`, for 1 frame.
 fn stored(kind: TrackType, stored: u32) -> Vec<u8> {
-    let key = match kind {
+    match kind {
         TrackType::LinearKey16 => {
             let half = u16::try_from(stored).expect("fits").to_le_bytes();
             [half, half, half, 1u16.to_le_bytes()].concat()
@@ -197,8 +197,7 @@ fn stored(kind: TrackType, stored: u32) -> Vec<u8> {
             word.to_le_bytes()[..5].to_vec()
         }
         _ => Vec::new(),
-    };
-    key
+    }
 }
 
 /// A camera whose quaternion track is `quat`.
