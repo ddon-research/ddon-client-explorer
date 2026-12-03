@@ -1,0 +1,322 @@
+{
+  "$defs": {
+    "EditStageParam": {
+      "description": "An edit stage file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V12": {
+              "$ref": "#/$defs/Params"
+            }
+          },
+          "required": [
+            "V12"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Info6": {
+      "additionalProperties": false,
+      "description": "`rEditStageParam::Info`: one stage the edit mode offers.",
+      "properties": {
+        "epv": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "epv_index_always": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "epv_index_day": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "epv_index_night": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "filter_sdl": {
+          "$ref": "#/$defs/Text"
+        },
+        "flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "light_sdl": {
+          "$ref": "#/$defs/Text"
+        },
+        "model_sdl": {
+          "$ref": "#/$defs/Text"
+        },
+        "om_list_sdl": {
+          "$ref": "#/$defs/Text"
+        },
+        "pl_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "pl_rot_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "reverb": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "room_wep": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "sky_wep": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "weather_data": {
+          "items": {
+            "$ref": "#/$defs/WeatherData"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "weather_param_info": {
+          "$ref": "#/$defs/Text"
+        },
+        "weather_stage_info": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "model_sdl",
+        "filter_sdl",
+        "light_sdl",
+        "om_list_sdl",
+        "reverb",
+        "pl_pos",
+        "pl_rot_y",
+        "weather_stage_info",
+        "weather_param_info",
+        "weather_data",
+        "sky_wep",
+        "room_wep",
+        "epv",
+        "epv_index_always",
+        "epv_index_day",
+        "epv_index_night",
+        "flag"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List30": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Info6"
+      },
+      "type": "array"
+    },
+    "List31": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/StageList2"
+      },
+      "type": "array"
+    },
+    "Params": {
+      "additionalProperties": false,
+      "description": "Version 12's members: the stages, then the lists.",
+      "properties": {
+        "infos": {
+          "$ref": "#/$defs/List30"
+        },
+        "lists": {
+          "$ref": "#/$defs/List31"
+        }
+      },
+      "required": [
+        "infos",
+        "lists"
+      ],
+      "type": "object"
+    },
+    "ResPathId": {
+      "description": "`cResPathBase::mId` (`cResPath.h`): a resource named by one `u64`, its class's DTI id in\nthe high word and jamcrc of its path (without the extension) in the low word; 0 names none.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "StageList2": {
+      "additionalProperties": false,
+      "description": "`rEditStageParam::List`: one list's entries; `getStageListNum` counts them up to the first\nnegative one.",
+      "properties": {
+        "list_tbl": {
+          "items": {
+            "format": "int8",
+            "maximum": 127,
+            "minimum": -128,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        }
+      },
+      "required": [
+        "list_tbl"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "WeatherData": {
+      "additionalProperties": false,
+      "description": "`rEditStageParam::Info::WeatherData`: a weather and the time it starts.",
+      "properties": {
+        "hour": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minite": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weather_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "weather_id",
+        "hour",
+        "minite"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rEditStageParam"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "edit_stage_param": {
+              "$ref": "#/$defs/EditStageParam"
+            }
+          },
+          "required": [
+            "edit_stage_param"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rEditStageParam",
+  "type": "object"
+}

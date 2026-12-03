@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List40": {
+    "List52": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RQuestMarkerInfoCInfo"
@@ -73,7 +73,7 @@
       "description": "`rQuestMarkerInfo`'s reads, in the load's order.",
       "properties": {
         "info_list": {
-          "$ref": "#/$defs/List40"
+          "$ref": "#/$defs/List52"
         },
         "stage_no": {
           "format": "uint32",

@@ -172,6 +172,11 @@ crate::tbl2::with_tables! {
     BrowserFont(crate::browser_font::BrowserFont);
     Gui(crate::gui::Gui);
     CameraList(crate::camera_list::CameraList);
+    LocationData(crate::location::LocationData);
+    StageCustom(crate::stage_custom::StageCustom);
+    StageCustomParts(crate::stage_custom::StageCustomParts);
+    StageCustomPartsEx(crate::stage_custom::StageCustomPartsEx);
+    EditStageParam(crate::edit_stage::EditStageParam);
 }
 
 impl AnyResource {
