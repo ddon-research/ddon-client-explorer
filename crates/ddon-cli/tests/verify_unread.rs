@@ -147,34 +147,49 @@ fn an_archive_is_read_not_unread() {
 
 /// rAIFSM's line: its files, those read, those round-tripped, and the start of its first
 /// failure.
-type FsmLine = (usize, usize, usize, Option<&'static str>);
+#[derive(Debug)]
+struct FsmLine {
+    files: usize,
+    read: usize,
+    round_tripped: usize,
+    failure: Option<&'static str>,
+}
+
+const fn fsm(files: usize, read: usize, round_tripped: usize) -> FsmLine {
+    FsmLine {
+        files,
+        read,
+        round_tripped,
+        failure: None,
+    }
+}
 
 #[rstest]
-#[case::a_spelled_id_in_upper_case("a_spelled_id_in_upper_case", (1, 1, 1, None), vec![])]
-#[case::a_spelled_id_in_lower_case("a_spelled_id_in_lower_case", (1, 1, 1, None), vec![])]
+#[case::a_spelled_id_in_upper_case("a_spelled_id_in_upper_case", fsm(1, 1, 1), vec![])]
+#[case::a_spelled_id_in_lower_case("a_spelled_id_in_lower_case", fsm(1, 1, 1), vec![])]
 #[case::a_spelled_id_beside_its_extension(
     "a_spelled_id_beside_its_extension",
-    (2, 2, 2, None),
+    fsm(2, 2, 2),
     vec![]
 )]
 #[case::a_spelled_id_with_no_reader(
     "a_spelled_id_with_no_reader",
-    (0, 0, 0, None),
+    fsm(0, 0, 0),
     vec![line("785E6622", Some("rAIConditionTree"), 1, Some(3))]
 )]
 #[case::eight_digits_no_class_has(
     "eight_digits_no_class_has",
-    (0, 0, 0, None),
+    fsm(0, 0, 0),
     vec![line("00000000", None, 1, Some(3))]
 )]
 #[case::seven_and_nine_digits(
     "seven_and_nine_digits",
-    (0, 0, 0, None),
+    fsm(0, 0, 0),
     vec![line("66B4561", None, 1, Some(3)), line("66B456100", None, 1, Some(3))]
 )]
 #[case::a_spelled_id_that_does_not_read(
     "a_spelled_id_that_does_not_read",
-    (1, 0, 0, Some("bad.66B45610: ")),
+    FsmLine { failure: Some("bad.66B45610: "), ..fsm(1, 0, 0) },
     vec![]
 )]
 fn an_extension_spelling_a_dti_id_is_read_as_its_class(
@@ -188,13 +203,12 @@ fn an_extension_spelling_a_dti_id_is_read_as_its_class(
         .iter()
         .find(|class| class.class == "rAIFSM")
         .expect("rAIFSM has a line");
-    let (files, read, round_tripped, failure) = fsm;
     assert_eq!(
         (line.files, line.read, line.round_tripped),
-        (files, read, round_tripped),
+        (fsm.files, fsm.read, fsm.round_tripped),
         "{out}"
     );
-    match failure {
+    match fsm.failure {
         Some(start) => assert!(
             line.first_failure
                 .as_deref()

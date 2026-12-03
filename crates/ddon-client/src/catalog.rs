@@ -4,8 +4,8 @@
 //! their [`AnyResource`] and the dispatch to each class's [`Resource`] read and write.
 
 use crate::core::model;
-use crate::dti;
 use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus};
+use crate::dti;
 use crate::{Error, FieldRow, Layout};
 use serde::Serialize;
 use std::sync::LazyLock;
