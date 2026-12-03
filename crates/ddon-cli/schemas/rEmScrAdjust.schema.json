@@ -69,7 +69,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V4": {
-              "$ref": "#/$defs/Tbl2Body55"
+              "$ref": "#/$defs/Tbl2Body61"
             }
           },
           "required": [
@@ -127,7 +127,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body55": {
+    "Tbl2Body61": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

@@ -19,7 +19,7 @@
         }
       ]
     },
-    "List41": {
+    "List43": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RSituationMsgCtrlCSituationData"
@@ -117,7 +117,7 @@
       "description": "`rSituationMsgCtrl`'s reads, in the load's order.",
       "properties": {
         "array": {
-          "$ref": "#/$defs/List41"
+          "$ref": "#/$defs/List43"
         }
       },
       "required": [

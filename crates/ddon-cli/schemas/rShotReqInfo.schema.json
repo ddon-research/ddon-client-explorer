@@ -109,7 +109,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V9": {
-              "$ref": "#/$defs/Tbl2Body137"
+              "$ref": "#/$defs/Tbl2Body144"
             }
           },
           "required": [
@@ -147,7 +147,7 @@
         }
       ]
     },
-    "Tbl2Body137": {
+    "Tbl2Body144": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {
