@@ -67,6 +67,7 @@ families!(
     texture,
     texture_paths,
     dependencies,
+    stage_deps,
     vertex,
     camera,
     collision,

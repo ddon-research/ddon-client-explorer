@@ -30,7 +30,7 @@ mod edit_colors;
 mod export;
 mod import;
 mod invert;
-mod lookup;
+pub(crate) mod lookup;
 mod materials;
 mod sidecar;
 mod textures;
@@ -452,7 +452,7 @@ fn run_export(
     }
     let findings = write_files(&args.out, &name, &exported, out)?;
     let judged = match &exported.sidecar.dependencies {
-        Some(tree) => lookup::report(tree, args.strictness(), out)?,
+        Some(tree) => lookup::report(tree, "model", args.strictness(), out)?,
         None => 0,
     };
     match findings + judged {

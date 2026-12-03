@@ -20,6 +20,7 @@ mod inputs;
 mod pack;
 mod shader;
 mod sound;
+mod stage;
 pub mod texture;
 
 use clap::{Parser, Subcommand};
@@ -99,6 +100,9 @@ enum Command {
     /// Convert collision meshes and object collisions to glTF.
     #[command(subcommand)]
     Collision(collision::CollisionCommand),
+    /// A stage's dependency tree through the client's archives.
+    #[command(subcommand)]
+    Stage(stage::StageCommand),
     /// List the client's events and their archives.
     #[command(subcommand)]
     Event(event::EventCommand),
@@ -223,6 +227,7 @@ where
         Command::Camera(command) => camera::run(&command, out)?,
         Command::Collision(command) => collision::run(&command, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
+        Command::Stage(command) => stage::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,
