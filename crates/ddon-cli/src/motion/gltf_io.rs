@@ -52,11 +52,14 @@ pub(crate) fn prefix_images(root: &mut Root, prefix: &str) {
     }
 }
 
-/// A node `root_motion` whose children are `nodes`, which take its place in the scene.
+/// The name of the node that carries the placement.
+pub(crate) const ROOT_MOTION: &str = "root_motion";
+
+/// A node [`ROOT_MOTION`] whose children are `nodes`, which take its place in the scene.
 pub(crate) fn root_motion(root: &mut Root, nodes: &[usize]) -> usize {
     let index = |node: usize| Index::<Node>::new(u32::try_from(node).unwrap_or(u32::MAX));
     let motion = root.push(Node {
-        name: Some("root_motion".to_owned()),
+        name: Some(ROOT_MOTION.to_owned()),
         children: (!nodes.is_empty()).then(|| nodes.iter().map(|&node| index(node)).collect()),
         ..Node::default()
     });
@@ -267,6 +270,20 @@ pub(crate) fn channels(
     bytes: &[u8],
     buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Channels, MotionError> {
+    read(bytes, buffer).map(|read| read.animations)
+}
+
+/// A document read back: each node's name, by its index, and the animations' channels.
+pub(crate) struct Read {
+    pub(crate) names: Vec<Option<String>>,
+    pub(crate) animations: Channels,
+}
+
+/// The node names and animations of the document `bytes`, its buffers by URI from `buffer`.
+pub(crate) fn read(
+    bytes: &[u8],
+    buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<Read, MotionError> {
     let failed = |why: String| MotionError(format!("the document: {why}"));
     let gltf = gltf::Gltf::from_slice(bytes).map_err(|error| failed(error.to_string()))?;
     let mut buffers = Vec::new();
@@ -314,5 +331,9 @@ pub(crate) fn channels(
         }
         animations.insert(name.to_owned(), by_target);
     }
-    Ok(animations)
+    let names = gltf
+        .nodes()
+        .map(|node| node.name().map(str::to_owned))
+        .collect();
+    Ok(Read { names, animations })
 }
