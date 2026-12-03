@@ -1,5 +1,6 @@
-//! The model classes: their files are counted by version status, and every model writes back
-//! byte for byte with its derived totals left out.
+//! The model classes: their files are counted by version status, the tiny chains (whose PS4
+//! layout is the PC's) cross to the PS4 and back, and every model writes back byte for byte
+//! with its derived totals left out.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped};
 use ddon_client::Layout;
@@ -7,7 +8,8 @@ use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rDDOModelMontage", "rMaterial", "rModel"],
+    versioned: &["rCnsTinyChain", "rDDOModelMontage", "rMaterial", "rModel"],
+    same_crossed: &["rCnsTinyChain"],
     ..FamilyInfo::NONE
 };
 
