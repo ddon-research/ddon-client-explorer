@@ -23,7 +23,8 @@ use super::sidecar::{
     Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, digest,
 };
 use super::textures::{self, Images};
-use super::{Colors, Container, ExportError, Exported, Source};
+use super::materials::Applied;
+use super::{Container, ExportError, Exported, Source};
 use super::{colors, materials};
 use ddon_client::model::vertex::{self};
 use ddon_client::model::{Joint, Model, Primitive};
@@ -101,7 +102,7 @@ struct JointExtras {
 
 pub(super) fn export(
     source: &Source<'_>,
-    colors: Option<&Colors<'_>>,
+    applied: &Applied<'_, '_>,
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
@@ -115,7 +116,7 @@ pub(super) fn export(
         .iter()
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
-    let variants = materials::build(&mut builder, &mut images, source, colors, &mut materials);
+    let variants = materials::build(&mut builder, &mut images, source, applied, &mut materials);
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
         .iter()
         .zip(&model.joints)
@@ -163,7 +164,8 @@ pub(super) fn export(
         });
         builder.root.scene = Some(scene);
     }
-    let color = colors
+    let color = applied
+        .colors
         .map(|colors| colors::variants(&mut builder, colors, variants, model.materials.len()));
     let mut sidecar = sidecar(source, primitives, materials, &positions);
     sidecar.color = color;

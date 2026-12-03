@@ -23,6 +23,7 @@
 //! blend map read at the view-space normal (`FUVViewNormal`) depends on the view.
 
 use super::colors::{self, Variants};
+use super::edit_colors::{self, Edit, EditExtras};
 use super::document::{Builder, extras};
 use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
@@ -66,6 +67,9 @@ struct DdonExtras<'a> {
     states: Option<&'a NamedMaterial>,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     not_applied: &'a [String],
+    /// What the character edit wrote into the material.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edit: Option<&'a EditExtras>,
 }
 
 /// A material's draw pass and the states its handles name.
@@ -227,6 +231,7 @@ pub(super) fn gltf_material(
     info: Option<&MaterialInfo>,
     named: Option<&NamedMaterial>,
     draw: Option<&DrawStates<'_>>,
+    edit: Option<&EditExtras>,
     images: &mut Images,
 ) -> Material {
     let mut material = Material {
@@ -240,10 +245,13 @@ pub(super) fn gltf_material(
                 alphatest_ref: info.alphatest_ref,
             }),
             draw: draw.map(DrawStates::extras),
-            ddon: (named.is_some() || !map.not_applied.is_empty()).then_some(DdonExtras {
-                states: named,
-                not_applied: &map.not_applied,
-            }),
+            ddon: (named.is_some() || !map.not_applied.is_empty() || edit.is_some()).then_some(
+                DdonExtras {
+                    states: named,
+                    not_applied: &map.not_applied,
+                    edit,
+                },
+            ),
         }),
         ..Material::default()
     };
@@ -450,16 +458,25 @@ pub(super) fn uses(root: &mut gltf::json::Root, extension: &str) {
     }
 }
 
+/// What an export applies over the materials' own states: the montage's colour sets and the
+/// character edit.
+pub(super) struct Applied<'s, 'a> {
+    pub(super) colors: Option<&'s Colors<'a>>,
+    pub(super) edit: Option<&'s Edit<'a>>,
+}
+
 /// Each of the model's materials as a glTF material pushed in slot order: its textures, alpha,
-/// specular and roughness, and its colour mask baked; each coloured material's other colour
-/// sets, to be pushed after the rest.
+/// specular and roughness, the character edit's constants written over its own, and its albedo
+/// program and colour mask baked; each coloured material's other colour sets, to be pushed after
+/// the rest.
 pub(super) fn build(
     builder: &mut Builder,
     images: &mut Images,
     source: &Source<'_>,
-    colors: Option<&Colors<'_>>,
+    applied: &Applied<'_, '_>,
     maps: &mut [MaterialMap],
 ) -> Vec<(usize, Variants)> {
+    let Applied { colors, edit } = *applied;
     let count = source.model.materials.len();
     let names = EffectNames::new(source.effect);
     let mut variants = Vec::new();
@@ -467,11 +484,22 @@ pub(super) fn build(
         let info = material
             .material
             .and_then(|index| source.materials?.materials.get(index));
-        let named = material
+        let mut named = material
             .material
             .and_then(|index| source.materials?.named(index, &names).ok());
-        if let Some(named) = &named {
+        let mut edited = None;
+        let mut baked = None;
+        if let Some(named) = &mut named {
             material.not_applied = not_applied(named);
+            if let (Some(edit), Some(info)) = (edit, info) {
+                let (extras, not_applied) = edit_colors::apply(named, info.id, edit);
+                material.not_applied.extend(not_applied);
+                edited = Some(extras);
+            }
+            match edit_colors::bake(builder, images, source, named) {
+                Ok(texture) => baked = texture,
+                Err(why) => material.not_applied.push(why),
+            }
         }
         let draw = info.map(|info| draw_states(source.effect, info));
         material
@@ -483,8 +511,12 @@ pub(super) fn build(
             info,
             named.as_ref(),
             draw.as_ref(),
+            edited.as_ref(),
             images,
         );
+        if let Some(texture) = baked {
+            set_base_color(&mut gltf_material, texture);
+        }
         material.alpha_warning = alpha(&mut gltf_material, info, draw.as_ref());
         if let Some(named) = &named {
             transparency(&mut gltf_material, named);

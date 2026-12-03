@@ -51,7 +51,6 @@ pub struct MaskConstants {
 /// The texel the colour mask makes of albedo texel `albedo` and mask texel `mask` (RGBA, 8 bits
 /// each) with `constants`.
 pub fn color_mask(albedo: [u8; 4], mask: [u8; 4], constants: &MaskConstants) -> [u8; 4] {
-    let unit = |value: u8| f32::from(value) / 255.0;
     let mut colour = [0.0f32; 3];
     let mut weight = [0.0f32; 3];
     for channel in 0..3 {
@@ -73,17 +72,24 @@ pub fn color_mask(albedo: [u8; 4], mask: [u8; 4], constants: &MaskConstants) -> 
     if third - green >= 0.0 && second - red >= 0.0 {
         tint(&mut colour, constants.colors[2], blue);
     }
-    let out = |value: f32| {
-        let scaled = (value.max(0.0).sqrt() * 255.0).round().min(255.0);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "the value is rounded and clamped to 0..=255"
-        )]
-        let byte = scaled as u8;
-        byte
-    };
-    [out(colour[0]), out(colour[1]), out(colour[2]), albedo[3]]
+    [byte(colour[0]), byte(colour[1]), byte(colour[2]), albedo[3]]
+}
+
+/// A colour texel's 8-bit value as a fraction of 1.
+pub(super) fn unit(value: u8) -> f32 {
+    f32::from(value) / 255.0
+}
+
+/// The 8-bit value a gamma 2.0 program writes of `value`: its square root, rounded and clamped.
+pub(super) fn byte(value: f32) -> u8 {
+    let scaled = (value.max(0.0).sqrt() * 255.0).round().min(255.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the value is rounded and clamped to 0..=255"
+    )]
+    let byte = scaled as u8;
+    byte
 }
 
 /// A material's colour-mask constants as its states give them; `None` where its `FAlbedo`
@@ -179,7 +185,9 @@ pub(super) fn colour(
                 ));
             }
             let (albedo, mask) = maps.as_ref().ok_or("the maps do not read")?;
-            encode_png(&baked(albedo, mask, &constants))
+            encode_png(&baked(albedo, mask, |texel, mask| {
+                color_mask(texel, mask, &constants)
+            }))
         })?;
         Ok(images.texture(builder, &file))
     };
@@ -245,8 +253,13 @@ fn sets(
     Ok((default, all))
 }
 
-/// The albedo map with the colour mask applied, the mask read at each albedo texel's place.
-fn baked(albedo: &RgbaImage, mask: &RgbaImage, constants: &MaskConstants) -> RgbaImage {
+/// The albedo map with `texel` applied to each of its texels and the second map's texel read at
+/// its place in that map; a second map of no texels reads as white.
+pub(super) fn baked(
+    albedo: &RgbaImage,
+    mask: &RgbaImage,
+    texel: impl Fn([u8; 4], [u8; 4]) -> [u8; 4],
+) -> RgbaImage {
     let (width, height) = albedo.dimensions();
     let (mask_width, mask_height) = mask.dimensions();
     let place = |at: u32, size: u32, mask_size: u32| {
@@ -256,14 +269,14 @@ fn baked(albedo: &RgbaImage, mask: &RgbaImage, constants: &MaskConstants) -> Rgb
             .min(mask_size.saturating_sub(1))
     };
     RgbaImage::from_fn(width, height, |x, y| {
-        let texel = albedo.get_pixel(x, y).0;
+        let albedo_texel = albedo.get_pixel(x, y).0;
         let mask_texel = if mask_width == 0 || mask_height == 0 {
             [255; 4]
         } else {
             mask.get_pixel(place(x, width, mask_width), place(y, height, mask_height))
                 .0
         };
-        image::Rgba(color_mask(texel, mask_texel, constants))
+        image::Rgba(texel(albedo_texel, mask_texel))
     })
 }
 
