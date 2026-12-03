@@ -127,7 +127,7 @@ fn scheduler() -> Vec<u8> {
         bytes.extend(word.to_le_bytes());
     }
     for (track_type, parent, name, prop_index, value) in tracks {
-        let keys: u32 = if value.is_some() { 1 } else { 0 };
+        let keys = u32::from(value.is_some());
         let words = [
             u32::from(track_type) | keys << 16,
             parent,
@@ -310,13 +310,14 @@ fn deps(flags: &[&str]) -> (Result<(), Failure>, Vec<String>) {
 
 /// Each node of the tree `--json` prints: its path of edges, its key and its status.
 fn nodes(lines: &[String]) -> Vec<String> {
-    let json: String = lines
+    let json = lines
         .iter()
         .skip(1)
         .take_while(|line| !line.starts_with("missing\t") && !line.starts_with("not-applied\t"))
         .take_while(|line| !line.starts_with("completeness\t"))
-        .map(|line| format!("{line}\n"))
-        .collect();
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("\n");
     let tree: Node = serde_json::from_str(&json).expect("the tree reads");
     tree.walk()
         .iter()
@@ -344,12 +345,11 @@ fn the_tree_holds_each_class_of_stage_dependency() {
     let lot = "scr\\st0007\\etc\\st0007_s00.lot";
     let expected = [
         "\tscr\\st0007\\etc\\st0007.sti\tResolved".to_owned(),
-        format!("scheduler model\tscr\\sdl\\m00.sdl\tResolved"),
+        "scheduler model\tscr\\sdl\\m00.sdl\tResolved".to_owned(),
         format!("scheduler model/unit md01 mpModel\t{SCENERY}.mod\tResolved"),
         format!("scheduler model/unit md01 mpModel/material\t{SCENERY}.mrl\tAbsent"),
-        format!(
-            "scheduler model/unit md01 mpModel/effect\tusershader/DDOShaderPackage.mfx\tResolved"
-        ),
+        "scheduler model/unit md01 mpModel/effect\tusershader/DDOShaderPackage.mfx\tResolved"
+            .to_owned(),
         "scheduler model/unit md02 mpModel\tscr\\md02.mod\tAbsent".to_owned(),
         format!("{layout}\t{lot}\tResolved"),
         format!("{layout}/object 1\t{table} #1\tResolved"),

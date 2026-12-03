@@ -78,6 +78,43 @@ impl Tally {
         self.unread.extend(other.unread);
         self
     }
+
+    /// Counts each node of one stage's tree.
+    fn count(&mut self, tree: &Node) {
+        for placed in tree.walk() {
+            let node = placed.node;
+            let edge = kind(node.edge.as_ref());
+            let status = node.status();
+            *self.nodes.entry((edge.clone(), status)).or_default() += 1;
+            if status.missing() {
+                *self.missing.entry((edge, reason(node))).or_default() += 1;
+            }
+        }
+    }
+
+    /// Prints the counts, one line each.
+    fn report(&self) {
+        eprintln!(
+            "conformance: stage deps: {} stage infos, {} unread",
+            self.stages,
+            self.unread.len()
+        );
+        for ((edge, status), count) in &self.nodes {
+            eprintln!("conformance: stage deps: {edge}: {status:?}: {count}");
+        }
+        for ((edge, why), count) in &self.missing {
+            eprintln!("conformance: stage deps: missing: {edge}: {why}: {count}");
+        }
+    }
+
+    /// The missing nodes whose reason starts with `prefix`.
+    fn missing_as(&self, prefix: &str) -> usize {
+        self.missing
+            .iter()
+            .filter(|((_, why), _)| why.starts_with(prefix))
+            .map(|(_, count)| count)
+            .sum()
+    }
 }
 
 #[test]
@@ -144,44 +181,16 @@ fn every_stage_s_dependencies_resolve_through_the_index() {
             };
             let key = ResourceKey::of_class(StageInfo::CLASS, &path).expect("rStageInfo's id");
             let tree = resolver.tree_with(&key, layouts(&index, own), &reading);
-            for placed in tree.walk() {
-                let node = placed.node;
-                let edge = kind(node.edge.as_ref());
-                let status = node.status();
-                *tally.nodes.entry((edge.clone(), status)).or_default() += 1;
-                if status.missing() {
-                    *tally.missing.entry((edge, reason(node))).or_default() += 1;
-                }
-            }
+            tally.count(&tree);
             tally
         })
         .reduce(Tally::default, Tally::merge);
-    eprintln!(
-        "conformance: stage deps: {} stage infos, {} unread",
-        tally.stages,
-        tally.unread.len()
-    );
-    for ((edge, status), count) in &tally.nodes {
-        eprintln!("conformance: stage deps: {edge}: {status:?}: {count}");
-    }
-    for ((edge, why), count) in &tally.missing {
-        eprintln!("conformance: stage deps: missing: {edge}: {why}: {count}");
-    }
+    tally.report();
     assert_eq!(tally.stages, infos.len());
     assert!(tally.unread.is_empty(), "{:?}", tally.unread);
-    let unreadable: usize = tally
-        .missing
-        .iter()
-        .filter(|((_, why), _)| why.starts_with("unreadable"))
-        .map(|(_, count)| count)
-        .sum();
+    let unreadable = tally.missing_as("unreadable");
     assert_eq!(unreadable, 0, "every file a stage names reads");
-    let absent: usize = tally
-        .missing
-        .iter()
-        .filter(|((_, why), _)| why.starts_with("absent"))
-        .map(|(_, count)| count)
-        .sum();
+    let absent = tally.missing_as("absent");
     assert!(
         absent <= ABSENT,
         "{absent} nodes absent, past the {ABSENT} allowed"
@@ -268,8 +277,7 @@ fn stage_200_resolves_its_models_and_marks_its_npcs() {
                 .node
                 .edge
                 .as_ref()
-                .map(ToString::to_string)
-                .unwrap_or_default()
+                .map_or_default(ToString::to_string)
         })
         .collect();
     let npcs = walked
