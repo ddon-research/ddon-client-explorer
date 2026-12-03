@@ -365,3 +365,130 @@ fn a_mesh_without_its_part_starts_writes_the_same_bytes() {
     }
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
+
+/// A mesh of parts, each of `vertex_num` vertices and the triangles its corners name relative
+/// to the part; vertex `i` lies at x = `i`, and a triangle's material is its part's place.
+fn parted(parts: &[(u16, &[[u16; 3]])]) -> Mesh {
+    let mut mesh = body(parts.len(), 0);
+    let mut vertex = 0u16;
+    for (at, (part, (vertex_num, triangles))) in mesh.parts.iter_mut().zip(parts).enumerate() {
+        part.vertex_num = *vertex_num;
+        part.triangle_num = u16::try_from(triangles.len()).expect("few triangles");
+        for corners in *triangles {
+            mesh.triangles.push(Triangle {
+                normal: [0.0, 1.0, 0.0],
+                vert_index: *corners,
+                material_index: u16::try_from(at).expect("few parts"),
+                attribute: 0x8000_0000 | u32::from(vertex),
+                adjust_param: [1, 2, 4],
+                reserved: 0,
+                physics_reserved: 0,
+            });
+        }
+        for _ in 0..*vertex_num {
+            mesh.vertices.push(Vertex {
+                x: f32::from(vertex),
+                y: 0.5,
+                z: -1.0,
+                attribute: 0,
+            });
+            vertex += 1;
+        }
+    }
+    strip_parts(&mut mesh);
+    mesh
+}
+
+/// Each part's vertex range and its triangles' corners in the whole vertex list.
+type Resolved = Vec<(std::ops::Range<usize>, Vec<[usize; 3]>)>;
+
+#[rstest]
+#[case::no_part(parted(&[]), Ok(vec![]))]
+#[case::one_part(parted(&[(3, &[[0, 1, 2]])]), Ok(vec![(0..3, vec![[0, 1, 2]])]))]
+#[case::two_parts_relative(
+    parted(&[(3, &[[0, 1, 2]]), (4, &[[2, 1, 0], [3, 3, 0]])]),
+    Ok(vec![(0..3, vec![[0, 1, 2]]), (3..7, vec![[5, 4, 3], [6, 6, 3]])])
+)]
+#[case::an_empty_part(
+    parted(&[(3, &[[0, 1, 2]]), (0, &[]), (3, &[[0, 1, 2]])]),
+    Ok(vec![(0..3, vec![[0, 1, 2]]), (3..3, vec![]), (3..6, vec![[3, 4, 5]])])
+)]
+#[case::a_corner_one_past_its_part(
+    parted(&[(3, &[[0, 1, 2]]), (2, &[[0, 1, 2]]), (1, &[])]),
+    Err(Error::Field {
+        record: "part 1's triangle 0".to_owned(),
+        field: "vert_index",
+        why: "names vertex 2, past the part's 2 vertices".to_owned(),
+    })
+)]
+#[case::a_range_one_past_the_vertices(
+    Mesh { vertices: vec![], ..parted(&[(1, &[])]) },
+    Err(Error::Field {
+        record: "the parts' vertex".to_owned(),
+        field: "ranges",
+        why: "hold 1 items, past the 0 the list holds".to_owned(),
+    })
+)]
+#[case::a_stored_start_past_the_vertices(
+    {
+        let mut mesh = parted(&[(1, &[])]);
+        mesh.parts[0].vertex_index = Some(1);
+        mesh
+    },
+    Err(Error::Field {
+        record: "part 0".to_owned(),
+        field: "VertexIndex",
+        why: "1 and 1 items run past the 1 the list holds".to_owned(),
+    })
+)]
+fn a_mesh_s_parts_resolve_their_corners(
+    #[case] mesh: Mesh,
+    #[case] expected: Result<Resolved, Error>,
+) {
+    let parts = with(mesh).parts();
+    let resolved = parts.as_ref().map(|parts| {
+        parts
+            .iter()
+            .map(|part| {
+                let corners = part
+                    .triangles
+                    .iter()
+                    .map(|triangle| triangle.corners)
+                    .collect();
+                (part.vertices.clone(), corners)
+            })
+            .collect::<Resolved>()
+    });
+    assert_eq!(resolved, expected.as_ref().cloned());
+    for (at, part) in parts.iter().flatten().enumerate() {
+        assert_eq!(part.positions.len(), part.vertices.len());
+        for triangle in &part.triangles {
+            let xs = triangle.positions.map(|position| position[0]);
+            #[expect(clippy::cast_precision_loss, reason = "a few vertices")]
+            let expected = triangle.corners.map(|corner| corner as f32);
+            assert_eq!(xs, expected);
+            assert_eq!(usize::from(triangle.material), at);
+            assert_eq!(triangle.adjust_param, [1, 2, 4]);
+        }
+    }
+}
+
+#[test]
+fn a_mesh_read_back_resolves_its_parts_from_its_stored_starts() {
+    let mesh = with(parted(&[(3, &[[0, 1, 2]]), (3, &[[2, 1, 0]])]));
+    let bytes = mesh.write(Layout::Pc).expect("writes");
+    let read = Collision::read(&bytes, Layout::Pc).expect("reads");
+    assert_eq!(read.parts(), mesh.parts());
+}
+
+#[test]
+fn a_collision_of_another_version_has_no_parts() {
+    let other = Collision {
+        id: Id(0),
+        version: CollisionVersion::Unknown {
+            version: 1,
+            bytes: Rest(vec![]),
+        },
+    };
+    assert_eq!(other.parts(), Err(collision::NO_LAYOUT));
+}

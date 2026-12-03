@@ -20,10 +20,10 @@
 //! makeup and scar textures) and its part display bits.
 
 use super::colors::{baked, byte, unit};
-use super::document::Builder;
 use super::textures::{Images, rgba};
 use super::{ExportArgs, Source};
 use crate::Failure;
+use crate::gltf_builder::Builder;
 use crate::texture::encode_png;
 use clap::ValueEnum;
 use ddon_client::Layout;

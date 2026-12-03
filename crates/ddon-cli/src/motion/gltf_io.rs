@@ -3,29 +3,11 @@
 //! document's animation channels read back.
 
 use super::{Container, ModelDocument, MotionError};
-use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
+use crate::gltf_builder::{self, Stored, Use};
 use gltf::json::animation::{Animation, Channel, Interpolation, Property, Sampler, Target};
-use gltf::json::buffer::View;
-use gltf::json::validation::{Checked, USize64};
+use gltf::json::validation::Checked;
 use gltf::json::{Accessor, Index, Node, Root, Scene};
-use serde::Serialize;
-use serde_json::value::RawValue;
 use std::collections::BTreeMap;
-
-/// `value` as a document's `extras`.
-pub(crate) fn extras(value: &impl Serialize) -> Option<Box<RawValue>> {
-    serde_json::to_string(value)
-        .ok()
-        .and_then(|text| RawValue::from_string(text).ok())
-}
-
-/// A document of no nodes.
-pub(crate) fn empty_root() -> Root {
-    let mut root = Root::default();
-    root.asset.generator =
-        Some(concat!("ddon-client-explorer ", env!("CARGO_PKG_VERSION")).to_owned());
-    root
-}
 
 fn refused(why: impl std::fmt::Display) -> MotionError {
     MotionError(format!("the model document: {why}"))
@@ -123,52 +105,11 @@ impl<'a> Accessors<'a> {
 
     /// An accessor of `values`, `width` to an element, with their bounds where `bounded`.
     fn push(&mut self, values: &[f32], width: usize, bounded: bool) -> Index<Accessor> {
-        while !self.bin.len().is_multiple_of(4) {
-            self.bin.push(0);
-        }
-        let offset = self.bin.len();
-        self.bin
-            .extend(values.iter().flat_map(|value| value.to_le_bytes()));
-        let view = self.root.push(View {
-            buffer: Index::new(0),
-            byte_length: USize64::from(values.len() * 4),
-            byte_offset: Some(USize64::from(offset)),
-            byte_stride: None,
-            name: None,
-            target: None,
-            extensions: None,
-            extras: None,
-        });
-        let bound = |pick: fn(f32, f32) -> f32| {
-            values
-                .iter()
-                .copied()
-                .reduce(pick)
-                .and_then(|value| serde_json::to_value([value]).ok())
+        let stored = Stored {
+            bounds: bounded.then_some((values, width)),
+            ..Stored::floats(values, width)
         };
-        let (min, max) = if bounded {
-            (bound(f32::min), bound(f32::max))
-        } else {
-            (None, None)
-        };
-        self.root.push(Accessor {
-            buffer_view: Some(view),
-            byte_offset: None,
-            count: USize64::from(values.len() / width.max(1)),
-            component_type: Checked::Valid(GenericComponentType(ComponentType::F32)),
-            extensions: None,
-            extras: None,
-            type_: Checked::Valid(match width {
-                1 => Type::Scalar,
-                3 => Type::Vec3,
-                _ => Type::Vec4,
-            }),
-            min,
-            max,
-            name: None,
-            normalized: false,
-            sparse: None,
-        })
+        gltf_builder::append(self.root, self.bin, &stored, Use::Data)
     }
 
     /// An accessor of `values`, `width` floats to an element.
@@ -246,52 +187,14 @@ pub(crate) fn seconds(frame: u32) -> f32 {
 
 /// The document as `.gltf` (and its `.bin` buffer, named after `name`) or `.glb`.
 pub(crate) fn finish(
-    mut root: Root,
+    root: Root,
     bin: Vec<u8>,
     container: Container,
     name: &str,
 ) -> Result<(Vec<u8>, Option<Vec<u8>>), MotionError> {
-    let mut bin = bin;
-    while !bin.len().is_multiple_of(4) {
-        bin.push(0);
-    }
-    if !bin.is_empty() {
-        root.push(gltf::json::Buffer {
-            byte_length: USize64::from(bin.len()),
-            name: None,
-            uri: (container == Container::Gltf).then(|| format!("{name}.bin")),
-            extensions: None,
-            extras: None,
-        });
-    }
-    let failed = |error: gltf::json::Error| MotionError(format!("the document: {error}"));
-    match container {
-        Container::Gltf => {
-            let document = root.to_vec_pretty().map_err(failed)?;
-            Ok((document, (!bin.is_empty()).then_some(bin)))
-        }
-        Container::Glb => {
-            let mut json = root.to_vec().map_err(failed)?;
-            while !json.len().is_multiple_of(4) {
-                json.push(b' ');
-            }
-            let length = 12 + 8 + json.len() + if bin.is_empty() { 0 } else { 8 + bin.len() };
-            let glb = gltf::binary::Glb {
-                header: gltf::binary::Header {
-                    magic: *b"glTF",
-                    version: 2,
-                    length: u32::try_from(length)
-                        .map_err(|_| MotionError("the GLB file is past 4 GiB".to_owned()))?,
-                },
-                json: json.into(),
-                bin: (!bin.is_empty()).then(|| bin.into()),
-            };
-            let bytes = glb
-                .to_vec()
-                .map_err(|error| MotionError(format!("the document: {error}")))?;
-            Ok((bytes, None))
-        }
-    }
+    let written = gltf_builder::write(root, bin, container, name)
+        .map_err(|why| MotionError(format!("the document: {why}")))?;
+    Ok((written.document, written.buffer))
 }
 
 /// One channel's keys: each key's time and value.
