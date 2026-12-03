@@ -9,6 +9,7 @@
 )]
 
 mod model_fixture;
+mod model_two_primitives;
 
 use ddon_cli::model::{Container, ImportSource, Source, export, import};
 use ddon_client::Layout;
@@ -16,7 +17,8 @@ use ddon_client::core::Resource;
 use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::Effect;
-use model_fixture::{effect, element, extra, two_primitives};
+use model_fixture::{effect, element, extra, model};
+use model_two_primitives::two_primitives;
 use rstest::rstest;
 use std::path::PathBuf;
 use std::process::Command;
@@ -79,7 +81,7 @@ fn a_model_written_back_by_blender_imports_whole(#[case] moved: f32) {
         ],
     );
     // The second primitive is a lower level of detail, which the normal view does not draw.
-    let mut original = two_primitives(&vertex, 2, 1, 0x0e);
+    let mut original = two_primitives(model(&vertex, 2), 1, 0x0e);
     // Bounds that hold every vertex, as the invariant checks.
     original.bounding_box = [-1.0, -1.0, -1.0, 0.0, 2.0, 1.0, 1.0, 0.0];
     original.bounding_sphere = [0.0, 0.0, 0.0, 3.0];

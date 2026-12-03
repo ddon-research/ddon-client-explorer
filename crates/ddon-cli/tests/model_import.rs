@@ -6,6 +6,7 @@
 )]
 
 mod model_fixture;
+mod model_two_primitives;
 
 use ddon_cli::model::{
     Container, ImportError, ImportSource, Imported, Sidecar, Source, export, import,
@@ -18,7 +19,8 @@ use ddon_client::shader::Effect;
 use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
 use gltf::json::mesh::Semantic;
 use gltf::json::validation::{Checked, USize64};
-use model_fixture::{Extra, effect, element, extra, model, two_primitives};
+use model_fixture::{Extra, effect, element, extra, model};
+use model_two_primitives::two_primitives;
 use rstest::rstest;
 
 /// A model's glTF document (a `.glb`) and its sidecar, through the sidecar's JSON.
@@ -449,7 +451,7 @@ fn a_primitive_the_document_has_no_mesh_for_is_kept_refused_or_named(
     #[case] lacking: Lacking,
 ) {
     let extra = skinned();
-    let original = two_primitives(&extra, 2, draw_mode, lod);
+    let original = two_primitives(model(&extra, 2), draw_mode, lod);
     let effect = effect(&extra);
     let (document, mut sidecar) = exported(&original, &effect);
     let mut document = without_last_mesh(&document);
@@ -565,15 +567,12 @@ fn a_document_without_what_an_editor_leaves_out_is_refused_with_the_option_that_
         document = without(&document, semantic);
     }
     let result = imported(&document, &sidecar, &layouts);
-    match refusal {
-        Some(why) => {
-            let error = result.expect_err("the import is refused");
-            assert!(error.0.contains(why), "{error}");
-        }
-        None => {
-            let imported = result.expect("the model imports");
-            let read = read_back(&written(imported.model));
-            assert_eq!(read.primitives[0].vertex_num, 3);
-        }
+    if let Some(why) = refusal {
+        let error = result.expect_err("the import is refused");
+        assert!(error.0.contains(why), "{error}");
+    } else {
+        let imported = result.expect("the model imports");
+        let read = read_back(&written(imported.model));
+        assert_eq!(read.primitives[0].vertex_num, 3);
     }
 }

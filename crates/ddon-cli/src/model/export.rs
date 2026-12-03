@@ -215,15 +215,30 @@ fn named_files(root: &gltf::json::Root, materials: &[MaterialMap]) -> BTreeSet<S
     images.chain(textures).collect()
 }
 
-/// The sidecar of `source`'s model, its primitives and materials mapped.
+/// `primitive`'s vertices and indices as `model`'s buffers hold them, `None` where they lie
+/// past a buffer.
+fn stored_bytes(model: &Model, primitive: &Primitive) -> Option<StoredBytes> {
+    Some(StoredBytes {
+        vertices: model.vertices.get(primitive.vertex_range().ok()?)?.to_vec(),
+        indices: model.indices.get(index_range(primitive))?.to_vec(),
+    })
+}
+
+/// The sidecar of `source`'s model, its primitives and materials mapped, each exported
+/// primitive the normal view does not draw with its bytes as stored.
 fn sidecar(
     source: &Source<'_>,
-    primitives: Vec<PrimitiveMap>,
+    mut primitives: Vec<PrimitiveMap>,
     materials: Vec<MaterialMap>,
     positions: &[[f32; 3]],
 ) -> Sidecar {
     let model = source.model;
     let quantisation = model.quantisation();
+    for (map, primitive) in primitives.iter_mut().zip(&model.primitives) {
+        if map.hidden.is_some() && map.refused.is_none() {
+            map.stored = stored_bytes(model, primitive);
+        }
+    }
     Sidecar {
         format: FORMAT.to_owned(),
         layout: source.layout,
@@ -446,16 +461,6 @@ fn mesh(
     map.elements = mapped.elements;
     map.replaced = mapped.replaced;
     let indices = local_indices(model, primitive)?;
-    if map.hidden.is_some() {
-        map.stored = Some(StoredBytes {
-            vertices: stored.to_vec(),
-            indices: model
-                .indices
-                .get(index_range(primitive))
-                .ok_or("its indices lie past the index buffer")?
-                .to_vec(),
-        });
-    }
     let mut attributes = BTreeMap::new();
     let mut skinned = false;
     for attribute in &mapped.attributes {
