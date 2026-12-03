@@ -34,16 +34,15 @@ pub(super) struct Client {
 /// The client folder `named` names (with no value, the one `DDON_CLIENT_DIR` names) and the
 /// index of its archives; `None` without `--client`.
 pub(super) fn client(
-    named: Option<&Path>,
+    named: Option<Option<&Path>>,
     context: &crate::Context,
 ) -> Result<Option<Client>, Failure> {
-    let Some(named) = named else {
-        return Ok(None);
-    };
-    let folder = if named.as_os_str().is_empty() {
-        context.client_from_env.clone()
-    } else {
-        ClientFolder::resolve(Some(named.as_os_str().to_owned()), context.is_dir)
+    let folder = match named {
+        None => return Ok(None),
+        Some(None) => context.client_from_env.clone(),
+        Some(Some(named)) => {
+            ClientFolder::resolve(Some(named.as_os_str().to_owned()), context.is_dir)
+        }
     };
     let dirs = match folder {
         ClientFolder::Available(dirs) => dirs,

@@ -204,25 +204,32 @@ fn export(folder: Folder, flags: &[&str]) -> (Result<(), Failure>, Vec<String>, 
     let root = tempfile::tempdir().expect("a temporary folder");
     let file = client(root.path(), folder);
     let out = root.path().join("out/m01.glb");
+    let rom = root.path().join("nativePC/rom");
+    // A bare `--client` among the flags takes the folder the environment names.
+    let bare = flags.contains(&"--client");
     let context = Context {
-        client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
+        client_from_env: if bare {
+            ClientFolder::resolve(Some(rom.clone().into_os_string()), Path::is_dir)
+        } else {
+            ClientFolder::Unavailable(Unavailable::NotNamed)
+        },
         is_dir: Path::is_dir,
         files: Files {
             walk: verify::walk,
             read: |path| std::fs::read(path),
         },
     };
-    let rom = root.path().join("nativePC/rom");
     let mut args = vec![
         "ddon-client-explorer".to_owned(),
         "model".to_owned(),
         "export".to_owned(),
         file.display().to_string(),
-        "--client".to_owned(),
-        rom.display().to_string(),
         "--out".to_owned(),
         out.display().to_string(),
     ];
+    if !bare {
+        args.extend(["--client".to_owned(), rom.display().to_string()]);
+    }
     args.extend(flags.iter().map(|flag| (*flag).to_owned()));
     let mut output = Vec::new();
     let result = run(args, &context, &mut output);
@@ -332,6 +339,18 @@ fn a_loose_file_wins_over_the_archive() {
     assert!(
         matches!(texture, Some(ddon_client_fs::Origin::Loose { .. })),
         "{texture:?}"
+    );
+}
+
+#[rstest]
+#[case::before_another_flag(&["--client", "--strict"])]
+#[case::last(&["--strict", "--client"])]
+fn a_bare_client_flag_takes_the_folder_the_environment_names(#[case] flags: &[&str]) {
+    let (result, lines, _) = export(Folder::Complete, flags);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        tree_lines(&lines),
+        ["completeness\t4 resolved, 0 missing (0 run-time only), 0 not applied"]
     );
 }
 

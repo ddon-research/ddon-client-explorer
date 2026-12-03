@@ -105,8 +105,8 @@ pub(crate) struct ExportArgs {
     tex_root: Option<PathBuf>,
     /// Looks a texture no loose file holds up in the client's archives: the client folder
     /// (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
-    #[arg(long, num_args = 0..=1, default_missing_value = "")]
-    client: Option<PathBuf>,
+    #[arg(long, num_args = 0..=1)]
+    client: Option<Option<PathBuf>>,
     /// The model's own archive, relative to the client's `rom` folder: its textures are taken
     /// from it before any other archive.
     #[arg(long, requires = "client")]
@@ -373,7 +373,7 @@ fn run_export(
         }
         Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
     };
-    let client = lookup::client(args.client.as_deref(), context)?;
+    let client = lookup::client(args.client.as_ref().map(Option::as_deref), context)?;
     let dirs = client.as_ref().map(|client| &client.dirs);
     let (effect_path, shader) = effect_file(args.effect.as_deref(), dirs, context, args.layout)?;
     let Some(effect) = shader.effect() else {

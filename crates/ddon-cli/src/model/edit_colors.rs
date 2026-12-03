@@ -366,7 +366,7 @@ pub(super) fn read(
         Err(error) => return Err(refused(error.to_string())),
     };
     let client = match &args.client {
-        Some(named) if !named.as_os_str().is_empty() => {
+        Some(Some(named)) => {
             ClientFolder::resolve(Some(named.clone().into_os_string()), context.is_dir)
         }
         _ => context.client_from_env.clone(),
