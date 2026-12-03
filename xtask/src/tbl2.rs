@@ -9,7 +9,8 @@
 //! the statement; the table is never edited by hand.
 //!
 //! The same run writes the framed classes' table (`framed`): each resource class whose own
-//! `load(MtStream&)` compares a magic and a version and then reads its members.
+//! `load(MtStream&)` compares a magic and a version and then reads its members, or reads only
+//! values it compares none of.
 
 mod emit;
 pub(crate) mod framed;

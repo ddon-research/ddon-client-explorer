@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List57": {
+    "List59": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RTutorialListCTutorialNode"
@@ -117,7 +117,7 @@
       "description": "`rTutorialList`'s reads, in the load's order.",
       "properties": {
         "array": {
-          "$ref": "#/$defs/List57"
+          "$ref": "#/$defs/List59"
         }
       },
       "required": [
