@@ -42,6 +42,7 @@ families!(
     xfs,
     edit,
     effect,
+    font_export,
     gui,
     item,
     material,
