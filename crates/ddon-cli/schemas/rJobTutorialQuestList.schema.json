@@ -52,7 +52,7 @@
       "description": "`rJobTutorialQuestList`'s reads, in the load's order.",
       "properties": {
         "job_tutorial_list": {
-          "$ref": "#/$defs/List63"
+          "$ref": "#/$defs/List64"
         }
       },
       "required": [
@@ -75,7 +75,7 @@
         }
       ]
     },
-    "List63": {
+    "List64": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RJobTutorialQuestListCQuestId"

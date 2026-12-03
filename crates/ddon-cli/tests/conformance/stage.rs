@@ -1,9 +1,9 @@
 //! The stage classes: their files are counted by version status, the layouts, adjoin lists,
 //! stage infos, stage lists, navigation meshes, layout groups, object parameter tables,
 //! location lists, edit stage lists, stage-custom files and parts, map settings, field maps, map
-//! spots, stage connections and joints and field area lists (whose PS4 layout is the PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with its
+//! spots, stage connections and joints, field area lists, skies and star catalogs (whose PS4 layout is the PC's) cross to the PS4 and back, and every collision mesh writes back byte for byte with its
 //! derived ranges left out. The White Dragon Temple (stage 200) is followed from its stage info
-//! to its references, its locations, its navigation mesh, its layout groups, its objects'
+//! to its references, its locations, its sky and stars, its navigation mesh, its layout groups, its objects'
 //! models, its name's message and its schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
 //! scheduler's and navigation mesh's data is checked.
 
@@ -18,6 +18,7 @@ use ddon_client::location::LocationData;
 use ddon_client::navigation::{NavigationMesh, Warning};
 use ddon_client::om_param::OmParamTable;
 use ddon_client::scheduler::{Problem, Schedule, Scheduler, Unit, Value};
+use ddon_client::sky::{Sky, StarCatalog};
 use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_list::StageList;
 use std::collections::BTreeMap;
@@ -39,6 +40,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rNavigationMesh",
         "rObjCollision",
         "rOmParam",
+        "rSky",
         "rStageAdjoinList",
         "rStageConnect",
         "rStageCustom",
@@ -47,6 +49,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rStageInfo",
         "rStageJoint",
         "rStageList",
+        "rStarCatalog",
         "rZone",
     ],
     same_crossed: &[
@@ -62,6 +65,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rMapSpotStageList",
         "rNavigationMesh",
         "rOmParam",
+        "rSky",
         "rStageAdjoinList",
         "rStageConnect",
         "rStageCustom",
@@ -70,6 +74,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rStageInfo",
         "rStageJoint",
         "rStageList",
+        "rStarCatalog",
     ],
     ..FamilyInfo::NONE
 };
@@ -207,6 +212,32 @@ fn stage_200_s_locations_read_and_write_back() {
     );
     assert_eq!((messages.as_slice(), safe), ([534, 535, 536].as_slice(), 0));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn stage_200_s_sky_and_stars_read_and_write_back() {
+    let Some((rom, paths)) = walked() else {
+        return;
+    };
+    let folder = "stage/st0200/st0200/scr/sky";
+    let bytes = walked_file(&rom, paths, &format!("{folder}/st_all_sky_F.sky"));
+    let sky = Sky::read(&bytes, Layout::Pc).expect("reads");
+    let params = sky.params().expect("st_all_sky_F.sky is of version 6");
+    let textures = [&params.sun_texture, &params.moon_texture].map(|path| text(path.as_bytes()));
+    assert_eq!(textures, [r"scr\sky\sun", r"scr\sky\moon_BM"]);
+    assert_eq!(sky.write(Layout::Pc), Ok(bytes));
+    let bytes = walked_file(&rom, paths, &format!("{folder}/ddstar.stc"));
+    let catalog = StarCatalog::read(&bytes, Layout::Pc).expect("reads");
+    let stars = &catalog.stars().expect("ddstar.stc is of version 0").stars.0;
+    assert_eq!(stars.len(), 9110);
+    assert_eq!(catalog.write(Layout::Pc), Ok(bytes));
+    eprintln!(
+        "conformance: st_all_sky_F.sky: latitude {}, obliquity {}, textures {textures:?}; \
+         ddstar.stc: {} stars",
+        params.latitude.0,
+        params.obliquity.0,
+        stars.len()
+    );
 }
 
 #[test]
