@@ -9,8 +9,8 @@
 mod model_fixture;
 
 use ddon_cli::model::{
-    Colors, Container, Edit, Exported, MaskConstants, SkinConstants, Source, albedo_color,
-    color_mask, edit_skin, export, export_colored, export_edited, roughness,
+    Colors, Container, Edit, Exported, MaskConstants, PaletteVariants, SkinConstants, Source,
+    albedo_color, color_mask, edit_skin, export, export_colored, export_edited, roughness,
 };
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
@@ -625,6 +625,7 @@ fn the_skin_is_baked_with_the_edit_s_constants(
                 palettes: &palettes,
                 part: EditPart::Body,
                 textures: None,
+                variants: PaletteVariants::Off,
             };
             export_edited(&source, None, &edit, Container::Gltf, "test")
         }

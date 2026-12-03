@@ -27,6 +27,7 @@
 use super::colors::{self, Variants};
 use super::edit_colors::{self, Edit, EditExtras};
 use super::edit_textures;
+use super::edit_variants::{self, RowMaterials, RowSource};
 use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
 use super::{Colors, Source};
@@ -489,21 +490,31 @@ pub(super) struct Applied<'s, 'a> {
     pub(super) edit: Option<&'s Edit<'a>>,
 }
 
+/// The materials [`build`] made beside the model's own, each list by the slot of the material
+/// they are of, to be pushed after the rest.
+#[derive(Default)]
+pub(super) struct Built {
+    /// Each coloured material's other colour sets.
+    pub(super) colors: Vec<(usize, Variants)>,
+    /// Each edited material's palette rows.
+    pub(super) rows: Vec<(usize, Vec<RowMaterials>)>,
+}
+
 /// Each of the model's materials as a glTF material pushed in slot order: its textures, alpha,
 /// specular and roughness, the character edit's constants written over its own, and its albedo
-/// program and colour mask baked; each coloured material's other colour sets, to be pushed after
-/// the rest.
+/// program and colour mask baked; each coloured material's other colour sets and each edited
+/// material's palette rows.
 pub(super) fn build(
     builder: &mut Builder,
     images: &mut Images,
     source: &Source<'_>,
     applied: &Applied<'_, '_>,
     maps: &mut [MaterialMap],
-) -> Vec<(usize, Variants)> {
+) -> Built {
     let Applied { colors, edit } = *applied;
     let count = source.model.materials.len();
     let names = EffectNames::new(source.effect);
-    let mut variants = Vec::new();
+    let mut built = Built::default();
     for (slot, material) in maps.iter_mut().enumerate() {
         let info = material
             .material
@@ -565,19 +576,35 @@ pub(super) fn build(
                 &mut gltf_material,
             ));
             match colors::colour(builder, images, &colouring, named, &mut gltf_material) {
-                Ok(found) => variants.push((slot, found)),
+                Ok(found) => built.colors.push((slot, found)),
+                Err(why) => material.color_warnings.push(why),
+            }
+            let rows = RowSource {
+                edit,
+                info,
+                named,
+                material: &gltf_material,
+                map: material,
+            };
+            match edit_variants::rows(builder, images, source, &rows) {
+                Ok(found) => built.rows.push((slot, found)),
                 Err(why) => material.color_warnings.push(why),
             }
         }
         builder.root.push(gltf_material);
     }
-    if builder.root.materials.iter().any(|material| {
+    uses_specular(&mut builder.root);
+    built
+}
+
+/// `KHR_materials_specular` listed where a material of `root` holds it.
+fn uses_specular(root: &mut gltf::json::Root) {
+    if root.materials.iter().any(|material| {
         material
             .extensions
             .as_ref()
             .is_some_and(|e| e.specular.is_some())
     }) {
-        uses(&mut builder.root, "KHR_materials_specular");
+        uses(root, "KHR_materials_specular");
     }
-    variants
 }

@@ -154,6 +154,29 @@ fn each_part_and_id_takes_its_fields_constants(
 }
 
 #[rstest]
+#[case::skin(Palette::Skin, [2, 1, 2, 0, 1, 2, 0])]
+#[case::hair(Palette::Hair, [0, 2, 2, 2, 1, 2, 0])]
+#[case::makeup(Palette::Makeup, [0, 1, 2, 0, 2, 2, 2])]
+fn a_palette_s_row_moves_the_fields_that_index_it(
+    #[case] palette: Palette,
+    #[case] fields: [i32; 7],
+) {
+    let moved = colors().with_row(palette, 2);
+    let found = [
+        moved.skin,
+        moved.hair,
+        moved.beard,
+        moved.eyebrow,
+        moved.r_eye,
+        moved.l_eye,
+        moved.makeup,
+    ];
+    assert_eq!(found, fields);
+    assert_eq!(palettes().rows(palette).len(), 3);
+    assert!(Palette::ALL.contains(&palette));
+}
+
+#[rstest]
 #[case::below_0(-1, None)]
 #[case::the_first(0, Some(10.0))]
 #[case::the_last(2, Some(12.0))]

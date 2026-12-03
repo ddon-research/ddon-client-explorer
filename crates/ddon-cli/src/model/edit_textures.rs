@@ -98,6 +98,21 @@ impl From<PartsDisp> for PartsDispMap {
     }
 }
 
+/// One palette's rows among the document's variants.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaletteVariantsMap {
+    /// The palette: `skin`, `hair` or `makeup`.
+    pub palette: String,
+    /// The variant of the palette's row 0; row `N` is variant `first + N`, named
+    /// `<palette> <N>`.
+    pub first: u32,
+    /// The palette's row count.
+    pub rows: u32,
+    /// How many of the model's materials take a row's colour.
+    pub materials: u32,
+}
+
 /// What a character edit gives a model beside its colours, as the document's `extras` and the
 /// sidecar give it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +132,9 @@ pub struct EditMap {
     /// on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inferred: Vec<String>,
+    /// The palettes whose rows the document's variants hold, where the export wrote them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<PaletteVariantsMap>,
 }
 
 /// The slot of each model that takes each texture.
@@ -135,6 +153,7 @@ pub(super) fn map(edit: &Edit<'_>) -> EditMap {
             uv_offset: None,
             parts_disp: None,
             inferred: Vec::new(),
+            variants: Vec::new(),
         };
     };
     let texture = |texture: &EditTexture, target: &str| {
@@ -196,6 +215,7 @@ pub(super) fn map(edit: &Edit<'_>) -> EditMap {
         uv_offset: Some(textures.uv_offset),
         parts_disp: Some(textures.parts_disp.into()),
         inferred,
+        variants: Vec::new(),
     }
 }
 

@@ -25,7 +25,7 @@ use super::sidecar::{
 };
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
-use super::{colors, materials};
+use super::{colors, edit_variants, materials};
 use crate::gltf_builder::{Builder, Stored, Use, extras};
 use ddon_client::model::vertex::{self};
 use ddon_client::model::{Joint, Model, Primitive};
@@ -127,7 +127,7 @@ pub(super) fn export(
         .iter()
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
-    let variants = materials::build(&mut builder, &mut images, source, applied, &mut materials);
+    let built = materials::build(&mut builder, &mut images, source, applied, &mut materials);
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
         .iter()
         .zip(&model.joints)
@@ -177,10 +177,14 @@ pub(super) fn export(
     }
     let color = applied
         .colors
-        .map(|colors| colors::variants(&mut builder, colors, variants, model.materials.len()));
+        .map(|colors| colors::variants(&mut builder, colors, built.colors, model.materials.len()));
+    let palette_variants = edit_variants::variants(&mut builder, built.rows);
     let mut sidecar = sidecar(source, primitives, materials, &positions);
     sidecar.color = color;
-    sidecar.edit = applied.edit.map(edit_textures::map);
+    sidecar.edit = applied.edit.map(|edit| EditMap {
+        variants: palette_variants,
+        ..edit_textures::map(edit)
+    });
     builder.root.extras = extras(&RootExtras {
         sidecar: format!("{name}.ddon.json"),
         model: digest(&sidecar.model),

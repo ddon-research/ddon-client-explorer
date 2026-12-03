@@ -40,7 +40,7 @@ use ddon_client::character_edit::colors::{
 use ddon_client::character_edit::textures::{
     EYEBROW_PALETTE, EditTextures, PaletteSet, TexturePalettes, edit_textures,
 };
-use ddon_client::character_edit::{CharacterEdit, EditParam};
+use ddon_client::character_edit::{CharacterEdit, EditColors, EditParam};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti::{self, ResPathId};
@@ -61,6 +61,17 @@ const COLOR_MASK: &str = "FAlbedoMapAddColorMask";
 /// The `FAlbedo` choice of the makeup: the albedo map under its blend map, the greater alpha.
 const MAKEUP: &str = "FAlbedoMapBlendMaxAlpha";
 
+/// Which palette rows an export writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaletteVariants {
+    /// The rows the edit picks.
+    #[default]
+    Off,
+    /// Those, and each other row of a palette as a `KHR_materials_variants` variant of the
+    /// materials whose baked colour it gives ([`super::edit_variants`]).
+    EachRow,
+}
+
 /// The character edit an export applies: its values, the palettes and the model it colours.
 pub struct Edit<'a> {
     pub param: &'a EditParam,
@@ -68,6 +79,7 @@ pub struct Edit<'a> {
     pub part: EditPart,
     /// The edit's textures; `None` where no texture palette was read.
     pub textures: Option<&'a EditTextureSource<'a>>,
+    pub variants: PaletteVariants,
 }
 
 /// The constants the edited skin's albedo reads.
@@ -164,18 +176,7 @@ pub(super) fn apply(
     id: u16,
     edit: &Edit<'_>,
 ) -> (EditExtras, Vec<String>) {
-    let param = edit.param;
-    let written: Vec<EditConstant> =
-        edit_constants(&param.colors(), &param.values, edit.palettes, edit.part, id)
-            .into_iter()
-            .filter_map(|constant| {
-                let target = constant.value.target;
-                let key = format!("{}.{}", target.buffer, target.member);
-                let slot = named.constants.get_mut(&key)?;
-                slot.clone_from(&constant.value.value);
-                Some(constant)
-            })
-            .collect();
+    let written = write(named, id, edit, &edit.param.colors());
     let albedo = named.functions.get("FAlbedo").map_or("", String::as_str);
     let not_applied: Vec<String> = written
         .iter()
@@ -208,8 +209,28 @@ pub(super) fn apply(
     (extras, not_applied)
 }
 
+/// The constants `edit` gives a material with `MATERIAL_INFO.id` `id` for the colour indices
+/// `colors`, written over `named`'s own: each whose member the material's buffers hold.
+pub(super) fn write(
+    named: &mut NamedMaterial,
+    id: u16,
+    edit: &Edit<'_>,
+    colors: &EditColors,
+) -> Vec<EditConstant> {
+    edit_constants(colors, &edit.param.values, edit.palettes, edit.part, id)
+        .into_iter()
+        .filter_map(|constant| {
+            let target = constant.value.target;
+            let key = format!("{}.{}", target.buffer, target.member);
+            let slot = named.constants.get_mut(&key)?;
+            slot.clone_from(&constant.value.value);
+            Some(constant)
+        })
+        .collect()
+}
+
 /// Whether a bake of `albedo` reads `constant`.
-fn baked_by(albedo: &str, constant: &EditConstant) -> bool {
+pub(super) fn baked_by(albedo: &str, constant: &EditConstant) -> bool {
     let target = constant.value.target;
     match albedo {
         ALBEDO_MAP | COLOR_MASK => target == ALBEDO_COLOR,
@@ -428,6 +449,7 @@ pub(super) struct ReadEdit {
     part: EditPart,
     /// `None` for a unit type with no set of palettes.
     textures: Option<ReadTextures>,
+    variants: PaletteVariants,
 }
 
 impl ReadEdit {
@@ -452,6 +474,7 @@ impl ReadEdit {
             palettes: &self.palettes,
             part: self.part,
             textures,
+            variants: self.variants,
         }
     }
 }
@@ -502,11 +525,17 @@ pub(super) fn read(
         textures: edit_textures(&param, &palettes),
         set,
     });
+    let variants = if args.palette_variants {
+        PaletteVariants::EachRow
+    } else {
+        PaletteVariants::Off
+    };
     Ok(Some(ReadEdit {
         param,
         palettes,
         part,
         textures,
+        variants,
     }))
 }
 

@@ -11,8 +11,8 @@
 mod model_fixture;
 
 use ddon_cli::model::{
-    Container, Edit, EditTextureSource, Exported, MakeupConstants, Source, TextureLookup,
-    edit_makeup, export_edited,
+    Container, Edit, EditTextureSource, Exported, MakeupConstants, PaletteVariants, Source,
+    TextureLookup, albedo_color, edit_makeup, export_edited,
 };
 use ddon_client::character_edit::colors::{EditPalettes, EditPart};
 use ddon_client::character_edit::textures::{
@@ -329,8 +329,14 @@ struct Case {
     fields: Fields,
 }
 
-/// The fixture's model exported with the edit of `case`.
+/// The fixture's model exported with the edit of `case`, its palettes of one row each and no
+/// variants.
 fn exported(case: Case) -> Exported {
+    exported_with(case, &color_palettes(), PaletteVariants::Off)
+}
+
+/// The fixture's model exported with the edit of `case` and `palettes`.
+fn exported_with(case: Case, palettes: &EditPalettes, variants: PaletteVariants) -> Exported {
     let layout = extra(
         vec![element("TexCoord", 0, Format::F16, 2, 12)],
         &[0, 0x38, 0, 0x3c],
@@ -352,12 +358,12 @@ fn exported(case: Case) -> Exported {
         set: PaletteSet::OneOffNpc,
         path: &path_of,
     };
-    let palettes = color_palettes();
     let edit = Edit {
         param: &param,
-        palettes: &palettes,
+        palettes,
         part: case.part,
         textures: Some(&texture_source),
+        variants,
     };
     export_edited(&source, None, &edit, Container::Gltf, "test").expect("the model exports")
 }
@@ -368,9 +374,19 @@ fn document(exported: &Exported) -> serde_json::Value {
     serde_json::from_slice(&exported.document).expect("JSON")
 }
 
-/// The file of the material's base colour image, and its first texel.
+/// The file of the model's material's base colour image, and its first texel.
 fn base_color(exported: &Exported, document: &serde_json::Value) -> (String, [u8; 4]) {
-    let info = &document["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"];
+    base_color_of(exported, document, 0)
+}
+
+/// The file of the base colour image of the document's material `material`, and its first
+/// texel.
+fn base_color_of(
+    exported: &Exported,
+    document: &serde_json::Value,
+    material: usize,
+) -> (String, [u8; 4]) {
+    let info = &document["materials"][material]["pbrMetallicRoughness"]["baseColorTexture"];
     let texture = usize::try_from(info["index"].as_u64().expect("a base colour")).expect("small");
     let image = &document["textures"][texture]["source"];
     let image = usize::try_from(image.as_u64().expect("an image")).expect("small");
@@ -642,4 +658,114 @@ fn the_makeup_blends_its_scar_map_over_its_albedo_and_takes_the_greater_alpha(
     #[case] expected: [u8; 4],
 ) {
     assert_eq!(edit_makeup(albedo, blend, &constants), expected);
+}
+
+/// Skin of two rows, hair of three (white, half and quarter grey) and makeup of four.
+fn row_palettes() -> EditPalettes {
+    EditPalettes {
+        skin: vec![[0.5, 1.0, 1.0, 0.5], [1.0, 0.5, 1.0, 0.5]],
+        hair: vec![[1.0; 4], [0.5, 0.5, 0.5, 1.0], [0.25, 0.25, 0.25, 1.0]],
+        makeup: vec![
+            [1.0, 0.25, 1.0, 1.0],
+            [0.25, 1.0, 1.0, 1.0],
+            [1.0, 1.0, 0.25, 1.0],
+            [0.5, 0.5, 0.5, 1.0],
+        ],
+    }
+}
+
+/// A material of `part` and `id` drawn by `program`, the eyebrow at an offset.
+const fn rows_case(part: EditPart, id: u16, program: &'static str) -> Case {
+    Case {
+        part,
+        id,
+        program,
+        blend: BlendAt::TheAlbedoMap,
+        fields: Fields {
+            eyebrow: 0,
+            makeup: 1,
+            scar: 100,
+            flag: 0,
+            offset: [0.25, 0.5],
+        },
+    }
+}
+
+use PaletteVariants::{EachRow, Off};
+
+#[rstest]
+#[case::off(rows_case(EditPart::Body, 6, "FAlbedoMap"), Off, &[])]
+#[case::the_eyebrow_takes_the_hair_s_rows(rows_case(EditPart::Body, 6, "FAlbedoMap"), EachRow, &[("hair", 0, 3)])]
+#[case::the_makeup_takes_the_skin_s_and_the_makeup_s(rows_case(EditPart::Makeup, 10, "FAlbedoMapBlendMaxAlpha"), EachRow, &[("skin", 0, 2), ("makeup", 2, 4)])]
+#[case::a_material_whose_id_takes_no_colour(rows_case(EditPart::Body, 0, "FAlbedoMap"), EachRow, &[])]
+#[case::an_eye_whose_bake_reads_no_colour(rows_case(EditPart::Body, 1, "FAlbedoMapAdd"), EachRow, &[])]
+fn each_palette_row_is_a_variant_of_the_materials_that_take_it(
+    #[case] case: Case,
+    #[case] variants: PaletteVariants,
+    #[case] palettes: &[(&str, u32, u32)],
+) {
+    let exported = exported_with(case, &row_palettes(), variants);
+    let document = document(&exported);
+    let account = &exported.sidecar.edit.as_ref().expect("the edit").variants;
+    let found: Vec<(&str, u32, u32)> = account
+        .iter()
+        .map(|map| (map.palette.as_str(), map.first, map.rows))
+        .collect();
+    assert_eq!(found, palettes);
+    assert!(account.iter().all(|map| map.materials == 1), "{account:?}");
+    let names: Vec<String> = palettes
+        .iter()
+        .flat_map(|(palette, _, rows)| (0..*rows).map(move |row| format!("{palette} {row}")))
+        .collect();
+    let root = &document["extensions"]["KHR_materials_variants"]["variants"];
+    let written: Vec<String> = root
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|variant| variant["name"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(written, names);
+    let used = document["extensionsUsed"].to_string();
+    assert_eq!(used.contains("KHR_materials_variants"), !names.is_empty());
+    assert_eq!(
+        document["extras"]["edit"]["variants"]
+            .as_array()
+            .map(Vec::len),
+        (!palettes.is_empty()).then_some(palettes.len())
+    );
+    let primitive = &document["meshes"][0]["primitives"][0];
+    let mappings = primitive["extensions"]["KHR_materials_variants"]["mappings"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mapped: Vec<u64> = mappings
+        .iter()
+        .filter_map(|mapping| mapping["variants"][0].as_u64())
+        .collect();
+    assert_eq!(mapped, (0u64..).take(names.len()).collect::<Vec<_>>());
+    // Row 0 of each palette is the edit's own, the document's material 0; each other row has
+    // a material of its own after it.
+    let materials = document["materials"].as_array().expect("materials");
+    assert_eq!(materials.len(), 1 + names.len() - palettes.len());
+    for ((mapping, name), variant) in mappings.iter().zip(&names).zip(0u32..) {
+        let material =
+            usize::try_from(mapping["material"].as_u64().expect("a material")).expect("small");
+        let own = palettes.iter().any(|(_, first, _)| *first == variant);
+        assert_eq!(material == 0, own, "{name}");
+        if !own {
+            let expected = format!("{MATERIAL} {name}");
+            assert_eq!(materials[material]["name"], expected.as_str());
+        }
+    }
+    if case.id == 6 && !names.is_empty() {
+        // Hair row 1 is half grey over the blue eyebrow texture, read at the edit's offset.
+        let material =
+            usize::try_from(mappings[1]["material"].as_u64().expect("a material")).expect("small");
+        let (_, texel) = base_color_of(&exported, &document, material);
+        assert_eq!(texel, albedo_color([0, 0, 255, 255], [0.5; 3]));
+        let info = &materials[material]["pbrMetallicRoughness"]["baseColorTexture"];
+        let offset = &info["extensions"]["KHR_texture_transform"]["offset"];
+        let offset: Option<[f32; 2]> = serde_json::from_value(offset.clone()).ok();
+        assert_eq!(offset, Some([-0.25, 0.5]));
+    }
 }

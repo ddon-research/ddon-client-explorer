@@ -280,17 +280,63 @@ pub(super) fn baked(
     })
 }
 
+/// `names` added after the document's variants: the first one's number.
+pub(super) fn add_variants(builder: &mut Builder, names: impl IntoIterator<Item = String>) -> u32 {
+    use gltf::json::extensions::root::KhrMaterialsVariants;
+    use gltf::json::extensions::scene::khr_materials_variants::Variant;
+    let extensions = builder.root.extensions.get_or_insert_with(Default::default);
+    let list = extensions
+        .khr_materials_variants
+        .get_or_insert_with(|| KhrMaterialsVariants {
+            variants: Vec::new(),
+        });
+    let first = u32::try_from(list.variants.len()).unwrap_or(u32::MAX);
+    list.variants
+        .extend(names.into_iter().map(|name| Variant { name }));
+    materials::uses(&mut builder.root, "KHR_materials_variants");
+    first
+}
+
+/// Each primitive of the material in `slot` mapped to `mappings`, beside the mappings it
+/// holds; whether there is one.
+pub(super) fn map_primitives(
+    builder: &mut Builder,
+    slot: usize,
+    mappings: &[gltf::json::extensions::mesh::Mapping],
+) -> bool {
+    use gltf::json::extensions::mesh::KhrMaterialsVariants;
+    let mut mapped = false;
+    for mesh in &mut builder.root.meshes {
+        for primitive in &mut mesh.primitives {
+            if primitive
+                .material
+                .is_some_and(|material| material.value() == slot)
+            {
+                let extensions = primitive.extensions.get_or_insert_with(Default::default);
+                extensions
+                    .khr_materials_variants
+                    .get_or_insert_with(|| KhrMaterialsVariants {
+                        mappings: Vec::new(),
+                    })
+                    .mappings
+                    .extend_from_slice(mappings);
+                mapped = true;
+            }
+        }
+    }
+    mapped
+}
+
 /// The montage's sets as the document's variants: each material's set materials pushed after
 /// the others, each primitive of a coloured material mapped to them, and the sets named
-/// `color <N>` at the root. The sidecar's account of them.
+/// `color <N>` at the root, the document's first variants. The sidecar's account of them.
 pub(super) fn variants(
     builder: &mut Builder,
     colors: &Colors<'_>,
     found: Vec<(usize, Variants)>,
     material_count: usize,
 ) -> ColorMap {
-    use gltf::json::extensions::mesh::{KhrMaterialsVariants, Mapping};
-    use gltf::json::extensions::scene::khr_materials_variants::Variant;
+    use gltf::json::extensions::mesh::Mapping;
     let montage = colors.montage;
     let mut warnings = Vec::new();
     if let Ok(records) = montage.colors() {
@@ -332,32 +378,13 @@ pub(super) fn variants(
                 variants: vec![set],
             });
         }
-        for mesh in &mut builder.root.meshes {
-            for primitive in &mut mesh.primitives {
-                if primitive
-                    .material
-                    .is_some_and(|material| material.value() == slot)
-                {
-                    let extensions = primitive.extensions.get_or_insert_with(Default::default);
-                    extensions.khr_materials_variants = Some(KhrMaterialsVariants {
-                        mappings: mappings.clone(),
-                    });
-                    mapped = true;
-                }
-            }
-        }
+        mapped |= map_primitives(builder, slot, &mappings);
     }
     if mapped {
-        let extensions = builder.root.extensions.get_or_insert_with(Default::default);
-        extensions.khr_materials_variants =
-            Some(gltf::json::extensions::root::KhrMaterialsVariants {
-                variants: (0..montage.color_num)
-                    .map(|set| Variant {
-                        name: format!("color {set}"),
-                    })
-                    .collect(),
-            });
-        materials::uses(&mut builder.root, "KHR_materials_variants");
+        add_variants(
+            builder,
+            (0..montage.color_num).map(|set| format!("color {set}")),
+        );
     }
     ColorMap {
         sets: montage.color_num,

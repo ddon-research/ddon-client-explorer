@@ -28,6 +28,7 @@ mod colors;
 mod document;
 mod edit_colors;
 mod edit_textures;
+mod edit_variants;
 mod export;
 mod import;
 mod invert;
@@ -37,8 +38,12 @@ mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
-pub use edit_colors::{Edit, MakeupConstants, SkinConstants, albedo_color, edit_makeup, edit_skin};
-pub use edit_textures::{EditMap, EditTextureMap, EditTextureSource, PartsDispMap};
+pub use edit_colors::{
+    Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, edit_makeup, edit_skin,
+};
+pub use edit_textures::{
+    EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap,
+};
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
@@ -145,6 +150,10 @@ pub(crate) struct ExportArgs {
     /// `rom/character_edit_common.arc`.
     #[arg(long, requires = "edit")]
     palettes: Option<PathBuf>,
+    /// Writes each row of each edit palette as a variant of the materials whose baked colour
+    /// it gives, beside the row the edit picks.
+    #[arg(long, requires = "edit")]
+    palette_variants: bool,
     /// Exits 1 on each resource of the dependency tree that is missing, but for a render
     /// target the game draws at run time.
     #[arg(long, requires = "client")]
