@@ -5,7 +5,7 @@
       "description": "`cJointOrder`'s reads, in the load's order.",
       "properties": {
         "num": {
-          "$ref": "#/$defs/List36"
+          "$ref": "#/$defs/List38"
         }
       },
       "required": [
@@ -37,7 +37,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V3": {
-              "$ref": "#/$defs/Tbl2Body98"
+              "$ref": "#/$defs/Tbl2Body104"
             }
           },
           "required": [
@@ -90,7 +90,7 @@
         }
       ]
     },
-    "List36": {
+    "List38": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CJointOrder2"
@@ -102,7 +102,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body98": {
+    "Tbl2Body104": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

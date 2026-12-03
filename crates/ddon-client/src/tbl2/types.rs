@@ -471,27 +471,52 @@ where
 /// A table class's field table: the version, the head after it, the count, then the record's
 /// fields from the record's start.
 pub fn table_rows<H: FieldTable, R: FieldTable>(layout: Layout) -> Vec<FieldRow> {
-    let row = |name, offset| FieldRow {
-        record: "rTbl2",
+    rows_after::<H, R>(layout, "rTbl2", &[("version", "u32", 4)])
+}
+
+/// An `rTable` class's field table: `rTable::mMagic`, the `u16` version, the head after it,
+/// the count, then the record's fields from the record's start.
+pub fn rtable_rows<H: FieldTable, R: FieldTable>(layout: Layout) -> Vec<FieldRow> {
+    rows_after::<H, R>(
+        layout,
+        "rTable",
+        &[("magic", "u32", 4), ("version", "u16", 2)],
+    )
+}
+
+/// The words `lead` (name, kind, width), the head after them, the `u32` count, then the
+/// record's fields.
+fn rows_after<H: FieldTable, R: FieldTable>(
+    layout: Layout,
+    record: &'static str,
+    lead: &[(&'static str, &'static str, usize)],
+) -> Vec<FieldRow> {
+    let row = |name, kind, offset, width| FieldRow {
+        record,
         name,
-        kind: "u32",
+        kind,
         offset,
-        width: Some(4),
+        width: Some(width),
         member_offset: None,
     };
-    let mut rows = vec![row("version", Some(0))];
-    let mut end = Some(4);
+    let mut rows = Vec::new();
+    let mut start = 0;
+    for &(name, kind, width) in lead {
+        rows.push(row(name, kind, Some(start), width));
+        start += width;
+    }
+    let mut end = Some(start);
     for head in H::field_table(layout) {
         end = head
             .offset
             .zip(head.width)
-            .and_then(|(offset, width)| offset.checked_add(width + 4));
+            .and_then(|(offset, width)| offset.checked_add(width + start));
         rows.push(FieldRow {
-            offset: head.offset.map(|offset| offset + 4),
+            offset: head.offset.map(|offset| offset + start),
             ..head
         });
     }
-    rows.push(row("count", end));
+    rows.push(row("count", "u32", end, 4));
     rows.extend(R::field_table(layout));
     rows
 }

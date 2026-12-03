@@ -2032,6 +2032,7 @@ dependencies = [
  "clap",
  "ddon-cli",
  "ddon-client",
+ "ddon-client-fs",
  "image",
  "pulldown-cmark",
  "regex",

@@ -20,6 +20,8 @@ use clap::{Parser, Subcommand};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Instant;
+use xtask::check::{ConformanceStep, conformance_step};
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
 use xtask::guards;
@@ -41,9 +43,15 @@ enum Task {
     Test,
     /// cargo-deny: licences, advisories, bans and sources.
     Deny,
-    /// The tests, instrumented, with 80% line coverage for the workspace and each crate.
+    /// The tests, instrumented, with 80% line coverage for the workspace and each crate. The
+    /// run reads no client folder: `DDON_CLIENT_DIR` is removed from its environment.
     Coverage,
-    /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests): the whole gate.
+    /// The client conformance suites in release, when `DDON_CLIENT_DIR` names the client
+    /// folder; without it they are `unavailable`, and the step says so.
+    Conformance,
+    /// `schemas --check`, `lint`, `deny`, `coverage` (which runs the tests without the client
+    /// folder) and `conformance` (the client suites in release, when `DDON_CLIENT_DIR` names
+    /// the folder): the whole gate. Each step's time is printed after it.
     Check,
     /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
@@ -98,14 +106,16 @@ fn run(task: Task) -> Result<()> {
         Task::Test => cargo(&root, &["test", "--workspace", "--locked"]),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
         Task::Coverage => coverage::run(&root),
+        Task::Conformance => conformance(&root),
         Task::Check => [
-            Task::Schemas { check: true },
-            Task::Lint,
-            Task::Deny,
-            Task::Coverage,
+            ("schemas", Task::Schemas { check: true }),
+            ("lint", Task::Lint),
+            ("deny", Task::Deny),
+            ("coverage", Task::Coverage),
+            ("conformance", Task::Conformance),
         ]
         .into_iter()
-        .try_for_each(run),
+        .try_for_each(|(name, task)| step(name, task)),
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
@@ -115,6 +125,34 @@ fn run(task: Task) -> Result<()> {
             for line in xtask::compare_png::run(&a, &b)? {
                 std::io::Write::write_all(&mut out, format!("{line}\n").as_bytes())?;
             }
+            Ok(())
+        }
+    }
+}
+
+/// Runs one step of `check`, then prints its time; a failure names the step.
+fn step(name: &str, task: Task) -> Result<()> {
+    let start = Instant::now();
+    let outcome = run(task);
+    let seconds = start.elapsed().as_secs_f64();
+    match outcome {
+        Ok(()) => {
+            eprintln!("xtask: step {name} took {seconds:.1} s");
+            Ok(())
+        }
+        Err(error) => Err(error.context(format!("step {name} failed after {seconds:.1} s"))),
+    }
+}
+
+/// The client conformance suites in release, or the line that says they are unavailable.
+fn conformance(root: &Path) -> Result<()> {
+    match conformance_step(&ddon_client_fs::ClientFolder::from_env()) {
+        ConformanceStep::Run(args) => {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            tool(root, "cargo", &args, ClientEnv::Inherit)
+        }
+        ConformanceStep::Unavailable(line) => {
+            eprintln!("xtask: {line}");
             Ok(())
         }
     }
@@ -152,6 +190,7 @@ fn lint(root: &Path) -> Result<()> {
         root,
         "ast-grep",
         &["test", "--skip-snapshot-tests", "--include-off"],
+        ClientEnv::Inherit,
     )?;
     ast_grep_scan(root)?;
     sizes::check(root)
@@ -197,17 +236,31 @@ fn workspace_root() -> Result<PathBuf> {
 }
 
 fn cargo(root: &Path, args: &[&str]) -> Result<()> {
-    tool(root, "cargo", args)
+    tool(root, "cargo", args, ClientEnv::Inherit)
+}
+
+/// How a child's environment treats the client folder's variable, `DDON_CLIENT_DIR`.
+#[derive(Debug, Clone, Copy)]
+enum ClientEnv {
+    /// The child inherits the variable as it is.
+    Inherit,
+    /// The child runs without it, so the client suites report `unavailable` at once.
+    Remove,
 }
 
 /// Runs `program` in `root`, its output passed through; a missing tool names how to install it.
-fn tool(root: &Path, program: &str, args: &[&str]) -> Result<()> {
-    eprintln!("xtask: {program} {}", args.join(" "));
-    let status = Command::new(program)
-        .args(args)
-        .current_dir(root)
-        .status()
-        .map_err(|error| missing(program, error))?;
+fn tool(root: &Path, program: &str, args: &[&str], client: ClientEnv) -> Result<()> {
+    let mut command = Command::new(program);
+    command.args(args).current_dir(root);
+    let without = match client {
+        ClientEnv::Inherit => "",
+        ClientEnv::Remove => {
+            command.env_remove(ddon_client_fs::CLIENT_DIR_VAR);
+            " (without the client folder)"
+        }
+    };
+    eprintln!("xtask: {program} {}{without}", args.join(" "));
+    let status = command.status().map_err(|error| missing(program, error))?;
     if !status.success() {
         // A cargo subcommand that is not installed fails here too (`no such command`).
         bail!(

@@ -6,6 +6,11 @@
 //! `loadCore` reads its own head first (the resource's own members, a magic word) and then the
 //! records as the default does.
 //!
+//! An `rTable` class's `loadData(MtDataReader&)` reads its records the same way under another
+//! header (`rEmEffectTable::loadData`): `rTable::mMagic` (`TBL\0`) as a `u32`, a `u16` version
+//! it compares with the record class's `DATA_VERSION`, a `u16` it keeps (`dmy`), a `u32` count
+//! and each record's `loadData(in, pObj)`.
+//!
 //! Each record is the reads `loadData` makes, in its order, through `MtDataReader` and
 //! `nDDOIO::readData` (`nDDOIO.h`): fixed-width little-endian scalars, a `bool` as one byte, an
 //! `MtVector3` as three `f32` (`MtDataReader::readV3`), an `MtString` as a NUL-terminated
@@ -45,7 +50,7 @@ pub mod types;
 
 pub(crate) use classes::with_tables;
 pub use classes::*;
-pub use types::{ResourceRef, Tbl2Body, table_rows};
+pub use types::{ResourceRef, Tbl2Body, rtable_rows, table_rows};
 
 use serde::Serialize;
 
