@@ -205,6 +205,7 @@ crate::tbl2::with_tables! {
     ThinkData(crate::think_data::ThinkData);
     CharParamEnemy(crate::char_param_enemy::CharParamEnemy);
     SoundHitInfo(crate::sound_hit_info::SoundHitInfo);
+    StaminaDecTbl(crate::stamina_dec_tbl::StaminaDecTbl);
 }
 
 impl AnyResource {

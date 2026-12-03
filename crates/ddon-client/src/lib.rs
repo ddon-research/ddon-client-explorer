@@ -90,6 +90,7 @@
 //! - [`stage_info`] (rStageInfo)
 //! - [`stage_layout`] (rLayout)
 //! - [`stage_list`] (rStageList)
+//! - [`stamina_dec_tbl`] (rStaminaDecTbl)
 //! - [`stream_request`] (rSoundStreamRequest)
 //! - [`swing_model`] (rSwingModel)
 //! - [`tbl2`], the generic `rTbl2<T>` table
@@ -167,6 +168,7 @@ pub mod stage_custom;
 pub mod stage_info;
 pub mod stage_layout;
 pub mod stage_list;
+pub mod stamina_dec_tbl;
 pub mod stream_request;
 pub mod swing_model;
 pub mod tbl2;
