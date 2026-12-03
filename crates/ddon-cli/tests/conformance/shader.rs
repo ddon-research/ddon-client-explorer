@@ -167,9 +167,9 @@ fn packages(path: &Path, layout: Layout) -> Vec<PackageFile> {
 /// names or the one on PATH, compiled back and compared: the counts and the classes of
 /// difference, as `shader hlsl` prints them.
 fn hlsl_proof(file: &PackageFile) -> Checked {
-    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let folder = tempfile::TempDir::new().map_err(|error| format!("a temporary folder: {error:?}"))?;
     let input = folder.path().join("in.spkg");
-    std::fs::write(&input, &file.bytes).expect("the package writes");
+    std::fs::write(&input, &file.bytes).map_err(|error| format!("the package writes: {error:?}"))?;
     let (input, out) = (
         input.display().to_string(),
         folder.path().join("hlsl").display().to_string(),
@@ -194,9 +194,9 @@ fn hlsl_proof(file: &PackageFile) -> Checked {
 /// counted by stage; on the PC, how many disassemble with the `fxc` `DDON_FXC` names or the
 /// one on PATH.
 fn programs_round_trip(file: &PackageFile, layout: Layout) -> Checked {
-    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let folder = tempfile::TempDir::new().map_err(|error| format!("a temporary folder: {error:?}"))?;
     let input = folder.path().join("in.spkg");
-    std::fs::write(&input, &file.bytes).expect("the package writes");
+    std::fs::write(&input, &file.bytes).map_err(|error| format!("the package writes: {error:?}"))?;
     let (input, out, packed) = (
         input.display().to_string(),
         folder.path().join("programs").display().to_string(),
@@ -237,7 +237,7 @@ fn programs_round_trip(file: &PackageFile, layout: Layout) -> Checked {
         return Err(format!("{}: {result:?}", file.name));
     }
     difference(
-        &std::fs::read(&packed).expect("the package was written"),
+        &std::fs::read(&packed).map_err(|error| format!("the package was written: {error:?}"))?,
         &file.bytes,
         "a package packed from its programs",
     )?;
