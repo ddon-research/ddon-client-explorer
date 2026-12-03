@@ -7,8 +7,12 @@
 //! declaration in the header), and the head a `loadCore` override reads before the records. A
 //! class whose bodies hold a read the generator does not recognize is listed as unread, with
 //! the statement; the table is never edited by hand.
+//!
+//! The same run writes the framed classes' table (`framed`): each resource class whose own
+//! `load(MtStream&)` compares a magic and a version and then reads its members.
 
 mod emit;
+pub(crate) mod framed;
 mod interpret;
 mod source;
 
@@ -58,6 +62,24 @@ pub(crate) fn run(root: &Path, data: &Path, mode: Mode) -> Result<()> {
     eprintln!(
         "tbl2: {read} of {} classes read, {TABLE} {done}",
         rows.len()
+    );
+    let shapes = Shapes::new()?;
+    let interpreter = Interpreter {
+        source: &source,
+        shapes: &shapes,
+    };
+    let framed_rows = framed::rows(&source, &interpreter);
+    let text = framed::table(&framed_rows);
+    let read = framed_rows.iter().filter(|row| row.outcome.is_ok()).count();
+    let target = Target {
+        path: framed::TABLE,
+        task: "tbl2",
+    };
+    generated::emit(root, target, &text, mode)?;
+    eprintln!(
+        "tbl2: {read} of {} framed classes read, {} {done}",
+        framed_rows.len(),
+        framed::TABLE
     );
     Ok(())
 }
@@ -195,3 +217,5 @@ fn layout(
 mod tests;
 #[cfg(test)]
 mod tests_embedded;
+#[cfg(test)]
+mod tests_framed;

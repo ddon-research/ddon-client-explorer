@@ -26,14 +26,15 @@
 //!   defines it (`rMaterial.h`, `cTextData::load`) or a documented format; never a guess from
 //!   a sample.
 //!
-//! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
+//! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`framed`], the classes whose own load
+//! reads a magic, a version and their members; [`xfs`], `MtSerializer`'s binary
 //! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
 //! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
-//! [`zone`], [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`parts_info`] (rPlPartsInfo,
+//! [`zone`], [`navigation`] (rNavigationMesh), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`camera_list`] (rCameraList, an event's camera cuts), [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
@@ -58,6 +59,7 @@ pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
 mod float;
+pub mod framed;
 pub mod gui;
 pub mod gui_font;
 pub mod gui_message;
@@ -68,6 +70,7 @@ pub mod montage;
 pub mod montage_em;
 pub mod motion_list;
 pub mod msg_set;
+pub mod navigation;
 pub mod npc_edit;
 pub mod obj_collision;
 pub mod om_param;

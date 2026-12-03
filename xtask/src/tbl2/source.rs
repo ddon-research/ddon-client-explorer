@@ -59,7 +59,9 @@ impl Patterns {
                 r"^(\s*)(?:class|struct) (?:alignas\(\d+\) )?([\w:]+)(?: final)?(?: : (.+))?$",
             )?,
             member: Regex::new(r"^\s+(.+?) (\w+)((?:\[\d+\])*);\s+// offset: 0x([0-9a-f]+)")?,
-            constant: Regex::new(r"^\s+static const \w+ (\w+) = (\d+)u?;")?,
+            constant: Regex::new(
+                r"^\s+(?:static const \w+ (\w+) = (\d+)u?;|([A-Z][A-Z0-9_]*) = (\d+),?$)",
+            )?,
             alias: Regex::new(r"^\s*using (\w+) = (.+);$")?,
             table: Regex::new(r"^class (\w+) : public rTbl2<([\w:]+)>$")?,
             function: Regex::new(
@@ -81,6 +83,9 @@ pub(crate) struct Source {
     bodies: BTreeMap<String, Vec<Body>>,
     /// `using` aliases.
     aliases: BTreeMap<String, String>,
+    /// The aliases a class or namespace declares, by `Scope::Alias`: two classes may each
+    /// declare one of the same name.
+    scoped_aliases: BTreeMap<String, String>,
     /// Each `rTbl2<T>` subclass and its `T`, by class name.
     pub(crate) tables: BTreeMap<String, String>,
 }
@@ -93,6 +98,7 @@ impl Source {
             classes: BTreeMap::new(),
             bodies: BTreeMap::new(),
             aliases: BTreeMap::new(),
+            scoped_aliases: BTreeMap::new(),
             tables: BTreeMap::new(),
         })
     }
@@ -143,6 +149,10 @@ impl Source {
                 self.aliases
                     .entry(found[1].to_owned())
                     .or_insert_with(|| found[2].to_owned());
+                if let Some((_, scope)) = open.last() {
+                    self.scoped_aliases
+                        .insert(format!("{scope}::{}", &found[1]), found[2].to_owned());
+                }
             }
             if let Some(found) = self.patterns.class_open.captures(line)
                 && lines.get(index + 1).map(|next| next.trim()) == Some("{")
@@ -227,10 +237,18 @@ impl Source {
                 offset,
                 dims,
             });
-        } else if let Some(found) = self.patterns.constant.captures(line)
-            && let Ok(value) = found[2].parse()
-        {
-            decl.constants.insert(found[1].to_owned(), value);
+        } else if let Some(found) = self.patterns.constant.captures(line) {
+            // A `static const` member, or an enumerator of an enum the class declares.
+            let (name, value) = match (found.get(1), found.get(2)) {
+                (Some(name), Some(value)) => (name, value),
+                _ => match (found.get(3), found.get(4)) {
+                    (Some(name), Some(value)) => (name, value),
+                    _ => return,
+                },
+            };
+            if let Ok(value) = value.as_str().parse() {
+                decl.constants.insert(name.as_str().to_owned(), value);
+            }
         }
     }
 
@@ -301,6 +319,29 @@ impl Source {
         decl.bases
             .iter()
             .find_map(|base| self.reader_method(base, method))
+    }
+
+    /// Every class with a `load(MtStream& …)` body (a resource's own load), with the body.
+    pub(crate) fn stream_loads(&self) -> impl Iterator<Item = (&str, &Body)> {
+        self.bodies.iter().filter_map(|(key, bodies)| {
+            let class = key.strip_suffix("::load")?;
+            let body = bodies
+                .iter()
+                .find(|body| body.params.starts_with("MtStream&"))?;
+            Some((class, body))
+        })
+    }
+
+    /// What the alias `ty` stands for as `class` names it: declared in the class or a class
+    /// or namespace around it, innermost first.
+    pub(crate) fn scoped_alias(&self, class: &str, ty: &str) -> Option<&str> {
+        let mut scope = self.class(class).map_or(class, |(key, _)| key);
+        loop {
+            if let Some(found) = self.scoped_aliases.get(&format!("{scope}::{ty}")) {
+                return Some(found);
+            }
+            scope = scope.rsplit_once("::")?.0;
+        }
     }
 
     /// Every body of `Class::method`.

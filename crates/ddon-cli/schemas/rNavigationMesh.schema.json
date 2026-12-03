@@ -1,0 +1,795 @@
+{
+  "$defs": {
+    "Area2": {
+      "additionalProperties": false,
+      "description": "`rAIPathBase::HierarchyArea`: an area of the hierarchy, its shapes, its range of nodes, its\nparent, its children and its links.",
+      "properties": {
+        "attribute": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "children": {
+          "description": "`mpChild`.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "first_index": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "geometries": {
+          "description": "`mpGeometryList`.",
+          "items": {
+            "$ref": "#/$defs/Geometry"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "last_index": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "links": {
+          "description": "`mpLink`.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "`mName`, to a NUL; the length before it is the name's."
+        },
+        "parent_id": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "attribute",
+        "geometries",
+        "first_index",
+        "last_index",
+        "parent_id",
+        "children",
+        "links"
+      ],
+      "type": "object"
+    },
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "Geometry": {
+      "description": "An area's shape: a type byte, then its values (`MtGeomAABB`, `MtGeomOBB`, `MtGeomSphere`).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Type 0, `MtGeomAABB`: `minpos` and `maxpos`.",
+          "properties": {
+            "Aabb": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                  },
+                  "type": "array"
+                },
+                "min": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Aabb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 1, `MtGeomOBB`: `extent` and the four rows of `coord`.",
+          "properties": {
+            "Obb": {
+              "additionalProperties": false,
+              "properties": {
+                "coord": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                  },
+                  "type": "array"
+                },
+                "extent": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "extent",
+                "coord"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Obb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 2, `MtGeomSphere`: `r`, then `pos`.",
+          "properties": {
+            "Sphere": {
+              "additionalProperties": false,
+              "properties": {
+                "pos": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                  },
+                  "type": "array"
+                },
+                "r": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                }
+              },
+              "required": [
+                "r",
+                "pos"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Sphere"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another type, after which the load reads nothing.",
+          "properties": {
+            "Other": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Other"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "LinkInfo": {
+      "additionalProperties": false,
+      "description": "`rNavigationMesh::nodeData::LinkInfo`: a link to a neighbouring node, six words.",
+      "properties": {
+        "attribute": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "link_cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "link_node_index": {
+          "description": "`mLinkNodeIndex`: the node the link leads to.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "portal_number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "link_node_index",
+        "attribute",
+        "portal_number",
+        "link_cost",
+        "size",
+        "height"
+      ],
+      "type": "object"
+    },
+    "List14": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "List15": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/LinkInfo"
+      },
+      "type": "array"
+    },
+    "List16": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/QuadObject"
+      },
+      "type": "array"
+    },
+    "List5": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "Mesh2": {
+      "additionalProperties": false,
+      "description": "Version 33's header after the version, and the mesh `loadNavigation` reads.",
+      "properties": {
+        "kind": {
+          "description": "`mCoreHeader.type`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "`mName`."
+        },
+        "node_infos": {
+          "description": "`mpNodeInfo`.",
+          "items": {
+            "$ref": "#/$defs/NodeInfo"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "description": "`mpNode`.",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        },
+        "path_base": {
+          "$ref": "#/$defs/PathBase",
+          "description": "`rAIPathBase`'s areas."
+        },
+        "quad_tree": {
+          "$ref": "#/$defs/QuadTree",
+          "description": "`mpQuadTree`."
+        },
+        "vertices": {
+          "$ref": "#/$defs/Vertices",
+          "description": "`mpPolygonVertex`, with `mpNearWall` and `mpWallDistance` where the file holds them."
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "vertices",
+        "nodes",
+        "path_base",
+        "node_infos",
+        "quad_tree"
+      ],
+      "type": "object"
+    },
+    "NavigationMesh": {
+      "description": "A navigation mesh file: `mCoreHeader.magic`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Version 33, the version the season 2 build loads.",
+          "properties": {
+            "V33": {
+              "$ref": "#/$defs/Mesh2"
+            }
+          },
+          "required": [
+            "V33"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Node": {
+      "additionalProperties": false,
+      "description": "`rNavigationMesh::nodeData`: a convex polygon the AI can stand on, its attributes and its\nlinks to the neighbouring nodes.",
+      "properties": {
+        "attributes": {
+          "$ref": "#/$defs/List5",
+          "description": "`mpAttribute`, after its count `mNumberOfAttribute`."
+        },
+        "c_attributes": {
+          "description": "`mpCAttribute`.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "connect": {
+          "$ref": "#/$defs/Bool",
+          "description": "`mConnect`."
+        },
+        "dir": {
+          "description": "`mDir`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "index": {
+          "description": "`mIndex`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`mLength`."
+        },
+        "links": {
+          "$ref": "#/$defs/List15",
+          "description": "`mpLinkInformation`, after its count `mNumberOfLink`."
+        },
+        "polygon": {
+          "$ref": "#/$defs/List14",
+          "description": "`mPolygonArea.mpVertexIndex`, after its count `mPolygonArea.mNumberOfIndex`: indices into\nthe vertices."
+        }
+      },
+      "required": [
+        "index",
+        "attributes",
+        "connect",
+        "dir",
+        "length",
+        "c_attributes",
+        "polygon",
+        "links"
+      ],
+      "type": "object"
+    },
+    "NodeInfo": {
+      "additionalProperties": false,
+      "description": "`rNavigationMesh::nodeInfo`: a node's offset with its bounding box.",
+      "properties": {
+        "aabb": {
+          "description": "`mAABB`: `minpos` and `maxpos`, four `f32`s each, as the file holds them.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "node_offset": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_offset",
+        "aabb"
+      ],
+      "type": "object"
+    },
+    "PathBase": {
+      "additionalProperties": false,
+      "description": "`rAIPathBase`'s part, `rAIPathBase::load`: the areas, then the totals of their children and\nlinks, which the writer computes.",
+      "properties": {
+        "areas": {
+          "description": "`mpHierarchyArea`.",
+          "items": {
+            "$ref": "#/$defs/Area2"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "areas"
+      ],
+      "type": "object"
+    },
+    "QuadNode": {
+      "additionalProperties": false,
+      "description": "`cAITreeBase::Node`: a cell and the objects (nodes of the mesh) in it.",
+      "properties": {
+        "objects": {
+          "$ref": "#/$defs/List16",
+          "description": "`mpObjectList`, after its count `mNumberOfObject`."
+        }
+      },
+      "required": [
+        "objects"
+      ],
+      "type": "object"
+    },
+    "QuadObject": {
+      "additionalProperties": false,
+      "description": "`cAITreeBase::Node::ObjectList`: an object of a cell, as the index of its node and its\nparameter.",
+      "properties": {
+        "node": {
+          "description": "The node's index, which the load turns into `mpObj`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node",
+        "param"
+      ],
+      "type": "object"
+    },
+    "QuadTree": {
+      "additionalProperties": false,
+      "description": "The quad tree over the nodes (`cAIQuadTree`): its depth, its cell count, its region and each\ncell's objects.",
+      "properties": {
+        "nest": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodes": {
+          "description": "`mpNode`: the cells.",
+          "items": {
+            "$ref": "#/$defs/QuadNode"
+          },
+          "type": "array"
+        },
+        "region": {
+          "description": "The region the tree covers, before the load widens it: `minpos` and `maxpos`, four `f32`s\neach, as the file holds them.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "nest",
+        "region",
+        "nodes"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "Vertices": {
+      "additionalProperties": false,
+      "description": "The vertices: `mpPolygonVertex`, three `f32`s each, and, when the byte before them is 1,\neach one's `mpNearWall` (a byte, 1 for true) and `mpWallDistance` (`u16`) after its\nposition. The writer writes that byte from whether the walls are held.",
+      "properties": {
+        "positions": {
+          "description": "`mpPolygonVertex`.",
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                  "type": "string"
+                }
+              ],
+              "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "walls": {
+          "description": "`mpNearWall` and `mpWallDistance`, one per vertex, where the file holds them.",
+          "items": {
+            "$ref": "#/$defs/Wall"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "positions"
+      ],
+      "type": "object"
+    },
+    "Wall": {
+      "additionalProperties": false,
+      "description": "A vertex's wall data.",
+      "properties": {
+        "near_wall": {
+          "$ref": "#/$defs/Bool",
+          "description": "`mpNearWall`: the vertex lies near a wall."
+        },
+        "wall_distance": {
+          "description": "`mpWallDistance`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "near_wall",
+        "wall_distance"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rNavigationMesh"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "navigation_mesh": {
+              "$ref": "#/$defs/NavigationMesh"
+            }
+          },
+          "required": [
+            "navigation_mesh"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rNavigationMesh",
+  "type": "object"
+}
