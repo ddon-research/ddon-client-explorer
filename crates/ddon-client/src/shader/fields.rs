@@ -78,6 +78,14 @@ pub(crate) fn effect(layout: Layout) -> Vec<FieldRow> {
             4,
             8,
         ),
+    ]);
+    rows.extend(states(layout));
+    rows
+}
+
+/// `nDraw::BLEND_DESC` and `nDraw::DEPTHSTENCIL_DESC` in `layout`.
+fn states(layout: Layout) -> [FieldRow; 5] {
+    [
         row(
             "BLEND_DESC",
             "atc_enable:blend_enable:blend_src:blend_dest:blend_op",
@@ -122,8 +130,7 @@ pub(crate) fn effect(layout: Layout) -> Vec<FieldRow> {
             4,
             4,
         ),
-    ]);
-    rows
+    ]
 }
 
 /// `rShaderPackage::HEADER`, `nDraw::SHADER_CODE` and `SHADER_TABLE` in `layout`.
