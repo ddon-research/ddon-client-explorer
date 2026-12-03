@@ -237,10 +237,10 @@ fn leo_s_models_export_with_the_client_alone() {
             "model".to_owned(),
             "export".to_owned(),
             file.display().to_string(),
-            "--client".to_owned(),
             "--strict".to_owned(),
             "--out".to_owned(),
             out.display().to_string(),
+            "--client".to_owned(),
         ];
         let mut output = Vec::new();
         let result = run(args, &context, &mut output);
@@ -258,7 +258,10 @@ fn leo_s_models_export_with_the_client_alone() {
                 _ => {}
             }
         }
-        let document = std::fs::read(&out).expect("the document was written");
+        let Ok(document) = std::fs::read(&out) else {
+            failures.push(format!("{model}: no document"));
+            continue;
+        };
         if let Err(error) = gltf::Gltf::from_slice(&document) {
             failures.push(format!("{model}: does not validate: {error}"));
         }

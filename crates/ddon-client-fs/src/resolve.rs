@@ -3,9 +3,9 @@
 //! A resource is looked up, in order: as a file the caller names for its key; as a loose file
 //! under each loose folder in turn (`<folder>/<path>.<extension>`), or for a file of the native
 //! folder under that folder; then in the client's archives through their index, the own
-//! archive first, then the archives in sorted path order. A texture the archives hold only as a
-//! render target (`rRenderTargetTexture`) is drawn at run time and has no file; the class
-//! decides it, never the path.
+//! archive first, then the archives in sorted path order. A render target
+//! (`rRenderTargetTexture`), named as one or as a texture the archives hold only as one, is drawn
+//! at run time and has no file; the class decides it, never the path.
 //!
 //! The tree walks each resource's references ([`deps::references`]) from a root: each node
 //! records where its resource was found or why not, its children sorted by edge and key. A
@@ -331,27 +331,25 @@ impl ClientArchives<'_> {
             }
             ResourceKey::File(_) => None,
         };
+        let render_target = dti::type_id_of_class("rRenderTargetTexture");
         if let Some(holder) = found {
+            if Some(holder.info.type_id) == render_target {
+                let archive = self.index.archive_of(holder);
+                return run_time_only(&holder.info.path_text(), archive);
+            }
             return self.found(holder, reading);
         }
         let ResourceKey::Path { type_id, path } = key else {
             return absent(key, tried, Vec::new());
         };
         let others = self.index.holders_of_path(path);
-        let render_target = dti::type_id_of_class("rRenderTargetTexture");
         let is_texture = dti::type_id_of_class("rTexture") == Some(*type_id);
         if is_texture
             && let Some(target) = others
                 .iter()
                 .find(|holder| Some(holder.info.type_id) == render_target)
         {
-            let holder = shown(self.index.archive_of(target));
-            return Lookup {
-                bytes: Err(format!(
-                    "{path} is a render target in {holder}, drawn at run time: no file holds it"
-                )),
-                origin: Some(Origin::RunTimeOnly { holder }),
-            };
+            return run_time_only(path, self.index.archive_of(target));
         }
         let mut held_as: Vec<String> = others
             .iter()
@@ -414,6 +412,18 @@ impl ClientArchives<'_> {
             })
             .map(|other| shown(self.index.archive_of(other)))
             .collect()
+    }
+}
+
+/// The render target at `path`, whose record `archive` holds: drawn at run time, no file holds
+/// its pixels.
+fn run_time_only(path: &str, archive: &Path) -> Lookup {
+    let holder = shown(archive);
+    Lookup {
+        bytes: Err(format!(
+            "{path} is a render target in {holder}, drawn at run time: no file holds it"
+        )),
+        origin: Some(Origin::RunTimeOnly { holder }),
     }
 }
 

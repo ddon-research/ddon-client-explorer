@@ -142,6 +142,8 @@ enum Folder {
     Absent,
     /// The material file names a texture the archives hold only as a render target.
     RenderTarget,
+    /// The material file names a render target as one.
+    RenderTargetByClass,
     /// The material file's entry is not a material file.
     Unreadable,
     /// A loose texture beside the model's file, which wins over the archived one.
@@ -169,6 +171,9 @@ fn client(root: &Path, folder: Folder) -> std::path::PathBuf {
         Folder::Complete | Folder::LooseOverride => material_file(&[(TEXTURE, ALBEDO)]),
         Folder::Absent => material_file(&[(TEXTURE, ALBEDO), (TEXTURE, "obj\\gone_BM")]),
         Folder::RenderTarget => material_file(&[(TEXTURE, ALBEDO), (TEXTURE, "scr\\Cube_CM")]),
+        Folder::RenderTargetByClass => {
+            material_file(&[(TEXTURE, ALBEDO), (RENDER_TARGET, "scr\\Cube_CM")])
+        }
         Folder::Unreadable => b"not a material file".to_vec(),
         Folder::Cycle => material_file(&[(TEXTURE, ALBEDO), (MATERIAL_CLASS, PATH)]),
     };
@@ -262,6 +267,10 @@ fn tree_lines(lines: &[String]) -> Vec<String> {
     "missing\tmaterial/texture table 2\tscr\\Cube_CM.tex\trun-time",
     "completeness\t4 resolved, 1 missing (1 run-time only), 0 not applied",
 ])]
+#[case::a_render_target_by_class(Folder::RenderTargetByClass, &[
+    "missing\tmaterial/texture table 2\tscr\\Cube_CM.rtex\trun-time",
+    "completeness\t4 resolved, 1 missing (1 run-time only), 0 not applied",
+])]
 #[case::an_unreadable_material_file(Folder::Unreadable, &[
     "missing\tmaterial\tobj\\m01\\model\\m01.mrl\tunreadable",
     "completeness\t2 resolved, 1 missing (0 run-time only), 0 not applied",
@@ -290,6 +299,7 @@ fn each_class_of_dependency_gives_its_lines(#[case] folder: Folder, #[case] expe
 #[case::complete(Folder::Complete, None, None)]
 #[case::absent(Folder::Absent, Some(1), Some(1))]
 #[case::render_target(Folder::RenderTarget, None, None)]
+#[case::render_target_by_class(Folder::RenderTargetByClass, None, None)]
 #[case::unreadable(Folder::Unreadable, Some(1), Some(1))]
 #[case::loose_override(Folder::LooseOverride, None, None)]
 #[case::cycle(Folder::Cycle, Some(1), Some(1))]
