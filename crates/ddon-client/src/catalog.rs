@@ -190,6 +190,7 @@ crate::tbl2::with_tables! {
     StarCatalog(crate::sky::StarCatalog);
     TinyChain(crate::tiny_chain::TinyChain);
     Occluder(crate::occluder::Occluder);
+    SoundReverb(crate::sound_reverb::SoundReverb);
 }
 
 impl AnyResource {
