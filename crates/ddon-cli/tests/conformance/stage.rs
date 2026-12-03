@@ -704,3 +704,20 @@ fn stage_200_s_grass_reads_and_writes_back() {
     ];
     assert_eq!(fields, expected);
 }
+
+#[test]
+fn an_occluder_gives_its_quads_and_writes_back() {
+    use ddon_client::occluder::Occluder;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "stage/st0940/st0940/scr/rm/rm004/etc/st940_0.occ";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = Occluder::read(&bytes, Layout::Pc).expect("reads");
+    let active = match &model {
+        Occluder::V3411(quads) => quads.quads.0.iter().map(|quad| quad.active.0).collect(),
+        Occluder::Unknown { .. } => vec![],
+    };
+    assert_eq!(active, [true; 3]);
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
