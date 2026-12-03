@@ -276,7 +276,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V65": {
-              "$ref": "#/$defs/Tbl2Body122"
+              "$ref": "#/$defs/Tbl2Body128"
             }
           },
           "required": [
@@ -322,7 +322,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V2": {
-              "$ref": "#/$defs/Tbl2Body123"
+              "$ref": "#/$defs/Tbl2Body129"
             }
           },
           "required": [
@@ -365,7 +365,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body122": {
+    "Tbl2Body128": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {
@@ -385,7 +385,7 @@
       ],
       "type": "object"
     },
-    "Tbl2Body123": {
+    "Tbl2Body129": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

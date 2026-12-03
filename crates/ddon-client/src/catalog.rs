@@ -5,6 +5,7 @@
 
 use crate::core::model;
 use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus};
+use crate::dti;
 use crate::{Error, FieldRow, Layout};
 use serde::Serialize;
 use std::sync::LazyLock;
@@ -208,6 +209,17 @@ pub fn by_extension(extension: &str) -> Option<&'static ClassInfo> {
 /// The class named `class`, if this crate reads it.
 pub fn by_class(class: &str) -> Option<&'static ClassInfo> {
     all().iter().find(|info| info.class == class)
+}
+
+/// The class a file's `extension` (without the dot) names, if this crate reads it: the class
+/// whose extension it is, else the class whose DTI id it spells in eight hex digits, in either
+/// case.
+pub fn by_file_extension(extension: &str) -> Option<&'static ClassInfo> {
+    by_extension(extension).or_else(|| {
+        dti::type_id_of(extension)
+            .and_then(dti::class_of)
+            .and_then(|class| by_class(class.name))
+    })
 }
 
 impl ClassInfo {
