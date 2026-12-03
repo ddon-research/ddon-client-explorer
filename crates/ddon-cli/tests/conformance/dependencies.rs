@@ -283,6 +283,6 @@ fn leo_s_models_export_with_the_client_alone() {
     assert_eq!(failures, Vec::<String>::new());
     assert_eq!(
         missing,
-        BTreeSet::from(["scr\\sky\\DDCube0_CM.tex\trun-time only".to_owned()])
+        BTreeSet::from(["scr\\sky\\DDCube0_CM.rtex\trun-time only".to_owned()])
     );
 }
