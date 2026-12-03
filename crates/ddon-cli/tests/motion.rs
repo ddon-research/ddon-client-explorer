@@ -7,10 +7,11 @@
 )]
 
 mod motion_gltf;
+mod motion_lists;
 
 use ddon_cli::motion::{
-    Container, ExportOptions, Exported, ImportSource, Imported, ListSource, ModelDocument, Outcome,
-    RigSource, RootChoice, export, import,
+    Container, ExportOptions, ImportSource, ListSource, ModelDocument, Outcome, RigSource,
+    RootChoice, export, import,
 };
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -18,316 +19,14 @@ use ddon_client::motion_list::MotionList;
 use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
 use ddon_client::motion_list::relayout::fit;
 use glam::{Mat4, Quat, Vec3};
+use gltf::json::Node;
 use gltf::json::animation::Property;
-use gltf::json::{Index, Node, Root, Scene, Skin};
-use motion_gltf::{edit_channel, node_numbered, replace_channel, walk};
-use rstest::rstest;
-
-/// One track: its `MOTION_PARAM` header bytes, value, range and bottom, and keys.
-#[derive(Clone, Debug)]
-struct TrackSpec {
-    kind: u8,
-    usage: u8,
-    jnt_type: u8,
-    jnt_no: u8,
-    value: [f32; 4],
-    ex: Option<ParamEx>,
-    keys: Vec<u8>,
-}
-
-/// One motion: its frame count, `info` (`attr:16 kf_num:5 seq_num:3 duplicate:3`) and tracks.
-#[derive(Clone, Debug)]
-struct MotionSpec {
-    frame_num: u32,
-    info: u32,
-    tracks: Vec<TrackSpec>,
-}
-
-fn small(value: usize) -> u32 {
-    u32::try_from(value).expect("a small value")
-}
-
-fn floats(values: [f32; 4]) -> impl Iterator<Item = u8> {
-    values.into_iter().flat_map(f32::to_le_bytes)
-}
-
-/// A PC motion list whose table entry `k` is `table[k]`'s motion, `None` for a null entry:
-/// each motion's `MOTION_INFO`, its `MOTION_PARAM`s, their `MOTION_PARAM_EX` records and their
-/// keys one after another, every offset from the file's start.
-fn lmt(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
-    let start = 8 + 4 * table.len();
-    let mut data = Vec::new();
-    let mut at = Vec::new();
-    for spec in specs {
-        at.push(data.len());
-        let params = data.len() + 0x3c;
-        let exes = params + 0x24 * spec.tracks.len();
-        let with_ex = spec.tracks.iter().filter(|t| t.ex.is_some()).count();
-        let mut keys = exes + 0x20 * with_ex;
-        data.extend(small(start + params).to_le_bytes());
-        data.extend(small(spec.tracks.len()).to_le_bytes());
-        data.extend(spec.frame_num.to_le_bytes());
-        data.extend((-1i32).to_le_bytes());
-        data.extend(floats([0.0; 4]));
-        data.extend(floats([0.0, 0.0, 0.0, 1.0]));
-        data.extend(spec.info.to_le_bytes());
-        data.extend([0; 8]);
-        let mut ex_at = exes;
-        for track in &spec.tracks {
-            data.extend([track.kind, track.usage, track.jnt_type, track.jnt_no]);
-            data.extend(1.0f32.to_le_bytes());
-            data.extend(small(track.keys.len()).to_le_bytes());
-            data.extend(small(start + keys).to_le_bytes());
-            data.extend(floats(track.value));
-            data.extend(track.ex.map_or(0, |_| small(start + ex_at)).to_le_bytes());
-            ex_at += track.ex.map_or(0, |_| 0x20);
-            keys += track.keys.len();
-        }
-        for ex in spec.tracks.iter().filter_map(|track| track.ex) {
-            data.extend(floats(ex.range));
-            data.extend(floats(ex.bottom));
-        }
-        for track in &spec.tracks {
-            data.extend(&track.keys);
-        }
-    }
-    let mut file = Vec::new();
-    file.extend(*b"LMT\0");
-    file.extend(67u16.to_le_bytes());
-    file.extend(
-        u16::try_from(table.len())
-            .expect("a short table")
-            .to_le_bytes(),
-    );
-    for entry in table {
-        let offset = entry
-            .and_then(|index| at.get(index).copied())
-            .map_or(0, |at| small(start + at));
-        file.extend(offset.to_le_bytes());
-    }
-    file.extend(data);
-    file
-}
-
-/// A keyed track of `kind` and `usage` on joint `no`, `(value, frames)` each key, with `ex`.
-fn keyed(
-    kind: TrackType,
-    usage: u8,
-    no: u8,
-    ex: Option<ParamEx>,
-    keys: &[([f32; 4], u32)],
-) -> TrackSpec {
-    TrackSpec {
-        kind: kind.code(),
-        usage,
-        jnt_type: 0,
-        jnt_no: no,
-        value: [0.0; 4],
-        ex,
-        keys: keys
-            .iter()
-            .flat_map(|&(value, frames)| {
-                codec::encode(kind, value, frames, ex.as_ref()).expect("encodes")
-            })
-            .collect(),
-    }
-}
-
-/// A constant track of `usage` on joint `no`.
-fn constant(usage: u8, jnt_type: u8, no: u8, value: [f32; 4]) -> TrackSpec {
-    let kind = if usage == 0 || usage == 3 {
-        TrackType::Quaternion3Const
-    } else {
-        TrackType::Vector3Const
-    };
-    TrackSpec {
-        kind: kind.code(),
-        usage,
-        jnt_type,
-        jnt_no: no,
-        value,
-        ex: None,
-        keys: Vec::new(),
-    }
-}
-
-/// A rotation about x by `angle` radians.
-fn about_x(angle: f32) -> [f32; 4] {
-    Quat::from_rotation_x(angle).to_array()
-}
-
-/// The range and bottom of a `T_QUATKEY_48` track that turns about x up to 0.5 radians.
-const TURN: ParamEx = ParamEx {
-    range: [0.3, 0.0, 0.0, 0.05],
-    bottom: [0.0, 0.0, 0.0, 0.95],
+use motion_gltf::{edit_channel, edit_document, node_numbered, reordered, replace_channel, walk};
+use motion_lists::{
+    MotionSpec, On, TrackSpec, about_x, bobbing, constant, exported, imported, keyed, leg_document,
+    limb, lmt, motion, travelling, turning,
 };
-
-/// The hip (joint 0) turning about x over 5 frames, keyed at 0 and 4.
-fn turning() -> TrackSpec {
-    keyed(
-        TrackType::QuatKey48,
-        0,
-        0,
-        Some(TURN),
-        &[(about_x(0.0), 4), (about_x(0.4), 0)],
-    )
-}
-
-/// The hip's height over 5 frames.
-fn bobbing() -> TrackSpec {
-    keyed(
-        TrackType::LinearKey,
-        1,
-        0,
-        None,
-        &[([0.0, 100.0, 0.0, 0.0], 4), ([0.0, 98.0, 0.0, 0.0], 0)],
-    )
-}
-
-/// The root's travel: forward by 10 over 5 frames, and its rotation.
-fn travelling() -> Vec<TrackSpec> {
-    vec![
-        keyed(
-            TrackType::LinearKey,
-            4,
-            255,
-            None,
-            &[([0.0, 0.0, 0.0, 0.0], 4), ([0.0, 0.0, 10.0, 0.0], 0)],
-        ),
-        constant(3, 0, 255, [0.0, 0.0, 0.0, 1.0]),
-    ]
-}
-
-/// The leg's limb: the thigh (14) naming joint type 23, the foot's (16) target and rotation.
-fn limb() -> Vec<TrackSpec> {
-    vec![
-        constant(0, 23, 14, [0.0, 0.0, 0.0, 1.0]),
-        keyed(
-            TrackType::LinearKey,
-            1,
-            16,
-            None,
-            &[([-9.0, 27.0, 5.0, 0.0], 4), ([-9.0, 30.0, 8.0, 0.0], 0)],
-        ),
-        constant(0, 0, 16, [0.0, 0.0, 0.0, 1.0]),
-    ]
-}
-
-fn motion(tracks: Vec<TrackSpec>) -> MotionSpec {
-    MotionSpec {
-        frame_num: 5,
-        info: 0,
-        tracks,
-    }
-}
-
-/// A leg's model document as `model export` writes it: the hip (0) at 100 above the origin,
-/// the thigh (14), the knee (15) and the foot (16), each node's matrix its offset, one skin.
-fn leg_document(hip_matrix: Option<[f32; 16]>) -> Vec<u8> {
-    let joints: [(u8, Option<u32>, [f32; 3]); 4] = [
-        (0, None, [0.0, 100.0, 0.0]),
-        (14, Some(0), [-9.0, -13.0, 0.0]),
-        (15, Some(1), [0.0, -44.0, 0.0]),
-        (16, Some(2), [0.0, -44.0, 0.0]),
-    ];
-    let mut root = Root::default();
-    for (index, (no, parent, offset)) in joints.iter().enumerate() {
-        let mut matrix = [
-            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, offset[0], offset[1],
-            offset[2], 1.0,
-        ];
-        if index == 0
-            && let Some(hip) = hip_matrix
-        {
-            matrix = hip;
-        }
-        let extras = serde_json::json!({
-            "no": no, "parent": parent.unwrap_or(255), "symmetry": no,
-            "radius": 1.0, "length": 1.0, "offset": offset,
-        });
-        root.push(Node {
-            matrix: Some(matrix),
-            name: Some(format!("joint_{index}")),
-            extras: Some(
-                serde_json::value::RawValue::from_string(extras.to_string()).expect("JSON"),
-            ),
-            ..Node::default()
-        });
-    }
-    for (index, (_, parent, _)) in joints.iter().enumerate() {
-        if let Some(parent) = parent {
-            let child = Index::new(u32::try_from(index).expect("small"));
-            root.nodes[usize::try_from(*parent).expect("small")]
-                .children
-                .get_or_insert_with(Vec::new)
-                .push(child);
-        }
-    }
-    root.push(Skin {
-        extensions: None,
-        extras: None,
-        inverse_bind_matrices: None,
-        joints: (0..4).map(Index::new).collect(),
-        name: None,
-        skeleton: None,
-    });
-    let scene = root.push(Scene {
-        extensions: None,
-        extras: None,
-        name: None,
-        nodes: vec![Index::new(0)],
-    });
-    root.scene = Some(scene);
-    root.to_vec().expect("the document writes")
-}
-
-/// The rig a test exports on.
-#[derive(Clone, Copy, Debug)]
-enum On {
-    Leg,
-    NoModel,
-}
-
-/// `lists` exported on `on`, `root` as the root choice, as a GLB file.
-fn exported(lists: &[(&str, &[u8])], on: On, root: RootChoice) -> Result<Exported, String> {
-    let document = leg_document(None);
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
-    let rig = match on {
-        On::Leg => RigSource::Model(ModelDocument {
-            document: &document,
-            buffer: &no_buffer,
-        }),
-        On::NoModel => RigSource::None,
-    };
-    let sources: Vec<ListSource<'_>> = lists
-        .iter()
-        .map(|(name, bytes)| ListSource {
-            path: format!("{name}.lmt"),
-            name: (*name).to_owned(),
-            bytes,
-        })
-        .collect();
-    let options = ExportOptions {
-        motions: None,
-        root,
-        layout: Layout::Pc,
-        container: Container::Glb,
-        name: "out".to_owned(),
-        uri_prefix: String::new(),
-    };
-    export(&sources, &rig, &options).map_err(|error| error.0)
-}
-
-/// The lists of `document` and `exported`'s sidecar.
-fn imported(document: &[u8], exported: &Exported) -> Imported {
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
-    import(&ImportSource {
-        document,
-        buffer: &no_buffer,
-        sidecar: &exported.sidecar,
-    })
-    .expect("the lists import")
-}
+use rstest::rstest;
 
 #[rstest]
 #[case::one_motion(vec![motion(vec![turning(), bobbing()])], vec![Some(0)], On::Leg, &["x_000"])]
@@ -716,4 +415,191 @@ fn a_channel_s_keys_lay_its_track_out_again(
         }
     }
     assert_eq!(&bytes[..12], &original[..12]);
+}
+
+/// What an editor did to the document's nodes.
+#[derive(Clone, Copy, Debug)]
+enum Nodes {
+    /// The nodes in another order: the node at `order[k]` is node `k`.
+    Order([usize; 5]),
+    /// A node the export drives none of, with no channel.
+    ExtraStill,
+    /// A node the export drives none of, with a channel of the animation on it.
+    ExtraMoved,
+    /// The thigh's node under another name.
+    Renamed,
+    /// A second node under the thigh's name.
+    Twice,
+}
+
+/// The hip's rotation turned at every key, in `document`.
+fn hip_turned(document: &[u8]) -> Vec<u8> {
+    let turn = Quat::from_rotation_x(10f32.to_radians());
+    let hip = node_numbered(document, 0);
+    edit_channel(document, "x_000", hip, Property::Rotation, |_, q| {
+        let turned = Quat::from_slice(q) * turn;
+        q.copy_from_slice(&turned.to_array());
+    })
+}
+
+#[rstest]
+#[case::the_same_order(Nodes::Order([0, 1, 2, 3, 4]), None)]
+#[case::reversed(Nodes::Order([4, 3, 2, 1, 0]), None)]
+#[case::shuffled(Nodes::Order([2, 4, 0, 3, 1]), None)]
+#[case::an_extra_node(Nodes::ExtraStill, None)]
+#[case::an_extra_node_moved(
+    Nodes::ExtraMoved,
+    Some("moves `extra`, which the export has no joint for")
+)]
+#[case::a_missing_node(Nodes::Renamed, Some("no node named `joint_1`"))]
+#[case::a_duplicate_name(Nodes::Twice, Some("2 nodes named `joint_1`"))]
+fn a_document_s_nodes_are_found_by_name(#[case] nodes: Nodes, #[case] refused: Option<&str>) {
+    let original = lmt(&[motion(vec![turning(), bobbing()])], &[Some(0)]);
+    let exported =
+        exported(&[("x", &original)], On::Leg, RootChoice::InPlace).expect("the list exports");
+    let edited = hip_turned(&exported.document);
+    let wanted = imported(&edited, &exported);
+    assert_eq!(wanted.report[0].outcome, Outcome::ReEncoded);
+    let extra = |root: &mut gltf::json::Root, name: &str| {
+        root.push(Node {
+            name: Some(name.to_owned()),
+            ..Node::default()
+        })
+    };
+    let still = |root: &mut gltf::json::Root| {
+        extra(root, "extra");
+    };
+    let (untouched, document) = match nodes {
+        Nodes::Order(order) => (
+            reordered(&exported.document, &order),
+            reordered(&edited, &order),
+        ),
+        Nodes::ExtraStill => (
+            edit_document(&exported.document, still),
+            edit_document(&edited, still),
+        ),
+        Nodes::ExtraMoved => {
+            let moved = edit_document(&edited, |root| {
+                let node = extra(root, "extra");
+                let mut channel = root.animations[0].channels[0].clone();
+                channel.target.node = node;
+                root.animations[0].channels.push(channel);
+            });
+            (moved.clone(), moved)
+        }
+        Nodes::Renamed => {
+            let renamed = edit_document(&edited, |root| {
+                root.nodes[1].name = Some("thigh".to_owned());
+            });
+            (renamed.clone(), renamed)
+        }
+        Nodes::Twice => {
+            let twice = edit_document(&edited, |root| {
+                extra(root, "joint_1");
+            });
+            (twice.clone(), twice)
+        }
+    };
+    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let source = |document| ImportSource {
+        document,
+        buffer: &no_buffer,
+        sidecar: &exported.sidecar,
+    };
+    if let Some(text) = refused {
+        let error = import(&source(&document)).expect_err("refused");
+        assert!(error.0.contains(text), "{error}");
+        return;
+    }
+    let same = imported(&untouched, &exported);
+    assert!(same.lists[0].identical);
+    assert!(
+        same.report
+            .iter()
+            .all(|report| report.outcome == Outcome::Kept)
+    );
+    let back = imported(&document, &exported);
+    assert_eq!(back.report, wanted.report);
+    assert_eq!(back.lists[0].bytes, wanted.lists[0].bytes);
+}
+
+/// The leg's limb with the thigh's rotation keyed in `kind`: the thigh (14) naming joint type
+/// 23, the foot's (16) target and rotation.
+fn keyed_limb(kind: TrackType) -> Vec<TrackSpec> {
+    let thigh = TrackSpec {
+        jnt_type: 23,
+        ..fitted(kind, 0, 14, &[(about_x(0.0), 4), (about_x(0.2), 0)])
+    };
+    let mut tracks = limb();
+    tracks[0] = thigh;
+    tracks
+}
+
+#[rstest]
+#[case::the_parent_applied(TrackType::QuatKey48, Quat::from_rotation_x(0.1), None)]
+#[case::the_parent_past_a_step_of_its_codec(
+    TrackType::QAxisX32,
+    Quat::from_rotation_z(0.1),
+    Some("the limb of joints 14, 15 and 16 is written together, and its track 0 was not applied")
+)]
+fn a_limb_s_tracks_are_written_together(
+    #[case] kind: TrackType,
+    #[case] turn: Quat,
+    #[case] held_back: Option<&str>,
+) {
+    let original = lmt(&[motion(keyed_limb(kind))], &[Some(0)]);
+    let exported =
+        exported(&[("x", &original)], On::Leg, RootChoice::InPlace).expect("the list exports");
+    assert!(imported(&exported.document, &exported).lists[0].identical);
+    let thigh = node_numbered(&exported.document, 14);
+    let document = edit_channel(
+        &exported.document,
+        "x_000",
+        thigh,
+        Property::Rotation,
+        |_, q| {
+            let turned = Quat::from_slice(q) * turn;
+            q.copy_from_slice(&turned.to_array());
+        },
+    );
+    let back = imported(&document, &exported);
+    let outcomes: Vec<&Outcome> = back.report.iter().map(|report| &report.outcome).collect();
+    let Some(text) = held_back else {
+        for outcome in &outcomes {
+            assert!(
+                matches!(outcome, Outcome::ReEncoded | Outcome::Relaid(_)),
+                "{outcomes:?}"
+            );
+        }
+        let again = exported_again(&back.lists[0].bytes);
+        let thigh_of = |document: &[u8]| walk(document, "x_000");
+        let (asked, given) = (thigh_of(&document), thigh_of(&again));
+        assert_eq!(asked.frames.len(), given.frames.len());
+        for (asked, given) in asked.frames.iter().zip(&given.frames) {
+            for (a, g) in asked.iter().zip(given) {
+                assert!(a.abs_diff_eq(*g, 0.05), "{a:?} {g:?}");
+            }
+        }
+        return;
+    };
+    assert!(
+        matches!(outcomes[0], Outcome::NotApplied(why) if why.contains("within one step")),
+        "{outcomes:?}"
+    );
+    assert!(
+        matches!(outcomes[1], Outcome::NotApplied(why) if why.contains(text)),
+        "{outcomes:?}"
+    );
+    assert!(
+        matches!(outcomes[2], Outcome::NotApplied(_)),
+        "{outcomes:?}"
+    );
+    assert_eq!(back.lists[0].bytes, original);
+}
+
+/// The list `bytes` exported on the leg, its document.
+fn exported_again(bytes: &[u8]) -> Vec<u8> {
+    exported(&[("x", bytes)], On::Leg, RootChoice::InPlace)
+        .expect("the list exports again")
+        .document
 }
