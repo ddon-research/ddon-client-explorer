@@ -126,8 +126,8 @@ fn buffer(variables: Vec<Variable>, words: usize) -> ObjectBody {
 }
 
 /// An effect-file object `name` of `kind`.
-fn object(name: &str, kind: u8, body: ObjectBody) -> Option<Object> {
-    Some(Object {
+fn object(name: &str, kind: u8, body: ObjectBody) -> Object {
+    Object {
         name: Some(Text::from(name)),
         sname: None,
         kind,
@@ -136,17 +136,17 @@ fn object(name: &str, kind: u8, body: ObjectBody) -> Option<Object> {
         index: 0,
         hash: 0,
         body,
-    })
+    }
 }
 
 /// The fixture's effect file with `objects` from object 3.
-fn effect_with(objects: [Option<Object>; 5]) -> Effect {
+fn effect_with(objects: [Object; 5]) -> Effect {
     let layout = extra(
         vec![element("TexCoord", 0, Format::F16, 2, 12)],
         &[0, 0x38, 0, 0x3c],
     );
     let mut effect = effect(&layout);
-    effect.objects.extend(objects);
+    effect.objects.extend(objects.map(Some));
     effect
 }
 
