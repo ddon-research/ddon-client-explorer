@@ -21,6 +21,7 @@ use ddon_client::scheduler::{Problem, Schedule, Scheduler, Unit, Value};
 use ddon_client::sky::{Sky, StarCatalog};
 use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_list::StageList;
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -463,20 +464,33 @@ fn every_scheduler_s_data_is_checked() {
         .iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "sdl"))
         .collect();
+    // The files are read in parallel; their outcomes keep the paths' order, so the first that
+    // fails is the first in path order.
+    let checked: Vec<_> = files
+        .par_iter()
+        .map(|path| {
+            std::fs::read(path).map(|bytes| {
+                Scheduler::read(&bytes, Layout::Pc).map(|scheduler| match scheduler {
+                    Scheduler::V22(schedule) => Some(scheduler_warnings(&schedule)),
+                    Scheduler::Unknown { .. } => None,
+                })
+            })
+        })
+        .collect();
     let mut counts = BTreeMap::<(&str, String), usize>::new();
     let mut events = 0;
-    for path in &files {
+    for (path, warnings) in files.iter().zip(checked) {
         let group = if shown(path, &rom).replace('\\', "/").starts_with("event/") {
             events += 1;
             "event"
         } else {
             "other"
         };
-        let schedule = schedule(&std::fs::read(path).expect("the file reads"));
-        for warning in schedule.warnings() {
-            let kind = match warning.problem {
-                Problem::UnknownClass { type_id } => format!("an unknown class {type_id:08x}"),
-            };
+        let warnings = warnings
+            .expect("the file reads")
+            .expect("reads")
+            .expect("a scheduler of version 22");
+        for kind in warnings {
             *counts.entry((group, kind)).or_default() += 1;
         }
     }
@@ -489,6 +503,16 @@ fn every_scheduler_s_data_is_checked() {
         eprintln!("conformance: rScheduler data check: {group}: {kind}: {count}");
     }
     assert_eq!((files.len(), events), (2476, 538));
+}
+
+/// What each of a schedule's data warnings is.
+fn scheduler_warnings(schedule: &Schedule) -> Vec<String> {
+    let warnings = schedule.warnings().into_iter();
+    warnings
+        .map(|warning| match warning.problem {
+            Problem::UnknownClass { type_id } => format!("an unknown class {type_id:08x}"),
+        })
+        .collect()
 }
 
 /// The box around stage 200's four collision meshes, in centimetres: each axis's least and
@@ -569,23 +593,36 @@ fn every_navigation_mesh_s_data_is_checked() {
         .iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "nav"))
         .collect();
+    // The files are read in parallel; their outcomes keep the paths' order, so the first that
+    // fails is the first in path order.
+    let checked: Vec<_> = files
+        .par_iter()
+        .map(|path| {
+            std::fs::read(path).map(|bytes| {
+                NavigationMesh::read(&bytes, Layout::Pc).map(|navigation| {
+                    let mesh = navigation.mesh()?;
+                    let kinds = mesh.warnings().into_iter().map(|warning| match warning {
+                        Warning::Vertex { .. } => "a polygon's vertex past the vertices",
+                        Warning::Link { .. } => "a link naming no node",
+                        Warning::Object { .. } => "a quad tree object naming no node",
+                    });
+                    Some((mesh.vertices().len(), mesh.polygons().len(), kinds.collect()))
+                })
+            })
+        })
+        .collect();
     let mut counts = BTreeMap::<&str, usize>::new();
     let (mut vertices, mut polygons) = (0, 0);
-    for path in &files {
-        let bytes = std::fs::read(path).expect("the file reads");
-        let navigation = NavigationMesh::read(&bytes, Layout::Pc).expect("reads");
-        let Some(mesh) = navigation.mesh() else {
+    for mesh in checked {
+        let mesh: Option<(usize, usize, Vec<&str>)> =
+            mesh.expect("the file reads").expect("reads");
+        let Some((mesh_vertices, mesh_polygons, kinds)) = mesh else {
             *counts.entry("a version with no layout").or_default() += 1;
             continue;
         };
-        vertices += mesh.vertices().len();
-        polygons += mesh.polygons().len();
-        for warning in mesh.warnings() {
-            let kind = match warning {
-                Warning::Vertex { .. } => "a polygon's vertex past the vertices",
-                Warning::Link { .. } => "a link naming no node",
-                Warning::Object { .. } => "a quad tree object naming no node",
-            };
+        vertices += mesh_vertices;
+        polygons += mesh_polygons;
+        for kind in kinds {
             *counts.entry(kind).or_default() += 1;
         }
     }
