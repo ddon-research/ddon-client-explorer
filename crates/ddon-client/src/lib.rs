@@ -28,13 +28,13 @@
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
 //! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
-//! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
+//! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
 //! [`zone`], [`navigation`] (rNavigationMesh), [`scheduler`], [`montage`] (rDDOModelMontage), [`parts_info`] (rPlPartsInfo,
-//! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit),
+//! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
 //! (rShaderPackage); [`parts_display`], which parts a character draws; [`catalog`], which class reads which file; [`container`], the archives
@@ -44,6 +44,7 @@
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
 
+pub mod browser_font;
 mod bytes;
 pub mod catalog;
 pub mod character_edit;
@@ -56,7 +57,10 @@ pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
 mod float;
+pub mod gui;
+pub mod gui_font;
 pub mod gui_message;
+pub mod item_list;
 pub mod material;
 pub mod model;
 pub mod montage;

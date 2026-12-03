@@ -1,0 +1,1620 @@
+{
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "description": "`nGUI::ACTION`: a property set on an object while a process runs.",
+      "properties": {
+        "action_type": {
+          "description": "`type`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "object_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prop_name_offset": {
+          "description": "`propNameOffset`: the property's name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "substitution_index": {
+          "description": "`substitutionIndex`, or `value` as a signed word.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action_type",
+        "object_index",
+        "substitution_index",
+        "prop_name_offset"
+      ],
+      "type": "object"
+    },
+    "Animation": {
+      "additionalProperties": false,
+      "description": "`nGUI::ANIMATION`: one animation, its objects and sequences as ranges of the object and\nsequence lists.",
+      "properties": {
+        "animate_param_num": {
+          "description": "`animateParamNum`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "drawable_object_num": {
+          "description": "`drawableObjectNum`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`: the name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "object_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "object_num": {
+          "description": "`objectNum`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sequence_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sequence_num": {
+          "description": "`sequenceNum`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "object_num",
+        "sequence_num",
+        "drawable_object_num",
+        "animate_param_num",
+        "object_index",
+        "name_offset",
+        "sequence_index"
+      ],
+      "type": "object"
+    },
+    "CameraSetting": {
+      "additionalProperties": false,
+      "description": "`nGUI::CAMERA_SETTING`: a 3D screen's camera.",
+      "properties": {
+        "camera_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "camera_up": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "far_plane": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "near_plane": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "near_plane",
+        "far_plane",
+        "camera_pos",
+        "target_pos",
+        "camera_up",
+        "name_offset"
+      ],
+      "type": "object"
+    },
+    "ControlPoint": {
+      "additionalProperties": false,
+      "description": "`cGUIObj2D::mControlPoint` (4 bits): the point of the object its position places,\n`getControlPointH` in bits 0-1 and `getControlPointV` in bits 2-3, each left (top), centre\nor right (bottom).",
+      "properties": {
+        "horizontal": {
+          "$ref": "#/$defs/Horizontal"
+        },
+        "vertical": {
+          "$ref": "#/$defs/Vertical"
+        }
+      },
+      "required": [
+        "horizontal",
+        "vertical"
+      ],
+      "type": "object"
+    },
+    "Flow": {
+      "additionalProperties": false,
+      "description": "`nGUI::FLOW`: a node of the flow graph; its last word is the next node, process, input,\nswitch or function by index, as `type` (`nGUI::FLOW_TYPE`) says.",
+      "properties": {
+        "attr": {
+          "description": "`attr`: `ATTR_SKIPPABLE` 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flow_type": {
+          "description": "`type`: `nGUI::FLOW_TYPE`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`: the name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_index": {
+          "description": "`nextIndex`, `processIndex`, `inputIndex`, `switchIndex` or `functionIndex`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "flow_type",
+        "attr",
+        "name_offset",
+        "next_index"
+      ],
+      "type": "object"
+    },
+    "FlowConditions": {
+      "additionalProperties": false,
+      "description": "`nGUI::FLOW_INPUT` and `nGUI::FLOW_SWITCH`: a flow node's conditions, a range of the input\nor switch conditions.",
+      "properties": {
+        "condition_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "condition_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "condition_num",
+        "condition_index"
+      ],
+      "type": "object"
+    },
+    "FlowFunction": {
+      "additionalProperties": false,
+      "description": "`nGUI::FLOW_FUNCTION`: a called sub-flow, its start and the node after it by index.",
+      "properties": {
+        "next_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_index",
+        "next_index"
+      ],
+      "type": "object"
+    },
+    "FlowProcess": {
+      "additionalProperties": false,
+      "description": "`nGUI::FLOW_PROCESS`: a flow node that plays parameters and actions for a time.",
+      "properties": {
+        "action_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "action_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "end_condition_param": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "end_condition_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_loop": {
+          "description": "`isLoop`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_start": {
+          "description": "`loopStart`, 24 bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "is_loop",
+        "loop_start",
+        "total_frame",
+        "param_num",
+        "param_index",
+        "action_num",
+        "end_condition_type",
+        "end_condition_param",
+        "next_index",
+        "action_index"
+      ],
+      "type": "object"
+    },
+    "GeneralResource": {
+      "additionalProperties": false,
+      "description": "`nGUI::GENERALRESOURCE`: a resource of any class the screen loads, by id, class and path.",
+      "properties": {
+        "dti_id": {
+          "description": "`dtiId`: the resource's class.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_offset": {
+          "description": "`pathOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "dti_id",
+        "path_offset"
+      ],
+      "type": "object"
+    },
+    "Gui": {
+      "description": "A screen file: `magic`, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`rGUI::VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V21f13": {
+              "$ref": "#/$defs/Screen"
+            }
+          },
+          "required": [
+            "V21f13"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Horizontal": {
+      "description": "A horizontal alignment: `nGUI::LETTER_HALIGN`'s order, left, centre, right.",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "InitParam": {
+      "additionalProperties": false,
+      "description": "`nGUI::INIT_PARAM`: a property's value when its object, sequence or instance starts.",
+      "properties": {
+        "param_type": {
+          "description": "`paramType`, 8 bits: `nGUI::PARAM_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prop_name_offset": {
+          "description": "`propNameOffset`: the property's name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "$ref": "#/$defs/Value",
+          "description": "`valueOffset`, resolved by `paramType`."
+        }
+      },
+      "required": [
+        "param_type",
+        "prop_name_offset",
+        "value"
+      ],
+      "type": "object"
+    },
+    "InputCondition": {
+      "additionalProperties": false,
+      "description": "`nGUI::INPUT_CONDITION`: the flow node an input leads to, by index.",
+      "properties": {
+        "next_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "next_index"
+      ],
+      "type": "object"
+    },
+    "Instance": {
+      "additionalProperties": false,
+      "description": "`nGUI::INSTANCE`: a placed animation or group, its siblings and children by index.",
+      "properties": {
+        "attr": {
+          "description": "`attr`: `ATTR_HITTEST` 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "child_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dti_id": {
+          "description": "`dtiId`: the instance's class.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "extend_data_offset": {
+          "description": "`extendDataOffset`: the class's own data in the extend data, 0xffffffff for none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_param_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_param_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`: the name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "attr",
+        "next_index",
+        "child_index",
+        "init_param_num",
+        "name_offset",
+        "dti_id",
+        "init_param_index",
+        "extend_data_offset"
+      ],
+      "type": "object"
+    },
+    "Key": {
+      "additionalProperties": false,
+      "description": "`nGUI::KEY`: one key of a parameter.",
+      "properties": {
+        "curve_offset": {
+          "description": "`curveOffset`: a `MODE_HERMITE2` key's curve in the extend data.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frame": {
+          "description": "`frame`, 24 bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mode": {
+          "description": "`mode`, 8 bits: `nGUI::KEY::MODE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "frame",
+        "mode",
+        "curve_offset"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Linked": {
+      "additionalProperties": false,
+      "description": "`nGUI::FONT`, `nGUI::MESSAGE` and `nGUI::GUIRESOURCE`: an rGUIFont, rGUIMessage or rGUI\nthe screen loads, by id and path; the load fills in the pointer.",
+      "properties": {
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_offset": {
+          "description": "`pathOffset`, 0xffffffff for a path set at run time.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "path_offset"
+      ],
+      "type": "object"
+    },
+    "ObjSequence": {
+      "additionalProperties": false,
+      "description": "`nGUI::OBJ_SEQUENCE`: an object's settings in one sequence, its parameters as ranges.",
+      "properties": {
+        "attr": {
+          "description": "`attr`, 16 bits: `ATTR_LOOP` 1, `ATTR_FIX_FRAME` 2.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frame_count": {
+          "description": "`frameCount`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_param_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_param_num": {
+          "description": "`initParamNum`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_start": {
+          "description": "`loopStart`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_num": {
+          "description": "`paramNum`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attr",
+        "init_param_num",
+        "param_num",
+        "loop_start",
+        "frame_count",
+        "init_param_index",
+        "param_index"
+      ],
+      "type": "object"
+    },
+    "Object2": {
+      "additionalProperties": false,
+      "description": "`nGUI::OBJECT`: one object of an animation, its siblings and children by index, its class\nby DTI id, and its parameters and per-sequence settings as ranges.",
+      "properties": {
+        "animate_param_num": {
+          "description": "`animateParamNum`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "child_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dti_id": {
+          "description": "`dtiId`: the object's class.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "extend_data_offset": {
+          "description": "`extendDataOffset`: the class's own data in the extend data, 0xffffffff for none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_param_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_param_num": {
+          "description": "`initParamNum`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`: the name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "obj_sequence_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "init_param_num",
+        "animate_param_num",
+        "next_index",
+        "child_index",
+        "name_offset",
+        "dti_id",
+        "init_param_index",
+        "obj_sequence_index",
+        "extend_data_offset"
+      ],
+      "type": "object"
+    },
+    "Param2": {
+      "additionalProperties": false,
+      "description": "`nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and\nits values a run in a value pool.",
+      "properties": {
+        "frame_offset": {
+          "description": "`frameOffset`: the first key's index in the key list.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key_num": {
+          "description": "`keyNum`, 9 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_type": {
+          "description": "`paramType`, 8 bits: `nGUI::PARAM_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prop_name_offset": {
+          "description": "`propNameOffset`: the property's name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "$ref": "#/$defs/Value",
+          "description": "`valueOffset`, resolved by `paramType`: the first key's value."
+        }
+      },
+      "required": [
+        "param_type",
+        "key_num",
+        "parent_id",
+        "prop_name_offset",
+        "frame_offset",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Screen": {
+      "additionalProperties": false,
+      "description": "Version 0x21f13's `HEADER` after `version`, and its sections.",
+      "properties": {
+        "attr": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "base_z": {
+          "description": "`baseZ`, 2 bits: `nGUI::BASE_Z`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flow_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "font_filter_num": {
+          "description": "`fontFilterNum`: the filters the font filter bytes hold.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "framerate_mode": {
+          "description": "`framerateMode`, 1 bit: `nGUI::FRAMERATE_MODE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inst_exe_param_num": {
+          "description": "`instExeParamNum`: the parameters from `instExeParamOffset` on that instances run.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inst_exe_param_offset": {
+          "description": "`instExeParamOffset`: the first parameter instances run, by index.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "instance_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "language_setting_no": {
+          "description": "`languageSettingNo`, 2 bits: `nGUI::LANGUAGE_SETTING`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sections": {
+          "$ref": "#/$defs/Sections",
+          "description": "The sections after the header."
+        },
+        "start_flow_index": {
+          "description": "`startFlowIndex`: the flow that starts the screen, by index.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_instance_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "update_time": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "variable_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vertex_buffer_size": {
+          "description": "`vertexBufferSize`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "view_size": {
+          "description": "`viewSize`: the screen's width and height.",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "attr",
+        "update_time",
+        "instance_id",
+        "flow_id",
+        "variable_id",
+        "start_instance_index",
+        "font_filter_num",
+        "inst_exe_param_num",
+        "vertex_buffer_size",
+        "base_z",
+        "framerate_mode",
+        "language_setting_no",
+        "view_size",
+        "start_flow_index",
+        "inst_exe_param_offset",
+        "sections"
+      ],
+      "type": "object"
+    },
+    "SectionName": {
+      "description": "A section of the file.",
+      "enum": [
+        "animations",
+        "sequences",
+        "objects",
+        "obj_sequences",
+        "init_params",
+        "params",
+        "instances",
+        "flows",
+        "flow_processes",
+        "flow_inputs",
+        "flow_switches",
+        "flow_functions",
+        "actions",
+        "input_conditions",
+        "switch_operators",
+        "switch_conditions",
+        "variables",
+        "textures",
+        "fonts",
+        "font_filters",
+        "messages",
+        "gui_resources",
+        "general_resources",
+        "camera_settings",
+        "keys",
+        "values8",
+        "values32",
+        "values128",
+        "extend_data",
+        "strings",
+        "vertices"
+      ],
+      "type": "string"
+    },
+    "Sections": {
+      "additionalProperties": false,
+      "description": "The sections after the header: the records of each list, and the pools and blocks the\nrecords point into, kept as bytes.",
+      "properties": {
+        "absent": {
+          "description": "The sections the file does not have, their offset 0; each is empty.",
+          "items": {
+            "$ref": "#/$defs/SectionName"
+          },
+          "type": "array"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array"
+        },
+        "animations": {
+          "items": {
+            "$ref": "#/$defs/Animation"
+          },
+          "type": "array"
+        },
+        "camera_settings": {
+          "items": {
+            "$ref": "#/$defs/CameraSetting"
+          },
+          "type": "array"
+        },
+        "extend_data": {
+          "contentEncoding": "base64",
+          "description": "The classes' own data (`pExtendData`), each object's and instance's at its offset.",
+          "type": "string"
+        },
+        "flow_functions": {
+          "items": {
+            "$ref": "#/$defs/FlowFunction"
+          },
+          "type": "array"
+        },
+        "flow_inputs": {
+          "items": {
+            "$ref": "#/$defs/FlowConditions"
+          },
+          "type": "array"
+        },
+        "flow_processes": {
+          "items": {
+            "$ref": "#/$defs/FlowProcess"
+          },
+          "type": "array"
+        },
+        "flow_switches": {
+          "items": {
+            "$ref": "#/$defs/FlowConditions"
+          },
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "$ref": "#/$defs/Flow"
+          },
+          "type": "array"
+        },
+        "font_filters": {
+          "contentEncoding": "base64",
+          "description": "The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them as a stream of\nwords whose layout each filter's class reads.",
+          "type": "string"
+        },
+        "fonts": {
+          "items": {
+            "$ref": "#/$defs/Linked"
+          },
+          "type": "array"
+        },
+        "general_resources": {
+          "items": {
+            "$ref": "#/$defs/GeneralResource"
+          },
+          "type": "array"
+        },
+        "gui_resources": {
+          "items": {
+            "$ref": "#/$defs/Linked"
+          },
+          "type": "array"
+        },
+        "init_params": {
+          "items": {
+            "$ref": "#/$defs/InitParam"
+          },
+          "type": "array"
+        },
+        "input_conditions": {
+          "items": {
+            "$ref": "#/$defs/InputCondition"
+          },
+          "type": "array"
+        },
+        "instances": {
+          "items": {
+            "$ref": "#/$defs/Instance"
+          },
+          "type": "array"
+        },
+        "keys": {
+          "items": {
+            "$ref": "#/$defs/Key"
+          },
+          "type": "array"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/Linked"
+          },
+          "type": "array"
+        },
+        "obj_sequences": {
+          "items": {
+            "$ref": "#/$defs/ObjSequence"
+          },
+          "type": "array"
+        },
+        "objects": {
+          "items": {
+            "$ref": "#/$defs/Object2"
+          },
+          "type": "array"
+        },
+        "params": {
+          "items": {
+            "$ref": "#/$defs/Param2"
+          },
+          "type": "array"
+        },
+        "sequences": {
+          "items": {
+            "$ref": "#/$defs/Sequence2"
+          },
+          "type": "array"
+        },
+        "strings": {
+          "contentEncoding": "base64",
+          "description": "The names and paths, NUL-terminated, at the offsets the records hold (`pString`).",
+          "type": "string"
+        },
+        "switch_conditions": {
+          "items": {
+            "$ref": "#/$defs/SwitchCondition"
+          },
+          "type": "array"
+        },
+        "switch_operators": {
+          "items": {
+            "$ref": "#/$defs/SwitchOperator"
+          },
+          "type": "array"
+        },
+        "textures": {
+          "items": {
+            "$ref": "#/$defs/Texture2"
+          },
+          "type": "array"
+        },
+        "values128": {
+          "contentEncoding": "base64",
+          "description": "The 128-bit values (`pKeyValue128`).",
+          "type": "string"
+        },
+        "values32": {
+          "contentEncoding": "base64",
+          "description": "The 32-bit values (`pKeyValue32`).",
+          "type": "string"
+        },
+        "values8": {
+          "contentEncoding": "base64",
+          "description": "The 8-bit values (`pKeyValue8`).",
+          "type": "string"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/Variable2"
+          },
+          "type": "array"
+        },
+        "vertices": {
+          "contentEncoding": "base64",
+          "description": "The `nGUI::VERTEX`es (`pVertex`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "animations",
+        "sequences",
+        "objects",
+        "obj_sequences",
+        "init_params",
+        "params",
+        "instances",
+        "flows",
+        "flow_processes",
+        "flow_inputs",
+        "flow_switches",
+        "flow_functions",
+        "actions",
+        "input_conditions",
+        "switch_operators",
+        "switch_conditions",
+        "variables",
+        "textures",
+        "fonts",
+        "font_filters",
+        "messages",
+        "gui_resources",
+        "general_resources",
+        "camera_settings",
+        "keys",
+        "values8",
+        "values32",
+        "values128",
+        "extend_data",
+        "strings",
+        "vertices"
+      ],
+      "type": "object"
+    },
+    "Sequence2": {
+      "additionalProperties": false,
+      "description": "`nGUI::SEQUENCE`: a named state of an animation, its length in frames.",
+      "properties": {
+        "frame_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`: the name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "frame_count",
+        "name_offset"
+      ],
+      "type": "object"
+    },
+    "SwitchCondition": {
+      "additionalProperties": false,
+      "description": "`nGUI::SWITCH_CONDITION`: a branch of a switch, its comparisons a range of the operators.",
+      "properties": {
+        "condition_type": {
+          "description": "`type`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "operator_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "operator_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "condition_type",
+        "operator_num",
+        "next_index",
+        "operator_index"
+      ],
+      "type": "object"
+    },
+    "SwitchOperator": {
+      "additionalProperties": false,
+      "description": "`nGUI::SWITCH_OPERATOR`: one comparison of a switch condition.",
+      "properties": {
+        "object_index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "operator_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "operator_type",
+        "object_index"
+      ],
+      "type": "object"
+    },
+    "TextLayout": {
+      "additionalProperties": false,
+      "description": "`cGUIObjMessage::mLayout` (8 bits): where the text sits in its box, the horizontal\nalignment in bits 0-3 and the vertical in bits 4-7.",
+      "properties": {
+        "horizontal": {
+          "$ref": "#/$defs/Horizontal"
+        },
+        "vertical": {
+          "$ref": "#/$defs/Vertical"
+        }
+      },
+      "required": [
+        "horizontal",
+        "vertical"
+      ],
+      "type": "object"
+    },
+    "Texture2": {
+      "additionalProperties": false,
+      "description": "`nGUI::TEXTURE`: a texture the screen draws from, its path and name offsets in the string\npool, 0xffffffff for none. The PC record is 0x40 bytes like the PS4's: its last 12 are zero.",
+      "properties": {
+        "b": {
+          "description": "`b`, 16 bits.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "clamp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inv_size": {
+          "description": "`invSize`: one over the texture's width and height.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "l": {
+          "description": "`l`, 16 bits: the rectangle's left edge in the texture's pixels.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_offset": {
+          "description": "`pathOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "r": {
+          "description": "`r`, 16 bits.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "resize": {
+          "description": "`resize`, 1 bit.",
+          "type": "boolean"
+        },
+        "rtype": {
+          "description": "`rtype`, 2 bits: `RTYPE_TEXTURE` 0, `RTYPE_RENDERTARGET` 1.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "t": {
+          "description": "`t`, 16 bits.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rtype",
+        "resize",
+        "l",
+        "t",
+        "r",
+        "b",
+        "clamp",
+        "inv_size",
+        "path_offset",
+        "name_offset"
+      ],
+      "type": "object"
+    },
+    "Value": {
+      "description": "The value of a parameter: where `setData` points `pValue` (`INIT_PARAM`) or `keyValue`\n(`PARAM`), by the parameter's `paramType`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "An offset into the 8-bit values (`PARAM_TYPE_BOOL`).",
+          "properties": {
+            "pool8": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pool8"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An offset into the 32-bit values (the integers, floats and ids).",
+          "properties": {
+            "pool32": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pool32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An offset into the 128-bit values (`PARAM_TYPE_VECTOR`).",
+          "properties": {
+            "pool128": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pool128"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The word as the file holds it, for a type outside `setData`'s switch: the value itself\nfor `PARAM_TYPE_INIT_BOOL` and `PARAM_TYPE_INIT_INT` (the union's `bValue` and `iValue`),\nan offset no pool resolves for the others.",
+          "properties": {
+            "inline": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "inline"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An `INIT_INT` named `ControlPoint`: `cGUIObj2D::mControlPoint`.",
+          "properties": {
+            "control_point": {
+              "$ref": "#/$defs/ControlPoint"
+            }
+          },
+          "required": [
+            "control_point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An `INIT_INT` named `Layout`: `cGUIObjMessage::mLayout`.",
+          "properties": {
+            "text_layout": {
+              "$ref": "#/$defs/TextLayout"
+            }
+          },
+          "required": [
+            "text_layout"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Variable2": {
+      "additionalProperties": false,
+      "description": "`nGUI::VARIABLE`: a screen variable, its class (`cGUIVarInt` or `cGUIVarFloat`) by DTI\nid and its initial value and range as that class reads them.",
+      "properties": {
+        "dti_id": {
+          "description": "`dtiId`: the variable's class.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init": {
+          "description": "`iInit` or `fInit`, as its bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_loop_value": {
+          "description": "`isLoopValue`, 1 bit.",
+          "type": "boolean"
+        },
+        "max": {
+          "description": "`iMax` or `fMax`, as its bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min": {
+          "description": "`iMin` or `fMin`, as its bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_offset": {
+          "description": "`nameOffset`: the name's offset in the string pool.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "is_loop_value",
+        "name_offset",
+        "dti_id",
+        "init",
+        "min",
+        "max"
+      ],
+      "type": "object"
+    },
+    "Vertical": {
+      "description": "A vertical alignment: `nGUI::LETTER_VALIGN`'s order, top, centre, bottom, baseline.",
+      "enum": [
+        "top",
+        "center",
+        "bottom",
+        "baseline"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rGUI"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "gui": {
+              "$ref": "#/$defs/Gui"
+            }
+          },
+          "required": [
+            "gui"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rGUI",
+  "type": "object"
+}

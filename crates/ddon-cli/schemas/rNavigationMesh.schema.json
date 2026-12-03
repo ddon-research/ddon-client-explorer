@@ -340,7 +340,7 @@
       ],
       "type": "object"
     },
-    "List12": {
+    "List14": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "int32",
@@ -348,14 +348,14 @@
       },
       "type": "array"
     },
-    "List13": {
+    "List15": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/LinkInfo"
       },
       "type": "array"
     },
-    "List14": {
+    "List16": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/QuadObject"
@@ -524,11 +524,11 @@
           "description": "`mLength`."
         },
         "links": {
-          "$ref": "#/$defs/List13",
+          "$ref": "#/$defs/List15",
           "description": "`mpLinkInformation`, after its count `mNumberOfLink`."
         },
         "polygon": {
-          "$ref": "#/$defs/List12",
+          "$ref": "#/$defs/List14",
           "description": "`mPolygonArea.mpVertexIndex`, after its count `mPolygonArea.mNumberOfIndex`: indices into\nthe vertices."
         }
       },
@@ -598,7 +598,7 @@
       "description": "`cAITreeBase::Node`: a cell and the objects (nodes of the mesh) in it.",
       "properties": {
         "objects": {
-          "$ref": "#/$defs/List14",
+          "$ref": "#/$defs/List16",
           "description": "`mpObjectList`, after its count `mNumberOfObject`."
         }
       },

@@ -5,6 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+use ddon_cli::texture::Coverage;
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
@@ -338,4 +339,292 @@ fn inputs_whose_outputs_would_be_one_file_are_refused() {
     let written: Vec<_> = std::fs::read_dir(&out).expect("the output").collect();
     assert_eq!(written.len(), 1);
     assert!(out.join("other.dds").is_file());
+}
+
+/// Runs `texture <pictures> --from <from> --like like.tex --out back.tex` in a folder of its
+/// own; returns the result, the output and `back.tex`'s bytes if it was written.
+fn import_args(
+    like: &Texture,
+    from: &str,
+    pictures: &[Vec<u8>],
+) -> (Result<(), Failure>, String, Option<Vec<u8>>) {
+    let root = TempDir::new().expect("a temporary folder");
+    write_tex(root.path(), "like.tex", like);
+    let names: Vec<_> = (0..pictures.len())
+        .map(|index| root.path().join(format!("picture.{index}.{from}")))
+        .collect();
+    for (name, bytes) in names.iter().zip(pictures) {
+        std::fs::write(name, bytes).expect("the picture writes");
+    }
+    let (like, out) = (root.path().join("like.tex"), root.path().join("back.tex"));
+    let mut args = vec!["texture"];
+    args.extend(names.iter().map(|name| text(name)));
+    args.extend(["--from", from, "--like", text(&like), "--out", text(&out)]);
+    let (result, output) = run_args(&args);
+    (result, output, std::fs::read(out).ok())
+}
+
+/// The DDS `texture --to dds` writes for `texture`.
+fn dds(texture: &Texture) -> Vec<u8> {
+    ddon_cli::texture::to_dds(texture, Layout::Pc).expect("the texture converts to DDS")
+}
+
+/// The mip-0 PNGs `texture --to png` writes for `texture`.
+fn pngs(texture: &Texture) -> Vec<Vec<u8>> {
+    ddon_cli::texture::to_png(texture, Layout::Pc, 0, Coverage::Colour)
+        .expect("the texture converts to PNG")
+}
+
+/// A PNG of `width` × `height` grey pixels.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(width, height, image::Rgba([128, 128, 128, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .expect("the PNG encodes");
+    bytes.into_inner()
+}
+
+#[rstest]
+#[case::bc1_one_level(texture(20, 1, 1, &bc1(RED)), "BC1_UNORM_SRGB")]
+#[case::a_cube_map_of_three_levels(texture(20, 6, 3, &bc1(BLUE)), "BC1_UNORM_SRGB")]
+#[case::an_array_of_two_layers(texture(24, 2, 2, &bc3(7, GREEN)), "BC3_UNORM_SRGB")]
+#[case::padded_rows(
+    Texture::V209d(Image {
+        subresources: vec![(0..16).collect(), vec![20, 21, 0, 0, 22, 23, 0, 0], vec![30, 0, 0, 0]],
+        ..image(44, 1, 3, &[])
+    }),
+    "R8_UNORM"
+)]
+#[case::linear_version(Texture::Va09d(image(40, 1, 1, &[1, 2, 3, 4].repeat(16))), "B8G8R8A8_UNORM_SRGB")]
+fn a_texture_comes_back_from_its_dds_byte_for_byte(#[case] source: Texture, #[case] name: &str) {
+    let (result, output, back) = import_args(&source, "dds", &[dds(&source)]);
+    assert!(result.is_ok(), "{output}");
+    assert_eq!(
+        output,
+        format!("pixels\tstored: the DDS's blocks byte for byte\nformat\t{name}\t1\nimported\t1\n")
+    );
+    let written = source.write(Layout::Pc).expect("the texture writes");
+    assert_eq!(back, Some(written));
+}
+
+#[rstest]
+#[case::bc1_colour(texture(20, 1, 2, &bc1(RED)), "encoded: lossy")]
+#[case::bc2_colour(texture(22, 1, 1, &[0xff; 8].into_iter().chain(bc1(GREEN)).collect::<Vec<_>>()), "encoded: lossy")]
+#[case::grayscale_grey_in_every_channel(texture(25, 1, 1, &bc1(GREEN)), "inferred")]
+#[case::nm2_x_and_y_back_to_alpha_and_green(texture(31, 1, 3, &bc3(200, RED | BLUE)), "inferred")]
+#[case::nh_as_decoded(texture(37, 1, 1, &bc3(9, BLUE)), "encoded: lossy")]
+#[case::ycca_luma_and_chroma_in_gamut(texture(43, 1, 1, &bc3(200, 0x8410)), "inferred")]
+#[case::a_cube_map(texture(19, 6, 3, &bc1(BLUE)), "encoded: lossy")]
+#[case::bgra8(texture(40, 1, 1, &[1, 2, 3, 4].repeat(16)), "encoded: lossy")]
+#[case::bgra4(texture(10, 1, 1, &[0x21, 0x43].repeat(16)), "encoded: lossy")]
+#[case::r32_float(texture(14, 1, 1, &0.5f32.to_le_bytes().repeat(16)), "encoded: lossy")]
+fn a_texture_comes_back_from_its_png_through_its_transform(
+    #[case] source: Texture,
+    #[case] fidelity: &str,
+) {
+    let before = pngs(&source);
+    let (result, output, back) = import_args(&source, "png", &before);
+    assert!(result.is_ok(), "{output}");
+    assert!(output.starts_with("pixels\t"), "{output}");
+    assert!(
+        output
+            .lines()
+            .next()
+            .is_some_and(|line| line.contains(fidelity)),
+        "{output}"
+    );
+    let back = Texture::read(&back.expect("the texture is written"), Layout::Pc)
+        .expect("the written texture reads");
+    let source_image = source.image().expect("the source has an image");
+    let back_image = back.image().expect("the written texture has an image");
+    assert_eq!(back_image.header, source_image.header);
+    assert_eq!(back_image.sh_factor, source_image.sh_factor);
+    for (before, after) in before.iter().zip(&pngs(&back)) {
+        let decode = |png: &[u8]| image::load_from_memory(png).expect("a PNG").to_rgba8();
+        let (before, after) = (decode(before), decode(after));
+        let moved = before
+            .as_raw()
+            .iter()
+            .zip(after.as_raw())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max();
+        assert!(moved.is_some_and(|moved| moved <= 2), "moved {moved:?}");
+    }
+}
+
+#[rstest]
+#[case::a_png_of_another_size(texture(20, 1, 1, &bc1(RED)), "png", vec![png(8, 4)], "layer 0's PNG is 8×4, not the texture's 4×4")]
+#[case::fewer_pngs_than_layers(texture(20, 6, 1, &bc1(RED)), "png", vec![png(4, 4)], "1 PNG images for the texture's 6 layers")]
+#[case::a_dds_of_fewer_layers(texture(20, 2, 1, &bc1(RED)), "dds", vec![dds(&texture(20, 1, 1, &bc1(RED)))], "1 DDS layers for the texture's 2 layers")]
+#[case::a_dds_cube_for_a_plain_texture(texture(20, 1, 1, &bc1(RED)), "dds", vec![dds(&texture(20, 6, 1, &bc1(RED)))], "the DDS is a cube map and the texture is not")]
+#[case::a_plain_dds_for_a_cube(texture(20, 6, 1, &bc1(RED)), "dds", vec![dds(&texture(20, 1, 1, &bc1(RED)))], "the texture is a cube map and the DDS is not")]
+#[case::a_dds_of_another_format(
+    texture(20, 1, 1, &bc1(RED)),
+    "dds",
+    vec![dds(&texture(24, 1, 1, &bc3(1, RED)))],
+    "the DDS's format is BC3RgbaUnormSrgb, not the BC1RgbaUnormSrgb BC1_UNORM_SRGB is stored as"
+)]
+#[case::a_format_with_no_encoder(texture(48, 1, 1, &[0; 16]), "png", vec![png(4, 4)], "BC7_UNORM has no encoder here")]
+#[case::two_dds_files(texture(20, 1, 1, &bc1(RED)), "dds", vec![dds(&texture(20, 1, 1, &bc1(RED))); 2], "--from dds takes one DDS file, not 2")]
+fn a_picture_that_does_not_fit_its_texture_is_refused(
+    #[case] like: Texture,
+    #[case] from: &str,
+    #[case] pictures: Vec<Vec<u8>>,
+    #[case] why: &str,
+) {
+    let (result, output, back) = import_args(&like, from, &pictures);
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+    assert!(output.starts_with("imported\t0\nfinding\t"), "{output}");
+    assert!(output.contains(why), "{output}");
+    assert_eq!(back, None);
+}
+
+/// `texture like.tex --to png --coverage <coverage>`, then `spoil` on the written PNG's path,
+/// then `texture like.png --from png --like like.tex --coverage <coverage>`: the import's
+/// output and the texture it wrote.
+fn through_png_and_its_hash(
+    like: &Texture,
+    coverage: &str,
+    spoil: fn(&Path),
+) -> (String, Option<Vec<u8>>) {
+    let root = TempDir::new().expect("a temporary folder");
+    write_tex(root.path(), "like.tex", like);
+    let (like, out) = (root.path().join("like.tex"), root.path().join("out"));
+    let (result, output) = run_args(&[
+        "texture",
+        text(&like),
+        "--to",
+        "png",
+        "--coverage",
+        coverage,
+        "--out",
+        text(&out),
+    ]);
+    assert!(result.is_ok(), "{output}");
+    let png = out.join("like.png");
+    spoil(&png);
+    let back = root.path().join("back.tex");
+    let (result, output) = run_args(&[
+        "texture",
+        text(&png),
+        "--from",
+        "png",
+        "--like",
+        text(&like),
+        "--coverage",
+        coverage,
+        "--out",
+        text(&back),
+    ]);
+    assert!(result.is_ok(), "{output}");
+    (output, std::fs::read(back).ok())
+}
+
+/// The PNG at `path` with its first pixel's first channel moved by one.
+fn one_pixel_changed(path: &Path) {
+    let mut image = image::open(path).expect("the PNG opens").to_rgba8();
+    let pixel = image.get_pixel_mut(0, 0);
+    pixel.0[0] = pixel.0[0].wrapping_add(1);
+    image.save(path).expect("the PNG saves");
+}
+
+/// The sidecar `texture --to png` wrote beside `png`.
+fn sidecar(png: &Path) -> std::path::PathBuf {
+    png.with_extension("png.json")
+}
+
+/// A BC1 block of two colours, red and blue, mixed by its indices.
+const MIXED_BC1: [u8; 8] = [0x00, 0xf8, 0x1f, 0x00, 0x1b, 0xe4, 0x1b, 0xe4];
+
+/// A YCCA page: a constant alpha of 240, and every pixel at the colour block's second
+/// endpoint, whose luma (green) is 130.
+fn ycca_page() -> Texture {
+    let mut block = vec![240, 240, 0, 0, 0, 0, 0, 0];
+    block.extend([0x10, 0x7c, 0x00, 0x7c, 0x55, 0x55, 0x55, 0x55]);
+    texture(43, 1, 1, &block)
+}
+
+#[rstest]
+#[case::unchanged_keeps_the_bytes(texture(20, 1, 1, &MIXED_BC1), "colour", |_: &Path| {}, "unchanged")]
+#[case::one_changed_pixel_encodes(texture(20, 1, 1, &MIXED_BC1), "colour", one_pixel_changed, "encoded")]
+#[case::a_missing_hash_encodes(
+    texture(20, 1, 1, &MIXED_BC1),
+    "colour",
+    |png: &Path| std::fs::remove_file(sidecar(png)).expect("the sidecar is removed"),
+    "encoded"
+)]
+#[case::another_texture_s_hash_encodes(
+    texture(20, 1, 1, &MIXED_BC1),
+    "colour",
+    |png: &Path| {
+        let other = format!("{{\"pixels_sha256\":\"{}\"}}", "0".repeat(64));
+        std::fs::write(sidecar(png), other).expect("the sidecar writes");
+    },
+    "encoded"
+)]
+#[case::a_ycca_page_with_its_coverage_in_alpha(ycca_page(), "alpha", |_: &Path| {}, "unchanged")]
+#[case::a_changed_ycca_page_in_alpha(ycca_page(), "alpha", one_pixel_changed, "encoded through")]
+fn a_png_with_its_recorded_hash_keeps_the_texture_s_bytes(
+    #[case] like: Texture,
+    #[case] coverage: &str,
+    #[case] spoil: fn(&Path),
+    #[case] fidelity: &str,
+) {
+    let (output, back) = through_png_and_its_hash(&like, coverage, spoil);
+    let first = output.lines().next().unwrap_or_default();
+    assert!(
+        first.starts_with(&format!("pixels\t{fidelity}")),
+        "{output}"
+    );
+    let back = back.expect("the texture is written");
+    if fidelity == "unchanged" {
+        assert_eq!(back, like.write(Layout::Pc).expect("the texture writes"));
+    }
+}
+
+#[test]
+fn coverage_in_alpha_shows_white_with_the_luma_as_alpha() {
+    let root = TempDir::new().expect("a temporary folder");
+    write_tex(root.path(), "page.tex", &ycca_page());
+    let (page, out) = (root.path().join("page.tex"), root.path().join("out"));
+    let (result, output) = run_args(&[
+        "texture",
+        text(&page),
+        "--to",
+        "png",
+        "--coverage",
+        "alpha",
+        "--out",
+        text(&out),
+    ]);
+    assert!(result.is_ok(), "{output}");
+    let image = image::open(out.join("page.png"))
+        .expect("the PNG opens")
+        .to_rgba8();
+    assert_eq!(image.get_pixel(0, 0).0, [255, 255, 255, 130]);
+}
+
+#[rstest]
+#[case::to_png("--to")]
+#[case::from_png("--from")]
+fn coverage_in_alpha_on_a_format_without_luma_coverage_is_refused(#[case] direction: &str) {
+    let root = TempDir::new().expect("a temporary folder");
+    write_tex(root.path(), "like.tex", &texture(20, 1, 1, &bc1(RED)));
+    let picture = root.path().join("picture.png");
+    std::fs::write(&picture, png(4, 4)).expect("the PNG writes");
+    let (like, out) = (root.path().join("like.tex"), root.path().join("out"));
+    let mut args = vec!["texture"];
+    if direction == "--to" {
+        args.extend([text(&like), "--to", "png"]);
+    } else {
+        args.extend([text(&picture), "--from", "png", "--like", text(&like)]);
+    }
+    args.extend(["--coverage", "alpha", "--out", text(&out)]);
+    let (result, output) = run_args(&args);
+    assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+    assert!(
+        output.contains("BC1_UNORM_SRGB does not hold a coverage in its luma"),
+        "{output}"
+    );
 }
