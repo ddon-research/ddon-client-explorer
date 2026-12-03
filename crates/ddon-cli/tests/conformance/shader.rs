@@ -24,6 +24,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
 
 #[test]
+#[ignore = "milestone: every model's input layouts"]
 fn the_shader_files_round_trip_and_the_models_layouts_resolve() {
     let Some((rom, paths)) = walked() else {
         return;

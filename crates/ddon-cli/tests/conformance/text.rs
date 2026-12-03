@@ -16,6 +16,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 /// to compute, writes; those whose chains hold their keys in the writer's order write back
 /// byte for byte.
 #[test]
+#[ignore = "milestone: every message package"]
 fn every_message_package_writes_without_its_derived_fields() {
     use rayon::prelude::*;
     let Some((rom, paths)) = walked() else {

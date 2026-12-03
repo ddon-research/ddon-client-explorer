@@ -18,9 +18,11 @@ target\release\ddon-client-explorer.exe --help
 ```
 
 The checks CI runs are `cargo xtask check`; they need `cargo install --locked cargo-deny
-cargo-llvm-cov ast-grep`. With `DDON_CLIENT_DIR` naming a client folder, `check` also runs the
-client conformance suites in release (`cargo xtask conformance` alone); the coverage run reads
-no client folder.
+cargo-llvm-cov ast-grep`. `check` reads no client folder. With `DDON_CLIENT_DIR` naming one,
+`cargo xtask conformance <family>...` runs the conformance rows of the families a change
+touched, in seconds; a change's gate is `check` and that. `cargo xtask conformance` with no
+filter runs every row, those that walk the whole client included, and with `verify` over the
+client folder it is the milestone run, about an hour.
 
 Each class's document has a JSON Schema in `crates/ddon-cli/schemas/<class>.schema.json`, for an
 editor to check a document as it is written; `cargo xtask schemas` writes them.

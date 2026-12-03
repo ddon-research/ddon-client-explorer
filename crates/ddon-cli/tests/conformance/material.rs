@@ -47,6 +47,7 @@ const CLASSES: [(&str, usize, usize); 7] = [
 const ARMOUR: &str = "armor/ab210000_00/obj/ab/ab210000/model/ab210000_00.mrl";
 
 #[test]
+#[ignore = "milestone: every material"]
 fn every_material_is_named_by_the_effect_file() {
     let Some((rom, paths)) = walked() else {
         return;

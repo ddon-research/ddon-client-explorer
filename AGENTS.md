@@ -5,11 +5,33 @@ every agent; `CLAUDE.md` imports this file.
 
 ## Commands
 
-- `cargo xtask fmt | lint | test | deny | coverage | conformance | check`. `check` is the whole
-  gate and is what CI runs; a change is done when it passes. Its steps: `schemas --check`,
-  `lint`, `deny`, `coverage` (without the client folder, so the client suites report
-  `unavailable`) and, when `DDON_CLIENT_DIR` names the client folder, `conformance`: the client
-  conformance suites in release. It prints each step's time, and names the step that fails.
+- `cargo xtask fmt | lint | test | deny | coverage | conformance | check`.
+- **A change's gate** is `cargo xtask check` and `cargo xtask conformance <the families it
+  touched>`; a change is done when both pass.
+  - `check` is what CI runs: `schemas --check`, `lint`, `deny` and `coverage`. It runs no test
+    that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and `test` take
+    the variable out of their run, so the client suite reports `unavailable`). It prints each
+    step's time and names the step that fails: 146 s with warm builds (coverage 142 s), and
+    310 s when lint and coverage's instrumented build start cold.
+  - `conformance <filter>...` runs the conformance rows its filters name, in a debug build,
+    with `DDON_CLIENT_DIR` naming the client folder. A filter is a family (a module of
+    `crates/ddon-cli/tests/conformance`) or a part of a test's name; a name that is neither is
+    refused with the list of families. It leaves the milestone rows out and prints how many
+    rows run of how many exist. In a built debug binary a family of rows over named files
+    takes under a second, and one with a row that lists the folder's files 6 s; the 30 rows
+    of 15 families together take 6 s. One milestone row alone:
+    `cargo test --release --locked -p ddon-cli --test conformance -- --ignored <its name>`.
+- **The milestone run**, on main and never a change's gate: `cargo xtask conformance` with no
+  filter (every row in release, the milestone rows included; about an hour) and
+  `ddon-client-explorer verify <rom>` (every known file and archive read, written back and
+  compared; 85 s).
+- The `cargo xtask` alias builds xtask into the checkout's own `target/xtask`, whatever
+  `CARGO_TARGET_DIR` says: an alias cannot read the environment, and xtask needs a folder
+  apart from the one its steps build in. With another target folder, run it as
+  `cargo run --target-dir <folder>/xtask --locked -p xtask -- <task>`. The builds xtask starts
+  follow `CARGO_TARGET_DIR`: clippy, the tests, and coverage's instrumented build
+  (`<target folder>/llvm-cov-target`); only coverage's summary (`target/coverage/summary.json`)
+  is written under the checkout.
 - `lint` runs rustfmt, clippy at `-D warnings`, ast-grep's rule tests and rules
   (`.ast-grep/`, `sgconfig.yml`) and the 800-line pin.
 - The generators: `cargo xtask tbl2 --source <data> [--check]` and
@@ -90,6 +112,12 @@ every agent; `CLAUDE.md` imports this file.
 - **No game file is committed.** Tests write synthetic files with the schema. Conformance tests
   read the client folder `DDON_CLIENT_DIR` names and report `unavailable` without it, never
   passed.
+- **A change's new test** is a unit row, or a conformance row over one named file or a stated
+  sample, which takes the folder's `rom` and reads its files by path. A test that walks every
+  file of the client needs a reason that nothing cheaper gives (`verify` already reads every
+  known file and writes it back), written beside it as `#[ignore = "milestone: <what it
+  walks>"]`: it runs only in the milestone run, and `lint` refuses a conformance test that
+  calls `walked()` without it.
 
 ## Coverage
 

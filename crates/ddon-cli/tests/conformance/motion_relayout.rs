@@ -6,6 +6,7 @@
 
 use crate::motion::LEO;
 use crate::motion_gltf::{edit_document, node_numbered, reordered, replace_channel};
+use crate::support::rom;
 use ddon_cli::motion::{
     self, Container, ExportOptions, ImportSource, ListSource, Outcome, RigSource, RootChoice,
 };
@@ -15,22 +16,11 @@ use ddon_client::motion_list::codec::{self, TrackType};
 use ddon_client::motion_list::relayout::{Change, FrameValue, Relaid, TrackEdit};
 use ddon_client::motion_list::track::Track;
 use ddon_client::motion_list::{MotionList, Motions};
-use ddon_client_fs::{ClientDirs, ClientFolder};
 use gltf::json::animation::Property;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 const CO: &str = "npc/npc_co_full/obj/np/np400000/motion/np400000_co/np400000_co.lmt";
 const SHARING: &str = "EM/EM030105/obj/em/em030105/motion/em030105_co/em030105_co.lmt";
-
-/// The client's `rom` folder, or `None` (reported `unavailable`) without it.
-fn rom() -> Option<PathBuf> {
-    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
-        eprintln!("conformance: unavailable (DDON_CLIENT_DIR names no folder)");
-        return None;
-    };
-    Some(rom)
-}
 
 fn read(rom: &std::path::Path, path: &str) -> (Vec<u8>, MotionList) {
     let bytes = std::fs::read(rom.join(path)).expect("the list reads");
