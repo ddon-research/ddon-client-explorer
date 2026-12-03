@@ -20,10 +20,13 @@
 //! the Blinn-Phong exponent `n = fShininess` as a microfacet roughness: `alpha² = 2 / (n + 2)`,
 //! and glTF's roughness is `sqrt(alpha)`, so `(2 / (n + 2))^(1/4)`. The material's named states
 //! are in its `extras` under `ddon.states`, with what the document does not apply: an albedo
-//! blend map read at the view-space normal (`FUVViewNormal`) depends on the view.
+//! blend map read at the view-space normal (`FUVViewNormal`) depends on the view. A base UV
+//! offset a character edit gives a material is its base colour texture's
+//! `KHR_texture_transform` offset.
 
 use super::colors::{self, Variants};
 use super::edit_colors::{self, Edit, EditExtras};
+use super::edit_textures;
 use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
 use super::{Colors, Source};
@@ -387,6 +390,25 @@ pub(super) fn set_base_color(material: &mut Material, texture: Index<gltf::json:
     });
 }
 
+/// `material`'s base colour texture read at its coordinate plus `offset`, through
+/// `KHR_texture_transform`; whether it holds one and the offset moves it.
+fn set_uv_offset(material: &mut Material, offset: [f32; 2]) -> bool {
+    use gltf::json::extensions::texture::{Info, TextureTransform, TextureTransformOffset};
+    let Some(texture) = &mut material.pbr_metallic_roughness.base_color_texture else {
+        return false;
+    };
+    if offset.iter().all(|value| *value == 0.0) {
+        return false;
+    }
+    texture.extensions = Some(Info {
+        texture_transform: Some(TextureTransform {
+            offset: TextureTransformOffset(offset),
+            ..TextureTransform::default()
+        }),
+    });
+    true
+}
+
 /// `material`'s `KHR_materials_specular` colour factor `color`.
 pub(super) fn set_specular_color(material: &mut Material, color: [f32; 3]) {
     let extensions = material.extensions.get_or_insert_with(Default::default);
@@ -489,9 +511,13 @@ pub(super) fn build(
             .and_then(|index| source.materials?.named(index, &names).ok());
         let mut edited = None;
         let mut baked = None;
+        let mut uv_offset = None;
         if let Some(named) = &mut named {
             material.not_applied = not_applied(named);
             if let (Some(edit), Some(info)) = (edit, info) {
+                let textures = edit_textures::apply(named, material, info.id, edit, source, images);
+                material.not_applied.extend(textures.not_applied);
+                uv_offset = textures.uv_offset;
                 let (extras, not_applied) = edit_colors::apply(named, info.id, edit);
                 material.not_applied.extend(not_applied);
                 edited = Some(extras);
@@ -516,6 +542,9 @@ pub(super) fn build(
         );
         if let Some(texture) = baked {
             set_base_color(&mut gltf_material, texture);
+        }
+        if uv_offset.is_some_and(|offset| set_uv_offset(&mut gltf_material, offset)) {
+            uses(&mut builder.root, "KHR_texture_transform");
         }
         material.alpha_warning = alpha(&mut gltf_material, info, draw.as_ref());
         if let Some(named) = &named {

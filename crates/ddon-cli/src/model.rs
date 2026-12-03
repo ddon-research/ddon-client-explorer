@@ -27,6 +27,7 @@ mod attributes;
 mod colors;
 mod document;
 mod edit_colors;
+mod edit_textures;
 mod export;
 mod import;
 mod invert;
@@ -36,7 +37,8 @@ mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
-pub use edit_colors::{Edit, SkinConstants, albedo_color, edit_skin};
+pub use edit_colors::{Edit, MakeupConstants, SkinConstants, albedo_color, edit_makeup, edit_skin};
+pub use edit_textures::{EditMap, EditTextureMap, EditTextureSource, PartsDispMap};
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
@@ -438,9 +440,12 @@ fn run_export(
         },
     });
     let edit = edit_colors::read(args, context)?;
+    let texture_path = |id| edit_textures::path_of(client.as_ref(), id);
+    let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
     let exported = match (&edit, &colors) {
         (Some(edit), colors) => {
-            export_edited(&source, colors.as_ref(), &edit.edit(), container, &name)
+            let edit = edit.edit(edit_textures.as_ref());
+            export_edited(&source, colors.as_ref(), &edit, container, &name)
         }
         (None, Some(colors)) => export_colored(&source, colors, container, &name),
         (None, None) => export(&source, container, &name),

@@ -17,6 +17,7 @@
 //! Each material is built as [`super::materials`] builds it.
 
 use super::attributes;
+use super::edit_textures::{self, EditMap};
 use super::invert::{self, Target};
 use super::materials::Applied;
 use super::sidecar::{
@@ -100,6 +101,16 @@ struct JointExtras {
     offset: [f32; 3],
 }
 
+/// The document's `extras`: its sidecar's name, the digest of the sidecar's model, and what a
+/// character edit gave the model beside its colours.
+#[derive(Serialize)]
+struct RootExtras<'a> {
+    model: String,
+    sidecar: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edit: Option<&'a EditMap>,
+}
+
 pub(super) fn export(
     source: &Source<'_>,
     applied: &Applied<'_, '_>,
@@ -169,10 +180,12 @@ pub(super) fn export(
         .map(|colors| colors::variants(&mut builder, colors, variants, model.materials.len()));
     let mut sidecar = sidecar(source, primitives, materials, &positions);
     sidecar.color = color;
-    builder.root.extras = extras(&serde_json::json!({
-        "sidecar": format!("{name}.ddon.json"),
-        "model": digest(&sidecar.model),
-    }));
+    sidecar.edit = applied.edit.map(edit_textures::map);
+    builder.root.extras = extras(&RootExtras {
+        sidecar: format!("{name}.ddon.json"),
+        model: digest(&sidecar.model),
+        edit: sidecar.edit.as_ref(),
+    });
     let written = builder
         .write(container, name)
         .map_err(|why| ExportError(format!("the glTF document does not write: {why}")))?;
@@ -217,6 +230,7 @@ fn sidecar(
         index_gaps: gaps(&model.indices, model.primitives.iter().map(index_range)),
         materials,
         color: None,
+        edit: None,
         dependencies: None,
     }
 }

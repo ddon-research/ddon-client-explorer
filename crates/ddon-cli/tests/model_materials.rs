@@ -624,6 +624,7 @@ fn the_skin_is_baked_with_the_edit_s_constants(
                 param: &param,
                 palettes: &palettes,
                 part: EditPart::Body,
+                textures: None,
             };
             export_edited(&source, None, &edit, Container::Gltf, "test")
         }

@@ -217,18 +217,39 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
             continue;
         };
         let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
-        let converted = images.convert(source, &path);
-        let (file, missing) = match converted.file {
-            Ok(file) => (Some(file), None),
-            Err(why) => (None, Some(why)),
-        };
-        map.textures.push(TextureMap {
-            slot,
-            path,
-            file,
-            missing,
-            origin: converted.origin,
-        });
+        map.textures
+            .push(texture_map(slot, &path, images.convert(source, &path)));
     }
     map
+}
+
+/// The texture at `path` in `slot`, as `converted` gives it.
+fn texture_map(slot: String, path: &str, converted: Converted) -> TextureMap {
+    let (file, missing) = match converted.file {
+        Ok(file) => (Some(file), None),
+        Err(why) => (None, Some(why)),
+    };
+    TextureMap {
+        slot,
+        path: path.to_owned(),
+        file,
+        missing,
+        origin: converted.origin,
+    }
+}
+
+/// `map`'s texture of `slot` replaced by the texture at `path`, converted as [`material`]
+/// converts one; added where the map holds none for the slot.
+pub(super) fn replace(
+    map: &mut MaterialMap,
+    slot: &str,
+    path: &str,
+    source: &Source<'_>,
+    images: &mut Images,
+) {
+    let texture = texture_map(slot.to_owned(), path, images.convert(source, path));
+    match map.textures.iter_mut().find(|held| held.slot == slot) {
+        Some(held) => *held = texture,
+        None => map.textures.push(texture),
+    }
 }
