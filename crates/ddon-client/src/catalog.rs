@@ -192,6 +192,8 @@ crate::tbl2::with_tables! {
     Occluder(crate::occluder::Occluder);
     SoundReverb(crate::sound_reverb::SoundReverb);
     Vibration(crate::vibration::Vibration);
+    Effect2D(crate::effect_2d::Effect2D);
+    EffectStrip(crate::effect_strip::EffectStrip);
 }
 
 impl AnyResource {
