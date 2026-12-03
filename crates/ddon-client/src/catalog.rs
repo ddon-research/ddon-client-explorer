@@ -160,6 +160,8 @@ crate::tbl2::with_tables! {
     TexDetailEdit(crate::xfs::TexDetailEdit);
     Shader(crate::shader::Shader);
     ShaderPackage(crate::shader_package::ShaderPackage);
+    GuiFont(crate::gui_font::GuiFont);
+    BrowserFont(crate::browser_font::BrowserFont);
     Gui(crate::gui::Gui);
 }
 
