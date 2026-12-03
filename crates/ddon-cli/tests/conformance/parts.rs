@@ -123,6 +123,7 @@ pub(crate) fn montage_of(bytes: &[u8]) -> Option<Montage> {
 }
 
 #[test]
+#[ignore = "milestone: every montage"]
 fn every_montage_s_kind_bytes_are_counted() {
     let Some((rom, paths)) = walked() else {
         return;

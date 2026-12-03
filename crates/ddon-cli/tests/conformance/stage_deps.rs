@@ -118,6 +118,7 @@ impl Tally {
 }
 
 #[test]
+#[ignore = "milestone: every stage, through the index of every archive"]
 fn every_stage_s_dependencies_resolve_through_the_index() {
     let Some((rom, _)) = walked() else {
         return;

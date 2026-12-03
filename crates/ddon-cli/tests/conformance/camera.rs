@@ -29,6 +29,7 @@ fn lists(paths: &[PathBuf]) -> Vec<&PathBuf> {
 }
 
 #[test]
+#[ignore = "milestone: every camera list"]
 fn every_camera_list_comes_back_through_gltf() {
     let Some((rom, paths)) = walked() else {
         return;

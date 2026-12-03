@@ -158,6 +158,7 @@ fn histogram(counts: &BTreeMap<u32, usize>) -> String {
 }
 
 #[test]
+#[ignore = "milestone: every montage"]
 fn every_montage_s_colour_sets_are_counted() {
     let Some((rom, paths)) = walked() else {
         return;

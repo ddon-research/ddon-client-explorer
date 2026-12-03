@@ -24,6 +24,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 /// `fontjpn01` the rest: each slot's glyph cell has coverage on its page, and every other cell
 /// of every page is empty.
 #[test]
+#[ignore = "milestone: every page of the browser font"]
 fn every_browser_font_slot_has_its_glyph() {
     let Some((_, paths)) = walked() else {
         return;

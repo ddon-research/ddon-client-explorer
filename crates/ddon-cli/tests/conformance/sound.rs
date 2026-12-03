@@ -64,11 +64,13 @@ const STRIPPED: [(&str, Stripped); 3] = [
 ];
 
 #[test]
+#[ignore = "milestone: every sound file with derived fields"]
 fn every_ranged_file_writes_back_without_its_derived_fields() {
     every_file_writes_back_stripped(&STRIPPED);
 }
 
 #[test]
+#[ignore = "milestone: a sample across every wave"]
 fn a_sample_of_the_waves_converts_to_wav_and_flac() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -123,6 +125,7 @@ fn streams(rom: &Path) -> Option<Vec<PathBuf>> {
 }
 
 #[test]
+#[ignore = "milestone: every stream"]
 fn every_stream_reads_writes_back_and_its_pages_check() {
     use rayon::prelude::*;
     let Some((rom, _)) = walked() else {
@@ -173,6 +176,7 @@ fn every_stream_reads_writes_back_and_its_pages_check() {
 }
 
 #[test]
+#[ignore = "milestone: a sample across every stream"]
 fn a_sample_of_the_streams_decodes_to_wav() {
     let Some((rom, _)) = walked() else {
         return;

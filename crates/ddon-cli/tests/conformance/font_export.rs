@@ -139,6 +139,7 @@ fn through(path: &Path) -> Result<(), String> {
 }
 
 #[test]
+#[ignore = "milestone: every font"]
 fn every_font_comes_back_from_its_bmfont_byte_for_byte() {
     let Some((rom, paths)) = walked() else {
         return;

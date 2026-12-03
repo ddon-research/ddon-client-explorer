@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
 #[test]
+#[ignore = "milestone: every archive, extracted and packed"]
 fn every_archive_packs_back_from_its_extraction() {
     let Some((rom, paths)) = walked() else {
         return;

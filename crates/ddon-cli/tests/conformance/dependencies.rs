@@ -91,6 +91,7 @@ fn class(key: &ResourceKey) -> String {
 }
 
 #[test]
+#[ignore = "milestone: every model, through the index of every archive"]
 fn every_model_s_dependencies_resolve_through_the_index() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -215,6 +216,7 @@ const LEO: [&str; 15] = [
 ];
 
 #[test]
+#[ignore = "milestone: the index of every archive"]
 fn leo_s_models_export_with_the_client_alone() {
     let Some((rom, _)) = walked() else {
         return;

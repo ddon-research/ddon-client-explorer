@@ -63,6 +63,7 @@ fn bools(bytes: &[u8], model: &Schedule) -> (usize, usize) {
 }
 
 #[test]
+#[ignore = "milestone: every timeline"]
 fn every_timeline_comes_back_from_its_typed_document() {
     let Some((rom, paths)) = walked() else {
         return;

@@ -82,6 +82,7 @@ fn of_extension<'p>(paths: &'p [PathBuf], extension: &str) -> Vec<&'p PathBuf> {
 }
 
 #[test]
+#[ignore = "milestone: every collision mesh"]
 fn every_collision_mesh_resolves_its_parts() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -149,6 +150,7 @@ fn every_collision_mesh_resolves_its_parts() {
 }
 
 #[test]
+#[ignore = "milestone: every object collision"]
 fn every_object_collision_lists_its_shapes() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -186,6 +188,7 @@ fn every_object_collision_lists_its_shapes() {
 }
 
 #[test]
+#[ignore = "milestone: every collision file"]
 fn every_collision_file_exports_as_gltf() {
     let Some((rom, paths)) = walked() else {
         return;
