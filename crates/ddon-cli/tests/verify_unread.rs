@@ -25,6 +25,13 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
         Some("read_beside_unread") => &["q.fsm", "b/one.cdt"],
         Some("an_unread_file_that_fails") => &["one.cdt", "gone.cdt"],
         Some("an_archive") => &["st.arc"],
+        Some("a_spelled_id_in_upper_case") => &["q.66B45610"],
+        Some("a_spelled_id_in_lower_case") => &["q.66b45610"],
+        Some("a_spelled_id_beside_its_extension") => &["q.fsm", "q.66B45610"],
+        Some("a_spelled_id_with_no_reader") => &["c.785E6622"],
+        Some("eight_digits_no_class_has") => &["x.00000000"],
+        Some("seven_and_nine_digits") => &["x.66B4561", "x.66B456100"],
+        Some("a_spelled_id_that_does_not_read") => &["bad.66B45610"],
         _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
     };
     Ok(files.iter().map(|file| root.join(file)).collect())
@@ -33,8 +40,8 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
 /// A file's bytes: an XFS class's file that round-trips, three bytes for any unread file, and
 /// an error for the file named `gone`.
 fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
-    match path.file_name().and_then(|name| name.to_str()) {
-        Some("q.fsm") => AiFsm(XfsFile::V15(Xfs {
+    match path.file_stem().and_then(|name| name.to_str()) {
+        Some("q") => AiFsm(XfsFile::V15(Xfs {
             minor_version: 3,
             max_object_id: 0,
             reserved: 0,
@@ -43,7 +50,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
         }))
         .write(Layout::Pc)
         .map_err(io::Error::other),
-        Some("gone.cdt") => Err(io::Error::other("unreadable")),
+        Some("gone") => Err(io::Error::other("unreadable")),
         _ => Ok(vec![1, 2, 3]),
     }
 }
@@ -136,4 +143,79 @@ fn each_unread_extension_is_a_line_after_the_classes(#[case] rom: &str, #[case] 
 fn an_archive_is_read_not_unread() {
     let (report, _) = report("an_archive");
     assert_eq!(report.unread, vec![]);
+}
+
+/// rAIFSM's line: its files, those read, those round-tripped, and the start of its first
+/// failure.
+#[derive(Debug)]
+struct FsmLine {
+    files: usize,
+    read: usize,
+    round_tripped: usize,
+    failure: Option<&'static str>,
+}
+
+const fn fsm(files: usize, read: usize, round_tripped: usize) -> FsmLine {
+    FsmLine {
+        files,
+        read,
+        round_tripped,
+        failure: None,
+    }
+}
+
+#[rstest]
+#[case::a_spelled_id_in_upper_case("a_spelled_id_in_upper_case", fsm(1, 1, 1), vec![])]
+#[case::a_spelled_id_in_lower_case("a_spelled_id_in_lower_case", fsm(1, 1, 1), vec![])]
+#[case::a_spelled_id_beside_its_extension(
+    "a_spelled_id_beside_its_extension",
+    fsm(2, 2, 2),
+    vec![]
+)]
+#[case::a_spelled_id_with_no_reader(
+    "a_spelled_id_with_no_reader",
+    fsm(0, 0, 0),
+    vec![line("785E6622", Some("rAIConditionTree"), 1, Some(3))]
+)]
+#[case::eight_digits_no_class_has(
+    "eight_digits_no_class_has",
+    fsm(0, 0, 0),
+    vec![line("00000000", None, 1, Some(3))]
+)]
+#[case::seven_and_nine_digits(
+    "seven_and_nine_digits",
+    fsm(0, 0, 0),
+    vec![line("66B4561", None, 1, Some(3)), line("66B456100", None, 1, Some(3))]
+)]
+#[case::a_spelled_id_that_does_not_read(
+    "a_spelled_id_that_does_not_read",
+    FsmLine { failure: Some("bad.66B45610: "), ..fsm(1, 0, 0) },
+    vec![]
+)]
+fn an_extension_spelling_a_dti_id_is_read_as_its_class(
+    #[case] rom: &str,
+    #[case] fsm: FsmLine,
+    #[case] unread: Vec<UnreadExtension>,
+) {
+    let (report, out) = report(rom);
+    let line = report
+        .classes
+        .iter()
+        .find(|class| class.class == "rAIFSM")
+        .expect("rAIFSM has a line");
+    assert_eq!(
+        (line.files, line.read, line.round_tripped),
+        (fsm.files, fsm.read, fsm.round_tripped),
+        "{out}"
+    );
+    match fsm.failure {
+        Some(start) => assert!(
+            line.first_failure
+                .as_deref()
+                .is_some_and(|why| why.starts_with(start)),
+            "{out}"
+        ),
+        None => assert_eq!(line.first_failure, None, "{out}"),
+    }
+    assert_eq!(report.unread, unread);
 }

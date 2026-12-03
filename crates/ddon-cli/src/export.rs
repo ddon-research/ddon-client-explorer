@@ -126,7 +126,7 @@ pub(crate) fn check(args: &CheckArgs, out: &mut impl Write) -> Result<(), Failur
 /// The class whose files have `path`'s extension, without case.
 fn format_of(path: &Path) -> Option<&'static ClassInfo> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    catalog::by_extension(&extension)
+    catalog::by_file_extension(&extension)
 }
 
 /// The effect file at `path`, read in `layout`.
