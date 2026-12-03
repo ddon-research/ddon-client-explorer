@@ -106,7 +106,7 @@ fn param(x: u32, z: u32, area: Vec<i8>) -> JointParam {
 
 fn sja(x: u32, z: u32, infos: usize) -> StageJoint {
     let cells = usize::try_from(x * z).expect("few");
-    StageJoint::V19(Joint {
+    StageJoint::V19(Box::new(Joint {
         param: param(
             x,
             z,
@@ -116,7 +116,7 @@ fn sja(x: u32, z: u32, infos: usize) -> StageJoint {
         ),
         infos: List(vec![info("m"); infos]),
         persistent_info: info("persistent"),
-    })
+    }))
 }
 
 #[rstest]
@@ -145,11 +145,11 @@ fn a_joint_file_round_trips(#[case] x: u32, #[case] z: u32, #[case] infos: usize
 
 #[test]
 fn a_grid_of_another_size_is_not_written() {
-    let model = StageJoint::V19(Joint {
+    let model = StageJoint::V19(Box::new(Joint {
         param: param(2, 2, vec![0; 3]),
         infos: List(vec![]),
         persistent_info: info("p"),
-    });
+    }));
     assert_eq!(model.write(Layout::Pc), Err(GRID));
 }
 

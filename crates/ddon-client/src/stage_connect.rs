@@ -126,7 +126,7 @@ pub struct Connection {
 pub enum StageJoint {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 19u32)]
-    V19(Joint),
+    V19(Box<Joint>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }

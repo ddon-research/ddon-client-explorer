@@ -125,6 +125,10 @@ fn read_shape(present: bool) -> BinResult<Option<AreaHitShape>> {
 }
 
 /// The shape, where there is one, after its class's name.
+#[expect(
+    clippy::ref_option,
+    reason = "binrw's write_with passes the field by reference"
+)]
 #[binrw::writer(writer, endian)]
 fn write_shape(shape: &Option<AreaHitShape>) -> BinResult<()> {
     use binrw::BinWrite;
