@@ -178,6 +178,14 @@ crate::tbl2::with_tables! {
     StageCustomParts(crate::stage_custom::StageCustomParts);
     StageCustomPartsEx(crate::stage_custom::StageCustomPartsEx);
     EditStageParam(crate::edit_stage::EditStageParam);
+    GuiMapSetting(crate::map::GuiMapSetting);
+    FieldMapData(crate::map::FieldMapData);
+    MapSpotData(crate::map::spot::MapSpotData);
+    MapSpotStageList(crate::map::spot::MapSpotStageList);
+    StageConnect(crate::stage_connect::StageConnect);
+    StageJoint(crate::stage_connect::StageJoint);
+    FieldAreaAdjoinList(crate::field_area::FieldAreaAdjoinList);
+    FieldAreaList(crate::field_area::FieldAreaList);
 }
 
 impl AnyResource {

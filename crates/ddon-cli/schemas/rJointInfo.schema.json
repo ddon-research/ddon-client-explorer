@@ -61,7 +61,7 @@
       ],
       "type": "object"
     },
-    "JointInfo": {
+    "JointInfo2": {
       "description": "`rJointInfo` (`.jnt_info`): a table of `cJointInfo`.",
       "oneOf": [
         {
@@ -161,7 +161,7 @@
           "additionalProperties": false,
           "properties": {
             "joint_info": {
-              "$ref": "#/$defs/JointInfo"
+              "$ref": "#/$defs/JointInfo2"
             }
           },
           "required": [
