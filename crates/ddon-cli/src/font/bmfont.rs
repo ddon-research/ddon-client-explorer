@@ -35,38 +35,21 @@ pub(super) struct PageSet<'a> {
     pub(super) white: bool,
 }
 
+/// A descriptor's face and line: what its `info` and `common` say beside the pages.
+pub(super) struct Face<'a> {
+    pub(super) name: &'a str,
+    pub(super) size: u32,
+    pub(super) line_height: u16,
+    pub(super) base: u16,
+}
+
 /// `font`'s descriptor, its face named `name`.
 pub(super) fn descriptor(font: &Font, name: &str, pages: &PageSet<'_>) -> bmfont_rs::Font {
-    let colour = if pages.white {
-        Packing::One
-    } else {
-        Packing::Glyph
-    };
-    let info = Info {
-        face: name.to_owned(),
-        size: i16::try_from(font.font_size).unwrap_or(i16::MAX),
-        bold: false,
-        italic: false,
-        charset: Charset::Null,
-        unicode: true,
-        stretch_h: 100,
-        smooth: true,
-        aa: 1,
-        padding: Padding::default(),
-        spacing: Spacing::default(),
-        outline: 0,
-    };
-    let common = Common {
+    let face = Face {
+        name,
+        size: font.font_size,
         line_height: clamped(rounded(font.max_ascent + font.max_descent)),
         base: clamped(rounded(font.max_ascent)),
-        scale_w: u16::try_from(pages.width).unwrap_or(u16::MAX),
-        scale_h: u16::try_from(pages.height).unwrap_or(u16::MAX),
-        pages: u16::try_from(pages.files.len()).unwrap_or(u16::MAX),
-        packed: false,
-        alpha_chnl: Packing::Glyph,
-        red_chnl: colour,
-        green_chnl: colour,
-        blue_chnl: colour,
     };
     let chars = font
         .chars
@@ -84,6 +67,42 @@ pub(super) fn descriptor(font: &Font, name: &str, pages: &PageSet<'_>) -> bmfont
             chnl: Chnl::ALL,
         })
         .collect();
+    described(&face, pages, chars)
+}
+
+/// The descriptor of `chars` on `pages`, its face and line `face`'s.
+pub(super) fn described(face: &Face<'_>, pages: &PageSet<'_>, chars: Vec<Char>) -> bmfont_rs::Font {
+    let colour = if pages.white {
+        Packing::One
+    } else {
+        Packing::Glyph
+    };
+    let info = Info {
+        face: face.name.to_owned(),
+        size: i16::try_from(face.size).unwrap_or(i16::MAX),
+        bold: false,
+        italic: false,
+        charset: Charset::Null,
+        unicode: true,
+        stretch_h: 100,
+        smooth: true,
+        aa: 1,
+        padding: Padding::default(),
+        spacing: Spacing::default(),
+        outline: 0,
+    };
+    let common = Common {
+        line_height: face.line_height,
+        base: face.base,
+        scale_w: u16::try_from(pages.width).unwrap_or(u16::MAX),
+        scale_h: u16::try_from(pages.height).unwrap_or(u16::MAX),
+        pages: u16::try_from(pages.files.len()).unwrap_or(u16::MAX),
+        packed: false,
+        alpha_chnl: Packing::Glyph,
+        red_chnl: colour,
+        green_chnl: colour,
+        blue_chnl: colour,
+    };
     bmfont_rs::Font::new(info, common, pages.files.to_vec(), chars, Vec::new())
 }
 
