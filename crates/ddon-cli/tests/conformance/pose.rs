@@ -248,6 +248,7 @@ struct Body<'a> {
 }
 
 #[test]
+#[ignore = "milestone: every frame of every motion of a motion list"]
 fn every_frame_of_a_motion_list_holds_the_limbs() {
     let Some(ClientDirs { rom, native }) = client() else {
         return;

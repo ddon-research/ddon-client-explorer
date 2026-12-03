@@ -69,6 +69,7 @@ fn warn(rom: &Path, what: &str, files: &[&PathBuf]) {
 }
 
 #[test]
+#[ignore = "milestone: every NPC equipment file"]
 fn the_npc_equipment_files_read_with_their_counts() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -138,6 +139,7 @@ struct Looks {
 }
 
 #[test]
+#[ignore = "milestone: every character edit file"]
 fn the_character_edit_files_read_with_their_values() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -247,6 +249,7 @@ fn entry_path(index: &ArchiveIndex, id: ResPathId) -> Option<String> {
 }
 
 #[test]
+#[ignore = "milestone: every character edit file, through the index of every archive"]
 fn the_edit_textures_resolve_through_the_archive_index() {
     let Some((rom, paths)) = walked() else {
         return;

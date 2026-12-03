@@ -2,7 +2,7 @@
 //! rSoundCurveSet): their files are counted by version status, and an object's archive is
 //! named through the archive lists.
 
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown};
 use ddon_client::Layout;
 use ddon_client::archive_list::{ArchiveListArray, tag_id, target_tag_no};
 use ddon_client::core::Resource;
@@ -23,7 +23,7 @@ const OBJECTS: [&str; 2] = ["om522750", "om502092"];
 
 #[test]
 fn an_object_s_archive_is_named_by_its_archive_list() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for object in OBJECTS {

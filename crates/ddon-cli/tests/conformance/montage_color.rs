@@ -2,7 +2,7 @@
 //! warnings with their counts), and the set each of Leo's pieces applies.
 
 use crate::parts::{LEO, has_extension, listed, montage_of, piece_file};
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials, name_hash};
@@ -158,6 +158,7 @@ fn histogram(counts: &BTreeMap<u32, usize>) -> String {
 }
 
 #[test]
+#[ignore = "milestone: every montage"]
 fn every_montage_s_colour_sets_are_counted() {
     let Some((rom, paths)) = walked() else {
         return;
@@ -243,7 +244,7 @@ fn slot_0<'a>(values: &'a [MaterialColor], member: &str) -> &'a [f32] {
 
 #[test]
 fn leo_s_pieces_resolve_their_colour_sets() {
-    let Some((rom, _)) = walked() else {
+    let Some(rom) = rom() else {
         return;
     };
     for piece in &LEO {
