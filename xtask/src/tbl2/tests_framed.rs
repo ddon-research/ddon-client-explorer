@@ -2,7 +2,7 @@
 //! load checks its magic and version, and the loads it refuses.
 
 use super::framed::{rows, table};
-use super::interpret::{Interpreter, Kind, Shapes};
+use super::interpret::{Compared, Interpreter, Kind, Shapes};
 use super::source::Source;
 use rstest::rstest;
 
@@ -106,7 +106,7 @@ fn a_checked_load_reads_its_members(#[case] load: &str) {
         ("rThing", "thg")
     );
     let framed = row.outcome.as_ref().expect("reads");
-    assert_eq!((framed.magic, framed.version), (0x47_4854, 15));
+    assert_eq!(framed.compared, Some(compared(15, Kind::U32)));
     let reads: Vec<(&str, &Kind, Option<usize>)> = framed
         .fields
         .iter()
@@ -130,8 +130,78 @@ fn a_checked_load_reads_its_members(#[case] load: &str) {
     }
 }
 
+/// `rThing`'s magic `GHT` compared, with `version`.
+fn compared(version: u32, version_kind: Kind) -> Compared {
+    Compared {
+        magic: 0x47_4854,
+        version,
+        version_kind,
+    }
+}
+
+const SHORT_VERSION: &str = "\
+    MtDataReader r(in, 4096u);
+    if ((&r)->readU32() == 0x474854) {
+        if ((&r)->readU16() == 15) {
+            nDDOIO::readData(r, mStageNo);
+            nDDOIO::readData(r, mOn);
+            return true;
+        }
+    }
+    return false;";
+
 #[rstest]
-#[case::no_check("    MtDataReader r(in, 4096u);\n    nDDOIO::readData(r, mStageNo);")]
+#[case::a_direct_read(SHORT_VERSION)]
+#[case::a_temporary(&EARLY_RETURN.replace("u32 version = r.readU32();", "u32 version = r.readU16();"))]
+fn a_u16_version_is_compared_and_written_as_a_u16(#[case] load: &str) {
+    let rows = framed_rows(load);
+    let framed = rows[0].outcome.as_ref().expect("reads");
+    assert_eq!(framed.compared, Some(compared(15, Kind::U16)));
+    let text = table(&rows);
+    for expected in [
+        "    #[brw(magic = 15u16)]\n    V15(Box<ThingV15>),",
+        "    Unknown { version: u16, bytes: Rest },",
+    ] {
+        assert!(text.contains(expected), "{expected} in {text}");
+    }
+}
+
+#[rstest]
+#[case::words_it_does_not_compare(
+    "    MtDataReader r(in, 4096u);\n    (&r)->readU32();\n    (&r)->readU32();\n    nDDOIO::readData(r, mStageNo);\n    return true;",
+    &[("(unused)", Kind::U32, None), ("(unused)", Kind::U32, None), ("mStageNo", Kind::U32, Some(0x70))]
+)]
+#[case::members_alone(
+    "    MtDataReader r(in, 4096u);\n    nDDOIO::readData(r, mStageNo);\n    nDDOIO::readData(r, mOn);",
+    &[("mStageNo", Kind::U32, Some(0x70)), ("mOn", Kind::Bool, Some(0x74))]
+)]
+fn a_load_that_compares_nothing_reads_every_value_as_data(
+    #[case] load: &str,
+    #[case] expected: &[(&str, Kind, Option<usize>)],
+) {
+    let rows = framed_rows(load);
+    let framed = rows[0].outcome.as_ref().expect("reads");
+    assert_eq!(framed.compared, None);
+    let reads: Vec<(&str, Kind, Option<usize>)> = framed
+        .fields
+        .iter()
+        .map(|read| (read.name.as_str(), read.kind.clone(), read.offset))
+        .collect();
+    assert_eq!(reads, expected);
+    let text = table(&rows);
+    for expected in [
+        "#[resource(class = \"rThing\", ext = \"thg\", ps4 = Ps4Route::Same)]\n#[derive(FieldTable)]",
+        "pub struct Thing {\n",
+        "            Thing(crate::framed::Thing);",
+    ] {
+        assert!(text.contains(expected), "{expected} in {text}");
+    }
+}
+
+#[rstest]
+#[case::a_read_it_does_not_recognize("    MtDataReader r(in, 4096u);\n    r.readBytes(buf, 4u);")]
+#[case::nothing_read("    MtDataReader r(in, 4096u);\n    return true;")]
+#[case::a_u16_magic(&SHORT_VERSION.replace("readU32() == 0x474854", "readU16() == 0x4748"))]
 #[case::only_a_magic(
     "    MtDataReader r(in, 4096u);\n    if (r.readU32() == 0x474854) {\n        nDDOIO::readData(r, mStageNo);\n    }"
 )]
@@ -250,6 +320,8 @@ fn a_list_s_alias_is_the_reading_class_s_own() {
 /// constants as enumerators.
 const SHAPED: &str = "\
 using u32 = unsigned int;
+using s32 = int;
+using f32 = float;
 class cResource : public MtObject
 {
 };
@@ -268,6 +340,8 @@ public:
     cPart* mpPart;  // offset: 0x70
     rThing* mprNext;  // offset: 0x78
     MT_CHAR mName[16];  // offset: 0x80
+    s32 mPointIdx[4];  // offset: 0x90
+    f32 mWeight[4];  // offset: 0xa0
 };
 ";
 
@@ -314,6 +388,17 @@ const RESOURCES_AND_NAMES: &str = "\
     RESOURCES_AND_NAMES,
     &[("mprNext", Kind::Resource, Some(0x78)), ("mName", Kind::String, Some(0x80))]
 )]
+#[case::counted_values(
+    &RESOURCES_AND_NAMES.replace(
+        "    nDDOIO::readData(r, mName, 16u);",
+        "    nDDOIO::readDataArray(r, mPointIdx, ROUTE_PARAM_NUM);\n    nDDOIO::readDataArray(r, mWeight, 4u);",
+    ),
+    &[
+        ("mprNext", Kind::Resource, Some(0x78)),
+        ("mPointIdx", Kind::Values { element: Box::new(Kind::S32) }, Some(0x90)),
+        ("mWeight", Kind::Values { element: Box::new(Kind::F32) }, Some(0xa0)),
+    ]
+)]
 fn a_load_reads_parts_resources_and_names(
     #[case] load: &str,
     #[case] expected: &[(&str, Kind, Option<usize>)],
@@ -329,11 +414,30 @@ fn a_load_reads_parts_resources_and_names(
     };
     let rows = rows(&source, &interpreter);
     let framed = rows[0].outcome.as_ref().expect("reads");
-    assert_eq!((framed.magic, framed.version), (0x47_4854, 7));
+    assert_eq!(framed.compared, Some(compared(7, Kind::U32)));
     let reads: Vec<(&str, Kind, Option<usize>)> = framed
         .fields
         .iter()
         .map(|read| (read.name.as_str(), read.kind.clone(), read.offset))
         .collect();
     assert_eq!(reads, expected);
+}
+
+#[test]
+fn counted_values_into_a_member_that_is_no_array_are_refused() {
+    let mut source = Source::new().expect("patterns");
+    source.add("DD_ONLINE/prog/rThing.h", SHAPED);
+    let load = RESOURCES_AND_NAMES.replace(
+        "    nDDOIO::readData(r, mName, 16u);",
+        "    nDDOIO::readDataArray(r, mprNext, 4u);",
+    );
+    source.add("DD_ONLINE/prog/rThing.cpp", &methods(&load));
+    let shapes = Shapes::new().expect("patterns");
+    let interpreter = Interpreter {
+        source: &source,
+        shapes: &shapes,
+    };
+    let rows = rows(&source, &interpreter);
+    let reason = "readDataArray of `mprNext`, not an array of values";
+    assert_eq!(rows[0].outcome, Err(reason.to_owned()));
 }

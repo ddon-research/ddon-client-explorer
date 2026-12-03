@@ -185,7 +185,7 @@ impl Module {
 
     /// The fields of `reads`: one per read, one per run of an array's elements, or one per
     /// run of several arrays' elements read in turn.
-    fn fields(&mut self, reads: &[Read]) -> String {
+    pub(super) fn fields(&mut self, reads: &[Read]) -> String {
         let mut out = String::new();
         let mut idents = BTreeSet::new();
         let mut index = 0;
@@ -253,6 +253,15 @@ impl Module {
                     binrw: None,
                 }
             }
+            Kind::Values { element } => {
+                let (ty, kind) = scalar(element);
+                Declared {
+                    name,
+                    ty: format!("t::List<{ty}>"),
+                    kind: Some(format!("{kind}[]")),
+                    binrw: None,
+                }
+            }
             Kind::Table { class } => Declared {
                 name,
                 ty: self
@@ -297,6 +306,7 @@ const fn scalar(kind: &Kind) -> (&'static str, &'static str) {
         Kind::Resource => ("t::ResPtr", "resource"),
         Kind::Words => ("t::Words", "words"),
         Kind::List { .. } => ("()", "list"),
+        Kind::Values { .. } => ("()", "values"),
         Kind::Table { .. } => ("()", "table"),
     }
 }
