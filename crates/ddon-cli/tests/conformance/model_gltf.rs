@@ -6,7 +6,7 @@
 //! of the geometry, skins and materials.
 
 mod colors;
-mod scene;
+pub(crate) mod scene;
 
 use crate::support::{FamilyInfo, walked};
 use scene::{Census, Scene};

@@ -43,6 +43,7 @@ families!(
     edit,
     effect,
     enemy,
+    event,
     font_export,
     framed,
     gui,
@@ -63,6 +64,7 @@ families!(
     text,
     texture,
     texture_paths,
+    dependencies,
     vertex,
     camera,
 );

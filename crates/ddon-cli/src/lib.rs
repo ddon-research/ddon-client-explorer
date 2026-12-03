@@ -11,6 +11,7 @@
     )
 )]
 
+mod event;
 mod export;
 mod extract;
 pub mod font;
@@ -93,6 +94,9 @@ enum Command {
     /// Convert camera lists to glTF cameras and back.
     #[command(subcommand)]
     Camera(camera::CameraCommand),
+    /// List the client's events and their archives.
+    #[command(subcommand)]
+    Event(event::EventCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -212,6 +216,7 @@ where
         Command::Model(command) => model::run(&command, context, out)?,
         Command::Motion(command) => motion::run(&command, out)?,
         Command::Camera(command) => camera::run(&command, out)?,
+        Command::Event(command) => event::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,
