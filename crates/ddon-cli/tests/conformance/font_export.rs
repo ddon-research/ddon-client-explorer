@@ -326,6 +326,53 @@ fn glyph_at(page: &[u8], x: u32, y: u32) -> Vec<u8> {
         .collect()
 }
 
+/// The sidecar's codes counted: those with no character, those with an earlier code's, how many
+/// of these have that code's glyph, and their characters.
+struct Unnamed {
+    none: usize,
+    shared: usize,
+    identical: usize,
+    characters: BTreeSet<char>,
+}
+
+/// The sidecar's `codes` of `fonts` (in file order) counted against the descriptor `text`.
+fn unnamed(fonts: &[&BrowserFont], text: &bmfont_rs::Font, codes: &[serde_json::Value]) -> Unnamed {
+    let coverage: Vec<Vec<Vec<u8>>> = fonts
+        .iter()
+        .map(|font| match font {
+            BrowserFont::V20140000(data) => (0..PAGES)
+                .map(|page| data.coverage_page(page).expect("a page"))
+                .collect(),
+            BrowserFont::Unknown { .. } => Vec::new(),
+        })
+        .collect();
+    let page_of = |page: u8| &coverage[usize::from(page) / PAGES][usize::from(page) % PAGES];
+    let by_id: BTreeMap<u32, &bmfont_rs::Char> =
+        text.chars.iter().map(|char| (char.id, char)).collect();
+    let mut counted = Unnamed {
+        none: 0,
+        shared: 0,
+        identical: 0,
+        characters: BTreeSet::new(),
+    };
+    for code in codes {
+        let Some(character) = code["character"].as_str().and_then(|text| text.chars().next())
+        else {
+            counted.none += 1;
+            continue;
+        };
+        counted.shared += 1;
+        counted.characters.insert(character);
+        let first = by_id[&u32::from(character)];
+        let slot = u32::try_from(code["slot"].as_u64().expect("a slot")).expect("fits");
+        let cell = cell_of(slot).expect("a cell");
+        let page = u8::try_from(cell.file * 4).expect("fits") + cell.page;
+        let theirs = glyph_at(page_of(first.page), first.x.into(), first.y.into());
+        counted.identical += usize::from(glyph_at(page_of(page), cell.x, cell.y) == theirs);
+    }
+    counted
+}
+
 /// The browser font: both files export as one BMFont that a reader reads alike as text and
 /// XML, every slot's code either an `id` or in the sidecar, and both files come back byte for
 /// byte from either descriptor; each code in the sidecar with a character has the glyph of the
@@ -376,35 +423,13 @@ fn the_browser_font_comes_back_from_its_bmfont_byte_for_byte() {
             assert!(file.pages.iter().all(|page| page.change == PageChange::Unchanged), "{name}");
         }
     }
-    let coverage: Vec<Vec<Vec<u8>>> = loaded
-        .iter()
-        .map(|(_, _, font)| match font {
-            BrowserFont::V20140000(data) => (0..PAGES)
-                .map(|page| data.coverage_page(page).expect("a page"))
-                .collect(),
-            BrowserFont::Unknown { .. } => Vec::new(),
-        })
-        .collect();
-    let page_of = |page: u8| &coverage[usize::from(page) / PAGES][usize::from(page) % PAGES];
-    let by_id: BTreeMap<u32, &bmfont_rs::Char> =
-        text.chars.iter().map(|char| (char.id, char)).collect();
-    let (mut none, mut shared, mut identical) = (0, 0, 0);
-    let mut characters = BTreeSet::new();
-    for code in codes {
-        let Some(character) = code["character"].as_str().and_then(|text| text.chars().next())
-        else {
-            none += 1;
-            continue;
-        };
-        shared += 1;
-        characters.insert(character);
-        let first = by_id[&u32::from(character)];
-        let slot = u32::try_from(code["slot"].as_u64().expect("a slot")).expect("fits");
-        let cell = cell_of(slot).expect("a cell");
-        let page = u8::try_from(cell.file * 4).expect("fits") + cell.page;
-        let theirs = glyph_at(page_of(first.page), first.x.into(), first.y.into());
-        identical += usize::from(glyph_at(page_of(page), cell.x, cell.y) == theirs);
-    }
+    let fonts: Vec<&BrowserFont> = loaded.iter().map(|(_, _, font)| font).collect();
+    let Unnamed {
+        none,
+        shared,
+        identical,
+        characters,
+    } = unnamed(&fonts, &text, codes);
     let canaries: Vec<String> = [0x41_u16, 0x82a0, 0x8b5c, 0x8ea1, 0xfa40]
         .iter()
         .map(|&code| {
