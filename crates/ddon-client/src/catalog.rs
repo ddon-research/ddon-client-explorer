@@ -189,6 +189,7 @@ crate::tbl2::with_tables! {
     Sky(crate::sky::Sky);
     StarCatalog(crate::sky::StarCatalog);
     TinyChain(crate::tiny_chain::TinyChain);
+    GrassWind(crate::grass_wind::GrassWind);
 }
 
 impl AnyResource {
