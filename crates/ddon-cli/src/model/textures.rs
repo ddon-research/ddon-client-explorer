@@ -14,7 +14,7 @@ use crate::texture::format::Pixels;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 use gltf::json::{Image, Index};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The PNG files written so far and the glTF images and textures made of them.
 pub(super) struct Images {
@@ -121,9 +121,14 @@ impl Images {
         texture
     }
 
-    /// The files, by name.
-    pub(super) fn into_files(self) -> Vec<(String, Vec<u8>)> {
-        self.files.into_iter().collect()
+    /// The files `named` holds, by name: one that neither the document nor the sidecar names
+    /// any more, as a material's texture another replaced in every material that held it, is
+    /// not written.
+    pub(super) fn into_files(self, named: &BTreeSet<String>) -> Vec<(String, Vec<u8>)> {
+        self.files
+            .into_iter()
+            .filter(|(file, _)| named.contains(file))
+            .collect()
     }
 }
 

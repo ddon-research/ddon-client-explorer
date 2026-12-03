@@ -391,6 +391,13 @@ fn slot_path<'e>(exported: &'e Exported, slot: &str) -> &'e str {
     &texture.expect("the slot").path
 }
 
+/// Whether the export wrote the image of the texture at `path`.
+fn is_written(exported: &Exported, path: &str) -> bool {
+    let stem = path.rsplit('\\').next().expect("a name");
+    let file = format!("test.{stem}.png");
+    exported.images.iter().any(|(name, _)| *name == file)
+}
+
 /// An edit of the body's eyebrow material.
 const fn eyebrow_case(fields: Fields) -> Case {
     Case {
@@ -434,6 +441,11 @@ fn the_body_s_id_6_material_takes_the_eyebrow_texture_and_its_offset(
         texel[0] == 0,
         path == EYEBROW,
         "the eyebrow texture is blue"
+    );
+    assert_eq!(
+        [OWN, EYEBROW].map(|texture| is_written(&exported, texture)),
+        [path == OWN, path == EYEBROW],
+        "the material's own texture is written only where no eyebrow texture replaces it"
     );
     let info = &document["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"];
     let transform = &info["extensions"]["KHR_texture_transform"]["offset"];
@@ -514,6 +526,11 @@ fn the_makeup_model_s_id_10_material_takes_both_textures_baked(
             slot_path(&exported, "tAlbedoBlendMap")
         ],
         paths
+    );
+    assert_eq!(
+        [OWN, MAKEUP, OWN_BLEND, SCAR].map(|texture| is_written(&exported, texture)),
+        [OWN, MAKEUP, OWN_BLEND, SCAR].map(|texture| paths.contains(&texture)),
+        "a texture the edit replaced is not written"
     );
     let (uri, texel) = base_color(&exported, &document);
     assert!(uri.ends_with(".makeup.png"), "{uri}");

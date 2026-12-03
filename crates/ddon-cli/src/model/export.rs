@@ -35,7 +35,7 @@ use gltf::json::mesh::{Mode, Semantic};
 use gltf::json::validation::Checked;
 use gltf::json::{Index, Material, Mesh, Node, Scene, Skin};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 /// `nDraw::MODE_DEFAULT` (`nDraw.h`): the `draw_mode` bit of the normal view's pass.
@@ -186,15 +186,26 @@ pub(super) fn export(
         model: digest(&sidecar.model),
         edit: sidecar.edit.as_ref(),
     });
+    let named = named_files(&builder.root, &sidecar.materials);
     let written = builder
         .write(container, name)
         .map_err(|why| ExportError(format!("the glTF document does not write: {why}")))?;
     Ok(Exported {
         document: written.document,
         buffer: written.buffer,
-        images: images.into_files(),
+        images: images.into_files(&named),
         sidecar,
     })
+}
+
+/// The image files the document's images and the sidecar's materials name.
+fn named_files(root: &gltf::json::Root, materials: &[MaterialMap]) -> BTreeSet<String> {
+    let images = root.images.iter().filter_map(|image| image.uri.clone());
+    let textures = materials
+        .iter()
+        .flat_map(|material| &material.textures)
+        .filter_map(|texture| texture.file.clone());
+    images.chain(textures).collect()
 }
 
 /// The sidecar of `source`'s model, its primitives and materials mapped.
