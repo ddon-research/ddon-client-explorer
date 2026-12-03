@@ -202,6 +202,7 @@ crate::tbl2::with_tables! {
     SwingModel(crate::swing_model::SwingModel);
     DeformWeightMap(crate::deform_weight_map::DeformWeightMap);
     SoundSubMixer(crate::sound_sub_mixer::SoundSubMixer);
+    ThinkData(crate::think_data::ThinkData);
 }
 
 impl AnyResource {

@@ -10,12 +10,13 @@ use ddon_client::model::ModelFile;
 use ddon_client::montage::parts::Part;
 use ddon_client::montage_em::{MindexEntry, ModelMontageEm, MontageBits, MontageEm};
 use ddon_client::tbl2::BitTable;
+use ddon_client::think_data::{ThinkData, ThinkTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 // The enemy montages, counted by version status.
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rDDOModelMontageEm"],
+    versioned: &["rDDOModelMontageEm", "rkThinkData"],
     ..FamilyInfo::NONE
 };
 
@@ -336,4 +337,24 @@ fn two_enemies_draw_the_parts_their_montage_bits_choose() {
         );
         assert!(!all.is_empty(), "{}", enemy.montage);
     }
+}
+
+#[test]
+fn an_enemys_think_data_gives_its_tables_and_writes_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "EM/EM010206/obj/em/emParams/think010200.pen";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = ThinkData::read(&bytes, Layout::Pc).expect("reads");
+    let tables = match &model {
+        ThinkData::V20(think) => Some(&think.tables.0),
+        ThinkData::Unknown { .. } => None,
+    };
+    let rows = |tables: &Vec<ThinkTable>| tables.iter().map(|table| table.0.len()).sum();
+    // 38 tables, the first of 11 rows, 495 rows in all.
+    assert_eq!(tables.map(Vec::len), Some(38));
+    assert_eq!(tables.and_then(|tables| tables.first()).map(|table| table.0.len()), Some(11));
+    assert_eq!(tables.map(rows), Some(495_usize));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

@@ -92,6 +92,7 @@
 //! - [`swing_model`] (rSwingModel)
 //! - [`tbl2`], the generic `rTbl2<T>` table
 //! - [`texture`] (rTexture)
+//! - [`think_data`] (rkThinkData)
 //! - [`tiny_chain`] (rCnsTinyChain)
 //! - [`wave`] (rSoundSourceMSADPCM)
 //! - [`xfs`], `MtSerializer`'s binary object graph
@@ -166,6 +167,7 @@ pub mod stream_request;
 pub mod swing_model;
 pub mod tbl2;
 pub mod texture;
+pub mod think_data;
 pub mod tiny_chain;
 pub mod wave;
 pub mod xfs;
