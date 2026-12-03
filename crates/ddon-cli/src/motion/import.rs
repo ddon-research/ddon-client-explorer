@@ -152,6 +152,59 @@ fn limbs_together(
     }
 }
 
+/// The model the motions are baked on, where the export had one.
+fn on_model<'a>(sidecar: &'a Sidecar, rig: Option<&'a Rig>) -> Option<OnModel<'a>> {
+    match (&sidecar.rig, rig) {
+        (
+            RigMap::Model {
+                joints,
+                root_motion,
+            },
+            Some(rig),
+        ) => Some(OnModel {
+            rig,
+            joints,
+            root_motion: *root_motion,
+            root: sidecar.root,
+        }),
+        _ => None,
+    }
+}
+
+/// What the document's `animation` asks of `motion`'s `tracks`. `None` where nothing is
+/// written: the motion does not bake on the model, or a key lies off the frame grid, which
+/// makes each changed track `not-applied` in `outcomes`.
+fn asked_of(
+    importing: &Importing<'_>,
+    motion: &Motion<'_>,
+    tracks: &[Track<'_>],
+    animation: &BTreeMap<(usize, PathKey), Keys>,
+    outcomes: &mut [Outcome],
+) -> Option<Asked> {
+    let mut asked = Asked::default();
+    let on = on_model(importing.sidecar, importing.rig);
+    match (&importing.sidecar.rig, on) {
+        (RigMap::Model { .. }, Some(on)) => {
+            let baked = frames::bake(on.rig, motion, on.root).ok()?;
+            let doc = doc_frames(&baked, on.joints, on.root_motion, on.root, animation);
+            asked::baked_values(on, &baked, &doc, tracks, &mut asked);
+            if off_grid(animation) {
+                let changed = asked.at_keys.iter().map(|(index, _)| *index);
+                for index in changed.chain(asked.relays.iter().map(|(index, _)| *index)) {
+                    outcomes[index] = Outcome::NotApplied(OFF_GRID.to_owned());
+                }
+                return None;
+            }
+        }
+        (RigMap::Stored { nodes, root_motion }, _) => {
+            let targets = stored_targets(tracks, nodes, *root_motion);
+            asked::stored_values(tracks, &targets, animation, &mut asked);
+        }
+        (RigMap::Model { .. }, None) => {}
+    }
+    Some(asked)
+}
+
 /// Each track's outcome in `map`'s motion, its edits written into `image` but those of `held`,
 /// which are `not-applied`.
 fn motion_outcomes(
@@ -177,45 +230,10 @@ fn motion_outcomes(
     let (Some(_), Some(animation)) = (map.animation, channels.get(&name)) else {
         return Ok(outcomes);
     };
-    let on = match (&sidecar.rig, rig) {
-        (
-            RigMap::Model {
-                joints,
-                root_motion,
-            },
-            Some(rig),
-        ) => Some(OnModel {
-            rig,
-            joints,
-            root_motion: *root_motion,
-            root: sidecar.root,
-        }),
-        _ => None,
+    let on = on_model(sidecar, rig);
+    let Some(mut asked) = asked_of(importing, &motion, &tracks, animation, &mut outcomes) else {
+        return Ok(outcomes);
     };
-    let mut asked = Asked::default();
-    match (&sidecar.rig, on) {
-        (RigMap::Model { .. }, Some(on)) => {
-            let Ok(baked) = frames::bake(on.rig, &motion, on.root) else {
-                return Ok(outcomes);
-            };
-            let doc = doc_frames(&baked, on.joints, on.root_motion, on.root, animation);
-            asked::baked_values(on, &baked, &doc, &tracks, &mut asked);
-            if off_grid(animation) {
-                for index in asked.at_keys.iter().map(|(index, _)| *index) {
-                    outcomes[index] = Outcome::NotApplied(OFF_GRID.to_owned());
-                }
-                for (index, _) in &asked.relays {
-                    outcomes[*index] = Outcome::NotApplied(OFF_GRID.to_owned());
-                }
-                return Ok(outcomes);
-            }
-        }
-        (RigMap::Stored { nodes, root_motion }, _) => {
-            let targets = stored_targets(&tracks, nodes, *root_motion);
-            asked::stored_values(&tracks, &targets, animation, &mut asked);
-        }
-        (RigMap::Model { .. }, None) => {}
-    }
     asked.at_keys.retain(|(index, _)| !held.contains_key(index));
     asked.relays.retain(|(index, _)| !held.contains_key(index));
     let edits = in_place(list, map, &tracks, &asked.at_keys, image, &mut outcomes);
