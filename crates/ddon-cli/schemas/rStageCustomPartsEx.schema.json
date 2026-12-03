@@ -221,7 +221,7 @@
       "description": "`rStageCustomPartsEx::AreaParam`: a filter and pattern an area takes inside its shapes.",
       "properties": {
         "area_hit_shapes": {
-          "$ref": "#/$defs/List18"
+          "$ref": "#/$defs/List_AreaHitShape"
         },
         "filter_no": {
           "format": "int32",
@@ -655,7 +655,7 @@
       ],
       "type": "object"
     },
-    "Info5": {
+    "Info": {
       "additionalProperties": false,
       "description": "`rStageCustomParts::Info`: one area's resources and placement.",
       "properties": {
@@ -737,7 +737,7 @@
         "sbc": {
           "description": "`mScrSbc[i]` and `mEffSbc[i]`, read in turn for each `i`.",
           "items": {
-            "$ref": "#/$defs/Sbc2"
+            "$ref": "#/$defs/Sbc"
           },
           "maxItems": 3,
           "minItems": 3,
@@ -795,10 +795,10 @@
       "description": "`rStageCustomPartsEx::InfoEx`: the base's area, then its area parameters.",
       "properties": {
         "area_params": {
-          "$ref": "#/$defs/List25"
+          "$ref": "#/$defs/List_AreaParam"
         },
         "info": {
-          "$ref": "#/$defs/Info5"
+          "$ref": "#/$defs/Info"
         }
       },
       "required": [
@@ -847,56 +847,56 @@
       ],
       "type": "object"
     },
-    "List18": {
+    "List_AreaHitShape": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AreaHitShape"
       },
       "type": "array"
     },
-    "List23": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/Filter"
-      },
-      "type": "array"
-    },
-    "List24": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/InfoEx"
-      },
-      "type": "array"
-    },
-    "List25": {
+    "List_AreaParam": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AreaParam"
       },
       "type": "array"
     },
-    "List26": {
+    "List_ColorFog": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/ColorFog"
       },
       "type": "array"
     },
-    "List27": {
+    "List_Filter": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Filter"
+      },
+      "type": "array"
+    },
+    "List_HemiSphLight": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/HemiSphLight"
       },
       "type": "array"
     },
-    "List28": {
+    "List_InfiLight": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/InfiLight"
       },
       "type": "array"
     },
-    "List29": {
+    "List_InfoEx": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/InfoEx"
+      },
+      "type": "array"
+    },
+    "List_Pattern": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Pattern"
@@ -986,7 +986,7 @@
       ],
       "type": "object"
     },
-    "Param4": {
+    "Param": {
       "additionalProperties": false,
       "description": "`rStageCustomParts::Param`, the class's `mParam`.",
       "properties": {
@@ -1026,25 +1026,25 @@
       "description": "Version 5's members: the base's parameters, areas and filters, then the fogs, the lights\nand the patterns that pick them.",
       "properties": {
         "color_fogs": {
-          "$ref": "#/$defs/List26"
+          "$ref": "#/$defs/List_ColorFog"
         },
         "filters": {
-          "$ref": "#/$defs/List23"
+          "$ref": "#/$defs/List_Filter"
         },
         "hemi_sph_lights": {
-          "$ref": "#/$defs/List27"
+          "$ref": "#/$defs/List_HemiSphLight"
         },
         "infi_lights": {
-          "$ref": "#/$defs/List28"
+          "$ref": "#/$defs/List_InfiLight"
         },
         "infos": {
-          "$ref": "#/$defs/List24"
+          "$ref": "#/$defs/List_InfoEx"
         },
         "param": {
-          "$ref": "#/$defs/Param4"
+          "$ref": "#/$defs/Param"
         },
         "patterns": {
-          "$ref": "#/$defs/List29"
+          "$ref": "#/$defs/List_Pattern"
         }
       },
       "required": [
@@ -1118,7 +1118,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Sbc2": {
+    "Sbc": {
       "additionalProperties": false,
       "description": "One turn of an `Info::load`'s loop over the collision meshes (`rStageCustomParts::Info`,\n`rStageJoint::Info`): `mScrSbc[i]`, then `mEffSbc[i]`.",
       "properties": {

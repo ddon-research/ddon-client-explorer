@@ -11,7 +11,7 @@
           "type": "integer"
         },
         "belong_stage_no_list": {
-          "$ref": "#/$defs/List14",
+          "$ref": "#/$defs/List_int32",
           "description": "`mBelongStageNoList`: each `cStageNo::mStageNo`."
         },
         "field_area_id": {
@@ -31,7 +31,7 @@
           "type": "integer"
         },
         "stage_no_list": {
-          "$ref": "#/$defs/List14",
+          "$ref": "#/$defs/List_int32",
           "description": "`mStageNoList`: each `cStageNo::mStageNo`."
         }
       },
@@ -96,7 +96,7 @@
       "description": "Version 2's members: the field areas.",
       "properties": {
         "areas": {
-          "$ref": "#/$defs/List42"
+          "$ref": "#/$defs/List_FieldAreaInfo"
         }
       },
       "required": [
@@ -119,18 +119,18 @@
         }
       ]
     },
-    "List14": {
+    "List_FieldAreaInfo": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/FieldAreaInfo"
+      },
+      "type": "array"
+    },
+    "List_int32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "int32",
         "type": "integer"
-      },
-      "type": "array"
-    },
-    "List42": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/FieldAreaInfo"
       },
       "type": "array"
     },

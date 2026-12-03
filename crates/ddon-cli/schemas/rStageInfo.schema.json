@@ -4,7 +4,7 @@
       "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
       "type": "boolean"
     },
-    "Info3": {
+    "Info": {
       "additionalProperties": false,
       "description": "Version 81's members, in the load's order; each member's offset is its offset in the class\nin memory.",
       "properties": {
@@ -373,7 +373,7 @@
           "description": "`DATA_VERSION`, the version the season 2 build loads.",
           "properties": {
             "V81": {
-              "$ref": "#/$defs/Info3"
+              "$ref": "#/$defs/Info"
             }
           },
           "required": [

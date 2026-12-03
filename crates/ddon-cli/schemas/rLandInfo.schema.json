@@ -51,7 +51,7 @@
       "description": "`rLandInfo`'s reads, in the load's order.",
       "properties": {
         "land_info": {
-          "$ref": "#/$defs/List65"
+          "$ref": "#/$defs/List_RLandInfoCLandInfo"
         }
       },
       "required": [
@@ -74,14 +74,14 @@
         }
       ]
     },
-    "List65": {
+    "List_RLandInfoCLandInfo": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RLandInfoCLandInfo"
       },
       "type": "array"
     },
-    "List66": {
+    "List_RLandInfoCLandInfoCLandAreaInfo": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RLandInfoCLandInfoCLandAreaInfo"
@@ -93,7 +93,7 @@
       "description": "`rLandInfo::cLandInfo`'s reads, in the load's order.",
       "properties": {
         "area_array": {
-          "$ref": "#/$defs/List66"
+          "$ref": "#/$defs/List_RLandInfoCLandInfoCLandAreaInfo"
         },
         "land_id": {
           "format": "uint32",

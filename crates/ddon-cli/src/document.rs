@@ -93,13 +93,14 @@ pub enum DocumentError {
     PixelsLength { found: usize, expected: usize },
 }
 
-/// A document: the class, the layout its file was read in, and the values.
+/// A document: the class, the layout its file was read in, and the values. A class's schema
+/// describes the document around its own values, with another `D`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Document {
+struct Document<D = Data> {
     class: String,
     layout: Layout,
-    data: Data,
+    data: D,
     /// An rMaterial's materials, each with its states named by the effect file; a view of
     /// `data` the import ignores.
     #[serde(default, skip_serializing_if = "Option::is_none")]

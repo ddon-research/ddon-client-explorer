@@ -391,7 +391,7 @@
       "description": "`EffectIndex`: its elements.",
       "properties": {
         "elements": {
-          "$ref": "#/$defs/List2"
+          "$ref": "#/$defs/List_EffectElement"
         }
       },
       "required": [
@@ -487,7 +487,7 @@
           "description": "`EP_VERSION`, the version the season 2 build loads.",
           "properties": {
             "V20": {
-              "$ref": "#/$defs/Info2"
+              "$ref": "#/$defs/Info"
             }
           },
           "required": [
@@ -525,18 +525,18 @@
         }
       ]
     },
-    "Info2": {
+    "Info": {
       "additionalProperties": false,
       "description": "Version 20's `mInfo`: the three lists.",
       "properties": {
         "effect_indices": {
-          "$ref": "#/$defs/List"
+          "$ref": "#/$defs/List_EffectIndex"
         },
         "events": {
-          "$ref": "#/$defs/List4"
+          "$ref": "#/$defs/List_EffectEventParam"
         },
         "mot_syncs": {
-          "$ref": "#/$defs/List3"
+          "$ref": "#/$defs/List_EffectMotSyncParam"
         }
       },
       "required": [
@@ -561,31 +561,31 @@
         }
       ]
     },
-    "List": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/EffectIndex"
-      },
-      "type": "array"
-    },
-    "List2": {
+    "List_EffectElement": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/EffectElement"
       },
       "type": "array"
     },
-    "List3": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/EffectMotSyncParam"
-      },
-      "type": "array"
-    },
-    "List4": {
+    "List_EffectEventParam": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/EffectEventParam"
+      },
+      "type": "array"
+    },
+    "List_EffectIndex": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/EffectIndex"
+      },
+      "type": "array"
+    },
+    "List_EffectMotSyncParam": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/EffectMotSyncParam"
       },
       "type": "array"
     },

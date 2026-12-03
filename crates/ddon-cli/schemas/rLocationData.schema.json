@@ -4,7 +4,7 @@
       "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
       "type": "boolean"
     },
-    "Data2": {
+    "Data": {
       "additionalProperties": false,
       "description": "`rLocationData::Data`: one location.",
       "properties": {
@@ -109,10 +109,10 @@
         }
       ]
     },
-    "List20": {
+    "List_Data": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
-        "$ref": "#/$defs/Data2"
+        "$ref": "#/$defs/Data"
       },
       "type": "array"
     },
@@ -167,7 +167,7 @@
       "description": "Version 16's members: the locations.",
       "properties": {
         "data": {
-          "$ref": "#/$defs/List20"
+          "$ref": "#/$defs/List_Data"
         }
       },
       "required": [

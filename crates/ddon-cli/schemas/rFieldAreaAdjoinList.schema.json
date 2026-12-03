@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "AdjoinInfo2": {
+    "AdjoinInfo": {
       "additionalProperties": false,
       "description": "`rFieldAreaAdjoinList::cAdjoinInfo`: a route to a stage.",
       "properties": {
@@ -17,7 +17,7 @@
           "type": "integer"
         },
         "positions": {
-          "$ref": "#/$defs/List41"
+          "$ref": "#/$defs/List_Position"
         },
         "priority": {
           "format": "uint8",
@@ -34,12 +34,12 @@
       ],
       "type": "object"
     },
-    "AdjoinList2": {
+    "AdjoinList": {
       "additionalProperties": false,
       "description": "Version 2's members: the field area and its adjoins.",
       "properties": {
         "adjoins": {
-          "$ref": "#/$defs/List40"
+          "$ref": "#/$defs/List_AdjoinInfo"
         },
         "field_area_id": {
           "format": "int16",
@@ -62,7 +62,7 @@
           "description": "The version the season 2 build loads.",
           "properties": {
             "V2": {
-              "$ref": "#/$defs/AdjoinList2"
+              "$ref": "#/$defs/AdjoinList"
             }
           },
           "required": [
@@ -115,14 +115,14 @@
         }
       ]
     },
-    "List40": {
+    "List_AdjoinInfo": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
-        "$ref": "#/$defs/AdjoinInfo2"
+        "$ref": "#/$defs/AdjoinInfo"
       },
       "type": "array"
     },
-    "List41": {
+    "List_Position": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Position"

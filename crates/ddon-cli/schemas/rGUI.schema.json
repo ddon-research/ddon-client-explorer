@@ -696,7 +696,7 @@
       ],
       "type": "object"
     },
-    "Object2": {
+    "Object": {
       "additionalProperties": false,
       "description": "`nGUI::OBJECT`: one object of an animation, its siblings and children by index, its class\nby DTI id, and its parameters and per-sequence settings as ranges.",
       "properties": {
@@ -772,7 +772,7 @@
       ],
       "type": "object"
     },
-    "Param2": {
+    "Param": {
       "additionalProperties": false,
       "description": "`nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and\nits values a run in a value pool.",
       "properties": {
@@ -1109,19 +1109,19 @@
         },
         "objects": {
           "items": {
-            "$ref": "#/$defs/Object2"
+            "$ref": "#/$defs/Object"
           },
           "type": "array"
         },
         "params": {
           "items": {
-            "$ref": "#/$defs/Param2"
+            "$ref": "#/$defs/Param"
           },
           "type": "array"
         },
         "sequences": {
           "items": {
-            "$ref": "#/$defs/Sequence2"
+            "$ref": "#/$defs/Sequence"
           },
           "type": "array"
         },
@@ -1144,7 +1144,7 @@
         },
         "textures": {
           "items": {
-            "$ref": "#/$defs/Texture2"
+            "$ref": "#/$defs/Texture"
           },
           "type": "array"
         },
@@ -1165,7 +1165,7 @@
         },
         "variables": {
           "items": {
-            "$ref": "#/$defs/Variable2"
+            "$ref": "#/$defs/Variable"
           },
           "type": "array"
         },
@@ -1210,7 +1210,7 @@
       ],
       "type": "object"
     },
-    "Sequence2": {
+    "Sequence": {
       "additionalProperties": false,
       "description": "`nGUI::SEQUENCE`: a named state of an animation, its length in frames.",
       "properties": {
@@ -1315,7 +1315,7 @@
       ],
       "type": "object"
     },
-    "Texture2": {
+    "Texture": {
       "additionalProperties": false,
       "description": "`nGUI::TEXTURE`: a texture the screen draws from, its path and name offsets in the string\npool, 0xffffffff for none. The PC record is 0x40 bytes like the PS4's: its last 12 are zero.",
       "properties": {
@@ -1513,7 +1513,7 @@
         }
       ]
     },
-    "Variable2": {
+    "Variable": {
       "additionalProperties": false,
       "description": "`nGUI::VARIABLE`: a screen variable, its class (`cGUIVarInt` or `cGUIVarFloat`) by DTI\nid and its initial value and range as that class reads them.",
       "properties": {

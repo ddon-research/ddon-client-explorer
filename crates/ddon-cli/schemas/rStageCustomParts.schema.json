@@ -13,7 +13,7 @@
       ],
       "type": "object"
     },
-    "Info5": {
+    "Info": {
       "additionalProperties": false,
       "description": "`rStageCustomParts::Info`: one area's resources and placement.",
       "properties": {
@@ -95,7 +95,7 @@
         "sbc": {
           "description": "`mScrSbc[i]` and `mEffSbc[i]`, read in turn for each `i`.",
           "items": {
-            "$ref": "#/$defs/Sbc2"
+            "$ref": "#/$defs/Sbc"
           },
           "maxItems": 3,
           "minItems": 3,
@@ -163,21 +163,21 @@
         }
       ]
     },
-    "List22": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/Info5"
-      },
-      "type": "array"
-    },
-    "List23": {
+    "List_Filter": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Filter"
       },
       "type": "array"
     },
-    "Param4": {
+    "List_Info": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Info"
+      },
+      "type": "array"
+    },
+    "Param": {
       "additionalProperties": false,
       "description": "`rStageCustomParts::Param`, the class's `mParam`.",
       "properties": {
@@ -217,13 +217,13 @@
       "description": "Version 17's members: the parameters, the areas and the filters.",
       "properties": {
         "filters": {
-          "$ref": "#/$defs/List23"
+          "$ref": "#/$defs/List_Filter"
         },
         "infos": {
-          "$ref": "#/$defs/List22"
+          "$ref": "#/$defs/List_Info"
         },
         "param": {
-          "$ref": "#/$defs/Param4"
+          "$ref": "#/$defs/Param"
         }
       },
       "required": [
@@ -244,7 +244,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Sbc2": {
+    "Sbc": {
       "additionalProperties": false,
       "description": "One turn of an `Info::load`'s loop over the collision meshes (`rStageCustomParts::Info`,\n`rStageJoint::Info`): `mScrSbc[i]`, then `mEffSbc[i]`.",
       "properties": {

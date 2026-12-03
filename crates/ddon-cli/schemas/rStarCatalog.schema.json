@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List43": {
+    "List_StarData": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/StarData"
@@ -139,7 +139,7 @@
       "description": "Version 0's members: `mStarNum` and the stars.",
       "properties": {
         "stars": {
-          "$ref": "#/$defs/List43"
+          "$ref": "#/$defs/List_StarData"
         }
       },
       "required": [

@@ -8,7 +8,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V110": {
-              "$ref": "#/$defs/Tbl2Body4"
+              "$ref": "#/$defs/Tbl2Body_CAttackParam"
             }
           },
           "required": [
@@ -1197,7 +1197,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V110": {
-              "$ref": "#/$defs/Tbl2Body3"
+              "$ref": "#/$defs/Tbl2Body_CCollGeom"
             }
           },
           "required": [
@@ -1243,7 +1243,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V110": {
-              "$ref": "#/$defs/Tbl2Body"
+              "$ref": "#/$defs/Tbl2Body_CCollIndex"
             }
           },
           "required": [
@@ -1335,7 +1335,7 @@
           "description": "rCollNode's `getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V110": {
-              "$ref": "#/$defs/Tbl2Body2"
+              "$ref": "#/$defs/Tbl2Body_CollNode"
             }
           },
           "required": [
@@ -1472,7 +1472,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body": {
+    "Tbl2Body_CAttackParam": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {
@@ -1481,7 +1481,7 @@
         },
         "records": {
           "items": {
-            "$ref": "#/$defs/CCollIndex"
+            "$ref": "#/$defs/CAttackParam"
           },
           "type": "array"
         }
@@ -1492,27 +1492,7 @@
       ],
       "type": "object"
     },
-    "Tbl2Body2": {
-      "additionalProperties": false,
-      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
-      "properties": {
-        "head": {
-          "type": "null"
-        },
-        "records": {
-          "items": {
-            "$ref": "#/$defs/CollNode"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "head",
-        "records"
-      ],
-      "type": "object"
-    },
-    "Tbl2Body3": {
+    "Tbl2Body_CCollGeom": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {
@@ -1532,7 +1512,7 @@
       ],
       "type": "object"
     },
-    "Tbl2Body4": {
+    "Tbl2Body_CCollIndex": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {
@@ -1541,7 +1521,27 @@
         },
         "records": {
           "items": {
-            "$ref": "#/$defs/CAttackParam"
+            "$ref": "#/$defs/CCollIndex"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CollNode": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CollNode"
           },
           "type": "array"
         }

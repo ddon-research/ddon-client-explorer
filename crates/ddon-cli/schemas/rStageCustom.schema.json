@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "Area3": {
+    "Area": {
       "additionalProperties": false,
       "description": "`rStageCustom::Area`: an area of the parts file and the filter and group it takes.",
       "properties": {
@@ -33,7 +33,7 @@
       "description": "Version 9's members: the parts file and the areas.",
       "properties": {
         "areas": {
-          "$ref": "#/$defs/List21"
+          "$ref": "#/$defs/List_Area"
         },
         "parts": {
           "$ref": "#/$defs/ResPtr"
@@ -60,10 +60,10 @@
         }
       ]
     },
-    "List21": {
+    "List_Area": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
-        "$ref": "#/$defs/Area3"
+        "$ref": "#/$defs/Area"
       },
       "type": "array"
     },

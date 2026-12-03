@@ -15,7 +15,7 @@
         }
       ]
     },
-    "List35": {
+    "List_SpotStage": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/SpotStage"
@@ -92,7 +92,7 @@
       "description": "rMapSpotStageList's members after the version: the stages.",
       "properties": {
         "data": {
-          "$ref": "#/$defs/List35"
+          "$ref": "#/$defs/List_SpotStage"
         }
       },
       "required": [

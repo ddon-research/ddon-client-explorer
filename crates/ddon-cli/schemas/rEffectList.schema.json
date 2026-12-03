@@ -8,7 +8,7 @@
           "description": "`EFL_HEADER::Version`, the version the season 2 build loads.",
           "properties": {
             "V20120306": {
-              "$ref": "#/$defs/Header2"
+              "$ref": "#/$defs/Header"
             }
           },
           "required": [
@@ -46,7 +46,7 @@
         }
       ]
     },
-    "Header2": {
+    "Header": {
       "additionalProperties": false,
       "description": "Version 0x20120306's header after `Version`, and its parameter buffer.",
       "properties": {
