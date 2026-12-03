@@ -15,8 +15,8 @@
 use crate::archives::entry_file;
 use crate::index::{ArchiveIndex, Holder, ReadRange};
 use ddon_client::container::Cipher;
-use ddon_client::deps::{self, Edge, Named, Need, Reading, ResourceKey};
-use ddon_client::dti;
+use ddon_client::deps::{self, Edge, Named, Need, Reading, Reference, ResourceKey};
+use ddon_client::dti::{self, ResPathId};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -167,17 +167,110 @@ impl Resolver<'_> {
 
     /// The tree of `key` and every resource it names, read in `reading`'s layout.
     pub fn tree(&self, key: &ResourceKey, reading: &Reading<'_>) -> Node {
+        self.tree_with(key, Vec::new(), reading)
+    }
+
+    /// The tree of `key` as [`Resolver::tree`] walks it, with `more`, resources the file does
+    /// not name and that load with it (a stage's layouts), walked as its children too.
+    pub fn tree_with(
+        &self,
+        key: &ResourceKey,
+        more: Vec<Reference>,
+        reading: &Reading<'_>,
+    ) -> Node {
         let mut ancestors = Vec::new();
-        self.node(None, key, reading, &mut ancestors)
+        let mut root = self.node(None, key, Need::Required, reading, &mut ancestors);
+        ancestors.push(key.clone());
+        self.children(&mut root, more, reading, &mut ancestors);
+        root.children
+            .sort_by(|a, b| (&a.edge, &a.key).cmp(&(&b.edge, &b.key)));
+        root
+    }
+
+    /// `references`' nodes, each pushed to `node`'s children but one that applies only where
+    /// there is one and is found nowhere.
+    fn children(
+        &self,
+        node: &mut Node,
+        references: Vec<Reference>,
+        reading: &Reading<'_>,
+        ancestors: &mut Vec<ResourceKey>,
+    ) {
+        for reference in references {
+            let child = self.node(
+                Some(reference.edge),
+                &reference.key,
+                reference.need,
+                reading,
+                ancestors,
+            );
+            let nowhere = matches!(child.origin, Origin::Absent { .. });
+            if !(nowhere && reference.need == Need::WherePresent) {
+                node.children.push(child);
+            }
+        }
+    }
+
+    /// Walks the node of the record `id` of `table`, found where its table is: absent where
+    /// the table holds no record of its id.
+    fn record(
+        &self,
+        node: &mut Node,
+        table: &ResourceKey,
+        id: i64,
+        reading: &Reading<'_>,
+        ancestors: &mut Vec<ResourceKey>,
+    ) {
+        if !node.origin.found() {
+            return;
+        }
+        match deps::record_references(table, id, reading) {
+            Ok(Some(references)) => {
+                ancestors.push(node.key.clone());
+                self.children(node, references, reading, ancestors);
+                ancestors.pop();
+            }
+            Ok(None) => {
+                node.origin = Origin::Absent {
+                    tried: vec![format!("the records of {table}")],
+                    held_as: Vec::new(),
+                };
+            }
+            Err(error) => node.unreadable = Some(error.to_string()),
+        }
     }
 
     fn node(
         &self,
         edge: Option<Edge>,
         key: &ResourceKey,
+        need: Need,
         reading: &Reading<'_>,
         ancestors: &mut Vec<ResourceKey>,
     ) -> Node {
+        let placed = |origin: Origin| Node {
+            edge: edge.clone(),
+            key: key.clone(),
+            origin,
+            unreadable: None,
+            not_applied: Vec::new(),
+            children: Vec::new(),
+        };
+        if let ResourceKey::Record { table, id } = key {
+            let mut node = placed(self.locate(table));
+            match need {
+                Need::NotApplied(why) => node.not_applied.push(why.to_owned()),
+                Need::Required | Need::WherePresent => {
+                    self.record(&mut node, table, *id, reading, ancestors);
+                }
+            }
+            return node;
+        }
+        if let Need::NotApplied(why) = need {
+            let mut node = placed(self.locate(key));
+            node.not_applied.push(why.to_owned());
+            return node;
+        }
         let walks = key.type_id().is_some_and(deps::names_references);
         let mode = if walks {
             Mode::Content
@@ -196,6 +289,9 @@ impl Resolver<'_> {
             not_applied: Vec::new(),
             children: Vec::new(),
         };
+        if node.origin.found() && no_reader(key) {
+            node.not_applied.push("no reader".to_owned());
+        }
         if !walks || !node.origin.found() {
             return node;
         }
@@ -210,12 +306,12 @@ impl Resolver<'_> {
                 return node;
             }
         };
-        let (Some(type_id), ResourceKey::Path { path, .. }) = (key.type_id(), key) else {
+        let (Some(type_id), Some(path)) = (key.type_id(), self.path_of(key)) else {
             return node;
         };
         let named = Named {
             type_id,
-            path,
+            path: &path,
             bytes: &bytes,
         };
         let references = match deps::references(&named, reading) {
@@ -226,15 +322,23 @@ impl Resolver<'_> {
             }
         };
         ancestors.push(key.clone());
-        for reference in references {
-            let child = self.node(Some(reference.edge), &reference.key, reading, ancestors);
-            let nowhere = matches!(child.origin, Origin::Absent { .. });
-            if !(nowhere && reference.need == Need::WherePresent) {
-                node.children.push(child);
-            }
-        }
+        self.children(&mut node, references, reading, ancestors);
         ancestors.pop();
         node
+    }
+
+    /// The path of the resource `key` names: a path key's own, or the path of the entry an id
+    /// key's lookup finds.
+    fn path_of(&self, key: &ResourceKey) -> Option<String> {
+        match key {
+            ResourceKey::Path { path, .. } => Some(path.clone()),
+            ResourceKey::Id(id) => self
+                .archives
+                .as_ref()?
+                .holder_of_id(*id)
+                .map(|holder| holder.info.path_text()),
+            ResourceKey::File(_) | ResourceKey::Record { .. } => None,
+        }
     }
 
     /// The lookup of `key`; a render target found by any route is drawn at run time.
@@ -280,6 +384,7 @@ impl Resolver<'_> {
                 };
             }
             ResourceKey::Id(_) => {}
+            ResourceKey::Record { table, .. } => return self.find(table, reading),
         }
         match &self.archives {
             Some(archives) => archives.lookup(key, tried, reading),
@@ -336,17 +441,8 @@ impl ClientArchives<'_> {
         ));
         let found = match key {
             ResourceKey::Path { type_id, path } => self.index.resolve(path, *type_id, self.own),
-            ResourceKey::Id(id) => {
-                let holders = self.index.holders_of_key(*id);
-                self.own
-                    .and_then(|own| {
-                        holders
-                            .iter()
-                            .find(|holder| same_archive(self.index.archive_of(holder), own))
-                    })
-                    .or_else(|| holders.first())
-            }
-            ResourceKey::File(_) => None,
+            ResourceKey::Id(id) => self.holder_of_id(*id),
+            ResourceKey::File(_) | ResourceKey::Record { .. } => None,
         };
         let render_target = dti::type_id_of_class("rRenderTargetTexture");
         if let Some(holder) = found {
@@ -379,6 +475,18 @@ impl ClientArchives<'_> {
             .collect();
         held_as.dedup();
         absent(key, tried, held_as)
+    }
+
+    /// The entry of the resource key `id`: the own archive's, or else the first holder's.
+    fn holder_of_id(&self, id: ResPathId) -> Option<&Holder> {
+        let holders = self.index.holders_of_key(id);
+        self.own
+            .and_then(|own| {
+                holders
+                    .iter()
+                    .find(|holder| same_archive(self.index.archive_of(holder), own))
+            })
+            .or_else(|| holders.first())
     }
 
     /// The entry `holder` records, and where it was: the own archive, or another the index
@@ -460,6 +568,14 @@ fn absent(key: &ResourceKey, tried: Vec<String>, held_as: Vec<String>) -> Lookup
         bytes: Err(format!("no {key} in {routes}{held}")),
         origin: Some(Origin::Absent { tried, held_as }),
     }
+}
+
+/// Whether the class `key` names has no reader here: its file is found and its content not
+/// applied.
+fn no_reader(key: &ResourceKey) -> bool {
+    key.type_id()
+        .and_then(dti::class_of)
+        .is_some_and(|class| ddon_client::catalog::by_class(class.name).is_none())
 }
 
 /// An archive's path as a node shows it: `/` between folders.

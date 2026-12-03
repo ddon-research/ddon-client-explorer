@@ -1,0 +1,407 @@
+//! The resources a stage's files name.
+//!
+//! - A stage info (`rStageInfo`) names its schedulers, collision meshes, navigation mesh,
+//!   occluders, start positions, cameras, zones, weather files, effect provider, location list
+//!   and sound files, each by a member that holds its class and path.
+//! - A scheduler (`rScheduler`) names a resource in each key of a unit's resource-typed value
+//!   track (`mpModel`, `mpGrass`, `mpEnvCubeTexture`…), by its class's DTI id and path.
+//! - A layout (`rLayout`) places object units by their unit id (`cSetInfoCoord::mUnitID`),
+//!   each of which is a record of the object parameter table (`rOmParam`) by its `mOmID`; that
+//!   record names the unit's model, collision and other resources by `cResPath` id. A
+//!   non-player character's or an enemy's record, and a record's quest flag, are placed and not
+//!   followed.
+
+use super::{Edge, Need, Reading, Reference, ReferenceError, ResourceKey};
+use crate::Layout;
+use crate::core::Resource;
+use crate::dti::{ResPathId, type_id_of_class};
+use crate::om_param::{OmParam, OmParamTable};
+use crate::scheduler::{Scheduler, TrackType, Value};
+use crate::stage_info::{Info, StageInfo};
+use crate::stage_layout::set_info::Om;
+use crate::stage_layout::{self, StageLayout};
+use crate::tbl2::types::ResPtr;
+use std::collections::BTreeSet;
+
+/// The object parameter table's path in the archives: the records a layout's object units
+/// are looked up in.
+pub const OM_PARAM: &str = "obj\\om\\pmparam";
+
+/// What a stage info's member names: the edge, and the member.
+struct Member<'a> {
+    edge: Edge,
+    pointer: &'a ResPtr,
+}
+
+const fn at(edge: Edge, pointer: &ResPtr) -> Member<'_> {
+    Member { edge, pointer }
+}
+
+fn role(role: &str) -> String {
+    role.to_owned()
+}
+
+/// The members of version 81 that name a resource, each with its edge.
+fn members(info: &Info) -> Vec<Member<'_>> {
+    let mut members = vec![
+        at(
+            Edge::Scheduler {
+                role: role("model"),
+            },
+            &info.model,
+        ),
+        at(
+            Edge::Scheduler {
+                role: role("filter"),
+            },
+            &info.filter,
+        ),
+        at(Edge::NaviMesh, &info.navi_mesh),
+        at(Edge::WayPoint, &info.way_point),
+        at(Edge::Occluder, &info.occ),
+        at(Edge::StartPos, &info.start_pos),
+        at(Edge::Camera { role: role("fld") }, &info.cmr_prm_lst_fld),
+        at(Edge::Camera { role: role("evt") }, &info.cmr_prm_lst_evt),
+        at(
+            Edge::Weather {
+                role: role("stage info"),
+            },
+            &info.weather_stage_info,
+        ),
+        at(
+            Edge::Weather {
+                role: role("param info"),
+            },
+            &info.weather_param_info_tbl,
+        ),
+        at(
+            Edge::Weather {
+                role: role("param effect"),
+            },
+            &info.weather_param_efc_info,
+        ),
+        at(Edge::Weather { role: role("wep") }, &info.wep),
+        at(
+            Edge::Scheduler {
+                role: role("light"),
+            },
+            &info.stage_light_schdl,
+        ),
+        at(Edge::EffectProvider, &info.epv),
+        at(
+            Edge::Zone {
+                role: role("indoor scr"),
+                index: None,
+            },
+            &info.zone_indoor_scr,
+        ),
+        at(
+            Edge::Zone {
+                role: role("indoor efc"),
+                index: None,
+            },
+            &info.zone_indoor_efc,
+        ),
+        at(
+            Edge::Zone {
+                role: role("status"),
+                index: None,
+            },
+            &info.zone_status,
+        ),
+        at(Edge::SoundArea, &info.sound_info),
+        at(
+            Edge::Scheduler {
+                role: role("effect"),
+            },
+            &info.effect_schdl,
+        ),
+        at(
+            Edge::Scheduler {
+                role: role("lantern"),
+            },
+            &info.lantern_schdl,
+        ),
+        at(Edge::Location, &info.location),
+    ];
+    members.extend(indexed_members(info));
+    members
+}
+
+/// The members of version 81 that are arrays of resources, each element with its edge.
+fn indexed_members(info: &Info) -> Vec<Member<'_>> {
+    let mut members = Vec::new();
+    for (index, sbc) in (0u8..).zip(&info.sbc.0) {
+        members.push(at(
+            Edge::Collision {
+                role: role("scr"),
+                index,
+            },
+            &sbc.scr,
+        ));
+        members.push(at(
+            Edge::Collision {
+                role: role("eff"),
+                index,
+            },
+            &sbc.eff,
+        ));
+    }
+    let indexed = [
+        ("list", info.zone_list.0.as_slice()),
+        ("unit ctrl", info.zone_unit_ctrl.0.as_slice()),
+        ("sound", info.sound_zone.0.as_slice()),
+    ];
+    for (name, pointers) in indexed {
+        for (index, pointer) in (0u8..).zip(pointers) {
+            members.push(at(
+                Edge::Zone {
+                    role: role(name),
+                    index: Some(index),
+                },
+                pointer,
+            ));
+        }
+    }
+    members
+}
+
+/// A stage info's resources, each by the member that names it.
+pub(super) fn stage_info(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, ReferenceError> {
+    let info = match StageInfo::read(bytes, layout)? {
+        StageInfo::V81(info) => info,
+        StageInfo::Unknown { version, .. } => {
+            return Err(ReferenceError::Version {
+                class: StageInfo::CLASS,
+                version,
+            });
+        }
+    };
+    let mut references = Vec::new();
+    for member in members(&info) {
+        let Some(resource) = &member.pointer.0 else {
+            continue;
+        };
+        let class = String::from_utf8_lossy(resource.class.as_bytes()).into_owned();
+        let type_id = type_id_of_class(&class).ok_or(ReferenceError::UnknownClass { class })?;
+        references.push(Reference {
+            edge: member.edge,
+            key: ResourceKey::Path {
+                type_id,
+                path: String::from_utf8_lossy(resource.path.as_bytes()).into_owned(),
+            },
+            need: Need::Required,
+        });
+    }
+    Ok(references)
+}
+
+/// A scheduler's resources: each key's resource of a unit's resource-typed value track.
+pub(super) fn scheduler(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, ReferenceError> {
+    let schedule = match Scheduler::read(bytes, layout)? {
+        Scheduler::V22(schedule) => schedule,
+        Scheduler::Unknown { version, .. } => {
+            return Err(ReferenceError::Version {
+                class: Scheduler::CLASS,
+                version: version.into(),
+            });
+        }
+    };
+    let text = |text: Option<&crate::Text>| {
+        text.map_or_else(String::new, |text| {
+            String::from_utf8_lossy(text.as_bytes()).into_owned()
+        })
+    };
+    let mut references = Vec::new();
+    for unit in schedule.units() {
+        let name = text(unit.track.track.name_text());
+        for property in &unit.properties {
+            let track = property.track;
+            if track.kind() != TrackType::Resource {
+                continue;
+            }
+            for key in &track.keys {
+                let Value::Resource(Some(resource)) = &key.value else {
+                    continue;
+                };
+                references.push(Reference {
+                    edge: Edge::SchedulerUnit {
+                        name: name.clone(),
+                        prop: text(track.name_text()),
+                    },
+                    key: ResourceKey::Path {
+                        type_id: resource.type_id,
+                        path: String::from_utf8_lossy(resource.path.as_bytes()).into_owned(),
+                    },
+                    need: Need::Required,
+                });
+            }
+        }
+    }
+    Ok(references)
+}
+
+/// The `cSetInfoOm` base of a record of an object kind, `None` for another kind.
+fn om(info: &stage_layout::Info) -> Option<&Om> {
+    use stage_layout::Info as I;
+    Some(match info {
+        I::Om(om) => om,
+        I::OmGather(kind) => &kind.om,
+        I::OmLadder(kind) => &kind.om,
+        I::OmWarp(kind) => &kind.om,
+        I::OmTreasureBox(kind) => &kind.om,
+        I::OmBoard(kind) => &kind.om,
+        I::OmCtrl(kind) => &kind.om,
+        I::OmElfSw(kind) => &kind.om,
+        I::OmFall(kind) => &kind.om,
+        I::OmLever(kind) => &kind.om,
+        I::OmRange(kind) => &kind.om,
+        I::OmText(kind) => &kind.om,
+        I::OmWall(kind) => &kind.om,
+        I::OmHakuryuu(kind) => &kind.om,
+        I::OmDoor(kind) => &kind.om,
+        I::OmBowlOfLife(kind) => &kind.om,
+        I::OmNav(kind) => &kind.om,
+        I::OmHeal(kind) => &kind.om,
+        I::OmBadStatus(kind) => &kind.om,
+        I::OmBlock(kind) => &kind.om,
+        I::OmEx(kind) => &kind.om,
+        I::OmOldDoor(kind) => &kind.om,
+        I::OmOneWay(kind) => &kind.om,
+        I::OmBreakTarget(kind) => &kind.om,
+        I::Enemy(_) | I::Npc(_) | I::GeneralPoint(_) => return None,
+    })
+}
+
+/// A layout's object units, each once, as records of the object parameter table; each
+/// non-player character's and enemy's record, and each quest flag, placed and not followed.
+pub(super) fn layout(
+    file: &super::Named<'_>,
+    layout: Layout,
+) -> Result<Vec<Reference>, ReferenceError> {
+    let records = match StageLayout::read(file.bytes, layout)? {
+        StageLayout::V117(set_infos) => set_infos.records,
+        StageLayout::Unknown { version, .. } => {
+            return Err(ReferenceError::Version {
+                class: StageLayout::CLASS,
+                version,
+            });
+        }
+    };
+    let own = ResourceKey::Path {
+        type_id: file.type_id,
+        path: file.path.to_owned(),
+    };
+    let record_of = |id: i32| ResourceKey::Record {
+        table: Box::new(own.clone()),
+        id: id.into(),
+    };
+    let table = type_id_of_class(OmParamTable::CLASS).map(|type_id| ResourceKey::Path {
+        type_id,
+        path: OM_PARAM.to_owned(),
+    });
+    let mut units = BTreeSet::new();
+    let mut references = Vec::new();
+    for record in &records {
+        let placed = |edge: Edge, why: &'static str| Reference {
+            edge,
+            key: record_of(record.id),
+            need: Need::NotApplied(why),
+        };
+        match &record.info {
+            stage_layout::Info::Npc(_) => {
+                references.push(placed(Edge::Npc { id: record.id }, "npc"));
+            }
+            stage_layout::Info::Enemy(_) => {
+                references.push(placed(Edge::Enemy { id: record.id }, "enemy"));
+            }
+            info => {
+                if let Some(om) = om(info) {
+                    units.insert(om.coord.unit_id);
+                    if om.quest_flag != 0 {
+                        references.push(placed(Edge::Condition { id: record.id }, "quest flag"));
+                    }
+                }
+            }
+        }
+    }
+    let table = table.ok_or(ReferenceError::UnknownClass {
+        class: OmParamTable::CLASS.to_owned(),
+    })?;
+    references.extend(units.into_iter().map(|id| Reference {
+        edge: Edge::LayoutUnit { id },
+        key: ResourceKey::Record {
+            table: Box::new(table.clone()),
+            id: id.into(),
+        },
+        need: Need::Required,
+    }));
+    Ok(references)
+}
+
+/// The resources an object parameter record names, each a non-zero `cResPath`.
+fn object(record: &OmParam) -> Vec<Reference> {
+    let [c00, c01, c10, c11] = &record.collision.0;
+    let named: [(Edge, ResPathId); 20] = [
+        (Edge::OmModel, record.model),
+        (Edge::OmCollision, record.obj_collision),
+        (resource("mrMotionList"), record.motion_list),
+        (resource("mrSoundMotionSe"), record.sound_motion_se),
+        (resource("mrEffectProvider"), record.effect_provider),
+        (resource("mrSoundRequest"), record.sound_request),
+        (resource("mrSwingModel"), record.swing_model),
+        (resource("mrSoftBody"), record.soft_body),
+        (resource("mrRigidBody"), record.rigid_body),
+        (resource("mrBrRigidBody"), record.br_rigid_body),
+        (resource("mrBrModel"), record.br_model),
+        (resource("mrBrSoftBody"), record.br_soft_body),
+        (resource("mrCaught"), record.caught),
+        (resource("mrZone"), record.zone),
+        (resource("mrOmZone"), record.om_zone),
+        (resource("mrJointInfo"), record.joint_info),
+        (resource("mrCollision[0][0]"), *c00),
+        (resource("mrCollision[0][1]"), *c01),
+        (resource("mrCollision[1][0]"), *c10),
+        (resource("mrCollision[1][1]"), *c11),
+    ];
+    named
+        .into_iter()
+        .filter(|(_, id)| !id.is_none())
+        .map(|(edge, id)| Reference {
+            edge,
+            key: ResourceKey::Id(id),
+            need: Need::Required,
+        })
+        .collect()
+}
+
+fn resource(member: &str) -> Edge {
+    Edge::OmResource {
+        member: member.to_owned(),
+    }
+}
+
+/// The resources the record `id` of the table `table` names, `None` where the table holds no
+/// such record: an object parameter record's through `reading`'s table; a record of another
+/// table names none.
+pub fn record_references(
+    table: &ResourceKey,
+    id: i64,
+    reading: &Reading<'_>,
+) -> Result<Option<Vec<Reference>>, ReferenceError> {
+    if table.type_id() != type_id_of_class(OmParamTable::CLASS) {
+        return Ok(Some(Vec::new()));
+    }
+    let objects = reading.objects.ok_or(ReferenceError::NoTable {
+        table: OmParamTable::CLASS,
+    })?;
+    let Ok(id) = i32::try_from(id) else {
+        return Ok(None);
+    };
+    Ok(objects.by_om_id(id).map(|record| {
+        let mut references = object(record);
+        references.sort();
+        references.dedup();
+        references
+    }))
+}

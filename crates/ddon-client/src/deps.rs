@@ -7,7 +7,15 @@
 //! - A material file names its textures in its `TEXTURE_INFO` table, each by its class and
 //!   path (`rMaterial.h`); a lookup table is data of the file itself, not a reference.
 //!
+//! - A stage's files, its stage info, schedulers and layouts, name what the `stage` module
+//!   reads; a layout's object unit is a record of the object parameter table, whose resources
+//!   [`record_references`] reads.
+//!
 //! Every other class names nothing here.
+
+mod stage;
+
+pub use stage::{OM_PARAM, record_references};
 
 use crate::core::Resource;
 use crate::core::model;
@@ -15,7 +23,11 @@ use crate::dti::{ResPathId, class_of, extension_of, type_id_of_class};
 use crate::material::{Material, Materials, TextureData};
 use crate::model::ModelFile;
 use crate::montage::ModelMontage;
+use crate::om_param::Table;
+use crate::scheduler::Scheduler;
 use crate::shader::Effect;
+use crate::stage_info::StageInfo;
+use crate::stage_layout::StageLayout;
 use crate::{Error, Layout};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -41,6 +53,14 @@ pub enum ResourceKey {
     Id(ResPathId),
     /// A file of the client's native folder, by its path in it with `/` between folders.
     File(String),
+    /// A record of a table resource by its id: an object unit's record of the object
+    /// parameter table, or a layout's record.
+    Record {
+        /// The table.
+        table: Box<ResourceKey>,
+        /// The record's id.
+        id: i64,
+    },
 }
 
 impl ResourceKey {
@@ -58,7 +78,7 @@ impl ResourceKey {
         match self {
             Self::Path { type_id, .. } => Some(*type_id),
             Self::Id(id) => Some(id.type_id()),
-            Self::File(_) => None,
+            Self::File(_) | Self::Record { .. } => None,
         }
     }
 }
@@ -76,6 +96,7 @@ impl fmt::Display for ResourceKey {
                 write!(f, "{class} 0x{:016x}", id.0)
             }
             Self::File(path) => f.write_str(path),
+            Self::Record { table, id } => write!(f, "{table} #{id}"),
         }
     }
 }
@@ -97,6 +118,91 @@ pub enum Edge {
         /// The objects, or the texture's place in the table.
         slot: String,
     },
+    /// A stage info's scheduler: `model`, `filter`, `light`, `effect` or `lantern`.
+    Scheduler {
+        /// Which of the stage's schedulers.
+        role: String,
+    },
+    /// A stage info's collision mesh: `mprScrSbc[index]` (`scr`) or `mprEffSbc[index]`
+    /// (`eff`).
+    Collision {
+        /// `scr` or `eff`.
+        role: String,
+        /// The mesh's index.
+        index: u8,
+    },
+    /// A stage info's navigation mesh.
+    NaviMesh,
+    /// A stage info's way points.
+    WayPoint,
+    /// A stage info's occluders.
+    Occluder,
+    /// A stage info's start positions.
+    StartPos,
+    /// A stage info's camera parameters: `fld` or `evt`.
+    Camera {
+        /// `fld` or `evt`.
+        role: String,
+    },
+    /// A stage info's zone: its role, and its index for a member that is an array.
+    Zone {
+        /// `list`, `indoor scr`, `indoor efc`, `unit ctrl`, `status` or `sound`.
+        role: String,
+        /// The index in the member's array.
+        index: Option<u8>,
+    },
+    /// A stage info's weather file: `stage info`, `param info`, `param effect` or `wep`.
+    Weather {
+        /// Which weather file.
+        role: String,
+    },
+    /// A stage info's effect provider.
+    EffectProvider,
+    /// A stage info's location list.
+    Location,
+    /// A stage info's sound area information.
+    SoundArea,
+    /// A scheduler unit's resource-typed value track.
+    SchedulerUnit {
+        /// The unit's track's name.
+        name: String,
+        /// The value track's name (`mpModel`…).
+        prop: String,
+    },
+    /// A layout file of the stage's layout archives.
+    LayoutFile {
+        /// The archive, relative to the client's `rom` folder.
+        archive: String,
+    },
+    /// An object unit a layout places, by its unit id: its object parameter record.
+    LayoutUnit {
+        /// The unit id (`mUnitID`, the record's `mOmID`).
+        id: i32,
+    },
+    /// A layout's non-player character record, by its `mID`.
+    Npc {
+        /// The record's `mID`.
+        id: i32,
+    },
+    /// A layout's enemy record, by its `mID`.
+    Enemy {
+        /// The record's `mID`.
+        id: i32,
+    },
+    /// A layout record's quest flag, by the record's `mID`: the condition it is placed under.
+    Condition {
+        /// The record's `mID`.
+        id: i32,
+    },
+    /// An object parameter record's model (`mrModel`).
+    OmModel,
+    /// An object parameter record's object collision (`mrObjCollision`).
+    OmCollision,
+    /// An object parameter record's other resource, by its member.
+    OmResource {
+        /// The member (`mrMotionList`…).
+        member: String,
+    },
 }
 
 impl fmt::Display for Edge {
@@ -106,6 +212,31 @@ impl fmt::Display for Edge {
             Self::Effect => f.write_str("effect"),
             Self::Montage => f.write_str("montage"),
             Self::Texture { slot } => write!(f, "texture {slot}"),
+            Self::Scheduler { role } => write!(f, "scheduler {role}"),
+            Self::Collision { role, index } => write!(f, "collision {role} {index}"),
+            Self::NaviMesh => f.write_str("navigation mesh"),
+            Self::WayPoint => f.write_str("way points"),
+            Self::Occluder => f.write_str("occluder"),
+            Self::StartPos => f.write_str("start positions"),
+            Self::Camera { role } => write!(f, "camera {role}"),
+            Self::Zone { role, index: None } => write!(f, "zone {role}"),
+            Self::Zone {
+                role,
+                index: Some(index),
+            } => write!(f, "zone {role} {index}"),
+            Self::Weather { role } => write!(f, "weather {role}"),
+            Self::EffectProvider => f.write_str("effect provider"),
+            Self::Location => f.write_str("location"),
+            Self::SoundArea => f.write_str("sound area"),
+            Self::SchedulerUnit { name, prop } => write!(f, "unit {name} {prop}"),
+            Self::LayoutFile { archive } => write!(f, "layout {archive}"),
+            Self::LayoutUnit { id } => write!(f, "object {id}"),
+            Self::Npc { id } => write!(f, "npc {id}"),
+            Self::Enemy { id } => write!(f, "enemy {id}"),
+            Self::Condition { id } => write!(f, "condition {id}"),
+            Self::OmModel => f.write_str("model"),
+            Self::OmCollision => f.write_str("collision"),
+            Self::OmResource { member } => f.write_str(member),
         }
     }
 }
@@ -117,6 +248,9 @@ pub enum Need {
     Required,
     /// It applies where there is one: where no route finds it, there is nothing to apply.
     WherePresent,
+    /// It is placed and not followed here, for the reason given: its node is found where it
+    /// is and marked not applied, and what it names is not walked.
+    NotApplied(&'static str),
 }
 
 /// A resource a file names: the edge from the file, the resource's key and whether the file
@@ -151,6 +285,9 @@ pub struct Reading<'a> {
     pub layout: Layout,
     /// The effect file; without it a texture's slot is its place in the table.
     pub effect: Option<&'a Effect>,
+    /// The object parameter table a layout's object units are records of; without it, an
+    /// object unit's record does not read.
+    pub objects: Option<&'a Table>,
 }
 
 /// Why a file's references could not be read.
@@ -167,13 +304,31 @@ pub enum ReferenceError {
         /// The version.
         version: u32,
     },
+    /// The file names a class the DTI table does not hold.
+    #[error("the class {class} has no DTI id")]
+    UnknownClass {
+        /// The class's name.
+        class: String,
+    },
+    /// A record was read without the table that holds it.
+    #[error("no {table} table to read the record in")]
+    NoTable {
+        /// The table's class.
+        table: &'static str,
+    },
 }
 
 /// Whether a file of class `type_id` names resources [`references`] reads.
 pub fn names_references(type_id: u32) -> bool {
-    [ModelFile::CLASS, Material::CLASS]
-        .into_iter()
-        .any(|class| type_id_of_class(class) == Some(type_id))
+    [
+        ModelFile::CLASS,
+        Material::CLASS,
+        StageInfo::CLASS,
+        Scheduler::CLASS,
+        StageLayout::CLASS,
+    ]
+    .into_iter()
+    .any(|class| type_id_of_class(class) == Some(type_id))
 }
 
 /// The resources `file` names, sorted by edge and key; none for a class that names none.
@@ -185,6 +340,9 @@ pub fn references(
     let mut references = match class {
         Some(ModelFile::CLASS) => model(file, reading)?,
         Some(Material::CLASS) => material(file, reading)?,
+        Some(StageInfo::CLASS) => stage::stage_info(file.bytes, reading.layout)?,
+        Some(Scheduler::CLASS) => stage::scheduler(file.bytes, reading.layout)?,
+        Some(StageLayout::CLASS) => stage::layout(file, reading.layout)?,
         _ => Vec::new(),
     };
     references.sort();

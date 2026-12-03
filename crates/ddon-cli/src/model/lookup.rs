@@ -26,13 +26,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// A client folder and the index of its archives.
-pub(super) struct Client {
-    pub(super) dirs: ClientDirs,
-    pub(super) index: ArchiveIndex,
+pub(crate) struct Client {
+    pub(crate) dirs: ClientDirs,
+    pub(crate) index: ArchiveIndex,
 }
 
 /// The client folder `--client` names and the index of its archives; `None` without it.
-pub(super) fn client(folder: Option<ClientFolder>) -> Result<Option<Client>, Failure> {
+pub(crate) fn client(folder: Option<ClientFolder>) -> Result<Option<Client>, Failure> {
     let Some(folder) = folder else {
         return Ok(None);
     };
@@ -249,6 +249,7 @@ pub(super) fn tree(
     let reading = Reading {
         layout,
         effect: Some(effect),
+        objects: None,
     };
     let mut tree = resolver.tree(&entry.key(ModelFile::CLASS)?, &reading);
     tree.visit_mut(&mut |node| mark(node, sidecar));
@@ -284,15 +285,16 @@ fn mark(node: &mut Node, sidecar: &Sidecar) {
 
 /// A line for each node of `tree` that is missing or not applied, then the completeness line;
 /// the number of findings `strictness` counts.
-pub(super) fn report(
+pub(crate) fn report(
     tree: &Node,
+    root: &str,
     strictness: Strictness,
     out: &mut impl Write,
 ) -> Result<usize, Failure> {
     for placed in tree.walk() {
         let node = placed.node;
         let path = if placed.path.is_empty() {
-            "model"
+            root
         } else {
             placed.path.as_str()
         };

@@ -4,11 +4,12 @@
 //! where it is: its native folder and the `rom` folder in it), lists its archives, places their
 //! entries' files by path and class extension, checks every archive, indexes their tables
 //! by entry path and class and by resource key, and resolves the resources a file names into
-//! a dependency tree.
+//! a dependency tree; a stage's tree adds the layouts beside its archive.
 
 mod archives;
 mod index;
 mod resolve;
+mod stage;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
@@ -20,6 +21,7 @@ pub use resolve::{
     ClientArchives, Completeness, Lookup, Node, Origin, Pinned, Placed, Resolver, Status,
     Strictness,
 };
+pub use stage::{layouts, object_table, stage_infos};
 
 use std::ffi::OsString;
 use std::fmt;
