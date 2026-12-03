@@ -23,7 +23,7 @@
       },
       "type": "array"
     },
-    "List64": {
+    "List75": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "anyOf": [
@@ -39,14 +39,14 @@
       },
       "type": "array"
     },
-    "List65": {
+    "List76": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RWaypointCPoint"
       },
       "type": "array"
     },
-    "List66": {
+    "List77": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RWaypointCRoute"
@@ -101,7 +101,7 @@
           "$ref": "#/$defs/List14"
         },
         "weight": {
-          "$ref": "#/$defs/List64"
+          "$ref": "#/$defs/List75"
         }
       },
       "required": [
@@ -166,10 +166,10 @@
       "description": "`rWaypoint`'s reads, in the load's order.",
       "properties": {
         "point_list": {
-          "$ref": "#/$defs/List65"
+          "$ref": "#/$defs/List76"
         },
         "route_list": {
-          "$ref": "#/$defs/List66"
+          "$ref": "#/$defs/List77"
         }
       },
       "required": [

@@ -204,9 +204,10 @@ pub struct Info {
     pub comment: Text,
 }
 
-/// One turn of `Info::load`'s loop over the collision meshes: `mScrSbc[i]`, then `mEffSbc[i]`.
+/// One turn of an `Info::load`'s loop over the collision meshes (`rStageCustomParts::Info`,
+/// `rStageJoint::Info`): `mScrSbc[i]`, then `mEffSbc[i]`.
 #[derive(FieldTable)]
-#[field_table(record = "rStageCustomParts::Info mScrSbc, mEffSbc")]
+#[field_table(record = "mScrSbc, mEffSbc")]
 #[binrw]
 #[brw(little)]
 #[model]
