@@ -51,7 +51,7 @@
       "description": "`rAreaInfoStage`'s reads, in the load's order.",
       "properties": {
         "area_info_stage": {
-          "$ref": "#/$defs/List29"
+          "$ref": "#/$defs/List32"
         }
       },
       "required": [
@@ -74,7 +74,7 @@
         }
       ]
     },
-    "List29": {
+    "List32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RAreaInfoStageCAreaInfoStage"

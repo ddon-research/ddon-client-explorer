@@ -1,6 +1,7 @@
 //! The repository's generators and guards, as a library: `main.rs` wires them to
 //! `cargo xtask`, and `tests/` drives them through these entries.
 
+pub mod check;
 pub mod compare_png;
 pub mod docs_check;
 pub mod dti;

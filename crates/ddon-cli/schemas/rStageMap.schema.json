@@ -5,7 +5,7 @@
       "description": "`cStageMap`'s reads, in the load's order.",
       "properties": {
         "n_array": {
-          "$ref": "#/$defs/List24"
+          "$ref": "#/$defs/List27"
         },
         "offset_y": {
           "anyOf": [
@@ -111,7 +111,7 @@
         }
       ]
     },
-    "List24": {
+    "List27": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CStageMapCParam"

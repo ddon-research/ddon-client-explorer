@@ -1,0 +1,998 @@
+{
+  "$defs": {
+    "Aabb": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoAABB`'s own fields.",
+      "properties": {
+        "aabb": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "decay_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "decay_z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is_enable_extended_decay": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "aabb",
+        "decay_y",
+        "decay_z",
+        "is_enable_extended_decay"
+      ],
+      "type": "object"
+    },
+    "Area": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoArea`'s own fields.",
+      "properties": {
+        "bottom": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "concave_cross_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "concave_status": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flg_convex": {
+          "description": "`mFlgConvex`'s byte.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "vertex": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "height",
+        "bottom",
+        "vertex",
+        "concave_cross_pos",
+        "flg_convex",
+        "concave_status"
+      ],
+      "type": "object"
+    },
+    "AreaHitShape": {
+      "additionalProperties": false,
+      "description": "An `AreaHitShape`: a named trigger and its zone shape.",
+      "properties": {
+        "angle_flag": {
+          "$ref": "#/$defs/Bool"
+        },
+        "check_angle": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "check_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "check_toward": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "shape_type": {
+          "description": "The shape type, `AREAHIT_SHAPE_TYPE_*`: 0 for none.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "toward_flag": {
+          "$ref": "#/$defs/Bool"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`mpZone`: the `nZone` shape, where the shape type allocates one."
+        }
+      },
+      "required": [
+        "name",
+        "check_angle",
+        "check_range",
+        "check_toward",
+        "angle_flag",
+        "toward_flag",
+        "shape_type"
+      ],
+      "type": "object"
+    },
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "Bool32": {
+      "description": "`readU32() != 0`: four bytes, 0 or 1.",
+      "type": "boolean"
+    },
+    "Capsule": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoCapsule`'s own field.",
+      "properties": {
+        "capsule": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "capsule"
+      ],
+      "type": "object"
+    },
+    "Cone": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoCone`'s own fields.",
+      "properties": {
+        "bottom_radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "top_radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "height",
+        "top_radius",
+        "pos",
+        "bottom_radius"
+      ],
+      "type": "object"
+    },
+    "Cylinder": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoCylinder`'s own field.",
+      "properties": {
+        "cylinder": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "cylinder"
+      ],
+      "type": "object"
+    },
+    "GroupList": {
+      "additionalProperties": false,
+      "description": "Version 64's members: the group words, the totals and the groups.",
+      "properties": {
+        "group_list": {
+          "$ref": "#/$defs/List5",
+          "description": "`mGroupList`: a word per group slot, negative as an `s32` for each slot whose group the\nfile holds."
+        },
+        "groups": {
+          "description": "`mpGroupParamBuff`: the groups, in `mGroupList`'s order.",
+          "items": {
+            "$ref": "#/$defs/GroupParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "group_list",
+        "groups"
+      ],
+      "type": "object"
+    },
+    "GroupParam": {
+      "additionalProperties": false,
+      "description": "A `cGroupParam`, in the load's order.",
+      "properties": {
+        "area_hit": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mSetCondition.mAreaHit`."
+        },
+        "area_hit_shapes": {
+          "$ref": "#/$defs/List18",
+          "description": "`mAreaHitShapeList`."
+        },
+        "data_common": {
+          "description": "`mDataCommon`, the word of its bit fields.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data_lot_flag": {
+          "description": "`mDataLotFlag`, the word of `mLotFlagNo`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "delete_layout_flag": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mDeleteCondition.mLayoutFlag`."
+        },
+        "delete_lot_flag": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mDeleteCondition.mLotFlag`."
+        },
+        "ids": {
+          "$ref": "#/$defs/List17",
+          "description": "`mLayoutIDArray`."
+        },
+        "kill_area_type": {
+          "description": "`mKillAreaType`: `KILL_AREA_ALL` (0) or `KILL_AREA_SHAPE` (1).",
+          "format": "int32",
+          "type": "integer"
+        },
+        "kill_areas": {
+          "$ref": "#/$defs/List18",
+          "description": "`mKillAreaList`."
+        },
+        "layout_flag_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_areas": {
+          "$ref": "#/$defs/List19",
+          "description": "`mLifeAreaArray`."
+        },
+        "load_layout_flag": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mLoadCondition.mLayoutFlag`."
+        },
+        "load_lot_flag": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mLoadCondition.mLotFlag`."
+        },
+        "load_stage_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quest_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "random_only": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mLoadCondition.mRandomOnly`."
+        },
+        "set_max": {
+          "description": "`mSetCondition.mSetMax`'s `s32`, as the file holds it.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "simple_ev": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mSetCondition.mSimpleEv`."
+        },
+        "stage": {
+          "$ref": "#/$defs/Bool32",
+          "description": "`mLoadCondition.mStage`."
+        }
+      },
+      "required": [
+        "data_common",
+        "ids",
+        "load_lot_flag",
+        "data_lot_flag",
+        "load_layout_flag",
+        "quest_no",
+        "layout_flag_no",
+        "random_only",
+        "stage",
+        "load_stage_no",
+        "area_hit",
+        "area_hit_shapes",
+        "simple_ev",
+        "set_max",
+        "delete_lot_flag",
+        "delete_layout_flag",
+        "life_areas",
+        "kill_area_type",
+        "kill_areas"
+      ],
+      "type": "object"
+    },
+    "Id2": {
+      "additionalProperties": false,
+      "description": "`cGroupParam::cID`: a layout cell the group covers.",
+      "properties": {
+        "area": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "split_x": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "split_z": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "area",
+        "group",
+        "split_x",
+        "split_z"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "LayoutGroupParamList": {
+      "description": "A layout group file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Version 64, the version the season 2 build loads.",
+          "properties": {
+            "V64": {
+              "$ref": "#/$defs/GroupList"
+            }
+          },
+          "required": [
+            "V64"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LifeArea": {
+      "additionalProperties": false,
+      "description": "`cGroupParam::cLifeArea`: the shapes a group's enemies stay inside.",
+      "properties": {
+        "shapes": {
+          "$ref": "#/$defs/List18"
+        }
+      },
+      "required": [
+        "shapes"
+      ],
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoLine`'s own field.",
+      "properties": {
+        "line_segment": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "line_segment"
+      ],
+      "type": "object"
+    },
+    "List17": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Id2"
+      },
+      "type": "array"
+    },
+    "List18": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/AreaHitShape"
+      },
+      "type": "array"
+    },
+    "List19": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/LifeArea"
+      },
+      "type": "array"
+    },
+    "List5": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "Obb": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoOBB`'s own fields.",
+      "properties": {
+        "decay_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "decay_z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is_enable_extended_decay": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "obb": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "obb",
+        "decay_y",
+        "decay_z",
+        "is_enable_extended_decay"
+      ],
+      "type": "object"
+    },
+    "Panel": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoPanel`'s own field.",
+      "properties": {
+        "vertex": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "vertex"
+      ],
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoPoint`'s own field.",
+      "properties": {
+        "pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pos"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Shape": {
+      "additionalProperties": false,
+      "description": "A `ShapeInfoBase` and what its shape type adds.",
+      "properties": {
+        "decay": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is_native_data": {
+          "description": "`mIsNativeData`'s byte.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShapeKind"
+        }
+      },
+      "required": [
+        "decay",
+        "is_native_data",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ShapeKind": {
+      "description": "The shape types (`ShapeInfoBase::SHAPE_TYPE_*`, 0 to 11) and their own fields.",
+      "oneOf": [
+        {
+          "enum": [
+            "none",
+            "global"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "area": {
+              "$ref": "#/$defs/Area"
+            }
+          },
+          "required": [
+            "area"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "aabb": {
+              "$ref": "#/$defs/Aabb"
+            }
+          },
+          "required": [
+            "aabb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "obb": {
+              "$ref": "#/$defs/Obb"
+            }
+          },
+          "required": [
+            "obb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "sphere": {
+              "$ref": "#/$defs/Sphere"
+            }
+          },
+          "required": [
+            "sphere"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "capsule": {
+              "$ref": "#/$defs/Capsule"
+            }
+          },
+          "required": [
+            "capsule"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cylinder": {
+              "$ref": "#/$defs/Cylinder"
+            }
+          },
+          "required": [
+            "cylinder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "point": {
+              "$ref": "#/$defs/Point"
+            }
+          },
+          "required": [
+            "point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "$ref": "#/$defs/Line"
+            }
+          },
+          "required": [
+            "line"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "panel": {
+              "$ref": "#/$defs/Panel"
+            }
+          },
+          "required": [
+            "panel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cone": {
+              "$ref": "#/$defs/Cone"
+            }
+          },
+          "required": [
+            "cone"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Sphere": {
+      "additionalProperties": false,
+      "description": "`ShapeInfoSphere`'s own field.",
+      "properties": {
+        "sphere": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sphere"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rLayoutGroupParamList"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "layout_group_param_list": {
+              "$ref": "#/$defs/LayoutGroupParamList"
+            }
+          },
+          "required": [
+            "layout_group_param_list"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rLayoutGroupParamList",
+  "type": "object"
+}

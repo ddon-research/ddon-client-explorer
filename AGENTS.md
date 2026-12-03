@@ -5,8 +5,11 @@ every agent; `CLAUDE.md` imports this file.
 
 ## Commands
 
-- `cargo xtask fmt | lint | test | deny | coverage | check`. `check` is the whole gate (`lint`,
-  `deny`, `coverage`) and is what CI runs; a change is done when it passes.
+- `cargo xtask fmt | lint | test | deny | coverage | conformance | check`. `check` is the whole
+  gate and is what CI runs; a change is done when it passes. Its steps: `schemas --check`,
+  `lint`, `deny`, `coverage` (without the client folder, so the client suites report
+  `unavailable`) and, when `DDON_CLIENT_DIR` names the client folder, `conformance`: the client
+  conformance suites in release. It prints each step's time, and names the step that fails.
 - `lint` runs rustfmt, clippy at `-D warnings`, ast-grep's rule tests and rules
   (`.ast-grep/`, `sgconfig.yml`) and the 800-line pin.
 - The generators: `cargo xtask tbl2 --source <data> [--check]` and
