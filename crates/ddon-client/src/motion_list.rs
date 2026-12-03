@@ -16,6 +16,7 @@
 pub mod codec;
 pub mod curve;
 pub mod param;
+pub mod relayout;
 pub mod track;
 
 use crate::Error;

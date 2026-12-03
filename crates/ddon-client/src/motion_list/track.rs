@@ -88,6 +88,11 @@ impl<'a> Motion<'a> {
         }))
     }
 
+    /// `param`: the file offset of the motion's first `MOTION_PARAM`.
+    pub const fn param_offset(&self) -> u32 {
+        self.param
+    }
+
     /// The motion's tracks, `MOTION_PARAM` after `MOTION_PARAM`.
     pub fn tracks(&self) -> Result<Vec<Track<'a>>, Error> {
         if self.param_num == 0 {
