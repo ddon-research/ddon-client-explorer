@@ -55,10 +55,10 @@
       "description": "`cAreaMasterSpotDetailData`'s reads, in the load's order.",
       "properties": {
         "enemy_array": {
-          "$ref": "#/$defs/List18"
+          "$ref": "#/$defs/List21"
         },
         "item_array": {
-          "$ref": "#/$defs/List17"
+          "$ref": "#/$defs/List20"
         },
         "spot_id": {
           "format": "uint32",
@@ -146,14 +146,14 @@
         }
       ]
     },
-    "List17": {
+    "List20": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CSpotItemData"
       },
       "type": "array"
     },
-    "List18": {
+    "List21": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CSpotEnemyData"

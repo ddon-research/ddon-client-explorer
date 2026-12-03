@@ -33,7 +33,7 @@
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
 //! [`om_param`] (rOmParam),
-//! [`zone`], [`navigation`] (rNavigationMesh), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`parts_info`] (rPlPartsInfo,
+//! [`zone`], [`navigation`] (rNavigationMesh), [`layout_group`] (rLayoutGroupParamList), [`scheduler`], [`montage`] (rDDOModelMontage), [`montage_em`] (rDDOModelMontageEm), [`parts_info`] (rPlPartsInfo,
 //! rEquipPartsInfo), [`npc_edit`] (rNpcEditData), [`character_edit`] (rCharacterEdit), [`item_list`] (rItemList),
 //! [`effect_provider`],
 //! [`motion_list`], with [`pose`], a model posed by a motion, [`obj_collision`], [`shader`] (rShader2, the effect file), [`shader_package`]
@@ -61,6 +61,7 @@ pub mod gui;
 pub mod gui_font;
 pub mod gui_message;
 pub mod item_list;
+pub mod layout_group;
 pub mod material;
 pub mod model;
 pub mod montage;
