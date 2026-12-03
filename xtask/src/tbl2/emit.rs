@@ -5,7 +5,7 @@
 //! reads of one array's elements in order is one array field.
 
 use super::interpret::{Kind, Read};
-use super::{Layout, Row};
+use super::{Container, Layout, Row};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -65,7 +65,7 @@ const HEADER: &str = "\
 //! `loadCore` override reads. Do not edit by hand; `cargo xtask tbl2 --check` proves it current.
 
 use super::Unread;
-use super::types::{self as t, Tbl2Body, table_rows};
+use super::types::{self as t, Tbl2Body, rtable_rows, table_rows};
 use crate::core::{Family, FieldTable, Ps4Route, Rest, model, resource};
 use binrw::binrw;
 
@@ -114,29 +114,43 @@ impl Module {
             self.record(&format!("{name}Head"), &row.class, &layout.head)
         };
         let record = self.record(&rust_type(&row.element), &row.element, &layout.fields);
+        // `rTbl2`'s file starts with a `u32` version; `rTable`'s with its magic and a `u16`
+        // version.
+        let (magic, width, rows, what) = match row.container {
+            Container::Tbl2 => (String::new(), "u32", "table_rows", "a table"),
+            Container::Table { magic } => (
+                format!("magic = {}, ", hex_u32(magic)),
+                "u16",
+                "rtable_rows",
+                "an `rTable`",
+            ),
+        };
         let text = &mut self.text;
         let _ = writeln!(text, "// {}", row.sources.join(", "));
         let _ = writeln!(
             text,
-            "/// `{}` (`.{extension}`): a table of `{}`.",
+            "/// `{}` (`.{extension}`): {what} of `{}`.",
             row.class, row.element
         );
         let _ = writeln!(
             text,
-            "#[resource(class = {:?}, ext = {extension:?}, ps4 = Ps4Route::Same, \
+            "#[resource(class = {:?}, ext = {extension:?}, {magic}ps4 = Ps4Route::Same, \
              family = Family::Tbl2, season2 = V{version})]",
-            row.class
+            resource_name(&row.class)
         );
         text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
         let _ = writeln!(text, "pub enum {name} {{");
         text.push_str("    /// `getDataVersion()`, the version the season 2 build loads.\n");
-        let _ = writeln!(text, "    #[brw(magic = {version}u32)]");
+        let _ = writeln!(text, "    #[brw(magic = {version}{width})]");
         let _ = writeln!(text, "    V{version}(Tbl2Body<{head}, {record}>),");
         text.push_str("    /// A version with no layout here, kept as bytes.\n");
-        text.push_str("    Unknown { version: u32, bytes: Rest },\n}\n\n");
+        let _ = writeln!(
+            text,
+            "    Unknown {{ version: {width}, bytes: Rest }},\n}}\n"
+        );
         let _ = writeln!(text, "impl FieldTable for {name} {{");
         text.push_str("    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {\n");
-        let _ = writeln!(text, "        table_rows::<{head}, {record}>(layout)");
+        let _ = writeln!(text, "        {rows}::<{head}, {record}>(layout)");
         text.push_str("    }\n}\n\n");
         if self.embedded.contains(&row.class) {
             let _ = writeln!(text, "embedded!({name});\n");
@@ -366,9 +380,27 @@ fn element_index(name: &str) -> Option<usize> {
     index.parse().ok()
 }
 
-/// A resource class's enum type: its name without the `r` prefix.
+/// A `u32` as a hex literal in groups of four digits: `0x0049_4d51_u32`.
+pub(super) fn hex_u32(value: u32) -> String {
+    let high = value >> 16;
+    let low = value & 0xffff;
+    format!("0x{high:04x}_{low:04x}_u32")
+}
+
+/// A resource class's name in the catalog: a class declared in a namespace with its parts
+/// joined by `-` (`rAcquirement-rAbilityData`), as the class table (`dti_table.rs`) names it and
+/// as a file name (its schema's) can hold it.
+fn resource_name(class: &str) -> String {
+    class.replace("::", "-")
+}
+
+/// A resource class's enum type: its name without the `r` prefix, each part of a qualified
+/// name without its own (`rAcquirement::rAbilityData` is `AcquirementAbilityData`).
 pub(super) fn class_type(class: &str) -> String {
-    rust_type(class.strip_prefix('r').unwrap_or(class))
+    class
+        .split("::")
+        .map(|part| rust_type(part.strip_prefix('r').unwrap_or(part)))
+        .collect()
 }
 
 /// A C++ type name as a Rust type name: its words joined, each first letter upper case.
