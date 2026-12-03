@@ -7,8 +7,9 @@
 //! stored, where glTF's nodes and inverse bind matrices hold them with their last row exactly
 //! 0, 0, 0, 1). Beside them: how the positions scale, each primitive's elements and the glTF
 //! attribute each went to, the values glTF cannot hold, the buffer
-//! bytes no primitive covers, and each texture a material names with the file it was written to
-//! or why it was not.
+//! bytes no primitive covers, the vertices and indices of each primitive the normal view does
+//! not draw, and each texture a material names with the file it was written to or why it was
+//! not.
 
 use super::edit_textures::EditMap;
 use ddon_client::Layout;
