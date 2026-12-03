@@ -61,6 +61,7 @@ families!(
     text,
     texture,
     vertex,
+    camera,
 );
 
 /// Each family's classes the whole folder's checks read through `field`.

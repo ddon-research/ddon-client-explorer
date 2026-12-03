@@ -518,8 +518,8 @@ fn a_track_reads_its_header_value_and_range() {
     assert_eq!(tracks[1].key_bytes().map(<[u8]>::len), Ok(5));
 }
 
-const BEFORE: &str = "it points before the motions";
-const PAST_THE_END: &str = "it runs past the motions' end";
+const BEFORE: &str = "it points before the data its records point into";
+const PAST_THE_END: &str = "it runs past the file's end";
 
 fn invalid(what: &'static str, why: &'static str) -> Error {
     Error::Invalid { what, why }

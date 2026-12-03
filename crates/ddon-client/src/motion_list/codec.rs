@@ -17,8 +17,10 @@
 //! back from.
 
 use crate::Error;
+use crate::core::model;
 
 /// `nMotion::MOTION_PARAM::TYPE`: how a track stores its values.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TrackType {
     /// `T_UNKNOWN` (0).
@@ -199,27 +201,33 @@ const fn no_codec(why: &'static str) -> Error {
 }
 
 /// `nMotion::MOTION_PARAM_EX`: the range and bottom a quantised track's components scale into.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ParamEx {
     /// `vrange`.
+    #[serde(with = "crate::float::array")]
     pub range: [f32; 4],
     /// `vbottom`.
+    #[serde(with = "crate::float::array")]
     pub bottom: [f32; 4],
 }
 
 /// One key of a track.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Key {
     /// The number of frames to the next key; 0 holds the key.
     pub frames: u32,
     /// The key's x, y, z and w as stored, before a rotation is normalised; a vector's w is 0,
     /// and a rotation about one axis takes the other two components from its bottom.
+    #[serde(with = "crate::float::array")]
     pub value: [f32; 4],
     /// The components as the key stores them.
     pub raw: RawKey,
 }
 
 /// A key's components as it stores them.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RawKey {
     /// `T_LINEARKEY`, `T_VECTOR3` and `T_QUATERNION4`: the values are the stored floats.
@@ -700,4 +708,48 @@ fn signed_14(value: f32) -> Result<u64, Error> {
     )]
     let stored = stored as i16;
     Ok(u64::from(u16::from_le_bytes(stored.to_le_bytes())) & 0x3fff)
+}
+
+const NOT_STORED: Error = Error::Invalid {
+    what: "a key",
+    why: "its value, raw form or frames are not what its stored components decode to",
+};
+
+/// The bytes of `key` exactly as it stores them: a quantised or `T_POLAR3KEY` key from its
+/// stored components, a float key from its values. The bytes must decode back to `key` (its
+/// value, raw form and frames); a key that does not, and everything [`encode`] refuses, are
+/// refused by name.
+pub fn encode_key(kind: TrackType, key: &Key, ex: Option<&ParamEx>) -> Result<Vec<u8>, Error> {
+    let bytes = match key.raw {
+        RawKey::Float => encode(kind, key.value, key.frames, ex)?,
+        RawKey::Signed(raw) => encode(
+            kind,
+            raw.map(|stored| f32::from(stored) / POLAR_64),
+            key.frames,
+            ex,
+        )?,
+        RawKey::Quantised(raw) => {
+            field(kind)?;
+            let stored = stored_components(kind);
+            if (0..4).any(|at| raw[at].is_some() != stored.contains(&at)) {
+                return Err(NOT_STORED);
+            }
+            pack(
+                kind,
+                raw.map(|value| value.map_or(0, u32::from)),
+                key.frames,
+            )?
+        }
+    };
+    let back = decode(kind, &bytes, ex)?;
+    let same_value = back
+        .value
+        .iter()
+        .zip(&key.value)
+        .all(|(a, b)| a.to_bits() == b.to_bits());
+    if back.frames == key.frames && back.raw == key.raw && same_value {
+        Ok(bytes)
+    } else {
+        Err(NOT_STORED)
+    }
 }
