@@ -48,6 +48,7 @@ families!(
     gui,
     item,
     material,
+    material_blend,
     model,
     model_gltf,
     montage_color,
