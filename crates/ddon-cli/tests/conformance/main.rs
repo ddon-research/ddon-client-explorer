@@ -43,6 +43,7 @@ families!(
     edit,
     effect,
     enemy,
+    event,
     font_export,
     framed,
     gui,
