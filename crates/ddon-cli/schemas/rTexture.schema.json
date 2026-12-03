@@ -213,7 +213,7 @@
       ],
       "type": "object"
     },
-    "TextureData2": {
+    "TextureData": {
       "description": "A texture under its version's name, as the schema's [`Texture`] names it.",
       "oneOf": [
         {
@@ -282,7 +282,7 @@
       "additionalProperties": false,
       "properties": {
         "texture": {
-          "$ref": "#/$defs/TextureData2"
+          "$ref": "#/$defs/TextureData"
         }
       },
       "required": [

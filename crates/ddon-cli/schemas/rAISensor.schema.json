@@ -51,7 +51,7 @@
       "description": "`rAISensor`'s reads, in the load's order.",
       "properties": {
         "nodes": {
-          "$ref": "#/$defs/List58"
+          "$ref": "#/$defs/List_CAISensorNodeRes"
         }
       },
       "required": [
@@ -193,7 +193,7 @@
         }
       ]
     },
-    "List58": {
+    "List_CAISensorNodeRes": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CAISensorNodeRes"

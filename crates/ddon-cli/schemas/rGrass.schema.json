@@ -67,7 +67,7 @@
       "description": "Version 4048's members, in the load's order.",
       "properties": {
         "clusters": {
-          "$ref": "#/$defs/List45"
+          "$ref": "#/$defs/List_Cluster"
         },
         "dummy": {
           "description": "`HEADER::dummy`: the half-word after the version, which the load keeps and the save\nwrites back.",
@@ -94,7 +94,7 @@
           "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
         },
         "settings": {
-          "$ref": "#/$defs/List46"
+          "$ref": "#/$defs/List_Setting"
         },
         "use_comp": {
           "description": "`mUseComp`: the byte as the file holds it.",
@@ -193,14 +193,14 @@
         }
       ]
     },
-    "List45": {
+    "List_Cluster": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Cluster"
       },
       "type": "array"
     },
-    "List46": {
+    "List_Setting": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Setting"

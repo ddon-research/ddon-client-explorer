@@ -19,7 +19,7 @@
         }
       ]
     },
-    "List34": {
+    "List_Spot": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Spot"
@@ -129,7 +129,7 @@
       "description": "rMapSpotData's members after the version: the spots.",
       "properties": {
         "data": {
-          "$ref": "#/$defs/List34"
+          "$ref": "#/$defs/List_Spot"
         }
       },
       "required": [

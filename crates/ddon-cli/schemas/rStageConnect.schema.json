@@ -5,7 +5,7 @@
       "description": "`rStageConnect::Connect`: a connection through connectors.",
       "properties": {
         "index": {
-          "$ref": "#/$defs/List38",
+          "$ref": "#/$defs/List_int16",
           "description": "`mIndex`: the second word's count of `s16`s."
         },
         "index_num": {
@@ -26,10 +26,10 @@
       "description": "Version 1's members: the connectors, then the connections.",
       "properties": {
         "connections": {
-          "$ref": "#/$defs/List37"
+          "$ref": "#/$defs/List_Connection"
         },
         "connectors": {
-          "$ref": "#/$defs/List36"
+          "$ref": "#/$defs/List_Connector"
         }
       },
       "required": [
@@ -98,21 +98,21 @@
         }
       ]
     },
-    "List36": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/Connector"
-      },
-      "type": "array"
-    },
-    "List37": {
+    "List_Connection": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Connection"
       },
       "type": "array"
     },
-    "List38": {
+    "List_Connector": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Connector"
+      },
+      "type": "array"
+    },
+    "List_int16": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "int16",

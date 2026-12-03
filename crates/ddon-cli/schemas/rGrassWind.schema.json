@@ -66,14 +66,14 @@
         }
       ]
     },
-    "List44": {
+    "List_ParamSet": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/ParamSet"
       },
       "type": "array"
     },
-    "List5": {
+    "List_uint32": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "format": "uint32",
@@ -87,7 +87,7 @@
       "description": "`rGrassWind::cParamSet`: one named series of keys and the range of its values.",
       "properties": {
         "keys": {
-          "$ref": "#/$defs/List5",
+          "$ref": "#/$defs/List_uint32",
           "description": "`mpParams`, counted by `mParamNum`: each `rGrassWind::cParams::mKey`, a word of\n`mSelect` (1 bit), `mValue` (16 bits) and `mFrameNo` (15 bits) from the lowest bit."
         },
         "max": {
@@ -185,7 +185,7 @@
           "type": "integer"
         },
         "param_sets": {
-          "$ref": "#/$defs/List44"
+          "$ref": "#/$defs/List_ParamSet"
         },
         "priority": {
           "format": "uint32",

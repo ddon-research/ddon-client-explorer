@@ -49,7 +49,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V257": {
-              "$ref": "#/$defs/Tbl2Body154"
+              "$ref": "#/$defs/Tbl2Body_CStatusGain"
             }
           },
           "required": [
@@ -87,7 +87,7 @@
         }
       ]
     },
-    "Tbl2Body154": {
+    "Tbl2Body_CStatusGain": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

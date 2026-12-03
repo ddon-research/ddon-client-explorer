@@ -8,7 +8,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V4": {
-              "$ref": "#/$defs/Tbl2Body22"
+              "$ref": "#/$defs/Tbl2Body_CAreaMasterSpotDetailData"
             }
           },
           "required": [
@@ -55,10 +55,10 @@
       "description": "`cAreaMasterSpotDetailData`'s reads, in the load's order.",
       "properties": {
         "enemy_array": {
-          "$ref": "#/$defs/List51"
+          "$ref": "#/$defs/List_CSpotEnemyData"
         },
         "item_array": {
-          "$ref": "#/$defs/List50"
+          "$ref": "#/$defs/List_CSpotItemData"
         },
         "spot_id": {
           "format": "uint32",
@@ -146,17 +146,17 @@
         }
       ]
     },
-    "List50": {
-      "description": "A counted list: a `u32` count and its records.",
-      "items": {
-        "$ref": "#/$defs/CSpotItemData"
-      },
-      "type": "array"
-    },
-    "List51": {
+    "List_CSpotEnemyData": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CSpotEnemyData"
+      },
+      "type": "array"
+    },
+    "List_CSpotItemData": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CSpotItemData"
       },
       "type": "array"
     },
@@ -165,7 +165,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body22": {
+    "Tbl2Body_CAreaMasterSpotDetailData": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

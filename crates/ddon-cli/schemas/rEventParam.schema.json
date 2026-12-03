@@ -43,7 +43,7 @@
           "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
         },
         "om_list": {
-          "$ref": "#/$defs/List53"
+          "$ref": "#/$defs/List_CEventParamCOmList"
         },
         "quest_id": {
           "format": "uint32",
@@ -149,7 +149,7 @@
           "description": "`getDataVersion()`, the version the season 2 build loads.",
           "properties": {
             "V18": {
-              "$ref": "#/$defs/Tbl2Body84"
+              "$ref": "#/$defs/Tbl2Body_CEventParam"
             }
           },
           "required": [
@@ -202,7 +202,7 @@
         }
       ]
     },
-    "List53": {
+    "List_CEventParamCOmList": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CEventParamCOmList"
@@ -214,7 +214,7 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "Tbl2Body84": {
+    "Tbl2Body_CEventParam": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
       "properties": {

@@ -261,6 +261,7 @@ impl BinWrite for Words {
 #[model]
 #[derive(Clone, Debug, Default, PartialEq)]
 #[serde(transparent)]
+#[schemars(rename = "List_{T}")]
 pub struct List<T>(pub Vec<T>);
 
 impl<T> BinRead for List<T>
@@ -420,6 +421,7 @@ impl<T: Copy, const K: usize, const N: usize> Interleaved<T, K, N> {
 /// a `u32` count and the records.
 #[model]
 #[derive(Clone, Debug, Default, PartialEq)]
+#[schemars(rename = "Tbl2Body_{R}")]
 pub struct Tbl2Body<H, R> {
     pub head: H,
     pub records: Vec<R>,

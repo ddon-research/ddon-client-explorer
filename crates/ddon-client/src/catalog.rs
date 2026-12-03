@@ -7,6 +7,7 @@ use crate::core::model;
 use crate::core::{Family, FieldTable, Ps4Route, Resource, VersionStatus};
 use crate::dti;
 use crate::{Error, FieldRow, Layout};
+use schemars::{Schema, SchemaGenerator};
 use serde::Serialize;
 use std::sync::LazyLock;
 
@@ -78,6 +79,13 @@ macro_rules! resources {
             pub fn field_table(self, layout: Layout) -> Vec<FieldRow> {
                 match self {
                     $(Self::$variant => <$ty as FieldTable>::field_table(layout),)*
+                }
+            }
+
+            /// Its model's JSON Schema, the definitions it names added to `generator`'s.
+            pub fn schema(self, generator: &mut SchemaGenerator) -> Schema {
+                match self {
+                    $(Self::$variant => generator.subschema_for::<$ty>(),)*
                 }
             }
         }

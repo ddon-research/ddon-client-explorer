@@ -101,7 +101,7 @@
         }
       ]
     },
-    "List47": {
+    "List_Fader": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Fader"
@@ -180,7 +180,7 @@
           "type": "array"
         },
         "faders": {
-          "$ref": "#/$defs/List47"
+          "$ref": "#/$defs/List_Fader"
         },
         "priority": {
           "format": "int8",

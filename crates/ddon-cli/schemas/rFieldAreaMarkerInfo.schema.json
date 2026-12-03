@@ -56,7 +56,7 @@
           "type": "integer"
         },
         "marker_info_list": {
-          "$ref": "#/$defs/List67"
+          "$ref": "#/$defs/List_RFieldAreaMarkerInfoCMarkerInfo"
         }
       },
       "required": [
@@ -80,7 +80,7 @@
         }
       ]
     },
-    "List67": {
+    "List_RFieldAreaMarkerInfoCMarkerInfo": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/RFieldAreaMarkerInfoCMarkerInfo"
