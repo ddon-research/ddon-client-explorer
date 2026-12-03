@@ -8,24 +8,53 @@
 
 mod support;
 
-use ddon_client::core::{FieldTable, RelOffset, Resource, Rest, VersionStatus};
-use ddon_client::scheduler::{Schedule, Scheduler, Track};
+use ddon_client::Text;
+use ddon_client::core::{FieldTable, RelOffset, Resource as _, Rest, VersionStatus};
+use ddon_client::scheduler::{Key, MetaText, Name, Resource, Schedule, Scheduler, Track, Value};
 use ddon_client::{Error, Layout};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
 
+const R_MODEL: u32 = 0x58a1_5856;
+
+/// The root's name, the meta data's first entry.
+fn root() -> Name {
+    Name::Meta(MetaText {
+        at: Some(0),
+        text: Text::from("Root"),
+    })
+}
+
+/// A float track of two keys, their `KEY`s at `key_frame` and their values 8 bytes after, or
+/// of none.
 fn track(key_frame: Option<u32>) -> Track {
+    let key = |frame, value| Key {
+        frame: Some(frame),
+        mode: Some(3),
+        value: Value::Float(value),
+    };
     Track {
-        track_type: 8,
+        track_type: 9,
         prop_type: 0x15,
-        key_num: 2,
+        key_num: None,
         parent_index: 1,
-        name: 0xe,
+        name: root(),
         prop_index: 0,
         unit_group: u64::MAX,
         key_frame: RelOffset(key_frame),
         key_value: RelOffset(key_frame.map(|at| at + 8)),
+        keys: key_frame.map_or_else(Vec::new, |_| vec![key(0, 0.5), key(30, -1.0)]),
     }
+}
+
+/// A resource track of two keys, a model and none.
+fn resource_track() -> Track {
+    let mut track = track(Some(0));
+    track.track_type = 13;
+    track.keys[0].value =
+        Value::Resource(Some(Resource::new(Some(8), R_MODEL, Text::from(r"md\00"))));
+    track.keys[1].value = Value::Resource(None);
+    track
 }
 
 fn schedule(tracks: Vec<Track>) -> Schedule {
@@ -35,9 +64,8 @@ fn schedule(tracks: Vec<Track>) -> Schedule {
         floor_frame: true,
         reserved: 0x7f,
         base_track: 0,
-        meta_data: RelOffset(Some(16)),
+        meta_data: RelOffset(Some(32)),
         tracks,
-        data: Rest(vec![0x3c; 24]),
     }
 }
 
@@ -46,12 +74,12 @@ fn scheduler(tracks: Vec<Track>) -> Scheduler {
 }
 
 #[rstest]
-#[case::no_track(scheduler(vec![]))]
-#[case::a_root(scheduler(vec![track(None)]))]
-#[case::many(scheduler(vec![track(None), track(Some(0)), track(Some(8))]))]
-#[case::a_resource_track(scheduler(vec![Track { track_type: 13, ..track(Some(0)) }]))]
-#[case::no_meta_data(Scheduler::V22(Schedule { meta_data: RelOffset(None), ..schedule(vec![]) }))]
-fn a_scheduler_round_trips_in_both_layouts(#[case] model: Scheduler) {
+#[case::no_track(scheduler(vec![]), 32)]
+#[case::a_root(scheduler(vec![track(None)]), 37)]
+#[case::many(scheduler(vec![track(None), track(Some(0)), track(Some(16))]), 37)]
+#[case::a_resource_track(scheduler(vec![resource_track()]), 50)]
+#[case::no_meta_data(Scheduler::V22(Schedule { meta_data: RelOffset(None), ..schedule(vec![]) }), 0)]
+fn a_scheduler_round_trips_in_both_layouts(#[case] model: Scheduler, #[case] data: usize) {
     let tracks = match &model {
         Scheduler::V22(fields) => Some(fields.tracks.len()),
         Scheduler::Unknown { .. } => None,
@@ -59,7 +87,7 @@ fn a_scheduler_round_trips_in_both_layouts(#[case] model: Scheduler) {
     let bytes = round_trip(&model);
     assert_eq!(
         Some(bytes.len()),
-        tracks.map(|tracks| 0x18 + 0x20 * tracks + 24)
+        tracks.map(|tracks| 0x18 + 0x20 * tracks + data)
     );
     assert_eq!(model.version_status(), VersionStatus::Season2);
 }
@@ -76,8 +104,8 @@ fn the_bit_fields_pack_and_the_offsets_count_from_the_file_start() {
             0x004c_4453,
             0x0001_0016,
             0xffff_ffff,
-            0x38 + 16,
-            0x0002_1508,
+            0x38 + 32,
+            0x0002_1509,
             0x38,
             0x40
         ]
@@ -112,7 +140,7 @@ const OUTSIDE: Error = Error::Invalid {
 #[rstest]
 #[case::empty(|_: Vec<u8>| vec![], Error::Truncated { what: "rScheduler", at: 0 })]
 #[case::meta_data_inside_the_tables(|b: Vec<u8>| set_word(b, 0x14, 0x10), OUTSIDE)]
-#[case::meta_data_past_the_file(|b: Vec<u8>| set_word(b, 0x14, 0x51), OUTSIDE)]
+#[case::meta_data_past_the_file(|b: Vec<u8>| set_word(b, 0x14, 0x1000), OUTSIDE)]
 #[case::a_key_value_inside_the_tables(
     |b: Vec<u8>| set_word(b, 0x34, 0x30),
     Error::Invalid { what: "key_value", why: "it does not point into the data after the tables" }
@@ -140,9 +168,9 @@ fn a_malformed_scheduler_is_refused(
     Scheduler::V22(Schedule { reserved: 0x80, ..schedule(vec![]) }),
     Error::Overflow { what: "reserved" }
 )]
-#[case::a_key_past_the_data(
-    scheduler(vec![track(Some(17))]),
-    Error::Invalid { what: "key_value", why: "it points past the data" }
+#[case::names_with_no_meta_data(
+    Scheduler::V22(Schedule { meta_data: RelOffset(None), ..schedule(vec![track(None)]) }),
+    Error::Invalid { what: "meta_data", why: "is null, where the tracks name entries in it" }
 )]
 #[case::more_tracks_than_a_count_holds(
     scheduler(vec![track(None); 0x1_0000]),

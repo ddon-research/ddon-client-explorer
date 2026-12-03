@@ -75,7 +75,7 @@ fn walked_file(rom: &Path, paths: &[PathBuf], relative: &str) -> Vec<u8> {
 }
 
 /// MtDTI's id of a class: jamcrc of its name, the top bit clear.
-fn dti_id(class: &str) -> u32 {
+pub(crate) fn dti_id(class: &str) -> u32 {
     crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC).checksum(class.as_bytes()) & 0x7fff_ffff
 }
 
@@ -228,7 +228,10 @@ fn resources(units: &[Unit], name: &str) -> Vec<ResourcePath> {
         .filter_map(|unit| unit.property(name))
         .flat_map(|track| &track.keys)
         .filter_map(|key| match &key.value {
-            Value::Resource(Some(resource)) => Some(resource.clone()),
+            Value::Resource(Some(resource)) => Some(ResourcePath {
+                type_id: resource.type_id,
+                path: resource.path.clone(),
+            }),
             _ => None,
         })
         .collect()
@@ -254,7 +257,7 @@ fn stage_200_s_schedulers_place_its_models_and_lights() {
         paths,
         &format!("{folder}/lb000_m00.sdl"),
     ));
-    let units = models.units().expect("its values read");
+    let units = models.units();
     assert_eq!((models.tracks.len(), units.len()), (925, 90));
     let r_model = type_id_of_class("rModel").expect("rModel's id");
     let placed = resources(&units, "mpModel");
@@ -279,7 +282,7 @@ fn stage_200_s_schedulers_place_its_models_and_lights() {
         paths,
         &format!("{folder}/lb000_l00.sdl"),
     ));
-    let units = lights.units().expect("its values read");
+    let units = lights.units();
     let classes = [
         ("uBlinkPointLight", 99),
         ("uDayNightPointLight", 19),
@@ -320,9 +323,8 @@ fn an_event_s_timeline_gives_its_camera_subtitles_and_actors() {
         return;
     };
     let file = "event/st0120/st0120ev045/event/st0120/ev045/st0120ev045.sdl";
-    let units = schedule(&walked_file(&rom, paths, file))
-        .units()
-        .expect("its values read");
+    let timeline = schedule(&walked_file(&rom, paths, file));
+    let units = timeline.units();
     let of = |class: &str| -> Vec<&Unit> {
         units
             .iter()
@@ -389,8 +391,6 @@ fn every_scheduler_s_data_is_checked() {
         let schedule = schedule(&std::fs::read(path).expect("the file reads"));
         for warning in schedule.warnings() {
             let kind = match warning.problem {
-                Problem::Outside { what, .. } => format!("{what} outside the data"),
-                Problem::Unended { what, .. } => format!("{what} with no NUL"),
                 Problem::UnknownClass { type_id } => format!("an unknown class {type_id:08x}"),
             };
             *counts.entry((group, kind)).or_default() += 1;
