@@ -11,8 +11,8 @@
 //! table, in three digits; a stem an earlier list has takes `-<k>` after it, `k` from 2. A frame lasts `1 / FRAMES_PER_SECOND` seconds.
 
 mod export;
-mod frames;
-mod gltf_io;
+pub(crate) mod frames;
+pub(crate) mod gltf_io;
 mod import;
 mod sidecar;
 
@@ -213,7 +213,7 @@ pub fn import(source: &ImportSource<'_>) -> Result<Imported, MotionError> {
 }
 
 /// The SHA-256 of `bytes`, in hex.
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     base16ct::lower::encode_string(&sha2::Sha256::digest(bytes))
 }
 
@@ -224,17 +224,17 @@ pub(crate) fn run(command: &MotionCommand, out: &mut impl Write) -> Result<(), F
     }
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, Failure> {
+pub(crate) fn read(path: &Path) -> Result<Vec<u8>, Failure> {
     std::fs::read(path).map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
 }
 
 /// A buffer's bytes by its URI, under `folder`.
-fn buffer_under(folder: &Path, uri: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn buffer_under(folder: &Path, uri: &str) -> Result<Vec<u8>, String> {
     let file = folder.join(uri.split(['\\', '/']).collect::<PathBuf>());
     std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))
 }
 
-fn stem(path: &Path) -> String {
+pub(crate) fn stem(path: &Path) -> String {
     path.file_stem()
         .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned())
 }

@@ -130,6 +130,10 @@ crate::tbl2::with_tables! {
     ModelMontageEm(crate::montage_em::ModelMontageEm);
     PlPartsInfo(crate::parts_info::PlPartsInfo);
     EquipPartsInfo(crate::parts_info::EquipPartsInfo);
+    ArchiveListArray(crate::archive_list::ArchiveListArray);
+    RigidBody(crate::rigid_body::RigidBody);
+    SoundDirectionalSet(crate::sound_set::SoundDirectionalSet);
+    SoundCurveSet(crate::sound_set::SoundCurveSet);
     NpcEditData(crate::npc_edit::NpcEditData);
     CharacterEdit(crate::character_edit::CharacterEdit);
     ItemList(crate::item_list::ItemList);
@@ -166,6 +170,7 @@ crate::tbl2::with_tables! {
     GuiFont(crate::gui_font::GuiFont);
     BrowserFont(crate::browser_font::BrowserFont);
     Gui(crate::gui::Gui);
+    CameraList(crate::camera_list::CameraList);
 }
 
 impl AnyResource {
