@@ -30,67 +30,67 @@
 //!
 //! One line per module, in the modules' order:
 //!
-//! - [`archive_list`]: rArchiveListArray
-//! - [`browser_font`]: rBrowserFont
-//! - [`camera_list`]: rCameraList, an event's camera cuts
-//! - [`catalog`]: which class reads which file
-//! - [`character_edit`]: rCharacterEdit
-//! - [`collision`]: rCollision
-//! - [`container`]: the archives (ARC, ARCC and ARCS) that hold the files
-//! - [`core`]: what every class shares
-//! - [`deps`]: the resources a file names that load with it
-//! - [`dti`]: the class and extension an entry's DTI id names
-//! - [`edit_stage`]: rEditStageParam
-//! - [`effect_anim`]: rEffectAnim
-//! - [`effect_list`]: rEffectList
-//! - [`effect_provider`]: rEffectProvider
-//! - [`event_list`]: rEventParam's event register as a list of events
-//! - [`field_area`]: rFieldAreaAdjoinList, rFieldAreaList
-//! - [`framed`]: the classes whose own load reads a magic, a version and their members
-//! - [`gui`]: rGUI
-//! - [`gui_font`]: rGUIFont
-//! - [`gui_message`]: rGUIMessage
-//! - [`item_list`]: rItemList
-//! - [`layout_group`]: rLayoutGroupParamList
-//! - [`location`]: rLocationData
-//! - [`map`]: rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList
-//! - [`material`]: rMaterial
-//! - [`model`]: rModel
-//! - [`montage`]: rDDOModelMontage
-//! - [`montage_em`]: rDDOModelMontageEm
-//! - [`motion_list`]: rMotionList
-//! - [`msg_set`]: rMsgSet
-//! - [`navigation`]: rNavigationMesh
-//! - [`npc_edit`]: rNpcEditData
-//! - [`obj_collision`]: rObjCollision
-//! - [`om_param`]: rOmParam
-//! - [`parts_display`]: which parts a character draws
-//! - [`parts_info`]: rPlPartsInfo, rEquipPartsInfo
-//! - [`pose`]: a model posed by a motion
-//! - [`quest_text`]: rQuestTextData
-//! - [`render_target`]: rRenderTargetTexture
-//! - [`rigid_body`]: rRigidBody
-//! - [`scheduler`]: rScheduler
-//! - [`shader`]: rShader2, the effect file
-//! - [`shader_package`]: rShaderPackage
-//! - [`sky`]: rSky, rStarCatalog
-//! - [`sound_bank`]: rSoundBank
-//! - [`sound_request`]: rSoundRequest
-//! - [`sound_set`]: rSoundDirectionalSet, rSoundCurveSet
-//! - [`sound_source_ogg`]: rSoundSourceOggVorbis
-//! - [`stage_adjoin`]: rStageAdjoinList
-//! - [`stage_connect`]: rStageConnect, rStageJoint
-//! - [`stage_custom`]: rStageCustom, rStageCustomParts, rStageCustomPartsEx
-//! - [`stage_info`]: rStageInfo
-//! - [`stage_layout`]: rLayout
-//! - [`stage_list`]: rStageList
-//! - [`stream_request`]: rSoundStreamRequest
-//! - [`tbl2`]: the generic `rTbl2<T>` table
-//! - [`texture`]: rTexture
-//! - [`tiny_chain`]: rCnsTinyChain
-//! - [`wave`]: rSoundSourceMSADPCM
-//! - [`xfs`]: `MtSerializer`'s binary object graph
-//! - [`zone`]: rZone
+//! - [`archive_list`] (rArchiveListArray)
+//! - [`browser_font`] (rBrowserFont)
+//! - [`camera_list`] (rCameraList, an event's camera cuts)
+//! - [`catalog`], which class reads which file
+//! - [`character_edit`] (rCharacterEdit)
+//! - [`collision`] (rCollision)
+//! - [`container`], the archives (ARC, ARCC and ARCS) that hold the files
+//! - [`core`], what every class shares
+//! - [`deps`], the resources a file names that load with it
+//! - [`dti`], the class and extension an entry's DTI id names
+//! - [`edit_stage`] (rEditStageParam)
+//! - [`effect_anim`] (rEffectAnim)
+//! - [`effect_list`] (rEffectList)
+//! - [`effect_provider`] (rEffectProvider)
+//! - [`event_list`] (rEventParam's event register as a list of events)
+//! - [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList)
+//! - [`framed`], the classes whose own load reads a magic, a version and their members
+//! - [`gui`] (rGUI)
+//! - [`gui_font`] (rGUIFont)
+//! - [`gui_message`] (rGUIMessage)
+//! - [`item_list`] (rItemList)
+//! - [`layout_group`] (rLayoutGroupParamList)
+//! - [`location`] (rLocationData)
+//! - [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList)
+//! - [`material`] (rMaterial)
+//! - [`model`] (rModel)
+//! - [`montage`] (rDDOModelMontage)
+//! - [`montage_em`] (rDDOModelMontageEm)
+//! - [`motion_list`] (rMotionList)
+//! - [`msg_set`] (rMsgSet)
+//! - [`navigation`] (rNavigationMesh)
+//! - [`npc_edit`] (rNpcEditData)
+//! - [`obj_collision`] (rObjCollision)
+//! - [`om_param`] (rOmParam)
+//! - [`parts_display`], which parts a character draws
+//! - [`parts_info`] (rPlPartsInfo, rEquipPartsInfo)
+//! - [`pose`], a model posed by a motion
+//! - [`quest_text`] (rQuestTextData)
+//! - [`render_target`] (rRenderTargetTexture)
+//! - [`rigid_body`] (rRigidBody)
+//! - [`scheduler`] (rScheduler)
+//! - [`shader`] (rShader2, the effect file)
+//! - [`shader_package`] (rShaderPackage)
+//! - [`sky`] (rSky, rStarCatalog)
+//! - [`sound_bank`] (rSoundBank)
+//! - [`sound_request`] (rSoundRequest)
+//! - [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet)
+//! - [`sound_source_ogg`] (rSoundSourceOggVorbis)
+//! - [`stage_adjoin`] (rStageAdjoinList)
+//! - [`stage_connect`] (rStageConnect, rStageJoint)
+//! - [`stage_custom`] (rStageCustom, rStageCustomParts, rStageCustomPartsEx)
+//! - [`stage_info`] (rStageInfo)
+//! - [`stage_layout`] (rLayout)
+//! - [`stage_list`] (rStageList)
+//! - [`stream_request`] (rSoundStreamRequest)
+//! - [`tbl2`], the generic `rTbl2<T>` table
+//! - [`texture`] (rTexture)
+//! - [`tiny_chain`] (rCnsTinyChain)
+//! - [`wave`] (rSoundSourceMSADPCM)
+//! - [`xfs`], `MtSerializer`'s binary object graph
+//! - [`zone`] (rZone)
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
