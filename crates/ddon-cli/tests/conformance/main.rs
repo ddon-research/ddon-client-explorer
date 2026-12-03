@@ -62,6 +62,7 @@ families!(
     tables,
     text,
     texture,
+    texture_paths,
     vertex,
     camera,
 );

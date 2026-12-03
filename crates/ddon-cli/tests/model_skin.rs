@@ -77,7 +77,8 @@ fn skinned(bounding_box: [f32; 8]) -> Model {
 }
 
 fn exported(model: &Model, effect: &Effect, materials: Option<&Materials>) -> Exported {
-    let no_texture = |path: &str| Err(format!("no {path}.tex"));
+    let no_texture =
+        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model,
         layout: Layout::Pc,

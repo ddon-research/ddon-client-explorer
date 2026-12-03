@@ -2,14 +2,17 @@
 //!
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
 //! where it is: its native folder and the `rom` folder in it), lists its archives, places their
-//! entries' files by path and class extension, and checks every archive.
+//! entries' files by path and class extension, checks every archive, and indexes their tables
+//! by entry path and class and by resource key.
 
 mod archives;
+mod index;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
     entry_path, relative_path, verify_archives,
 };
+pub use index::{ArchiveIndex, EntryError, Holder, KeyCollision, ReadRange, Unindexed, read_range};
 
 use std::ffi::OsString;
 use std::fmt;

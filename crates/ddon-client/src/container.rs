@@ -6,11 +6,15 @@
 //! An entry given new content is recompressed the client's way and the archive laid out again
 //! ([`ResourceArchive::relayout`]). Every offset and size comes from the file, so each one is
 //! checked against the bytes there are before it is sliced ([`slice_at`]).
+//!
+//! [`ArchiveTable::read`] reads the header and the records alone, from a prefix of the file,
+//! and [`entry_content`] one entry from its stored bytes, so a lookup reads no whole archive.
 
 mod archive;
 mod cipher;
 mod cipher_key;
 mod format;
+mod table;
 mod verify;
 mod zlib;
 
@@ -22,6 +26,7 @@ pub use format::{
     ArcHeader, ArcKind, DATA_VERSION, HEADER_SIZE, PATH_SIZE, PackedSize, RESOURCE_INFO_SIZE,
     ResourceInfo,
 };
+pub use table::{ArchiveTable, entry_content};
 pub use verify::{ArchiveCheck, EntryFailure, Recompression, RoundTrip, check};
 pub use zlib::{Inflated, LEVEL6_HEADER, deflate, inflate};
 
@@ -37,6 +42,15 @@ pub enum ContainerError {
         len: usize,
         /// How many bytes the data holds.
         size: usize,
+    },
+    /// The bytes given end before the archive's table does.
+    #[error("the table needs the file's first {needed} bytes, {have} were read")]
+    ShortPrefix {
+        /// How many bytes from the file's start hold the table, or its header when fewer than
+        /// a header's were given.
+        needed: usize,
+        /// How many were given.
+        have: usize,
     },
     /// A record does not parse: an unknown magic, another version, a short read.
     #[error("malformed record: {0}")]
