@@ -268,14 +268,10 @@ fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
     }
     let mut not_applied = 0;
     for report in &imported.report {
-        let (word, why) = match &report.outcome {
-            Outcome::Kept => ("kept", ""),
-            Outcome::ReEncoded => ("re-encoded", ""),
-            Outcome::NotApplied(why) => {
-                not_applied += 1;
-                ("not-applied", why.as_str())
-            }
-        };
+        let (word, why) = report.outcome.label();
+        if matches!(report.outcome, Outcome::NotApplied(_)) {
+            not_applied += 1;
+        }
         writeln!(
             out,
             "{word}\t{}_{:03}\t{}\t{why}",
