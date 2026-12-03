@@ -28,7 +28,7 @@
 //!
 //! The formats: [`tbl2`], the generic `rTbl2<T>` table; [`xfs`], `MtSerializer`'s binary
 //! object graph; [`texture`], rTexture; the classes with a module each: [`wave`]
-//! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui_message`], [`msg_set`],
+//! (rSoundSourceMSADPCM), [`sound_source_ogg`] (rSoundSourceOggVorbis), [`effect_anim`], [`effect_list`], [`gui`] (rGUI), [`gui_message`], [`msg_set`],
 //! [`sound_bank`], [`sound_request`], [`stream_request`], [`collision`],
 //! [`render_target`], [`quest_text`], [`material`], [`model`], [`stage_layout`] (rLayout),
 //! [`stage_adjoin`] (rStageAdjoinList), [`stage_info`] (rStageInfo), [`stage_list`] (rStageList),
@@ -57,6 +57,7 @@ pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
 mod float;
+pub mod gui;
 pub mod gui_font;
 pub mod gui_message;
 pub mod item_list;
