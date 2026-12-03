@@ -18,7 +18,7 @@ use ddon_client::shader::Effect;
 use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
 use gltf::json::mesh::Semantic;
 use gltf::json::validation::{Checked, USize64};
-use model_fixture::{Extra, effect, element, extra, model};
+use model_fixture::{Extra, effect, element, extra, model, two_primitives};
 use rstest::rstest;
 
 /// A model's glTF document (a `.glb`) and its sidecar, through the sidecar's JSON.
@@ -382,4 +382,198 @@ fn an_import_the_sidecar_cannot_follow_is_refused_by_name(
     };
     let error = imported(&document, &sidecar, &layouts).expect_err("the import is refused");
     assert!(error.0.contains(why), "{error}");
+}
+
+/// The document without the mesh of its last primitive and with no node that names it, as an
+/// editor writes a document it holds no mesh of that primitive for.
+fn without_last_mesh(document: &[u8]) -> Vec<u8> {
+    rewritten(document, |root, _| {
+        let last = root.meshes.len() - 1;
+        for node in &mut root.nodes {
+            if node.mesh.is_some_and(|mesh| mesh.value() == last) {
+                node.mesh = None;
+                node.skin = None;
+            }
+        }
+        root.meshes.pop();
+    })
+}
+
+/// What becomes of the second primitive, whose mesh the document lacks.
+enum Lacking {
+    /// Kept as stored, with a note of this reason.
+    Kept(&'static str),
+    /// Refused: the sidecar holds no bytes of it.
+    Refused,
+    /// Left out of the model, with a note.
+    LeftOut,
+}
+
+/// Whether the first primitive's mesh is edited: a vertex moved and a triangle added.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FirstMesh {
+    Unedited,
+    Edited,
+}
+
+/// The model `bytes` read back.
+fn read_back(bytes: &[u8]) -> Model {
+    match ModelFile::read(bytes, Layout::Pc) {
+        Ok(ModelFile::V210(model)) => Some(model),
+        _ => None,
+    }
+    .expect("the imported model reads back")
+}
+
+#[rstest]
+#[case::a_lower_level_of_detail(
+    (1, 0x0e),
+    FirstMesh::Unedited,
+    Lacking::Kept("a lower level of detail")
+)]
+#[case::in_no_default_pass(
+    (0xe6c8, 0xff),
+    FirstMesh::Unedited,
+    Lacking::Kept("drawn in no default pass")
+)]
+#[case::not_drawn_beside_an_edited_mesh(
+    (1, 0x0e),
+    FirstMesh::Edited,
+    Lacking::Kept("a lower level of detail")
+)]
+#[case::not_drawn_and_no_bytes_in_the_sidecar((1, 0x0e), FirstMesh::Unedited, Lacking::Refused)]
+#[case::drawn((1, 0xff), FirstMesh::Unedited, Lacking::LeftOut)]
+fn a_primitive_the_document_has_no_mesh_for_is_kept_refused_or_named(
+    #[case] (draw_mode, lod): (u16, u8),
+    #[case] first: FirstMesh,
+    #[case] lacking: Lacking,
+) {
+    let extra = skinned();
+    let original = two_primitives(&extra, 2, draw_mode, lod);
+    let effect = effect(&extra);
+    let (document, mut sidecar) = exported(&original, &effect);
+    let mut document = without_last_mesh(&document);
+    if first == FirstMesh::Edited {
+        document = edited(&document, [0.5, 0.5, 0.5], 1, [1.0, 0.5, 0.5]);
+    }
+    if matches!(lacking, Lacking::Refused) {
+        sidecar.primitives[1].stored = None;
+    }
+    let result = imported(&document, &sidecar, &effect);
+    let laid_out = "the buffers are laid out again".to_owned();
+    match lacking {
+        Lacking::Refused => {
+            let error = result.expect_err("the import is refused");
+            assert!(
+                error.0.contains("primitive 1 (a lower level of detail")
+                    && error.0.contains("the sidecar holds no bytes of it"),
+                "{error}"
+            );
+        }
+        Lacking::LeftOut => {
+            let imported = result.expect("the model imports");
+            let left_out =
+                "primitive 1 has no mesh in the document: left out of the model".to_owned();
+            assert_eq!(imported.notes, [left_out, laid_out]);
+            assert_eq!(read_back(&written(imported.model)).primitives.len(), 1);
+        }
+        Lacking::Kept(why) => {
+            let imported = result.expect("the model imports");
+            let kept = format!(
+                "primitive 1 ({why}, which the normal view does not draw) has no mesh in the \
+                 document: kept as the model stores it"
+            );
+            if first == FirstMesh::Unedited {
+                assert_eq!(imported.notes, [kept]);
+                assert_eq!(written(imported.model), written(original));
+                return;
+            }
+            assert_eq!(imported.notes, [kept, laid_out]);
+            let read = read_back(&written(imported.model));
+            let counts: Vec<(u16, u32)> = read
+                .primitives
+                .iter()
+                .map(|primitive| (primitive.vertex_num, primitive.index_num))
+                .collect();
+            assert_eq!(counts, [(4, 6), (3, 3)]);
+            let range = |model: &Model| model.primitives[1].vertex_range().expect("a range");
+            assert_eq!(
+                read.vertices[range(&read)],
+                original.vertices[range(&original)]
+            );
+            let start = usize::try_from(read.primitives[1].index_ofs).expect("an index") * 2;
+            let first_vertex = u16::try_from(read.primitives[1].vertex_ofs).expect("a u16");
+            let local: Vec<u16> = read.indices[start..start + 6]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair) - first_vertex)
+                .collect();
+            assert_eq!(local, [0, 1, 2]);
+        }
+    }
+}
+
+/// A vertex weighted to eight joints, with a normal, a tangent and an occlusion value.
+fn eight_joints() -> Extra {
+    extra(
+        vec![
+            element("Joint", 0, Format::U8, 8, 12),
+            element("Weight", 0, Format::U8N, 8, 20),
+            element("Normal", 0, Format::S8N, 3, 28),
+            element("Tangent", 0, Format::S8N, 4, 32),
+            element("Occlusion", 0, Format::U8N, 1, 36),
+        ],
+        &[
+            0, 1, 2, 3, 4, 5, 6, 7, 32, 32, 32, 32, 32, 32, 32, 31, 0, 0, 127, 0, 127, 0, 0, 127,
+            128, 0, 0, 0,
+        ],
+    )
+}
+
+/// The attribute `_<name>`.
+fn custom(name: &str) -> Semantic {
+    Semantic::Extras(name.to_owned())
+}
+
+#[rstest]
+#[case::a_custom_attribute(
+    vec![custom("OCCLUSION")],
+    Some("no _OCCLUSION attribute, which the input layout needs: Blender's glTF export writes it with export_attributes (Attributes)")
+)]
+#[case::the_tangents(
+    vec![Semantic::Tangents],
+    Some("no TANGENT attribute, which the input layout needs: Blender's glTF export writes it with export_tangents (Tangents)")
+)]
+#[case::the_joints_past_four(
+    vec![Semantic::Joints(1), Semantic::Weights(1)],
+    Some("vertex 0 weights 8 joints as stored and the document has no JOINTS_1 attribute: Blender's glTF export writes every joint with export_all_influences (Include All Bone Influences)")
+)]
+#[case::the_joints_past_four_and_the_stored_joints(
+    vec![Semantic::Joints(1), Semantic::Weights(1), custom("JOINT"), custom("JOINT_1")],
+    None
+)]
+fn a_document_without_what_an_editor_leaves_out_is_refused_with_the_option_that_writes_it(
+    #[case] left_out: Vec<Semantic>,
+    #[case] refusal: Option<&str>,
+) {
+    let extra = eight_joints();
+    let original = model(&extra, 8);
+    let layouts = effect(&extra);
+    let (mut document, sidecar) = exported(&original, &layouts);
+    for semantic in &left_out {
+        document = without(&document, semantic);
+    }
+    let result = imported(&document, &sidecar, &layouts);
+    match refusal {
+        Some(why) => {
+            let error = result.expect_err("the import is refused");
+            assert!(error.0.contains(why), "{error}");
+        }
+        None => {
+            let imported = result.expect("the model imports");
+            let read = read_back(&written(imported.model));
+            assert_eq!(read.primitives[0].vertex_num, 3);
+        }
+    }
 }

@@ -304,11 +304,26 @@ fn colour_bytes(layout: &InputLayout) -> bool {
         })
 }
 
+/// The option of Blender's glTF export, with its label there, that writes attribute `name`,
+/// where its defaults leave the attribute out.
+fn blender_option(name: &str) -> Option<&'static str> {
+    match name {
+        "TANGENT" => Some("export_tangents (Tangents)"),
+        name if name.starts_with('_') => Some("export_attributes (Attributes)"),
+        _ => None,
+    }
+}
+
 /// Vertex `vertex`'s values of attribute `name`.
 fn row<'t>(tables: &'t Tables, name: &str, vertex: usize) -> Result<&'t [f32], String> {
     tables
         .get(name)
-        .ok_or_else(|| format!("no {name} attribute, which the input layout needs"))?
+        .ok_or_else(|| {
+            let option = blender_option(name).map_or_else(String::new, |option| {
+                format!(": Blender's glTF export writes it with {option}")
+            });
+            format!("no {name} attribute, which the input layout needs{option}")
+        })?
         .vertex(vertex)
         .ok_or_else(|| format!("{name} has no vertex {vertex}"))
 }

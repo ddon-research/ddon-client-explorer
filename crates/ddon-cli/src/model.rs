@@ -4,7 +4,10 @@
 //! sidecar ([`Sidecar`]) of what glTF has no place for.
 //!
 //! `model import <.gltf|.glb> --sidecar <.ddon.json> [--effect <.mfx>] --out <.mod>`: the model
-//! built again from the two, byte for byte where neither was edited.
+//! built again from the two, byte for byte where neither was edited. A primitive the document
+//! has no mesh for is kept from the sidecar where the normal view does not draw it and left out
+//! otherwise, each with a note; an attribute the document lacks is refused with the option of
+//! Blender's glTF export that writes it.
 //!
 //! The vertices decode and encode through the effect file's input layouts: `--effect`, or the
 //! client folder's `usershader/DDOShaderPackage.mfx` in its native folder, whether
@@ -47,7 +50,7 @@ pub use edit_textures::{
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
-    Replaced, Sidecar, TextureLookup, TextureMap, TextureOrigin,
+    Replaced, Sidecar, StoredBytes, TextureLookup, TextureMap, TextureOrigin,
 };
 
 use crate::Failure;

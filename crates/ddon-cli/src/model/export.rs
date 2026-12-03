@@ -12,7 +12,8 @@
 //!
 //! A primitive the normal view does not draw (a `draw_mode` without `nDraw::MODE_DEFAULT`, a
 //! `lod` mask without the first level) keeps its mesh with no node, so that no viewer draws it
-//! and the import still finds it by its `extras`.
+//! and the import still finds it by its `extras`; the sidecar holds its bytes as stored, for a
+//! document an editor wrote without it.
 //!
 //! Each material is built as [`super::materials`] builds it.
 
@@ -21,7 +22,8 @@ use super::edit_textures::{self, EditMap};
 use super::invert::{self, Target};
 use super::materials::Applied;
 use super::sidecar::{
-    Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, digest,
+    Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, StoredBytes,
+    digest,
 };
 use super::textures::{self, Images};
 use super::{Container, ExportError, Exported, Source};
@@ -145,6 +147,7 @@ pub(super) fn export(
             index_offset: primitive.vertex_ofs,
             refused: None,
             hidden: hidden(primitive),
+            stored: None,
             replaced: BTreeMap::new(),
             kept: Vec::new(),
         };
@@ -443,6 +446,16 @@ fn mesh(
     map.elements = mapped.elements;
     map.replaced = mapped.replaced;
     let indices = local_indices(model, primitive)?;
+    if map.hidden.is_some() {
+        map.stored = Some(StoredBytes {
+            vertices: stored.to_vec(),
+            indices: model
+                .indices
+                .get(index_range(primitive))
+                .ok_or("its indices lie past the index buffer")?
+                .to_vec(),
+        });
+    }
     let mut attributes = BTreeMap::new();
     let mut skinned = false;
     for attribute in &mapped.attributes {
