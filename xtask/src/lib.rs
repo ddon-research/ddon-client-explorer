@@ -5,6 +5,7 @@ pub mod check;
 pub mod compare_png;
 pub mod docs_check;
 pub mod dti;
+pub mod enums;
 pub mod generated;
 pub mod guards;
 pub mod schemas;

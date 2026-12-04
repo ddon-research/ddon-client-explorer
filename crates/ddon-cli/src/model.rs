@@ -67,7 +67,7 @@ use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::Montage;
-use ddon_client::montage::color::ItemColor;
+use ddon_client::montage::color::{ItemColor, MaterialColor};
 use ddon_client::shader::{Effect, Shader};
 use ddon_client_fs::{ClientDirs, ClientFolder, Strictness};
 use materials::Applied;
@@ -253,10 +253,27 @@ pub fn export(
         &Applied {
             colors: None,
             edit: None,
+            set: &[],
         },
         container,
         name,
     )
+}
+
+/// [`export`]'s document with an enemy montage's colour set `set` written into each
+/// material's constants at the slot its records name, before any bake.
+pub fn export_with_set(
+    source: &Source<'_>,
+    set: &[MaterialColor],
+    container: Container,
+    name: &str,
+) -> Result<Exported, ExportError> {
+    let applied = Applied {
+        colors: None,
+        edit: None,
+        set,
+    };
+    export::export(source, &applied, container, name)
 }
 
 /// [`export`]'s document, each material's colour mask baked by the montage's colour sets, each
@@ -270,6 +287,7 @@ pub fn export_colored(
     let applied = Applied {
         colors: Some(colors),
         edit: None,
+        set: &[],
     };
     export::export(source, &applied, container, name)
 }
@@ -286,6 +304,7 @@ pub fn export_edited(
     let applied = Applied {
         colors,
         edit: Some(edit),
+        set: &[],
     };
     export::export(source, &applied, container, name)
 }

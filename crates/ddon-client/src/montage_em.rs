@@ -21,7 +21,10 @@
 //!   `index` ([`MontageBits::command`]).
 //! - With `setColor`, `applyCore` takes the colour set `modelColor` when it is in
 //!   `0..color_num`: the `material_num` records `cindex[modelColor * material_num + j]`, each
-//!   writing `specular` and `albedo` to the model's material `index`.
+//!   writing `specular` to `$Globals.fSpecularColor` and `albedo` to `$Globals.fAlbedoColor`
+//!   of the model's material `index` ([`ColorInfo::material_color`]). It writes every record:
+//!   the test before the write skips a material only when both colours already hold the
+//!   values.
 //!
 //! The tables are fields, laid out as the files lay them: `PARTS` at the 16-byte boundary
 //! after the header, `mindex` and the `MONTAGE`s straight after, `cindex` at the next 16-byte
@@ -31,10 +34,12 @@
 //! rDDOModelMontageEm rules, and a PS4 file is read through the PC image it narrows to.
 
 use crate::Error;
+use crate::character_edit::colors::ALBEDO_COLOR;
 use crate::core::model;
 use crate::core::{
     Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, Word, Zeros, count, resource,
 };
+use crate::montage::color::{ColorValue, MaterialColor, SPECULAR};
 use crate::montage::parts::{
     KIND_SIZE, MONTAGE_SIZE, Montages, PARTS_SIZE, Part, PartBits, PartsDisp, apply_parts, pick,
     read_mindex, widen, write_mindex,
@@ -211,8 +216,7 @@ fn place(index: usize, offset: Computed<Word>) -> Place {
 #[model]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorInfo {
-    /// `specular`'s `x`, `y` and `z`, written to the material's constant buffer 0x7B2C216E
-    /// floats 40 to 42.
+    /// `specular`'s `x`, `y` and `z`, written to the material's `$Globals.fSpecularColor`.
     #[field(name = "specular", kind = "MtVector3", member_offset = 0)]
     #[serde(with = "crate::float::array")]
     pub specular: [f32; 3],
@@ -220,7 +224,7 @@ pub struct ColorInfo {
     #[br(temp)]
     #[bw(calc = Zeros)]
     specular_w: Zeros<4>,
-    /// `albedo`'s `x`, `y` and `z`, written to the same buffer's floats 1 to 3.
+    /// `albedo`'s `x`, `y` and `z`, written to the material's `$Globals.fAlbedoColor`.
     #[field(name = "albedo", kind = "MtVector3", member_offset = 0x10)]
     #[serde(with = "crate::float::array")]
     pub albedo: [f32; 3],
@@ -339,5 +343,31 @@ impl MontageEm {
             return None;
         }
         self.colors().into_iter().nth(set)
+    }
+
+    /// [`MontageEm::color_set`]'s records as the colours each writes to its material.
+    pub fn material_colors(&self, model_color: i8) -> Option<Vec<MaterialColor>> {
+        self.color_set(model_color)
+            .map(|set| set.iter().map(ColorInfo::material_color).collect())
+    }
+}
+
+impl ColorInfo {
+    /// The colours `applyCore`'s `setColor` writes to the material slot `index`: `specular`
+    /// to `$Globals.fSpecularColor` and `albedo` to `$Globals.fAlbedoColor`.
+    pub fn material_color(&self) -> MaterialColor {
+        MaterialColor {
+            slot: self.index,
+            values: vec![
+                ColorValue {
+                    target: SPECULAR,
+                    value: self.specular.to_vec(),
+                },
+                ColorValue {
+                    target: ALBEDO_COLOR,
+                    value: self.albedo.to_vec(),
+                },
+            ],
+        }
     }
 }

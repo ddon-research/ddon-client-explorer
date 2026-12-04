@@ -256,6 +256,9 @@ pub type ClientReader = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 pub struct Views<'a> {
     pub effect: Option<&'a Effect>,
     pub enricher: Option<&'a ClientEnricher>,
+    /// The document's file, its path in the enricher's client folder with `/` separators: a
+    /// class whose message file is named after its own file is named only with it.
+    pub file: Option<&'a str>,
 }
 
 /// The document of `bytes`, a file of `format` in `layout`; a texture's pixels go to
@@ -282,6 +285,7 @@ pub fn export_named(
     let views = Views {
         effect,
         enricher: None,
+        file: None,
     };
     export_viewed(format, bytes, layout, form, pixels_file, &views)
 }
@@ -315,7 +319,7 @@ pub fn export_viewed(
     let enriched = views
         .enricher
         .map(|enricher| {
-            let enrichment = enricher.enrich(format.class, &data, "data");
+            let enrichment = enricher.enrich_file(format.class, views.file, &data, "data");
             unnamed = enrichment.unnamed;
             enrichment.named
         })
