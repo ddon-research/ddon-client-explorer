@@ -211,3 +211,65 @@ fn an_invalid_filter_is_a_usage_error() {
     let (result, _) = run_args(&["extract", "a", "b", "--filter", "a[b"]);
     assert!(matches!(result, Err(Failure::Usage(_))));
 }
+
+/// What `index` runs over: no cache file, or the one its first run wrote.
+#[derive(Debug, Clone, Copy)]
+enum Runs {
+    /// One run, with no cache.
+    Uncached,
+    /// One run, writing the cache.
+    First,
+    /// A second run over the cache the first wrote, which lists the archives whose table read.
+    Second,
+    /// A second run over the cache that walks the folder again.
+    Rescan,
+}
+
+#[rstest]
+#[case::without_a_cache(Runs::Uncached, true, None)]
+#[case::writing_the_cache(Runs::First, true, Some("tables\t0 cached\t2 read"))]
+#[case::from_the_cache(Runs::Second, false, Some("tables\t2 cached\t0 read"))]
+#[case::rescanning_over_the_cache(Runs::Rescan, true, Some("tables\t2 cached\t0 read"))]
+fn index_counts_the_tree_s_records_and_reuses_its_cache(
+    #[case] runs: Runs,
+    #[case] lists_the_bad_archive: bool,
+    #[case] tables: Option<&str>,
+) {
+    let root = client(true);
+    let rom = root.path().join("rom");
+    std::fs::create_dir(&rom).expect("a folder");
+    for name in ["stage", "ids.arc", "bad.arc"] {
+        std::fs::rename(root.path().join(name), rom.join(name)).expect("a move");
+    }
+    let cache = root.path().join("index.cache");
+    let mut args = vec!["index", "--dir", text(&rom)];
+    if !matches!(runs, Runs::Uncached) {
+        args.extend(["--cache", text(&cache)]);
+    }
+    if matches!(runs, Runs::Second | Runs::Rescan) {
+        let (first, output) = run_args(&args);
+        assert!(first.is_ok(), "{output}");
+    }
+    if matches!(runs, Runs::Rescan) {
+        args.push("--rescan");
+    }
+    let (result, output) = run_args(&args);
+    assert!(result.is_ok(), "{output}");
+    let lines: Vec<&str> = output.lines().collect();
+    assert_eq!(
+        lines[..5],
+        [
+            "archives\t1",
+            "id lists\t1",
+            "records\t2",
+            "kept\t2\t2 extensions",
+            "skipped\t0\t0 extensions",
+        ]
+    );
+    let bad = lines
+        .iter()
+        .any(|line| line.starts_with("unindexed\tbad.arc\t"));
+    assert_eq!(bad, lists_the_bad_archive, "{output}");
+    let last = lines.last().copied();
+    assert_eq!(last.filter(|line| line.starts_with("tables")), tables);
+}
