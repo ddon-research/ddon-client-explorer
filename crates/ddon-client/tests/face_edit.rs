@@ -88,12 +88,55 @@ enum Part {
     Mouth,
 }
 
+/// One preset's record changed: the preset, the record's joint and the change.
+#[derive(Clone, Copy)]
+struct Edited {
+    part: Part,
+    joint: u8,
+    change: Change,
+}
+
+/// How far a joint's pose lies from its bind pose: translation, scale, and the rotation that
+/// takes the bind's to the pose's.
+#[derive(Clone, Copy, Debug)]
+struct Moved {
+    joint: u8,
+    translation: Vec3,
+    scale: Vec3,
+    turn: Quat,
+}
+
+const fn m(joint: u8, translation: Vec3, scale: Vec3, turn: Quat) -> Moved {
+    Moved {
+        joint,
+        translation,
+        scale,
+        turn,
+    }
+}
+
+/// `got` against `expected`: the same joints, translations and scales, and turns within 1e-3.
+fn same(got: &[Moved], expected: &[Moved]) {
+    assert_eq!(got.len(), expected.len(), "{got:?}");
+    for (got, want) in got.iter().zip(expected) {
+        assert_eq!(
+            (got.joint, got.translation, got.scale),
+            (want.joint, want.translation, want.scale),
+            "{got:?}"
+        );
+        assert!(
+            got.turn.angle_between(want.turn) < 1e-3,
+            "{got:?} against {want:?}"
+        );
+    }
+}
+
 /// The face edit of `values` with one preset's record changed.
-fn face(values: &EditValues, changed: Option<(Part, u8, Change)>) -> FaceEdit {
+fn face(values: &EditValues, changed: Option<Edited>) -> FaceEdit {
     let pick = |part: Part| {
         changed
-            .filter(|(at, ..)| *at == part)
-            .map(|(_, joint, change)| (joint, change))
+            .filter(|edited| edited.part == part)
+            .map(|edited| (edited.joint, edited.change))
     };
     let normal = preset(&FACE_JOINTS, None);
     let eye = preset(&EYE, pick(Part::Eye));
@@ -123,7 +166,7 @@ fn bind(joint: u8) -> Mat4 {
 
 /// How far each face joint's pose lies from its bind pose: translation, scale and rotation (the
 /// rotation that takes the bind's to the pose's), for each joint that moved.
-fn moved(face: &FaceEdit) -> Vec<(u8, Vec3, Vec3, Quat)> {
+fn moved(face: &FaceEdit) -> Vec<Moved> {
     FACE_JOINTS
         .iter()
         .filter_map(|joint| {
@@ -133,14 +176,14 @@ fn moved(face: &FaceEdit) -> Vec<(u8, Vec3, Vec3, Quat)> {
             let (posed_scale, posed_rotation, posed_translation) =
                 posed.to_scale_rotation_translation();
             let turn = posed_rotation * rotation.inverse();
-            let change = (
+            let change = m(
                 *joint,
                 round(posed_translation - translation),
                 round(posed_scale - scale),
                 turn,
             );
-            (change.1 != Vec3::ZERO
-                || change.2 != Vec3::ZERO
+            (change.translation != Vec3::ZERO
+                || change.scale != Vec3::ZERO
                 || turn.angle_between(Quat::IDENTITY) > 1e-3)
                 .then_some(change)
         })
@@ -156,41 +199,33 @@ const NONE: Quat = Quat::IDENTITY;
 
 #[rstest]
 #[case::the_normal_face_leaves_every_joint(&[], vec![])]
-#[case::the_forehead_moves_its_joint_along_z(&[("mHitai", 1.0)], vec![(201, Vec3::new(0.0, 0.0, 2.172), Vec3::ZERO, NONE)])]
+#[case::the_forehead_moves_its_joint_along_z(&[("mHitai", 1.0)], vec![m(201, Vec3::new(0.0, 0.0, 2.172), Vec3::ZERO, NONE)])]
 #[case::the_head_width_scales_two_joints(&[("mSokutoubu", 0.5)], vec![
-    (200, Vec3::ZERO, Vec3::new(0.2, 0.0, 0.0), NONE),
-    (201, Vec3::ZERO, Vec3::new(0.1, 0.0, 0.0), NONE),
+    m(200, Vec3::ZERO, Vec3::new(0.2, 0.0, 0.0), NONE),
+    m(201, Vec3::ZERO, Vec3::new(0.1, 0.0, 0.0), NONE),
 ])]
 #[case::a_slider_on_two_terms_of_one_joint(&[("mHitai", 1.0), ("mSokutoubu", 0.5)], vec![
-    (200, Vec3::ZERO, Vec3::new(0.2, 0.0, 0.0), NONE),
-    (201, Vec3::new(0.0, 0.0, 2.172), Vec3::new(0.1, 0.0, 0.0), NONE),
+    m(200, Vec3::ZERO, Vec3::new(0.2, 0.0, 0.0), NONE),
+    m(201, Vec3::new(0.0, 0.0, 2.172), Vec3::new(0.1, 0.0, 0.0), NONE),
 ])]
 #[case::the_brow_depth_below_zero_halves_it(&[("mMabisasijyouge", -1.0)], brow(-1.0, 0.5))]
 #[case::the_brow_depth_above_zero_negates_it(&[("mMabisasijyouge", 1.0)], brow(1.0, -1.0))]
 #[case::the_nose_angle_turns_its_joints_about_x(&[("mHanakakudo", 1.0)], vec![
-    (101, Vec3::new(0.0, -0.03, 0.0), Vec3::ZERO, Quat::from_rotation_x((-15.12f32).to_radians())),
-    (102, Vec3::new(0.0, -0.03, 0.0), Vec3::ZERO, Quat::from_rotation_x((-15.12f32).to_radians())),
-    (211, Vec3::ZERO, Vec3::ZERO, Quat::from_rotation_x((-7.7f32).to_radians())),
-    (212, Vec3::new(0.0, 0.75, 0.0), Vec3::ZERO, Quat::from_rotation_x((-18.83f32).to_radians())),
-    (213, Vec3::ZERO, Vec3::ZERO, Quat::from_rotation_x((-20.15f32).to_radians())),
+    m(101, Vec3::new(0.0, -0.03, 0.0), Vec3::ZERO, Quat::from_rotation_x((-15.12f32).to_radians())),
+    m(102, Vec3::new(0.0, -0.03, 0.0), Vec3::ZERO, Quat::from_rotation_x((-15.12f32).to_radians())),
+    m(211, Vec3::ZERO, Vec3::ZERO, Quat::from_rotation_x((-7.7f32).to_radians())),
+    m(212, Vec3::new(0.0, 0.75, 0.0), Vec3::ZERO, Quat::from_rotation_x((-18.83f32).to_radians())),
+    m(213, Vec3::ZERO, Vec3::ZERO, Quat::from_rotation_x((-20.15f32).to_radians())),
 ])]
 fn a_slider_moves_the_joints_its_terms_name_by_their_factors(
     #[case] set: &[(&str, f32)],
-    #[case] expected: Vec<(u8, Vec3, Vec3, Quat)>,
+    #[case] expected: Vec<Moved>,
 ) {
-    let got = moved(&face(&values(set), None));
-    assert_eq!(got.len(), expected.len(), "{got:?}");
-    for (got, want) in got.iter().zip(&expected) {
-        assert_eq!((got.0, got.1, got.2), (want.0, want.1, want.2), "{got:?}");
-        assert!(
-            got.3.angle_between(want.3) < 1e-3,
-            "{got:?} against {want:?}"
-        );
-    }
+    same(&moved(&face(&values(set), None)), &expected);
 }
 
 /// `mMabisasijyouge` at `value`, read as `depth` for the Z terms of `cpCharacterEdit::calcMemoto`.
-fn brow(value: f32, depth: f32) -> Vec<(u8, Vec3, Vec3, Quat)> {
+fn brow(value: f32, depth: f32) -> Vec<Moved> {
     let rows: [(u8, f32, f32); 9] = [
         (80, 1.1, 1.45),
         (81, 1.25, 1.2),
@@ -205,7 +240,7 @@ fn brow(value: f32, depth: f32) -> Vec<(u8, Vec3, Vec3, Quat)> {
     let mut rows: Vec<_> = rows
         .into_iter()
         .map(|(joint, y, z)| {
-            (
+            m(
                 joint,
                 round(Vec3::new(0.0, value * y, depth * z)),
                 Vec3::ZERO,
@@ -213,33 +248,32 @@ fn brow(value: f32, depth: f32) -> Vec<(u8, Vec3, Vec3, Quat)> {
             )
         })
         .collect();
-    rows.push((
+    rows.push(m(
         211,
         round(Vec3::new(0.0, 0.0, depth * 0.6)),
         Vec3::ZERO,
         NONE,
     ));
-    rows.sort_by_key(|row| row.0);
+    rows.sort_by_key(|row| row.joint);
     rows
 }
 
 #[rstest]
-#[case::an_eye_record_moved(Part::Eye, 87, |record: &mut CFacialEditJointPreset| record.trans.0[0].0 += 1.0, (87, Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO, NONE))]
-#[case::a_nose_record_scaled(Part::Nose, 211, |record: &mut CFacialEditJointPreset| record.scale.0[1].0 += 0.5, (211, Vec3::ZERO, Vec3::new(0.0, 0.5, 0.0), NONE))]
-#[case::a_mouth_record_turned(Part::Mouth, 107, |record: &mut CFacialEditJointPreset| record.rot.0[2].0 = 10.0, (107, Vec3::ZERO, Vec3::ZERO, Quat::from_rotation_z(10f32.to_radians())))]
+#[case::an_eye_record_moved(Part::Eye, 87, |record: &mut CFacialEditJointPreset| record.trans.0[0].0 += 1.0, m(87, Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO, NONE))]
+#[case::a_nose_record_scaled(Part::Nose, 211, |record: &mut CFacialEditJointPreset| record.scale.0[1].0 += 0.5, m(211, Vec3::ZERO, Vec3::new(0.0, 0.5, 0.0), NONE))]
+#[case::a_mouth_record_turned(Part::Mouth, 107, |record: &mut CFacialEditJointPreset| record.rot.0[2].0 = 10.0, m(107, Vec3::ZERO, Vec3::ZERO, Quat::from_rotation_z(10f32.to_radians())))]
 fn a_preset_moves_its_joint_by_its_difference_from_the_normal_face(
     #[case] part: Part,
     #[case] joint: u8,
     #[case] change: fn(&mut CFacialEditJointPreset),
-    #[case] expected: (u8, Vec3, Vec3, Quat),
+    #[case] expected: Moved,
 ) {
-    let got = moved(&face(&values(&[]), Some((part, joint, change))));
-    assert_eq!(got.len(), 1, "{got:?}");
-    assert_eq!(
-        (got[0].0, got[0].1, got[0].2),
-        (expected.0, expected.1, expected.2)
-    );
-    assert!(got[0].3.angle_between(expected.3) < 1e-3, "{got:?}");
+    let edited = Edited {
+        part,
+        joint,
+        change,
+    };
+    same(&moved(&face(&values(&[]), Some(edited))), &[expected]);
 }
 
 #[rstest]
