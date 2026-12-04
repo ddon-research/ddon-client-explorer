@@ -9,8 +9,10 @@
 //! write the same fields in the same order. No value is a pointer, so the PC and PS4 layouts
 //! are the same bytes.
 
+pub mod body;
 pub mod colors;
 pub mod face;
+pub mod pose;
 pub mod textures;
 
 use crate::core::model;
