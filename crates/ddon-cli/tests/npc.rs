@@ -1,7 +1,8 @@
 //! `npc export` over a fake client folder: the NPC ledger, one look's equipment and edit files,
 //! the item list and the weapon resource table, the hair palette, the part lists, the weapon
-//! offsets, a body of two parts on two joints, an arm armour on the same joints with its montage,
-//! a sword and a shield. Each row checks the scene the command writes, or its refusal.
+//! offsets, the face joint presets, a body of two parts on two joints, an arm armour on the same
+//! joints with its montage, a sword and a shield. Each row checks the scene the command writes,
+//! or its refusal.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -27,8 +28,8 @@ use ddon_client::parts_info::{EquipPartsInfo, PartList, PartsTable, PlPartsInfo}
 use ddon_client::shader::Shader;
 use ddon_client::tbl2::types::{Array, F32, List};
 use ddon_client::tbl2::{
-    CCharacterEditModelPalette, CWeaponOffset, CWeaponResTable, CharacterEditModelPalette,
-    Tbl2Body, WeaponOffset, WeaponResTable,
+    CCharacterEditModelPalette, CFacialEditJointPreset, CWeaponOffset, CWeaponResTable,
+    CharacterEditModelPalette, FacialEditJointPreset, Tbl2Body, WeaponOffset, WeaponResTable,
 };
 use ddon_client_fs::ClientFolder;
 use model_fixture::{Extra, effect, element, extra, model};
@@ -95,6 +96,12 @@ struct Fake {
     shield: bool,
     /// The sword's row's `mRot`, in degrees.
     sword_rotation: [f32; 3],
+    /// The body's joint 1's number.
+    joint: u8,
+    /// The edit's `mEyePresetNo`; the client holds eye preset 0 alone.
+    eye_preset: i32,
+    /// The edit's `mHitai`.
+    forehead: f32,
 }
 
 const BODY_ONLY: Fake = Fake {
@@ -104,6 +111,9 @@ const BODY_ONLY: Fake = Fake {
     sword: false,
     shield: false,
     sword_rotation: [0.0; 3],
+    joint: 1,
+    eye_preset: 0,
+    forehead: 0.0,
 };
 
 /// The vertices' element after the position: one pair of texture coordinates.
@@ -121,9 +131,10 @@ fn texcoord() -> Extra {
 }
 
 /// A model of `parts`, one triangle each, on two joints, joint 1 moved by `shift` along X.
-fn model_file(parts: &[u16], shift: f32) -> Vec<u8> {
+fn model_file(parts: &[u16], shift: f32, joint: u8) -> Vec<u8> {
     let mut model = model(&texcoord(), 2);
     model.joints[1].local[12] += shift;
+    model.joints[1].no = joint;
     let first = model.primitives[0].clone();
     model.primitives = parts
         .iter()
@@ -138,7 +149,9 @@ fn model_file(parts: &[u16], shift: f32) -> Vec<u8> {
         .expect("the model writes")
 }
 
-fn edit() -> Vec<u8> {
+fn edit(fake: Fake) -> Vec<u8> {
+    let mut values = EditValues(Box::new([EditValue::default(); 63]));
+    values.0[1].value = F32(fake.forehead);
     CharacterEdit::V23(EditParam {
         version: 23,
         unit_type: 3,
@@ -153,7 +166,7 @@ fn edit() -> Vec<u8> {
         race: 0,
         personality: 0,
         speech_freq: 0,
-        eye_preset_no: 0,
+        eye_preset_no: fake.eye_preset,
         nose_preset_no: 0,
         mouth_preset_no: 0,
         eyebrow_tex_no: -1,
@@ -164,7 +177,7 @@ fn edit() -> Vec<u8> {
         color_r_eye: 0,
         color_l_eye: 0,
         color_makeup: 0,
-        values: EditValues(Box::new([EditValue::default(); 63])),
+        values,
     })
     .write(Layout::Pc)
     .expect("the edit writes")
@@ -371,7 +384,7 @@ fn npc_archive(fake: Fake) -> Vec<u8> {
     let edit_path = "obj\\np\\np400000\\edit\\n0005_00";
     archive(&[
         (edit_path, "rNpcEditData", ned),
-        (edit_path, "rCharacterEdit", edit()),
+        (edit_path, "rCharacterEdit", edit(fake)),
     ])
 }
 
@@ -443,24 +456,52 @@ fn human(fake: Fake) -> Vec<u8> {
         ),
     ];
     if fake.body {
-        human.push((BODY, "rModel", model_file(&[FACE, HAND], 0.0)));
+        human.push((BODY, "rModel", model_file(&[FACE, HAND], 0.0, fake.joint)));
     }
     archive(&human)
+}
+
+/// A face joint preset of `count` records, each at the origin, unturned and unscaled.
+fn face_preset(count: usize) -> Vec<u8> {
+    let record = CFacialEditJointPreset {
+        jnt_no: 0,
+        trans: vector([0.0; 3]),
+        rot: vector([0.0; 3]),
+        scale: vector([1.0; 3]),
+    };
+    FacialEditJointPreset::V256(Tbl2Body {
+        head: (),
+        records: vec![record; count],
+    })
+    .write(Layout::Pc)
+    .expect("the preset writes")
+}
+
+/// The face presets: the normal face, and eye, nose and mouth preset 0, each the normal face.
+fn presets() -> Vec<u8> {
+    let path = |stem: &str| format!("obj\\pl\\pl000000\\edit\\preset\\face\\{stem}");
+    let class = "rFacialEditJointPreset";
+    archive(&[
+        (&path("facial_normal_joint"), class, face_preset(65)),
+        (&path("eye0"), class, face_preset(18)),
+        (&path("nose0"), class, face_preset(7)),
+        (&path("mouth0"), class, face_preset(16)),
+    ])
 }
 
 /// The equipment archive: the sword, the shield, and the arm armour with its montage as `fake`
 /// says.
 fn armour(fake: Fake) -> Vec<u8> {
     let mut armor = vec![
-        (SWORD, "rModel", model_file(&[0], 0.0)),
-        (SHIELD, "rModel", model_file(&[0], 0.0)),
+        (SWORD, "rModel", model_file(&[0], 0.0, 1)),
+        (SHIELD, "rModel", model_file(&[0], 0.0, 1)),
     ];
     if let Some(hide) = fake.armour {
         let montage = montage(3, &[], &[kind(&[])], &[Some(0)], &[hide]);
         let montage = ModelMontage::V10(montage)
             .write(Layout::Pc)
             .expect("the montage writes");
-        armor.push((ARMOUR, "rModel", model_file(&[150], fake.armour_shift)));
+        armor.push((ARMOUR, "rModel", model_file(&[150], fake.armour_shift, 1)));
         armor.push((ARMOUR, "rDDOModelMontage", montage));
     }
     archive(&armor)
@@ -488,6 +529,7 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     std::fs::write(rom.join("base.arc"), base()).expect("it writes");
     std::fs::write(rom.join("Human.arc"), human(fake)).expect("it writes");
     std::fs::write(rom.join("armor.arc"), armour(fake)).expect("it writes");
+    std::fs::write(rom.join("character_edit_common.arc"), presets()).expect("it writes");
     effect_file(&root.join("nativePC"));
     rom
 }
@@ -701,6 +743,10 @@ const NO_BODY: Fake = Fake {
     body: false,
     ..BODY_ONLY
 };
+const NO_EYE_PRESET: Fake = Fake {
+    eye_preset: 9,
+    ..BODY_ONLY
+};
 
 #[rstest]
 #[case::one_part(BODY_ONLY, NPC, scene(&["body_pl000000_01"], &[1, 7], 2, &[]))]
@@ -724,6 +770,11 @@ const NO_BODY: Fake = Fake {
 )]
 #[case::an_unknown_npc(BODY_ONLY, 6, refused("NPC 6: the NPC ledger"))]
 #[case::a_missing_part(NO_BODY, NPC, refused("obj\\pl\\pl000000\\model\\pl000000_01.mod"))]
+#[case::a_face_preset_with_no_file(
+    NO_EYE_PRESET,
+    NPC,
+    refused("obj\\pl\\pl000000\\edit\\preset\\face\\eye9")
+)]
 fn npc_export_writes_the_look_as_the_game_draws_it(
     #[case] fake: Fake,
     #[case] npc: u32,
@@ -735,5 +786,69 @@ fn npc_export_writes_the_look_as_the_game_draws_it(
             assert!(why.contains(&named), "{why}");
         }
         (got, expected) => assert_eq!(format!("{got:?}"), format!("{expected:?}")),
+    }
+}
+
+/// The body's joint 1's local matrix in the scene `npc export` writes for `fake`.
+fn joint_1(fake: Fake) -> Vec<f32> {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let rom = client(root.path(), fake);
+    let context = Context {
+        client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
+    };
+    let out = root.path().join("out");
+    let args = ["ddon-client-explorer", "npc", "export", "5", "--out"]
+        .map(str::to_owned)
+        .into_iter()
+        .chain([out.display().to_string()]);
+    run(args, &context, &mut Vec::new()).expect("the export runs");
+    let document: Value = serde_json::from_slice(
+        &std::fs::read(out.join("n0005_00.gltf")).expect("the scene is written"),
+    )
+    .expect("the scene reads");
+    let nodes = document["nodes"].as_array().cloned().unwrap_or_default();
+    let node = nodes
+        .iter()
+        .find(|node| node["name"] == "body_pl000000_01/joint_1")
+        .expect("the body's joint 1");
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a matrix element is an f32"
+    )]
+    let matrix = node["matrix"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .map(|value| value as f32)
+        .collect();
+    matrix
+}
+
+/// The identity moved by `z` along Z.
+fn moved_along_z(z: f32) -> Vec<f32> {
+    vec![
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, z, 1.0,
+    ]
+}
+
+/// Joint 201 is face constraint 111, which `mHitai` moves along Z by 2.172 per unit.
+#[rstest]
+#[case::the_normal_face_leaves_the_joint(Fake { joint: 201, ..BODY_ONLY }, moved_along_z(0.0))]
+#[case::the_forehead_slider_moves_its_joint(
+    Fake { joint: 201, forehead: 1.0, ..BODY_ONLY },
+    moved_along_z(2.172)
+)]
+#[case::a_joint_no_face_constraint_names(Fake { forehead: 1.0, ..BODY_ONLY }, moved_along_z(0.0))]
+fn npc_export_poses_the_face_joints_by_the_edit(#[case] fake: Fake, #[case] expected: Vec<f32>) {
+    let got = joint_1(fake);
+    assert_eq!(got.len(), 16, "{got:?}");
+    for (got, want) in got.iter().zip(&expected) {
+        assert!((got - want).abs() < 1e-5, "{got:?} against {expected:?}");
     }
 }
