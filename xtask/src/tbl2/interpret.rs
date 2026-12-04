@@ -53,14 +53,22 @@ pub(crate) enum Kind {
         base: String,
         variants: Vec<Variant>,
     },
+    /// `readData` of a `cScopedPtr<base>`: the `u32` DTI id of the object's class (`base` or a
+    /// class derived from it) and that class's reads, or `MtObject`'s id for no object.
+    Object {
+        base: String,
+        variants: Vec<Variant>,
+    },
 }
 
-/// One class a [`Kind::Classes`] element may be: its name, its DTI id and its `load`'s reads.
+/// One class a [`Kind::Classes`] element may be: its name, its DTI id, its `load`'s reads, and
+/// the files its declaration and its `load` come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Variant {
     pub(crate) class: String,
     pub(crate) id: u32,
     pub(crate) fields: Vec<Read>,
+    pub(crate) sources: Vec<String>,
 }
 
 /// One read: the member it fills, its kind and the member's offset in the record class.
@@ -435,7 +443,7 @@ impl Interpreter<'_> {
                 return Ok(());
             }
             let place = self.place(frame, &found[2])?;
-            return self.typed(frame, &place, state);
+            return self.typed(frame, &place, state, depth);
         }
         if let Some(found) = shapes.setter.captures(line)
             && frame.receivers.iter().any(|receiver| *receiver == found[1])

@@ -11,6 +11,7 @@
 //! loses its node, so no viewer draws it; the mesh stays for the part's own import. The scene's
 //! `extras` name each part, its folder and its sidecar.
 
+use glam::Mat4;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -94,12 +95,17 @@ struct Offsets {
     variants: usize,
 }
 
-/// The scene of `parts` as a `.gltf` document.
-pub(crate) fn assemble(parts: &[Part<'_>]) -> Result<Vec<u8>, SceneError> {
+/// A skeleton joint's local matrix posed, by the joint's number; `None` leaves it as it is.
+pub(crate) type Pose<'a> = &'a dyn Fn(u8, Mat4) -> Option<Mat4>;
+
+/// The scene of `parts` as a `.gltf` document, the skeleton's joints posed by `pose` after every
+/// part is joined on them.
+pub(crate) fn assemble(parts: &[Part<'_>], pose: Pose<'_>) -> Result<Vec<u8>, SceneError> {
     let mut scene = Scene::default();
     for part in parts {
         scene.add(part)?;
     }
+    scene.pose(pose);
     scene.document()
 }
 
@@ -572,6 +578,37 @@ impl Scene {
     }
 
     /// The scene's document.
+    /// The skeleton's joint nodes' matrices posed by `pose`.
+    fn pose(&mut self, pose: Pose<'_>) {
+        let (Some(skeleton), Some(nodes)) = (&self.skeleton, self.arrays.get_mut("nodes")) else {
+            return;
+        };
+        for (no, (index, _)) in skeleton {
+            let Some(node) = nodes.get_mut(*index) else {
+                continue;
+            };
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a joint's matrix element is an f32 written as a JSON number"
+            )]
+            let local = node
+                .get("matrix")
+                .and_then(Value::as_array)
+                .and_then(|values| {
+                    let values: Vec<f32> = values
+                        .iter()
+                        .filter_map(Value::as_f64)
+                        .map(|value| value as f32)
+                        .collect();
+                    <[f32; 16]>::try_from(values).ok()
+                })
+                .map_or(Mat4::IDENTITY, |values| Mat4::from_cols_array(&values));
+            if let (Some(posed), Some(object)) = (pose(*no, local), node.as_object_mut()) {
+                object.insert("matrix".to_owned(), json!(posed.to_cols_array()));
+            }
+        }
+    }
+
     fn document(mut self) -> Result<Vec<u8>, SceneError> {
         let mut root = Map::new();
         root.insert(

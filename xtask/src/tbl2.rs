@@ -57,9 +57,92 @@ pub(crate) struct Layout {
     pub(crate) fields: Vec<Read>,
 }
 
+/// Code the generator reads beside the sources, as the binary that holds it reads: `file`
+/// names that binary and the functions' addresses, and the rows cite it.
+struct Supplied {
+    file: &'static str,
+    text: &'static str,
+}
+
+/// What the sources lack: a load the PS4 ELF inlines into its one caller; two classes the
+/// client's files hold, from the PC build 03040008; and that build's loads of two classes whose
+/// loads the sources stub. Each method a text defines replaces the sources' bodies of it.
+const SUPPLIED: [Supplied; 4] = [
+    Supplied {
+        file: "nDDOIO::readMtArray<cPawnAIActInter> (0x1AAB3F0 in the PS4 ELF)",
+        text: "\
+// Per element, mNameID, then the command interface behind its class's DTI id, none for
+// MtObject's.
+void cPawnAIActInter::load(MtDataReader& r) {
+    mNameID = r.readU32();
+    nDDOIO::readData(r, mpCmdInter);
+}
+",
+    },
+    Supplied {
+        file: concat!(
+            "2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdIsPhotoAct registered ",
+            "at 0x1A66F70, its load cPrioThkCmdIsBase's at 0xAE7780"
+        ),
+        text: "\
+// No members of its own; its load is its base's, the one bool mIs.
+class cPrioThkCmdIsPhotoAct : public cPrioThkCmdIsBase
+{
+};
+
+const MtDTI& cPrioThkCmdIsPhotoAct::getDTI() const {
+    return cPrioThkCmdIsPhotoAct::DTI;
+}
+",
+    },
+    Supplied {
+        file: concat!(
+            "2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdAddEnemyHp::load at ",
+            "0xAE6D90, cPrioThkCmdAddEnemyRange::load at 0xAE6E10"
+        ),
+        text: "\
+// Each reads its base's mFilter, then its own bool.
+void cPrioThkCmdAddEnemyHp::load(MtDataReader& r) {
+    nDDOIO::readData(r, mFilter);
+    nDDOIO::readData(r, mIsMax);
+}
+
+void cPrioThkCmdAddEnemyRange::load(MtDataReader& r) {
+    nDDOIO::readData(r, mFilter);
+    nDDOIO::readData(r, mIsFar);
+}
+",
+    },
+    Supplied {
+        file: concat!(
+            "2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPawnActInterPhotoAction ",
+            "registered at 0x1A3B9C0, load at 0x8D0180, save at 0x8D32F0"
+        ),
+        text: "\
+// No members of its own: its load reads an f32 into the object's first member and a u32 into
+// its second, its base's mLifeFrame and mDisableNotice; its save writes the same two.
+class cPawnActInterPhotoAction : public cPawnActInterBase
+{
+};
+
+const MtDTI& cPawnActInterPhotoAction::getDTI() const {
+    return cPawnActInterPhotoAction::DTI;
+}
+
+void cPawnActInterPhotoAction::load(MtDataReader& r) {
+    mLifeFrame = r.readF32();
+    mDisableNotice = r.readU32();
+}
+",
+    },
+];
+
 pub(crate) fn run(root: &Path, data: &Path, mode: Mode) -> Result<()> {
     let src = data.join("recompilation/src");
-    let source = Source::load(&src).with_context(|| format!("indexing {}", src.display()))?;
+    let mut source = Source::load(&src).with_context(|| format!("indexing {}", src.display()))?;
+    for supplied in &SUPPLIED {
+        source.supply(supplied.file, supplied.text);
+    }
     let rows = rows(&source)?;
     let text = emit::table(&rows);
     let read = rows.iter().filter(|row| row.outcome.is_ok()).count();
@@ -142,7 +225,8 @@ fn embedded_classes(reads: &[Read], out: &mut Vec<String>) {
         match &read.kind {
             interpret::Kind::Table { class } => out.push(class.clone()),
             interpret::Kind::List { fields, .. } => embedded_classes(fields, out),
-            interpret::Kind::Classes { variants, .. } => {
+            interpret::Kind::Classes { variants, .. }
+            | interpret::Kind::Object { variants, .. } => {
                 for variant in variants {
                     embedded_classes(&variant.fields, out);
                 }

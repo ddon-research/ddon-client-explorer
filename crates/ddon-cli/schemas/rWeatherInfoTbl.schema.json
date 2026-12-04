@@ -494,7 +494,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "`cWSCEpv`.",
+          "description": "`cWSCEpv` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).",
           "properties": {
             "CWSCEpv": {
               "$ref": "#/$defs/CWSCEpv"
@@ -507,7 +507,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "`cWSCSound`.",
+          "description": "`cWSCSound` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).",
           "properties": {
             "CWSCSound": {
               "$ref": "#/$defs/CWSCSound"
@@ -520,7 +520,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "`cWSCSoundRnd`.",
+          "description": "`cWSCSoundRnd` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).",
           "properties": {
             "CWSCSoundRnd": {
               "$ref": "#/$defs/CWSCSoundRnd"
@@ -533,7 +533,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "`cWSCSoundVolume`.",
+          "description": "`cWSCSoundVolume` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).",
           "properties": {
             "CWSCSoundVolume": {
               "$ref": "#/$defs/CWSCSoundVolume"
@@ -546,7 +546,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "`cWSCTimer`.",
+          "description": "`cWSCTimer` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).",
           "properties": {
             "CWSCTimer": {
               "$ref": "#/$defs/CWSCTimer"
@@ -559,7 +559,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "`cWeatherScriptCmd`.",
+          "description": "`cWeatherScriptCmd` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).",
           "properties": {
             "CWeatherScriptCmd": {
               "$ref": "#/$defs/CWeatherScriptCmd"

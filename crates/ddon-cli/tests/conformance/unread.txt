@@ -1,8 +1,6 @@
 rCharParamEnemy
 rGUIIconInfo
 rNpcLedgerList
-rPawnAIAction
-rPriorityThink
 rSoundHitInfo
 rStaminaDecTbl
 rkThinkData

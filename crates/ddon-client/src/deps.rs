@@ -226,6 +226,11 @@ pub enum Edge {
         /// Which list.
         kind: String,
     },
+    /// A face joint preset of a character's face edit: `normal`, `eye`, `nose` or `mouth`.
+    FacePreset {
+        /// Which preset.
+        part: String,
+    },
 }
 
 impl fmt::Display for Edge {
@@ -264,6 +269,7 @@ impl fmt::Display for Edge {
             Self::Palette { kind } => f.write_str(kind),
             Self::WeaponOffset { table } => write!(f, "weapon offset {table}"),
             Self::PartsList { kind } => write!(f, "parts list {kind}"),
+            Self::FacePreset { part } => write!(f, "face preset {part}"),
         }
     }
 }
