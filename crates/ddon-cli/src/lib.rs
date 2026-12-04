@@ -17,7 +17,9 @@ mod extract;
 pub mod font;
 mod gltf_builder;
 mod inputs;
+mod npc;
 mod pack;
+mod scene;
 mod shader;
 mod sound;
 mod stage;
@@ -104,6 +106,9 @@ enum Command {
     /// A stage's dependency tree through the client's archives.
     #[command(subcommand)]
     Stage(stage::StageCommand),
+    /// Export a non-player character as the game draws it, from the client's archives alone.
+    #[command(subcommand)]
+    Npc(npc::NpcCommand),
     /// List the client's events and their archives.
     #[command(subcommand)]
     Event(event::EventCommand),
@@ -233,6 +238,7 @@ where
         Command::Collision(command) => collision::run(&command, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Stage(command) => stage::run(&command, context, out)?,
+        Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,

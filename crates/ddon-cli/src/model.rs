@@ -27,6 +27,7 @@
 //! resource not applied as well.
 
 mod attributes;
+pub(crate) mod client;
 mod colors;
 mod distance;
 mod document;
@@ -43,6 +44,7 @@ mod textures;
 
 pub use colors::{MaskConstants, color_mask};
 pub(crate) use distance::{Distance, distance};
+pub(crate) use edit_colors::PartArg;
 pub use edit_colors::{
     Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, edit_makeup, edit_skin,
 };
@@ -331,7 +333,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Failure> {
 
 /// The effect file `effect` names, or the client folder's: `client`'s, or else the one
 /// `DDON_CLIENT_DIR` names.
-fn effect_file(
+pub(crate) fn effect_file(
     effect: Option<&Path>,
     client: Option<&ClientDirs>,
     context: &crate::Context,
@@ -537,7 +539,7 @@ fn run_export(
 
 /// The exported files beside `out`, then a line for each, for each primitive not exported and
 /// for each texture not found; the number of primitives not exported.
-fn write_files(
+pub(crate) fn write_files(
     out_path: &Path,
     name: &str,
     exported: &Exported,
