@@ -23,7 +23,9 @@
 //! blend map read at the view-space normal (`FUVViewNormal`) depends on the view. A base UV
 //! offset a character edit gives a material is its base colour texture's
 //! `KHR_texture_transform` offset. A material that adds a detail normal map has it baked into
-//! its normal texture ([`super::detail_normal`]).
+//! its normal texture ([`super::detail_normal`]). An enemy montage's colour set writes its
+//! constants over the material's own at the slot each of its records names, before the bakes
+//! read them.
 
 use super::colors::{self, Variants};
 use super::detail_normal;
@@ -38,6 +40,7 @@ use crate::texture::encode_png;
 use ddon_client::Text;
 use ddon_client::material::EffectNames;
 use ddon_client::material::{MaterialInfo, NamedMaterial, TextureRef};
+use ddon_client::montage::color::MaterialColor;
 use ddon_client::shader::{
     BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect,
     Object, PASS_TYPES,
@@ -525,11 +528,12 @@ pub(super) fn uses(root: &mut gltf::json::Root, extension: &str) {
     }
 }
 
-/// What an export applies over the materials' own states: the montage's colour sets and the
-/// character edit.
+/// What an export applies over the materials' own states: the montage's colour sets, the
+/// character edit and an enemy montage's colour set.
 pub(super) struct Applied<'s, 'a> {
     pub(super) colors: Option<&'s Colors<'a>>,
     pub(super) edit: Option<&'s Edit<'a>>,
+    pub(super) set: &'s [MaterialColor],
 }
 
 /// The materials [`build`] made beside the model's own, each list by the slot of the material
@@ -553,7 +557,7 @@ pub(super) fn build(
     applied: &Applied<'_, '_>,
     maps: &mut [MaterialMap],
 ) -> Built {
-    let Applied { colors, edit } = *applied;
+    let Applied { colors, edit, set } = *applied;
     let count = source.model.materials.len();
     let names = EffectNames::new(source.effect);
     let mut built = Built::default();
@@ -569,6 +573,7 @@ pub(super) fn build(
         let mut uv_offset = None;
         if let Some(named) = &mut named {
             material.not_applied = not_applied(named);
+            write_set(named, slot, set);
             if let (Some(edit), Some(info)) = (edit, info) {
                 let textures = edit_textures::apply(named, material, info.id, edit, source, images);
                 material.not_applied.extend(textures.not_applied);
@@ -643,5 +648,22 @@ fn uses_specular(root: &mut gltf::json::Root) {
             .is_some_and(|e| e.specular.is_some())
     }) {
         uses(root, "KHR_materials_specular");
+    }
+}
+
+/// `named`, the material at `slot`, with each value `set` gives that slot written over its own
+/// from its member's start, for each member its buffers hold.
+fn write_set(named: &mut NamedMaterial, slot: usize, set: &[MaterialColor]) {
+    let values = set
+        .iter()
+        .filter(|color| usize::try_from(color.slot).ok() == Some(slot))
+        .flat_map(|color| &color.values);
+    for value in values {
+        let key = format!("{}.{}", value.target.buffer, value.target.member);
+        if let Some(constant) = named.constants.get_mut(&key) {
+            for (stored, given) in constant.iter_mut().zip(&value.value) {
+                *stored = *given;
+            }
+        }
     }
 }

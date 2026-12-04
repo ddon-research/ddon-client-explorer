@@ -517,6 +517,7 @@ fn write_parts(
             archive: &archive,
             montage: part.montage.as_ref(),
             item,
+            set: &[],
             edit: edit_part.map(|part| ClientEdit {
                 bytes: &look.edit_file.bytes,
                 shown: &look.edit_file.shown,

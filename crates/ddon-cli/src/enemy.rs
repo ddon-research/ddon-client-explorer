@@ -34,7 +34,7 @@ use ddon_client::enemy::{
     self, BIT_MONTAGE, MATERIAL_CHANGE, MODEL, MONTAGE, MOTIONS, SPAWN_MONTAGES, STATUS_CHANGE,
 };
 use ddon_client::model::{Model, ModelFile};
-use ddon_client::montage::color::ItemColor;
+use ddon_client::montage::color::{ItemColor, MaterialColor};
 use ddon_client::montage_em::{ModelMontageEm, MontageEm};
 use ddon_client::tbl2::{BitTable, EnemyStatusChange};
 use ddon_client_fs::{Node, Origin, Resolver};
@@ -168,7 +168,18 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         .map(|found| read_montage(found, layout))
         .transpose()?;
     let drawn = drawn_parts(args, &name, montage.as_ref(), &read, out)?;
-    let written = write_model(args, &files, &model_file, &model, drawn.as_ref(), out)?;
+    let colours = montage.as_ref().map_or_else(ColourSet::default, |montage| {
+        colour_set(montage, args.montage, model.materials.len())
+    });
+    let written = write_model(
+        args,
+        &files,
+        &model_file,
+        &model,
+        drawn.as_ref(),
+        &colours,
+        out,
+    )?;
     let scene_name = name.to_ascii_lowercase();
     write_scene(args, &scene_name, &written.scene, &read.motions, out)?;
     let tree = tree(
@@ -176,9 +187,7 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         &model_file,
         written.tree,
         &read,
-        montage
-            .as_ref()
-            .and_then(|montage| colour_line(montage, args.montage)),
+        colours.not_applied,
         &written.label,
     );
     let findings = lookup::report(&tree, &name, args.strict.strictness(), out)?;
@@ -262,14 +271,16 @@ struct WrittenModel {
     tree: Option<Node>,
 }
 
-/// `model` exported into its folder under `--out` with a `part` line, and the scene of it with
-/// the parts `drawn` names (every part for `None`) at its joints' rest.
+/// `model` exported into its folder under `--out` with `colours`' set written over its
+/// materials, with a `part` line and a `colours` line for the set, and the scene of it with the
+/// parts `drawn` names (every part for `None`) at its joints' rest.
 fn write_model(
     args: &ExportArgs,
     files: &ClientFiles<'_>,
     model_file: &Found,
     model: &Model,
     drawn: Option<&BTreeSet<u16>>,
+    colours: &ColourSet,
     out: &mut impl Write,
 ) -> Result<WrittenModel, Failure> {
     let label = model_file
@@ -289,6 +300,7 @@ fn write_model(
             color_no: -1,
         },
         edit: None,
+        set: &colours.set,
     };
     let (exported, tree) = model::client::export(files, &part, &label)?;
     let part_path = args.out.join(&label).join(format!("{label}.gltf"));
@@ -299,6 +311,10 @@ fn write_model(
         None => "every part".to_owned(),
     };
     writeln!(out, "part\t{label}\t{}\tdraws {shown}", model_file.shown)?;
+    if let Some(applied) = &colours.applied {
+        let slots: Vec<u32> = colours.set.iter().map(|color| color.slot).collect();
+        writeln!(out, "colours\t{label}\t{applied}\tmaterials {slots:?}")?;
+    }
     out.write_all(&lines)?;
     let scene_part = Part {
         name: &label,
@@ -468,15 +484,59 @@ fn write_scene(
     Ok(())
 }
 
-/// The colour set the spawn montage `spawn`'s first-set montage writes, where it writes one:
-/// not applied.
-fn colour_line(montage: &MontageEm, spawn: u32) -> Option<String> {
-    let record = enemy::first_set(montage, spawn)?;
-    montage.color_set(record.model_color)?;
-    Some(format!(
-        "the colour set {} of montage {} (applyCore's setColor)",
+/// The colour set an enemy's montage writes over its model's materials.
+#[derive(Default)]
+struct ColourSet {
+    /// Each record's colours for a material the model has.
+    set: Vec<MaterialColor>,
+    /// The set and montage, where one is written.
+    applied: Option<String>,
+    /// What of the set is not written, by name.
+    not_applied: Vec<String>,
+}
+
+/// The colour set `applyCore`'s `setColor` writes with the spawn montage `spawn`'s first-set
+/// montage, over a model of `materials` materials: none for a `modelColor` below 0; a set past
+/// the montage's `color_num` and a record whose material the model lacks are named, and not
+/// written.
+fn colour_set(montage: &MontageEm, spawn: u32, materials: usize) -> ColourSet {
+    let Some(record) = enemy::first_set(montage, spawn) else {
+        return ColourSet::default();
+    };
+    let shown = format!(
+        "the colour set {} of montage {}",
         record.model_color, record.id
-    ))
+    );
+    if record.model_color < 0 {
+        return ColourSet::default();
+    }
+    let Some(colors) = montage.material_colors(record.model_color) else {
+        return ColourSet {
+            not_applied: vec![format!(
+                "{shown}: past the montage's {} colour sets of {} materials, so applyCore's \
+                 setColor writes none",
+                montage.color_num, montage.material_num
+            )],
+            ..ColourSet::default()
+        };
+    };
+    let (set, past): (Vec<MaterialColor>, Vec<MaterialColor>) = colors
+        .into_iter()
+        .partition(|color| usize::try_from(color.slot).is_ok_and(|slot| slot < materials));
+    ColourSet {
+        set,
+        applied: Some(shown.clone()),
+        not_applied: past
+            .iter()
+            .map(|color| {
+                format!(
+                    "{shown}: its record for material {}, past the model's {materials} \
+                     materials",
+                    color.slot
+                )
+            })
+            .collect(),
+    }
 }
 
 /// The enemy's dependency tree: the archive list, with each resource its tag names under it,
@@ -486,7 +546,7 @@ fn tree(
     model: &Found,
     model_tree: Option<Node>,
     read: &Read,
-    colour: Option<String>,
+    colour: Vec<String>,
     label: &str,
 ) -> Node {
     let mut root = list.node();

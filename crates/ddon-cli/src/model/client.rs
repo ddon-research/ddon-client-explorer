@@ -1,12 +1,13 @@
 //! A model of the client's archives exported as `model export --client` exports it: its
 //! material file at its path, its textures and effect file through the client's archives, the
-//! colour set of a montage, a character edit's colours, and its dependency tree marked with
-//! what the export found. An export of several models (`npc export`, `enemy export`) opens the
-//! client folder once ([`open`]) and fetches each file it reads through the archives
-//! ([`fetch`]).
+//! colour set of a montage or an enemy montage, a character edit's colours, and its dependency
+//! tree marked with what the export found. An export of several models (`npc export`, `enemy
+//! export`) opens the client folder once ([`open`]) and fetches each file it reads through the
+//! archives ([`fetch`]).
 
 use super::edit_colors::{self, EditRead, PartArg};
 use super::lookup::{self, Client, Entry};
+use super::materials::Applied;
 use super::{Colors, Container, Exported, PaletteVariants, Source, edit_textures};
 use crate::{Context, Failure};
 use ddon_client::Layout;
@@ -16,7 +17,7 @@ use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::Model;
 use ddon_client::montage::Montage;
-use ddon_client::montage::color::ItemColor;
+use ddon_client::montage::color::{ItemColor, MaterialColor};
 use ddon_client::shader::{Effect, Shader};
 use ddon_client_fs::{ClientArchives, ClientFolder, Node, Origin, ReadRange, Resolver};
 use std::io;
@@ -50,6 +51,8 @@ pub(crate) struct ClientModel<'a> {
     pub(crate) montage: Option<&'a Montage>,
     pub(crate) item: ItemColor,
     pub(crate) edit: Option<ClientEdit<'a>>,
+    /// The colour set an enemy montage writes over the materials' constants; empty for none.
+    pub(crate) set: &'a [MaterialColor],
 }
 
 /// The routes a model of `files`' client is looked up through, its own archive first.
@@ -113,14 +116,13 @@ pub(crate) fn export(
     };
     let texture_path = |id| edit_textures::path_of(Some(files.client), id);
     let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
-    let exported = match (&edit, &colors) {
-        (Some(edit), colors) => {
-            let edit = edit.edit(edit_textures.as_ref());
-            super::export_edited(&source, colors.as_ref(), &edit, Container::Gltf, name)
-        }
-        (None, Some(colors)) => super::export_colored(&source, colors, Container::Gltf, name),
-        (None, None) => super::export(&source, Container::Gltf, name),
+    let edit = edit.as_ref().map(|edit| edit.edit(edit_textures.as_ref()));
+    let applied = Applied {
+        colors: colors.as_ref(),
+        edit: edit.as_ref(),
+        set: part.set,
     };
+    let exported = super::export::export(&source, &applied, Container::Gltf, name);
     let mut exported =
         exported.map_err(|error| Failure::Refused(format!("{name}: {}", error.0)))?;
     let mut tree = lookup::tree(
