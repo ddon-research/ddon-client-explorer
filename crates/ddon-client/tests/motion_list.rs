@@ -132,7 +132,10 @@ fn every_kind() -> MotionList {
 fn a_list_round_trips_and_crosses_to_the_ps4_layout(#[case] model: MotionList) {
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(MotionList::read(&bytes, Layout::Pc).as_ref(), Ok(&model));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     let json = serde_json::to_string(&model).expect("serializes");
     assert_eq!(
         serde_json::from_str::<MotionList>(&json).expect("and back"),
@@ -188,8 +191,8 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u8) {
         }
     );
     assert_eq!(
-        read.version_status(),
-        VersionStatus::Unknown(version.into())
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version.into())
     );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }

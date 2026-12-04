@@ -6,7 +6,13 @@
 use std::collections::BTreeSet;
 
 /// The crates whose public API has a snapshot: the libraries.
-pub const CRATES: [&str; 3] = ["ddon-client", "ddon-client-derive", "ddon-client-fs"];
+pub const CRATES: [&str; 5] = [
+    "ddon-schema-api",
+    "ddon-schema-derive",
+    "ddon-schema",
+    "ddon-client",
+    "ddon-client-fs",
+];
 
 /// The folder of the snapshots, under the workspace root: `<crate>.txt` each.
 pub const SNAPSHOT_DIR: &str = "xtask/public-api";

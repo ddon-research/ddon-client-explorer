@@ -100,7 +100,10 @@ fn a_directional_set_round_trips_in_both_layouts(#[case] model: SoundDirectional
     assert_eq!(pc.len(), 0x10 + 12 * lists + 20 * curves + rest);
     let ps4 = model.write(Layout::Ps4).expect("widens");
     assert_eq!(ps4.len(), 0x10 + 16 * lists + 24 * curves + rest);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -148,7 +151,10 @@ fn a_list_points_to_its_curve_and_minus_one_is_none() {
 fn another_version_reads_and_writes_back_as_bytes(#[case] version: u32) {
     let (read, bytes) = with_version(&directional(&[None], &[], 0), version);
     let read = read.expect("reads");
-    assert_eq!(read.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
     let (read, bytes) = with_version(&curve_set(1, &[], &[]), version);
     let read = read.expect("reads");

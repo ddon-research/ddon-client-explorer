@@ -72,7 +72,10 @@ fn an_rtable_round_trips_with_its_magic_version_and_count(#[case] records: u32) 
     assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 258, "the version");
     assert_eq!(word(&bytes, 8), records, "the record count");
     assert_eq!(bytes.len(), 12 + 41 * records as usize);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -84,7 +87,10 @@ fn a_table_in_a_namespace_round_trips_with_its_lists(#[case] records: u16) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, 0), 1, "the version");
     assert_eq!(word(&bytes, 4), u32::from(records), "the record count");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     assert_eq!(
         AcquirementAbilityAddData::CLASS,
         "rAcquirement-rAbilityAddData"
@@ -103,7 +109,10 @@ fn another_rtable_version_is_kept_as_bytes() {
             bytes: Rest(bytes[6..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(257));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(257)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -85,7 +85,10 @@ fn a_list_round_trips_in_both_layouts(#[case] model: ArchiveListArray) {
     assert_eq!(pc.len(), 0x10 + 0x18 * tags + data);
     let ps4 = model.write(Layout::Ps4).expect("widens");
     assert_eq!(ps4.len(), 0x10 + 0x20 * tags + data);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -139,7 +142,10 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u32) {
             bytes: Rest(bytes[4..].to_vec())
         }
     );
-    assert_eq!(read.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 

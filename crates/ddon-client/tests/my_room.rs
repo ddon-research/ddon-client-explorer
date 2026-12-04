@@ -151,7 +151,10 @@ where
         "the count"
     );
     assert_eq!(word(&bytes, 12), size, "nSizeBinary");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -272,7 +275,10 @@ fn keeps_another_version<T: Resource + PartialEq + std::fmt::Debug>(
     let bytes = set_word(model.write(Layout::Pc).expect("writes"), 4, version);
     let read = T::read(&bytes, Layout::Pc).expect("reads");
     assert_eq!(read, unknown(version, Rest(bytes[8..].to_vec())));
-    assert_eq!(read.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 

@@ -9,7 +9,7 @@ use super::source::Source;
 use std::fmt::Write as _;
 
 /// Where the framed table goes, under the workspace root.
-pub(crate) const TABLE: &str = "crates/ddon-client/src/framed/classes.rs";
+pub(crate) const TABLE: &str = "crates/ddon-schema/src/framed/classes.rs";
 
 /// The framed and `rTable` classes a module of their own reads, which the generator leaves to
 /// it, with the module: a class read twice fails the catalog's listed-once check.
@@ -167,7 +167,7 @@ fn class(module: &mut Module, row: &FramedRow, framed: &Framed, name: &str) {
     );
     let _ = writeln!(
         text,
-        "#[resource(class = {:?}, ext = {:?}, magic = {}, ps4 = Ps4Route::Same, season2 = V{version})]",
+        "#[resource(class = {:?}, ext = {:?}, magic = {}, ps4 = Ps4Route::Same)]",
         row.class,
         row.extension,
         hex_u32(compared.magic)

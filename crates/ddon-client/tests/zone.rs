@@ -222,7 +222,10 @@ fn a_zone_round_trips_in_the_pc_layout(#[case] model: ZoneData) {
     let model = zone(model);
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(Zone::read(&bytes, Layout::Pc).as_ref(), Ok(&model));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     let json = serde_json::to_string(&model).expect("serializes");
     assert_eq!(
         serde_json::from_str::<Zone>(&json)
@@ -247,7 +250,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(VERSION - 1));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(VERSION - 1)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

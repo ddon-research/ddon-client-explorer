@@ -50,7 +50,10 @@ const SET_COUNT: usize = 8 + 12 + 2;
 fn a_grass_wind_round_trips(#[case] model: GrassWind, #[case] sets: u32) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, SET_COUNT), sets, "the set count");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -109,7 +112,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[6..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(3397));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(3397)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

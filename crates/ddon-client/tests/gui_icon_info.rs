@@ -44,7 +44,10 @@ fn icons_round_trip(#[case] names: &[&str], #[case] length: usize) {
     let count = u32::try_from(names.len()).expect("a count");
     assert_eq!(word(&bytes, COUNT), count, "the icon count");
     assert_eq!(bytes.len(), length);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -106,7 +109,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x2_0000));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x2_0000)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

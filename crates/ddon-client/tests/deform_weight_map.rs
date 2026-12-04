@@ -99,7 +99,10 @@ const TEX_INIT: usize = NUM_LOD + 4 + 12;
 fn a_deform_weight_map_round_trips(#[case] model: DeformWeightMap, #[case] num_lod: u32) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, NUM_LOD), num_lod, "mNumLOD");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -189,7 +192,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(52));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(52)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

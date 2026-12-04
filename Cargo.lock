@@ -583,16 +583,14 @@ name = "ddon-client"
 version = "0.1.0"
 dependencies = [
  "adler2",
- "base64",
  "binrw",
  "blowfish",
  "byteorder",
  "crc",
  "csv",
- "ddon-client-derive",
+ "ddon-schema",
  "flate2",
  "glam",
- "half",
  "modular-bitfield",
  "rstest",
  "schemars",
@@ -600,17 +598,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "zlib-bitexact-rs",
-]
-
-[[package]]
-name = "ddon-client-derive"
-version = "0.1.0"
-dependencies = [
- "binrw",
- "ddon-client",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -636,6 +623,48 @@ dependencies = [
  "rstest",
  "thiserror 2.0.21",
  "wgpu",
+]
+
+[[package]]
+name = "ddon-schema"
+version = "0.1.0"
+dependencies = [
+ "binrw",
+ "crc",
+ "ddon-schema-api",
+ "glam",
+ "half",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ddon-schema-api"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "binrw",
+ "crc",
+ "ddon-schema-derive",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ddon-schema-derive"
+version = "0.1.0"
+dependencies = [
+ "binrw",
+ "ddon-schema-api",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -48,7 +48,10 @@ fn a_swing_model_round_trips(#[case] swing: Swing, #[case] prims: u32, #[case] s
     assert_eq!(word(&bytes, 8), prims, "the primitive count");
     assert_eq!(word(&bytes, size_at), size, "the vertex buffer's size");
     assert_eq!(bytes.len(), size_at + 4 + swing.vertices.0.len() + 12);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -101,7 +104,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[6..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(3806));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(3806)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

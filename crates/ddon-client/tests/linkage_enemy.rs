@@ -65,7 +65,10 @@ fn a_file_round_trips(#[case] operates: &[u8], #[case] params: u8) {
     assert_eq!(&bytes[..8], b"lae\0\x01\0\0\0", "the magic and the version");
     assert_eq!(usize::try_from(word(&bytes, 8)), Ok(operates.len()));
     assert_eq!(word(&bytes, params_at), u32::from(params));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -118,7 +121,10 @@ fn another_version_is_kept_as_bytes() {
         bytes: Rest(bytes[8..].to_vec()),
     };
     assert_eq!(read, kept);
-    assert_eq!(read.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 

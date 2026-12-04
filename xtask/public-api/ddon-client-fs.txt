@@ -65,7 +65,7 @@ pub fn ddon_client_fs::ArchiveIndex::collisions(&self) -> &[ddon_client_fs::KeyC
 pub fn ddon_client_fs::ArchiveIndex::entries(&self) -> impl core::iter::traits::iterator::Iterator<Item = &ddon_client_fs::Holder>
 pub fn ddon_client_fs::ArchiveIndex::find_file(&self, &std::path::Path, u32) -> core::option::Option<&ddon_client_fs::Holder>
 pub fn ddon_client_fs::ArchiveIndex::holders(&self, &str, u32) -> &[ddon_client_fs::Holder]
-pub fn ddon_client_fs::ArchiveIndex::holders_of_key(&self, ddon_client::dti::ResPathId) -> &[ddon_client_fs::Holder]
+pub fn ddon_client_fs::ArchiveIndex::holders_of_key(&self, ddon_schema::dti::ResPathId) -> &[ddon_client_fs::Holder]
 pub fn ddon_client_fs::ArchiveIndex::holders_of_path(&self, &str) -> alloc::vec::Vec<&ddon_client_fs::Holder>
 pub fn ddon_client_fs::ArchiveIndex::id_lists(&self) -> usize
 pub fn ddon_client_fs::ArchiveIndex::read_entry(&self, &ddon_client_fs::Holder, &ddon_client_fs::ReadRange<'_>, &ddon_client::container::cipher::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::EntryError>
@@ -117,7 +117,7 @@ pub ddon_client_fs::Holder::archive: usize
 pub ddon_client_fs::Holder::info: ddon_client::container::format::ResourceInfo
 pub ddon_client_fs::Holder::record: usize
 pub struct ddon_client_fs::KeyCollision
-pub ddon_client_fs::KeyCollision::key: ddon_client::dti::ResPathId
+pub ddon_client_fs::KeyCollision::key: ddon_schema::dti::ResPathId
 pub ddon_client_fs::KeyCollision::paths: alloc::vec::Vec<alloc::string::String>
 pub struct ddon_client_fs::Lookup
 pub ddon_client_fs::Lookup::bytes: core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
@@ -188,7 +188,7 @@ pub fn ddon_client_fs::archive_paths(&std::path::Path) -> core::io::error::Resul
 pub fn ddon_client_fs::entry_file(&str, &str) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
 pub fn ddon_client_fs::entry_path(&std::path::Path, &ddon_client::container::format::ResourceInfo) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
 pub fn ddon_client_fs::layouts(&ddon_client_fs::ArchiveIndex, &std::path::Path) -> alloc::vec::Vec<ddon_client::deps::Reference>
-pub fn ddon_client_fs::object_table(&ddon_client_fs::Resolver<'_>) -> core::result::Result<ddon_client::om_param::Table, alloc::string::String>
+pub fn ddon_client_fs::object_table(&ddon_client_fs::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
 pub fn ddon_client_fs::read_range(&std::path::Path, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn ddon_client_fs::relative_path(&str) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
 pub fn ddon_client_fs::stage_infos(&ddon_client_fs::ArchiveIndex) -> alloc::vec::Vec<&ddon_client_fs::Holder>

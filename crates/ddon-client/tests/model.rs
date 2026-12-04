@@ -134,7 +134,10 @@ fn a_model_round_trips_and_crosses_the_layouts(#[case] model: ModelFile) {
         0x20,
         "header and pointers"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 /// `model(1, 1, 3, false)` at the PC width: the header to 0x80, the boundary count, the joint
@@ -230,7 +233,10 @@ fn another_version_is_kept_as_bytes() {
         bytes: Rest(bytes[6..].to_vec()),
     };
     assert_eq!(read.as_ref(), Ok(&expected));
-    assert_eq!(expected.version_status(), VersionStatus::Unknown(211));
+    assert_eq!(
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(211)
+    );
     assert_eq!(expected.write(Layout::Pc), Ok(bytes));
 }
 

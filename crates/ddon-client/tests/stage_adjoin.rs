@@ -60,24 +60,27 @@ fn v3(positions: usize, words: u32) -> StageAdjoinList {
 }
 
 #[rstest]
-#[case::empty(v4(vec![], 0), VersionStatus::Season2, 0)]
-#[case::one(v4(vec![adjoin(&[0])], 1), VersionStatus::Season2, 1)]
-#[case::many(v4(vec![adjoin(&[0, 1]), adjoin(&[]), adjoin(&[2])], 3), VersionStatus::Season2, 3)]
-#[case::version_3(v3(0, 0), VersionStatus::Other(3), 1)]
-#[case::version_3_with_words(v3(2, 7), VersionStatus::Other(3), 1)]
+#[case::empty(v4(vec![], 0), VersionStatus::Expected, 0)]
+#[case::one(v4(vec![adjoin(&[0])], 1), VersionStatus::Expected, 1)]
+#[case::many(v4(vec![adjoin(&[0, 1]), adjoin(&[]), adjoin(&[2])], 3), VersionStatus::Expected, 3)]
+#[case::version_3(v3(0, 0), VersionStatus::Expected, 1)]
+#[case::version_3_with_words(v3(2, 7), VersionStatus::Expected, 1)]
 fn an_adjoin_list_round_trips(
     #[case] model: StageAdjoinList,
     #[case] status: VersionStatus,
     #[case] adjoins: u32,
 ) {
     let bytes = round_trip(&model);
-    let at = if status == VersionStatus::Season2 {
+    let at = if matches!(model, StageAdjoinList::V4(_)) {
         10
     } else {
         12
     };
     assert_eq!(word(&bytes, at), adjoins, "the adjoin count");
-    assert_eq!(model.version_status(), status);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        status
+    );
 }
 
 #[test]
@@ -122,7 +125,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

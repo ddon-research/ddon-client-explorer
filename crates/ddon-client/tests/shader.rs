@@ -241,8 +241,8 @@ fn another_version_is_kept_as_bytes(
         Shader::Unknown { major, minor, .. } if (major, minor) == (major_version, minor_version)
     ));
     assert_eq!(
-        read.version_status(),
-        VersionStatus::Unknown(minor_version.into())
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(minor_version.into())
     );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }

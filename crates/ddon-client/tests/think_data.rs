@@ -77,7 +77,10 @@ fn think_tables_round_trip(#[case] tables: Vec<Vec<ThinkRow>>, #[case] length: u
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, TABLE_COUNT), count, "the table count");
     assert_eq!(bytes.len(), length);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -148,7 +151,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(21));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(21)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

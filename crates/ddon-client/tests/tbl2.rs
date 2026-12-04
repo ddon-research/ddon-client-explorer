@@ -158,7 +158,10 @@ fn a_table_with_a_head_round_trips_in_both_layouts(
         assert_eq!(bytes[..4], 5u32.to_le_bytes());
         assert_eq!(AIPawnActNoSwitch::read(&bytes, layout).as_ref(), Ok(&model));
     }
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     let json = serde_json::to_string(&model).expect("serializes");
     assert_eq!(
         serde_json::from_str::<AIPawnActNoSwitch>(&json).expect("back"),
@@ -182,7 +185,10 @@ fn a_table_of_another_version_reads_as_bytes(
     assert_eq!(read, expected);
     if let Ok(model) = read {
         assert_eq!(model.write(Layout::Pc).as_deref(), Ok(bytes));
-        assert!(matches!(model.version_status(), VersionStatus::Unknown(_)));
+        assert!(matches!(
+            model.version_status(&ddon_client::Layout::Pc.into()),
+            VersionStatus::Uncited(_)
+        ));
     }
 }
 

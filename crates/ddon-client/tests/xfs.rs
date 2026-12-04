@@ -168,8 +168,8 @@ fn edited(layout: Layout, edit: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
 }
 
 #[rstest]
-#[case::season2(117, VersionStatus::Season2)]
-#[case::another_minor(116, VersionStatus::Other(116))]
+#[case::season2(117, VersionStatus::Expected)]
+#[case::another_minor(116, VersionStatus::Expected)]
 fn a_minor_version_gives_the_status(#[case] minor: u16, #[case] status: VersionStatus) {
     let file = quests(Xfs {
         minor_version: minor,
@@ -177,7 +177,10 @@ fn a_minor_version_gives_the_status(#[case] minor: u16, #[case] status: VersionS
     });
     let bytes = file.write(Layout::Pc).expect("writes");
     let read = QuestList::read(&bytes, Layout::Pc).expect("reads");
-    assert_eq!((read.version_status(), &read), (status, &file));
+    assert_eq!(
+        (read.version_status(&ddon_client::Layout::Pc.into()), &read),
+        (status, &file)
+    );
 }
 
 #[rstest]
@@ -191,7 +194,10 @@ fn another_major_version_is_kept_as_bytes(#[case] major: u8) {
         bytes: Rest(bytes[6..].to_vec()),
     };
     assert_eq!(file, AiFsm(expected));
-    assert_eq!(file.version_status(), VersionStatus::Unknown(major.into()));
+    assert_eq!(
+        file.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(major.into())
+    );
     assert_eq!(file.write(Layout::Ps4), Ok(bytes));
 }
 

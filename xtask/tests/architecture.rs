@@ -209,3 +209,83 @@ fn a_planted_path_fails_the_pure_rule(#[case] source: &str, #[case] path: &str) 
 fn a_pure_source_passes(#[case] source: &str) {
     assert_none(&pure_source("src/lib.rs", source).expect("the source parses"));
 }
+
+/// The schema crates and `ddon-client`, each declaring no dependency but `from`'s on `to`.
+fn schema_planted(from: &str, to: &str) -> Vec<Package> {
+    let package = |name: &str| {
+        let dependencies = if name == from {
+            format!(r#"[{{ "name": "{to}", "kind": null }}]"#)
+        } else {
+            "[]".to_owned()
+        };
+        format!(
+            r#"{{ "name": "{name}", "manifest_path": "/w/{name}/Cargo.toml",
+                 "dependencies": {dependencies} }}"#
+        )
+    };
+    let all: Vec<String> = [
+        "ddon-schema-derive",
+        "ddon-schema-api",
+        "ddon-schema",
+        "ddon-client",
+    ]
+    .into_iter()
+    .map(package)
+    .collect();
+    packages(&format!(r#"{{ "packages": [{}] }}"#, all.join(","))).expect("the metadata parses")
+}
+
+#[rstest]
+#[case::the_api_on_the_schema("ddon-schema-api", "ddon-schema")]
+#[case::the_api_on_the_client("ddon-schema-api", "ddon-client")]
+fn the_schema_api_depends_on_no_impl_crate(#[case] from: &str, #[case] to: &str) {
+    let found = allowed_edges(&tables(), &schema_planted(from, to));
+    assert!(
+        found.iter().any(|violation| violation.rule == ALLOWED_EDGES
+            && violation.what.contains(&format!("{from} -> {to}"))),
+        "{found:?}"
+    );
+}
+
+#[rstest]
+#[case::the_schema("ddon-schema", true)]
+#[case::the_client("ddon-client", true)]
+#[case::the_api("ddon-schema-api", false)]
+fn only_the_schema_api_depends_on_the_derives(#[case] from: &str, #[case] refused: bool) {
+    let tables = tables();
+    let found = allowed_edges(&tables, &schema_planted(from, "ddon-schema-derive"));
+    let edge = format!("{from} -> ddon-schema-derive");
+    assert_eq!(
+        found
+            .iter()
+            .any(|violation| violation.rule == ALLOWED_EDGES && violation.what.contains(&edge)),
+        refused,
+        "{found:?}"
+    );
+    let allowed: Vec<&str> = tables
+        .crates
+        .iter()
+        .filter(|(_, rule)| rule.dependencies.contains("ddon-schema-derive"))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(allowed, ["ddon-schema-api"]);
+}
+
+#[rstest]
+#[case::the_file_system("use std::fs;", "std::fs")]
+#[case::the_environment("fn f() { let _ = std::env::var(\"A\"); }", "std::env::var")]
+#[case::a_process("fn f(_: std::process::Command) {}", "std::process::Command")]
+fn the_schema_touches_no_file_system_environment_or_process(
+    #[case] source: &str,
+    #[case] path: &str,
+) {
+    let tables = tables();
+    let pure = crates_of(&tables, Layer::Pure);
+    assert!(pure.contains(&"ddon-schema") && pure.contains(&"ddon-schema-api"));
+    let found = pure_source("crates/ddon-schema/src/lib.rs", source).expect("the source parses");
+    assert!(
+        found.iter().any(|violation| violation.rule == PURE_SOURCES
+            && violation.what.ends_with(&format!("names {path}"))),
+        "{found:?}"
+    );
+}

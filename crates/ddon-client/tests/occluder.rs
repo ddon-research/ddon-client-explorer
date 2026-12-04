@@ -46,7 +46,10 @@ fn an_occluder_round_trips_65_bytes_a_quad(#[case] quads: Vec<Quad>) {
         Ok(count),
         "mOccluderCount"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -102,7 +105,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[6..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(3410));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(3410)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

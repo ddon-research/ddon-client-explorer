@@ -308,12 +308,13 @@ fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str),
             };
             let Kind::Resource(id) = info.kind;
             let status = std::fs::read(path).map(|bytes| {
-                id.read(&bytes, Layout::Pc)
-                    .map(|model| match model.version_status() {
-                        VersionStatus::Season2 => "season2",
-                        VersionStatus::Other(_) => "other",
-                        VersionStatus::Unknown(_) => "unknown",
-                    })
+                id.read(&bytes, Layout::Pc).map(|model| {
+                    match model.version_status(&ddon_client::Layout::Pc.into()) {
+                        VersionStatus::Expected => "expected",
+                        VersionStatus::OtherBuild(_) => "other build",
+                        VersionStatus::Uncited(_) => "uncited",
+                    }
+                })
             });
             Some((group, status))
         })

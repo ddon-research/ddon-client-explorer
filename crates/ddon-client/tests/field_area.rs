@@ -67,7 +67,10 @@ fn an_adjoin_list_round_trips(#[case] positions: &[u32], #[case] adjoins: u32) {
     let model = faa(positions);
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, 10), adjoins);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -111,10 +114,10 @@ fn a_malformed_adjoin_list_is_refused(
 }
 
 #[rstest]
-#[case::adjoin_list(with_version(&faa(&[1]), 1).0.map(|m| m.version_status()), 1)]
-#[case::area_list(with_version(&fal(vec![area(&[1], &[2])]), 3).0.map(|m| m.version_status()), 3)]
+#[case::adjoin_list(with_version(&faa(&[1]), 1).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 1)]
+#[case::area_list(with_version(&fal(vec![area(&[1], &[2])]), 3).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 3)]
 fn another_version_is_unknown(#[case] status: Result<VersionStatus, Error>, #[case] version: u32) {
-    assert_eq!(status, Ok(VersionStatus::Unknown(version)));
+    assert_eq!(status, Ok(VersionStatus::Uncited(version)));
 }
 
 #[test]

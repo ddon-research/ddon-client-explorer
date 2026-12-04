@@ -71,7 +71,10 @@ fn list(params: usize) -> EffectList {
 fn an_effect_list_round_trips(#[case] params: usize) {
     let bytes = round_trip(&list(params));
     assert_eq!(bytes.len(), 0x30 + params);
-    assert_eq!(list(params).version_status(), VersionStatus::Season2);
+    assert_eq!(
+        list(params).version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -118,7 +121,10 @@ fn an_effect_list_s_other_bytes(
     assert_eq!(read, expected);
     if let Ok(model) = read {
         assert_eq!(model.write(Layout::Pc), Ok(spoiled));
-        assert!(matches!(model.version_status(), VersionStatus::Unknown(_)));
+        assert!(matches!(
+            model.version_status(&ddon_client::Layout::Pc.into()),
+            VersionStatus::Uncited(_)
+        ));
     }
 }
 
@@ -259,7 +265,10 @@ fn an_effect_animation_of_another_version_reads_as_bytes() {
     let bytes = anim(0, &[1]).write(Layout::Pc).expect("writes");
     let bytes = set_word(bytes, 4, 0x2012_0223);
     let model = EffectAnim::read(&bytes, Layout::Pc).expect("reads");
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x2012_0223));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x2012_0223)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

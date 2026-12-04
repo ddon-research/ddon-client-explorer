@@ -73,7 +73,10 @@ fn a_sky_round_trips(#[case] sun: &str, #[case] moon: &str) {
     assert_eq!(bytes.len(), SKY_FIXED + sun.len() + moon.len() + 2);
     assert_eq!(&bytes[..4], b"SKY ");
     assert_eq!(word(&bytes, 4), 6, "the version");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     assert_eq!(
         model.params().map(|params| params.sun_texture.as_bytes()),
         Some(sun.as_bytes())
@@ -126,7 +129,10 @@ fn a_star_catalog_round_trips(#[case] count: u16) {
     assert_eq!(&bytes[..4], b"STAR");
     assert_eq!(word(&bytes, 8), u32::from(count), "mStarNum");
     assert_eq!(bytes.len(), 12 + STAR * usize::from(count));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -162,7 +168,10 @@ fn another_sky_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(5));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(5)
+    );
     assert_eq!(model.params(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
@@ -171,7 +180,10 @@ fn another_sky_version_is_kept_as_bytes() {
 fn another_star_catalog_version_is_kept_as_bytes() {
     let (read, bytes) = with_version(&catalog(1), 1);
     let model = read.expect("reads");
-    assert_eq!(model.version_status(), VersionStatus::Unknown(1));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(1)
+    );
     assert_eq!(model.stars(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

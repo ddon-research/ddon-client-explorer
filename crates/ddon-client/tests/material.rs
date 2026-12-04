@@ -157,7 +157,10 @@ fn material(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>) -> Materia
 fn a_material_round_trips_in_the_pc_layout(#[case] model: Material) {
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(Material::read(&bytes, Layout::Pc).as_ref(), Ok(&model));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     let json = serde_json::to_string(&model).expect("serializes");
     assert_eq!(
         serde_json::from_str::<Material>(&json).expect("and back"),
@@ -258,7 +261,10 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u32) {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(read.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 

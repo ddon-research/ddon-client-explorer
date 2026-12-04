@@ -73,7 +73,10 @@ fn a_ledger_round_trips(#[case] items: Vec<Item>, #[case] count: u32, #[case] le
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, ITEM_COUNT), count, "the NPC count");
     assert_eq!(bytes.len(), length);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -122,7 +125,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(7));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(7)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

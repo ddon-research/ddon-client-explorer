@@ -25,7 +25,7 @@ use std::path::Path;
 use xtask::generated::{self, Mode, Target};
 
 /// Where the table goes, under the workspace root.
-pub(crate) const TABLE: &str = "crates/ddon-client/src/tbl2/classes.rs";
+pub(crate) const TABLE: &str = "crates/ddon-schema/src/tbl2/classes.rs";
 
 /// One class's row: what the schema reads, or why it cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]

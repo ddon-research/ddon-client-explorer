@@ -127,7 +127,10 @@ fn sja(x: u32, z: u32, infos: usize) -> StageJoint {
 fn a_stage_connection_file_round_trips(#[case] model: StageConnect, #[case] connectors: u32) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, 8), connectors);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -200,10 +203,10 @@ fn a_malformed_stage_connection_file_is_refused(
 }
 
 #[rstest]
-#[case::connection(with_version(&scc(1, vec![]), 2).0.map(|m| m.version_status()), 2)]
-#[case::joint(with_version(&sja(1, 1, 1), 18).0.map(|m| m.version_status()), 18)]
+#[case::connection(with_version(&scc(1, vec![]), 2).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 2)]
+#[case::joint(with_version(&sja(1, 1, 1), 18).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 18)]
 fn another_version_is_unknown(#[case] status: Result<VersionStatus, Error>, #[case] version: u32) {
-    assert_eq!(status, Ok(VersionStatus::Unknown(version)));
+    assert_eq!(status, Ok(VersionStatus::Uncited(version)));
 }
 
 #[test]

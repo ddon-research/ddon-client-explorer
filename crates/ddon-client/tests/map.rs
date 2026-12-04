@@ -120,7 +120,10 @@ fn a_map_setting_round_trips(#[case] shapes: &[bool], #[case] floors: u32) {
     if let Some(&has) = shapes.first() {
         assert_eq!(word(&bytes, GMP_HEAD + 4), u32::from(has));
     }
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -211,12 +214,12 @@ fn a_malformed_map_spot_file_is_refused(
 }
 
 #[rstest]
-#[case::map_setting(with_version(&gmp(&[true]), 5).0.map(|m| m.version_status()), 5)]
-#[case::field_map(with_version(&fmd(1), 17).0.map(|m| m.version_status()), 17)]
-#[case::map_spots(with_version(&msd(1), 1).0.map(|m| m.version_status()), 1)]
-#[case::spot_stages(with_version(&msl(&[1]), 2).0.map(|m| m.version_status()), 2)]
+#[case::map_setting(with_version(&gmp(&[true]), 5).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 5)]
+#[case::field_map(with_version(&fmd(1), 17).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 17)]
+#[case::map_spots(with_version(&msd(1), 1).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 1)]
+#[case::spot_stages(with_version(&msl(&[1]), 2).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 2)]
 fn another_version_is_unknown(#[case] status: Result<VersionStatus, Error>, #[case] version: u32) {
-    assert_eq!(status, Ok(VersionStatus::Unknown(version)));
+    assert_eq!(status, Ok(VersionStatus::Uncited(version)));
 }
 
 #[test]

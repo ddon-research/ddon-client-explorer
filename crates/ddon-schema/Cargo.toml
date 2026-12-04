@@ -1,0 +1,39 @@
+[package]
+name = "ddon-schema"
+description = "Dragon's Dogma Online's resource classes: each class's model, read and write in both client layouts, the catalog of classes and the DTI class table"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+keywords.workspace = true
+categories = ["parser-implementations", "encoding", "game-development"]
+readme = "README.md"
+documentation = "https://docs.rs/ddon-schema"
+# The package holds the sources, the licence and the README; the tests stay in the
+# repository.
+include = ["src/**", "LICENSE", "README.md"]
+
+[dependencies]
+binrw.workspace = true
+crc.workspace = true
+ddon-schema-api.workspace = true
+glam.workspace = true
+half.workspace = true
+schemars.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+# docs.rs builds the documentation with every feature, for both targets the crate serves.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]

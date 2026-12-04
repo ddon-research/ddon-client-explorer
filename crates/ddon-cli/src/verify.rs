@@ -398,7 +398,10 @@ fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option<Kept>, Out
         Err(error) => return (None, Outcome::Refused(error.to_string())),
     };
     let kept = Kept {
-        carried: matches!(model.version_status(), VersionStatus::Unknown(_)),
+        carried: matches!(
+            model.version_status(&ddon_client::Layout::Pc.into()),
+            VersionStatus::Uncited(_)
+        ),
     };
     let outcome = match model.write(layout) {
         Ok(written) if written == bytes => Outcome::Identical,

@@ -143,7 +143,10 @@ fn with(body: Mesh) -> Collision {
 #[case::a_part_pointer(with(Mesh { parts: vec![Part { bvh: Word(1), ..part(0) }], ..body(1, 1) }))]
 fn a_mesh_round_trips_and_crosses_layouts(#[case] mesh: Collision) {
     round_trip(&mesh);
-    assert_eq!(mesh.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        mesh.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -253,7 +256,10 @@ fn another_version_is_kept_as_bytes() {
         },
     };
     assert_eq!(read.as_ref(), Ok(&expected));
-    assert_eq!(expected.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(expected.write(Layout::Ps4), Ok(bytes));
 }
 

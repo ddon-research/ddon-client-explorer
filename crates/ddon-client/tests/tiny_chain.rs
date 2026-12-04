@@ -103,7 +103,10 @@ fn a_tiny_chain_round_trips(#[case] groups: u8, #[case] nodes: u8) {
         bytes.len(),
         FIXED + GROUP * usize::from(groups) + NODE * usize::from(nodes)
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -143,7 +146,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(21));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(21)
+    );
     assert_eq!(model.chain(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

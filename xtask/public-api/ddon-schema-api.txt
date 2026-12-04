@@ -1,0 +1,463 @@
+pub mod ddon_schema_api
+pub mod ddon_schema_api::core
+pub use ddon_schema_api::core::FieldTable
+pub use ddon_schema_api::core::model
+pub use ddon_schema_api::core::resource
+pub enum ddon_schema_api::core::Family
+pub ddon_schema_api::core::Family::Class
+pub ddon_schema_api::core::Family::Tbl2
+pub ddon_schema_api::core::Family::Texture
+pub ddon_schema_api::core::Family::Xfs
+impl ddon_schema_api::core::Family
+pub const fn ddon_schema_api::core::Family::name(self) -> &'static str
+pub enum ddon_schema_api::core::NullOffset
+pub ddon_schema_api::core::NullOffset::MinusOne
+pub ddon_schema_api::core::NullOffset::Zero
+pub enum ddon_schema_api::core::Ps4Route
+pub ddon_schema_api::core::Ps4Route::Direct
+pub ddon_schema_api::core::Ps4Route::Refused
+pub ddon_schema_api::core::Ps4Route::Refused::what: &'static str
+pub ddon_schema_api::core::Ps4Route::Refused::why: &'static str
+pub ddon_schema_api::core::Ps4Route::Same
+pub ddon_schema_api::core::Ps4Route::ViaPc(&'static ddon_schema_api::core::Crossing)
+impl ddon_schema_api::core::Ps4Route
+pub const fn ddon_schema_api::core::Ps4Route::differs(self) -> bool
+pub const fn ddon_schema_api::core::Ps4Route::name(self) -> &'static str
+impl core::cmp::Eq for ddon_schema_api::core::Ps4Route
+impl core::cmp::PartialEq for ddon_schema_api::core::Ps4Route
+pub fn ddon_schema_api::core::Ps4Route::eq(&self, &Self) -> bool
+impl serde_core::ser::Serialize for ddon_schema_api::core::Ps4Route
+pub fn ddon_schema_api::core::Ps4Route::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub enum ddon_schema_api::core::VersionStatus
+pub ddon_schema_api::core::VersionStatus::Expected
+pub ddon_schema_api::core::VersionStatus::OtherBuild(ddon_schema_api::BuildRange)
+pub ddon_schema_api::core::VersionStatus::Uncited(u32)
+impl ddon_schema_api::core::VersionStatus
+pub fn ddon_schema_api::core::VersionStatus::of_cited(ddon_schema_api::BuildRange, &ddon_schema_api::core::ReadContext) -> Self
+pub struct ddon_schema_api::core::Align<const N: u64>
+impl<const N: u64> binrw::binread::BinRead for ddon_schema_api::core::Align<N>
+pub type ddon_schema_api::core::Align<N>::Args<'a> = ()
+pub fn ddon_schema_api::core::Align<N>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<const N: u64> binrw::binwrite::BinWrite for ddon_schema_api::core::Align<N>
+pub type ddon_schema_api::core::Align<N>::Args<'a> = ()
+pub fn ddon_schema_api::core::Align<N>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl<const N: u64> ddon_schema_api::core::FieldType for ddon_schema_api::core::Align<N>
+pub fn ddon_schema_api::core::Align<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Align<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Bits
+pub ddon_schema_api::core::Bits::name: &'static str
+pub ddon_schema_api::core::Bits::value: u32
+pub ddon_schema_api::core::Bits::width: u32
+pub struct ddon_schema_api::core::Computed<T>
+pub ddon_schema_api::core::Computed::ctx: ddon_schema_api::core::ReadContext
+pub ddon_schema_api::core::Computed::value: T
+impl<T> ddon_schema_api::core::Computed<T>
+pub const fn ddon_schema_api::core::Computed<T>::new(T, ddon_schema_api::core::ReadContext) -> Self
+impl<T: ddon_schema_api::core::FieldType> ddon_schema_api::core::FieldType for ddon_schema_api::core::Computed<T>
+pub fn ddon_schema_api::core::Computed<T>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Computed<T>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<T: for<'a> binrw::binread::BinRead<Args<'a> = ddon_schema_api::core::ReadContext>> binrw::binread::BinRead for ddon_schema_api::core::Computed<T>
+pub type ddon_schema_api::core::Computed<T>::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::Computed<T>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<Self>
+impl<T: for<'a> binrw::binwrite::BinWrite<Args<'a> = ddon_schema_api::core::ReadContext>> binrw::binwrite::BinWrite for ddon_schema_api::core::Computed<T>
+pub type ddon_schema_api::core::Computed<T>::Args<'a> = ()
+pub fn ddon_schema_api::core::Computed<T>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema_api::core::Crossing
+pub ddon_schema_api::core::Crossing::to_pc: fn(&[u8]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::core::crossing::Refused>
+pub ddon_schema_api::core::Crossing::to_ps4: fn(&[u8]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::core::crossing::Refused>
+impl ddon_schema_api::core::Crossing
+pub fn ddon_schema_api::core::Crossing::read<T>(&self, &[u8], ddon_schema_api::Layout, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<T, ddon_schema_api::Error>) -> core::result::Result<T, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::Crossing::write(&self, alloc::vec::Vec<u8>, ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
+impl core::fmt::Debug for ddon_schema_api::core::Crossing
+pub fn ddon_schema_api::core::Crossing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_schema_api::core::FieldRows
+impl ddon_schema_api::core::FieldRows
+pub fn ddon_schema_api::core::FieldRows::bits<T: ddon_schema_api::core::FieldType>(&mut self, &[(&'static str, &'static str)], core::option::Option<usize>)
+pub const fn ddon_schema_api::core::FieldRows::ctx(&self) -> ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::FieldRows::elements<T: ddon_schema_api::core::FieldTable>(&mut self)
+pub fn ddon_schema_api::core::FieldRows::field<T: ddon_schema_api::core::FieldType>(&mut self, &'static str, core::option::Option<&'static str>, core::option::Option<usize>)
+pub fn ddon_schema_api::core::FieldRows::finish(self) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub fn ddon_schema_api::core::FieldRows::nested<T: ddon_schema_api::core::FieldTable>(&mut self)
+pub const fn ddon_schema_api::core::FieldRows::new(ddon_schema_api::Layout, &'static str) -> Self
+pub fn ddon_schema_api::core::FieldRows::push(&mut self, &'static str, &'static str, core::option::Option<usize>, core::option::Option<usize>)
+pub fn ddon_schema_api::core::FieldRows::record<T: ddon_schema_api::core::FieldTable>(&mut self)
+pub const fn ddon_schema_api::core::FieldRows::restart(&mut self)
+pub struct ddon_schema_api::core::Magic<const M: u32>
+impl<const M: u32> binrw::binread::BinRead for ddon_schema_api::core::Magic<M>
+pub type ddon_schema_api::core::Magic<M>::Args<'a> = ()
+pub fn ddon_schema_api::core::Magic<M>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<const M: u32> binrw::binwrite::BinWrite for ddon_schema_api::core::Magic<M>
+pub type ddon_schema_api::core::Magic<M>::Args<'a> = ()
+pub fn ddon_schema_api::core::Magic<M>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl<const M: u32> ddon_schema_api::core::FieldType for ddon_schema_api::core::Magic<M>
+pub fn ddon_schema_api::core::Magic<M>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Magic<M>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Parsed<T>
+pub ddon_schema_api::core::Parsed::end: usize
+pub ddon_schema_api::core::Parsed::value: T
+impl<T> ddon_schema_api::core::Parsed<T>
+pub const fn ddon_schema_api::core::Parsed<T>::whole(T, &[u8]) -> Self
+pub struct ddon_schema_api::core::Payload(pub alloc::vec::Vec<u8>)
+impl binrw::binread::BinRead for ddon_schema_api::core::Payload
+pub type ddon_schema_api::core::Payload::Args<'a> = ddon_schema_api::core::PayloadSize
+pub fn ddon_schema_api::core::Payload::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::PayloadSize) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::Payload
+pub type ddon_schema_api::core::Payload::Args<'a> = ddon_schema_api::core::PayloadSize
+pub fn ddon_schema_api::core::Payload::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema_api::core::PayloadSize) -> binrw::BinResult<()>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::Payload
+pub fn ddon_schema_api::core::Payload::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Payload::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::PayloadSize
+pub ddon_schema_api::core::PayloadSize::length: u64
+pub ddon_schema_api::core::PayloadSize::what: &'static str
+impl ddon_schema_api::core::PayloadSize
+pub fn ddon_schema_api::core::PayloadSize::records(&'static str, u32, u32) -> Self
+pub struct ddon_schema_api::core::Place
+pub ddon_schema_api::core::Place::at: u64
+pub ddon_schema_api::core::Place::offset: u64
+pub ddon_schema_api::core::Place::what: &'static str
+pub struct ddon_schema_api::core::Placed
+impl binrw::binread::BinRead for ddon_schema_api::core::Placed
+pub type ddon_schema_api::core::Placed::Args<'a> = ddon_schema_api::core::Place
+pub fn ddon_schema_api::core::Placed::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::Place) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::Placed
+pub type ddon_schema_api::core::Placed::Args<'a> = ()
+pub fn ddon_schema_api::core::Placed::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema_api::core::Ps4Zeros<const N: usize>
+impl<const N: usize> binrw::binread::BinRead for ddon_schema_api::core::Ps4Zeros<N>
+pub type ddon_schema_api::core::Ps4Zeros<N>::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::Ps4Zeros<N>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<Self>
+impl<const N: usize> binrw::binwrite::BinWrite for ddon_schema_api::core::Ps4Zeros<N>
+pub type ddon_schema_api::core::Ps4Zeros<N>::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::Ps4Zeros<N>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<()>
+impl<const N: usize> ddon_schema_api::core::FieldType for ddon_schema_api::core::Ps4Zeros<N>
+pub fn ddon_schema_api::core::Ps4Zeros<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Ps4Zeros<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::ReadContext
+pub ddon_schema_api::core::ReadContext::build: ddon_schema_api::ClientBuild
+impl ddon_schema_api::core::ReadContext
+pub const fn ddon_schema_api::core::ReadContext::as_pc(self) -> Self
+pub fn ddon_schema_api::core::ReadContext::build_in(self, ddon_schema_api::BuildRange) -> bool
+pub const fn ddon_schema_api::core::ReadContext::layout(self) -> ddon_schema_api::Layout
+pub const fn ddon_schema_api::core::ReadContext::new(ddon_schema_api::ClientBuild) -> Self
+pub const fn ddon_schema_api::core::ReadContext::of_layout(ddon_schema_api::Layout) -> Self
+pub const fn ddon_schema_api::core::ReadContext::pointer_width(self) -> usize
+impl core::convert::From<&ddon_schema_api::core::ReadContext> for ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::ReadContext::from(&ddon_schema_api::core::ReadContext) -> Self
+impl core::convert::From<ddon_schema_api::Layout> for ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::ReadContext::from(ddon_schema_api::Layout) -> Self
+pub struct ddon_schema_api::core::RelBounds
+pub ddon_schema_api::core::RelBounds::ctx: ddon_schema_api::core::ReadContext
+pub ddon_schema_api::core::RelBounds::end: core::option::Option<u64>
+pub ddon_schema_api::core::RelBounds::null: ddon_schema_api::core::NullOffset
+pub ddon_schema_api::core::RelBounds::start: u64
+pub ddon_schema_api::core::RelBounds::what: &'static str
+impl ddon_schema_api::core::RelBounds
+pub const fn ddon_schema_api::core::RelBounds::new(ddon_schema_api::core::ReadContext, u64, core::option::Option<u64>, &'static str) -> Self
+pub const fn ddon_schema_api::core::RelBounds::null_at_minus_one(self) -> Self
+pub struct ddon_schema_api::core::RelOffset(pub core::option::Option<u32>)
+impl binrw::binread::BinRead for ddon_schema_api::core::RelOffset
+pub type ddon_schema_api::core::RelOffset::Args<'a> = ddon_schema_api::core::RelBounds
+pub fn ddon_schema_api::core::RelOffset::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::RelBounds) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::RelOffset
+pub type ddon_schema_api::core::RelOffset::Args<'a> = ddon_schema_api::core::RelBounds
+pub fn ddon_schema_api::core::RelOffset::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema_api::core::RelBounds) -> binrw::BinResult<()>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::RelOffset
+pub fn ddon_schema_api::core::RelOffset::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::RelOffset::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Rest(pub alloc::vec::Vec<u8>)
+impl binrw::binread::BinRead for ddon_schema_api::core::Rest
+pub type ddon_schema_api::core::Rest::Args<'a> = ()
+pub fn ddon_schema_api::core::Rest::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::Rest
+pub type ddon_schema_api::core::Rest::Args<'a> = ()
+pub fn ddon_schema_api::core::Rest::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::Rest
+pub fn ddon_schema_api::core::Rest::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Rest::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::SignedWord(pub i64)
+impl binrw::binread::BinRead for ddon_schema_api::core::SignedWord
+pub type ddon_schema_api::core::SignedWord::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::SignedWord::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::SignedWord
+pub type ddon_schema_api::core::SignedWord::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::SignedWord::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<()>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::SignedWord
+pub fn ddon_schema_api::core::SignedWord::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::SignedWord::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::SizedPayload(pub alloc::vec::Vec<u8>)
+impl binrw::binread::BinRead for ddon_schema_api::core::SizedPayload
+pub type ddon_schema_api::core::SizedPayload::Args<'a> = ()
+pub fn ddon_schema_api::core::SizedPayload::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::SizedPayload
+pub type ddon_schema_api::core::SizedPayload::Args<'a> = ()
+pub fn ddon_schema_api::core::SizedPayload::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::SizedPayload
+pub fn ddon_schema_api::core::SizedPayload::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::SizedPayload::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Version16<const V: u16>
+impl<const V: u16> binrw::binread::BinRead for ddon_schema_api::core::Version16<V>
+pub type ddon_schema_api::core::Version16<V>::Args<'a> = ()
+pub fn ddon_schema_api::core::Version16<V>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<const V: u16> binrw::binwrite::BinWrite for ddon_schema_api::core::Version16<V>
+pub type ddon_schema_api::core::Version16<V>::Args<'a> = ()
+pub fn ddon_schema_api::core::Version16<V>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl<const V: u16> ddon_schema_api::core::FieldType for ddon_schema_api::core::Version16<V>
+pub fn ddon_schema_api::core::Version16<V>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Version16<V>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Version32<const V: u32>
+impl<const V: u32> binrw::binread::BinRead for ddon_schema_api::core::Version32<V>
+pub type ddon_schema_api::core::Version32<V>::Args<'a> = ()
+pub fn ddon_schema_api::core::Version32<V>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<const V: u32> binrw::binwrite::BinWrite for ddon_schema_api::core::Version32<V>
+pub type ddon_schema_api::core::Version32<V>::Args<'a> = ()
+pub fn ddon_schema_api::core::Version32<V>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl<const V: u32> ddon_schema_api::core::FieldType for ddon_schema_api::core::Version32<V>
+pub fn ddon_schema_api::core::Version32<V>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Version32<V>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Word(pub u64)
+impl binrw::binread::BinRead for ddon_schema_api::core::Word
+pub type ddon_schema_api::core::Word::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::Word::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::core::Word
+pub type ddon_schema_api::core::Word::Args<'a> = ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::Word::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema_api::core::ReadContext) -> binrw::BinResult<()>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::Word
+pub fn ddon_schema_api::core::Word::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Word::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::core::Zeros<const N: usize>
+impl<const N: usize> binrw::binread::BinRead for ddon_schema_api::core::Zeros<N>
+pub type ddon_schema_api::core::Zeros<N>::Args<'a> = ()
+pub fn ddon_schema_api::core::Zeros<N>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<const N: usize> binrw::binwrite::BinWrite for ddon_schema_api::core::Zeros<N>
+pub type ddon_schema_api::core::Zeros<N>::Args<'a> = ()
+pub fn ddon_schema_api::core::Zeros<N>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl<const N: usize> ddon_schema_api::core::FieldType for ddon_schema_api::core::Zeros<N>
+pub fn ddon_schema_api::core::Zeros<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Zeros<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub const ddon_schema_api::core::KNOWN_VERSION: ddon_schema_api::Error
+pub trait ddon_schema_api::core::FieldTable
+pub fn ddon_schema_api::core::FieldTable::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+impl ddon_schema_api::core::FieldTable for ()
+pub fn ()::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+impl<T: ddon_schema_api::core::FieldTable> ddon_schema_api::core::FieldTable for alloc::boxed::Box<T>
+pub fn alloc::boxed::Box<T>::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub trait ddon_schema_api::core::FieldType
+pub fn ddon_schema_api::core::FieldType::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::FieldType::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::Text
+pub fn ddon_schema_api::Text::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::Text::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::Payload
+pub fn ddon_schema_api::core::Payload::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Payload::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::RelOffset
+pub fn ddon_schema_api::core::RelOffset::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::RelOffset::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::Rest
+pub fn ddon_schema_api::core::Rest::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Rest::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::SignedWord
+pub fn ddon_schema_api::core::SignedWord::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::SignedWord::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::SizedPayload
+pub fn ddon_schema_api::core::SizedPayload::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::SizedPayload::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for ddon_schema_api::core::Word
+pub fn ddon_schema_api::core::Word::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Word::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for f32
+pub fn f32::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn f32::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for f64
+pub fn f64::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn f64::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for i16
+pub fn i16::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn i16::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for i32
+pub fn i32::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn i32::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for i64
+pub fn i64::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn i64::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for i8
+pub fn i8::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn i8::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for u16
+pub fn u16::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn u16::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for u32
+pub fn u32::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn u32::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for u64
+pub fn u64::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn u64::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl ddon_schema_api::core::FieldType for u8
+pub fn u8::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn u8::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<T: ddon_schema_api::core::FieldType> ddon_schema_api::core::FieldType for core::option::Option<T>
+pub fn core::option::Option<T>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn core::option::Option<T>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<T: ddon_schema_api::core::FieldType> ddon_schema_api::core::FieldType for ddon_schema_api::core::Computed<T>
+pub fn ddon_schema_api::core::Computed<T>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Computed<T>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const M: u32> ddon_schema_api::core::FieldType for ddon_schema_api::core::Magic<M>
+pub fn ddon_schema_api::core::Magic<M>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Magic<M>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const N: u64> ddon_schema_api::core::FieldType for ddon_schema_api::core::Align<N>
+pub fn ddon_schema_api::core::Align<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Align<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const N: usize> ddon_schema_api::core::FieldType for ddon_schema_api::core::Ps4Zeros<N>
+pub fn ddon_schema_api::core::Ps4Zeros<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Ps4Zeros<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const N: usize> ddon_schema_api::core::FieldType for ddon_schema_api::core::Zeros<N>
+pub fn ddon_schema_api::core::Zeros<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Zeros<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const V: u16> ddon_schema_api::core::FieldType for ddon_schema_api::core::Version16<V>
+pub fn ddon_schema_api::core::Version16<V>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Version16<V>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const V: u32> ddon_schema_api::core::FieldType for ddon_schema_api::core::Version32<V>
+pub fn ddon_schema_api::core::Version32<V>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Version32<V>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub trait ddon_schema_api::core::Resource: core::marker::Sized
+pub const ddon_schema_api::core::Resource::CLASS: &'static str
+pub const ddon_schema_api::core::Resource::EXTENSION: &'static str
+pub const ddon_schema_api::core::Resource::FAMILY: ddon_schema_api::core::Family
+pub const ddon_schema_api::core::Resource::PS4: ddon_schema_api::core::Ps4Route
+pub const ddon_schema_api::core::Resource::VERSIONS: &'static [ddon_schema_api::VersionInfo]
+pub fn ddon_schema_api::core::Resource::cited(self, &ddon_schema_api::core::ReadContext) -> core::result::Result<Self, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::Resource::emit(&self, &ddon_schema_api::core::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::Resource::parse(&[u8], &ddon_schema_api::core::ReadContext) -> core::result::Result<ddon_schema_api::core::Parsed<Self>, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::Resource::read(&[u8], impl core::convert::Into<ddon_schema_api::core::ReadContext>) -> core::result::Result<Self, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::Resource::version_status(&self, &ddon_schema_api::core::ReadContext) -> ddon_schema_api::core::VersionStatus
+pub fn ddon_schema_api::core::Resource::write(&self, impl core::convert::Into<ddon_schema_api::core::ReadContext>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::bit_field<T: core::convert::TryFrom<u32> + core::default::Default>(u32, u32, u32) -> T
+pub fn ddon_schema_api::core::count<T: core::convert::TryFrom<usize>>(usize, &'static str) -> core::result::Result<T, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::emit_binrw<T>(&T, ddon_schema_api::core::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error> where T: for<'a> binrw::binwrite::BinWrite<Args<'a> = ddon_schema_api::core::ReadContext>
+pub fn ddon_schema_api::core::pack_bits(&[ddon_schema_api::core::Bits]) -> core::result::Result<u32, ddon_schema_api::Error>
+pub fn ddon_schema_api::core::parse_binrw<T>(&[u8], ddon_schema_api::core::ReadContext, &'static str) -> core::result::Result<ddon_schema_api::core::Parsed<T>, ddon_schema_api::Error> where T: for<'a> binrw::binread::BinRead<Args<'a> = ddon_schema_api::core::ReadContext>
+pub const fn ddon_schema_api::core::version16(u16) -> u32
+pub enum ddon_schema_api::Error
+pub ddon_schema_api::Error::Binary
+pub ddon_schema_api::Error::Binary::at: core::option::Option<usize>
+pub ddon_schema_api::Error::Binary::why: alloc::string::String
+pub ddon_schema_api::Error::Field
+pub ddon_schema_api::Error::Field::field: &'static str
+pub ddon_schema_api::Error::Field::record: alloc::string::String
+pub ddon_schema_api::Error::Field::why: alloc::string::String
+pub ddon_schema_api::Error::Invalid
+pub ddon_schema_api::Error::Invalid::what: &'static str
+pub ddon_schema_api::Error::Invalid::why: &'static str
+pub ddon_schema_api::Error::NonZero
+pub ddon_schema_api::Error::NonZero::at: usize
+pub ddon_schema_api::Error::NonZero::what: &'static str
+pub ddon_schema_api::Error::Overflow
+pub ddon_schema_api::Error::Overflow::what: &'static str
+pub ddon_schema_api::Error::Trailing
+pub ddon_schema_api::Error::Trailing::at: usize
+pub ddon_schema_api::Error::Trailing::count: usize
+pub ddon_schema_api::Error::Truncated
+pub ddon_schema_api::Error::Truncated::at: usize
+pub ddon_schema_api::Error::Truncated::what: &'static str
+pub ddon_schema_api::Error::UncitedVersion
+pub ddon_schema_api::Error::UncitedVersion::build: ddon_schema_api::ClientBuild
+pub ddon_schema_api::Error::UncitedVersion::class: &'static str
+pub ddon_schema_api::Error::UncitedVersion::word: u32
+pub ddon_schema_api::Error::Unexpected
+pub ddon_schema_api::Error::Unexpected::at: usize
+pub ddon_schema_api::Error::Unexpected::expected: u64
+pub ddon_schema_api::Error::Unexpected::found: u64
+pub ddon_schema_api::Error::Unexpected::what: &'static str
+pub ddon_schema_api::Error::UnknownBuild
+pub ddon_schema_api::Error::UnknownBuild::build: ddon_schema_api::ClientBuild
+pub ddon_schema_api::Error::UnknownBuild::class: &'static str
+impl core::convert::From<&binrw::error::Error> for ddon_schema_api::Error
+pub fn ddon_schema_api::Error::from(&binrw::error::Error) -> Self
+impl core::convert::From<binrw::error::Error> for ddon_schema_api::Error
+pub fn ddon_schema_api::Error::from(binrw::error::Error) -> Self
+impl core::convert::From<ddon_schema_api::core::crossing::Refused> for ddon_schema_api::Error
+pub fn ddon_schema_api::Error::from(ddon_schema_api::core::crossing::Refused) -> Self
+pub enum ddon_schema_api::Layout
+pub ddon_schema_api::Layout::Pc
+pub ddon_schema_api::Layout::Ps4
+impl ddon_schema_api::Layout
+pub const ddon_schema_api::Layout::ALL: [Self; 2]
+pub const fn ddon_schema_api::Layout::name(self) -> &'static str
+pub const fn ddon_schema_api::Layout::pointer_width(self) -> usize
+impl core::convert::From<ddon_schema_api::Layout> for ddon_schema_api::core::ReadContext
+pub fn ddon_schema_api::core::ReadContext::from(ddon_schema_api::Layout) -> Self
+impl core::fmt::Display for ddon_schema_api::Layout
+pub fn ddon_schema_api::Layout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::str::traits::FromStr for ddon_schema_api::Layout
+pub type ddon_schema_api::Layout::Err = ddon_schema_api::UnknownLayout
+pub fn ddon_schema_api::Layout::from_str(&str) -> core::result::Result<Self, Self::Err>
+pub enum ddon_schema_api::Platform
+pub ddon_schema_api::Platform::Pc
+pub ddon_schema_api::Platform::Ps4
+impl ddon_schema_api::Platform
+pub const fn ddon_schema_api::Platform::layout(self) -> ddon_schema_api::Layout
+pub const fn ddon_schema_api::Platform::of(ddon_schema_api::Layout) -> Self
+pub enum ddon_schema_api::Text
+pub ddon_schema_api::Text::Bytes(alloc::vec::Vec<u8>)
+pub ddon_schema_api::Text::Utf8(alloc::string::String)
+impl ddon_schema_api::Text
+pub fn ddon_schema_api::Text::as_bytes(&self) -> &[u8]
+impl binrw::binread::BinRead for ddon_schema_api::Text
+pub type ddon_schema_api::Text::Args<'a> = ()
+pub fn ddon_schema_api::Text::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema_api::Text
+pub type ddon_schema_api::Text::Args<'a> = ()
+pub fn ddon_schema_api::Text::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl core::convert::From<&[u8]> for ddon_schema_api::Text
+pub fn ddon_schema_api::Text::from(&[u8]) -> Self
+impl core::convert::From<&str> for ddon_schema_api::Text
+pub fn ddon_schema_api::Text::from(&str) -> Self
+impl core::default::Default for ddon_schema_api::Text
+pub fn ddon_schema_api::Text::default() -> Self
+impl ddon_schema_api::core::FieldType for ddon_schema_api::Text
+pub fn ddon_schema_api::Text::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::Text::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema_api::BuildNumber(_)
+impl ddon_schema_api::BuildNumber
+pub const fn ddon_schema_api::BuildNumber::get(self) -> u32
+pub const fn ddon_schema_api::BuildNumber::new(u32) -> core::option::Option<Self>
+impl core::fmt::Display for ddon_schema_api::BuildNumber
+pub fn ddon_schema_api::BuildNumber::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::str::traits::FromStr for ddon_schema_api::BuildNumber
+pub type ddon_schema_api::BuildNumber::Err = ddon_schema_api::MalformedBuild
+pub fn ddon_schema_api::BuildNumber::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl schemars::JsonSchema for ddon_schema_api::BuildNumber
+pub fn ddon_schema_api::BuildNumber::json_schema(&mut schemars::generate::SchemaGenerator) -> schemars::schema::Schema
+pub fn ddon_schema_api::BuildNumber::schema_name() -> alloc::borrow::Cow<'static, str>
+impl serde_core::ser::Serialize for ddon_schema_api::BuildNumber
+pub fn ddon_schema_api::BuildNumber::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for ddon_schema_api::BuildNumber
+pub fn ddon_schema_api::BuildNumber::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+pub struct ddon_schema_api::BuildRange
+pub ddon_schema_api::BuildRange::from: core::option::Option<ddon_schema_api::BuildNumber>
+pub ddon_schema_api::BuildRange::to: core::option::Option<ddon_schema_api::BuildNumber>
+impl ddon_schema_api::BuildRange
+pub fn ddon_schema_api::BuildRange::contains(self, ddon_schema_api::BuildNumber) -> bool
+pub fn ddon_schema_api::BuildRange::overlaps(self, Self) -> bool
+pub struct ddon_schema_api::ClientBuild
+pub ddon_schema_api::ClientBuild::number: core::option::Option<ddon_schema_api::BuildNumber>
+pub ddon_schema_api::ClientBuild::platform: ddon_schema_api::Platform
+impl ddon_schema_api::ClientBuild
+pub const fn ddon_schema_api::ClientBuild::layout(self) -> ddon_schema_api::Layout
+impl core::fmt::Display for ddon_schema_api::ClientBuild
+pub fn ddon_schema_api::ClientBuild::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_schema_api::FieldRow
+pub ddon_schema_api::FieldRow::kind: &'static str
+pub ddon_schema_api::FieldRow::member_offset: core::option::Option<usize>
+pub ddon_schema_api::FieldRow::name: &'static str
+pub ddon_schema_api::FieldRow::offset: core::option::Option<usize>
+pub ddon_schema_api::FieldRow::record: &'static str
+pub ddon_schema_api::FieldRow::width: core::option::Option<usize>
+pub struct ddon_schema_api::MalformedBuild(pub alloc::string::String)
+pub struct ddon_schema_api::UnknownLayout(pub alloc::string::String)
+pub struct ddon_schema_api::VersionInfo
+pub ddon_schema_api::VersionInfo::builds: ddon_schema_api::BuildRange
+pub ddon_schema_api::VersionInfo::source: &'static str
+pub ddon_schema_api::VersionInfo::word: u32
+pub const ddon_schema_api::SEASON2: ddon_schema_api::BuildRange

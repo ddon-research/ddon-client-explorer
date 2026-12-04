@@ -70,7 +70,10 @@ fn a_record_array_round_trips_with_its_count(#[case] records: usize) {
     assert_eq!(word(&bytes, 4), 1, "the version");
     assert_eq!(word(&bytes, 12) as usize, records, "the record count");
     assert_eq!(bytes.len(), 16 + 20 * records);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -91,7 +94,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

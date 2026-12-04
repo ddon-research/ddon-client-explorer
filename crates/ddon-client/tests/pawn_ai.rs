@@ -157,7 +157,10 @@ fn a_priority_table_round_trips(#[case] codes: Vec<CPrioThkCode>, #[case] len: u
         (word(&bytes, 0), word(&bytes, 8)),
         (47, u32::try_from(count).expect("small"))
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -198,7 +201,10 @@ fn an_action_table_round_trips(#[case] records: Vec<CPawnAIAction>, #[case] len:
         (word(&bytes, 0), word(&bytes, 12)),
         (68, u32::try_from(count).expect("small"))
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -299,7 +305,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[4..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(46));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(46)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

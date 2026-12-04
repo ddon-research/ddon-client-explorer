@@ -1,4 +1,0 @@
-pub mod ddon_client_derive
-pub proc macro ddon_client_derive::#[derive(FieldTable)]
-pub proc macro ddon_client_derive::#[model]
-pub proc macro ddon_client_derive::#[resource]

@@ -84,7 +84,10 @@ fn a_boss_music_file_round_trips_16_bytes_a_record(#[case] count: u32) {
     assert_eq!(bytes.len(), 12 + 16 * usize::try_from(count).expect("few"));
     assert_eq!(&bytes[..8], b"SBB\0\x01\0\0\0", "the magic and the version");
     assert_eq!(word(&bytes, 8), count, "the count");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -118,7 +121,10 @@ fn an_ability_list_round_trips_and_keeps_its_buffer_size(
         Ok(levels.len()),
         "the count"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -141,7 +147,10 @@ fn a_chant_command_file_round_trips_24_bytes_a_list(#[case] lists: u8) {
     let bytes = round_trip(&model);
     assert_eq!(bytes.len(), 4 + 24 * usize::from(lists));
     assert_eq!(word(&bytes, 0), u32::from(lists), "the count");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -219,7 +228,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: rest
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
     let (read, bytes) = with_version(&abilities(&[&[1]], 64), 7);
     let model = read.expect("reads");
@@ -231,7 +243,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: rest
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(7));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(7)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

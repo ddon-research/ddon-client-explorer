@@ -1,6 +1,6 @@
 [package]
 name = "ddon-client"
-description = "Dragon's Dogma Online's client formats: the archive containers, the resource file types readable and writable in both client layouts, the DTI class table"
+description = "Dragon's Dogma Online's client storage: the archive containers, the resources a file names, the names behind a document's ids and a model posed by a motion, over the resource schema it re-exports"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -17,16 +17,13 @@ include = ["src/**", "LICENSE", "README.md"]
 
 [dependencies]
 adler2.workspace = true
-base64.workspace = true
 binrw.workspace = true
 blowfish.workspace = true
 byteorder.workspace = true
-crc.workspace = true
 csv.workspace = true
-ddon-client-derive.workspace = true
+ddon-schema.workspace = true
 flate2.workspace = true
 glam.workspace = true
-half.workspace = true
 modular-bitfield.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -34,6 +31,7 @@ thiserror.workspace = true
 zlib-bitexact-rs.workspace = true
 
 [dev-dependencies]
+crc.workspace = true
 rstest.workspace = true
 serde_json.workspace = true
 

@@ -2,8 +2,10 @@
 # may depend on, and those it may dev-depend on; tab-separated, a list space-separated, `-`
 # for none. A new crate needs its row; `tests/architecture.rs` checks every edge against it.
 # crate	layer	dependencies	dev-dependencies
-ddon-client-derive	pure	-	ddon-client
-ddon-client	pure	ddon-client-derive	-
+ddon-schema-derive	pure	-	ddon-schema-api
+ddon-schema-api	pure	ddon-schema-derive	-
+ddon-schema	pure	ddon-schema-api	-
+ddon-client	pure	ddon-schema	-
 ddon-client-fs	adapter	ddon-client	-
 ddon-cli	app	ddon-client ddon-client-fs ddon-render	-
 xtask	tool	ddon-cli ddon-client ddon-client-fs	-

@@ -4,6 +4,11 @@
       "description": "`readU32() != 0`: four bytes, 0 or 1.",
       "type": "boolean"
     },
+    "BuildNumber": {
+      "description": "A client build's number: exactly eight digits",
+      "pattern": "^[0-9]{8}$",
+      "type": "string"
+    },
     "EffectElement": {
       "additionalProperties": false,
       "description": "`EffectElement`'s reads, each named by the member it fills (`load`'s setters; a path the\nresource it creates); the release version is a value `load` does not keep.",
@@ -547,7 +552,7 @@
       "type": "object"
     },
     "Layout": {
-      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
         {
           "const": "pc",
@@ -803,6 +808,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "build": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BuildNumber"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The client build's number the file was read in, `null` where it is not known; a\ndocument without one imports as one whose build is not known."
+    },
     "class": {
       "const": "rEffectProvider"
     },

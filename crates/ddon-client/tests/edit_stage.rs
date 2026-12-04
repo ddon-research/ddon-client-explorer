@@ -76,7 +76,10 @@ fn an_edit_stage_file_round_trips(#[case] infos: usize, #[case] lists: usize) {
     assert_eq!(word(&bytes, 8), u32::try_from(infos).expect("few"));
     let list_count = bytes.len() - 4 - 8 * lists;
     assert_eq!(word(&bytes, list_count), u32::try_from(lists).expect("few"));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -115,7 +118,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(11));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(11)
+    );
     assert_eq!(model.params(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

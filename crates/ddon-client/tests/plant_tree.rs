@@ -55,7 +55,10 @@ fn a_tree_file_round_trips_36_bytes_a_point(
         "the tree count"
     );
     assert_eq!(word(&bytes, 12), size, "nSizeBinary");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -104,7 +107,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(3));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(3)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

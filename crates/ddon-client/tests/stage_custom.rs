@@ -195,7 +195,10 @@ fn a_stage_custom_file_round_trips(
 ) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, area_count_at), areas);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -206,7 +209,10 @@ fn a_stage_custom_file_round_trips(
 fn a_parts_file_round_trips(#[case] model: StageCustomParts, #[case] infos: u32) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, 16), infos);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -219,7 +225,10 @@ fn an_extended_parts_file_round_trips(#[case] n: usize, #[case] shapes: usize) {
     let bytes = round_trip(&model);
     let pattern_count = bytes.len() - 4 - 12 * n;
     assert_eq!(word(&bytes, pattern_count), u32::try_from(n).expect("few"));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -270,11 +279,11 @@ fn a_malformed_extended_parts_file_is_refused(
 }
 
 #[rstest]
-#[case::stage_custom(with_version(&sca(true, 1), 8).0.map(|m| m.version_status()), 8)]
-#[case::parts(with_version(&scp(1, 1), 16).0.map(|m| m.version_status()), 16)]
-#[case::parts_ex(with_version(&scpx(1, 1), 4).0.map(|m| m.version_status()), 4)]
+#[case::stage_custom(with_version(&sca(true, 1), 8).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 8)]
+#[case::parts(with_version(&scp(1, 1), 16).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 16)]
+#[case::parts_ex(with_version(&scpx(1, 1), 4).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 4)]
 fn another_version_is_unknown(#[case] status: Result<VersionStatus, Error>, #[case] version: u32) {
-    assert_eq!(status, Ok(VersionStatus::Unknown(version)));
+    assert_eq!(status, Ok(VersionStatus::Uncited(version)));
 }
 
 #[test]
