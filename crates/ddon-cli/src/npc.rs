@@ -21,15 +21,19 @@
 //! the same number, as a joined part. `mFat` scales the offset only on a joint scaled past 1,
 //! which a joint at its bind pose is not.
 //!
-//! The body's face joints are posed by the look's face edit ([`face`]): the normal face's joint
-//! preset moved by the eye, nose and mouth presets and the sliders the edit names, each joint's
-//! local matrix as `cpCharacterEdit::adjustFacial` poses its bind pose.
+//! The body's joints are posed by the look's edit (`ddon_client::character_edit::pose`): the
+//! body joints by its body edit ([`body`]), the body type's constant values and muscle table
+//! with the edit's height, build and fat; the face joints by its face edit ([`face`]), the
+//! normal face's joint preset moved by the eye, nose and mouth presets and the sliders the
+//! edit names, at the body edit's head scale. Each joint's local matrix is the one its bind
+//! pose takes under the posed world matrices `cpCharacterEdit`'s constraints give.
 //!
 //! The output lists each part with the parts it draws, each file written, each inferred rule,
 //! each resource of the look's dependency tree that is missing or not applied, and a
 //! `completeness` line. An NPC the ledger does not hold, a look no file holds and a model no
 //! route finds are refused by name.
 
+mod body;
 mod face;
 mod look;
 
@@ -40,7 +44,7 @@ use crate::scene::{self, Part, Placement};
 use crate::{Context, Failure, inputs};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
-use ddon_client::character_edit::face::NECK_JOINT;
+use ddon_client::character_edit::pose::{CharacterPose, SkeletonJoint};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
@@ -405,11 +409,16 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
     }
     let mut extra = vec![pl_parts, equip_parts];
     let face = face::face_edit(&look, &fetch_file, layout, &mut extra, out)?;
+    let body = body::body_edit(&look, &fetch_file, layout, &mut extra, out)?;
     let weapons = weapon_placements(&look, &loaded, &fetch_file, &mut extra, out)?;
     let drawn = display(&look, &loaded, &pl_table, &equip_table)?;
     let written = write_parts(args, &files, &look, &loaded, &drawn, out)?;
     let scene_path = args.out.join(format!("{}.gltf", look.name));
-    let pose = |joint: u8, local: Mat4| face.pose(joint, local);
+    let edit = CharacterPose {
+        body: &body,
+        face: &face,
+    };
+    let pose = |joints: &[SkeletonJoint]| edit.pose(joints);
     write_scene(&scene_path, &written, &loaded, &drawn, &weapons, &pose)?;
     writeln!(out, "wrote\t{}", scene_path.display())?;
     let tree = tree(&look, &extra, written);
@@ -666,19 +675,12 @@ fn write_parts(
 }
 
 /// The look's dependency tree: the equipment file, with each file the look read and each
-/// model's tree under it; the body edit's part in the face's pose is not applied.
+/// model's tree under it.
 fn tree(look: &Look, extra: &[Found], written: Vec<Written>) -> Node {
     let mut nodes: Vec<Node> = look.files.iter().map(Found::node).collect();
     let mut root = look.equipment.node();
     root.edge = None;
-    let mut edit = look.edit_file.node();
-    edit.not_applied.push(format!(
-        "the body edit's part in the face's pose (cpCharacterEdit::adjustFacial): the face \
-         joints' scale times mHeadScale and joint {NECK_JOINT}'s pose by the neck constraint \
-         mpCnsEdit[31] (cpCharacterEdit::calcBodyEdit); the face joints are posed at a head \
-         scale of 1 and joint {NECK_JOINT} at its bind pose"
-    ));
-    nodes.push(edit);
+    nodes.push(look.edit_file.node());
     nodes.extend(extra.iter().map(Found::node));
     for part in written {
         if let Some(mut tree) = part.tree {
