@@ -48,7 +48,8 @@ pub use detail_normal::detail_normal;
 pub(crate) use distance::{Distance, distance};
 pub(crate) use edit_colors::PartArg;
 pub use edit_colors::{
-    Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, edit_makeup, edit_skin,
+    BurnConstants, Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, burn,
+    edit_makeup, edit_skin,
 };
 pub use edit_textures::{
     EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap,

@@ -91,6 +91,8 @@ fn message(gmd: &str, index: u32, key: Option<&str>, name: &str) -> Named {
         gmd: Some(gmd.to_owned()),
         message: Some(index),
         enumeration: None,
+        class: None,
+        document: None,
         key: key.map(Text::from),
         description: None,
         japanese: None,
@@ -110,6 +112,8 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
         gmd: None,
         message: None,
         enumeration: Some(enumeration.to_owned()),
+        class: None,
+        document: None,
         key: None,
         description: None,
         japanese: None,
@@ -266,6 +270,25 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     1,
     None,
     Ok(enumerator("nStamina::UPDATE_TYPE", "TYPE_RECOVERY"))
+)]
+#[case::an_attack_s_element(
+    "rAttackParam",
+    "CAttackParam",
+    "element_type2",
+    4,
+    None,
+    Ok(enumerator("nDDOGame::ELEMENT_TYPE", "ELEMENT_TYPE_THUNDER"))
+)]
+#[case::a_value_two_enumerators_share(
+    "rChildRegionStatusParam",
+    "CChildRegionStatusParam",
+    "core_point_type",
+    6,
+    None,
+    Ok(enumerator(
+        "nRegionStatus::CORE_POINT_TYPE",
+        "CORE_POINT_TYPE_EROSION_TENTACLE_INIT / CORE_POINT_TYPE_EROSION_TENTACLE_1"
+    ))
 )]
 #[case::a_value_with_no_enumerator(
     "rStaminaDecTbl", "StaminaDecList", "execute_type", -1, None,

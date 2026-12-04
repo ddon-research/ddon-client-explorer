@@ -8,9 +8,11 @@
 //! `export --enrich <client folder> [--translation <csv>]` also names each document's stage
 //! numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message indices
 //! from that folder's files, and its enum values by their enumerators
-//! ([`ddon_client::enrich`]), in the document's `enriched` section, and reports how many it
-//! named and each value no file or enum names. A document whose message file is named after its
-//! own file is named only when its file is in that folder.
+//! ([`ddon_client::enrich`]), and each `cResPath`'s resource by the entry of that folder's
+//! archives that has its id, with its class and the document an export of the folder writes for
+//! the entry's file beside its archive, in the document's `enriched` section, and reports how many
+//! it named and each value no file, enum or archive names. A document whose message file is named
+//! after its own file is named only when its file is in that folder.
 
 use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
@@ -18,13 +20,17 @@ use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
+use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
-use ddon_client::enrich::{Enricher, NameKind, Translation, Unnamed};
+use ddon_client::dti;
+use ddon_client::enrich::{Enricher, NameKind, ResourceFile, Resources, Translation, Unnamed};
 use ddon_client::shader::Shader;
+use ddon_client_fs::{ArchiveIndex, archive_paths, entry_file, read_range};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The arguments of `export`.
 #[derive(Args, Debug)]
@@ -48,7 +54,8 @@ pub(crate) struct ExportArgs {
     effect: Option<PathBuf>,
     /// A client folder (its `rom`) whose tables and message files name each document's stage
     /// numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message
-    /// indices, in its `enriched` section, with its enum values' enumerators.
+    /// indices, in its `enriched` section, with its enum values' enumerators and the resources
+    /// its `cResPath`s name in the folder's archives.
     #[arg(long)]
     enrich: Option<PathBuf>,
     /// A translation's CSV whose Japanese and English text go beside each name.
@@ -109,7 +116,7 @@ pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Fail
         None => None,
     };
     let enricher = match &args.enrich {
-        Some(folder) => Some(enricher(folder, args.translation.as_deref())?),
+        Some(folder) => Some(enricher(folder, args.translation.as_deref(), args.to)?),
         None => None,
     };
     let views = Views {
@@ -140,7 +147,11 @@ struct Enriched {
 }
 
 /// The enricher reading `folder`'s files, with the translation at `translation`.
-fn enricher(folder: &Path, translation: Option<&Path>) -> Result<ClientEnricher, Failure> {
+fn enricher(
+    folder: &Path,
+    translation: Option<&Path>,
+    form: TextForm,
+) -> Result<ClientEnricher, Failure> {
     let translation = match translation {
         Some(path) => {
             let refused = |error: String| Failure::Refused(format!("{}: {error}", path.display()));
@@ -149,9 +160,38 @@ fn enricher(folder: &Path, translation: Option<&Path>) -> Result<ClientEnricher,
         }
         None => None,
     };
+    let resources = resources(folder, form);
     let folder = folder.to_path_buf();
     let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
-    Ok(Enricher::new(read, translation))
+    Ok(Enricher::new(read, translation).with_resources(resources))
+}
+
+/// The resources of `folder`'s archives by resource key, through the index of every archive
+/// under it, built when a document first names one: the first holder in sorted archive order,
+/// and its document in `form` beside the entry's file in the archive's folder.
+fn resources(folder: &Path, form: TextForm) -> Resources {
+    let folder = folder.to_path_buf();
+    let index: OnceLock<Option<ArchiveIndex>> = OnceLock::new();
+    Box::new(move |id| {
+        let index = index.get_or_init(|| archive_index(&folder)).as_ref()?;
+        let holder = index.holders_of_key(id).first()?;
+        let path = holder.info.path_text();
+        let file = entry_file(&path, &dti::extension_of(holder.info.type_id)).ok()?;
+        let document = index.archive_of(holder).with_extension("").join(file);
+        Some(ResourceFile {
+            path,
+            document: slashed(&with_suffix(&document, form.extension()))?,
+        })
+    })
+}
+
+/// The index of every archive under `folder`; `None` when the folder does not list.
+fn archive_index(folder: &Path) -> Option<ArchiveIndex> {
+    let archives = archive_paths(folder).ok()?;
+    let cipher = Cipher::pc().ok()?;
+    let read =
+        |archive: &Path, offset: u64, len: usize| read_range(&folder.join(archive), offset, len);
+    Some(ArchiveIndex::build(&archives, &read, &cipher))
 }
 
 /// `path`'s place in `folder`, with `/` separators; none for a path outside it.
@@ -164,7 +204,12 @@ fn place_in(folder: &Path, path: &Path) -> Option<String> {
             .ok()?
             .to_path_buf(),
     };
-    let parts: Option<Vec<&str>> = relative
+    slashed(&relative)
+}
+
+/// The relative `path` with `/` separators; none for a part that is not a name in UTF-8.
+fn slashed(path: &Path) -> Option<String> {
+    let parts: Option<Vec<&str>> = path
         .components()
         .map(|part| match part {
             Component::Normal(part) => part.to_str(),
@@ -229,8 +274,15 @@ pub(crate) fn check(args: &CheckArgs, out: &mut impl Write) -> Result<(), Failur
         .jobs
         .par_iter()
         .map(|job| {
-            let imported = read_document(&job.input, args.layout);
-            (job.input.clone(), imported.map(|imported| imported.class))
+            let checked = read_document(&job.input, args.layout).and_then(|imported| {
+                let findings = document_findings(&imported)?;
+                if findings.is_empty() {
+                    Ok(imported.class)
+                } else {
+                    Err(findings.join("; "))
+                }
+            });
+            (job.input.clone(), checked)
         })
         .collect();
     Summary::of(plan.refused, results).print_total("checked", out)
@@ -294,6 +346,16 @@ fn import_one(job: &Job, layout: Option<Layout>) -> Converted {
     inputs::write(&job.output, &imported.bytes)
         .map_err(|error| format!("{}: {error}", job.output.display()))?;
     Ok(imported.class)
+}
+
+/// What the file an imported document holds has that its load would not take as written
+/// ([`ClassInfo::findings`]).
+pub(crate) fn document_findings(imported: &document::Imported) -> Result<Vec<String>, String> {
+    catalog::by_class(imported.class).map_or(Ok(Vec::new()), |class| {
+        class
+            .findings(&imported.bytes, imported.layout)
+            .map_err(|error| error.to_string())
+    })
 }
 
 /// The file the document at `path` holds, written in memory in `layout` or the document's.
