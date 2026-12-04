@@ -1,10 +1,10 @@
 //! A material's states named by the effect file: its class, function choices, textures,
 //! samplers and constant buffers by member, and the states no name covers.
 
-use ddon_client::core::{RelOffset, Rest};
 use ddon_client::material::{
-    BLOCK_PAST_THE_DATA, BUFFER_PAST_THE_BLOCK, ClassName, EffectNames, MEMBER_PAST_THE_BUFFER,
-    MaterialClass, MaterialInfo, Materials, NamedMaterial, TextureData, TextureInfo, name_hash,
+    BUFFER_PAST_THE_BLOCK, ClassName, EffectNames, MEMBER_PAST_THE_BUFFER, MaterialClass,
+    MaterialInfo, Materials, NamedMaterial, State, StateBlock, StateKind, TextureData, TextureInfo,
+    name_hash,
 };
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::{Layout, Text};
@@ -97,15 +97,13 @@ fn effect() -> Effect {
     }
 }
 
-fn info(dti: u32, state_num: u16, state_bufsize: u32) -> MaterialInfo {
+fn info(dti: u32, states: StateBlock) -> MaterialInfo {
     MaterialInfo {
         dti,
         name: name_hash(b"body"),
-        state_bufsize,
         bsstate: 0,
         dsstate: 0,
         rsstate: 0,
-        state_num,
         reserved1: false,
         id: 0,
         fog: false,
@@ -120,25 +118,35 @@ fn info(dti: u32, state_num: u16, state_bufsize: u32) -> MaterialInfo {
         layer_id: 0,
         deferred_lighting: false,
         blend_factor: [0.0; 4],
-        animation_bufsize: 0,
-        states: RelOffset(Some(0)),
-        animation_list: RelOffset(None),
+        states,
+        animation: None,
     }
 }
 
-/// A STATE of type `kind`, then the buffer words 1.0 to 8.0, in a block of `bufsize` bytes.
+/// The STATEs `(type, value, handle)`, then the constant buffers' words 1.0 to 8.0, the first
+/// `constants` of their bytes; the constants start at the block's byte 16.
 fn named(
     dti: u32,
-    states: &[(u32, u32, u32)],
-    bufsize: u32,
+    states: &[(u8, u32, u32)],
+    constants: usize,
 ) -> Result<NamedMaterial, ddon_client::Error> {
-    let mut data: Vec<u8> = states
-        .iter()
-        .flat_map(|&(kind, value, handle)| [kind | (1 << 4) | (1 << 20), value, handle])
-        .flat_map(u32::to_le_bytes)
+    let mut words: Vec<u8> = (1..=8u8)
+        .flat_map(|value| f32::from(value).to_le_bytes())
         .collect();
-    data.extend((1..=8u8).flat_map(|value| f32::from(value).to_le_bytes()));
-    let state_num = u16::try_from(states.len()).unwrap_or(u16::MAX);
+    words.truncate(constants);
+    let block = StateBlock {
+        states: states
+            .iter()
+            .map(|&(kind, value, handle)| State {
+                kind: StateKind::from(kind),
+                group: 1,
+                index: 1,
+                value,
+                handle,
+            })
+            .collect(),
+        constants: words,
+    };
     let file = Materials {
         shader_version: 0,
         textures: vec![
@@ -165,8 +173,7 @@ fn named(
                 }),
             },
         ],
-        materials: vec![info(dti, state_num, bufsize)],
-        data: Rest(data),
+        materials: vec![info(dti, block)],
     };
     let effect = effect();
     file.named(0, &EffectNames::new(&effect))
@@ -201,7 +208,7 @@ fn lines(named: &NamedMaterial) -> Vec<String> {
 
 #[rstest]
 #[case::function(0, 3, 2, &["function FAlbedo=FAlbedoMapAddColorMask"])]
-#[case::constant_buffer_to_its_last_word(1, 12, 0, &[
+#[case::constant_buffer_to_its_last_word(1, 16, 0, &[
     "constant CBColorMask.fColorMaskRate=[1.0, 2.0, 3.0, 4.0]",
     "constant CBColorMask.fColorMaskThreshold=[5.0, 6.0, 7.0, 8.0]",
 ])]
@@ -217,21 +224,21 @@ fn lines(named: &NamedMaterial) -> Vec<String> {
 #[case::choice_with_no_object(0, 6, 2, &["unnamed NoObject"])]
 #[case::object_with_no_name(0, 3, 7, &["unnamed NoName"])]
 #[case::object_of_another_kind(3, 1, 2, &["unnamed OtherKind(2)"])]
-#[case::kept_buffer(1, 12, 8, &["unnamed KeptBuffer"])]
+#[case::kept_buffer(1, 16, 8, &["unnamed KeptBuffer"])]
 fn each_state_kind_is_named_by_the_effect_file(
-    #[case] kind: u32,
+    #[case] kind: u8,
     #[case] value: u32,
     #[case] handle: u32,
     #[case] expected: &[&str],
 ) {
-    let named = named(OBJ, &[(kind, value, handle | 0xabc_d000)], 44).expect("named");
+    let named = named(OBJ, &[(kind, value, handle | 0xabc_d000)], 32).expect("named");
     assert_eq!(lines(&named), expected);
     assert_eq!(named.raw.len(), 1);
 }
 
 #[test]
 fn a_slot_set_twice_keeps_the_first_and_counts_the_second() {
-    let named = named(OBJ, &[(0, 3, 2), (0, 2, 2)], 44).expect("named");
+    let named = named(OBJ, &[(0, 3, 2), (0, 2, 2)], 32).expect("named");
     assert_eq!(
         lines(&named),
         [
@@ -242,15 +249,15 @@ fn a_slot_set_twice_keeps_the_first_and_counts_the_second() {
 }
 
 #[rstest]
-#[case::the_buffer_one_byte_past_the_block(&[(1, 12, 0)], 43, BUFFER_PAST_THE_BLOCK)]
-#[case::a_member_past_its_buffer(&[(1, 12, 9)], 44, MEMBER_PAST_THE_BUFFER)]
-#[case::the_block_past_the_data(&[(0, 3, 2)], 45, BLOCK_PAST_THE_DATA)]
+#[case::the_buffer_one_byte_past_the_block(&[(1, 16, 0)], 31, BUFFER_PAST_THE_BLOCK)]
+#[case::the_buffer_before_the_constants(&[(1, 12, 0)], 32, BUFFER_PAST_THE_BLOCK)]
+#[case::a_member_past_its_buffer(&[(1, 16, 9)], 32, MEMBER_PAST_THE_BUFFER)]
 fn data_past_its_place_is_refused_by_name(
-    #[case] states: &[(u32, u32, u32)],
-    #[case] bufsize: u32,
+    #[case] states: &[(u8, u32, u32)],
+    #[case] constants: usize,
     #[case] refusal: ddon_client::Error,
 ) {
-    assert_eq!(named(OBJ, states, bufsize), Err(refusal));
+    assert_eq!(named(OBJ, states, constants), Err(refusal));
 }
 
 #[rstest]

@@ -2,10 +2,11 @@
 //! (the models in `rom` and beside it) counted by their material's class, with the texture
 //! slots each class sets and the functions it chooses; every material file's materials named,
 //! or refused and counted by class, with the states no name covers; one armour's material
-//! named member by member; and every material file's document with its named view imports
-//! back byte for byte.
+//! named member by member; every material file's document with its named view imports back
+//! byte for byte; and one armour's state blocks and animation list as fields, written back in
+//! both layouts.
 
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, cross, format_of, rom, shown, walked};
 use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog;
@@ -42,6 +43,9 @@ const CLASSES: [(&str, usize, usize); 7] = [
     ),
     ("nDraw::MaterialStd (TMaterialStd)", 4, 2),
 ];
+
+/// The armour whose material file holds an animation list beside its state blocks.
+const ANIMATED: &str = "armor/lt280000/obj/lt/lt280000/model/lt280000.mrl";
 
 /// The armour whose first material the test names member by member.
 const ARMOUR: &str = "armor/ab210000_00/obj/ab/ab210000/model/ab210000_00.mrl";
@@ -331,6 +335,52 @@ fn armour(rom: &Path, names: &EffectNames<'_>) {
     assert_eq!(constant("$Globals.fSpecularColor").len(), 3);
     assert_eq!(constant("$Globals.fAlbedoBlendColor"), [0.2, 0.2, 0.2, 1.0]);
     assert_eq!(materials.materials[0].alphatest_ref, 120);
+}
+
+#[test]
+fn an_armour_s_state_blocks_and_animation_list_are_fields_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let path = rom.join(ANIMATED);
+    let bytes = std::fs::read(&path).expect("the armour's material file reads");
+    let materials = read_materials(&path).expect("version 34");
+    let states: usize = materials
+        .materials
+        .iter()
+        .map(|material| material.states.states.len())
+        .sum();
+    let lists: Vec<_> = materials
+        .materials
+        .iter()
+        .filter_map(|material| material.animation.as_ref())
+        .collect();
+    let shape: Vec<(usize, usize, Vec<u8>)> = lists
+        .iter()
+        .flat_map(|list| &list.animations)
+        .map(|animation| {
+            let kinds = animation.params.iter().map(|param| param.kind).collect();
+            (animation.cbuffers.len(), animation.params.len(), kinds)
+        })
+        .collect();
+    eprintln!(
+        "conformance: material animated {ANIMATED}: {} materials, {states} states, {} lists, \
+         animations (cbuffers, params, types) {shape:?}",
+        materials.materials.len(),
+        lists.len()
+    );
+    assert_eq!((materials.materials.len(), states, lists.len()), (1, 53, 1));
+    // One animation of one constant buffer and one `PARAM_VECTOR`.
+    assert_eq!(shape, [(1, 1, vec![1])]);
+    let model = Material::V34(materials);
+    assert_eq!(model.write(Layout::Pc).as_ref(), Ok(&bytes));
+    let format = format_of(&path).expect("rMaterial is known");
+    let ps4 = format
+        .convert(&bytes, Layout::Pc, Layout::Ps4)
+        .expect("it widens");
+    assert_eq!(Material::read(&ps4, Layout::Ps4).as_ref(), Ok(&model));
+    assert_eq!(model.write(Layout::Ps4).as_ref(), Ok(&ps4));
+    assert_eq!(cross(format, &bytes).as_ref(), Ok(&bytes));
 }
 
 /// Whether `path` has the extension `extension`, without case.
