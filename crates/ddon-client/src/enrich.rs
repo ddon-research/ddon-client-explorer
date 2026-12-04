@@ -24,17 +24,16 @@ pub use translation::{Translated, Translation, TranslationError};
 use crate::Layout;
 use crate::Text;
 use crate::core::Resource;
+use crate::core::model;
 use crate::gui_message::GuiMessage;
 use crate::stage_list::StageList;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// What a raw value stands for.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum NameKind {
     /// A stage number (`mStageNo`).
@@ -54,8 +53,8 @@ impl NameKind {
 }
 
 /// A raw value's name: the message that names it, where it is, and its translation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Named {
     /// What the value is.
     pub kind: NameKind,
