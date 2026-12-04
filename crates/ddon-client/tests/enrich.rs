@@ -96,8 +96,9 @@ fn named(kind: NameKind, name: &str, gmd: String, message: u32) -> Named {
     Named {
         kind,
         name: Text::from(name),
-        gmd,
-        message,
+        gmd: Some(gmd),
+        message: Some(message),
+        enumeration: None,
         key: None,
         description: None,
         japanese: None,
