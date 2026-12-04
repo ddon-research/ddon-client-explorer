@@ -17,6 +17,7 @@ include = ["src/**", "LICENSE", "README.md"]
 
 [dependencies]
 ddon-client.workspace = true
+postcard.workspace = true
 rayon.workspace = true
 serde.workspace = true
 thiserror.workspace = true

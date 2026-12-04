@@ -3,7 +3,8 @@
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
 //! where it is: its native folder and the `rom` folder in it), lists its archives, places their
 //! entries' files by path and class extension, checks every archive, indexes their tables
-//! by entry path and class and by resource key, and resolves the resources a file names into
+//! by entry path and class and by resource key, caches the tables under the archives' sizes and
+//! times, lists the entries a resource tree shows, and resolves the resources a file names into
 //! a dependency tree; a stage's tree adds the layouts beside its archive.
 //!
 //! # Example
@@ -30,14 +31,17 @@
 //! ```
 
 mod archives;
+mod cache;
 mod index;
 mod resolve;
 mod stage;
+mod tree;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
     entry_path, relative_path, verify_archives,
 };
+pub use cache::{CacheError, CachedBuild, Stamp, TableCache, stamps};
 pub use ddon_client::deps::EFFECT_FILE;
 pub use index::{ArchiveIndex, EntryError, Holder, KeyCollision, ReadRange, Unindexed, read_range};
 pub use resolve::{
@@ -45,6 +49,7 @@ pub use resolve::{
     Strictness,
 };
 pub use stage::{layouts, object_table, stage_infos};
+pub use tree::TreeEntries;
 
 use std::ffi::OsString;
 use std::fmt;

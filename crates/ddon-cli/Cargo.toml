@@ -49,6 +49,7 @@ base16ct.workspace = true
 thiserror.workspace = true
 ddon-client-fs.workspace = true
 ddon-client.workspace = true
+ddon-render.workspace = true
 walkdir.workspace = true
 which.workspace = true
 

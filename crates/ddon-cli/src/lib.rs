@@ -18,9 +18,11 @@ mod extract;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod font;
 mod gltf_builder;
+mod index;
 mod inputs;
 mod npc;
 mod pack;
+mod render;
 mod scene;
 mod shader;
 mod sound;
@@ -104,6 +106,8 @@ enum Command {
     /// Convert models to glTF.
     #[command(subcommand)]
     Model(model::ModelCommand),
+    /// Draw a model or a glTF document into a PNG image, through a camera fitted to its bounds.
+    Render(render::RenderArgs),
     /// Convert motion lists to glTF animations and back.
     #[command(subcommand)]
     Motion(motion::MotionCommand),
@@ -134,6 +138,11 @@ enum Command {
     /// Print each class's field table from the schema: each field's record, name, type, offset
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
+    /// Index every archive's table under the client's `rom` folder, reading each archive's
+    /// first bytes only, and print the archives, the records, the records a resource tree
+    /// lists (those whose extension a class in the catalog has) and each extension it leaves
+    /// out, with its count.
+    Index(index::IndexArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every
     /// archive, and report per class and per archive format: files, read, round-tripped, the
     /// first failure; then the archives' entries and what each check found. Exits 1 when a
@@ -249,6 +258,7 @@ where
         Command::Shader(args) => shader::run(&args, out)?,
         Command::Font(command) => font::run(&command, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
+        Command::Render(args) => render::run(&args, context, out)?,
         Command::Motion(command) => motion::run(&command, out)?,
         Command::Camera(command) => camera::run(&command, out)?,
         Command::Collision(command) => collision::run(&command, out)?,
@@ -257,6 +267,7 @@ where
         Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
+        Command::Index(args) => index::run(&args, context, out)?,
         Command::Verify {
             rom,
             layout,

@@ -4,6 +4,7 @@ members = [
     "crates/ddon-client",
     "crates/ddon-client-fs",
     "crates/ddon-cli",
+    "crates/ddon-render",
     "xtask",
 ]
 resolver = "3"
@@ -24,6 +25,7 @@ ddon-client = { path = "crates/ddon-client" }
 ddon-client-derive = { path = "crates/ddon-client-derive" }
 ddon-client-fs = { path = "crates/ddon-client-fs" }
 ddon-cli = { path = "crates/ddon-cli" }
+ddon-render = { path = "crates/ddon-render" }
 
 # The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR
 # Apache-2.0), Blowfish (MIT OR Apache-2.0) with byteorder's little-endian words (Unlicense
@@ -92,6 +94,10 @@ symphonia-codec-adpcm = "0.6"
 symphonia-format-ogg = "0.6"
 symphonia-codec-vorbis = "0.6"
 
+# `render`: a glTF document drawn offscreen through wgpu (MIT OR Apache-2.0) on Direct3D 12 or
+# Vulkan, its shaders in WGSL.
+wgpu = { version = "30.0", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
+
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }
 # A byte buffer's serde form in the schema's documents (base64, MIT OR Apache-2.0).
@@ -109,6 +115,9 @@ thiserror = "2.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_path_to_error = "0.1"
 schemars = "1.2"
+# The client index's cache file: the archives' tables in postcard's compact serde encoding
+# (MIT OR Apache-2.0).
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 # Test case tables, one named row per input class (MIT OR Apache-2.0).
 rstest = { version = "0.29", default-features = false }
 # Tests: a document checked against its class's JSON Schema (jsonschema, MIT), without its
@@ -199,6 +208,13 @@ opt-level = 3
 [profile.dev.package.simd-adler32]
 opt-level = 3
 [profile.dev.package.image]
+opt-level = 3
+# The graphics device opens and translates its shaders in tenths of a second, not seconds.
+[profile.dev.package.naga]
+opt-level = 3
+[profile.dev.package.wgpu-core]
+opt-level = 3
+[profile.dev.package.wgpu-hal]
 opt-level = 3
 
 [profile.release]

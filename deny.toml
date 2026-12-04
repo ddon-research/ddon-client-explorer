@@ -18,12 +18,16 @@ allow = [
     "Apache-2.0",
     # zlib-bitexact-rs: zlib level 6 bit for bit.
     "BSD-3-Clause",
+    # wgpu's Vulkan loader (ash through libloading): permissive, with notice.
+    "ISC",
     "MIT",
     # symphonia's Microsoft ADPCM codec (symphonia-codec-adpcm, symphonia-core): file-level
     # copyleft on its own sources, which this project uses unchanged.
     "MPL-2.0",
     "Unicode-3.0",
     "Unlicense",
+    # wgpu's and naga's hash maps (hashbrown through foldhash): permissive, with notice.
+    "Zlib",
 ]
 confidence-threshold = 0.8
 
