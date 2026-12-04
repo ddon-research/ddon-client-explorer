@@ -92,18 +92,20 @@ pub(crate) fn export(
         montage,
         item: part.item,
     });
-    let edit = match &part.edit {
-        Some(edit) => {
-            let read = EditRead {
-                shown: edit.shown,
-                palettes: &edit_colors::palette_archive(&files.client.dirs.rom),
-                part: edit.part,
-                variants: PaletteVariants::Off,
-                layout: files.layout,
-            };
-            Some(edit_colors::read_edit(edit.bytes, &read)?)
-        }
-        None => None,
+    let read_edit = part.edit.as_ref().map(|edit| {
+        let read = EditRead {
+            shown: edit.shown,
+            palettes: &edit_colors::palette_archive(&files.client.dirs.rom),
+            part: edit.part,
+            variants: PaletteVariants::Off,
+            layout: files.layout,
+        };
+        edit_colors::read_edit(edit.bytes, &read)
+    });
+    let (edit, edit_refused) = match read_edit {
+        Some(Ok(edit)) => (Some(edit), None),
+        Some(Err(why)) => (None, Some(why.to_string())),
+        None => (None, None),
     };
     let texture_path = |id| edit_textures::path_of(Some(files.client), id);
     let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
@@ -117,13 +119,17 @@ pub(crate) fn export(
     };
     let mut exported =
         exported.map_err(|error| Failure::Refused(format!("{name}: {}", error.0)))?;
-    let tree = lookup::tree(
+    let mut tree = lookup::tree(
         &resolver,
         &entry,
         files.layout,
         files.effect,
         &exported.sidecar,
     );
+    if let (Some(tree), Some(why)) = (&mut tree, edit_refused) {
+        tree.not_applied
+            .push(format!("the character edit's colours: {why}"));
+    }
     exported.sidecar.dependencies.clone_from(&tree);
     Ok((exported, tree))
 }
