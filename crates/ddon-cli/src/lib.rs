@@ -11,6 +11,7 @@
     )
 )]
 
+mod enemy;
 mod event;
 mod export;
 mod extract;
@@ -109,6 +110,10 @@ enum Command {
     /// Export a non-player character as the game draws it, from the client's archives alone.
     #[command(subcommand)]
     Npc(npc::NpcCommand),
+    /// Export an enemy as the game draws it when it appears, with its motions, from the
+    /// client's archives alone.
+    #[command(subcommand)]
+    Enemy(enemy::EnemyCommand),
     /// List the client's events and their archives.
     #[command(subcommand)]
     Event(event::EventCommand),
@@ -241,6 +246,7 @@ where
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Stage(command) => stage::run(&command, context, out)?,
         Command::Npc(command) => npc::run(&command, context, out)?,
+        Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,

@@ -1,22 +1,26 @@
 //! A model of the client's archives exported as `model export --client` exports it: its
 //! material file at its path, its textures and effect file through the client's archives, the
 //! colour set of a montage, a character edit's colours, and its dependency tree marked with
-//! what the export found.
+//! what the export found. An export of several models (`npc export`, `enemy export`) opens the
+//! client folder once ([`open`]) and fetches each file it reads through the archives
+//! ([`fetch`]).
 
 use super::edit_colors::{self, EditRead, PartArg};
 use super::lookup::{self, Client, Entry};
 use super::{Colors, Container, Exported, PaletteVariants, Source, edit_textures};
-use crate::Failure;
+use crate::{Context, Failure};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
+use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::Model;
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::ItemColor;
-use ddon_client::shader::Effect;
-use ddon_client_fs::{ClientArchives, Node, ReadRange, Resolver};
-use std::path::Path;
+use ddon_client::shader::{Effect, Shader};
+use ddon_client_fs::{ClientArchives, ClientFolder, Node, Origin, ReadRange, Resolver};
+use std::io;
+use std::path::{Path, PathBuf};
 
 /// The client's archives an export reads, and the effect file its layouts are in.
 pub(crate) struct ClientFiles<'a> {
@@ -132,4 +136,154 @@ pub(crate) fn export(
     }
     exported.sidecar.dependencies.clone_from(&tree);
     Ok((exported, tree))
+}
+
+/// A client folder opened for an export of several models: its folder and the index of its
+/// archives, the cipher its archives are in, and the effect file.
+pub(crate) struct Opened {
+    pub(crate) client: Client,
+    pub(crate) cipher: Cipher,
+    effect_path: PathBuf,
+    shader: Shader,
+}
+
+/// The client folder `client` names, or else the one `DDON_CLIENT_DIR` names, opened; refused
+/// without one.
+pub(crate) fn open(client: Option<&PathBuf>, context: &Context) -> Result<Opened, Failure> {
+    let folder = match client {
+        Some(dir) => ClientFolder::resolve(Some(dir.clone().into_os_string()), context.is_dir),
+        None => context.client_from_env.clone(),
+    };
+    let Some(client) = lookup::client(Some(folder))? else {
+        return Err(Failure::Refused("no client folder".to_owned()));
+    };
+    let cipher = Cipher::pc().map_err(Failure::Container)?;
+    let (effect_path, shader) = super::effect_file(None, Some(&client.dirs), context, Layout::Pc)?;
+    Ok(Opened {
+        client,
+        cipher,
+        effect_path,
+        shader,
+    })
+}
+
+impl Opened {
+    /// A reader of a range of an archive under the client's `rom` folder.
+    pub(crate) fn reader(&self) -> impl Fn(&Path, u64, usize) -> io::Result<Vec<u8>> + Sync {
+        let rom = self.client.dirs.rom.clone();
+        move |archive: &Path, offset: u64, len: usize| {
+            ddon_client_fs::read_range(&rom.join(archive), offset, len)
+        }
+    }
+
+    /// The files an export of the client's models reads through `read`; refused for an effect
+    /// file of a version with no layout.
+    pub(crate) fn files<'a>(&'a self, read: &'a ReadRange<'a>) -> Result<ClientFiles<'a>, Failure> {
+        let effect = self.shader.effect().ok_or_else(|| {
+            Failure::Refused(format!(
+                "{}: an effect file version with no layout here",
+                self.effect_path.display()
+            ))
+        })?;
+        Ok(ClientFiles {
+            client: &self.client,
+            read,
+            cipher: &self.cipher,
+            effect,
+            layout: Layout::Pc,
+        })
+    }
+}
+
+/// A file found through the client's archives: its edge and key, where it was found, its
+/// path as shown and its bytes.
+pub(crate) struct Found {
+    pub(crate) edge: Edge,
+    pub(crate) key: ResourceKey,
+    pub(crate) origin: Origin,
+    /// The path in the archives, without the extension.
+    pub(crate) path: String,
+    /// The archive, relative to `rom`.
+    pub(crate) archive: Option<PathBuf>,
+    pub(crate) shown: String,
+    pub(crate) bytes: Vec<u8>,
+}
+
+impl Found {
+    /// The file's node of the dependency tree.
+    pub(crate) fn node(&self) -> Node {
+        Node {
+            edge: Some(self.edge.clone()),
+            key: self.key.clone(),
+            origin: self.origin.clone(),
+            unreadable: None,
+            not_applied: Vec::new(),
+            children: Vec::new(),
+        }
+    }
+}
+
+/// The file of `key` as `resolver` finds it, an id key first made the path its entry has;
+/// refused by its key and path where no route finds it.
+pub(crate) fn fetch(
+    resolver: &Resolver<'_>,
+    client: &Client,
+    edge: &Edge,
+    key: &ResourceKey,
+) -> Result<Found, Failure> {
+    let key = match key {
+        ResourceKey::Id(id) => {
+            let holder = client.index.holders_of_key(*id).first().ok_or_else(|| {
+                Failure::Refused(format!(
+                    "{edge}: no entry of the client's archives has the resource id 0x{:016x}",
+                    id.0
+                ))
+            })?;
+            ResourceKey::Path {
+                type_id: holder.info.type_id,
+                path: holder.info.path_text(),
+            }
+        }
+        other => other.clone(),
+    };
+    let lookup = resolver.lookup(&key);
+    let origin = lookup.origin.unwrap_or_else(|| Origin::Absent {
+        tried: Vec::new(),
+        held_as: Vec::new(),
+    });
+    let (archive, shown) = match &origin {
+        Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. } => {
+            (Some(PathBuf::from(archive)), format!("{archive}: {key}"))
+        }
+        Origin::Loose { file } => (None, file.clone()),
+        Origin::RunTimeOnly { .. } | Origin::Absent { .. } => {
+            let why = Node {
+                edge: None,
+                key: key.clone(),
+                origin,
+                unreadable: None,
+                not_applied: Vec::new(),
+                children: Vec::new(),
+            }
+            .why()
+            .unwrap_or_default();
+            return Err(Failure::Refused(format!("{edge}: {key}: {why}")));
+        }
+    };
+    let bytes = lookup
+        .bytes
+        .map_err(|why| Failure::Refused(format!("{edge}: {shown}: {why}")))?;
+    let path = match &key {
+        ResourceKey::Path { path, .. } => path.clone(),
+        _ => String::new(),
+    };
+    Ok(Found {
+        edge: edge.clone(),
+        key,
+        origin,
+        path,
+        archive,
+        shown,
+        bytes,
+    })
 }

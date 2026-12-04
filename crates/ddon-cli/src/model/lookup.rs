@@ -25,6 +25,30 @@ use ddon_client_fs::{
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// How an export of several of the client's models judges its dependency tree.
+#[derive(clap::Args, Debug)]
+pub(crate) struct StrictArgs {
+    /// Exit 1 on each missing resource but one drawn at run time.
+    #[arg(long)]
+    strict: bool,
+    /// As `--strict`, and on each resource not applied.
+    #[arg(long)]
+    strict_applied: bool,
+}
+
+impl StrictArgs {
+    /// The findings the flags count.
+    pub(crate) const fn strictness(&self) -> Strictness {
+        if self.strict_applied {
+            Strictness::MissingAndNotApplied
+        } else if self.strict {
+            Strictness::Missing
+        } else {
+            Strictness::Lenient
+        }
+    }
+}
+
 /// A client folder and the index of its archives.
 pub(crate) struct Client {
     pub(crate) dirs: ClientDirs,
