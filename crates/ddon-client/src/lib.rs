@@ -34,6 +34,7 @@
 //! - [`browser_font`] (rBrowserFont)
 //! - [`camera_list`] (rCameraList, an event's camera cuts)
 //! - [`catalog`], which class reads which file
+//! - [`char_param_enemy`] (rCharParamEnemy)
 //! - [`character_edit`] (rCharacterEdit)
 //! - [`collision`] (rCollision)
 //! - [`container`], the archives (ARC, ARCC and ARCS) that hold the files
@@ -55,6 +56,7 @@
 //! - [`grass_wind`] (rGrassWind)
 //! - [`gui`] (rGUI)
 //! - [`gui_font`] (rGUIFont)
+//! - [`gui_icon_info`] (rGUIIconInfo)
 //! - [`gui_message`] (rGUIMessage)
 //! - [`item_list`] (rItemList)
 //! - [`language_res_id`] (rLanguageResIDConverter)
@@ -69,6 +71,7 @@
 //! - [`msg_set`] (rMsgSet)
 //! - [`navigation`] (rNavigationMesh)
 //! - [`npc_edit`] (rNpcEditData)
+//! - [`npc_ledger_list`] (rNpcLedgerList)
 //! - [`obj_collision`] (rObjCollision)
 //! - [`occluder`] (rOccluder)
 //! - [`om_param`] (rOmParam)
@@ -84,6 +87,7 @@
 //! - [`sky`] (rSky, rStarCatalog)
 //! - [`sound_bank`] (rSoundBank)
 //! - [`sound_eq`] (rSoundEQ)
+//! - [`sound_hit_info`] (rSoundHitInfo)
 //! - [`sound_request`] (rSoundRequest)
 //! - [`sound_reverb`] (rSoundReverb)
 //! - [`sound_set`] (rSoundDirectionalSet, rSoundCurveSet)
@@ -95,10 +99,12 @@
 //! - [`stage_info`] (rStageInfo)
 //! - [`stage_layout`] (rLayout)
 //! - [`stage_list`] (rStageList)
+//! - [`stamina_dec_tbl`] (rStaminaDecTbl)
 //! - [`stream_request`] (rSoundStreamRequest)
 //! - [`swing_model`] (rSwingModel)
 //! - [`tbl2`], the generic `rTbl2<T>` table
 //! - [`texture`] (rTexture)
+//! - [`think_data`] (rkThinkData)
 //! - [`tiny_chain`] (rCnsTinyChain)
 //! - [`vibration`] (rVibration)
 //! - [`wave`] (rSoundSourceMSADPCM)
@@ -113,6 +119,7 @@ pub mod browser_font;
 mod bytes;
 pub mod camera_list;
 pub mod catalog;
+pub mod char_param_enemy;
 pub mod character_edit;
 pub mod collision;
 pub mod container;
@@ -136,6 +143,7 @@ pub mod grass;
 pub mod grass_wind;
 pub mod gui;
 pub mod gui_font;
+pub mod gui_icon_info;
 pub mod gui_message;
 pub mod item_list;
 pub mod language_res_id;
@@ -150,6 +158,7 @@ pub mod motion_list;
 pub mod msg_set;
 pub mod navigation;
 pub mod npc_edit;
+pub mod npc_ledger_list;
 pub mod obj_collision;
 pub mod occluder;
 pub mod om_param;
@@ -166,6 +175,7 @@ pub mod shader_package;
 pub mod sky;
 pub mod sound_bank;
 pub mod sound_eq;
+pub mod sound_hit_info;
 pub mod sound_request;
 pub mod sound_reverb;
 pub mod sound_set;
@@ -177,10 +187,12 @@ pub mod stage_custom;
 pub mod stage_info;
 pub mod stage_layout;
 pub mod stage_list;
+pub mod stamina_dec_tbl;
 pub mod stream_request;
 pub mod swing_model;
 pub mod tbl2;
 pub mod texture;
+pub mod think_data;
 pub mod tiny_chain;
 pub mod vibration;
 pub mod wave;

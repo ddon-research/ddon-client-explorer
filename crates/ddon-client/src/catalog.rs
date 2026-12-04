@@ -218,6 +218,12 @@ crate::tbl2::with_tables! {
     FreeF32Tbl(crate::free_f32_tbl::FreeF32Tbl);
     SoundEq(crate::sound_eq::SoundEq);
     LanguageResIdConverter(crate::language_res_id::LanguageResIdConverter);
+    ThinkData(crate::think_data::ThinkData);
+    CharParamEnemy(crate::char_param_enemy::CharParamEnemy);
+    SoundHitInfo(crate::sound_hit_info::SoundHitInfo);
+    StaminaDecTbl(crate::stamina_dec_tbl::StaminaDecTbl);
+    GuiIconInfo(crate::gui_icon_info::GuiIconInfo);
+    NpcLedgerList(crate::npc_ledger_list::NpcLedgerList);
 }
 
 impl AnyResource {

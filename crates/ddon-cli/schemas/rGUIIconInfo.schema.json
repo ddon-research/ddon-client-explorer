@@ -1,0 +1,163 @@
+{
+  "$defs": {
+    "GuiIconInfo": {
+      "description": "An icon info file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V10000": {
+              "$ref": "#/$defs/IconInfos"
+            }
+          },
+          "required": [
+            "V10000"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "IconInfo": {
+      "additionalProperties": false,
+      "description": "`nGUI::ICON_INFO`: one icon.",
+      "properties": {
+        "code": {
+          "description": "`code`: the character code of the icon's glyph.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "icon_name": {
+          "$ref": "#/$defs/Text",
+          "description": "`iconName`, without the NUL the name buffer ends it with."
+        }
+      },
+      "required": [
+        "icon_name",
+        "code"
+      ],
+      "type": "object"
+    },
+    "IconInfos": {
+      "additionalProperties": false,
+      "description": "Version 0x10000's icons.",
+      "properties": {
+        "icons": {
+          "description": "`mpIconInfo`: the icons, from their codes, the name buffer's size and the name\nbuffer, none of which a file of no icon holds.",
+          "items": {
+            "$ref": "#/$defs/IconInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "icons"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rGUIIconInfo"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "gui_icon_info": {
+              "$ref": "#/$defs/GuiIconInfo"
+            }
+          },
+          "required": [
+            "gui_icon_info"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rGUIIconInfo",
+  "type": "object"
+}
