@@ -7,7 +7,7 @@
 //! `pparam` and `pparamex` that is not 0. `CAMERA_LIST_HDR` is `magic`, `version`,
 //! `camera_num` and `camera_num` `pcamera` offsets, 4 bytes each on the PC.
 //!
-//! `CAMERA_INFO`, 0xac bytes on the PC: `userdata` (s32[8]) at 0, `frame_num` at 0x20,
+//! `CAMERA_INFO`, 0xac bytes on the PC: `userdata` (`s32[8]`) at 0, `frame_num` at 0x20,
 //! `fovtype` at 0x24, `aspect` (f32) at 0x28, then the `nMotion::MOTION_PARAM`s `mot_pos` at
 //! 0x2c, `mot_target` at 0x50 and `mot_quat` at 0x74 ([`crate::motion_list::param`]) and the
 //! `nMotion::CURVE_PARAM` `mot_fov` at 0x98 ([`crate::motion_list::curve`]).
@@ -20,7 +20,7 @@
 //! last of them. A reader refuses a file laid out otherwise, naming the first byte that
 //! differs.
 //!
-//! The PS4 layout is the PC image widened by [`crate::pc32`]'s rCameraList rules (the
+//! The PS4 layout is the PC image widened by `crate::pc32`'s rCameraList rules (the
 //! `pcamera` entries and the records' offsets to 8 bytes, a `padding` member after `aspect` and
 //! after each `param_size`, what follows the records at the next multiple of 16), and a PS4 file
 //! is read through the PC image it narrows to.

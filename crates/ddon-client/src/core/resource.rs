@@ -9,7 +9,9 @@ use serde::Serialize;
 /// A record read from the start of a file, with the offset after its last byte.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed<T> {
+    /// The record.
     pub value: T,
+    /// The offset after the record's last byte.
     pub end: usize,
 }
 
@@ -35,7 +37,9 @@ pub enum Ps4Route {
     ViaPc(&'static Crossing),
     /// No PS4 file is read or written: the explorer could not give one back identically.
     Refused {
+        /// The class, as the refusal names it.
         what: &'static str,
+        /// Why no PS4 file is given back identically.
         why: &'static str,
     },
 }

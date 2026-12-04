@@ -58,7 +58,9 @@ pub enum Kind {
     Order,
     /// The same member offset under another name.
     Name,
+    /// The same member name at another offset.
     Offset,
+    /// The same member with another type.
     Type,
     /// A member's size on the page against the field's width, where the types do not compare.
     Width,
@@ -95,13 +97,17 @@ pub enum Side {
 /// One disagreement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Finding {
+    /// The class.
     pub class: &'static str,
+    /// The record of the class.
     pub record: String,
+    /// What disagrees.
     pub kind: Kind,
     /// What the schema says.
     pub schema: String,
     /// What the page says.
     pub page: String,
+    /// The side the declaring header supports.
     pub side: Side,
 }
 
@@ -273,17 +279,21 @@ struct Resolved<'a> {
 pub struct Report {
     /// The classes compared, and those of them with a page of their own.
     pub classes: usize,
+    /// The classes with a page of their own.
     pub with_page: usize,
     /// The XFS classes left out: their table is the container's, and each file carries its
     /// own classes' layouts.
     pub xfs: usize,
     /// The schema's rows matched to a page member, and those of the file alone.
     pub matched: usize,
+    /// The schema's rows of the file alone.
     pub file_only: usize,
     /// The class pages (pages with a member list), and those of them with a section that
     /// could not be read, by path, with the reasons.
     pub pages: usize,
+    /// The pages with a section that could not be read, by path, with the reasons.
     pub unparsed: BTreeMap<String, Vec<String>>,
+    /// The disagreements.
     pub findings: Vec<Finding>,
 }
 
@@ -301,8 +311,11 @@ pub enum Provenance {
 
 /// One class's PS4 field table, the layout the docs' DWARF describes.
 pub struct SchemaClass {
+    /// Where its field table comes from.
     pub provenance: Provenance,
+    /// The class.
     pub class: &'static str,
+    /// Its field table's rows.
     pub rows: Vec<FieldRow>,
 }
 

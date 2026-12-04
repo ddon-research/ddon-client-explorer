@@ -30,7 +30,7 @@
 //! after the header, `mindex` and the `MONTAGE`s straight after, `cindex` at the next 16-byte
 //! boundary, zeros between; the header's offsets are written from that layout, and a file
 //! whose offsets name another is refused. A `mindex` entry is kept as the number of the
-//! `MONTAGE` it points to. The PS4 layout is the PC image widened by [`crate::pc32`]'s
+//! `MONTAGE` it points to. The PS4 layout is the PC image widened by `crate::pc32`'s
 //! rDDOModelMontageEm rules, and a PS4 file is read through the PC image it narrows to.
 
 use crate::Error;

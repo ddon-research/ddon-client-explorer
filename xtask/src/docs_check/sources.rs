@@ -10,13 +10,16 @@ use std::sync::LazyLock;
 pub struct Declaration {
     /// The declared type, with a bit-field's width as ` : N`: `u32`, `rTexture*`, `u32 : 24`.
     pub kind: String,
+    /// The member's name.
     pub name: String,
+    /// The member's offset in memory, from the declaration's trailing comment.
     pub offset: usize,
 }
 
 /// A header's member declarations.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Header {
+    /// Its member declarations, in the header's order.
     pub declarations: Vec<Declaration>,
     /// Its text, for the type declarations (`class T`, `struct T`).
     text: String,

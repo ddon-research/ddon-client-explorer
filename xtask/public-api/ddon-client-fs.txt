@@ -1,0 +1,166 @@
+pub mod ddon_client_fs
+pub use ddon_client_fs::EFFECT_FILE
+pub enum ddon_client_fs::ClientFolder
+pub ddon_client_fs::ClientFolder::Available(ddon_client_fs::ClientDirs)
+pub ddon_client_fs::ClientFolder::Unavailable(ddon_client_fs::Unavailable)
+impl ddon_client_fs::ClientFolder
+pub fn ddon_client_fs::ClientFolder::effect_file(&self) -> core::result::Result<std::path::PathBuf, &ddon_client_fs::Unavailable>
+pub fn ddon_client_fs::ClientFolder::from_env() -> Self
+pub fn ddon_client_fs::ClientFolder::resolve(core::option::Option<std::ffi::os_str::OsString>, impl core::ops::function::Fn(&std::path::Path) -> bool) -> Self
+pub enum ddon_client_fs::EntryError
+pub ddon_client_fs::EntryError::Content
+pub ddon_client_fs::EntryError::Content::archive: alloc::string::String
+pub ddon_client_fs::EntryError::Content::error: ddon_client::container::ContainerError
+pub ddon_client_fs::EntryError::Content::path: alloc::string::String
+pub ddon_client_fs::EntryError::Io
+pub ddon_client_fs::EntryError::Io::archive: alloc::string::String
+pub ddon_client_fs::EntryError::Io::error: core::io::error::Error
+pub enum ddon_client_fs::Origin
+pub ddon_client_fs::Origin::Absent
+pub ddon_client_fs::Origin::Absent::held_as: alloc::vec::Vec<alloc::string::String>
+pub ddon_client_fs::Origin::Absent::tried: alloc::vec::Vec<alloc::string::String>
+pub ddon_client_fs::Origin::Indexed
+pub ddon_client_fs::Origin::Indexed::archive: alloc::string::String
+pub ddon_client_fs::Origin::Indexed::differing: alloc::vec::Vec<alloc::string::String>
+pub ddon_client_fs::Origin::Indexed::record: usize
+pub ddon_client_fs::Origin::Loose
+pub ddon_client_fs::Origin::Loose::file: alloc::string::String
+pub ddon_client_fs::Origin::OwnArchive
+pub ddon_client_fs::Origin::OwnArchive::archive: alloc::string::String
+pub ddon_client_fs::Origin::OwnArchive::record: usize
+pub ddon_client_fs::Origin::RunTimeOnly
+pub ddon_client_fs::Origin::RunTimeOnly::holder: alloc::string::String
+impl ddon_client_fs::Origin
+pub fn ddon_client_fs::Origin::found(&self) -> bool
+pub enum ddon_client_fs::Status
+pub ddon_client_fs::Status::Absent
+pub ddon_client_fs::Status::NotApplied
+pub ddon_client_fs::Status::Resolved
+pub ddon_client_fs::Status::RunTimeOnly
+pub ddon_client_fs::Status::Unreadable
+impl ddon_client_fs::Status
+pub fn ddon_client_fs::Status::missing(self) -> bool
+pub enum ddon_client_fs::Strictness
+pub ddon_client_fs::Strictness::Lenient
+pub ddon_client_fs::Strictness::Missing
+pub ddon_client_fs::Strictness::MissingAndNotApplied
+pub enum ddon_client_fs::Unavailable
+pub ddon_client_fs::Unavailable::NoRom
+pub ddon_client_fs::Unavailable::NoRom::child: std::path::PathBuf
+pub ddon_client_fs::Unavailable::NoRom::named: std::path::PathBuf
+pub ddon_client_fs::Unavailable::NotADirectory(std::path::PathBuf)
+pub ddon_client_fs::Unavailable::NotNamed
+impl core::fmt::Display for ddon_client_fs::Unavailable
+pub fn ddon_client_fs::Unavailable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_client_fs::ArchiveIndex
+impl ddon_client_fs::ArchiveIndex
+pub fn ddon_client_fs::ArchiveIndex::archive_of(&self, &ddon_client_fs::Holder) -> &std::path::Path
+pub fn ddon_client_fs::ArchiveIndex::archives(&self) -> alloc::vec::Vec<&std::path::Path>
+pub fn ddon_client_fs::ArchiveIndex::build(&[std::path::PathBuf], &ddon_client_fs::ReadRange<'_>, &ddon_client::container::cipher::Cipher) -> Self
+pub fn ddon_client_fs::ArchiveIndex::collisions(&self) -> &[ddon_client_fs::KeyCollision]
+pub fn ddon_client_fs::ArchiveIndex::entries(&self) -> impl core::iter::traits::iterator::Iterator<Item = &ddon_client_fs::Holder>
+pub fn ddon_client_fs::ArchiveIndex::find_file(&self, &std::path::Path, u32) -> core::option::Option<&ddon_client_fs::Holder>
+pub fn ddon_client_fs::ArchiveIndex::holders(&self, &str, u32) -> &[ddon_client_fs::Holder]
+pub fn ddon_client_fs::ArchiveIndex::holders_of_key(&self, ddon_client::dti::ResPathId) -> &[ddon_client_fs::Holder]
+pub fn ddon_client_fs::ArchiveIndex::holders_of_path(&self, &str) -> alloc::vec::Vec<&ddon_client_fs::Holder>
+pub fn ddon_client_fs::ArchiveIndex::id_lists(&self) -> usize
+pub fn ddon_client_fs::ArchiveIndex::read_entry(&self, &ddon_client_fs::Holder, &ddon_client_fs::ReadRange<'_>, &ddon_client::container::cipher::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::EntryError>
+pub fn ddon_client_fs::ArchiveIndex::records(&self) -> usize
+pub fn ddon_client_fs::ArchiveIndex::resolve(&self, &str, u32, core::option::Option<&std::path::Path>) -> core::option::Option<&ddon_client_fs::Holder>
+pub fn ddon_client_fs::ArchiveIndex::unindexed(&self) -> &[ddon_client_fs::Unindexed]
+pub struct ddon_client_fs::ArchiveReport
+pub ddon_client_fs::ArchiveReport::findings: alloc::vec::Vec<ddon_client_fs::Finding>
+pub ddon_client_fs::ArchiveReport::kept_streams: alloc::vec::Vec<ddon_client_fs::Finding>
+pub ddon_client_fs::ArchiveReport::kinds: alloc::collections::btree::map::BTreeMap<core::option::Option<ddon_client::container::format::ArcKind>, ddon_client_fs::Tally>
+impl ddon_client_fs::ArchiveReport
+pub fn ddon_client_fs::ArchiveReport::passed(&self) -> bool
+pub struct ddon_client_fs::ClientArchives<'a>
+pub ddon_client_fs::ClientArchives::cipher: &'a ddon_client::container::cipher::Cipher
+pub ddon_client_fs::ClientArchives::index: &'a ddon_client_fs::ArchiveIndex
+pub ddon_client_fs::ClientArchives::own: core::option::Option<&'a std::path::Path>
+pub ddon_client_fs::ClientArchives::read: &'a ddon_client_fs::ReadRange<'a>
+pub struct ddon_client_fs::ClientDirs
+pub ddon_client_fs::ClientDirs::native: std::path::PathBuf
+pub ddon_client_fs::ClientDirs::rom: std::path::PathBuf
+impl ddon_client_fs::ClientDirs
+pub fn ddon_client_fs::ClientDirs::effect_file(&self) -> std::path::PathBuf
+pub struct ddon_client_fs::Completeness
+pub ddon_client_fs::Completeness::missing: usize
+pub ddon_client_fs::Completeness::not_applied: usize
+pub ddon_client_fs::Completeness::resolved: usize
+pub ddon_client_fs::Completeness::run_time_only: usize
+impl ddon_client_fs::Completeness
+pub fn ddon_client_fs::Completeness::findings(&self, ddon_client_fs::Strictness) -> usize
+impl core::fmt::Display for ddon_client_fs::Completeness
+pub fn ddon_client_fs::Completeness::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_client_fs::EscapingPath(pub alloc::string::String)
+pub struct ddon_client_fs::Finding
+pub ddon_client_fs::Finding::archive: std::path::PathBuf
+pub ddon_client_fs::Finding::what: alloc::string::String
+impl core::fmt::Display for ddon_client_fs::Finding
+pub fn ddon_client_fs::Finding::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_client_fs::Holder
+pub ddon_client_fs::Holder::archive: usize
+pub ddon_client_fs::Holder::info: ddon_client::container::format::ResourceInfo
+pub ddon_client_fs::Holder::record: usize
+pub struct ddon_client_fs::KeyCollision
+pub ddon_client_fs::KeyCollision::key: ddon_client::dti::ResPathId
+pub ddon_client_fs::KeyCollision::paths: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_client_fs::Lookup
+pub ddon_client_fs::Lookup::bytes: core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_client_fs::Lookup::origin: core::option::Option<ddon_client_fs::Origin>
+impl core::convert::From<core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>> for ddon_client_fs::Lookup
+pub fn ddon_client_fs::Lookup::from(core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>) -> Self
+pub struct ddon_client_fs::Node
+pub ddon_client_fs::Node::children: alloc::vec::Vec<ddon_client_fs::Node>
+pub ddon_client_fs::Node::edge: core::option::Option<ddon_client::deps::Edge>
+pub ddon_client_fs::Node::key: ddon_client::deps::ResourceKey
+pub ddon_client_fs::Node::not_applied: alloc::vec::Vec<alloc::string::String>
+pub ddon_client_fs::Node::origin: ddon_client_fs::Origin
+pub ddon_client_fs::Node::unreadable: core::option::Option<alloc::string::String>
+impl ddon_client_fs::Node
+pub fn ddon_client_fs::Node::completeness(&self) -> ddon_client_fs::Completeness
+pub fn ddon_client_fs::Node::status(&self) -> ddon_client_fs::Status
+pub fn ddon_client_fs::Node::visit_mut(&mut self, &mut impl core::ops::function::FnMut(&mut Self))
+pub fn ddon_client_fs::Node::walk(&self) -> alloc::vec::Vec<ddon_client_fs::Placed<'_>>
+pub fn ddon_client_fs::Node::why(&self) -> core::option::Option<alloc::string::String>
+pub struct ddon_client_fs::Pinned
+pub ddon_client_fs::Pinned::file: std::path::PathBuf
+pub ddon_client_fs::Pinned::key: ddon_client::deps::ResourceKey
+pub struct ddon_client_fs::Placed<'a>
+pub ddon_client_fs::Placed::node: &'a ddon_client_fs::Node
+pub ddon_client_fs::Placed::path: alloc::string::String
+pub struct ddon_client_fs::Resolver<'a>
+pub ddon_client_fs::Resolver::archives: core::option::Option<ddon_client_fs::ClientArchives<'a>>
+pub ddon_client_fs::Resolver::native: core::option::Option<std::path::PathBuf>
+pub ddon_client_fs::Resolver::pinned: alloc::vec::Vec<ddon_client_fs::Pinned>
+pub ddon_client_fs::Resolver::roots: alloc::vec::Vec<std::path::PathBuf>
+impl ddon_client_fs::Resolver<'_>
+pub fn ddon_client_fs::Resolver<'_>::locate(&self, &ddon_client::deps::ResourceKey) -> ddon_client_fs::Origin
+pub fn ddon_client_fs::Resolver<'_>::lookup(&self, &ddon_client::deps::ResourceKey) -> ddon_client_fs::Lookup
+pub fn ddon_client_fs::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client_fs::Node
+pub fn ddon_client_fs::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client_fs::Node
+pub struct ddon_client_fs::Tally
+pub ddon_client_fs::Tally::differs: usize
+pub ddon_client_fs::Tally::entries: usize
+pub ddon_client_fs::Tally::files: usize
+pub ddon_client_fs::Tally::first_failure: core::option::Option<alloc::string::String>
+pub ddon_client_fs::Tally::identical: usize
+pub ddon_client_fs::Tally::inflated: usize
+pub ddon_client_fs::Tally::refused: usize
+pub ddon_client_fs::Tally::reproduced: core::option::Option<usize>
+pub struct ddon_client_fs::Unindexed
+pub ddon_client_fs::Unindexed::archive: std::path::PathBuf
+pub ddon_client_fs::Unindexed::why: alloc::string::String
+pub const ddon_client_fs::ARCHIVE_EXTENSION: &str
+pub const ddon_client_fs::CLIENT_DIR_VAR: &str
+pub fn ddon_client_fs::archive_paths(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>
+pub fn ddon_client_fs::entry_file(&str, &str) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
+pub fn ddon_client_fs::entry_path(&std::path::Path, &ddon_client::container::format::ResourceInfo) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
+pub fn ddon_client_fs::layouts(&ddon_client_fs::ArchiveIndex, &std::path::Path) -> alloc::vec::Vec<ddon_client::deps::Reference>
+pub fn ddon_client_fs::object_table(&ddon_client_fs::Resolver<'_>) -> core::result::Result<ddon_client::om_param::Table, alloc::string::String>
+pub fn ddon_client_fs::read_range(&std::path::Path, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn ddon_client_fs::relative_path(&str) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
+pub fn ddon_client_fs::stage_infos(&ddon_client_fs::ArchiveIndex) -> alloc::vec::Vec<&ddon_client_fs::Holder>
+pub fn ddon_client_fs::verify_archives<R>(&[std::path::PathBuf], R, &ddon_client::container::cipher::Cipher, ddon_client::container::verify::Recompression) -> ddon_client_fs::ArchiveReport where R: core::ops::function::Fn(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>> + core::marker::Sync
+pub type ddon_client_fs::ReadRange<'a> = (dyn core::ops::function::Fn(&std::path::Path, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>> + core::marker::Sync + 'a)

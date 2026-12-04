@@ -8,7 +8,7 @@
 //!
 //! The motions after the table are blocks in file order ([`region`]): each record and buffer an
 //! offset reaches, the offsets kept as block numbers and written from where the blocks lie. The
-//! PS4 layout is the PC image widened by [`crate::pc32`]'s rMotionList rules (the offsets in
+//! PS4 layout is the PC image widened by `crate::pc32`'s rMotionList rules (the offsets in
 //! every `MOTION_INFO`, `MOTION_PARAM`, `SEQUENCE_INFO` and `KEYFRAME_INFO` to 8 bytes, the
 //! records moved by their growth), and a PS4 file is read through the PC image it narrows to. A
 //! PC file whose motions carry four zeros the PS4 layout cannot tell from its padding has no

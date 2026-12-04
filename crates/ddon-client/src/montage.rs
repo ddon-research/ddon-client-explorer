@@ -18,7 +18,7 @@
 //! boundary, then `hide`, `se`, `body` and `expression` straight after one another to the
 //! file's end, zeros between; the header's offsets are written from that layout, and a file
 //! whose offsets name another is refused. A `mindex` entry is kept as the number of the
-//! `MONTAGE` it points to. The PS4 layout is the PC image widened by [`crate::pc32`]'s
+//! `MONTAGE` it points to. The PS4 layout is the PC image widened by `crate::pc32`'s
 //! rDDOModelMontage rules, and a PS4 file is read through the PC image it narrows to.
 
 pub mod color;

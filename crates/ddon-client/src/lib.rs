@@ -26,6 +26,29 @@
 //!   defines it (`rMaterial.h`, `cTextData::load`) or a documented format; never a guess from
 //!   a sample.
 //!
+//! # Example
+//!
+//! A resource written in one layout reads back as the same model and writes the same bytes;
+//! an ability list's two layouts are the same bytes:
+//!
+//! ```
+//! use ddon_client::Layout;
+//! use ddon_client::ability_list::{Abilities, AbilityList};
+//! use ddon_client::core::{Resource, VersionStatus};
+//!
+//! # fn main() -> Result<(), ddon_client::Error> {
+//! let list = AbilityList::V8(Abilities::default());
+//! let bytes = list.write(Layout::Pc)?;
+//! assert_eq!(&bytes[..4], b"abl0");
+//!
+//! let read = AbilityList::read(&bytes, Layout::Pc)?;
+//! assert_eq!(read, list);
+//! assert_eq!(read.version_status(), VersionStatus::Season2);
+//! assert_eq!(read.write(Layout::Ps4)?, bytes);
+//! # Ok(())
+//! # }
+//! ```
+//!
 //! # The modules
 //!
 //! One line per module, in the modules' order:
@@ -69,7 +92,7 @@
 //! - [`magic_command`] (rMagicCommandList)
 //! - [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList)
 //! - [`material`] (rMaterial)
-//! - [`model`] (rModel)
+//! - [`model`](mod@model) (rModel)
 //! - [`montage`] (rDDOModelMontage)
 //! - [`montage_em`] (rDDOModelMontageEm)
 //! - [`motion_list`] (rMotionList)
@@ -125,101 +148,188 @@
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
 
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod ability_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod archive_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod browser_font;
 mod bytes;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod camera_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod catalog;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod char_param_enemy;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod character_edit;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
 pub mod container;
 pub mod core;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod deform_weight_map;
 pub mod deps;
 pub mod dti;
 mod dti_table;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod edit_stage;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_2d;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_anim;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_provider;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_strip;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod emote_group;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enemy;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enrich;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod event_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod field_area;
 mod float;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod framed;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod free_f32_tbl;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod grass;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod grass_wind;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui_font;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui_icon_info;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui_message;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod item_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod language_res_id;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod layout_group;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod linkage_enemy;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod location;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod magic_command;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod map;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod material;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod model;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod montage;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod montage_em;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod motion_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod msg_set;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod navigation;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_edit;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_emo_my_room;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_ledger_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_mot_my_room;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_motion_set;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod obj_collision;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod occluder;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod om_param;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod partner_pawn_talk;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod parts_display;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod parts_info;
 mod pc32;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod plant_tree;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod quest_text;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod render_target;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod rigid_body;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod scheduler;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod shader;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod shader_package;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sky;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_bank;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_boss_bgm;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_eq;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_hit_info;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_request;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_reverb;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_set;
 pub mod sound_source_ogg;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_sub_mixer;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_adjoin;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_connect;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_custom;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_info;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_layout;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stamina_dec_tbl;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stream_request;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod swing_model;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod tbl2;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod texture;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod think_data;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod tiny_chain;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod vibration;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod wave;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod xfs;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod zone;
 
 use crate::core::model;
@@ -285,37 +395,75 @@ impl FromStr for Layout {
 /// Why a file was refused, or a model could not be written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
+    /// A value that runs past the end of the file.
     #[error("{what} at byte 0x{at:x} runs past the end")]
-    Truncated { what: &'static str, at: usize },
+    Truncated {
+        /// The value.
+        what: &'static str,
+        /// Its first byte.
+        at: usize,
+    },
+    /// A byte no field holds that is not zero, which the writer would not give back.
     #[error("{what}: byte 0x{at:x}, which no field holds, is not zero")]
-    NonZero { what: &'static str, at: usize },
+    NonZero {
+        /// The record the byte lies in.
+        what: &'static str,
+        /// The byte's offset.
+        at: usize,
+    },
+    /// Bytes after the last field.
     #[error("{count} bytes follow the last field, from byte 0x{at:x}")]
-    Trailing { at: usize, count: usize },
+    Trailing {
+        /// The first byte after the last field.
+        at: usize,
+        /// How many bytes follow it.
+        count: usize,
+    },
+    /// A value other than the one the format fixes (a magic, a version, a constant).
     #[error("{what} at byte 0x{at:x} is 0x{found:x}, not 0x{expected:x}")]
     Unexpected {
+        /// The value.
         what: &'static str,
+        /// Its first byte.
         at: usize,
+        /// The value the file holds.
         found: u64,
+        /// The value the format fixes.
         expected: u64,
     },
+    /// A model value too wide for the layout it is written in.
     #[error("{what} does not fit the layout's width")]
-    Overflow { what: &'static str },
+    Overflow {
+        /// The value.
+        what: &'static str,
+    },
+    /// A value the format does not allow.
     #[error("{what}: {why}")]
     Invalid {
+        /// The value.
         what: &'static str,
+        /// Why it is refused.
         why: &'static str,
     },
     /// A record whose field disagrees with what the rest of the model gives, or names past
     /// the list it indexes.
     #[error("{record}: {field} {why}")]
     Field {
+        /// The record.
         record: String,
+        /// The field.
         field: &'static str,
+        /// What it disagrees with.
         why: String,
     },
     /// A binary record's refusal: its reason, at its position where the read knows it.
     #[error("{why}{}", at.map_or_else(String::new, |at| format!(" at byte 0x{at:x}")))]
-    Binary { at: Option<usize>, why: String },
+    Binary {
+        /// The position of the refusal, where the read knows it.
+        at: Option<usize>,
+        /// The reason.
+        why: String,
+    },
 }
 
 impl Error {
@@ -357,7 +505,9 @@ pub(crate) fn wide(value: usize) -> u64 {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(untagged)]
 pub enum Text {
+    /// Bytes that are UTF-8.
     Utf8(String),
+    /// Bytes that are not UTF-8, as the file holds them.
     Bytes(Vec<u8>),
 }
 

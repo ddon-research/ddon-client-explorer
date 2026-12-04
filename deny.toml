@@ -32,6 +32,38 @@ multiple-versions = "warn"
 # A version requirement of `*` is refused; the workspace's own path dependencies are not.
 wildcards = "deny"
 allow-wildcard-paths = true
+# Each heavy crate stays in its adapter: `wrappers` names the only crates that may depend on it
+# directly, the workspace's and the third-party crates that build on it (`image_dds` on
+# `image`); any other direct dependent, a pure crate's among them, fails. The rule itself is
+# `xtask/tests/architecture.rs`'s, over `xtask/architecture/externals.tsv`; this is its
+# backstop over the whole graph.
+deny = [
+    { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs"] },
+    { crate = "walkdir", wrappers = ["ddon-cli", "ddon-client-fs", "xtask"] },
+    { crate = "clap", wrappers = ["ddon-cli", "xtask"] },
+    { crate = "globset", wrappers = ["ddon-cli"] },
+    { crate = "which", wrappers = ["ddon-cli"] },
+    { crate = "image", wrappers = ["ddon-cli", "image_dds", "xtask"] },
+    { crate = "image_dds", wrappers = ["ddon-cli"] },
+    { crate = "ddsfile", wrappers = ["ddon-cli", "image_dds"] },
+    { crate = "texpresso", wrappers = ["ddon-cli"] },
+    { crate = "gltf", wrappers = ["ddon-cli"] },
+    { crate = "hound", wrappers = ["ddon-cli"] },
+    { crate = "flacenc", wrappers = ["ddon-cli"] },
+    { crate = "symphonia-core", wrappers = [
+        "ddon-cli",
+        "symphonia-codec-adpcm",
+        "symphonia-codec-vorbis",
+        "symphonia-common",
+        "symphonia-format-ogg",
+        "symphonia-metadata",
+    ] },
+    { crate = "symphonia-codec-adpcm", wrappers = ["ddon-cli"] },
+    { crate = "symphonia-format-ogg", wrappers = ["ddon-cli"] },
+    { crate = "symphonia-codec-vorbis", wrappers = ["ddon-cli"] },
+    { crate = "bmfont_rs", wrappers = ["ddon-cli"] },
+    { crate = "serde-saphyr", wrappers = ["ddon-cli"] },
+]
 
 [sources]
 unknown-registry = "deny"

@@ -48,7 +48,7 @@ fn count32(len: usize, pos: u64, what: &'static str) -> BinResult<u32> {
     u32::try_from(len).map_err(|_| refused(pos, Error::Overflow { what }))
 }
 
-/// An `f32`, in a document in the exact form of [`crate::float`].
+/// An `f32`, in a document in the exact form of `crate::float`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, BinRead, BinWrite)]
 pub struct F32(pub f32);
 

@@ -13,7 +13,7 @@
 //! legs', body's and head's scales by the rates over and under 180
 //! (`mHeightScale{Arm,Leg,Body}Rate{P,M}`, `mHeadRate{P,M}`). It writes `mKoshiScale` and
 //! `mThighScale` from `mKoshiSize` between their ranges. Each constraint's scale combines those
-//! with the shape `getMuscle` gives ([`shape`]): `cpCharacterEdit::getMuscle` (0x461150) reads
+//! with the shape `getMuscle` gives (`shape`): `cpCharacterEdit::getMuscle` (0x461150) reads
 //! record `i` of the muscle table (`rCharacterEditMuscle`, `rTbl2::getData` 0x1a7df10: none past
 //! its last record) and gives the fat `v · mFatP + (1 − v)` over 0 and `(v + 1) − v · mFatM` at
 //! or under it (`v` the edit's `mFat`), and the muscle `m · mMuscle + (1 − m)` (`m` its

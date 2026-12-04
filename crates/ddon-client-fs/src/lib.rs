@@ -5,6 +5,29 @@
 //! entries' files by path and class extension, checks every archive, indexes their tables
 //! by entry path and class and by resource key, and resolves the resources a file names into
 //! a dependency tree; a stage's tree adds the layouts beside its archive.
+//!
+//! # Example
+//!
+//! The client folder a name gives, with the test for a directory passed in: here a file
+//! system that holds the native folder `nativePC` and its `rom` folder. Naming either folder
+//! gives both.
+//!
+//! ```
+//! use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
+//! use std::path::{Path, PathBuf};
+//!
+//! let is_dir = |path: &Path| path == Path::new("nativePC") || path == Path::new("nativePC/rom");
+//! let dirs = ClientFolder::Available(ClientDirs {
+//!     native: PathBuf::from("nativePC"),
+//!     rom: PathBuf::from("nativePC/rom"),
+//! });
+//! assert_eq!(ClientFolder::resolve(Some("nativePC".into()), is_dir), dirs);
+//! assert_eq!(ClientFolder::resolve(Some("nativePC/rom".into()), is_dir), dirs);
+//! assert_eq!(
+//!     ClientFolder::resolve(None, is_dir),
+//!     ClientFolder::Unavailable(Unavailable::NotNamed)
+//! );
+//! ```
 
 mod archives;
 mod index;

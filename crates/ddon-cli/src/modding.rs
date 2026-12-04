@@ -4,13 +4,13 @@
 //!
 //! An edited file is a JSON or YAML document of the entry's class, a glTF document of a
 //! model, a motion list or a camera list with the sidecar its export wrote, or a PNG image of
-//! a texture ([`edited`]).
+//! a texture (`edited`).
 //!
 //! `mod build` reads each file through its importer (a document as `check` does), finds its
 //! entry in the client's archive, refuses it when the client's entry is not the one the mod
 //! was made from, and writes each archive with its entries replaced into the output folder, at
 //! its path under the client folder. `mod check` sets each built entry beside its edited file
-//! and the other entries beside the client's ([`check`]). `mod diff` compares edited archives
+//! and the other entries beside the client's (`check`). `mod diff` compares edited archives
 //! with the client's and writes the mod that rebuilds them: each entry whose content differs
 //! as a document, and the manifest.
 
