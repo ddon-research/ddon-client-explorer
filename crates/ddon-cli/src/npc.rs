@@ -10,10 +10,16 @@
 //! joints are its skeleton, the hair, beard and equipment are joined on it, and each weapon is
 //! attached at the joint its weapon offset row names.
 //!
-//! A weapon's row is the one at its weapon category in the weapon offsets of its slot
-//! (`primary` for the main weapon, `secondary` for the other), under the human archive's
-//! `param\weapon_offset`; the row's first pose (`mJntNo`, `mRot`, `mOfs`) is the sheathed one.
-//! The row index and the rotation's order (degrees about X, then Y, then Z) are inferred.
+//! A weapon item makes two models (`cpEquip::setEquip`), each placed by a row of the weapon
+//! offsets under the human archive's `param\weapon_offset` (`uWeapon::createWeaponModelCore`):
+//! the first model by `primary`, the second by `secondary`, each at the row of the item's
+//! weapon category (a bow's second model, its quiver, at the quiver's row). A character out of
+//! battle draws the row's first pose (`uWeapon::updateOffset`): `mJntNo`, `mRot` and `mOfs`.
+//! A row of `mConstType` 0 places the model at the joint numbered `mJntNo` by `T(mOfs) ·
+//! Rz · Ry · Rx`, the angles in degrees (`uWeapon::callbackUpdateMatrix`,
+//! `uCnsWeapon::adjust`); a row of `mConstType` 1 gives the model's joints the body's joints of
+//! the same number, as a joined part. `mFat` scales the offset only on a joint scaled past 1,
+//! which a joint at its bind pose is not.
 //!
 //! The output lists each part with the parts it draws, each file written, each inferred rule,
 //! each resource of the look's dependency tree that is missing or not applied, and a
@@ -32,7 +38,7 @@ use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
-use ddon_client::item_list::WEAPON_CATEGORY_GUN;
+use ddon_client::item_list::{WEAPON_CATEGORY_BOW, WEAPON_CATEGORY_GUN, WEAPON_CATEGORY_QUIVER};
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::color::ItemColor;
 use ddon_client::montage::{ModelMontage, Montage};
@@ -41,8 +47,8 @@ use ddon_client::parts_display::{self, DisplayInput, FirstWeapon, Piece, Scars, 
 use ddon_client::parts_info::{EquipPartsInfo, PartsTable, PlPartsInfo};
 use ddon_client::tbl2::{CWeaponOffset, WeaponOffset};
 use ddon_client_fs::{ClientFolder, Node, Origin, Resolver, Strictness};
-use glam::{EulerRot, Mat4, Quat, Vec3};
-use look::{Look, Named, Reader, key};
+use glam::{Mat4, Quat, Vec3};
+use look::{Look, Named, Reader, WeaponModel, key};
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -298,15 +304,33 @@ fn offsets(found: &Found, layout: Layout) -> Result<Vec<CWeaponOffset>, Failure>
     }
 }
 
-/// The sheathed pose of a weapon offset row as a joint number and a column-major matrix:
-/// `T(mOfs) · R(mRot)`, the rotation in degrees about X, then Y, then Z.
-fn sheathed(row: &CWeaponOffset) -> Option<(u8, [f32; 16])> {
-    let joint = u8::try_from(row.jnt_no).ok()?;
-    let [x, y, z] = row.rot.0.map(|angle| angle.0.to_radians());
-    let rotation = Quat::from_euler(EulerRot::XYZ, x, y, z);
-    let [ox, oy, oz] = row.ofs.0.map(|value| value.0);
-    let matrix = Mat4::from_rotation_translation(rotation, Vec3::new(ox, oy, oz));
-    Some((joint, matrix.to_cols_array()))
+/// `mConstType`'s value that places a weapon at a joint by an offset.
+const CONST_OFFSET: u32 = 0;
+/// `mConstType`'s value that gives a weapon's joints the body's joints.
+const CONST_SKIN: u32 = 1;
+
+/// Where a weapon offset row's first pose puts a weapon: at the joint `mJntNo` by `T(mOfs) ·
+/// Rz · Ry · Rx` (column-major, the angles of `mRot` in degrees), joined on the body, or among
+/// the roots for a joint number past a byte or another constraint type.
+fn placement(row: &CWeaponOffset) -> Placement {
+    match row.const_type {
+        CONST_OFFSET => {
+            let Ok(joint) = u8::try_from(row.jnt_no) else {
+                return Placement::Free;
+            };
+            let [x, y, z] = row.rot.0.map(|angle| angle.0.to_radians());
+            let rotation =
+                Quat::from_rotation_z(z) * Quat::from_rotation_y(y) * Quat::from_rotation_x(x);
+            let [ox, oy, oz] = row.ofs.0.map(|value| value.0);
+            let matrix = Mat4::from_rotation_translation(rotation, Vec3::new(ox, oy, oz));
+            Placement::Attached {
+                joint,
+                matrix: matrix.to_cols_array(),
+            }
+        }
+        CONST_SKIN => Placement::Joined,
+        _ => Placement::Free,
+    }
 }
 
 /// `npc export`.
@@ -421,8 +445,17 @@ fn write_scene(
     inputs::write(path, &document).map_err(Failure::Output)
 }
 
-/// Each model's placement where it is a weapon: attached at its weapon offset row's sheathed
-/// joint, or among the scene's roots where no row places it.
+/// The weapon category of a weapon item's model: the item's, or the quiver's for a bow's
+/// second model (`cpEquip::setEquip`).
+fn weapon_row(model: WeaponModel, category: u8) -> u8 {
+    match (model, category) {
+        (WeaponModel::Secondary, WEAPON_CATEGORY_BOW) => WEAPON_CATEGORY_QUIVER,
+        _ => category,
+    }
+}
+
+/// Each model's placement where it is a weapon: as its weapon offset row's first pose places
+/// it, or among the scene's roots where no row places it; a `weapon` line for each.
 fn weapon_placements(
     look: &Look,
     loaded: &[Loaded<'_>],
@@ -432,19 +465,19 @@ fn weapon_placements(
 ) -> Result<Vec<Option<Placement>>, Failure> {
     let mut placements = Vec::new();
     for part in loaded {
-        let table = match part.named.slot {
-            Some(EquipSlot::WepMain) => "primary",
-            Some(EquipSlot::WepSub) => "secondary",
-            _ => {
-                placements.push(None);
-                continue;
-            }
+        let Some(model) = part.named.weapon else {
+            placements.push(None);
+            continue;
+        };
+        let table = match model {
+            WeaponModel::Primary => "primary",
+            WeaponModel::Secondary => "secondary",
         };
         let category = part
             .named
             .equipment
             .and_then(|equipment| equipment.weapon_category)
-            .unwrap_or(0);
+            .map_or(0, |category| weapon_row(model, category));
         let found = fetch_file(
             &Edge::WeaponOffset {
                 table: table.to_owned(),
@@ -452,17 +485,23 @@ fn weapon_placements(
             &key("rWeaponOffset", &format!("{WEAPON_OFFSETS}{table}"))?,
         )?;
         let rows = offsets(&found, Layout::Pc)?;
-        let placed = rows.get(usize::from(category)).and_then(sheathed);
+        let placement = rows
+            .get(usize::from(category))
+            .map_or(Placement::Free, placement);
+        let at = match placement {
+            Placement::Attached { joint, matrix } => {
+                format!("joint {joint}, matrix {matrix:?}")
+            }
+            Placement::Joined => "the body's joints (mConstType 1)".to_owned(),
+            Placement::Skeleton | Placement::Free => "no joint".to_owned(),
+        };
         writeln!(
             out,
-            "inferred\t{}\tweapon offset {table} row {category} (the weapon category), its \
-             rotation in degrees about X, then Y, then Z",
-            look.name
+            "weapon\t{}\t{}: weapon offset {table} row {category}: {at}",
+            look.name,
+            part.label()
         )?;
-        placements.push(Some(match placed {
-            Some((joint, matrix)) => Placement::Attached { joint, matrix },
-            None => Placement::Free,
-        }));
+        placements.push(Some(placement));
         if !extra.iter().any(|file| file.key == found.key) {
             extra.push(found);
         }
@@ -569,16 +608,22 @@ fn write_parts(
             Edge::EquipModel { slot } if slot == "beard" => Some(PartArg::Beard),
             _ => None,
         };
-        let item = part.named.equipment.map_or(
-            ItemColor {
-                model_parts: 0,
-                color_no: -1,
-            },
-            |equipment| ItemColor {
+        let quiver = part.named.weapon == Some(WeaponModel::Secondary)
+            && part
+                .named
+                .equipment
+                .and_then(|equipment| equipment.weapon_category)
+                == Some(WEAPON_CATEGORY_BOW);
+        let item = match part.named.equipment {
+            Some(equipment) if !quiver => ItemColor {
                 model_parts: u32::from(equipment.model_parts),
                 color_no: i32::from(equipment.color_no),
             },
-        );
+            _ => ItemColor {
+                model_parts: 0,
+                color_no: -1,
+            },
+        };
         let archive = part.file.archive.clone().unwrap_or_default();
         let model = ClientModel {
             model: &part.model,
@@ -620,7 +665,10 @@ fn tree(look: &Look, extra: &[Found], written: Vec<Written>) -> Node {
     let mut edit = look.edit_file.node();
     edit.not_applied.push(
         "the face shape (mEyePresetNo, mNosePresetNo, mMouthPresetNo and the cEditValue \
-         sliders): joint offsets the export does not apply"
+         sliders): the face joints' constraints moved from the normal face's joint preset by \
+         the eye, nose and mouth joint presets (eye<n>_fedt_jntpreset, \
+         nose<n>_fedt_jntpreset, mouth<n>_fedt_jntpreset) and then by the sliders \
+         (cpCharacterEdit::calcFacialEdit); the export does not apply them"
             .to_owned(),
     );
     nodes.push(edit);
