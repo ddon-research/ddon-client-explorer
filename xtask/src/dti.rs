@@ -13,7 +13,7 @@ use std::path::Path;
 
 /// Where the table goes.
 pub const TABLE: Target<'static> = Target {
-    path: "crates/ddon-client/src/dti_table.rs",
+    path: "crates/ddon-schema/src/dti_table.rs",
     task: "dti",
 };
 

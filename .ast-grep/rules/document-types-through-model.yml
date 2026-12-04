@@ -4,6 +4,8 @@ language: rust
 severity: error
 files:
   - "crates/ddon-client/src/**/*.rs"
+  - "crates/ddon-schema/src/**/*.rs"
+  - "crates/ddon-schema-api/src/**/*.rs"
 rule:
   kind: identifier
   regex: '^Deserialize$'
