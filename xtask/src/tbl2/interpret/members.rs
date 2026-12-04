@@ -229,20 +229,60 @@ impl Interpreter<'_> {
         depth: usize,
     ) -> Result<(), Refusal> {
         let base = self.array_element(frame, place, "readMtArrayEx")?;
-        let mut candidates: Vec<&str> = std::iter::once(base.as_str())
-            .chain(self.source.subclasses(&base))
+        let variants = self.variants(frame, &base, "readMtArrayEx", depth)?;
+        state.out.push(Read {
+            name: place.name.clone(),
+            kind: Kind::Classes { base, variants },
+            offset: place.offset,
+        });
+        Ok(())
+    }
+
+    /// `nDDOIO::readData(r, cScopedPtr<T>&)`: the DTI id of the object's class, then that
+    /// class's `load`; `MtObject`'s id is no object, and reads nothing more
+    /// (`nDDOIO::readMtArray<cPawnAIActInter>`, inlined in the ELF).
+    pub(super) fn object(
+        &self,
+        frame: &Frame,
+        place: &Place,
+        base: &str,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        let base = self.qualified(&frame.class, base);
+        let variants = self.variants(frame, &base, "readData of a cScopedPtr", depth)?;
+        state.out.push(Read {
+            name: place.name.clone(),
+            kind: Kind::Object { base, variants },
+            offset: place.offset,
+        });
+        Ok(())
+    }
+
+    /// The classes an object of `base` read behind its DTI id may be: `base` and each class
+    /// derived from it that has a DTI (a `getDTI` body), by name, each with its `load`'s reads.
+    /// A class whose `load` does not read refuses them all.
+    fn variants(
+        &self,
+        frame: &Frame,
+        base: &str,
+        read: &str,
+        depth: usize,
+    ) -> Result<Vec<super::Variant>, Refusal> {
+        let mut candidates: Vec<&str> = std::iter::once(base)
+            .chain(self.source.subclasses(base))
             .filter(|class| !self.source.bodies(class, "getDTI").is_empty())
             .collect();
         candidates.sort_unstable();
         candidates.dedup();
         if candidates.is_empty() {
-            return Err(format!("readMtArrayEx of `{base}`: no class with a DTI"));
+            return Err(format!("{read} of `{base}`: no class with a DTI"));
         }
         let mut variants = Vec::new();
         for class in candidates {
             // The DTI's name is the class's own; a nested class's would need its scope.
             if class.contains("::") {
-                return Err(format!("readMtArrayEx of `{base}`: the nested class `{class}`"));
+                return Err(format!("{read} of `{base}`: the nested class `{class}`"));
             }
             let mut sub = State::default();
             let nested = Nested {
@@ -258,12 +298,7 @@ impl Interpreter<'_> {
                 fields: sub.out,
             });
         }
-        state.out.push(Read {
-            name: place.name.clone(),
-            kind: Kind::Classes { base, variants },
-            offset: place.offset,
-        });
-        Ok(())
+        Ok(variants)
     }
 
     /// `this->Base::load(r)`: the base class's own `load`, into the frame's record.
@@ -366,8 +401,14 @@ impl Interpreter<'_> {
         frame: &Frame,
         place: &Place,
         state: &mut State,
+        depth: usize,
     ) -> Result<(), Refusal> {
         let ty = place.ty.as_deref().unwrap_or_default();
+        if bare(ty) == "cScopedPtr"
+            && let Some(base) = template_arg(ty)
+        {
+            return self.object(frame, place, base, state, depth);
+        }
         if let Some(kind) = self.kind_of(ty) {
             state.out.push(Read {
                 name: place.name.clone(),
@@ -400,7 +441,7 @@ impl Interpreter<'_> {
                 _ => format!("{member}.{part}"),
             };
             let place = self.place(frame, &path)?;
-            self.typed(frame, &place, state)?;
+            self.typed(frame, &place, state, depth)?;
         }
         Ok(())
     }

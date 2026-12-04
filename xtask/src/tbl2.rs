@@ -57,9 +57,24 @@ pub(crate) struct Layout {
     pub(crate) fields: Vec<Read>,
 }
 
+/// The loads the sources give no body of, because the ELF inlines them into their one caller:
+/// each as that caller's code reads, with the caller named.
+const INLINED_LOADS: (&str, &str) = (
+    "nDDOIO::readMtArray<cPawnAIActInter>",
+    "\
+// Inlined in nDDOIO::readMtArray<cPawnAIActInter> (0x1AAB3F0 in the PS4 ELF): per element,
+// mNameID, then the command interface behind its class's DTI id, none for MtObject's.
+void cPawnAIActInter::load(MtDataReader& r) {
+    mNameID = r.readU32();
+    nDDOIO::readData(r, mpCmdInter);
+}
+",
+);
+
 pub(crate) fn run(root: &Path, data: &Path, mode: Mode) -> Result<()> {
     let src = data.join("recompilation/src");
-    let source = Source::load(&src).with_context(|| format!("indexing {}", src.display()))?;
+    let mut source = Source::load(&src).with_context(|| format!("indexing {}", src.display()))?;
+    source.add(INLINED_LOADS.0, INLINED_LOADS.1);
     let rows = rows(&source)?;
     let text = emit::table(&rows);
     let read = rows.iter().filter(|row| row.outcome.is_ok()).count();
@@ -142,7 +157,7 @@ fn embedded_classes(reads: &[Read], out: &mut Vec<String>) {
         match &read.kind {
             interpret::Kind::Table { class } => out.push(class.clone()),
             interpret::Kind::List { fields, .. } => embedded_classes(fields, out),
-            interpret::Kind::Classes { variants, .. } => {
+            interpret::Kind::Classes { variants, .. } | interpret::Kind::Object { variants, .. } => {
                 for variant in variants {
                     embedded_classes(&variant.fields, out);
                 }
