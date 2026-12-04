@@ -14,18 +14,18 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::core::Resource;
+use ddon_client::deps::{Reading, ResourceKey};
+use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::material::{
     Material, MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo,
     name_hash,
 };
 use ddon_client::model::ModelFile;
 use ddon_client::model::vertex::Format;
-use ddon_client::shader::Shader;
-use ddon_client::texture::{Header, Image, Texture};
-use ddon_client::deps::{Reading, ResourceKey};
-use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::resolve::{ClientArchives, Origin, Resolver};
+use ddon_client::shader::Shader;
 use ddon_client::source::MemorySource;
+use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{ClientBuild, Layout, Platform, Text};
 use ddon_client_fs::{ClientFolder, Completeness, Status, Strictness, Unavailable};
 use model_fixture::{MATERIAL, effect, element, extra, model};
@@ -490,7 +490,10 @@ fn the_one_level_lookup_names_each_reference_with_its_route(
         build,
         [(SourceName::Archive("em/em01.arc".to_owned()), made.archived)],
     );
-    let shader = made.shader.write(Layout::Pc).expect("the effect file writes");
+    let shader = made
+        .shader
+        .write(Layout::Pc)
+        .expect("the effect file writes");
     let native = MemorySource::new(build, [(SourceName::Loose(EFFECT_FILE.to_owned()), shader)]);
     let cipher = Cipher::pc().expect("the PC key suits Blowfish");
     let index = ArchiveIndex::build(

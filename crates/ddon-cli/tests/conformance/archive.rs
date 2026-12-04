@@ -56,9 +56,15 @@ fn a_model_s_document_reads_straight_from_its_archive(#[case] through: Through) 
         .expect("the model's entry reads");
     let read = source.bytes_read();
     assert_eq!(read - table, u64::from(holder.info.datasize));
-    let exported =
-        document::export_viewed(class, &bytes, PC, TextForm::Json, "m.pixels", &Views::default())
-            .expect("the model's document exports");
+    let exported = document::export_viewed(
+        class,
+        &bytes,
+        PC,
+        TextForm::Json,
+        "m.pixels",
+        &Views::default(),
+    )
+    .expect("the model's document exports");
     assert!(!exported.document.is_empty());
     let size = std::fs::metadata(rom.join(archive))
         .expect("the archive is in the folder")
@@ -107,10 +113,7 @@ fn a_large_archive_reads_its_table_and_one_entry_alone(#[case] archive: &str) {
             .read_entry(holder, &source, &cipher)
             .expect("the entry inflates to its orgsize with its Adler-32");
         let stored = read_bytes();
-        assert_eq!(
-            stored,
-            u64::from(holder.info.datasize)
-        );
+        assert_eq!(stored, u64::from(holder.info.datasize));
         eprintln!(
             "conformance: {archive}: {} read from its {stored} stored bytes to {} bytes",
             holder.info.path_text(),

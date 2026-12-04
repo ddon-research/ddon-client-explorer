@@ -15,8 +15,8 @@ use ddon_client::container::{
 use ddon_client::deps::ResourceKey;
 use ddon_client::dti::ResPathId;
 use ddon_client::index::{
-    ArchiveIndex, ByteSource, ClientBuild, Counted, Held, KeyCollision, Rescan, ResourceIndex, SourceName,
-    Stamp, TableCache,
+    ArchiveIndex, ByteSource, ClientBuild, Counted, Held, KeyCollision, Rescan, ResourceIndex,
+    SourceName, Stamp, TableCache,
 };
 use ddon_client::source::MemorySource;
 use ddon_client::{BuildNumber, Platform};
@@ -161,12 +161,8 @@ fn a_texture_resolves_in_the_fixed_order(
     #[case] own: Option<&str>,
     #[case] expected: Option<(&str, &str)>,
 ) {
-    let expected = expected.map(|(archive, content)| {
-        (
-            archive.to_owned(),
-            content.as_bytes().to_vec(),
-        )
-    });
+    let expected =
+        expected.map(|(archive, content)| (archive.to_owned(), content.as_bytes().to_vec()));
     assert_eq!(folder().resolved(path, own), expected);
 }
 
@@ -391,12 +387,7 @@ fn the_tree_lists_its_records_by_archive_and_then_in_record_order() {
     let listed: Vec<(String, String)> = tree
         .kept
         .iter()
-        .map(|holder| {
-            (
-                index.archive_of(holder).to_owned(),
-                holder.info.path_text(),
-            )
-        })
+        .map(|holder| (index.archive_of(holder).to_owned(), holder.info.path_text()))
         .collect();
     let in_em = "em/em01.arc".to_owned();
     let in_common = "game_common.arc".to_owned();

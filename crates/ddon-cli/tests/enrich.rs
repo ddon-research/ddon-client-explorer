@@ -73,15 +73,8 @@ fn enricher(translation: Option<Translation>) -> ClientEnricher {
 fn export(numbers: &[u32], views: &Views<'_>) -> (Value, Vec<Unnamed>, Vec<u8>) {
     let format = catalog::by_class("rStageList").expect("a class the schema reads");
     let bytes = stage_list(numbers);
-    let exported = document::export_viewed(
-        format,
-        &bytes,
-        PC,
-        TextForm::Json,
-        "s.pixels",
-        views,
-    )
-    .expect("exports");
+    let exported = document::export_viewed(format, &bytes, PC, TextForm::Json, "s.pixels", views)
+        .expect("exports");
     let json = serde_json::from_slice(&exported.document).expect("JSON");
     (json, exported.unnamed, exported.document)
 }
@@ -177,17 +170,10 @@ fn an_enriched_document_imports_as_the_plain_one(#[case] form: TextForm) {
         enricher: Some(&enricher),
         file: None,
     };
-    let enriched = document::export_viewed(format, &bytes, PC, form, "s.pixels", &views)
+    let enriched =
+        document::export_viewed(format, &bytes, PC, form, "s.pixels", &views).expect("exports");
+    let plain = document::export_viewed(format, &bytes, PC, form, "s.pixels", &Views::default())
         .expect("exports");
-    let plain = document::export_viewed(
-        format,
-        &bytes,
-        PC,
-        form,
-        "s.pixels",
-        &Views::default(),
-    )
-    .expect("exports");
     assert_ne!(enriched.document, plain.document);
     let unused = |_: &str| Err(std::io::Error::other("no pixels"));
     let from_enriched = document::import(&enriched.document, form, None, unused).expect("imports");

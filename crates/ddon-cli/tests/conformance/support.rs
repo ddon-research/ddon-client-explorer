@@ -44,9 +44,7 @@ pub(crate) const PC: ClientBuild = ClientBuild {
 
 /// Every archive under `rom`, by its name under it.
 pub(crate) fn archive_names(rom: &Path) -> Vec<SourceName> {
-    FsSource::archives(rom)
-        .names()
-        .expect("the archives list")
+    FsSource::archives(rom).names().expect("the archives list")
 }
 
 /// The folder's files, walked once for every check.

@@ -123,7 +123,10 @@ fn number(digits: &str) -> BuildNumber {
 
 #[rstest]
 #[case::recorded(Listed::Bytes(b"02030004"), VersionList::Recorded(number("02030004")))]
-#[case::recorded_with_a_line_end(Listed::Bytes(b"02020005\r\n"), VersionList::Recorded(number("02020005")))]
+#[case::recorded_with_a_line_end(
+    Listed::Bytes(b"02020005\r\n"),
+    VersionList::Recorded(number("02020005"))
+)]
 #[case::absent(Listed::Absent, VersionList::Absent)]
 #[case::seven_digits(Listed::Bytes(b"0203004"), VersionList::Malformed("build number `0203004` is not exactly eight digits".to_owned()))]
 #[case::not_digits(Listed::Bytes(b"2.3.0.4\n"), VersionList::Malformed("build number `2.3.0.4` is not exactly eight digits".to_owned()))]
@@ -140,11 +143,23 @@ fn the_versionlist_records_a_build_number(#[case] listed: Listed, #[case] expect
 #[rstest]
 #[case::recorded_alone("nativePC", Listed::Bytes(b"02030004"), None, Ok((Platform::Pc, Some("02030004"))))]
 #[case::recorded_and_given_alike("nativePC", Listed::Bytes(b"02030004"), Some("02030004"), Ok((Platform::Pc, Some("02030004"))))]
-#[case::recorded_and_given_unlike("nativePC", Listed::Bytes(b"02030004"), Some("01000000"), Err("the build given, 01000000, disagrees with the client folder's dlinfo/versionlist, 02030004"))]
+#[case::recorded_and_given_unlike(
+    "nativePC",
+    Listed::Bytes(b"02030004"),
+    Some("01000000"),
+    Err(
+        "the build given, 01000000, disagrees with the client folder's dlinfo/versionlist, 02030004"
+    )
+)]
 #[case::absent_and_given("nativePC", Listed::Absent, Some("01000000"), Ok((Platform::Pc, Some("01000000"))))]
 #[case::absent_alone("nativePC", Listed::Absent, None, Ok((Platform::Pc, None)))]
 #[case::malformed_and_given("nativePC", Listed::Bytes(b"x"), Some("02030004"), Ok((Platform::Pc, Some("02030004"))))]
-#[case::malformed_alone("nativePC", Listed::Bytes(b"x"), None, Err("dlinfo/versionlist: build number `x` is not exactly eight digits"))]
+#[case::malformed_alone(
+    "nativePC",
+    Listed::Bytes(b"x"),
+    None,
+    Err("dlinfo/versionlist: build number `x` is not exactly eight digits")
+)]
 #[case::the_ps4_client("nativePS4", Listed::Bytes(b"02020005"), None, Ok((Platform::Ps4, Some("02020005"))))]
 fn the_folder_s_build_is_its_platform_and_its_number(
     #[case] native: &str,

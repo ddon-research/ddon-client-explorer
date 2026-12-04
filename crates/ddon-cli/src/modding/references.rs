@@ -53,9 +53,7 @@ impl<'a> ClientLookup<'a> {
             })
             .as_ref()
             .map_err(Clone::clone)?;
-        let files = opened
-            .files()
-            .map_err(|failure| failure.to_string())?;
+        let files = opened.files().map_err(|failure| failure.to_string())?;
         let resolver = client::resolver(&files, Some(compared.archive));
         let objects = ddon_client_fs::object_table(&resolver).ok();
         let reading = Reading {

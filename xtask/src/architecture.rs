@@ -403,12 +403,7 @@ impl<'ast> Visit<'ast> for Paths {
 
 /// The paths of the source `file` (its text `text`) that name one of `modules` or an item in
 /// it, each as a violation of `rule`.
-fn naming(
-    rule: &'static str,
-    modules: &[&str],
-    file: &str,
-    text: &str,
-) -> Result<Vec<Violation>> {
+fn naming(rule: &'static str, modules: &[&str], file: &str, text: &str) -> Result<Vec<Violation>> {
     let parsed = syn::parse_file(text).with_context(|| format!("parsing {file}"))?;
     let mut paths = Paths::default();
     paths.visit_file(&parsed);
@@ -493,7 +488,9 @@ impl PublicApi {
                     .ident
                     .as_ref()
                     .map_or_else(|| at.to_string(), ToString::to_string);
-                self.add(format!("{owner}.{name}"), |names| names.visit_type(&field.ty));
+                self.add(format!("{owner}.{name}"), |names| {
+                    names.visit_type(&field.ty)
+                });
             }
         }
     }
@@ -548,7 +545,9 @@ impl<'ast> Visit<'ast> for PublicApi {
                         .ident
                         .as_ref()
                         .map_or_else(|| at.to_string(), ToString::to_string);
-                    self.add(format!("{owner}.{name}"), |names| names.visit_type(&field.ty));
+                    self.add(format!("{owner}.{name}"), |names| {
+                        names.visit_type(&field.ty)
+                    });
                 }
             }
         }

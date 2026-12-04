@@ -12,13 +12,13 @@
 
 pub mod container;
 pub mod deps;
-pub mod index;
-pub mod resolve;
-pub mod source;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enrich;
+pub mod index;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
+pub mod resolve;
+pub mod source;
 
 pub use ddon_schema::core;
 pub use ddon_schema::*;

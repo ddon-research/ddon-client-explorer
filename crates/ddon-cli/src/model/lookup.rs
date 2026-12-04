@@ -14,11 +14,11 @@ use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{EFFECT_FILE, Edge, Reading, ResourceKey};
+use ddon_client::index::{ByteSource, SourceName};
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::ModelFile;
 use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::Effect;
-use ddon_client::index::{ByteSource, SourceName};
 use ddon_client_fs::{
     ArchiveIndex, ClientArchives, ClientDirs, ClientFolder, Completeness, FsSource, Lookup, Node,
     Pinned, Resolver, Status, Strictness,

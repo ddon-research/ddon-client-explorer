@@ -112,12 +112,7 @@ fn print(index: &ArchiveIndex, out: &mut impl Write) -> Result<(), Failure> {
         writeln!(out, "skipped\t{extension}\t{count}")?;
     }
     for unindexed in index.unindexed() {
-        writeln!(
-            out,
-            "unindexed\t{}\t{}",
-            unindexed.archive,
-            unindexed.why
-        )?;
+        writeln!(out, "unindexed\t{}\t{}", unindexed.archive, unindexed.why)?;
     }
     Ok(())
 }

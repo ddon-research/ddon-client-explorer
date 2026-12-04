@@ -59,10 +59,10 @@ use ddon_client::character_edit::{CharacterEdit, EditColors, EditParam};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti::{self, ResPathId};
+use ddon_client::index::SourceName;
 use ddon_client::material::{NamedMaterial, TextureRef};
 use ddon_client::montage::color::ConstantMember;
 use ddon_client::tbl2::{CharacterEditColorDef, CharacterEditTexturePalette};
-use ddon_client::index::SourceName;
 use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource};
 use gltf::json::{Index, Texture};
 use serde::Serialize;
@@ -721,7 +721,11 @@ fn palettes(
     set: Option<PaletteSet>,
 ) -> Result<(EditPalettes, Option<TexturePalettes>), String> {
     let folder = path.parent().unwrap_or_else(|| Path::new(""));
-    let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let file = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     let source = FsSource::archives(folder);
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
     let build = ddon_client::ClientBuild {

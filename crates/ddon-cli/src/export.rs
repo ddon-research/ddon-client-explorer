@@ -18,14 +18,14 @@ use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
-use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti;
 use ddon_client::enrich::{Enricher, NameKind, ResourceFile, Resources, Translation, Unnamed};
-use ddon_client::shader::Shader;
 use ddon_client::index::ByteSource;
+use ddon_client::shader::Shader;
+use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource, entry_file};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
@@ -122,7 +122,12 @@ pub(crate) fn export(
         None => None,
     };
     let enricher = match &args.enrich {
-        Some(folder) => Some(enricher(folder, args.translation.as_deref(), args.to, build)?),
+        Some(folder) => Some(enricher(
+            folder,
+            args.translation.as_deref(),
+            args.to,
+            build,
+        )?),
         None => None,
     };
     let views = Views {
@@ -197,7 +202,9 @@ fn resources(folder: &Path, form: TextForm, build: ClientBuild) -> Resources {
     let folder = folder.to_path_buf();
     let index: OnceLock<Option<ArchiveIndex>> = OnceLock::new();
     Box::new(move |id| {
-        let index = index.get_or_init(|| archive_index(&folder, build)).as_ref()?;
+        let index = index
+            .get_or_init(|| archive_index(&folder, build))
+            .as_ref()?;
         let holder = index.holders_of_key(id).first()?;
         let path = holder.info.path_text();
         let file = entry_file(&path, &dti::extension_of(holder.info.type_id)).ok()?;
@@ -355,9 +362,8 @@ fn export_one(
         file: file.as_deref(),
         ..*views
     };
-    let exported =
-        document::export_viewed(format, &bytes, build, args.to, pixels_name, &views)
-            .map_err(|error| error.to_string())?;
+    let exported = document::export_viewed(format, &bytes, build, args.to, pixels_name, &views)
+        .map_err(|error| error.to_string())?;
     let document = with_suffix(&job.output, args.to.extension());
     let mut files = vec![(document, exported.document)];
     files.extend(exported.pixels.map(|bytes| (pixels, bytes)));

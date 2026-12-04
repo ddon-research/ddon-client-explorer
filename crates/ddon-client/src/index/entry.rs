@@ -91,7 +91,10 @@ impl Deciphering<'_> {
             }
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("{} stored bytes past the last whole block", self.pending.len()),
+                format!(
+                    "{} stored bytes past the last whole block",
+                    self.pending.len()
+                ),
             ));
         }
         self.pending.extend_from_slice(&chunk);

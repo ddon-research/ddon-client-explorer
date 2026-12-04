@@ -28,7 +28,9 @@ pub enum VersionList {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BuildError {
     /// The build given disagrees with the one the folder records.
-    #[error("the build given, {given}, disagrees with the client folder's {VERSION_LIST}, {recorded}")]
+    #[error(
+        "the build given, {given}, disagrees with the client folder's {VERSION_LIST}, {recorded}"
+    )]
     Disagrees {
         /// The build given.
         given: BuildNumber,
@@ -48,8 +50,10 @@ impl ClientDirs {
         match read(&file) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(bytes.trim_ascii());
-                text.parse()
-                    .map_or_else(|error| VersionList::Malformed(format!("{error}")), VersionList::Recorded)
+                text.parse().map_or_else(
+                    |error| VersionList::Malformed(format!("{error}")),
+                    VersionList::Recorded,
+                )
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => VersionList::Absent,
             Err(error) => VersionList::Malformed(error.to_string()),

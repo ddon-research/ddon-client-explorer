@@ -551,7 +551,9 @@ fn build_refusal(error: &ddon_client_fs::BuildError) -> String {
 /// command, without one.
 pub(crate) fn required_build(given: Option<BuildNumber>, command: &str) -> Result<String, Failure> {
     given.map(|build| build.to_string()).ok_or_else(|| {
-        Failure::Refused(format!("{command} needs --client-build, the build the mod is made for"))
+        Failure::Refused(format!(
+            "{command} needs --client-build, the build the mod is made for"
+        ))
     })
 }
 

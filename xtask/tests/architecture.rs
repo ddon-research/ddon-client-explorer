@@ -317,7 +317,11 @@ fn a_pure_crate_s_public_api_names_no_path_or_path_buf() {
         .iter()
         .filter(|package| PATHLESS.contains(&package.name.as_str()))
     {
-        assert!(pure.contains(&package.name.as_str()), "{} is pure", package.name);
+        assert!(
+            pure.contains(&package.name.as_str()),
+            "{} is pure",
+            package.name
+        );
         for (file, text) in sources(package) {
             violations.extend(path_api(&file, &text).expect("the source parses"));
         }
@@ -347,11 +351,20 @@ fn only_ddon_client_fs_among_the_library_crates_touches_the_file_system() {
 
 #[rstest]
 #[case::a_function_s_argument("pub fn f(_: &std::path::Path) {}", "fn f names Path")]
-#[case::a_function_s_result("use std::path::PathBuf; pub fn f() -> PathBuf { PathBuf::new() }", "fn f names PathBuf")]
+#[case::a_function_s_result(
+    "use std::path::PathBuf; pub fn f() -> PathBuf { PathBuf::new() }",
+    "fn f names PathBuf"
+)]
 #[case::inside_another_type("pub fn f(_: Option<&Path>) {}", "fn f names Path")]
-#[case::a_public_method("pub struct S; impl S { pub fn f(&self, _: &Path) {} }", "fn f names Path")]
+#[case::a_public_method(
+    "pub struct S; impl S { pub fn f(&self, _: &Path) {} }",
+    "fn f names Path"
+)]
 #[case::a_trait_s_method("pub trait T { fn f(&self, _: &Path); }", "fn f names Path")]
-#[case::a_trait_impl_s_method("impl From<&Path> for S { fn from(_: &Path) -> Self { S } }", "fn from names Path")]
+#[case::a_trait_impl_s_method(
+    "impl From<&Path> for S { fn from(_: &Path) -> Self { S } }",
+    "fn from names Path"
+)]
 #[case::a_public_field("pub struct S { pub dir: PathBuf }", "S.dir names PathBuf")]
 #[case::a_variant_s_field("pub enum E { A(PathBuf) }", "E::A.0 names PathBuf")]
 #[case::in_a_public_module("pub mod m { pub fn f(_: &Path) {} }", "fn f names Path")]

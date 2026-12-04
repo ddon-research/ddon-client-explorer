@@ -65,8 +65,7 @@ impl FsSource {
     }
 
     fn file(&self, name: &SourceName) -> io::Result<PathBuf> {
-        self.path(name)
-            .ok_or_else(|| no_folder(name))
+        self.path(name).ok_or_else(|| no_folder(name))
     }
 
     /// Every loose file of an indexed extension under the source's folder, but in its `rom`
@@ -132,10 +131,8 @@ impl ByteSource for FsSource {
     }
 
     fn shown(&self, name: &SourceName) -> String {
-        self.path(name).map_or_else(
-            || name.path().to_owned(),
-            |path| path.display().to_string(),
-        )
+        self.path(name)
+            .map_or_else(|| name.path().to_owned(), |path| path.display().to_string())
     }
 }
 

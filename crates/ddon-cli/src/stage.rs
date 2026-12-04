@@ -29,10 +29,10 @@ use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{EFFECT_FILE, Reading, ResourceKey};
 use ddon_client::gui_message::GuiMessage;
+use ddon_client::index::ByteSource;
 use ddon_client::shader::{Effect, Shader};
 use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_list::{Info, StageList};
-use ddon_client::index::ByteSource;
 use ddon_client_fs::{ClientArchives, ClientFolder, Holder, Node, Resolver, Strictness};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -237,11 +237,7 @@ fn name(resolver: &Resolver<'_>, message_id: u32) -> Option<String> {
 }
 
 /// The stage info entry whose `mStageNo` is `number`, the first in path order.
-fn stage_info<'a>(
-    client: &'a Client,
-    cipher: &Cipher,
-    number: u32,
-) -> Result<&'a Holder, Failure> {
+fn stage_info<'a>(client: &'a Client, cipher: &Cipher, number: u32) -> Result<&'a Holder, Failure> {
     ddon_client_fs::stage_infos(&client.index)
         .into_iter()
         .find(|holder| {

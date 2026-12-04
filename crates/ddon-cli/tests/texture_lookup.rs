@@ -15,8 +15,6 @@ use ddon_client::{ClientBuild, Platform};
 use rstest::rstest;
 use std::collections::BTreeMap;
 
-
-
 const TEXTURE: u32 = 0x241f_5deb;
 const RENDER_TARGET: u32 = 0x7808_ea10;
 const MODEL: u32 = 0x58a1_5856;
