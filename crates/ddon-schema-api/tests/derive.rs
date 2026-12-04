@@ -114,15 +114,21 @@ fn a_tuple_record_names_its_fields_and_takes_its_type_name() {
 #[derive(Debug, Clone, PartialEq, FieldTable)]
 #[field_table(record = "HEADER", version = "mVersion")]
 pub enum Synthetic {
+    /// Version 1: one word.
     #[brw(magic = 1u32)]
     V1 {
+        /// The word.
         #[brw(args_raw = ctx)]
         word: Word,
     },
+    /// Version 2, the season 2 build's: one item.
     #[brw(magic = 2u32)]
     V2(#[brw(args_raw = ctx)] Item),
+    /// A version with no layout, kept as bytes.
     Unknown {
+        /// The version.
         version: u32,
+        /// The bytes after it.
         bytes: Rest,
     },
 }

@@ -77,6 +77,11 @@
       ],
       "type": "object"
     },
+    "BuildNumber": {
+      "description": "A client build's number: exactly eight digits",
+      "pattern": "^[0-9]{8}$",
+      "type": "string"
+    },
     "Joint": {
       "additionalProperties": false,
       "description": "`rModel::JOINT_INFO`, with the joint's two matrices, which the file holds after every\njoint's `JOINT_INFO`.",
@@ -191,7 +196,7 @@
       "type": "object"
     },
     "Layout": {
-      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
         {
           "const": "pc",
@@ -661,7 +666,7 @@
           "type": "boolean"
         },
         "boundaries": {
-          "description": "Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default\nboundaries, which [`read_primitives`] replaces with the file's.",
+          "description": "Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default\nboundaries, which `read_primitives` replaces with the file's.",
           "items": {
             "$ref": "#/$defs/Boundary"
           },
@@ -884,9 +889,11 @@
     "Text": {
       "anyOf": [
         {
+          "description": "Bytes that are UTF-8.",
           "type": "string"
         },
         {
+          "description": "Bytes that are not UTF-8, as the file holds them.",
           "items": {
             "format": "uint8",
             "maximum": 255,
@@ -908,6 +915,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "build": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BuildNumber"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The client build's number the file was read in, `null` where it is not known; a\ndocument without one imports as one whose build is not known."
+    },
     "class": {
       "const": "rModel"
     },

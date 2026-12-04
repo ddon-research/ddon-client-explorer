@@ -14,7 +14,7 @@
 //! its NUL padded to a whole `f32`; none for another type. `NumParameter` is their number.
 //! `Geometry` and `Parameter` are kept as the file holds them: the load sets both, and
 //! `rRigidBody::saveCore` writes them as 0. The PS4 layout is the PC image widened by
-//! [`crate::pc32`]'s rRigidBody rules, and a PS4 file is read through the PC image it narrows
+//! `crate::pc32`'s rRigidBody rules, and a PS4 file is read through the PC image it narrows
 //! to.
 
 use crate::core::model;

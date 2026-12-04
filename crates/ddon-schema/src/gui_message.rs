@@ -20,7 +20,7 @@
 //! The model keeps each key's name with its entry, so the writer lays the names out in the
 //! entries' order and computes each name's offset and both buffer sizes; a file whose names
 //! are laid out otherwise, or whose message buffer holds more than its messages, is refused.
-//! A key's hashes, its flag, its link and the hash table derive from the names ([`keys`]): a
+//! A key's hashes, its flag, its link and the hash table derive from the names (`keys`): a
 //! document may leave them out for the writer to compute, and those it gives are checked.
 //! The strings are kept as their bytes (UTF-8 where they are, code page 932 otherwise).
 

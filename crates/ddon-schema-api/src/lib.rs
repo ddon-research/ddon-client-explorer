@@ -35,9 +35,9 @@ use std::str::FromStr;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
-    /// The Windows client's 32-bit layout.
+    /// The Windows client.
     Pc,
-    /// The PlayStation 4 client's 64-bit layout.
+    /// The PlayStation 4 client.
     Ps4,
 }
 
@@ -87,41 +87,81 @@ impl FromStr for Layout {
 /// Why a file was refused, or a model could not be written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
+    /// A value that runs past the end of the file.
     #[error("{what} at byte 0x{at:x} runs past the end")]
-    Truncated { what: &'static str, at: usize },
+    Truncated {
+        /// The value.
+        what: &'static str,
+        /// Its first byte.
+        at: usize,
+    },
+    /// A byte no field holds that is not zero, which the writer would not give back.
     #[error("{what}: byte 0x{at:x}, which no field holds, is not zero")]
-    NonZero { what: &'static str, at: usize },
+    NonZero {
+        /// The record the byte lies in.
+        what: &'static str,
+        /// The byte's offset.
+        at: usize,
+    },
+    /// Bytes after the last field.
     #[error("{count} bytes follow the last field, from byte 0x{at:x}")]
-    Trailing { at: usize, count: usize },
+    Trailing {
+        /// The first byte after the last field.
+        at: usize,
+        /// How many bytes follow it.
+        count: usize,
+    },
+    /// A value other than the one the format fixes (a magic, a version, a constant).
     #[error("{what} at byte 0x{at:x} is 0x{found:x}, not 0x{expected:x}")]
     Unexpected {
+        /// The value.
         what: &'static str,
+        /// Its first byte.
         at: usize,
+        /// The value the file holds.
         found: u64,
+        /// The value the format fixes.
         expected: u64,
     },
+    /// A model value too wide for the layout it is written in.
     #[error("{what} does not fit the layout's width")]
-    Overflow { what: &'static str },
+    Overflow {
+        /// The value.
+        what: &'static str,
+    },
+    /// A value the format does not allow.
     #[error("{what}: {why}")]
     Invalid {
+        /// The value.
         what: &'static str,
+        /// Why it is refused.
         why: &'static str,
     },
     /// A record whose field disagrees with what the rest of the model gives, or names past
     /// the list it indexes.
     #[error("{record}: {field} {why}")]
     Field {
+        /// The record.
         record: String,
+        /// The field.
         field: &'static str,
+        /// What it disagrees with.
         why: String,
     },
     /// A binary record's refusal: its reason, at its position where the read knows it.
     #[error("{why}{}", at.map_or_else(String::new, |at| format!(" at byte 0x{at:x}")))]
-    Binary { at: Option<usize>, why: String },
+    Binary {
+        /// The position of the refusal, where the read knows it.
+        at: Option<usize>,
+        /// The reason.
+        why: String,
+    },
     /// A class whose layout depends on the build, read in a build no cited range covers.
     #[error("{class}: no cited layout of its version covers build {build}")]
     UnknownBuild {
+        /// The class.
         class: &'static str,
+        /// The build read.
         build: ClientBuild,
     },
     /// A typed view of a file kept as bytes: its version has no cited layout.
@@ -129,8 +169,11 @@ pub enum Error {
         "{class}: version {word} has no cited layout (build {build}); the file is kept as bytes"
     )]
     UncitedVersion {
+        /// The class.
         class: &'static str,
+        /// The file's version word.
         word: u32,
+        /// The build read.
         build: ClientBuild,
     },
 }
@@ -180,7 +223,9 @@ pub fn wide(value: usize) -> u64 {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(untagged)]
 pub enum Text {
+    /// Bytes that are UTF-8.
     Utf8(String),
+    /// Bytes that are not UTF-8, as the file holds them.
     Bytes(Vec<u8>),
 }
 
@@ -230,6 +275,6 @@ pub struct FieldRow {
     pub offset: Option<usize>,
     /// Its width in the file, `None` for a variable one (a string, a counted list).
     pub width: Option<usize>,
-    /// Its offset in the class in memory, where the source gives one.
+    /// Its offset in the class in memory where the source gives one.
     pub member_offset: Option<usize>,
 }

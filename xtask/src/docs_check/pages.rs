@@ -7,7 +7,7 @@
 //!
 //! What the page says of the file: a member whose `Meaning` begins "*Not in the file:*" (or
 //! whose `Read` is "not read") is not in it; a `Read` cell `3: …` is the member's place among
-//! its type's own reads; an "In the file" paragraph "its own reads → [`cBase`]'s reads" orders
+//! its type's own reads; an "In the file" paragraph "its own reads → \[`cBase`\]'s reads" orders
 //! the types' reads; and each table and paragraph of the "Inner workings" section is a
 //! statement of the reads' order, the members it names in turn.
 
@@ -20,7 +20,9 @@ pub struct Member {
     pub offset: usize,
     /// A bit-field's first bit, from `0x74, bit 0`.
     pub bit: Option<u32>,
+    /// The member's name.
     pub name: String,
+    /// The member's type, as the page spells it.
     pub kind: String,
     /// The `Size` column, as written: `32`, `24 bits`, or `None` when empty.
     pub size: Option<String>,
@@ -46,6 +48,7 @@ pub struct TypeTable {
     pub name: String,
     /// Its direct bases, from the page's base chain or the nested type's "bases" line.
     pub bases: Vec<String>,
+    /// Its members, in the table's order.
     pub members: Vec<Member>,
 }
 
@@ -58,6 +61,7 @@ pub struct Page {
     pub header: Option<String>,
     /// The title type's base chain, from the "Base chain" row: the type, its base, …
     pub chain: Vec<String>,
+    /// The member tables of the page's types.
     pub types: Vec<TypeTable>,
     /// Why a section's member list could not be read, one reason per section.
     pub unparsed: Vec<String>,

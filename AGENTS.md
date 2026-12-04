@@ -5,14 +5,15 @@ every agent; `CLAUDE.md` imports this file.
 
 ## Commands
 
-- `cargo xtask fmt | lint | test | deny | coverage | conformance | check`.
+- `cargo xtask fmt | lint | test | doc | public-api [--check] | deny | coverage | conformance |
+  check`.
 - **A change's gate** is `cargo xtask check` and `cargo xtask conformance <the families it
   touched>`; a change is done when both pass.
-  - `check` is what CI runs: `schemas --check`, `lint`, `deny` and `coverage`. It runs no test
-    that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and `test` take
-    the variable out of their run, so the client suite reports `unavailable`). It prints each
-    step's time and names the step that fails: 146 s with warm builds (coverage 142 s), and
-    310 s when lint and coverage's instrumented build start cold.
+  - `check` is what CI runs: `schemas --check`, `lint`, `doc`, `deny` and `coverage`. It runs
+    no test that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and
+    `test` take the variable out of their run, so the client suite reports `unavailable`).
+    It prints each step's time and names the step that fails: about 350 s with warm builds,
+    520 s with doc and coverage's instrumented build cold.
   - `conformance <filter>...` runs the conformance rows its filters name, in a debug build,
     with `DDON_CLIENT_DIR` naming the client folder. A filter is a family (a module of
     `crates/ddon-cli/tests/conformance`) or a part of a test's name; a name that is neither is
@@ -34,10 +35,16 @@ every agent; `CLAUDE.md` imports this file.
   is written under the checkout.
 - `lint` runs rustfmt, clippy at `-D warnings`, ast-grep's rule tests and rules
   (`.ast-grep/`, `sgconfig.yml`) and the 800-line pin.
+- `doc` builds every crate's API documentation with every feature at `-D warnings` (the
+  rustdoc lints in `[workspace.lints]`), runs the doc tests, then `public-api --check`: each
+  library crate's public API, listed by `cargo public-api`, against its snapshot in
+  `xtask/public-api/`. An item gone or changed fails; an item added is listed and passes.
+  `cargo xtask public-api` writes the snapshots, for a deliberate break and to take in what
+  was added.
 - The generators: `cargo xtask tbl2 --source <data> [--check]` and
   `cargo xtask dti --source <docs> [--check]`.
 - Direct Cargo calls use `--locked`. The tools: `cargo install --locked cargo-deny
-  cargo-llvm-cov ast-grep`.
+  cargo-llvm-cov ast-grep cargo-public-api`.
 
 ## Architecture
 
@@ -54,6 +61,25 @@ every agent; `CLAUDE.md` imports this file.
   a rebuild cost.
 - Third-party code is a dependency (crates.io, or a git dependency on a fork whose README
   states the patch), never a source copy in this repository.
+- **The architecture tests** (`xtask/tests/architecture.rs`) state the rules, one named test
+  each, over `cargo metadata` and the sources (`xtask::architecture`): each crate depends only
+  on the workspace crates its row of `xtask/architecture/crates.tsv` allows; a crate depends
+  only on the layers its layer may use (pure, adapter, app, tool, test kit; a test kit only as
+  a dev-dependency); a heavy third-party crate stays in the crates its row of
+  `xtask/architecture/externals.tsv` names; a pure crate's sources name no `std::fs`,
+  `std::env`, `std::process` or `std::net` path. A failure names the rule and the edge or
+  path. The rules are per crate, so a crate's modules (one per format version, say) are free
+  within them.
+  - A new crate is a row of `crates.tsv` (its layer, its dependencies, its dev-dependencies);
+    a heavy dependency is a row of `externals.tsv` and an entry of `deny.toml`'s
+    `[bans] deny` with its `wrappers`; a pure crate gets a copy of
+    `crates/ddon-client/clippy.toml` (its `disallowed-methods` and `disallowed-types`).
+  - A new rule is a function in `xtask/src/architecture.rs` that returns its violations, a
+    test that runs it over the workspace, and a planted-violation row in the test's table
+    that it fails.
+  - The lint-level backstops: clippy's disallowed lists in a pure crate's `clippy.toml`
+    (clippy reads that file in place of the workspace's, so it repeats the budgets), and
+    cargo-deny's `wrappers` (only the crates named may depend on the banned crate directly).
 
 ## Rust
 

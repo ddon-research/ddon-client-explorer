@@ -46,7 +46,9 @@ pub const NOT_NARROWED: Error = Error::Invalid {
 
 /// A class's two translations, between its whole PC and PS4 images.
 pub struct Crossing {
+    /// The whole PC image widened to the PS4 layout.
     pub to_ps4: fn(&[u8]) -> Result<Vec<u8>, Refused>,
+    /// The whole PS4 image narrowed to the PC layout.
     pub to_pc: fn(&[u8]) -> Result<Vec<u8>, Refused>,
 }
 

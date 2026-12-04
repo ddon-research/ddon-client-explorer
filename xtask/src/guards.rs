@@ -14,25 +14,31 @@ pub const ALLOW_DIR: &str = ".ast-grep/allow";
 /// One finding of `ast-grep scan --json=stream`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
+    /// The rule's id.
     pub rule: String,
     /// The file's path under the workspace root, with `/` separators.
     pub file: String,
     /// The first line of the match, counted from 1.
     pub line: u64,
+    /// The rule's message.
     pub message: String,
 }
 
 /// A rule's allowlist: the files whose findings are its backlog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Allowlist {
+    /// The rule's id.
     pub rule: String,
+    /// The files, with `/` separators.
     pub files: BTreeSet<String>,
 }
 
 /// A rule and a file of its allowlist.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Listed {
+    /// The rule's id.
     pub rule: String,
+    /// The file, with `/` separators.
     pub file: String,
 }
 

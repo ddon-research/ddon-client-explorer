@@ -16,6 +16,46 @@
 //!   reads and writes back. On a struct it makes a class whose format has no version.
 //! - `#[model]` gives a type a document holds its serde form and its JSON Schema, refusing a
 //!   key the type does not have.
+//!
+//! The expansions name the schema's types by their paths in `ddon_schema_api`, which re-exports
+//! the derives in `ddon_schema_api::core`; use them through it.
+//!
+//! # Example
+//!
+//! A record's field table in each layout, its pointer-wide word four bytes in the PC layout
+//! and eight in the PS4's:
+//!
+//! ```
+//! use binrw::binrw;
+//! use ddon_schema_api::Layout;
+//! use ddon_schema_api::core::{ReadContext, FieldTable, Word};
+//!
+//! /// A count, then a pointer.
+//! #[derive(FieldTable)]
+//! #[binrw]
+//! #[brw(little, import_raw(ctx: ReadContext))]
+//! struct Node {
+//!     #[field(name = "mCount")]
+//!     count: u32,
+//!     #[brw(args_raw = ctx)]
+//!     next: Word,
+//! }
+//!
+//! let columns = |layout| {
+//!     Node::field_table(layout)
+//!         .into_iter()
+//!         .map(|row| (row.name, row.kind, row.offset, row.width))
+//!         .collect::<Vec<_>>()
+//! };
+//! assert_eq!(
+//!     columns(Layout::Pc),
+//!     [("mCount", "u32", Some(0), Some(4)), ("next", "u32", Some(4), Some(4))]
+//! );
+//! assert_eq!(
+//!     columns(Layout::Ps4),
+//!     [("mCount", "u32", Some(0), Some(4)), ("next", "u64", Some(4), Some(8))]
+//! );
+//! ```
 
 mod attrs;
 mod field_table;

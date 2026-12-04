@@ -42,6 +42,16 @@ enum Task {
     /// Every crate's tests, without the client folder: `DDON_CLIENT_DIR` is removed from the
     /// run's environment, so the client suites report `unavailable`.
     Test,
+    /// The API documentation of every crate with every feature, its warnings refused, then
+    /// the doc tests and `public-api --check`.
+    Doc,
+    /// The library crates' public APIs against their committed snapshots (`xtask/public-api`):
+    /// an item gone or changed fails, an item added is listed. Without `--check`, writes them.
+    PublicApi {
+        /// Checks the snapshots, writing nothing.
+        #[arg(long)]
+        check: bool,
+    },
     /// cargo-deny: licences, advisories, bans and sources.
     Deny,
     /// The tests, instrumented, with 80% line coverage for the workspace and each crate. The
@@ -56,7 +66,7 @@ enum Task {
         /// module's tests alone) or a part of a test's name.
         filters: Vec<String>,
     },
-    /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests without the
+    /// `schemas --check`, `lint`, `doc`, `deny` and `coverage` (which runs the tests without the
     /// client folder): the gate. It runs no suite that reads the client folder, whatever
     /// `DDON_CLIENT_DIR` says; its last line names `conformance` for those. Each step's time
     /// is printed after it.
@@ -127,6 +137,8 @@ fn run(task: Task) -> Result<()> {
             &["test", "--workspace", "--locked"],
             ClientEnv::Remove,
         ),
+        Task::Doc => doc(&root).and_then(|()| public_api(&root, Mode::Check)),
+        Task::PublicApi { check } => public_api(&root, mode(check)),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
         Task::Coverage => coverage::run(&root),
         Task::Conformance { filters } => conformance(&root, &filters),
@@ -136,6 +148,7 @@ fn run(task: Task) -> Result<()> {
                 let task = match planned {
                     Step::Schemas => Task::Schemas { check: true },
                     Step::Lint => Task::Lint,
+                    Step::Doc => Task::Doc,
                     Step::Deny => Task::Deny,
                     Step::Coverage => Task::Coverage,
                 };
@@ -228,6 +241,81 @@ fn docs_check(args: &DocsCheckArgs) -> Result<()> {
 /// The generators' mode from their `--check` flag.
 fn mode(check: bool) -> Mode {
     if check { Mode::Check } else { Mode::Write }
+}
+
+/// `cargo doc` of every crate with every feature, a rustdoc warning refused, then the doc
+/// tests without the client folder.
+fn doc(root: &Path) -> Result<()> {
+    let args = [
+        "doc",
+        "--workspace",
+        "--no-deps",
+        "--all-features",
+        "--locked",
+    ];
+    eprintln!(
+        "xtask: RUSTDOCFLAGS=\"-D warnings\" cargo {}",
+        args.join(" ")
+    );
+    let status = Command::new("cargo")
+        .args(args)
+        .env("RUSTDOCFLAGS", "-D warnings")
+        .current_dir(root)
+        .status()
+        .map_err(|error| missing("cargo", error))?;
+    if !status.success() {
+        bail!("`cargo {}` failed ({status})", args.join(" "));
+    }
+    tool(
+        root,
+        "cargo",
+        &["test", "--doc", "--workspace", "--all-features", "--locked"],
+        ClientEnv::Remove,
+    )
+}
+
+/// Each library crate's public API, from `cargo public-api`, written into its snapshot or
+/// checked against it.
+fn public_api(root: &Path, mode: Mode) -> Result<()> {
+    use xtask::public_api::{CRATES, SNAPSHOT_DIR, compare, report};
+    let dir = root.join(SNAPSHOT_DIR);
+    let mut failed = Vec::new();
+    for krate in CRATES {
+        let current = listed(
+            root,
+            &["public-api", "-p", krate, "-sss"].map(str::to_owned),
+        )
+        .context("`cargo public-api` lists the API; install it with `cargo install --locked cargo-public-api`")?;
+        let path = dir.join(format!("{krate}.txt"));
+        match mode {
+            Mode::Write => {
+                std::fs::create_dir_all(&dir)
+                    .with_context(|| format!("creating {}", dir.display()))?;
+                std::fs::write(&path, &current)
+                    .with_context(|| format!("writing {}", path.display()))?;
+                eprintln!("xtask: wrote {}", path.display());
+            }
+            Mode::Check => {
+                let snapshot = std::fs::read_to_string(&path)
+                    .with_context(|| format!("reading {}", path.display()))?;
+                let comparison = compare(&snapshot, &current);
+                for line in report(krate, &comparison) {
+                    eprintln!("xtask: {line}");
+                }
+                if !comparison.passes() {
+                    failed.push(krate);
+                }
+            }
+        }
+    }
+    if !failed.is_empty() {
+        bail!(
+            "public API items gone from {}: a deliberate break writes the snapshots again with \
+             `cargo xtask public-api`",
+            failed.join(", ")
+        );
+    }
+    Ok(())
 }
 
 fn lint(root: &Path) -> Result<()> {

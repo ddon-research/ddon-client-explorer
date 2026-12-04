@@ -109,7 +109,7 @@ pub enum PaletteVariants {
     #[default]
     Off,
     /// Those, and each other row of a palette as a `KHR_materials_variants` variant of the
-    /// materials whose baked colour it gives ([`super::edit_variants`]).
+    /// materials whose baked colour it gives (`super::edit_variants`).
     EachRow,
 }
 

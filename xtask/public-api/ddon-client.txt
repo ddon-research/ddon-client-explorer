@@ -1,0 +1,445 @@
+pub mod ddon_client
+pub use ddon_client::<<ddon_schema::*>>
+pub use ddon_client::core
+pub mod ddon_client::container
+pub enum ddon_client::container::ArcKind
+pub ddon_client::container::ArcKind::Ciphered
+pub ddon_client::container::ArcKind::Ids
+pub ddon_client::container::ArcKind::Plain
+impl ddon_client::container::ArcKind
+pub const ddon_client::container::ArcKind::ALL: [Self; 3]
+pub const fn ddon_client::container::ArcKind::name(self) -> &'static str
+impl binrw::meta::ReadEndian for ddon_client::container::ArcKind
+pub const ddon_client::container::ArcKind::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_client::container::ArcKind
+pub const ddon_client::container::ArcKind::ENDIAN: binrw::meta::EndianKind
+pub enum ddon_client::container::Archive
+pub ddon_client::container::Archive::Ids(ddon_client::container::IdList)
+pub ddon_client::container::Archive::Resources(ddon_client::container::ResourceArchive)
+impl ddon_client::container::Archive
+pub fn ddon_client::container::Archive::kind(&self) -> ddon_client::container::ArcKind
+pub fn ddon_client::container::Archive::read(&[u8], &ddon_client::container::Cipher) -> core::result::Result<Self, ddon_client::container::ContainerError>
+pub fn ddon_client::container::Archive::write(&self, &ddon_client::container::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client::container::ContainerError>
+pub enum ddon_client::container::ArchiveTable
+pub ddon_client::container::ArchiveTable::Ids(ddon_client::container::IdList)
+pub ddon_client::container::ArchiveTable::Resources
+pub ddon_client::container::ArchiveTable::Resources::ciphering: ddon_client::container::Ciphering
+pub ddon_client::container::ArchiveTable::Resources::records: alloc::vec::Vec<ddon_client::container::ResourceInfo>
+pub ddon_client::container::ArchiveTable::Resources::version: u16
+impl ddon_client::container::ArchiveTable
+pub fn ddon_client::container::ArchiveTable::byte_len(&self) -> usize
+pub fn ddon_client::container::ArchiveTable::len_of(ddon_client::container::ArcHeader) -> usize
+pub fn ddon_client::container::ArchiveTable::read(&[u8], &ddon_client::container::Cipher) -> core::result::Result<Self, ddon_client::container::ContainerError>
+pub enum ddon_client::container::Ciphering
+pub ddon_client::container::Ciphering::Blowfish
+pub ddon_client::container::Ciphering::Plain
+pub enum ddon_client::container::ContainerError
+pub ddon_client::container::ContainerError::Inflate(alloc::string::String)
+pub ddon_client::container::ContainerError::KeyLength
+pub ddon_client::container::ContainerError::Malformed(alloc::string::String)
+pub ddon_client::container::ContainerError::NonZeroGap
+pub ddon_client::container::ContainerError::NonZeroGap::offset: usize
+pub ddon_client::container::ContainerError::OrgSize
+pub ddon_client::container::ContainerError::OrgSize::inflated: usize
+pub ddon_client::container::ContainerError::OrgSize::orgsize: usize
+pub ddon_client::container::ContainerError::OutOfBounds
+pub ddon_client::container::ContainerError::OutOfBounds::len: usize
+pub ddon_client::container::ContainerError::OutOfBounds::offset: usize
+pub ddon_client::container::ContainerError::OutOfBounds::size: usize
+pub ddon_client::container::ContainerError::PartialBlock
+pub ddon_client::container::ContainerError::PartialBlock::len: usize
+pub ddon_client::container::ContainerError::SharedBytes
+pub ddon_client::container::ContainerError::SharedBytes::entry: alloc::string::String
+pub ddon_client::container::ContainerError::SharedBytes::offset: usize
+pub ddon_client::container::ContainerError::ShortPrefix
+pub ddon_client::container::ContainerError::ShortPrefix::have: usize
+pub ddon_client::container::ContainerError::ShortPrefix::needed: usize
+pub ddon_client::container::ContainerError::StreamContent
+pub ddon_client::container::ContainerError::TooLarge
+pub ddon_client::container::ContainerError::TooLarge::field: &'static str
+pub ddon_client::container::ContainerError::TooLarge::value: usize
+pub ddon_client::container::ContainerError::TrailingBytes
+pub ddon_client::container::ContainerError::TrailingBytes::extra: usize
+pub enum ddon_client::container::Direction
+pub ddon_client::container::Direction::Decipher
+pub ddon_client::container::Direction::Encipher
+pub enum ddon_client::container::Recompression
+pub ddon_client::container::Recompression::Measure
+pub ddon_client::container::Recompression::Skip
+pub enum ddon_client::container::RoundTrip
+pub ddon_client::container::RoundTrip::Differs
+pub ddon_client::container::RoundTrip::Differs::offset: usize
+pub ddon_client::container::RoundTrip::Identical
+pub ddon_client::container::RoundTrip::Refused(ddon_client::container::ContainerError)
+pub struct ddon_client::container::ArcHeader
+pub ddon_client::container::ArcHeader::kind: ddon_client::container::ArcKind
+pub ddon_client::container::ArcHeader::resource_num: u16
+pub ddon_client::container::ArcHeader::version: u16
+impl binrw::meta::ReadEndian for ddon_client::container::ArcHeader
+pub const ddon_client::container::ArcHeader::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_client::container::ArcHeader
+pub const ddon_client::container::ArcHeader::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_client::container::ArchiveCheck
+pub ddon_client::container::ArchiveCheck::entries: usize
+pub ddon_client::container::ArchiveCheck::failures: alloc::vec::Vec<ddon_client::container::EntryFailure>
+pub ddon_client::container::ArchiveCheck::inflated: usize
+pub ddon_client::container::ArchiveCheck::kind: core::option::Option<ddon_client::container::ArcKind>
+pub ddon_client::container::ArchiveCheck::not_reproduced: core::option::Option<alloc::vec::Vec<alloc::string::String>>
+pub ddon_client::container::ArchiveCheck::round_trip: ddon_client::container::RoundTrip
+pub ddon_client::container::ArchiveCheck::version: core::option::Option<u16>
+pub struct ddon_client::container::Cipher(_)
+impl ddon_client::container::Cipher
+pub fn ddon_client::container::Cipher::apply(&self, &mut [u8], ddon_client::container::Direction) -> core::result::Result<(), ddon_client::container::ContainerError>
+pub fn ddon_client::container::Cipher::pc() -> core::result::Result<Self, ddon_client::container::ContainerError>
+pub struct ddon_client::container::Entry
+impl ddon_client::container::Entry
+pub fn ddon_client::container::Entry::inflate(&self) -> core::result::Result<ddon_client::container::Inflated, ddon_client::container::ContainerError>
+pub fn ddon_client::container::Entry::info(&self) -> &ddon_client::container::ResourceInfo
+pub fn ddon_client::container::Entry::new(ddon_client::container::EntryName<'_>, &[u8]) -> core::result::Result<Self, ddon_client::container::ContainerError>
+pub fn ddon_client::container::Entry::recompresses_to_stored(&self, &[u8]) -> bool
+pub fn ddon_client::container::Entry::set_content(&mut self, &[u8]) -> core::result::Result<(), ddon_client::container::ContainerError>
+pub fn ddon_client::container::Entry::set_offset(&mut self, u32)
+pub fn ddon_client::container::Entry::stored(&self) -> &[u8]
+pub fn ddon_client::container::Entry::with_stream(ddon_client::container::EntryName<'_>, &[u8], alloc::vec::Vec<u8>) -> core::result::Result<Self, ddon_client::container::ContainerError>
+pub struct ddon_client::container::EntryFailure
+pub ddon_client::container::EntryFailure::error: ddon_client::container::ContainerError
+pub ddon_client::container::EntryFailure::path: alloc::string::String
+pub struct ddon_client::container::EntryName<'a>
+pub ddon_client::container::EntryName::path: &'a str
+pub ddon_client::container::EntryName::quality: u8
+pub ddon_client::container::EntryName::type_id: u32
+pub struct ddon_client::container::IdList
+pub ddon_client::container::IdList::ids: alloc::vec::Vec<u64>
+pub ddon_client::container::IdList::version: u16
+impl ddon_client::container::IdList
+pub fn ddon_client::container::IdList::new(alloc::vec::Vec<u64>) -> Self
+pub struct ddon_client::container::Inflated
+pub ddon_client::container::Inflated::data: alloc::vec::Vec<u8>
+pub ddon_client::container::Inflated::stream_len: usize
+pub struct ddon_client::container::PackedSize
+impl ddon_client::container::PackedSize
+pub const fn ddon_client::container::PackedSize::from_bytes([u8; 4]) -> Self
+pub const fn ddon_client::container::PackedSize::into_bytes(self) -> [u8; 4]
+impl ddon_client::container::PackedSize
+pub const fn ddon_client::container::PackedSize::new() -> Self
+impl ddon_client::container::PackedSize
+pub fn ddon_client::container::PackedSize::orgsize(&self) -> <modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::InOut
+pub fn ddon_client::container::PackedSize::orgsize_or_err(&self) -> core::result::Result<<modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::InOut, modular_bitfield::error::InvalidBitPattern<<modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::Bytes>>
+pub fn ddon_client::container::PackedSize::quality(&self) -> <modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::InOut
+pub fn ddon_client::container::PackedSize::quality_or_err(&self) -> core::result::Result<<modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::InOut, modular_bitfield::error::InvalidBitPattern<<modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::Bytes>>
+pub fn ddon_client::container::PackedSize::set_orgsize(&mut self, <modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::InOut)
+pub fn ddon_client::container::PackedSize::set_orgsize_checked(&mut self, <modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::InOut) -> core::result::Result<(), modular_bitfield::error::OutOfBounds>
+pub fn ddon_client::container::PackedSize::set_quality(&mut self, <modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::InOut)
+pub fn ddon_client::container::PackedSize::set_quality_checked(&mut self, <modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::InOut) -> core::result::Result<(), modular_bitfield::error::OutOfBounds>
+pub fn ddon_client::container::PackedSize::with_orgsize(self, <modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::InOut) -> Self
+pub fn ddon_client::container::PackedSize::with_orgsize_checked(self, <modular_bitfield::specifiers::B29 as modular_bitfield::Specifier>::InOut) -> core::result::Result<Self, modular_bitfield::error::OutOfBounds>
+pub fn ddon_client::container::PackedSize::with_quality(self, <modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::InOut) -> Self
+pub fn ddon_client::container::PackedSize::with_quality_checked(self, <modular_bitfield::specifiers::B3 as modular_bitfield::Specifier>::InOut) -> core::result::Result<Self, modular_bitfield::error::OutOfBounds>
+impl core::convert::From<[u8; 4]> for ddon_client::container::PackedSize
+pub fn ddon_client::container::PackedSize::from([u8; 4]) -> Self
+impl core::convert::From<ddon_client::container::PackedSize> for [u8; 4]
+pub fn [u8; 4]::from(ddon_client::container::PackedSize) -> Self
+impl core::fmt::Debug for ddon_client::container::PackedSize
+pub fn ddon_client::container::PackedSize::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl modular_bitfield::private::checks::CheckFillsUnalignedBits for ddon_client::container::PackedSize
+pub type ddon_client::container::PackedSize::CheckType = modular_bitfield::private::checks::BitCount</// `RESOURCE_INFO`'s word at 0x48: `orgsize:29`, then `quality:3`.
+    #[bitfield(bits = 32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct PackedSize {
+        /// The entry's size after decompression, bits 0-28.
+        pub orgsize: B29,
+        /// A quality added to the archive's own, bits 29-31.
+        pub quality: B3,
+    }>
+pub struct ddon_client::container::ResourceArchive
+pub ddon_client::container::ResourceArchive::ciphering: ddon_client::container::Ciphering
+pub ddon_client::container::ResourceArchive::entries: alloc::vec::Vec<ddon_client::container::Entry>
+pub ddon_client::container::ResourceArchive::version: u16
+impl ddon_client::container::ResourceArchive
+pub fn ddon_client::container::ResourceArchive::has_fresh_layout(&self) -> bool
+pub fn ddon_client::container::ResourceArchive::is_empty(&self) -> bool
+pub fn ddon_client::container::ResourceArchive::kind(&self) -> ddon_client::container::ArcKind
+pub fn ddon_client::container::ResourceArchive::len(&self) -> usize
+pub fn ddon_client::container::ResourceArchive::new(ddon_client::container::Ciphering) -> Self
+pub fn ddon_client::container::ResourceArchive::relayout(&mut self) -> core::result::Result<(), ddon_client::container::ContainerError>
+pub fn ddon_client::container::ResourceArchive::table_end(&self) -> usize
+pub struct ddon_client::container::ResourceInfo
+pub ddon_client::container::ResourceInfo::datasize: u32
+pub ddon_client::container::ResourceInfo::offset: u32
+pub ddon_client::container::ResourceInfo::path: [u8; 64]
+pub ddon_client::container::ResourceInfo::size: ddon_client::container::PackedSize
+pub ddon_client::container::ResourceInfo::type_id: u32
+impl ddon_client::container::ResourceInfo
+pub fn ddon_client::container::ResourceInfo::path_text(&self) -> alloc::string::String
+impl ddon_client::container::ResourceInfo
+pub fn ddon_client::container::ResourceInfo::resource_key(&self) -> ddon_schema::dti::ResPathId
+pub fn ddon_client::container::ResourceInfo::stored_range(&self) -> (u64, usize)
+impl binrw::meta::ReadEndian for ddon_client::container::ResourceInfo
+pub const ddon_client::container::ResourceInfo::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_client::container::ResourceInfo
+pub const ddon_client::container::ResourceInfo::ENDIAN: binrw::meta::EndianKind
+pub const ddon_client::container::BLOCK_SIZE: usize
+pub const ddon_client::container::DATA_ALIGNMENT: usize
+pub const ddon_client::container::DATA_VERSION: u16
+pub const ddon_client::container::HEADER_SIZE: usize
+pub const ddon_client::container::LEVEL6_HEADER: [u8; 2]
+pub const ddon_client::container::PATH_SIZE: usize
+pub const ddon_client::container::RESOURCE_INFO_SIZE: usize
+pub const ddon_client::container::STORED_ALIGNMENT: usize
+pub fn ddon_client::container::check(&[u8], &ddon_client::container::Cipher, ddon_client::container::Recompression) -> ddon_client::container::ArchiveCheck
+pub fn ddon_client::container::deflate(&[u8]) -> alloc::vec::Vec<u8>
+pub fn ddon_client::container::entry_content(&ddon_client::container::ResourceInfo, &[u8], ddon_client::container::Ciphering, &ddon_client::container::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client::container::ContainerError>
+pub fn ddon_client::container::inflate(&[u8], usize) -> core::result::Result<ddon_client::container::Inflated, ddon_client::container::ContainerError>
+pub fn ddon_client::container::slice_at(&[u8], usize, usize) -> core::result::Result<&[u8], ddon_client::container::ContainerError>
+pub mod ddon_client::deps
+pub enum ddon_client::deps::Edge
+pub ddon_client::deps::Edge::ArchiveList
+pub ddon_client::deps::Edge::BodyPreset
+pub ddon_client::deps::Edge::BodyPreset::part: alloc::string::String
+pub ddon_client::deps::Edge::Camera
+pub ddon_client::deps::Edge::Camera::role: alloc::string::String
+pub ddon_client::deps::Edge::Collision
+pub ddon_client::deps::Edge::Collision::index: u8
+pub ddon_client::deps::Edge::Collision::role: alloc::string::String
+pub ddon_client::deps::Edge::Condition
+pub ddon_client::deps::Edge::Condition::id: i32
+pub ddon_client::deps::Edge::Effect
+pub ddon_client::deps::Edge::EffectProvider
+pub ddon_client::deps::Edge::Enemy
+pub ddon_client::deps::Edge::Enemy::id: i32
+pub ddon_client::deps::Edge::EquipModel
+pub ddon_client::deps::Edge::EquipModel::slot: alloc::string::String
+pub ddon_client::deps::Edge::FacePreset
+pub ddon_client::deps::Edge::FacePreset::part: alloc::string::String
+pub ddon_client::deps::Edge::LayoutFile
+pub ddon_client::deps::Edge::LayoutFile::archive: alloc::string::String
+pub ddon_client::deps::Edge::LayoutUnit
+pub ddon_client::deps::Edge::LayoutUnit::id: i32
+pub ddon_client::deps::Edge::ListNode
+pub ddon_client::deps::Edge::ListNode::name: alloc::string::String
+pub ddon_client::deps::Edge::Location
+pub ddon_client::deps::Edge::Material
+pub ddon_client::deps::Edge::Montage
+pub ddon_client::deps::Edge::NaviMesh
+pub ddon_client::deps::Edge::Npc
+pub ddon_client::deps::Edge::Npc::id: i32
+pub ddon_client::deps::Edge::Occluder
+pub ddon_client::deps::Edge::OmCollision
+pub ddon_client::deps::Edge::OmModel
+pub ddon_client::deps::Edge::OmResource
+pub ddon_client::deps::Edge::OmResource::member: alloc::string::String
+pub ddon_client::deps::Edge::Palette
+pub ddon_client::deps::Edge::Palette::kind: alloc::string::String
+pub ddon_client::deps::Edge::PartsList
+pub ddon_client::deps::Edge::PartsList::kind: alloc::string::String
+pub ddon_client::deps::Edge::Scheduler
+pub ddon_client::deps::Edge::Scheduler::role: alloc::string::String
+pub ddon_client::deps::Edge::SchedulerUnit
+pub ddon_client::deps::Edge::SchedulerUnit::name: alloc::string::String
+pub ddon_client::deps::Edge::SchedulerUnit::prop: alloc::string::String
+pub ddon_client::deps::Edge::SoundArea
+pub ddon_client::deps::Edge::StartPos
+pub ddon_client::deps::Edge::Texture
+pub ddon_client::deps::Edge::Texture::slot: alloc::string::String
+pub ddon_client::deps::Edge::WayPoint
+pub ddon_client::deps::Edge::WeaponOffset
+pub ddon_client::deps::Edge::WeaponOffset::table: alloc::string::String
+pub ddon_client::deps::Edge::Weather
+pub ddon_client::deps::Edge::Weather::role: alloc::string::String
+pub ddon_client::deps::Edge::Zone
+pub ddon_client::deps::Edge::Zone::index: core::option::Option<u8>
+pub ddon_client::deps::Edge::Zone::role: alloc::string::String
+impl core::fmt::Display for ddon_client::deps::Edge
+pub fn ddon_client::deps::Edge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ddon_client::deps::Need
+pub ddon_client::deps::Need::NotApplied(&'static str)
+pub ddon_client::deps::Need::Required
+pub ddon_client::deps::Need::WherePresent
+pub enum ddon_client::deps::ReferenceError
+pub ddon_client::deps::ReferenceError::NoTable
+pub ddon_client::deps::ReferenceError::NoTable::table: &'static str
+pub ddon_client::deps::ReferenceError::Read(ddon_schema_api::Error)
+pub ddon_client::deps::ReferenceError::UnknownClass
+pub ddon_client::deps::ReferenceError::UnknownClass::class: alloc::string::String
+pub ddon_client::deps::ReferenceError::Version
+pub ddon_client::deps::ReferenceError::Version::class: &'static str
+pub ddon_client::deps::ReferenceError::Version::version: u32
+pub enum ddon_client::deps::ResourceKey
+pub ddon_client::deps::ResourceKey::File(alloc::string::String)
+pub ddon_client::deps::ResourceKey::Id(ddon_schema::dti::ResPathId)
+pub ddon_client::deps::ResourceKey::Path
+pub ddon_client::deps::ResourceKey::Path::path: alloc::string::String
+pub ddon_client::deps::ResourceKey::Path::type_id: u32
+pub ddon_client::deps::ResourceKey::Record
+pub ddon_client::deps::ResourceKey::Record::id: i64
+pub ddon_client::deps::ResourceKey::Record::table: alloc::boxed::Box<ddon_client::deps::ResourceKey>
+impl ddon_client::deps::ResourceKey
+pub fn ddon_client::deps::ResourceKey::of_class(&str, &str) -> core::option::Option<Self>
+pub fn ddon_client::deps::ResourceKey::type_id(&self) -> core::option::Option<u32>
+impl core::fmt::Display for ddon_client::deps::ResourceKey
+pub fn ddon_client::deps::ResourceKey::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_client::deps::Named<'a>
+pub ddon_client::deps::Named::bytes: &'a [u8]
+pub ddon_client::deps::Named::path: &'a str
+pub ddon_client::deps::Named::type_id: u32
+pub struct ddon_client::deps::Reading<'a>
+pub ddon_client::deps::Reading::effect: core::option::Option<&'a ddon_schema::shader::Effect>
+pub ddon_client::deps::Reading::layout: ddon_schema_api::Layout
+pub ddon_client::deps::Reading::objects: core::option::Option<&'a ddon_schema::om_param::Table>
+pub struct ddon_client::deps::Reference
+pub ddon_client::deps::Reference::edge: ddon_client::deps::Edge
+pub ddon_client::deps::Reference::key: ddon_client::deps::ResourceKey
+pub ddon_client::deps::Reference::need: ddon_client::deps::Need
+pub const ddon_client::deps::EFFECT_FILE: &str
+pub const ddon_client::deps::OM_PARAM: &str
+pub fn ddon_client::deps::names_references(u32) -> bool
+pub fn ddon_client::deps::record_references(&ddon_client::deps::ResourceKey, i64, &ddon_client::deps::Reading<'_>) -> core::result::Result<core::option::Option<alloc::vec::Vec<ddon_client::deps::Reference>>, ddon_client::deps::ReferenceError>
+pub fn ddon_client::deps::references(&ddon_client::deps::Named<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, ddon_client::deps::ReferenceError>
+pub mod ddon_client::enrich
+pub enum ddon_client::enrich::NameKind
+pub ddon_client::enrich::NameKind::Area
+pub ddon_client::enrich::NameKind::Enemy
+pub ddon_client::enrich::NameKind::EnemyGroup
+pub ddon_client::enrich::NameKind::Enum
+pub ddon_client::enrich::NameKind::FieldArea
+pub ddon_client::enrich::NameKind::Item
+pub ddon_client::enrich::NameKind::Job
+pub ddon_client::enrich::NameKind::Land
+pub ddon_client::enrich::NameKind::Message
+pub ddon_client::enrich::NameKind::NamedEnemy
+pub ddon_client::enrich::NameKind::Npc
+pub ddon_client::enrich::NameKind::Quest
+pub ddon_client::enrich::NameKind::Resource
+pub ddon_client::enrich::NameKind::Spot
+pub ddon_client::enrich::NameKind::Stage
+pub ddon_client::enrich::NameKind::StageArea
+impl ddon_client::enrich::NameKind
+pub const fn ddon_client::enrich::NameKind::name(self) -> &'static str
+pub enum ddon_client::enrich::TranslationError
+pub ddon_client::enrich::TranslationError::Column(&'static str)
+pub ddon_client::enrich::TranslationError::Csv
+pub ddon_client::enrich::TranslationError::Csv::row: u64
+pub ddon_client::enrich::TranslationError::Csv::why: alloc::string::String
+pub struct ddon_client::enrich::Enricher<R>
+impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_client::enrich::Enricher<R>
+pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &T, &str) -> ddon_client::enrich::Enrichment
+pub fn ddon_client::enrich::Enricher<R>::enrich_file<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_client::enrich::Enrichment
+pub fn ddon_client::enrich::Enricher<R>::new(R, core::option::Option<ddon_client::enrich::Translation>) -> Self
+pub fn ddon_client::enrich::Enricher<R>::with_resources(self, ddon_client::enrich::Resources) -> Self
+pub struct ddon_client::enrich::Enrichment
+pub ddon_client::enrich::Enrichment::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::enrich::Named>
+pub ddon_client::enrich::Enrichment::unnamed: alloc::vec::Vec<ddon_client::enrich::Unnamed>
+pub struct ddon_client::enrich::Named
+pub ddon_client::enrich::Named::class: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::description: core::option::Option<ddon_schema_api::Text>
+pub ddon_client::enrich::Named::document: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::english: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::enumeration: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::gmd: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::japanese: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::key: core::option::Option<ddon_schema_api::Text>
+pub ddon_client::enrich::Named::kind: ddon_client::enrich::NameKind
+pub ddon_client::enrich::Named::message: core::option::Option<u32>
+pub ddon_client::enrich::Named::name: ddon_schema_api::Text
+pub struct ddon_client::enrich::ResourceFile
+pub ddon_client::enrich::ResourceFile::document: alloc::string::String
+pub ddon_client::enrich::ResourceFile::path: alloc::string::String
+pub struct ddon_client::enrich::Translated
+pub ddon_client::enrich::Translated::english: alloc::string::String
+pub ddon_client::enrich::Translated::japanese: alloc::string::String
+pub struct ddon_client::enrich::Translation
+impl ddon_client::enrich::Translation
+pub fn ddon_client::enrich::Translation::is_empty(&self) -> bool
+pub fn ddon_client::enrich::Translation::len(&self) -> usize
+pub fn ddon_client::enrich::Translation::read(&[u8]) -> core::result::Result<Self, ddon_client::enrich::TranslationError>
+pub fn ddon_client::enrich::Translation::text(&self, &str, u32) -> core::option::Option<&ddon_client::enrich::Translated>
+pub struct ddon_client::enrich::Unnamed
+pub ddon_client::enrich::Unnamed::kind: ddon_client::enrich::NameKind
+pub ddon_client::enrich::Unnamed::path: alloc::string::String
+pub ddon_client::enrich::Unnamed::value: i128
+pub const ddon_client::enrich::ABILITY_INFO: &str
+pub const ddon_client::enrich::ABILITY_NAMES: &str
+pub const ddon_client::enrich::ACHIEVEMENT_NAMES: &str
+pub const ddon_client::enrich::AREA_NAMES: &str
+pub const ddon_client::enrich::AREA_STAGES: &str
+pub const ddon_client::enrich::ENEMY_GROUPS: &str
+pub const ddon_client::enrich::ENEMY_NAMES: &str
+pub const ddon_client::enrich::FIELD_AREA_LIST: &str
+pub const ddon_client::enrich::FIELD_AREA_NAMES: &str
+pub const ddon_client::enrich::FURNITURE_GROUP_NAMES: &str
+pub const ddon_client::enrich::FURNITURE_LAYOUT_NAMES: &str
+pub const ddon_client::enrich::ITEM_INFO: &str
+pub const ddon_client::enrich::ITEM_LIST: &str
+pub const ddon_client::enrich::ITEM_NAMES: &str
+pub const ddon_client::enrich::JOB_NAMES: &str
+pub const ddon_client::enrich::LAND_NAMES: &str
+pub const ddon_client::enrich::NAMED_PARAMS: &str
+pub const ddon_client::enrich::NPC_CLASS_NAMES: &str
+pub const ddon_client::enrich::NPC_LEDGER: &str
+pub const ddon_client::enrich::NPC_NAMES: &str
+pub const ddon_client::enrich::SPOT_NAMES: &str
+pub const ddon_client::enrich::STAGE_LIST: &str
+pub const ddon_client::enrich::STAGE_NAMES: &str
+pub const ddon_client::enrich::TUTORIAL_GUIDE: &str
+pub fn ddon_client::enrich::quest_names(u32) -> alloc::string::String
+pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::option::Option<ddon_client::enrich::ResourceFile> + core::marker::Send + core::marker::Sync)>
+pub mod ddon_client::pose
+pub enum ddon_client::pose::Error
+pub ddon_client::pose::Error::ConflictingJointType
+pub ddon_client::pose::Error::ConflictingJointType::first: u8
+pub ddon_client::pose::Error::ConflictingJointType::no: u8
+pub ddon_client::pose::Error::ConflictingJointType::second: u8
+pub ddon_client::pose::Error::DegenerateChain
+pub ddon_client::pose::Error::DegenerateChain::root_no: u8
+pub ddon_client::pose::Error::DegenerateChain::why: &'static str
+pub ddon_client::pose::Error::DuplicateJoint
+pub ddon_client::pose::Error::DuplicateJoint::first: usize
+pub ddon_client::pose::Error::DuplicateJoint::no: u8
+pub ddon_client::pose::Error::DuplicateJoint::second: usize
+pub ddon_client::pose::Error::IncompleteChain
+pub ddon_client::pose::Error::IncompleteChain::missing: u16
+pub ddon_client::pose::Error::IncompleteChain::root_no: u8
+pub ddon_client::pose::Error::ParentCycle
+pub ddon_client::pose::Error::ParentCycle::index: usize
+pub ddon_client::pose::Error::Track(ddon_schema_api::Error)
+pub ddon_client::pose::Error::UnsupportedJointType(u8)
+pub enum ddon_client::pose::Mirror
+pub ddon_client::pose::Mirror::Off
+pub ddon_client::pose::Mirror::On
+pub enum ddon_client::pose::Reach
+pub ddon_client::pose::Reach::OutOfReach
+pub ddon_client::pose::Reach::Reached
+pub enum ddon_client::pose::RootMode
+pub ddon_client::pose::RootMode::InPlace
+pub ddon_client::pose::RootMode::Travel
+pub struct ddon_client::pose::Chain
+pub ddon_client::pose::Chain::hinge: glam::f32::vec3::Vec3
+pub ddon_client::pose::Chain::joint_type: u8
+pub ddon_client::pose::Chain::reached: ddon_client::pose::Reach
+pub ddon_client::pose::Chain::root_no: u8
+pub ddon_client::pose::Chain::target: glam::f32::vec3::Vec3
+pub struct ddon_client::pose::Pose
+pub ddon_client::pose::Pose::chains: alloc::vec::Vec<ddon_client::pose::Chain>
+pub ddon_client::pose::Pose::locals: alloc::vec::Vec<ddon_client::pose::Trs>
+pub ddon_client::pose::Pose::placement: ddon_client::pose::Trs
+pub ddon_client::pose::Pose::unmatched: alloc::vec::Vec<u8>
+pub ddon_client::pose::Pose::worlds: alloc::vec::Vec<glam::f32::sse2::mat4::Mat4>
+pub struct ddon_client::pose::PoseOptions
+pub ddon_client::pose::PoseOptions::mirror: ddon_client::pose::Mirror
+pub ddon_client::pose::PoseOptions::root: ddon_client::pose::RootMode
+pub ddon_client::pose::PoseOptions::start_frame: f32
+pub struct ddon_client::pose::Skeleton
+impl ddon_client::pose::Skeleton
+pub fn ddon_client::pose::Skeleton::index(&self, u8) -> core::option::Option<usize>
+pub fn ddon_client::pose::Skeleton::is_empty(&self) -> bool
+pub fn ddon_client::pose::Skeleton::len(&self) -> usize
+pub fn ddon_client::pose::Skeleton::new(&[ddon_schema::model::records::Joint]) -> core::result::Result<Self, ddon_client::pose::Error>
+pub struct ddon_client::pose::Trs
+pub ddon_client::pose::Trs::rotation: glam::f32::sse2::quat::Quat
+pub ddon_client::pose::Trs::scale: glam::f32::vec3::Vec3
+pub ddon_client::pose::Trs::translation: glam::f32::vec3::Vec3
+impl ddon_client::pose::Trs
+pub const ddon_client::pose::Trs::IDENTITY: Self
+pub fn ddon_client::pose::Trs::matrix(&self) -> glam::f32::sse2::mat4::Mat4
+pub const ddon_client::pose::FRAMES_PER_SECOND: f32
+pub fn ddon_client::pose::evaluate(&ddon_client::pose::Skeleton, &ddon_schema::motion_list::track::Motion<'_>, f32, &ddon_client::pose::PoseOptions) -> core::result::Result<ddon_client::pose::Pose, ddon_client::pose::Error>

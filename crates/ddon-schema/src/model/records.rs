@@ -383,7 +383,7 @@ pub struct Primitive {
     #[brw(args_raw = ctx)]
     pub boundary: Word,
     /// Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default
-    /// boundaries, which [`read_primitives`] replaces with the file's.
+    /// boundaries, which `read_primitives` replaces with the file's.
     #[field(skip)]
     #[br(calc = vec![Boundary::default(); usize::from(bit_field::<u8>(envelopes, 8, 8))])]
     #[bw(ignore)]

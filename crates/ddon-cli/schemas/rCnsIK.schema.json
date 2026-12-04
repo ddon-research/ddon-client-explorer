@@ -1,5 +1,10 @@
 {
   "$defs": {
+    "BuildNumber": {
+      "description": "A client build's number: exactly eight digits",
+      "pattern": "^[0-9]{8}$",
+      "type": "string"
+    },
     "Bytes": {
       "description": "A property's `bytes`: a pointer-sized type's is the layout's pointer width.",
       "oneOf": [
@@ -136,7 +141,7 @@
       "description": "rCnsIK (`.ik`)."
     },
     "Layout": {
-      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
         {
           "const": "pc",
@@ -481,9 +486,11 @@
     "Text": {
       "anyOf": [
         {
+          "description": "Bytes that are UTF-8.",
           "type": "string"
         },
         {
+          "description": "Bytes that are not UTF-8, as the file holds them.",
           "items": {
             "format": "uint8",
             "maximum": 255,
@@ -696,6 +703,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "build": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BuildNumber"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The client build's number the file was read in, `null` where it is not known; a\ndocument without one imports as one whose build is not known."
+    },
     "class": {
       "const": "rCnsIK"
     },

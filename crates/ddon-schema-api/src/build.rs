@@ -119,7 +119,9 @@ impl Platform {
 /// A client build: its platform, and its build number where the client records one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct ClientBuild {
+    /// The client it was written for.
     pub platform: Platform,
+    /// Its build number, `None` where the client records none.
     pub number: Option<BuildNumber>,
 }
 
@@ -144,7 +146,9 @@ impl fmt::Display for ClientBuild {
 /// An inclusive range of build numbers; an absent end is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct BuildRange {
+    /// The first build, `None` for an open start.
     pub from: Option<BuildNumber>,
+    /// The last build, `None` for an open end.
     pub to: Option<BuildNumber>,
 }
 
@@ -178,7 +182,10 @@ pub const SEASON2: BuildRange = BuildRange {
 /// and where that layout is cited.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct VersionInfo {
+    /// The version word the files hold.
     pub word: u32,
+    /// The builds whose files hold it in the layout cited.
     pub builds: BuildRange,
+    /// Where the layout is defined and cited: its module.
     pub source: &'static str,
 }

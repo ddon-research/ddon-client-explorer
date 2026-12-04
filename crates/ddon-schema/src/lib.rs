@@ -8,7 +8,7 @@
 //!
 //! - **A [`core::ReadContext`] argument.** Every reader and writer takes the client build it
 //!   reads or writes, whose platform gives the layout: the PC client's 32-bit files or the
-//!   PS4 client's 64-bit ones. A model is the same
+//!   PS4 client's 64-bit ones; a [`Layout`] alone reads as a build whose number is not known. A model is the same
 //!   for both, so reading one layout and writing the other converts a file; where a layout
 //!   cannot hold a value, the writer refuses it ([`Error::Overflow`]).
 //! - **Fail closed, byte for byte.** A reader refuses what its writer would not give back:
@@ -26,6 +26,29 @@
 //! - **Cited layouts.** Each layout cites, where it is defined, the header or function that
 //!   defines it (`rMaterial.h`, `cTextData::load`) or a documented format; never a guess from
 //!   a sample.
+//!
+//! # Example
+//!
+//! A resource written in one layout reads back as the same model and writes the same bytes;
+//! an ability list's two layouts are the same bytes:
+//!
+//! ```
+//! use ddon_schema::Layout;
+//! use ddon_schema::ability_list::{Abilities, AbilityList};
+//! use ddon_schema::core::{Resource, VersionStatus};
+//!
+//! # fn main() -> Result<(), ddon_schema::Error> {
+//! let list = AbilityList::V8(Abilities::default());
+//! let bytes = list.write(Layout::Pc)?;
+//! assert_eq!(&bytes[..4], b"abl0");
+//!
+//! let read = AbilityList::read(&bytes, Layout::Pc)?;
+//! assert_eq!(read, list);
+//! assert_eq!(read.version_status(&Layout::Pc.into()), VersionStatus::Expected);
+//! assert_eq!(read.write(Layout::Ps4)?, bytes);
+//! # Ok(())
+//! # }
+//! ```
 //!
 //! # The modules
 //!
@@ -66,7 +89,7 @@
 //! - [`magic_command`] (rMagicCommandList)
 //! - [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList)
 //! - [`material`] (rMaterial)
-//! - [`model`] (rModel)
+//! - [`model`](mod@model) (rModel)
 //! - [`montage`] (rDDOModelMontage)
 //! - [`montage_em`] (rDDOModelMontageEm)
 //! - [`motion_list`] (rMotionList)
@@ -125,92 +148,177 @@ pub use ddon_schema_api::{
 };
 use ddon_schema_api::{bytes, float, wide};
 
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod ability_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod archive_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod browser_font;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod camera_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod catalog;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod char_param_enemy;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod character_edit;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod deform_weight_map;
 pub mod dti;
 mod dti_table;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod edit_stage;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_2d;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_anim;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_provider;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_strip;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod emote_group;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enemy;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod event_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod field_area;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod framed;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod free_f32_tbl;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod grass;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod grass_wind;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui_font;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui_icon_info;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gui_message;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod item_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod language_res_id;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod layout_group;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod linkage_enemy;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod location;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod magic_command;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod map;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod material;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod model;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod montage;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod montage_em;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod motion_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod msg_set;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod navigation;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_edit;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_emo_my_room;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_ledger_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_mot_my_room;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod npc_motion_set;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod obj_collision;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod occluder;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod om_param;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod partner_pawn_talk;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod parts_display;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod parts_info;
 mod pc32;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod plant_tree;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod quest_text;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod render_target;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod rigid_body;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod scheduler;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod shader;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod shader_package;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sky;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_bank;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_boss_bgm;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_eq;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_hit_info;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_request;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_reverb;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_set;
 pub mod sound_source_ogg;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_sub_mixer;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_adjoin;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_connect;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_custom;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_info;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_layout;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stage_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stamina_dec_tbl;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod stream_request;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod swing_model;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod tbl2;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod texture;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod think_data;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod tiny_chain;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod vibration;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod wave;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod xfs;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod zone;

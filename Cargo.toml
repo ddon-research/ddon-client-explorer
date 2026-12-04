@@ -17,6 +17,7 @@ edition = "2024"
 authors = ["DDON Research Team"]
 license = "MIT"
 repository = "https://github.com/ddon-research/ddon-client-explorer"
+keywords = ["dragons-dogma-online", "game-files", "mt-framework", "file-formats", "modding"]
 # Not on crates.io: the crates build from this repository, so cargo-deny accepts the
 # workspace's path dependencies, which a published crate could not have.
 publish = false
@@ -148,6 +149,15 @@ unsafe_code = "forbid"
 unreachable_pub = "warn"
 # A `use<..>` bound that names exactly what edition 2024 captures anyway.
 impl_trait_redundant_captures = "warn"
+# Every public item has its doc comment: the crates' API documentation is their rustdoc.
+missing_docs = "warn"
+# `docsrs` is set by docs.rs (`[package.metadata.docs.rs]`) to mark what a feature gates.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }
+
+[workspace.lints.rustdoc]
+# A doc link that resolves to nothing, or to an item the public documentation does not show.
+broken_intra_doc_links = "warn"
+private_intra_doc_links = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

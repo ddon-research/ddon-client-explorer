@@ -81,7 +81,7 @@ fn two_ranges_overlap_where_they_share_a_build(
 /// cited for the season 2 builds.
 #[resource(class = "rRanged", ext = "rng", ps4 = Ps4Route::Same)]
 #[derive(Debug, Clone, PartialEq)]
-pub enum Ranged {
+enum Ranged {
     #[brw(magic = 2u32)]
     #[builds(from = 01000000, to = 01999999)]
     Early(u8),

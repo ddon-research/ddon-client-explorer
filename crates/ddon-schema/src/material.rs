@@ -27,7 +27,7 @@
 //! next would start and takes no room. The writer computes the tables' offsets and counts and
 //! each material's `state_bufsize`, `state_num`, `animation_bufsize` and offsets from the
 //! blocks, and a file whose offsets or sizes name another layout is refused. The PS4 layout is
-//! the PC image widened by [`crate::pc32`]'s rMaterial rules (the records, each state block's
+//! the PC image widened by `crate::pc32`'s rMaterial rules (the records, each state block's
 //! `nDraw::Material::STATE`s, 0xc bytes on the PC and 0x18 on the PS4, and each animation list's
 //! `nDraw::Animation` records), and a PS4 file is read through the PC image it narrows to. In a
 //! path the bytes after its NUL are the tool's fill and are kept.

@@ -79,7 +79,9 @@ pub trait Ranged: Sized {
     const FIELD: &'static str;
     /// The first index as the file holds it.
     type First: PartialEq + Debug;
+    /// How many items the range holds.
     fn count(&self) -> u64;
+    /// The first index the model gives, `None` where a document left it out.
     fn first(&self) -> Option<Self::First>;
     /// The first index of a range starting at `start` and holding `count` items.
     fn encode(start: u64, count: u64) -> Self::First;

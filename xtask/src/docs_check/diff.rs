@@ -450,7 +450,9 @@ fn compare_member(
 /// Whether a field's type and a member's agree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Agreement {
+    /// The types agree.
     Same,
+    /// The types differ.
     Differs,
     /// The page's type is one the schema's kind does not name (an enum, a typedef).
     NotComparable,

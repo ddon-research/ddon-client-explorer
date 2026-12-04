@@ -12,7 +12,7 @@
 //! `EyePresetJntTbl[i]` (0x24fc680, 18 records), `NosePresetJntTbl[i]` (0x24fc710, 7) and
 //! `MouthPresetJntTbl[i]` (0x24fc750, 16) names its difference from the normal face: the
 //! translation and scale less the original's, and the rotation `original⁻¹ · preset`. Then the
-//! sliders add their terms ([`terms`]), and the eyelids' constraints take the scale of their
+//! sliders add their terms (`terms`), and the eyelids' constraints take the scale of their
 //! vertical motion: the distance between an upper and a lower lid's translations over the
 //! normal face's.
 //!

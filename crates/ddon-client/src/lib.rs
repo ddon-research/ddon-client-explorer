@@ -9,7 +9,9 @@
 
 pub mod container;
 pub mod deps;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enrich;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
 
 pub use ddon_schema::core;

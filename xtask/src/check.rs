@@ -20,6 +20,8 @@ pub enum Step {
     Schemas,
     /// The format check, clippy, the ast-grep rules and the file-size pin.
     Lint,
+    /// The API documentation at `-D warnings`, the doc tests and the public API snapshots.
+    Doc,
     /// cargo-deny.
     Deny,
     /// The tests, instrumented, without the client folder.
@@ -32,6 +34,7 @@ impl Step {
         match self {
             Self::Schemas => "schemas",
             Self::Lint => "lint",
+            Self::Doc => "doc",
             Self::Deny => "deny",
             Self::Coverage => "coverage",
         }
@@ -55,7 +58,13 @@ pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
         ClientFolder::Unavailable(_) => format!(", with {CLIENT_DIR_VAR} naming the client folder"),
     };
     CheckPlan {
-        steps: vec![Step::Schemas, Step::Lint, Step::Deny, Step::Coverage],
+        steps: vec![
+            Step::Schemas,
+            Step::Lint,
+            Step::Doc,
+            Step::Deny,
+            Step::Coverage,
+        ],
         closing: format!(
             "check ran no client suite: `cargo xtask conformance <family>...` runs the families \
              a change touched, and `cargo xtask conformance` alone every row, the milestone \

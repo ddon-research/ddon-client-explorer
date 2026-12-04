@@ -1,0 +1,4 @@
+pub mod ddon_schema_derive
+pub proc macro ddon_schema_derive::#[derive(FieldTable)]
+pub proc macro ddon_schema_derive::#[model]
+pub proc macro ddon_schema_derive::#[resource]

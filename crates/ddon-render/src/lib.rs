@@ -12,8 +12,11 @@
 //! modes (opaque, masked at the cutoff, blended after the rest) and double-sided faces. A
 //! skinned mesh is drawn in its bind pose.
 
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod camera;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod gpu;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod scene;
 
 pub use camera::{Bounds, Camera};
@@ -30,8 +33,11 @@ pub enum RenderError {
     /// The image size is zero or past the device's largest texture.
     #[error("an image of {width} by {height} pixels: {reason}")]
     Size {
+        /// The width asked for, in pixels.
         width: u32,
+        /// The height asked for, in pixels.
         height: u32,
+        /// Why the size is refused.
         reason: String,
     },
     /// The device refused a command; its own message.

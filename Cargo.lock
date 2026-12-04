@@ -660,6 +660,8 @@ dependencies = [
 name = "ddon-schema-derive"
 version = "0.1.0"
 dependencies = [
+ "binrw",
+ "ddon-schema-api",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -2757,6 +2759,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "syn 2.0.119",
  "tempfile",
  "walkdir",
 ]

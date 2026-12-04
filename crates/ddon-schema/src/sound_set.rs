@@ -22,7 +22,7 @@
 //! `mElementNum` `Element`s (`mDistance`, `mValue`), as `rSoundCurveSet::save` writes them, and
 //! each `Curve*` reference is kept as its offset from the first curve. A list's `mpCurve` is
 //! kept as the index of the curve it points to. The PS4 layouts
-//! are the PC images widened by [`crate::pc32`]'s rules for the two classes, and a PS4 file is
+//! are the PC images widened by `crate::pc32`'s rules for the two classes, and a PS4 file is
 //! read through the PC image it narrows to.
 
 use crate::Error;

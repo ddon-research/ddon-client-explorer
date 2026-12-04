@@ -46,8 +46,15 @@ jobs:
       - name: Install ast-grep
         run: cargo install --locked ast-grep
 
+      # The public API snapshots' lister, built from crates.io with its lockfile like ast-grep.
+      - name: Install cargo-public-api
+        run: cargo install --locked cargo-public-api
+
       - name: Lint (fmt, clippy -D warnings, ast-grep, the file-size pin)
         run: cargo xtask lint
+
+      - name: API docs at -D warnings, doc tests, public API snapshots
+        run: cargo xtask doc
 
       - name: Tests with 80% line coverage
         run: cargo xtask coverage

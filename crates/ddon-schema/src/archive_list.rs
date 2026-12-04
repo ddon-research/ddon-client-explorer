@@ -15,7 +15,7 @@
 //! load sets to null; 0x18 bytes in both layouts) are kept as blocks in file order, each tag's
 //! offsets relative to the first. The blocks the tags point to cover the data with no gap or
 //! overlap; a file whose do not is refused. The PS4 layout is the PC image widened by
-//! [`crate::pc32`]'s rArchiveListArray rules, and a PS4 file is read through the PC image it
+//! `crate::pc32`'s rArchiveListArray rules, and a PS4 file is read through the PC image it
 //! narrows to.
 
 use crate::core::model;
