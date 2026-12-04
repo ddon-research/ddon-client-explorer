@@ -23,6 +23,11 @@
 //! An rMaterial's document exported with an effect file also holds `named`: each material's
 //! states named by it ([`ddon_client::material::NamedMaterial`]), or why they are not. It is a
 //! view of `data`, which the import ignores.
+//!
+//! A document exported with enrichment also holds `enriched`: what each stage number and quest
+//! id among its values stands for ([`ddon_client::enrich::Named`]), keyed by the value's place
+//! as the import names a value it refuses (`data.tbl2.event_param.V18.records[0].stage`). It
+//! too is a view the import ignores.
 
 mod schema;
 
@@ -32,12 +37,14 @@ use clap::ValueEnum;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
 use ddon_client::core::{Family, Resource, Rest};
+use ddon_client::enrich::{Enricher, Named, Unnamed};
 use ddon_client::material::{EffectNames, Material, NamedMaterial};
 use ddon_client::shader::Effect;
 use ddon_client::texture::{Header, Image, ShFactor, Texture};
 use schemars::JsonSchema;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
@@ -105,6 +112,10 @@ struct Document<D = Data> {
     /// `data` the import ignores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     named: Option<Vec<MaterialView>>,
+    /// What the values' stage numbers and quest ids stand for, each by its place in the
+    /// document; a view of `data` the import ignores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enriched: Option<BTreeMap<String, Named>>,
 }
 
 /// A material's states named by the effect file, or why they are not.
@@ -223,10 +234,24 @@ struct PixelsFile {
     lengths: Vec<usize>,
 }
 
-/// An exported file: the document, and a texture's pixels for the sidecar file it names.
+/// An exported file: the document, a texture's pixels for the sidecar file it names, how many
+/// values enrichment named, and those it found no name for.
 pub struct Exported {
     pub document: Vec<u8>,
     pub pixels: Option<Vec<u8>>,
+    pub named: usize,
+    pub unnamed: Vec<Unnamed>,
+}
+
+/// The client's files as an enricher reads them: by their path in the client folder.
+pub type ClientEnricher = Enricher<Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>>;
+
+/// The views a document holds beside its values: an rMaterial's states named by an effect
+/// file, and the values' names from the client's files.
+#[derive(Clone, Copy, Default)]
+pub struct Views<'a> {
+    pub effect: Option<&'a Effect>,
+    pub enricher: Option<&'a ClientEnricher>,
 }
 
 /// The document of `bytes`, a file of `format` in `layout`; a texture's pixels go to
@@ -250,7 +275,23 @@ pub fn export_named(
     pixels_file: &str,
     effect: Option<&Effect>,
 ) -> Result<Exported, DocumentError> {
-    let named = match effect {
+    let views = Views {
+        effect,
+        enricher: None,
+    };
+    export_viewed(format, bytes, layout, form, pixels_file, &views)
+}
+
+/// [`export`]'s document with `views` beside its values.
+pub fn export_viewed(
+    format: &ClassInfo,
+    bytes: &[u8],
+    layout: Layout,
+    form: TextForm,
+    pixels_file: &str,
+    views: &Views<'_>,
+) -> Result<Exported, DocumentError> {
+    let named = match views.effect {
         Some(effect) => named_view(format, bytes, layout, effect)?,
         None => None,
     };
@@ -265,11 +306,23 @@ pub fn export_named(
         Kind::Resource(id) if format.family == Family::Xfs => Data::Xfs(id.read(bytes, layout)?),
         Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
     };
+    let mut unnamed = Vec::new();
+    // A document with no value named holds no section.
+    let enriched = views
+        .enricher
+        .map(|enricher| {
+            let enrichment = enricher.enrich(format.class, &data, "data");
+            unnamed = enrichment.unnamed;
+            enrichment.named
+        })
+        .filter(|named| !named.is_empty());
+    let named_count = enriched.as_ref().map_or(0, BTreeMap::len);
     let document = Document {
         class: format.class.to_owned(),
         layout,
         data,
         named,
+        enriched,
     };
     let document = match form {
         TextForm::Json => {
@@ -281,7 +334,12 @@ pub fn export_named(
             .map_err(|error| DocumentError::Yaml(error.to_string()))?
             .into_bytes(),
     };
-    Ok(Exported { document, pixels })
+    Ok(Exported {
+        document,
+        pixels,
+        named: named_count,
+        unnamed,
+    })
 }
 
 /// The file a document holds, written in `layout` or, without one, the document's; a
