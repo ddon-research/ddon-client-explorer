@@ -237,6 +237,14 @@ pub enum Edge {
         /// Which preset.
         part: String,
     },
+    /// The archive list that names an enemy's resources by its tag.
+    ArchiveList,
+    /// A resource an archive list's node names: the resource type whose name's jamcrc is the
+    /// node's `mSearchId` (`RES_ID_MODEL`…), or the `mSearchId` where no name is known.
+    ListNode {
+        /// The resource type's name.
+        name: String,
+    },
 }
 
 impl fmt::Display for Edge {
@@ -277,6 +285,8 @@ impl fmt::Display for Edge {
             Self::PartsList { kind } => write!(f, "parts list {kind}"),
             Self::FacePreset { part } => write!(f, "face preset {part}"),
             Self::BodyPreset { part } => write!(f, "body preset {part}"),
+            Self::ArchiveList => f.write_str("archive list"),
+            Self::ListNode { name } => f.write_str(name),
         }
     }
 }

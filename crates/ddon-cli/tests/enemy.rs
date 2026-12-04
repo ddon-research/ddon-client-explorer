@@ -1,0 +1,307 @@
+//! `enemy export` over a fake client folder: an archive list whose tag names the enemy's model,
+//! montage, montage bit table and status changes in the enemy's archive. Each row checks the
+//! part numbers the scene draws, or the refusal.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+mod model_fixture;
+#[path = "../../ddon-client/tests/montage_builder/mod.rs"]
+#[expect(dead_code, reason = "the enemy rows build no rDDOModelMontage")]
+mod montage_builder;
+#[expect(
+    dead_code,
+    reason = "the enemy rows take its archive, model and effect writers"
+)]
+mod npc_client;
+
+use ddon_cli::verify::{self, Files};
+use ddon_cli::{Context, Failure, run};
+use ddon_client::Layout;
+use ddon_client::Text;
+use ddon_client::archive_list::{
+    ArchiveList, ArchiveListArray, ArchiveListNode, ArchiveListTag, ListBlock, tag_id,
+};
+use ddon_client::core::{RelOffset, Resource};
+use ddon_client::dti::{ResPathId, type_id_of_class};
+use ddon_client::enemy::{self, RESOURCE_NAMES};
+use ddon_client::montage::parts::{MontageRecord, Part};
+use ddon_client::montage_em::{ModelMontageEm, MontageEm};
+use ddon_client::tbl2::types::{Array, Bool, F32};
+use ddon_client::tbl2::{BitTable, CBitTable, CEnemyStatusChange, EnemyStatusChange, Tbl2Body};
+use ddon_client_fs::ClientFolder;
+use npc_client::{archive, effect_file, model_file};
+use rstest::rstest;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+/// The enemy the fake client holds.
+const ID: u32 = 0x01_0100;
+const MODEL: &str = "obj\\em\\em010100\\model\\em010100";
+const BITS: &str = "obj\\em\\em010100\\params\\montageBit";
+const CHANGES: &str = "obj\\em\\em010100\\params\\em010100";
+
+/// The montage the fake enemy's status change adds at once, or none.
+#[derive(Clone, Copy, Debug)]
+enum Change {
+    None,
+    /// A frame check in group 0 that ORs the bit table's record 0 (montage 1).
+    AddsMontage1,
+}
+
+/// What `enemy export` did: the part numbers the scene draws, or its refusal.
+#[derive(Debug)]
+enum Outcome {
+    Drawn(BTreeSet<u64>),
+    Refused(String),
+}
+
+fn drawn(parts: &[u64]) -> Outcome {
+    Outcome::Drawn(parts.iter().copied().collect())
+}
+
+fn refused(named: &str) -> Outcome {
+    Outcome::Refused(named.to_owned())
+}
+
+/// The montage: parts 1 and 2 of type 1, part 1 in group bit 0 and part 2 in group bit 1;
+/// montage 0's type-1 byte 0 and montage 1's byte 1, so each draws one of them.
+fn montage() -> Vec<u8> {
+    let part = |no, group| Part {
+        no,
+        part_type: 1,
+        group,
+        flg: 0,
+    };
+    let record = |id: u32, byte: u8| {
+        let mut kind = [0; 32];
+        kind[1] = byte;
+        MontageRecord {
+            kind,
+            id,
+            model_color: -1,
+        }
+    };
+    ModelMontageEm::V2(MontageEm {
+        color_num: 0,
+        material_num: 0,
+        parts: vec![part(1, 1), part(2, 2)],
+        mindex: vec![Some(0), Some(1)],
+        montages: vec![record(0, 0), record(1, 1)],
+        cindex: Vec::new(),
+    })
+    .write(Layout::Pc)
+    .expect("the montage writes")
+}
+
+/// A bit table whose record 0 ORs montage 1's bit.
+fn bit_table() -> Vec<u8> {
+    BitTable::V2(Tbl2Body {
+        head: (),
+        records: vec![CBitTable {
+            bit_data: 1 << 1,
+            command_type: 1,
+        }],
+    })
+    .write(Layout::Pc)
+    .expect("the bit table writes")
+}
+
+/// Status changes: one of `mChangeStatus` 10 as `change` says, else one of another status.
+fn changes(change: Change) -> Vec<u8> {
+    let status = match change {
+        Change::None => 4,
+        Change::AddsMontage1 => 10,
+    };
+    EnemyStatusChange::V9(Tbl2Body {
+        head: (),
+        records: vec![CEnemyStatusChange {
+            group_no: 0,
+            group_sub_no: 0,
+            next_group_sub_no: 0,
+            next_group_sub_one_go: Bool(false),
+            select_no: 0,
+            type_: 11,
+            repeat_setting: 0,
+            change_status: status,
+            system_param_wait: F32(0.0),
+            param: Array([F32(0.0); 2]),
+            system_param: Array([F32(0.0); 3]),
+            bit_contrl_command: 4,
+            type_reverse: Bool(false),
+        }],
+    })
+    .write(Layout::Pc)
+    .expect("the status changes write")
+}
+
+/// The search id of the resource type `name`: the jamcrc of its name.
+fn search(name: &str) -> u32 {
+    assert!(RESOURCE_NAMES.contains(&name), "{name}");
+    tag_id(name)
+}
+
+/// The resource id of `path` as `class`.
+fn res_id(class: &str, path: &str) -> u64 {
+    ResPathId::of(
+        type_id_of_class(class).expect("a class the DTI table holds"),
+        path.as_bytes(),
+    )
+    .0
+}
+
+/// The archive list holding the enemy's tag: its archive and a node for each resource, the
+/// model's only `with_model`.
+fn list(with_model: bool) -> Vec<u8> {
+    let tag_id = enemy::tag(ID);
+    let mut nodes = vec![
+        ("RES_ID_MONTAGE", "rDDOModelMontageEm", MODEL),
+        ("RES_ID_BIT_MONTAGE", "rBitTable", BITS),
+        ("RES_ID_STATUS_CHANGE", "rEnemyStatusChange", CHANGES),
+    ];
+    if with_model {
+        nodes.insert(0, ("RES_ID_MODEL", "rModel", MODEL));
+    }
+    let nodes: Vec<ArchiveListNode> = nodes
+        .iter()
+        .map(|(name, class, path)| ArchiveListNode {
+            search_id: search(name),
+            tag_id: 0,
+            res_id: res_id(class, path),
+            dbg_res_data: 0,
+        })
+        .collect();
+    let path = "EM\\EM010100";
+    let node_at = u32::try_from(path.len() + 1).expect("a short path");
+    ArchiveListArray::V11(ArchiveList {
+        magic_no: 0,
+        conv_hash: 0,
+        target_tag_no: 0x7f,
+        tags: vec![ArchiveListTag {
+            arc_path: RelOffset(Some(0)),
+            tag_id,
+            group: 0,
+            kind: 0,
+            node_num: u32::try_from(nodes.len()).expect("a few nodes"),
+            node_array: RelOffset(Some(node_at)),
+        }],
+        data: vec![ListBlock::Path(Text::from(path)), ListBlock::Nodes(nodes)],
+    })
+    .write(Layout::Pc)
+    .expect("the archive list writes")
+}
+
+/// The fake client's `rom` folder under `root`.
+fn client(root: &Path, with_model: bool, change: Change) -> std::path::PathBuf {
+    let rom = root.join("nativePC/rom");
+    std::fs::create_dir_all(rom.join("EM")).expect("the folders are made");
+    let list_path = enemy::list_path(enemy::tag(ID));
+    let ala = archive(&[(&list_path, "rArchiveListArray", list(with_model))]);
+    std::fs::write(rom.join("ala.arc"), ala).expect("it writes");
+    let em = archive(&[
+        (MODEL, "rModel", model_file(&[0, 1, 2], 0.0, 1)),
+        (MODEL, "rDDOModelMontageEm", montage()),
+        (BITS, "rBitTable", bit_table()),
+        (CHANGES, "rEnemyStatusChange", changes(change)),
+    ]);
+    std::fs::write(rom.join("EM/EM010100.arc"), em).expect("it writes");
+    effect_file(&root.join("nativePC"));
+    rom
+}
+
+/// The part numbers of the meshes the scene's nodes draw.
+fn drawn_parts(document: &Value) -> BTreeSet<u64> {
+    let meshes = document["meshes"].as_array().cloned().unwrap_or_default();
+    document["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|node| node["mesh"].as_u64())
+        .filter_map(|mesh| meshes.get(usize::try_from(mesh).ok()?))
+        .filter_map(|mesh| mesh["extras"]["parts_no"].as_u64())
+        .collect()
+}
+
+/// `enemy export <id> [--montage <n>]` of a fake client.
+fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> Outcome {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let rom = client(root.path(), with_model, change);
+    let context = Context {
+        client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: verify::walk,
+            read: |path| std::fs::read(path),
+        },
+    };
+    let out = root.path().join("out");
+    let mut args = vec![
+        "ddon-client-explorer".to_owned(),
+        "enemy".to_owned(),
+        "export".to_owned(),
+        id.to_owned(),
+        "--out".to_owned(),
+        out.display().to_string(),
+    ];
+    if let Some(montage) = montage {
+        args.extend(["--montage".to_owned(), montage.to_string()]);
+    }
+    let mut output = Vec::new();
+    match run(args, &context, &mut output) {
+        Ok(()) => {}
+        Err(Failure::Refused(why)) => return Outcome::Refused(why),
+        Err(other) => return Outcome::Refused(format!("{other}")),
+    }
+    let text = String::from_utf8(output).expect("UTF-8");
+    assert!(
+        text.lines().any(|line| line.starts_with("completeness\t")),
+        "{text}"
+    );
+    let document = std::fs::read(out.join("em010100.gltf")).expect("the scene is written");
+    Outcome::Drawn(drawn_parts(
+        &serde_json::from_slice(&document).expect("the scene reads"),
+    ))
+}
+
+#[rstest]
+#[case::the_default_montage_draws_its_part("0x010100", None, true, Change::None, drawn(&[1]))]
+#[case::a_montage_chosen_draws_its_part("em010100", Some(1), true, Change::None, drawn(&[2]))]
+#[case::a_status_change_adds_a_montage("0x010100", None, true, Change::AddsMontage1, drawn(&[1, 2]))]
+#[case::an_unknown_id_is_refused(
+    "0x010101",
+    None,
+    true,
+    Change::None,
+    refused("EM010101: no enemy of this id")
+)]
+#[case::a_montage_past_the_table_is_refused(
+    "0x010100",
+    Some(2),
+    true,
+    Change::None,
+    refused("EM010100: montage 2 is past the montage table")
+)]
+#[case::a_tag_with_no_model_is_refused(
+    "0x010100",
+    None,
+    false,
+    Change::None,
+    refused("names no RES_ID_MODEL")
+)]
+fn enemy_export(
+    #[case] id: &str,
+    #[case] montage: Option<u32>,
+    #[case] with_model: bool,
+    #[case] change: Change,
+    #[case] expected: Outcome,
+) {
+    match (export(id, montage, with_model, change), expected) {
+        (Outcome::Drawn(got), Outcome::Drawn(want)) => assert_eq!(got, want),
+        (Outcome::Refused(got), Outcome::Refused(want)) => {
+            assert!(got.contains(&want), "{got}");
+        }
+        (got, want) => assert_eq!(format!("{got:?}"), format!("{want:?}")),
+    }
+}

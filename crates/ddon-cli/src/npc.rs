@@ -37,15 +37,14 @@ mod body;
 mod face;
 mod look;
 
-use crate::model::client::{ClientEdit, ClientFiles, ClientModel};
-use crate::model::lookup::{self, Client};
+use crate::model::client::{self, ClientEdit, ClientFiles, ClientModel, Found, fetch};
+use crate::model::lookup::{self, Client, StrictArgs};
 use crate::model::{self, PartArg, write_files};
 use crate::scene::{self, Part, Placement};
 use crate::{Context, Failure, inputs};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
 use ddon_client::character_edit::pose::{CharacterPose, SkeletonJoint};
-use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::item_list::{WEAPON_CATEGORY_BOW, WEAPON_CATEGORY_GUN, WEAPON_CATEGORY_QUIVER};
@@ -56,7 +55,7 @@ use ddon_client::npc_edit::EquipSlot;
 use ddon_client::parts_display::{self, DisplayInput, FirstWeapon, Piece, Scars, Slot};
 use ddon_client::parts_info::{EquipPartsInfo, PartsTable, PlPartsInfo};
 use ddon_client::tbl2::{CWeaponOffset, WeaponOffset};
-use ddon_client_fs::{ClientFolder, Node, Origin, Resolver, Strictness};
+use ddon_client_fs::{Node, Resolver};
 use glam::{Mat4, Quat, Vec3};
 use look::{Look, Named, Reader, WeaponModel, key};
 use std::collections::BTreeSet;
@@ -93,52 +92,8 @@ pub(crate) struct ExportArgs {
     /// The folder to write the parts and the scene in.
     #[arg(long)]
     out: PathBuf,
-    /// Exit 1 on each missing resource but one drawn at run time.
-    #[arg(long)]
-    strict: bool,
-    /// As `--strict`, and on each resource not applied.
-    #[arg(long)]
-    strict_applied: bool,
-}
-
-impl ExportArgs {
-    fn strictness(&self) -> Strictness {
-        if self.strict_applied {
-            Strictness::MissingAndNotApplied
-        } else if self.strict {
-            Strictness::Missing
-        } else {
-            Strictness::Lenient
-        }
-    }
-}
-
-/// A file of the look found through the archives: its edge and key, where it was found, its
-/// path as shown and its bytes.
-pub(crate) struct Found {
-    edge: Edge,
-    key: ResourceKey,
-    origin: Origin,
-    /// The path in the archives, without the extension.
-    path: String,
-    /// The archive, relative to `rom`.
-    archive: Option<PathBuf>,
-    shown: String,
-    bytes: Vec<u8>,
-}
-
-impl Found {
-    /// The file's node of the dependency tree.
-    fn node(&self) -> Node {
-        Node {
-            edge: Some(self.edge.clone()),
-            key: self.key.clone(),
-            origin: self.origin.clone(),
-            unreadable: None,
-            not_applied: Vec::new(),
-            children: Vec::new(),
-        }
-    }
+    #[command(flatten)]
+    strict: StrictArgs,
 }
 
 /// Runs an NPC command.
@@ -150,71 +105,6 @@ pub(crate) fn run(
     match command {
         NpcCommand::Export(args) => export(args, context, out),
     }
-}
-
-/// The file of `key` as `resolver` finds it, an id key first made the path its entry has;
-/// refused by its key and path where no route finds it.
-fn fetch(
-    resolver: &Resolver<'_>,
-    client: &Client,
-    edge: &Edge,
-    key: &ResourceKey,
-) -> Result<Found, Failure> {
-    let key = match key {
-        ResourceKey::Id(id) => {
-            let holder = client.index.holders_of_key(*id).first().ok_or_else(|| {
-                Failure::Refused(format!(
-                    "{edge}: no entry of the client's archives has the resource id 0x{:016x}",
-                    id.0
-                ))
-            })?;
-            ResourceKey::Path {
-                type_id: holder.info.type_id,
-                path: holder.info.path_text(),
-            }
-        }
-        other => other.clone(),
-    };
-    let lookup = resolver.lookup(&key);
-    let origin = lookup.origin.unwrap_or_else(|| Origin::Absent {
-        tried: Vec::new(),
-        held_as: Vec::new(),
-    });
-    let (archive, shown) = match &origin {
-        Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. } => {
-            (Some(PathBuf::from(archive)), format!("{archive}: {key}"))
-        }
-        Origin::Loose { file } => (None, file.clone()),
-        Origin::RunTimeOnly { .. } | Origin::Absent { .. } => {
-            let why = Node {
-                edge: None,
-                key: key.clone(),
-                origin,
-                unreadable: None,
-                not_applied: Vec::new(),
-                children: Vec::new(),
-            }
-            .why()
-            .unwrap_or_default();
-            return Err(Failure::Refused(format!("{edge}: {key}: {why}")));
-        }
-    };
-    let bytes = lookup
-        .bytes
-        .map_err(|why| Failure::Refused(format!("{edge}: {shown}: {why}")))?;
-    let path = match &key {
-        ResourceKey::Path { path, .. } => path.clone(),
-        _ => String::new(),
-    };
-    Ok(Found {
-        edge: edge.clone(),
-        key,
-        origin,
-        path,
-        archive,
-        shown,
-        bytes,
-    })
 }
 
 /// A model of the look, read.
@@ -345,35 +235,13 @@ fn placement(row: &CWeaponOffset) -> Placement {
 
 /// `npc export`.
 fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
-    let folder = match &args.client {
-        Some(dir) => ClientFolder::resolve(Some(dir.clone().into_os_string()), context.is_dir),
-        None => context.client_from_env.clone(),
-    };
-    let Some(client) = lookup::client(Some(folder))? else {
-        return Err(Failure::Refused("no client folder".to_owned()));
-    };
+    let opened = client::open(args.client.as_ref(), context)?;
     let layout = Layout::Pc;
-    let cipher = Cipher::pc().map_err(Failure::Container)?;
-    let rom = client.dirs.rom.clone();
-    let read = move |archive: &Path, offset: u64, len: usize| {
-        ddon_client_fs::read_range(&rom.join(archive), offset, len)
-    };
-    let (effect_path, shader) = model::effect_file(None, Some(&client.dirs), context, layout)?;
-    let effect = shader.effect().ok_or_else(|| {
-        Failure::Refused(format!(
-            "{}: an effect file version with no layout here",
-            effect_path.display()
-        ))
-    })?;
-    let files = ClientFiles {
-        client: &client,
-        read: &read,
-        cipher: &cipher,
-        effect,
-        layout,
-    };
+    let read = opened.reader();
+    let files = opened.files(&read)?;
+    let client = &opened.client;
     let resolver = crate::model::client::resolver(&files, None);
-    let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&resolver, &client, edge, key);
+    let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&resolver, client, edge, key);
     let reader = Reader {
         index: &client.index,
         fetch: &fetch_file,
@@ -405,7 +273,7 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
     let equip_table = parts_table(&equip_parts, layout, true)?;
     let mut loaded = Vec::new();
     for named in &look.models {
-        loaded.push(load(&resolver, &client, named, layout)?);
+        loaded.push(load(&resolver, client, named, layout)?);
     }
     let mut extra = vec![pl_parts, equip_parts];
     let face = face::face_edit(&look, &fetch_file, layout, &mut extra, out)?;
@@ -425,7 +293,7 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
     for note in &look.notes {
         writeln!(out, "note\t{note}")?;
     }
-    let findings = lookup::report(&tree, &look.name, args.strictness(), out)?;
+    let findings = lookup::report(&tree, &look.name, args.strict.strictness(), out)?;
     match findings {
         0 => Ok(()),
         count => Err(Failure::Findings(count)),

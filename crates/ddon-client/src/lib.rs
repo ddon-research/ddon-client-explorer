@@ -147,6 +147,7 @@ pub mod effect_list;
 pub mod effect_provider;
 pub mod effect_strip;
 pub mod emote_group;
+pub mod enemy;
 pub mod enrich;
 pub mod event_list;
 pub mod field_area;
