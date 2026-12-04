@@ -75,7 +75,7 @@ fn verify_walks_the_folders_beside_rom(
     )
     .expect("verify runs");
     let out = String::from_utf8(out).expect("UTF-8");
-    let fsm = format!("rAIFSM\tXFS\t{fsm_files}\t{fsm_files}\t{fsm_files}\tload-deep\t0\t-\t-");
+    let fsm = format!("rAIFSM\tXFS\t{fsm_files}\t{fsm_files}\t{fsm_files}\tload-deep\t0\t-");
     assert!(out.lines().any(|line| line == fsm), "{out}");
     let listed = out.lines().find(|line| line.starts_with("unread\twmv"));
     assert_eq!(listed, unread, "{out}");

@@ -15,9 +15,10 @@ use ddon_cli::motion::{
 };
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::motion_list::MotionList;
 use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
+use ddon_client::motion_list::region::MotionBlock;
 use ddon_client::motion_list::relayout::fit;
+use ddon_client::motion_list::{MotionList, Motions};
 use glam::{Mat4, Quat, Vec3};
 use gltf::json::Node;
 use gltf::json::animation::Property;
@@ -215,11 +216,11 @@ fn hip_keys(bytes: &[u8]) -> (Vec<[f32; 4]>, ParamEx) {
 #[rstest]
 #[case::every_key_turned_on_the_model(On::Leg, 0, Edit::TurnEveryKey, Expect::ReEncoded)]
 #[case::every_key_turned_with_no_model(On::NoModel, 0, Edit::TurnEveryKey, Expect::ReEncoded)]
-#[case::a_d_motion_motion(
+#[case::a_d_motion_motion_with_no_motion_naming_its_block(
     On::Leg,
     1 << 24,
     Edit::TurnEveryKey,
-    Expect::NotApplied("shares its records")
+    Expect::NotApplied("no other motion names its MOTION_PARAM block")
 )]
 #[case::between_its_keys(On::Leg, 0, Edit::BetweenKeys, Expect::Relaid("keys of QUATKEY_48"))]
 fn an_edited_track_is_encoded_again_or_not_applied(
@@ -602,4 +603,92 @@ fn exported_again(bytes: &[u8]) -> Vec<u8> {
     exported(&[("x", bytes)], On::Leg, RootChoice::InPlace)
         .expect("the list exports again")
         .document
+}
+
+/// The fields of a PC motion list.
+fn fields(bytes: &[u8]) -> Motions {
+    let motions = match MotionList::read(bytes, Layout::Pc).expect("the list reads") {
+        MotionList::V67(motions) => Some(motions),
+        MotionList::Unknown { .. } => None,
+    };
+    motions.expect("a version 67 list")
+}
+
+/// The `param` and `duplicate` of each motion of a list.
+fn params(motions: &Motions) -> Vec<(Option<u32>, u8)> {
+    motions
+        .motions
+        .iter()
+        .flatten()
+        .filter_map(|&number| match motions.blocks.get(number as usize) {
+            Some(MotionBlock::Motion(info)) => Some((info.param, info.duplicate)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each track's key bytes in the motion at `entry`.
+fn key_bytes(motions: &Motions, entry: usize) -> Vec<Vec<u8>> {
+    let motion = motions.motion(entry).expect("reads").expect("a motion");
+    let tracks = motion.tracks().expect("the tracks read");
+    tracks
+        .iter()
+        .map(|track| track.key_bytes().expect("keys").to_vec())
+        .collect()
+}
+
+#[rstest]
+#[case::the_owner(0, [0, 0])]
+#[case::the_sharer(1, [0, 0])]
+fn an_edited_motion_that_shares_its_tracks_imports_with_its_own(
+    #[case] edited: usize,
+    #[case] duplicate: [u8; 2],
+) {
+    let spec = MotionSpec {
+        frame_num: 5,
+        info: 0,
+        tracks: vec![turning(), bobbing()],
+    };
+    let mut list = fields(&lmt(&[spec.clone(), spec], &[Some(0), Some(1)]));
+    let owner = params(&list)[0].0;
+    let sharer = list.motions[1].expect("a motion");
+    if let Some(MotionBlock::Motion(info)) = list.blocks.get_mut(sharer as usize) {
+        info.param = owner;
+        info.duplicate = 1;
+    }
+    let original = MotionList::V67(list.clone())
+        .write(Layout::Pc)
+        .expect("the shared list writes");
+    let exported =
+        exported(&[("x", &original)], On::NoModel, RootChoice::InPlace).expect("the list exports");
+    let hip = node_numbered(&exported.document, 0);
+    let turn = Quat::from_rotation_x(10f32.to_radians());
+    let document = edit_channel(
+        &exported.document,
+        &format!("x_{edited:03}"),
+        hip,
+        Property::Rotation,
+        |_, q| {
+            let turned = Quat::from_slice(q) * turn;
+            q.copy_from_slice(&turned.to_array());
+        },
+    );
+    let back = imported(&document, &exported);
+    let edited_track = back
+        .report
+        .iter()
+        .find(|report| report.motion == edited && report.track == 0)
+        .expect("the edited track's line");
+    assert!(
+        Expect::Relaid("keys of QUATKEY_48").matches(&edited_track.outcome),
+        "{:?}",
+        edited_track.outcome
+    );
+    let relaid = fields(&back.lists[0].bytes);
+    let other = 1 - edited;
+    assert_eq!(key_bytes(&relaid, other), key_bytes(&list, other));
+    assert_ne!(key_bytes(&relaid, edited)[0], key_bytes(&list, edited)[0]);
+    let found = params(&relaid);
+    assert_ne!(found[0].0, found[1].0);
+    assert_eq!([found[0].1, found[1].1], duplicate);
 }

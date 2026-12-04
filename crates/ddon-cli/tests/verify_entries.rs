@@ -135,15 +135,14 @@ fn report(rom: &str, entries: Entries) -> (Report, String) {
     (report, String::from_utf8(out).expect("UTF-8"))
 }
 
-/// A class's line of the census: its entries, those read, those written back, its level, the
-/// entries kept whole and the regions' bytes.
+/// A class's line of the census: its entries, those read, those written back, its level and the
+/// entries kept whole.
 #[derive(Debug, PartialEq, Eq)]
 struct Line {
     class: &'static str,
     counts: (usize, usize, usize),
     level: Option<Level>,
     carried: usize,
-    region: Option<u64>,
 }
 
 const fn deep(class: &'static str, entries: usize) -> Line {
@@ -152,7 +151,6 @@ const fn deep(class: &'static str, entries: usize) -> Line {
         counts: (entries, entries, entries),
         level: Some(Level::LoadDeep),
         carried: 0,
-        region: None,
     }
 }
 
@@ -216,7 +214,6 @@ fn every_entry_is_read_by_the_class_its_id_names(
             counts: (line.files, line.read, line.round_tripped),
             level: line.level(),
             carried: line.carried,
-            region: line.region,
         })
         .collect();
     assert_eq!(found, classes, "{out}");
@@ -228,31 +225,31 @@ fn every_entry_is_read_by_the_class_its_id_names(
     "a_loose_file_beside",
     Entries::Skip,
     0,
-    "lead: classes read 2 of 2; classes writing back 2; files carried 0; classes framed 0"
+    "lead: classes read 2 of 2; classes writing back 2; files carried 0"
 )]
 #[case::an_unread_class_of_entries_counts(
     "a_loose_file_beside",
     Entries::ReadByClass,
     0,
-    "lead: classes read 2 of 3; classes writing back 2; files carried 0; classes framed 0"
+    "lead: classes read 2 of 3; classes writing back 2; files carried 0"
 )]
 #[case::classes_of_entries_count(
     "summed",
     Entries::ReadByClass,
     0,
-    "lead: classes read 3 of 4; classes writing back 3; files carried 0; classes framed 0"
+    "lead: classes read 3 of 4; classes writing back 3; files carried 0"
 )]
 #[case::an_entry_kept_whole_does_not_write_back(
     "kept_whole",
     Entries::ReadByClass,
     0,
-    "lead: classes read 2 of 2; classes writing back 1; files carried 1; classes framed 0"
+    "lead: classes read 2 of 2; classes writing back 1; files carried 1"
 )]
 #[case::an_entry_that_does_not_read_fails(
     "not_read",
     Entries::ReadByClass,
     1,
-    "lead: classes read 2 of 2; classes writing back 1; files carried 0; classes framed 0"
+    "lead: classes read 2 of 2; classes writing back 1; files carried 0"
 )]
 fn the_lead_numbers_count_the_entries_read(
     #[case] rom: &str,
@@ -269,16 +266,16 @@ fn the_lead_numbers_count_the_entries_read(
 #[rstest]
 #[case::the_header(
     "summed",
-    "entry\tclass\tformat\tentries\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
+    "entry\tclass\tformat\tentries\tread\tround trip\tlevel\tcarried\tfirst failure"
 )]
-#[case::a_class("summed", "entry\trAIFSM\tXFS\t3\t3\t3\tload-deep\t0\t-\t-")]
-#[case::a_second_class("summed", "entry\trMaterial\tclass\t2\t2\t2\tload-deep\t0\t-\t-")]
-#[case::the_total("summed", "entry\ttotal\t-\t5\t5\t5\t-\t0\t-\t-")]
+#[case::a_class("summed", "entry\trAIFSM\tXFS\t3\t3\t3\tload-deep\t0\t-")]
+#[case::a_second_class("summed", "entry\trMaterial\tclass\t2\t2\t2\tload-deep\t0\t-")]
+#[case::the_total("summed", "entry\ttotal\t-\t5\t5\t5\t-\t0\t-")]
 #[case::an_unread_class("summed", "unread entry\t785e6622\trAIConditionTree\t1\t2")]
 #[case::an_id_with_no_class("unread", "unread entry\t00000001\tno class\t2\t7")]
 #[case::an_archive_in_an_archive(
     "an_archive_in_an_archive",
-    "entry\trArchive\tARCC\t1\t1\t1\t-\t0\t-\t-"
+    "entry\trArchive\tARCC\t1\t1\t1\t-\t0\t-"
 )]
 #[case::two_archive_formats_are_one_class(
     "an_archive_in_an_archive",

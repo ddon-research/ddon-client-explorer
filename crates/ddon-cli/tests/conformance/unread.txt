@@ -1,6 +1,0 @@
-rCharParamEnemy
-rGUIIconInfo
-rNpcLedgerList
-rSoundHitInfo
-rStaminaDecTbl
-rkThinkData
