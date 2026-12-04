@@ -29,6 +29,12 @@ pub const ITEM_CATEGORY_EQUIP: u8 = 3;
 /// `nWeapon::GUN`, the weapon category the parts display treats apart.
 pub const WEAPON_CATEGORY_GUN: u8 = 8;
 
+/// `nWeapon::BOW`, whose second model takes the quiver's weapon offset row.
+pub const WEAPON_CATEGORY_BOW: u8 = 7;
+
+/// `nWeapon::QUIVER`, the weapon offset row of a bow's second model.
+pub const WEAPON_CATEGORY_QUIVER: u8 = 10;
+
 /// The item catalogue: `ipa\0`, then the version that selects its layout.
 #[resource(
     class = "rItemList",
