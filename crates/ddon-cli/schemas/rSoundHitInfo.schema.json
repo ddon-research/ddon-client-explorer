@@ -135,6 +135,66 @@
       },
       "type": "array"
     },
+    "NameKind": {
+      "description": "What a raw value stands for.",
+      "oneOf": [
+        {
+          "const": "stage",
+          "description": "A stage number (`mStageNo`).",
+          "type": "string"
+        },
+        {
+          "const": "quest",
+          "description": "A quest id (`mQuestId`).",
+          "type": "string"
+        }
+      ]
+    },
+    "Named": {
+      "additionalProperties": false,
+      "description": "A raw value's name: the message that names it, where it is, and its translation.",
+      "properties": {
+        "english": {
+          "description": "The translation's English text of the message.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gmd": {
+          "description": "The message file, its path in the client folder.",
+          "type": "string"
+        },
+        "japanese": {
+          "description": "The translation's Japanese text of the message.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/NameKind",
+          "description": "What the value is."
+        },
+        "message": {
+          "description": "The message's index in it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "The message's text in the client."
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "gmd",
+        "message"
+      ],
+      "type": "object"
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
@@ -185,6 +245,23 @@
           "type": "object"
         }
       ]
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -213,6 +290,16 @@
         "class"
       ],
       "type": "object"
+    },
+    "enriched": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Named"
+      },
+      "description": "What the values' stage numbers and quest ids stand for, each by its place in the\ndocument; a view of `data` the import ignores.",
+      "type": [
+        "object",
+        "null"
+      ]
     },
     "layout": {
       "$ref": "#/$defs/Layout"

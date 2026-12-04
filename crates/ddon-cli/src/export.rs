@@ -4,16 +4,22 @@
 //! one named; `check <in…> [--layout pc|ps4]` reads each document and writes its file in
 //! memory only, so a document's mistakes show before any write. An input folder is walked for the files each command takes, which keep their
 //! path under `<out>`; two inputs whose outputs would be the same file are both refused.
+//!
+//! `export --enrich <client folder> [--translation <csv>]` also names each document's stage
+//! numbers and quest ids from that folder's files ([`ddon_client::enrich`]), in the document's
+//! `enriched` section, and reports how many it named and each value no file names.
 
 use crate::Failure;
-use crate::document::{self, TextForm};
+use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::core::Resource;
-use ddon_client::shader::{Effect, Shader};
+use ddon_client::enrich::{Enricher, NameKind, Translation, Unnamed};
+use ddon_client::shader::Shader;
 use rayon::prelude::*;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -37,6 +43,13 @@ pub(crate) struct ExportArgs {
     /// document beside its values.
     #[arg(long)]
     effect: Option<PathBuf>,
+    /// A client folder (its `rom`) whose tables and message files name each document's stage
+    /// numbers and quest ids, in its `enriched` section.
+    #[arg(long)]
+    enrich: Option<PathBuf>,
+    /// A translation's CSV whose Japanese and English text go beside each name.
+    #[arg(long, requires = "enrich")]
+    translation: Option<PathBuf>,
 }
 
 /// The arguments of `import`.
@@ -91,13 +104,88 @@ pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Fail
         Some(path) => Some(read_effect(path, args.layout)?),
         None => None,
     };
-    let effect = shader.as_ref().and_then(Shader::effect);
-    let results: Vec<(PathBuf, Converted)> = plan
+    let enricher = match &args.enrich {
+        Some(folder) => Some(enricher(folder, args.translation.as_deref())?),
+        None => None,
+    };
+    let views = Views {
+        effect: shader.as_ref().and_then(Shader::effect),
+        enricher: enricher.as_ref(),
+    };
+    let exported: Vec<(PathBuf, Result<Enriched, String>)> = plan
         .jobs
         .par_iter()
-        .map(|job| (job.input.clone(), export_one(job, args, effect)))
+        .map(|job| (job.input.clone(), export_one(job, args, &views)))
+        .collect();
+    if enricher.is_some() {
+        print_enriched(&first_input(&args.inputs), &exported, out)?;
+    }
+    let results = exported
+        .into_iter()
+        .map(|(input, result)| (input, result.map(|enriched| enriched.class)))
         .collect();
     Summary::of(plan.refused, results).print("class", "exported", out)
+}
+
+/// An exported file's class, and what enrichment named in it.
+struct Enriched {
+    class: &'static str,
+    named: usize,
+    unnamed: Vec<Unnamed>,
+}
+
+/// The enricher reading `folder`'s files, with the translation at `translation`.
+fn enricher(folder: &Path, translation: Option<&Path>) -> Result<ClientEnricher, Failure> {
+    let translation = match translation {
+        Some(path) => {
+            let refused = |error: String| Failure::Refused(format!("{}: {error}", path.display()));
+            let bytes = std::fs::read(path).map_err(|error| refused(error.to_string()))?;
+            Some(Translation::read(&bytes).map_err(|error| refused(error.to_string()))?)
+        }
+        None => None,
+    };
+    let folder = folder.to_path_buf();
+    let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
+    Ok(Enricher::new(read, translation))
+}
+
+/// The first input, from which each file's place is shown.
+fn first_input(inputs: &[PathBuf]) -> PathBuf {
+    inputs.first().cloned().unwrap_or_default()
+}
+
+/// Writes `enriched\t<count>`, the values named, then one `unnamed\t<kind>\t<value>\t<count>\t<file>\t<place>`
+/// line per value of a kind no file names, with its first file and place.
+fn print_enriched(
+    base: &Path,
+    exported: &[(PathBuf, Result<Enriched, String>)],
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let mut named = 0;
+    let mut unnamed: BTreeMap<(NameKind, i128), (usize, &Path, &str)> = BTreeMap::new();
+    for (input, result) in exported {
+        let Ok(enriched) = result else { continue };
+        named += enriched.named;
+        for value in &enriched.unnamed {
+            let entry = unnamed.entry((value.kind, value.value)).or_insert((
+                0,
+                input.as_path(),
+                value.path.as_str(),
+            ));
+            entry.0 += 1;
+        }
+    }
+    writeln!(out, "enriched\t{named}")?;
+    for ((kind, value), (count, input, place)) in unnamed {
+        let shown = input.strip_prefix(base).unwrap_or(input);
+        writeln!(
+            out,
+            "unnamed\t{}\t{value}\t{count}\t{}\t{place}",
+            kind.name(),
+            shown.display()
+        )?;
+    }
+    Ok(())
 }
 
 pub(crate) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
@@ -140,7 +228,7 @@ fn read_effect(path: &Path, layout: Layout) -> Result<Shader, Failure> {
     Shader::read(&bytes, layout).map_err(|error| refused(error.to_string()))
 }
 
-fn export_one(job: &Job, args: &ExportArgs, effect: Option<&Effect>) -> Converted {
+fn export_one(job: &Job, args: &ExportArgs, views: &Views<'_>) -> Result<Enriched, String> {
     let extension = job.input.extension().map(|text| text.to_string_lossy());
     let format = format_of(&job.input).ok_or_else(|| match extension {
         Some(extension) => format!("no class the schema reads has `.{extension}` files"),
@@ -153,7 +241,7 @@ fn export_one(job: &Job, args: &ExportArgs, effect: Option<&Effect>) -> Converte
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("{} is not a UTF-8 name", pixels.display()))?;
     let exported =
-        document::export_named(format, &bytes, args.layout, args.to, pixels_name, effect)
+        document::export_viewed(format, &bytes, args.layout, args.to, pixels_name, views)
             .map_err(|error| error.to_string())?;
     let document = with_suffix(&job.output, args.to.extension());
     let mut files = vec![(document, exported.document)];
@@ -161,7 +249,11 @@ fn export_one(job: &Job, args: &ExportArgs, effect: Option<&Effect>) -> Converte
     for (path, bytes) in files {
         inputs::write(&path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     }
-    Ok(format.class)
+    Ok(Enriched {
+        class: format.class,
+        named: exported.named,
+        unnamed: exported.unnamed,
+    })
 }
 
 fn import_one(job: &Job, layout: Option<Layout>) -> Converted {

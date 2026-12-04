@@ -88,7 +88,7 @@ fn v67(bytes: &[u8]) -> Motions {
         MotionList::V67(motions) => motions,
         MotionList::Unknown { .. } => Motions {
             motions: Vec::new(),
-            data: ddon_client::core::Rest(Vec::new()),
+            blocks: Vec::new(),
         },
     }
 }
@@ -293,7 +293,12 @@ fn a_gap_past_its_field_is_split(
     };
     let motions = long(kind, usage, 2, ends);
     let named = appended(&motions, 0);
-    let info = motions.motions[0].0.expect("motion 0") as usize + 12 + 8;
+    let info = motions
+        .motion(0)
+        .expect("reads")
+        .expect("motion 0")
+        .info_offset() as usize
+        + 8;
     let named: Vec<_> = named.into_iter().chain([(info, info + 4)]).collect();
     let edits = [edit(0, keys(&[(0, ends[0]), (gap, ends[1])]))];
     let (before, result) = relaid(motions, &edits);
@@ -430,9 +435,13 @@ fn a_motion_sharing_its_tracks_is_refused(#[case] motion: usize, #[case] text: &
         .param_offset();
     let list = list(motions);
     let mut bytes = list.write(Layout::Pc).expect("writes");
-    let sharer_at = v67(&bytes).motions[1].0.expect("sharer") as usize + 8 + 8;
+    let sharer_at = v67(&bytes)
+        .motion(1)
+        .expect("reads")
+        .expect("sharer")
+        .info_offset() as usize;
     bytes[sharer_at..sharer_at + 4].copy_from_slice(&param.to_le_bytes());
-    bytes[sharer_at + 4..sharer_at + 8].copy_from_slice(&4u32.to_le_bytes());
+    bytes[sharer_at + 4..sharer_at + 8].copy_from_slice(&5u32.to_le_bytes());
     let shared = MotionList::read(&bytes, Layout::Pc).expect("reads");
     let error = shared
         .with_edits(&[TrackEdit {
@@ -453,15 +462,12 @@ fn a_list_with_no_edits_is_its_own_bytes() {
     assert_eq!(relaid.tracks.len(), 0);
 }
 
-/// A list the PS4 layout holds crosses with its appended keys and back to the same bytes; one
-/// whose `MOTION_INFO` lies off 16 bytes is refused by name, edited or not.
+/// A relaid list crosses with its appended keys to the PS4 layout and back to the same bytes,
+/// whatever the length of its table: the writer places each `MOTION_INFO` at a multiple of 16.
 #[rstest]
-#[case::the_motion_at_16(&[Some(0), None], None)]
-#[case::the_motion_off_16(&[Some(0)], Some("a motion record off its alignment"))]
-fn a_relaid_list_crosses_to_the_ps4_layout_and_back(
-    #[case] table: &[Option<usize>],
-    #[case] refused: Option<&str>,
-) {
+#[case::two_entries(&[Some(0), None])]
+#[case::one_entry(&[Some(0)])]
+fn a_relaid_list_crosses_to_the_ps4_layout_and_back(#[case] table: &[Option<usize>]) {
     let motions = motions(&[spec()], table);
     let edits = [
         edit(0, keys(&[(0, turn(0.0)), (2, turn(10.0)), (9, turn(30.0))])),
@@ -471,13 +477,6 @@ fn a_relaid_list_crosses_to_the_ps4_layout_and_back(
     let relaid = result.expect("relaid");
     let original = MotionList::read(&before, Layout::Pc).expect("reads");
     let pc = MotionList::read(&relaid.bytes, Layout::Pc).expect("reads");
-    if let Some(why) = refused {
-        for list in [original, pc] {
-            let error = list.write(Layout::Ps4).expect_err("refused");
-            assert!(error.to_string().contains(why), "{error}");
-        }
-        return;
-    }
     original.write(Layout::Ps4).expect("the original crosses");
     let ps4 = pc.write(Layout::Ps4).expect("crosses to the PS4 layout");
     let back = MotionList::read(&ps4, Layout::Ps4).expect("the PS4 file reads");

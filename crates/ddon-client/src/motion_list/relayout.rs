@@ -159,10 +159,6 @@ impl MotionList {
             return Err(NOT_V67);
         };
         let mut bytes = self.write(Layout::Pc)?;
-        let header = 4usize
-            .checked_mul(motions.motions.len())
-            .and_then(|table| table.checked_add(8))
-            .ok_or(TOO_LONG)?;
         let mut frame_nums = BTreeMap::new();
         let mut seen = Vec::new();
         let mut tracks = Vec::new();
@@ -179,13 +175,7 @@ impl MotionList {
                 .ok()
                 .and_then(|param| param.checked_add(edit.track.checked_mul(MOTION_PARAM_SIZE)?))
                 .ok_or(TOO_LONG)?;
-            let info = motions
-                .motions
-                .get(edit.motion)
-                .and_then(|entry| entry.0)
-                .and_then(|at| usize::try_from(at).ok())
-                .and_then(|at| at.checked_add(header))
-                .ok_or(NO_MOTION)?;
+            let info = usize::try_from(motion.info_offset()).map_err(|_| TOO_LONG)?;
             let frame_num = *frame_nums.entry(info).or_insert(motion.frame_num);
             let outcome = match &edit.change {
                 Change::Constant(value) => {
