@@ -99,7 +99,7 @@ pub(super) fn rows(
             let written = edit_colors::write(&mut states, id, edit, &own.with_row(palette, index));
             let read = written.iter().any(|constant| {
                 constant.row.is_some_and(|from| from.palette == palette)
-                    && edit_colors::baked_by(albedo, constant)
+                    && edit_colors::baked_by(albedo, constant.value.target)
             });
             if !read {
                 break;

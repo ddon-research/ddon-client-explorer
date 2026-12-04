@@ -523,9 +523,10 @@ fn colour_set(montage: &MontageEm, spawn: u32, materials: usize) -> ColourSet {
     let (set, past): (Vec<MaterialColor>, Vec<MaterialColor>) = colors
         .into_iter()
         .partition(|color| usize::try_from(color.slot).is_ok_and(|slot| slot < materials));
+    let applied = (!set.is_empty()).then(|| shown.clone());
     ColourSet {
         set,
-        applied: Some(shown.clone()),
+        applied,
         not_applied: past
             .iter()
             .map(|color| {

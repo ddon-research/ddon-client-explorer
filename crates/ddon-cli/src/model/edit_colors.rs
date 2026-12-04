@@ -50,6 +50,7 @@ use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti::{self, ResPathId};
 use ddon_client::material::{NamedMaterial, TextureRef};
+use ddon_client::montage::color::ConstantMember;
 use ddon_client::tbl2::{CharacterEditColorDef, CharacterEditTexturePalette};
 use ddon_client_fs::{ArchiveIndex, ClientFolder, read_range};
 use gltf::json::{Index, Texture};
@@ -186,7 +187,9 @@ pub(super) fn apply(
     let view = named.functions.get("FUVAlbedoMap").map(String::as_str) == Some(VIEW_NORMAL_UV);
     let not_applied: Vec<String> = written
         .iter()
-        .filter(|constant| !baked_by(albedo, constant) && !detail_normal::bakes(named, constant))
+        .filter(|constant| {
+            !baked_by(albedo, constant.value.target) && !detail_normal::bakes(named, constant)
+        })
         .map(|constant| {
             let target = constant.value.target;
             let why = if view && target == ALBEDO_COLOR {
@@ -244,9 +247,8 @@ pub(super) fn write(
         .collect()
 }
 
-/// Whether a bake of `albedo` reads `constant`.
-pub(super) fn baked_by(albedo: &str, constant: &EditConstant) -> bool {
-    let target = constant.value.target;
+/// Whether a bake of `albedo` reads the member `target`.
+pub(super) fn baked_by(albedo: &str, target: ConstantMember) -> bool {
     match albedo {
         ALBEDO_MAP | COLOR_MASK => target == ALBEDO_COLOR,
         EDIT_SKIN => [ALBEDO_BLEND_COLOR, ALBEDO_BLEND_RATE, ALBEDO_BLEND_RATE2].contains(&target),

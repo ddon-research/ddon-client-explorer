@@ -38,6 +38,7 @@ use super::{Colors, Source};
 use crate::gltf_builder::{Builder, extras};
 use crate::texture::encode_png;
 use ddon_client::Text;
+use ddon_client::character_edit::colors::ALBEDO_COLOR;
 use ddon_client::material::EffectNames;
 use ddon_client::material::{MaterialInfo, NamedMaterial, TextureRef};
 use ddon_client::montage::color::MaterialColor;
@@ -573,7 +574,7 @@ pub(super) fn build(
         let mut uv_offset = None;
         if let Some(named) = &mut named {
             material.not_applied = not_applied(named);
-            write_set(named, slot, set);
+            material.not_applied.extend(write_set(named, slot, set));
             if let (Some(edit), Some(info)) = (edit, info) {
                 let textures = edit_textures::apply(named, material, info.id, edit, source, images);
                 material.not_applied.extend(textures.not_applied);
@@ -652,18 +653,34 @@ fn uses_specular(root: &mut gltf::json::Root) {
 }
 
 /// `named`, the material at `slot`, with each value `set` gives that slot written over its own
-/// from its member's start, for each member its buffers hold.
-fn write_set(named: &mut NamedMaterial, slot: usize, set: &[MaterialColor]) {
+/// from its member's start, for each member its buffers hold; each `fAlbedoColor` that changes
+/// and that no bake of the material's `FAlbedo` reads, as what the document does not apply.
+fn write_set(named: &mut NamedMaterial, slot: usize, set: &[MaterialColor]) -> Vec<String> {
+    let albedo = named.functions.get("FAlbedo").cloned().unwrap_or_default();
     let values = set
         .iter()
         .filter(|color| usize::try_from(color.slot).ok() == Some(slot))
         .flat_map(|color| &color.values);
+    let mut not_applied = Vec::new();
     for value in values {
         let key = format!("{}.{}", value.target.buffer, value.target.member);
-        if let Some(constant) = named.constants.get_mut(&key) {
-            for (stored, given) in constant.iter_mut().zip(&value.value) {
-                *stored = *given;
-            }
+        let Some(constant) = named.constants.get_mut(&key) else {
+            continue;
+        };
+        let before = constant.clone();
+        for (stored, given) in constant.iter_mut().zip(&value.value) {
+            *stored = *given;
+        }
+        if *constant != before
+            && value.target == ALBEDO_COLOR
+            && !edit_colors::baked_by(&albedo, value.target)
+        {
+            not_applied.push(format!(
+                "{key} = {:?} from the enemy montage's colour set: no bake reads it under \
+                 FAlbedo {albedo}",
+                value.value
+            ));
         }
     }
+    not_applied
 }
