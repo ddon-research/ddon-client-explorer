@@ -68,6 +68,43 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
 }
 
 #[test]
+fn the_sound_curve_sets_give_their_elements_and_write_back() {
+    use ddon_client::sound_set::{SoundCurveSet, SoundDirectionalSet};
+    let Some(rom) = rom() else {
+        return;
+    };
+    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let bytes = read("sound/sound_common/sound/set/cv/snd_int_di_set.sdsr");
+    let model = SoundDirectionalSet::read(&bytes, Layout::Pc).expect("reads");
+    let set = match &model {
+        SoundDirectionalSet::V2(set) => Some(set),
+        SoundDirectionalSet::Unknown { .. } => None,
+    }
+    .expect("version 2");
+    // Eight curves of nine elements, the sixth curve holding two; the first element's value
+    // is 1.
+    let counts: Vec<u32> = set.curves.iter().map(|curve| curve.element_num).collect();
+    assert_eq!(counts, [1, 1, 1, 1, 1, 2, 1, 1]);
+    assert_eq!(set.elements.len(), 9);
+    assert_eq!(set.elements.first().map(|element| element.value), Some(1.0));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("sound/sound_common/sound/set/cv/snd_int_cv_set.scsr");
+    let model = SoundCurveSet::read(&bytes, Layout::Pc).expect("reads");
+    let set = match &model {
+        SoundCurveSet::V2(set) => Some(set),
+        SoundCurveSet::Unknown { .. } => None,
+    }
+    .expect("version 2");
+    // 11,120 lists over 291 curves of 351 elements.
+    let elements: usize = set.curves.iter().map(|curve| curve.elements.len()).sum();
+    assert_eq!(
+        (set.lists.len(), set.curves.len(), elements),
+        (11_120, 291, 351)
+    );
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
 fn a_jobs_stamina_table_gives_its_lists_and_writes_back() {
     let Some(rom) = rom() else {
         return;

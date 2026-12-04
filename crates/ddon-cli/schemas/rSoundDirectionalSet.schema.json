@@ -6,7 +6,7 @@
       "properties": {
         "element_data": {
           "$ref": "#/$defs/RelOffset",
-          "description": "`mpElementData`: the elements' offset in [`DirectionalSet::data`], `None` for -1."
+          "description": "`mpElementData`: the elements' offset in bytes from the first of\n[`DirectionalSet::elements`], `None` for -1."
         },
         "element_num": {
           "format": "uint32",
@@ -52,6 +52,41 @@
       ],
       "type": "object"
     },
+    "DirectionalElement": {
+      "additionalProperties": false,
+      "description": "`rSoundDirectionalSet::Element`.",
+      "properties": {
+        "angle": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "angle",
+        "value"
+      ],
+      "type": "object"
+    },
     "DirectionalList": {
       "additionalProperties": false,
       "description": "`rSoundDirectionalSet::List`.",
@@ -92,9 +127,12 @@
           },
           "type": "array"
         },
-        "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The elements after the curves, to the end of the file."
+        "elements": {
+          "description": "The elements after the curves, as many as the curves with elements give.",
+          "items": {
+            "$ref": "#/$defs/DirectionalElement"
+          },
+          "type": "array"
         },
         "lists": {
           "items": {
@@ -106,7 +144,7 @@
       "required": [
         "lists",
         "curves",
-        "data"
+        "elements"
       ],
       "type": "object"
     },

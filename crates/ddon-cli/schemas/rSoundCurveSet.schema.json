@@ -1,5 +1,96 @@
 {
   "$defs": {
+    "Curve": {
+      "additionalProperties": false,
+      "description": "`rSoundCurveSet::Curve` and the `mElementNum` elements after it.",
+      "properties": {
+        "elements": {
+          "description": "The elements after the curve.",
+          "items": {
+            "$ref": "#/$defs/CurveElement"
+          },
+          "type": "array"
+        },
+        "max_dist_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "max_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "zero_dist_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "max_distance",
+        "zero_dist_value",
+        "max_dist_value",
+        "elements"
+      ],
+      "type": "object"
+    },
+    "CurveElement": {
+      "additionalProperties": false,
+      "description": "`rSoundCurveSet::Element`.",
+      "properties": {
+        "distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "distance",
+        "value"
+      ],
+      "type": "object"
+    },
     "CurveList": {
       "additionalProperties": false,
       "description": "`rSoundCurveSet::List`: a sound's curves, each an index of a curve reference.",
@@ -42,15 +133,18 @@
       "description": "Version 2's header after `Version`, its lists and curve references, and the curves after\nthem.",
       "properties": {
         "curve_refs": {
-          "description": "Each `Curve*` reference: the curve's offset in [`CurveSet::curves`].",
+          "description": "Each `Curve*` reference: the curve's offset in bytes from the first of\n[`CurveSet::curves`].",
           "items": {
             "$ref": "#/$defs/RelOffset"
           },
           "type": "array"
         },
-        "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The curves after the references, to the end of the file."
+        "curves": {
+          "description": "The curves after the references, one for each reference, each with its elements.",
+          "items": {
+            "$ref": "#/$defs/Curve"
+          },
+          "type": "array"
         },
         "lists": {
           "items": {
@@ -62,7 +156,7 @@
       "required": [
         "lists",
         "curve_refs",
-        "data"
+        "curves"
       ],
       "type": "object"
     },
