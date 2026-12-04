@@ -11,7 +11,8 @@ image	ddon-cli xtask
 image_dds	ddon-cli
 ddsfile	ddon-cli
 texpresso	ddon-cli
-gltf	ddon-cli
+gltf	ddon-cli ddon-render
+wgpu	ddon-render
 hound	ddon-cli
 flacenc	ddon-cli
 symphonia-core	ddon-cli

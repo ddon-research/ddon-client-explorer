@@ -1517,6 +1517,7 @@ pub ddon_client::container::ArchiveTable::Resources::ciphering: ddon_client::con
 pub ddon_client::container::ArchiveTable::Resources::records: alloc::vec::Vec<ddon_client::container::ResourceInfo>
 pub ddon_client::container::ArchiveTable::Resources::version: u16
 impl ddon_client::container::ArchiveTable
+pub fn ddon_client::container::ArchiveTable::byte_len(&self) -> usize
 pub fn ddon_client::container::ArchiveTable::len_of(ddon_client::container::ArcHeader) -> usize
 pub fn ddon_client::container::ArchiveTable::read(&[u8], &ddon_client::container::Cipher) -> core::result::Result<Self, ddon_client::container::ContainerError>
 pub enum ddon_client::container::Ciphering

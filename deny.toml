@@ -51,7 +51,8 @@ deny = [
     { crate = "image_dds", wrappers = ["ddon-cli"] },
     { crate = "ddsfile", wrappers = ["ddon-cli", "image_dds"] },
     { crate = "texpresso", wrappers = ["ddon-cli"] },
-    { crate = "gltf", wrappers = ["ddon-cli"] },
+    { crate = "gltf", wrappers = ["ddon-cli", "ddon-render"] },
+    { crate = "wgpu", wrappers = ["ddon-render"] },
     { crate = "hound", wrappers = ["ddon-cli"] },
     { crate = "flacenc", wrappers = ["ddon-cli"] },
     { crate = "symphonia-core", wrappers = [

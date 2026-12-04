@@ -1,5 +1,9 @@
 pub mod ddon_client_fs
 pub use ddon_client_fs::EFFECT_FILE
+pub enum ddon_client_fs::CacheError
+pub ddon_client_fs::CacheError::Encode(postcard::error::Error)
+pub ddon_client_fs::CacheError::Malformed(postcard::error::Error)
+pub ddon_client_fs::CacheError::NotACache
 pub enum ddon_client_fs::ClientFolder
 pub ddon_client_fs::ClientFolder::Available(ddon_client_fs::ClientDirs)
 pub ddon_client_fs::ClientFolder::Unavailable(ddon_client_fs::Unavailable)
@@ -68,12 +72,21 @@ pub fn ddon_client_fs::ArchiveIndex::read_entry(&self, &ddon_client_fs::Holder, 
 pub fn ddon_client_fs::ArchiveIndex::records(&self) -> usize
 pub fn ddon_client_fs::ArchiveIndex::resolve(&self, &str, u32, core::option::Option<&std::path::Path>) -> core::option::Option<&ddon_client_fs::Holder>
 pub fn ddon_client_fs::ArchiveIndex::unindexed(&self) -> &[ddon_client_fs::Unindexed]
+impl ddon_client_fs::ArchiveIndex
+pub fn ddon_client_fs::ArchiveIndex::build_cached(&[(std::path::PathBuf, ddon_client_fs::Stamp)], &ddon_client_fs::ReadRange<'_>, &ddon_client::container::cipher::Cipher, ddon_client_fs::TableCache) -> ddon_client_fs::CachedBuild
+impl ddon_client_fs::ArchiveIndex
+pub fn ddon_client_fs::ArchiveIndex::tree_entries(&self) -> ddon_client_fs::TreeEntries<'_>
 pub struct ddon_client_fs::ArchiveReport
 pub ddon_client_fs::ArchiveReport::findings: alloc::vec::Vec<ddon_client_fs::Finding>
 pub ddon_client_fs::ArchiveReport::kept_streams: alloc::vec::Vec<ddon_client_fs::Finding>
 pub ddon_client_fs::ArchiveReport::kinds: alloc::collections::btree::map::BTreeMap<core::option::Option<ddon_client::container::format::ArcKind>, ddon_client_fs::Tally>
 impl ddon_client_fs::ArchiveReport
 pub fn ddon_client_fs::ArchiveReport::passed(&self) -> bool
+pub struct ddon_client_fs::CachedBuild
+pub ddon_client_fs::CachedBuild::cache: ddon_client_fs::TableCache
+pub ddon_client_fs::CachedBuild::index: ddon_client_fs::ArchiveIndex
+pub ddon_client_fs::CachedBuild::read: usize
+pub ddon_client_fs::CachedBuild::reused: usize
 pub struct ddon_client_fs::ClientArchives<'a>
 pub ddon_client_fs::ClientArchives::cipher: &'a ddon_client::container::cipher::Cipher
 pub ddon_client_fs::ClientArchives::index: &'a ddon_client_fs::ArchiveIndex
@@ -140,6 +153,17 @@ pub fn ddon_client_fs::Resolver<'_>::locate(&self, &ddon_client::deps::ResourceK
 pub fn ddon_client_fs::Resolver<'_>::lookup(&self, &ddon_client::deps::ResourceKey) -> ddon_client_fs::Lookup
 pub fn ddon_client_fs::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client_fs::Node
 pub fn ddon_client_fs::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client_fs::Node
+pub struct ddon_client_fs::Stamp
+pub ddon_client_fs::Stamp::modified: core::option::Option<core::time::Duration>
+pub ddon_client_fs::Stamp::size: u64
+impl ddon_client_fs::Stamp
+pub fn ddon_client_fs::Stamp::of(&std::fs::Metadata) -> Self
+pub struct ddon_client_fs::TableCache
+impl ddon_client_fs::TableCache
+pub fn ddon_client_fs::TableCache::archives(&self) -> alloc::vec::Vec<std::path::PathBuf>
+pub fn ddon_client_fs::TableCache::is_empty(&self) -> bool
+pub fn ddon_client_fs::TableCache::read(&[u8]) -> core::result::Result<Self, ddon_client_fs::CacheError>
+pub fn ddon_client_fs::TableCache::write(&self) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::CacheError>
 pub struct ddon_client_fs::Tally
 pub ddon_client_fs::Tally::differs: usize
 pub ddon_client_fs::Tally::entries: usize
@@ -149,6 +173,12 @@ pub ddon_client_fs::Tally::identical: usize
 pub ddon_client_fs::Tally::inflated: usize
 pub ddon_client_fs::Tally::refused: usize
 pub ddon_client_fs::Tally::reproduced: core::option::Option<usize>
+pub struct ddon_client_fs::TreeEntries<'a>
+pub ddon_client_fs::TreeEntries::kept: alloc::vec::Vec<&'a ddon_client_fs::Holder>
+pub ddon_client_fs::TreeEntries::kept_extensions: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+pub ddon_client_fs::TreeEntries::skipped: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+impl ddon_client_fs::TreeEntries<'_>
+pub fn ddon_client_fs::TreeEntries<'_>::skipped_records(&self) -> usize
 pub struct ddon_client_fs::Unindexed
 pub ddon_client_fs::Unindexed::archive: std::path::PathBuf
 pub ddon_client_fs::Unindexed::why: alloc::string::String
@@ -162,5 +192,6 @@ pub fn ddon_client_fs::object_table(&ddon_client_fs::Resolver<'_>) -> core::resu
 pub fn ddon_client_fs::read_range(&std::path::Path, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn ddon_client_fs::relative_path(&str) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
 pub fn ddon_client_fs::stage_infos(&ddon_client_fs::ArchiveIndex) -> alloc::vec::Vec<&ddon_client_fs::Holder>
+pub fn ddon_client_fs::stamps(&std::path::Path, &[std::path::PathBuf]) -> alloc::vec::Vec<(std::path::PathBuf, ddon_client_fs::Stamp)>
 pub fn ddon_client_fs::verify_archives<R>(&[std::path::PathBuf], R, &ddon_client::container::cipher::Cipher, ddon_client::container::verify::Recompression) -> ddon_client_fs::ArchiveReport where R: core::ops::function::Fn(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>> + core::marker::Sync
 pub type ddon_client_fs::ReadRange<'a> = (dyn core::ops::function::Fn(&std::path::Path, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>> + core::marker::Sync + 'a)
