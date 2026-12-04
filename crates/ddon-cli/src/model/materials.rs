@@ -22,9 +22,11 @@
 //! are in its `extras` under `ddon.states`, with what the document does not apply: an albedo
 //! blend map read at the view-space normal (`FUVViewNormal`) depends on the view. A base UV
 //! offset a character edit gives a material is its base colour texture's
-//! `KHR_texture_transform` offset.
+//! `KHR_texture_transform` offset. A material that adds a detail normal map has it baked into
+//! its normal texture ([`super::detail_normal`]).
 
 use super::colors::{self, Variants};
+use super::detail_normal;
 use super::edit_colors::{self, Edit, EditExtras};
 use super::edit_textures;
 use super::edit_variants::{self, RowMaterials, RowSource};
@@ -364,7 +366,7 @@ fn transparency(material: &mut Material, named: &NamedMaterial) {
 }
 
 /// The `FUVAlbedoBlendMap` choice that reads the albedo blend map at the view-space normal.
-const VIEW_NORMAL_UV: &str = "FUVViewNormal";
+pub(super) const VIEW_NORMAL_UV: &str = "FUVViewNormal";
 
 /// What of a material's states the document does not apply, each with why.
 pub(super) fn not_applied(named: &NamedMaterial) -> Vec<String> {
@@ -379,6 +381,46 @@ pub(super) fn not_applied(named: &NamedMaterial) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// The textures a material's programs are baked into: its base colour and its normal texture.
+#[derive(Default)]
+struct Baked {
+    base_color: Option<Index<gltf::json::Texture>>,
+    normal: Option<Index<gltf::json::Texture>>,
+}
+
+impl Baked {
+    /// `material` with the baked textures in place of its own.
+    fn set(&self, material: &mut Material) {
+        if let Some(texture) = self.base_color {
+            set_base_color(material, texture);
+        }
+        if let (Some(texture), Some(normal)) = (self.normal, &mut material.normal_texture) {
+            normal.index = texture;
+        }
+    }
+}
+
+/// The albedo program and the detail normal map of a material of states `named` baked, each
+/// listed with why in `not_applied` where it is not.
+fn bake(
+    builder: &mut Builder,
+    images: &mut Images,
+    source: &Source<'_>,
+    named: &NamedMaterial,
+    not_applied: &mut Vec<String>,
+) -> Baked {
+    let mut baked = Baked::default();
+    match edit_colors::bake(builder, images, source, named) {
+        Ok(texture) => baked.base_color = texture,
+        Err(why) => not_applied.push(why),
+    }
+    match detail_normal::bake(builder, images, source, named) {
+        Ok(texture) => baked.normal = texture,
+        Err(why) => not_applied.push(why),
+    }
+    baked
 }
 
 /// `material`'s base colour texture `texture`.
@@ -523,7 +565,7 @@ pub(super) fn build(
             .material
             .and_then(|index| source.materials?.named(index, &names).ok());
         let mut edited = None;
-        let mut baked = None;
+        let mut baked = Baked::default();
         let mut uv_offset = None;
         if let Some(named) = &mut named {
             material.not_applied = not_applied(named);
@@ -535,10 +577,7 @@ pub(super) fn build(
                 material.not_applied.extend(not_applied);
                 edited = Some(extras);
             }
-            match edit_colors::bake(builder, images, source, named) {
-                Ok(texture) => baked = texture,
-                Err(why) => material.not_applied.push(why),
-            }
+            baked = bake(builder, images, source, named, &mut material.not_applied);
         }
         let draw = info.map(|info| draw_states(source.effect, info));
         material
@@ -553,9 +592,7 @@ pub(super) fn build(
             edited.as_ref(),
             images,
         );
-        if let Some(texture) = baked {
-            set_base_color(&mut gltf_material, texture);
-        }
+        baked.set(&mut gltf_material);
         if uv_offset.is_some_and(|offset| set_uv_offset(&mut gltf_material, offset)) {
             uses(&mut builder.root, "KHR_texture_transform");
         }

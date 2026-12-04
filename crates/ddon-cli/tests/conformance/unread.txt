@@ -1,12 +1,8 @@
-rAbilityList
 rCharParamEnemy
 rGUIIconInfo
-rMagicCommandList
 rNpcLedgerList
 rPawnAIAction
 rPriorityThink
-rSoundBossBgm
 rSoundHitInfo
 rStaminaDecTbl
-rWeatherInfoTbl
 rkThinkData

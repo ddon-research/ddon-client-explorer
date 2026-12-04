@@ -125,7 +125,9 @@ enum Command {
     /// first failure; then the archives' entries and what each check found. Exits 1 when a
     /// file did not round-trip or an archive has a finding.
     Verify {
-        /// The client's `nativePC/rom` folder, or any folder under it.
+        /// The client's native folder (`nativePC`) or its `rom` folder, either of which walks
+        /// the whole native folder: `rom` and the folders beside it (`sa`, `sound`, `system`,
+        /// `usershader`, `movie`); or any folder under `rom`, which walks that folder alone.
         rom: PathBuf,
         /// The layout the files are in.
         #[arg(long, default_value = "pc")]
@@ -256,7 +258,11 @@ where
             } else {
                 Entries::Skip
             };
-            let report = verify::report(&rom, layout, recompression, entries, &context.files)?;
+            let folder = match ClientFolder::resolve(Some(rom.clone().into()), context.is_dir) {
+                ClientFolder::Available(dirs) => dirs.native,
+                ClientFolder::Unavailable(_) => rom,
+            };
+            let report = verify::report(&folder, layout, recompression, entries, &context.files)?;
             verify::print(&report, out)?;
             match report.failures() {
                 0 => {}

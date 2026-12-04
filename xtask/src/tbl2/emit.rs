@@ -4,7 +4,7 @@
 //! struct with its field table derived, its fields in the order the load reads them. A run of
 //! reads of one array's elements in order is one array field.
 
-use super::interpret::{Kind, Read};
+use super::interpret::{Kind, Read, Variant};
 use super::{Container, Layout, Row};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -79,6 +79,11 @@ fn embedded(reads: &[Read], out: &mut BTreeSet<String>) {
                 out.insert(class.clone());
             }
             Kind::List { fields, .. } => embedded(fields, out),
+            Kind::Classes { variants, .. } => {
+                for variant in variants {
+                    embedded(&variant.fields, out);
+                }
+            }
             _ => {}
         }
     }
@@ -94,6 +99,9 @@ pub(super) struct Module {
     records: BTreeMap<String, Vec<Read>>,
     /// The classes some record embeds, whose enums need a field type.
     embedded: BTreeSet<String>,
+    /// The `readMtArrayEx` element types declared, by their Rust name: each variant's DTI id
+    /// and record type.
+    choices: BTreeMap<String, Vec<(u32, String)>>,
 }
 
 /// One field's declaration: the source's name, the Rust type, a kind the type does not give,
@@ -103,6 +111,8 @@ struct Declared {
     ty: String,
     kind: Option<String>,
     binrw: Option<&'static str>,
+    /// The `elements` attribute of a list field: its element types' rows after the record's.
+    elements: Option<String>,
 }
 
 impl Module {
@@ -183,6 +193,44 @@ impl Module {
         candidate
     }
 
+    /// Declares the element type of a `readMtArrayEx` of `base`: one variant per class, behind
+    /// its DTI id, holding that class's record type (`types`, in the variants' order), unless
+    /// one with the same variants is declared already; its Rust name.
+    fn classes(&mut self, base: &str, variants: &[Variant], types: &[String]) -> String {
+        let name = format!("{}ByDti", rust_type(base));
+        let chosen: Vec<(u32, String)> = variants
+            .iter()
+            .zip(types)
+            .map(|(variant, ty)| (variant.id, ty.clone()))
+            .collect();
+        let mut candidate = name.clone();
+        let mut suffix = 2;
+        while let Some(declared) = self.choices.get(&candidate) {
+            if *declared == chosen {
+                return candidate;
+            }
+            candidate = format!("{name}{suffix}");
+            suffix += 1;
+        }
+        self.choices.insert(candidate.clone(), chosen);
+        let text = &mut self.text;
+        let _ = writeln!(
+            text,
+            "/// `{base}` or a class derived from it, chosen by the `u32` DTI id before its reads \
+             (`nDDOIO::readMtArrayEx`)."
+        );
+        text.push_str("#[binrw]\n#[brw(little)]\n");
+        text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
+        let _ = writeln!(text, "pub enum {candidate} {{");
+        for (variant, ty) in variants.iter().zip(types) {
+            let _ = writeln!(text, "    /// `{}`.", variant.class);
+            let _ = writeln!(text, "    #[brw(magic = {})]", hex_u32(variant.id));
+            let _ = writeln!(text, "    {}({ty}),", rust_type(&variant.class));
+        }
+        text.push_str("}\n\n");
+        candidate
+    }
+
     /// The fields of `reads`: one per read, one per run of an array's elements, or one per
     /// run of several arrays' elements read in turn.
     pub(super) fn fields(&mut self, reads: &[Read]) -> String {
@@ -203,6 +251,7 @@ impl Module {
                     ty: format!("t::Array<{element}, {run}>"),
                     kind: Some(format!("{kind}[{run}]")),
                     binrw: None,
+                    elements: None,
                 }
             } else if let Some((arrays, len)) = interleaved_run(&reads[index..]) {
                 run = arrays * len;
@@ -215,6 +264,7 @@ impl Module {
                     ty: format!("t::Interleaved<{element}, {arrays}, {len}>"),
                     kind: Some(format!("{kind}[{arrays}][{len}]")),
                     binrw: None,
+                    elements: None,
                 }
             } else {
                 self.single(read)
@@ -227,8 +277,8 @@ impl Module {
             if let Some(offset) = read.offset {
                 attrs.push(format!("member_offset = 0x{offset:x}"));
             }
-            if matches!(read.kind, Kind::List { .. }) {
-                attrs.push("elements".to_owned());
+            if let Some(elements) = declared.elements {
+                attrs.push(elements);
             }
             let _ = writeln!(out, "    #[field({})]", attrs.join(", "));
             if let Some(binrw) = declared.binrw {
@@ -251,6 +301,24 @@ impl Module {
                     ty: format!("t::List<{ty}>"),
                     kind: None,
                     binrw: None,
+                    elements: Some("elements".to_owned()),
+                }
+            }
+            Kind::Classes { base, variants } => {
+                let types: Vec<String> = variants
+                    .iter()
+                    .map(|variant| {
+                        let ty = rust_type(&variant.class);
+                        self.record(&ty, &variant.class, &variant.fields)
+                    })
+                    .collect();
+                let ty = self.classes(base, variants, &types);
+                Declared {
+                    name,
+                    ty: format!("t::List<{ty}>"),
+                    kind: None,
+                    binrw: None,
+                    elements: Some(format!("elements = {:?}", types.join(", "))),
                 }
             }
             Kind::Values { element } => {
@@ -260,6 +328,7 @@ impl Module {
                     ty: format!("t::List<{ty}>"),
                     kind: Some(format!("{kind}[]")),
                     binrw: None,
+                    elements: None,
                 }
             }
             Kind::Table { class } => Declared {
@@ -271,18 +340,21 @@ impl Module {
                     .unwrap_or_else(|| class_type(class)),
                 kind: None,
                 binrw: Some("#[brw(args_raw = crate::core::Ctx::new(crate::Layout::Pc))]"),
+                elements: None,
             },
             Kind::Vector3 => Declared {
                 name,
                 ty: "t::Array<t::F32, 3>".to_owned(),
                 kind: Some("vector3".to_owned()),
                 binrw: None,
+                elements: None,
             },
             other => Declared {
                 name,
                 ty: scalar(other).0.to_owned(),
                 kind: None,
                 binrw: None,
+                elements: None,
             },
         }
     }
@@ -305,7 +377,7 @@ const fn scalar(kind: &Kind) -> (&'static str, &'static str) {
         Kind::String => ("crate::Text", "string"),
         Kind::Resource => ("t::ResPtr", "resource"),
         Kind::Words => ("t::Words", "words"),
-        Kind::List { .. } => ("()", "list"),
+        Kind::List { .. } | Kind::Classes { .. } => ("()", "list"),
         Kind::Values { .. } => ("()", "values"),
         Kind::Table { .. } => ("()", "table"),
     }
@@ -315,7 +387,10 @@ const fn scalar(kind: &Kind) -> (&'static str, &'static str) {
 /// of one scalar kind: 0 when the first is not an element.
 fn array_run(reads: &[Read]) -> usize {
     let Some(first) = reads.first() else { return 0 };
-    if matches!(first.kind, Kind::List { .. } | Kind::Table { .. }) {
+    if matches!(
+        first.kind,
+        Kind::List { .. } | Kind::Classes { .. } | Kind::Table { .. }
+    ) {
         return 0;
     }
     let (Some(base), Some(start)) = (element_base(&first.name), element_index(&first.name)) else {
@@ -337,7 +412,10 @@ fn array_run(reads: &[Read]) -> usize {
 /// `Max[0], Min[0], Max[1], Min[1]` is two arrays of two.
 fn interleaved_run<'a>(reads: &'a [Read]) -> Option<(usize, usize)> {
     let first = reads.first()?;
-    if matches!(first.kind, Kind::List { .. } | Kind::Table { .. }) {
+    if matches!(
+        first.kind,
+        Kind::List { .. } | Kind::Classes { .. } | Kind::Table { .. }
+    ) {
         return None;
     }
     let element = |read: &'a Read| element_of(read, &first.kind);

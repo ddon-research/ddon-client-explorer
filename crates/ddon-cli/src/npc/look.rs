@@ -7,7 +7,9 @@
 //! - Each equipment slot's item is a record of the item list (`etc\itemlist`, rItemList); its
 //!   model tag is a row of the weapon resource table (`etc\wepResTable`, rWeaponResTable) of
 //!   the NPC's sex, or of sex 0 for both; the row's `mpModelRes` and `mpMontageRes` are the
-//!   piece's model and montage by resource id.
+//!   piece's model and montage by resource id. A weapon's row makes a second model where its
+//!   `mpModelRes2` is set (a bow's quiver), with the same montage (`cpEquip::setEquip`,
+//!   `uWeapon::createWeaponModelCore`).
 //! - The hair is the record of the unit type's hair palette (rCharacterEditModelPalette) whose
 //!   `mUID` is `mHair`, its `mPath` the model's resource id; the beard likewise from `mBeard`,
 //!   only for body type 0 (`cpCharacterEdit::requestArcLoad`).
@@ -59,6 +61,16 @@ pub(super) struct Named {
     /// The item's equipment record, for a slot's piece.
     pub(super) equipment: Option<Equipment>,
     pub(super) slot: Option<EquipSlot>,
+    /// Which of a weapon item's two models it is, `None` for any other model.
+    pub(super) weapon: Option<WeaponModel>,
+}
+
+/// One of the two models a weapon item makes (`cpEquip::setEquip`): the first from the row's
+/// `mpModelRes`, the second from its `mpModelRes2` (`nWeapon::MODEL_TYPE`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WeaponModel {
+    Primary,
+    Secondary,
 }
 
 /// An NPC's look: its files, the edit's values and the models it names.
@@ -162,6 +174,7 @@ pub(super) fn look(reader: &Reader<'_>, id: u32, look: u32) -> Result<Look, Fail
         montage: None,
         equipment: None,
         slot: None,
+        weapon: None,
     });
     let mut files = vec![ledger, items, table];
     edit_models(reader, &edit, &mut models, &mut notes, &mut files)?;
@@ -172,8 +185,8 @@ pub(super) fn look(reader: &Reader<'_>, id: u32, look: u32) -> Result<Look, Fail
     };
     for slot in MODEL_SLOTS {
         if let Some(item) = equipped.equipment(slot).filter(|item| *item != 0) {
-            match catalogue.model(slot, item)? {
-                Some(named) => models.push(named),
+            match catalogue.models(slot, item)? {
+                Some(named) => models.extend(named),
                 None => notes.push(format!(
                     "{}: item {item} has no weapon or armour record",
                     slot.name()
@@ -201,9 +214,10 @@ struct Catalogue<'a> {
 }
 
 impl Catalogue<'_> {
-    /// The model of `item` in `slot`; `None` for an item with no weapon or armour record, and
-    /// refused where its model tag has no row.
-    fn model(&self, slot: EquipSlot, item: u32) -> Result<Option<Named>, Failure> {
+    /// The models of `item` in `slot`: its row's model and, for a weapon whose row names a
+    /// second model, that one; `None` for an item with no weapon or armour record, and refused
+    /// where its model tag has no row.
+    fn models(&self, slot: EquipSlot, item: u32) -> Result<Option<Vec<Named>>, Failure> {
         let Some(equipment) = self.list.equipment(item) else {
             return Ok(None);
         };
@@ -216,15 +230,24 @@ impl Catalogue<'_> {
             ))
         })?;
         let montage = ResPathId(row.mp_montage_res);
-        Ok(Some(Named {
+        let named = |model: u64, weapon: Option<WeaponModel>| Named {
             edge: Edge::EquipModel {
                 slot: slot.name().to_owned(),
             },
-            key: ResourceKey::Id(ResPathId(row.mp_model_res)),
+            key: ResourceKey::Id(ResPathId(model)),
             montage: (!montage.is_none()).then_some(montage),
             equipment: Some(equipment),
             slot: Some(slot),
-        }))
+            weapon,
+        };
+        if equipment.weapon_category.is_none() {
+            return Ok(Some(vec![named(row.mp_model_res, None)]));
+        }
+        let mut models = vec![named(row.mp_model_res, Some(WeaponModel::Primary))];
+        if !ResPathId(row.mp_model_res2).is_none() {
+            models.push(named(row.mp_model_res2, Some(WeaponModel::Secondary)));
+        }
+        Ok(Some(models))
     }
 }
 
@@ -294,6 +317,7 @@ fn edit_models(
                 montage: None,
                 equipment: None,
                 slot: None,
+                weapon: None,
             }),
             None => notes.push(format!(
                 "{kind}: no record of {} has the mUID {value}",

@@ -280,7 +280,9 @@ impl Source {
 
     /// The class's member `name`, searched in the class and then its bases, depth first.
     pub(crate) fn member_of(&self, class: &str, name: &str) -> Option<Member> {
-        let (_, decl) = self.class(class)?;
+        // A template's instance (`cResPath<rSoundRequest>`) has the template's members.
+        let template = class.split('<').next().unwrap_or(class).trim();
+        let (_, decl) = self.class(class).or_else(|| self.class(template))?;
         if let Some(member) = decl.members.iter().find(|member| member.name == name) {
             return Some(member.clone());
         }
