@@ -144,14 +144,13 @@ impl Interpreter<'_> {
                 .is_some_and(|found| self.reader_field(&found[1]) == Some("mBuffer"))
     }
 
-    /// One statement of an inlined read: a field of the reader, a load from its buffer, the
-    /// seek moved past it, or the loaded byte merged into a wider register.
-    pub(super) fn inlined(&self, line: &str, state: &mut State) -> Result<bool, Refusal> {
+    /// The lookup of a virtual call on the reader: its vtable pointer loaded, and a slot loaded
+    /// from that. Neither reads the stream; a statement that uses either is refused.
+    fn vtable(&self, line: &str, state: &mut State) -> Result<bool, Refusal> {
         let shapes = &self.shapes.inlined;
         if let Some(found) = shapes.slot_load.captures(line)
             && state.reader.vtables.contains(&found[2])
         {
-            // A slot of the reader's vtable: the function a virtual call on it calls.
             state.reader.vtables.insert(found[1].to_owned());
             return Ok(true);
         }
@@ -163,14 +162,25 @@ impl Interpreter<'_> {
         {
             return Err(format!("`{line}`: a use of the reader's vtable (`{used}`)"));
         }
-        if let Some(found) = shapes.field_load.captures(line) {
-            if found
+        if let Some(found) = shapes.field_load.captures(line)
+            && found
                 .get(2)
                 .is_some_and(|offset| self.is_vtable(offset.as_str()))
-            {
-                state.reader.vtables.insert(found[1].to_owned());
-                return Ok(true);
-            }
+        {
+            state.reader.vtables.insert(found[1].to_owned());
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// One statement of an inlined read: a field of the reader, a load from its buffer, the
+    /// seek moved past it, or the loaded byte merged into a wider register.
+    pub(super) fn inlined(&self, line: &str, state: &mut State) -> Result<bool, Refusal> {
+        if self.vtable(line, state)? {
+            return Ok(true);
+        }
+        let shapes = &self.shapes.inlined;
+        if let Some(found) = shapes.field_load.captures(line) {
             let field = match (found.get(2), found.get(3)) {
                 (Some(offset), _) => self.reader_field(offset.as_str()),
                 (None, Some(name)) => Some(name.as_str()).and_then(|name| {

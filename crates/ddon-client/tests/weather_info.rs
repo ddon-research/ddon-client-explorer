@@ -45,8 +45,8 @@ fn every_command() -> Vec<CWeatherScriptCmdByDti> {
         CWeatherScriptCmdByDti::CWSCEpv(CWSCEpv {
             begin_frame,
             end_frame,
-            enable_stage_no: enable_stage_no.clone(),
-            disable_stage_no: disable_stage_no.clone(),
+            enable_stage_no,
+            disable_stage_no,
             resource: 0x1bcc_4966_8a64_f811,
             index_no: -1,
             element_no: 2,
@@ -54,8 +54,8 @@ fn every_command() -> Vec<CWeatherScriptCmdByDti> {
         CWeatherScriptCmdByDti::CWSCSound(CWSCSound {
             begin_frame,
             end_frame,
-            enable_stage_no: enable_stage_no.clone(),
-            disable_stage_no: disable_stage_no.clone(),
+            enable_stage_no,
+            disable_stage_no,
             resource: 7,
             req_no: 100,
             req_type: 1,
@@ -63,8 +63,8 @@ fn every_command() -> Vec<CWeatherScriptCmdByDti> {
         CWeatherScriptCmdByDti::CWSCSoundRnd(CWSCSoundRnd {
             begin_frame,
             end_frame,
-            enable_stage_no: enable_stage_no.clone(),
-            disable_stage_no: disable_stage_no.clone(),
+            enable_stage_no,
+            disable_stage_no,
             resource_id: 9,
             req_frame: F32(30.0),
             req_nos: Array([110, 111, 112, 113]),
@@ -72,8 +72,8 @@ fn every_command() -> Vec<CWeatherScriptCmdByDti> {
         CWeatherScriptCmdByDti::CWSCSoundVolume(CWSCSoundVolume {
             begin_frame,
             end_frame,
-            enable_stage_no: enable_stage_no.clone(),
-            disable_stage_no: disable_stage_no.clone(),
+            enable_stage_no,
+            disable_stage_no,
             sound_volume: F32(0.25),
         }),
         CWeatherScriptCmdByDti::CWSCTimer(CWSCTimer {
