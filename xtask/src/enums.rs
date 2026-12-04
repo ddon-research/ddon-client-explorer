@@ -22,10 +22,13 @@ pub const TABLE: Target<'static> = Target {
 /// The headers' folder, under the source checkout.
 pub const SOURCE: &str = "recompilation/src";
 
-/// The enums the table holds, by qualified name: each one a field of a document is declared as.
-pub const ENUMS: [&str; 5] = [
+/// The enums the table holds, by qualified name: each one a field of a document is declared as,
+/// or one the code that reads the field converts its value to.
+pub const ENUMS: [&str; 7] = [
     "cGroupParam::KILL_AREA_TYPE",
+    "nDDOGame::ELEMENT_TYPE",
     "nDraw::FORMAT_TYPE",
+    "nRegionStatus::CORE_POINT_TYPE",
     "nStamina::CONTINUATION_TYPE",
     "nStamina::UPDATE_TYPE",
     "nStamina::VALUE_TYPE",

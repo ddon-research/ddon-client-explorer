@@ -3,12 +3,28 @@
 //! hand; `cargo xtask enums --check` proves it current.
 
 /// `(enum, [(value, enumerator)])`, the enumerators in their declaration's order.
-pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 5] = [
+pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 7] = [
     (
         "cGroupParam::KILL_AREA_TYPE",
         &[
             (0, "KILL_AREA_ALL"),
             (1, "KILL_AREA_SHAPE"),
+        ],
+    ),
+    (
+        "nDDOGame::ELEMENT_TYPE",
+        &[
+            (0, "ELEMENT_TYPE_INVALID"),
+            (1, "ELEMENT_TYPE_INIT"),
+            (2, "ELEMENT_TYPE_START_ELEMENT"),
+            (1, "ELEMENT_TYPE_NONE"),
+            (2, "ELEMENT_TYPE_FIRE"),
+            (3, "ELEMENT_TYPE_ICE"),
+            (4, "ELEMENT_TYPE_THUNDER"),
+            (5, "ELEMENT_TYPE_HOLY"),
+            (6, "ELEMENT_TYPE_DARK"),
+            (7, "ELEMENT_TYPE_NUM"),
+            (5, "ELEMENT_TYPE_ELEMENT_NUM"),
         ],
     ),
     (
@@ -69,6 +85,29 @@ pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 5] = [
             (52, "FORMAT_YVU420P2_CSC1"),
             (53, "FORMAT_R8A8_UNORM"),
             (54, "FORMAT_A8_UNORM_WHITE"),
+        ],
+    ),
+    (
+        "nRegionStatus::CORE_POINT_TYPE",
+        &[
+            (0, "CORE_POINT_NONE"),
+            (1, "CORE_POINT_TYPE_CORE_POINT"),
+            (2, "CORE_POINT_TYPE_EROSION_MASK_INIT"),
+            (2, "CORE_POINT_TYPE_EROSION_MASK_1"),
+            (3, "CORE_POINT_TYPE_EROSION_MASK_2"),
+            (4, "CORE_POINT_TYPE_EROSION_MASK_3"),
+            (5, "CORE_POINT_TYPE_EROSION_MASK_4"),
+            (5, "CORE_POINT_TYPE_EROSION_MASK_END"),
+            (6, "CORE_POINT_TYPE_EROSION_TENTACLE_INIT"),
+            (6, "CORE_POINT_TYPE_EROSION_TENTACLE_1"),
+            (7, "CORE_POINT_TYPE_EROSION_TENTACLE_2"),
+            (8, "CORE_POINT_TYPE_EROSION_TENTACLE_3"),
+            (9, "CORE_POINT_TYPE_EROSION_TENTACLE_4"),
+            (9, "CORE_POINT_TYPE_EROSION_TENTACLE_END"),
+            (10, "CORE_POINT_TYPE_NUM"),
+            (11, "CORE_POINT_TYPE_ALL"),
+            (12, "CORE_POINT_TYPE_EROSION_ALL"),
+            (13, "CORE_POINT_TYPE_EROSION_TENTACLE_ALL"),
         ],
     ),
     (

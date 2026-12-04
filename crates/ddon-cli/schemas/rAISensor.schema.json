@@ -277,13 +277,25 @@
           "const": "enum",
           "description": "A value of an enum the field is declared as: the enumerator of that value.",
           "type": "string"
+        },
+        {
+          "const": "resource",
+          "description": "A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's\nhigh word, and its path and document, by the archive entry whose resource key the id is.",
+          "type": "string"
         }
       ]
     },
     "Named": {
       "additionalProperties": false,
-      "description": "A raw value's name: the message that names it, where it is, and its translation; or the\nenumerator of its enum.",
+      "description": "A raw value's name: the message that names it, where it is, and its translation; the\nenumerator of its enum; or the resource it names, its class and its document.",
       "properties": {
+        "class": {
+          "description": "The resource's class, by name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "description": {
           "anyOf": [
             {
@@ -294,6 +306,13 @@
             }
           ],
           "description": "The description beside the name: an item's message of [`ITEM_INFO`]."
+        },
+        "document": {
+          "description": "The resource's document ([`ResourceFile::document`]).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "english": {
           "description": "The translation's English text of the message.",
@@ -349,7 +368,7 @@
         },
         "name": {
           "$ref": "#/$defs/Text",
-          "description": "The message's text in the client."
+          "description": "The message's text in the client, the enumerator, or the resource's path as the archives\nname it."
         }
       },
       "required": [
