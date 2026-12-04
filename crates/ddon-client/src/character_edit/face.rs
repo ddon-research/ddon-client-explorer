@@ -22,7 +22,7 @@
 //! `(s − original + scale + preset) · mHeadScale`. `mHeadScale` is the body edit's
 //! (`cpCharacterEdit::calcBodyEdit`), and joint 106 also takes the body edit's neck constraint
 //! `mpCnsEdit[31]`: neither is part of the face edit, so [`FaceEdit::pose`] takes the head scale
-//! as 1 and leaves joint [`NECK_JOINT`] as it is.
+//! as 1 and leaves joint [`NECK_JOINT`] as it is. [`super::pose`] poses a skeleton with both.
 
 mod terms;
 
@@ -146,14 +146,24 @@ impl FaceConstraint {
     /// The joint's local transform `local` posed as `adjustFacial` poses it, at a head scale
     /// of 1.
     pub fn pose(&self, local: Mat4) -> Mat4 {
+        let posed = self.transform(local);
+        Mat4::from_scale_rotation_translation(posed.scale, posed.rotation, posed.translation)
+    }
+
+    /// The translation, rotation and scale `adjustFacial` gives the joint of local transform
+    /// `local`, before the head scale.
+    pub fn transform(&self, local: Mat4) -> Transform {
         let (scale, rotation, translation) = local.to_scale_rotation_translation();
         let mut moved = translation - self.original.translation;
         moved.y *= self.eye_scale_y;
-        let translation = moved + self.edit.translation + self.preset.translation;
-        let scale = scale - self.original.scale + self.edit.scale + self.preset.scale;
-        let rotation =
-            self.preset.rotation * self.edit.rotation * inverse(self.original.rotation) * rotation;
-        Mat4::from_scale_rotation_translation(scale, rotation, translation)
+        Transform {
+            translation: moved + self.edit.translation + self.preset.translation,
+            rotation: self.preset.rotation
+                * self.edit.rotation
+                * inverse(self.original.rotation)
+                * rotation,
+            scale: scale - self.original.scale + self.edit.scale + self.preset.scale,
+        }
     }
 }
 

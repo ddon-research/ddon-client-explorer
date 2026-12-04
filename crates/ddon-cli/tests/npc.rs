@@ -321,7 +321,15 @@ fn moved_along_z(z: f32) -> Vec<f32> {
     ]
 }
 
-/// Joint 201 is face constraint 111, which `mHitai` moves along Z by 2.172 per unit.
+/// The identity scaled by `x`, `y` and `z`.
+fn scaled(x: f32, y: f32, z: f32) -> Vec<f32> {
+    vec![
+        x, 0.0, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, 0.0, z, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ]
+}
+
+/// Joint 201 is face constraint 111, which `mHitai` moves along Z by 2.172 per unit; joint 1 is
+/// body constraint 1, scaled by the height (1.1 at 198) and by the body's rate of it (0.5).
 #[rstest]
 #[case::the_normal_face_leaves_the_joint(Fake { joint: 201, ..BODY_ONLY }, moved_along_z(0.0))]
 #[case::the_forehead_slider_moves_its_joint(
@@ -329,7 +337,12 @@ fn moved_along_z(z: f32) -> Vec<f32> {
     moved_along_z(2.172)
 )]
 #[case::a_joint_no_face_constraint_names(Fake { forehead: 1.0, ..BODY_ONLY }, moved_along_z(0.0))]
-fn npc_export_poses_the_face_joints_by_the_edit(#[case] fake: Fake, #[case] expected: Vec<f32>) {
+#[case::the_height_scales_a_body_joint(Fake { height: 198.0, ..BODY_ONLY }, scaled(1.05, 1.1, 1.05))]
+#[case::the_head_scale_scales_a_face_joint(
+    Fake { joint: 201, head_size: 1.2, ..BODY_ONLY },
+    scaled(1.2, 1.2, 1.2)
+)]
+fn npc_export_poses_the_joints_by_the_edit(#[case] fake: Fake, #[case] expected: Vec<f32>) {
     let got = joint_1(fake);
     assert_eq!(got.len(), 16, "{got:?}");
     for (got, want) in got.iter().zip(&expected) {
