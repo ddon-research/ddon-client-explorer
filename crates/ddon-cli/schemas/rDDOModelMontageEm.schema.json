@@ -171,7 +171,7 @@
     },
     "MontageRecord": {
       "additionalProperties": false,
-      "description": "`rDDOModelMontageEm::MONTAGE`: one montage's `kind` bytes, `id` and `modelColor`.",
+      "description": "`MONTAGE` (rDDOModelMontage's, and the same in rDDOModelMontageEm): one montage's `kind`\nbytes, `id` and `modelColor`.",
       "properties": {
         "id": {
           "format": "uint32",

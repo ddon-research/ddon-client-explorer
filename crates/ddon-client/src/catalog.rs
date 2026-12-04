@@ -233,6 +233,7 @@ crate::tbl2::with_tables! {
     StaminaDecTbl(crate::stamina_dec_tbl::StaminaDecTbl);
     GuiIconInfo(crate::gui_icon_info::GuiIconInfo);
     NpcLedgerList(crate::npc_ledger_list::NpcLedgerList);
+    LinkageEnemy(crate::linkage_enemy::LinkageEnemy);
 }
 
 impl AnyResource {

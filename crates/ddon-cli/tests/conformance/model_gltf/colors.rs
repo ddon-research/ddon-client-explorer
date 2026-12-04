@@ -256,7 +256,7 @@ fn set_20(named: &NamedMaterial, montage: &Montage) -> MaskConstants {
         let values = named.constants.get(name).expect(name);
         [values[0], values[1], values[2]]
     };
-    let sets = montage.colors().expect("the sets read");
+    let sets = montage.colors();
     let record = sets[20]
         .iter()
         .find(|record| record.index == 0)
@@ -266,7 +266,7 @@ fn set_20(named: &NamedMaterial, montage: &Montage) -> MaskConstants {
         albedo: three("$Globals.fAlbedoColor"),
         rate: three("CBColorMask.fColorMaskRate"),
         threshold: three("CBColorMask.fColorMaskThreshold"),
-        colors: record.color_mask.map(rgb),
+        colors: record.color_mask().map(rgb),
     }
 }
 

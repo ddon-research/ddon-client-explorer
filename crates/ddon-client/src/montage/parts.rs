@@ -1,11 +1,11 @@
-//! A montage's part selection and hide words, read from the data [`Montage`] keeps, and the
-//! per-part pass rDDOModelMontage and rDDOModelMontageEm share.
+//! A montage's part selection and hide words, from the tables [`Montage`] holds, and the
+//! records, `mindex` form and per-part pass rDDOModelMontage and rDDOModelMontageEm share.
 //!
 //! The records come from `rDDOModelMontage.h` (and the same in `rDDOModelMontageEm.h`):
 //! `PARTS` is `{u16 no; u16 type; u32 group; u32 flg}` (12 bytes), `MONTAGE` is
 //! `{u32 kind[8]; u32 id; s8 modelColor; s8 dummy[3]}` (0x28 bytes), `mindex` is
-//! `montage_max` pointers to `MONTAGE`s (0 for none), and `hide` is one `HIDE_INFO` word per
-//! `mindex` entry, `montage_max` words.
+//! `montage_max` pointers to `MONTAGE`s (0 for none), kept as the number of the `MONTAGE` each
+//! points to, and `hide` is one `HIDE_INFO` word per `mindex` entry, `montage_max` words.
 //!
 //! - `rDDOModelMontage::applyParts` picks the montage `mindex[no % montage_max]`, or
 //!   `mindex[0]` when that is null, and applies nothing when both are null or `montage_num` is
@@ -17,14 +17,15 @@
 //! - `rDDOModelMontage::getHideInfo` takes `hide[no]` by the raw `no` and keeps the bits the
 //!   montage's `modelType` may hide.
 
-use super::{HEADER, Montage};
+use super::Montage;
 use crate::Error;
-use crate::core::{FieldTable, model};
-use binrw::binrw;
+use crate::core::{Ctx, FieldTable, Word, Zeros, model, position, refused};
+use binrw::{BinRead, BinResult, BinWrite, binrw};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// `sizeof(PARTS)`.
-const PARTS_SIZE: usize = 12;
+/// `sizeof(PARTS)` and `sizeof(MONTAGE)`.
+pub(crate) const PARTS_SIZE: u64 = 12;
+pub(crate) const MONTAGE_SIZE: u64 = 0x28;
 /// `sizeof(MONTAGE::kind)`: the bytes a part's `type` indexes.
 pub(crate) const KIND_SIZE: usize = 32;
 /// The `kind` byte that hides a part.
@@ -127,79 +128,107 @@ pub(crate) fn apply_parts(
     Ok(())
 }
 
-/// Where a montage file's `PARTS` and `mindex` lie in the data after its header.
-pub(crate) struct Tables<'a> {
-    /// The data after the header.
-    pub(crate) data: &'a [u8],
-    /// `sizeof(HEADER)`: the file offset the data starts at, which `mindex` entries count from.
-    pub(crate) header: usize,
-    /// `parts`, `parts_num`, `mindex` and `montage_max`.
-    pub(crate) parts: Option<u32>,
-    pub(crate) parts_num: u32,
-    pub(crate) mindex: Option<u32>,
-    pub(crate) montage_max: u32,
+/// `MONTAGE` (rDDOModelMontage's, and the same in rDDOModelMontageEm): one montage's `kind`
+/// bytes, `id` and `modelColor`.
+#[derive(FieldTable)]
+#[field_table(record = "MONTAGE")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MontageRecord {
+    /// `kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.
+    #[field(name = "kind", kind = "u32[8]", member_offset = 0)]
+    pub kind: [u8; KIND_SIZE],
+    #[field(name = "id", member_offset = 0x20)]
+    pub id: u32,
+    /// `modelColor`: the colour set, or below 0 for none.
+    #[field(name = "modelColor", member_offset = 0x24)]
+    pub model_color: i8,
+    #[field(name = "dummy", kind = "s8[3]", member_offset = 0x25)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    dummy: Zeros<3>,
 }
 
-impl Tables<'_> {
-    /// `PARTS`, in file order: `parts_num` records from the `parts` offset.
-    pub(crate) fn parts(&self) -> Result<Vec<Part>, Error> {
-        let count =
-            usize::try_from(self.parts_num).map_err(|_| Error::Overflow { what: "parts_num" })?;
-        if count == 0 {
-            return Ok(Vec::new());
+/// The refusal of a `mindex` entry that points to no `MONTAGE`.
+pub const NO_MONTAGE: Error = Error::Invalid {
+    what: "mindex",
+    why: "an entry points to no MONTAGE",
+};
+
+/// Where the `MONTAGE`s lie, as `mindex` entries point to them.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Montages {
+    pub(crate) ctx: Ctx,
+    /// The first `MONTAGE`, as a file offset.
+    pub(crate) start: u64,
+    pub(crate) count: u64,
+}
+
+impl Montages {
+    pub(crate) fn of(ctx: Ctx, start: u64, count: u32) -> Self {
+        Self {
+            ctx,
+            start,
+            count: count.into(),
         }
-        let start = self.parts.map(widen).ok_or(Error::Invalid {
-            what: "parts",
-            why: "a null pointer with parts_num above 0",
-        })?;
-        let len = count.saturating_mul(PARTS_SIZE);
-        let bytes = start
-            .checked_add(len)
-            .and_then(|end| self.data.get(start..end))
-            .ok_or(Error::Truncated {
-                what: "PARTS",
-                at: start,
-            })?;
-        Ok(bytes
-            .as_chunks::<PARTS_SIZE>()
-            .0
-            .iter()
-            .map(|record| {
-                let half = |at: usize| u16::from_le_bytes([record[at], record[at + 1]]);
-                let word = |at: usize| {
-                    u32::from_le_bytes([record[at], record[at + 1], record[at + 2], record[at + 3]])
-                };
-                Part {
-                    no: half(0),
-                    part_type: half(2),
-                    group: word(4),
-                    flg: word(8),
-                }
-            })
-            .collect())
     }
+}
 
-    /// The `u32` at `at` in the data.
-    fn word_at(&self, at: usize) -> Option<u32> {
-        let bytes = self.data.get(at..at.checked_add(4)?)?;
-        Some(u32::from_le_bytes(bytes.try_into().ok()?))
-    }
+/// `mindex`, `entries` pointers: each the number of the `MONTAGE` in `table` it points to,
+/// `None` for 0; a pointer to no `MONTAGE` is refused ([`NO_MONTAGE`]).
+#[binrw::parser(reader, endian)]
+pub(crate) fn read_mindex(entries: u32, table: Montages) -> BinResult<Vec<Option<u32>>> {
+    (0..entries)
+        .map(|_| {
+            let pos = position(reader)?;
+            let Word(word) = Word::read_options(reader, endian, table.ctx)?;
+            if word == 0 {
+                return Ok(None);
+            }
+            let ahead = word
+                .checked_sub(table.start)
+                .ok_or_else(|| refused(pos, NO_MONTAGE))?;
+            let index = ahead / MONTAGE_SIZE;
+            if ahead % MONTAGE_SIZE != 0 || index >= table.count {
+                return Err(refused(pos, NO_MONTAGE));
+            }
+            u32::try_from(index)
+                .map(Some)
+                .map_err(|_| refused(pos, NO_MONTAGE))
+        })
+        .collect()
+}
 
-    /// Where in the data the montage `no` picks starts: `mindex[no % montage_max]`, or
-    /// `mindex[0]` when that is null; `None` when both are null or the montage lies outside
-    /// the data.
-    pub(crate) fn montage_at(&self, no: u32) -> Option<usize> {
-        let n = no.checked_rem(self.montage_max)?;
-        let mindex = widen(self.mindex?);
-        let entry = |n: u32| self.word_at(mindex.checked_add(widen(n).checked_mul(4)?)?);
-        let pointer = match entry(n)? {
-            0 => entry(0)?,
-            pointer => pointer,
+/// `mindex` written as the pointers to the `MONTAGE`s in `table` its entries number.
+#[binrw::writer(writer, endian)]
+pub(crate) fn write_mindex(entries: &Vec<Option<u32>>, table: Montages) -> BinResult<()> {
+    for entry in entries {
+        let pos = position(writer)?;
+        let word = match *entry {
+            None => 0,
+            Some(index) if u64::from(index) < table.count => table
+                .start
+                .saturating_add(u64::from(index).saturating_mul(MONTAGE_SIZE)),
+            Some(_) => return Err(refused(pos, NO_MONTAGE)),
         };
-        let at = widen(pointer).checked_sub(self.header)?;
-        let end = at.checked_add(KIND_SIZE)?;
-        (pointer != 0 && end <= self.data.len()).then_some(at)
+        Word(word).write_options(writer, endian, table.ctx)?;
     }
+    Ok(())
+}
+
+/// The montage `applyParts` and `applyMontage` pick for `no`: `mindex[no % montage_max]`, or
+/// `mindex[0]` when that is null; `None` when both are null or there is no `mindex` entry.
+pub(crate) fn pick<'a>(
+    mindex: &[Option<u32>],
+    montages: &'a [MontageRecord],
+    no: u32,
+) -> Option<&'a MontageRecord> {
+    let n = widen(no).checked_rem(mindex.len())?;
+    let entry = |n: usize| mindex.get(n).copied().flatten();
+    let index = entry(n).or_else(|| entry(0))?;
+    montages.get(widen(index))
 }
 
 /// The bits of `HIDE_INFO` a model of `model_type` may hide (`getHideInfo`); 0 for a type it
@@ -219,61 +248,17 @@ pub const fn hide_mask(model_type: u32) -> u32 {
 }
 
 impl Montage {
-    /// The bytes of the data at `at` (an offset from the data's start), `len` long, `None`
-    /// where they run past it.
-    pub(super) fn bytes_at(&self, at: usize, len: usize) -> Option<&[u8]> {
-        self.data.0.get(at..at.checked_add(len)?)
-    }
-
-    /// The `u32` at `at` in the data.
-    fn word_at(&self, at: usize) -> Option<u32> {
-        let bytes = self.bytes_at(at, 4)?;
-        Some(u32::from_le_bytes(bytes.try_into().ok()?))
-    }
-
-    /// Where `PARTS` and `mindex` lie in the data.
-    fn tables(&self) -> Tables<'_> {
-        Tables {
-            data: &self.data.0,
-            header: usize::try_from(HEADER).unwrap_or(usize::MAX),
-            parts: self.parts.0,
-            parts_num: self.parts_num,
-            mindex: self.mindex.0,
-            montage_max: self.montage_max,
-        }
-    }
-
-    /// `PARTS`, in file order: `parts_num` records from the `parts` offset.
-    pub fn parts(&self) -> Result<Vec<Part>, Error> {
-        self.tables().parts()
-    }
-
-    /// Where in the data the montage `applyParts` picks for `model_parts` starts: `mindex[n]`
-    /// with `n = model_parts % montage_max`, or `mindex[0]` when that is null; `None` when
-    /// `montage_num` is 0, both are null, or the pointer lies outside the data.
-    pub(super) fn montage_at(&self, model_parts: u32) -> Option<usize> {
-        if self.montage_num == 0 {
-            return None;
-        }
-        self.tables().montage_at(model_parts)
-    }
-
-    /// The `kind` bytes of the montage `applyParts` picks for `model_parts`, `None` when it
-    /// picks none.
-    pub fn montage(&self, model_parts: u32) -> Option<&[u8; 32]> {
-        let at = self.montage_at(model_parts)?;
-        self.bytes_at(at, KIND_SIZE)?.try_into().ok()
+    /// The `kind` bytes of the montage `applyParts` picks for `model_parts` ([`pick`]), `None`
+    /// when it picks none.
+    pub fn montage(&self, model_parts: u32) -> Option<&[u8; KIND_SIZE]> {
+        pick(&self.mindex, &self.montages, model_parts).map(|record| &record.kind)
     }
 
     /// `getHideInfo(model_parts)`: `hide[model_parts]` masked by [`hide_mask`] of the
-    /// montage's `modelType`; `None` past the `montage_max` words of the table, or without a
-    /// table.
+    /// montage's `modelType`; `None` past the `montage_max` words of the table.
     pub fn hide(&self, model_parts: u32) -> Option<u32> {
-        if model_parts >= self.montage_max {
-            return None;
-        }
-        let at = widen(self.hide.0?).checked_add(widen(model_parts).checked_mul(4)?)?;
-        Some(self.word_at(at)? & hide_mask(self.model_type))
+        let word = self.hide.get(widen(model_parts))?;
+        Some(word & hide_mask(self.model_type))
     }
 
     /// The part bits `applyCoreParts` writes for `model_parts` ([`PartsDisp::Set`]): empty
@@ -283,7 +268,7 @@ impl Montage {
         let Some(kind) = self.montage(model_parts) else {
             return Ok(bits);
         };
-        apply_parts(&self.parts()?, kind, PartsDisp::Set, &mut bits)?;
+        apply_parts(&self.parts, kind, PartsDisp::Set, &mut bits)?;
         Ok(bits)
     }
 }
