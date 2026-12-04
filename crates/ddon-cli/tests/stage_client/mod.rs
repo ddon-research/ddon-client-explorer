@@ -243,12 +243,13 @@ fn layout() -> Vec<u8> {
             info: om(1, second),
         },
     ];
-    StageLayout::V117(SetInfos {
-        need_nums: [0; NEED_NUMS],
-        records,
-    })
-    .write(Layout::Pc)
-    .expect("the layout writes")
+    // One `cSetInfoNpc` (slot 1) and four `cSetInfoOm` (slot 3), each reserved.
+    let mut need_nums = [0; NEED_NUMS];
+    need_nums[1] = 1;
+    need_nums[3] = 4;
+    StageLayout::V117(SetInfos { need_nums, records })
+        .write(Layout::Pc)
+        .expect("the layout writes")
 }
 
 /// An object parameter table of unit 1, whose model is [`OBJECT_MODEL`], and unit 2, with no

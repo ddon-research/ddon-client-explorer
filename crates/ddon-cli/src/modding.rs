@@ -17,6 +17,7 @@
 mod check;
 mod diff;
 mod edited;
+mod references;
 
 use crate::document::TextForm;
 use crate::inputs;
@@ -263,7 +264,7 @@ fn replace_entry(
 }
 
 /// The ARC or ARCC archive at `path`.
-fn read_resources(path: &Path) -> Result<ResourceArchive, String> {
+pub(crate) fn read_resources(path: &Path) -> Result<ResourceArchive, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("not read: {error}"))?;
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
     match Archive::read(&bytes, &cipher).map_err(|error| error.to_string())? {
@@ -295,7 +296,7 @@ fn read_manifest(folder: &Path) -> Result<ModManifest, Failure> {
 }
 
 /// `manifest` as the text of `form`.
-fn manifest_text(manifest: &ModManifest, form: TextForm) -> Result<String, String> {
+pub(crate) fn manifest_text(manifest: &ModManifest, form: TextForm) -> Result<String, String> {
     match form {
         TextForm::Json => serde_json::to_string_pretty(manifest)
             .map(|text| text + "\n")
@@ -310,7 +311,7 @@ pub(crate) fn sha256(data: &[u8]) -> String {
 }
 
 /// Writes each finding, and fails with their number.
-fn print_findings(findings: &[Finding], out: &mut impl Write) -> Result<(), Failure> {
+pub(crate) fn print_findings(findings: &[Finding], out: &mut impl Write) -> Result<(), Failure> {
     for finding in findings {
         writeln!(
             out,

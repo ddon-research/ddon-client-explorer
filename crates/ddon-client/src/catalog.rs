@@ -294,6 +294,16 @@ impl ClassInfo {
         self.convert(bytes, layout, layout)
     }
 
+    /// What a file of the class holds that its load would not take as written, each a place
+    /// in the file and what to do: a layout's records past their reservation. None for a class
+    /// with no such rule.
+    pub fn findings(&self, bytes: &[u8], layout: Layout) -> Result<Vec<String>, Error> {
+        match self.class {
+            crate::stage_layout::StageLayout::CLASS => crate::stage_layout::findings(bytes, layout),
+            _ => Ok(Vec::new()),
+        }
+    }
+
     /// Reads `bytes` in `from` and writes the model in `to`.
     pub fn convert(&self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
         let Kind::Resource(id) = self.kind;
