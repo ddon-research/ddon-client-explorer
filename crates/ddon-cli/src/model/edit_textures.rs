@@ -31,7 +31,7 @@ pub struct EditTextureSource<'a> {
 }
 
 /// The path of the archive entry whose resource id is `id`, as `client`'s index holds it.
-pub(super) fn path_of(client: Option<&lookup::Client>, id: ResPathId) -> Result<String, String> {
+pub(crate) fn path_of(client: Option<&lookup::Client>, id: ResPathId) -> Result<String, String> {
     let client = client.ok_or_else(|| {
         format!(
             "resource id 0x{:016x} is looked up in the client's archives: name the client \
