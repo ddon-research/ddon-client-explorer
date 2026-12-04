@@ -60,6 +60,12 @@ impl FieldType for ResPathId {
     }
 }
 
+/// The DTI id of the class named `class`: jamcrc of the name, its top bit clear, as every id
+/// of the class table is of its name (`MtDTI::from(id)` finds the class by it).
+pub fn class_id(class: &str) -> u32 {
+    JAMCRC.checksum(class.as_bytes()) & 0x7fff_ffff
+}
+
 /// The DTI id of the resource class named `class`, when the table knows it.
 pub fn type_id_of_class(class: &str) -> Option<u32> {
     TABLE

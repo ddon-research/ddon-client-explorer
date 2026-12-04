@@ -142,6 +142,11 @@ fn embedded_classes(reads: &[Read], out: &mut Vec<String>) {
         match &read.kind {
             interpret::Kind::Table { class } => out.push(class.clone()),
             interpret::Kind::List { fields, .. } => embedded_classes(fields, out),
+            interpret::Kind::Classes { variants, .. } => {
+                for variant in variants {
+                    embedded_classes(&variant.fields, out);
+                }
+            }
             _ => {}
         }
     }
