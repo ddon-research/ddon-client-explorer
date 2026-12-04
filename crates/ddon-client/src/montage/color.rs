@@ -1,5 +1,5 @@
-//! A montage's colour sets, read from the data [`Montage`] keeps, and the set an item's colour
-//! number picks.
+//! A montage's colour sets, the `COLOR_INFO` records [`Montage`] holds, and the set an item's
+//! colour number picks.
 //!
 //! `COLOR_INFO` comes from `rDDOModelMontage.h`: `MtVector3 specular` at 0, `MtVector3
 //! reflective` at 0x10, `MtVector4 colormask1..3` at 0x20, 0x30 and 0x40, `u32 index` at 0x50
@@ -22,27 +22,58 @@
 //!   `colormask1..3` to `CBColorMask.fColorMaskColor1..3`.
 
 use super::Montage;
-use super::parts::widen;
-use crate::Error;
+use super::parts::{pick, widen};
+use crate::core::{FieldTable, Zeros, model};
+use binrw::binrw;
 
 /// `sizeof(COLOR_INFO)`.
-const COLOR_INFO_SIZE: usize = 0x60;
-/// `MONTAGE::modelColor`'s offset in a `MONTAGE`.
-const MODEL_COLOR: usize = 0x24;
+pub(crate) const COLOR_INFO_SIZE: u64 = 0x60;
 /// The `modelType` whose montage applies its own colour.
 const OWN_COLOR_TYPE: u32 = 9;
 
 /// `rDDOModelMontage::COLOR_INFO`: one material's colours in a set.
+#[derive(FieldTable)]
+#[field_table(record = "COLOR_INFO")]
+#[binrw]
+#[brw(little)]
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorInfo {
-    /// `index`: the model's material slot the colours go to.
-    pub index: u32,
     /// `specular`'s `x`, `y` and `z`.
+    #[field(name = "specular", kind = "MtVector3", member_offset = 0)]
+    #[serde(with = "crate::float::array")]
     pub specular: [f32; 3],
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    specular_w: Zeros<4>,
     /// `reflective`'s `x`, `y` and `z`.
+    #[field(name = "reflective", kind = "MtVector3", member_offset = 0x10)]
+    #[serde(with = "crate::float::array")]
     pub reflective: [f32; 3],
-    /// `colormask1`, `colormask2` and `colormask3`.
-    pub color_mask: [[f32; 4]; 3],
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    reflective_w: Zeros<4>,
+    /// `colormask1`'s `x`, `y`, `z` and `w`.
+    #[field(name = "colormask1", kind = "MtVector4", member_offset = 0x20)]
+    #[serde(with = "crate::float::array")]
+    pub colormask1: [f32; 4],
+    /// `colormask2`.
+    #[field(name = "colormask2", kind = "MtVector4", member_offset = 0x30)]
+    #[serde(with = "crate::float::array")]
+    pub colormask2: [f32; 4],
+    /// `colormask3`.
+    #[field(name = "colormask3", kind = "MtVector4", member_offset = 0x40)]
+    #[serde(with = "crate::float::array")]
+    pub colormask3: [f32; 4],
+    /// `index`: the model's material slot the colours go to.
+    #[field(name = "index", member_offset = 0x50)]
+    pub index: u32,
+    #[field(name = "padding", kind = "u32[3]", member_offset = 0x54)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    padding: Zeros<12>,
 }
 
 /// A constant-buffer member a colour is written to.
@@ -127,6 +158,29 @@ pub enum ColorChoice {
 }
 
 impl ColorInfo {
+    /// A record of these colours for the material slot `index`.
+    pub const fn new(
+        index: u32,
+        specular: [f32; 3],
+        reflective: [f32; 3],
+        color_mask: [[f32; 4]; 3],
+    ) -> Self {
+        let [colormask1, colormask2, colormask3] = color_mask;
+        Self {
+            specular,
+            reflective,
+            colormask1,
+            colormask2,
+            colormask3,
+            index,
+        }
+    }
+
+    /// `colormask1`, `colormask2` and `colormask3`.
+    pub const fn color_mask(&self) -> [[f32; 4]; 3] {
+        [self.colormask1, self.colormask2, self.colormask3]
+    }
+
     /// The colours in the order `applyCoreColor` writes them.
     fn values(&self) -> Vec<ColorValue> {
         let mut values = vec![
@@ -142,7 +196,7 @@ impl ColorInfo {
         values.extend(
             COLOR_MASK
                 .iter()
-                .zip(&self.color_mask)
+                .zip(self.color_mask())
                 .map(|(&target, mask)| ColorValue {
                     target,
                     value: mask.to_vec(),
@@ -153,55 +207,32 @@ impl ColorInfo {
 }
 
 impl Montage {
-    /// `COLOR_INFO`, by set: `color_num` sets of `material_num` records from the `color`
-    /// offset. Empty when either count is 0.
-    pub fn colors(&self) -> Result<Vec<Vec<ColorInfo>>, Error> {
-        let sets = widen(self.color_num);
-        let per_set = widen(self.material_num);
-        if sets == 0 || per_set == 0 {
-            return Ok(Vec::new());
-        }
-        let start = self.color.0.map(widen).ok_or(Error::Invalid {
-            what: "color",
-            why: "a null pointer with color_num and material_num above 0",
-        })?;
-        let len = sets
-            .checked_mul(per_set)
-            .and_then(|count| count.checked_mul(COLOR_INFO_SIZE))
-            .ok_or(Error::Overflow { what: "COLOR_INFO" })?;
-        let bytes = self.bytes_at(start, len).ok_or(Error::Truncated {
-            what: "COLOR_INFO",
-            at: start,
-        })?;
-        let records: Vec<ColorInfo> = bytes
-            .as_chunks::<COLOR_INFO_SIZE>()
-            .0
-            .iter()
-            .map(color_info)
-            .collect();
-        Ok(records.chunks(per_set).map(<[ColorInfo]>::to_vec).collect())
+    /// `color` as its `color_num` sets of `material_num` records each; empty when either count
+    /// is 0.
+    pub fn colors(&self) -> Vec<&[ColorInfo]> {
+        self.color.chunks(widen(self.material_num).max(1)).collect()
     }
 
     /// The set `uArmor::setColor` and `applyParts` apply to a model of `material_count`
     /// materials for `item`, with each record whose slot the model has.
-    pub fn color_set(&self, item: ItemColor, material_count: usize) -> Result<ColorChoice, Error> {
+    pub fn color_set(&self, item: ItemColor, material_count: usize) -> ColorChoice {
         if self.color_num == 0 {
-            return Ok(ColorChoice::None);
+            return ColorChoice::None;
         }
         let own = self.model_type == OWN_COLOR_TYPE;
         let number = if own {
             let Some(model_color) = self.model_color(item.model_parts) else {
-                return Ok(ColorChoice::None);
+                return ColorChoice::None;
             };
             i32::from(model_color).cast_unsigned()
         } else {
             let Ok(number) = u32::try_from(item.color_no) else {
-                return Ok(ColorChoice::None);
+                return ColorChoice::None;
             };
             number
         };
         let set = number % self.color_num;
-        let values = self.colors()?.get(widen(set)).map_or_default(|records| {
+        let values = self.colors().get(widen(set)).map_or_default(|records| {
             records
                 .iter()
                 .filter(|record| widen(record.index) < material_count)
@@ -211,33 +242,16 @@ impl Montage {
                 })
                 .collect()
         });
-        Ok(if own {
+        if own {
             ColorChoice::Own { set, values }
         } else {
             ColorChoice::Set { set, values }
-        })
+        }
     }
 
     /// `MONTAGE::modelColor` of the montage `applyParts` picks for `model_parts`, `None` when
     /// it picks none.
     pub fn model_color(&self, model_parts: u32) -> Option<i8> {
-        let at = self.montage_at(model_parts)?.checked_add(MODEL_COLOR)?;
-        let byte = self.bytes_at(at, 1)?;
-        Some(i8::from_le_bytes([byte[0]]))
-    }
-}
-
-/// A `COLOR_INFO` record's fields.
-fn color_info(record: &[u8; COLOR_INFO_SIZE]) -> ColorInfo {
-    let float = |at: usize| {
-        f32::from_le_bytes([record[at], record[at + 1], record[at + 2], record[at + 3]])
-    };
-    let vector = |at: usize| [float(at), float(at + 4), float(at + 8), float(at + 12)];
-    let three = |at: usize| [float(at), float(at + 4), float(at + 8)];
-    ColorInfo {
-        index: u32::from_le_bytes([record[0x50], record[0x51], record[0x52], record[0x53]]),
-        specular: three(0),
-        reflective: three(0x10),
-        color_mask: [vector(0x20), vector(0x30), vector(0x40)],
+        pick(&self.mindex, &self.montages, model_parts).map(|record| record.model_color)
     }
 }
