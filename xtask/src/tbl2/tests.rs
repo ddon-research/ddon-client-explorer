@@ -1,7 +1,7 @@
 //! The generator, driven through `rows` over sources written here, and the committed table
 //! checked against the real sources when `DDON_DATA_S2` names them.
 
-use super::interpret::{Kind, Read};
+use super::interpret::{Kind, Read, Variant};
 use super::source::Source;
 use super::{Layout, Mode, rows};
 use rstest::rstest;
@@ -40,6 +40,7 @@ public:
     cPart mParts[2];  // offset: 0x60
     u8* mpTable;  // offset: 0x70
     u32 mNum;  // offset: 0x78
+    MtTypedArray<cCmd> mCmds;  // offset: 0x80
     class cPart : public MtObject
     {
     public:
@@ -50,6 +51,22 @@ class cPart : public MtObject
 {
 public:
     u32 mOther;  // offset: 0x8
+};
+class cCmd : public MtObject
+{
+public:
+    f32 mBegin;  // offset: 0x8
+};
+class cCmdWait : public cCmd
+{
+public:
+    u32 mWait;  // offset: 0xc
+};
+class cCmdNone : public cCmd
+{
+};
+class cCmdHidden : public cCmd
+{
 };
 class MtDataReader
 {
@@ -79,6 +96,22 @@ void cItem::load(MtDataReader& r) {
 }
 void cBase::loadData(MtDataReader& r) {
     nDDOIO::readData(r, mScale);
+}
+const MtDTI& cCmd::getDTI() const {
+    return cCmd::DTI;
+}
+const MtDTI& cCmdWait::getDTI() const {
+    return cCmdWait::DTI;
+}
+const MtDTI& cCmdNone::getDTI() const {
+    return cCmdNone::DTI;
+}
+void cCmd::load(MtDataReader& r) {
+    mBegin = r.readF32();
+}
+void cCmdWait::load(MtDataReader& r) {
+    this->cCmd::load(r);
+    nDDOIO::readData(r, mWait);
 }
 ";
 
@@ -125,6 +158,22 @@ fn item_fields() -> Vec<Read> {
     ]
 }
 
+/// The classes a `cCmd` element may be: each with a DTI, `cCmdNone` by its base's load and
+/// `cCmdWait` by its own after its base's; `cCmdHidden` has no DTI.
+fn commands() -> Vec<Variant> {
+    let begin = read("mBegin", Kind::F32, Some(0x8));
+    let variant = |class: &str, fields: Vec<Read>| Variant {
+        class: class.to_owned(),
+        id: ddon_client::dti::class_id(class),
+        fields,
+    };
+    vec![
+        variant("cCmd", vec![begin.clone()]),
+        variant("cCmdNone", vec![begin.clone()]),
+        variant("cCmdWait", vec![begin, read("mWait", Kind::U32, Some(0xc))]),
+    ]
+}
+
 #[rstest]
 #[case::a_typed_read("    nDDOIO::readData(in, pData->mID);\n", vec![read("mID", Kind::U32, Some(0xc))])]
 #[case::a_read_call("    pData->mID = in.readS32();\n", vec![read("mID", Kind::S32, Some(0xc))])]
@@ -162,6 +211,10 @@ fn item_fields() -> Vec<Read> {
 #[case::a_typed_array(
     "    nDDOIO::readMtArray(in, pData->mItems);\n",
     vec![read("mItems", Kind::List { element: "cItem".to_owned(), fields: item_fields() }, Some(0x38))]
+)]
+#[case::a_list_whose_class_a_dti_id_chooses(
+    "    nDDOIO::readMtArrayEx(in, pData->mCmds);\n",
+    vec![read("mCmds", Kind::Classes { base: "cCmd".to_owned(), variants: commands() }, Some(0x80))]
 )]
 #[case::a_counted_loop(
     "    const u32 n = in.readU32();\n    for (u32 i = 0; i < n; ++i) {\n        cItem* p = new (16u) cItem;\n        if (p != nullptr) {\n            p->load(in);\n            pData->addList(p);\n        }\n    }\n",
@@ -283,11 +336,34 @@ fn a_load_core_override_gives_its_head(#[case] core: &str, #[case] head: Result<
     "    nDDOIO::readData(in, pData->mItems);\n",
     "readData of `MtTypedArray<cItem>` (`mItems`)"
 )]
+#[case::a_base_load_outside_the_record(
+    "    this->cBase::load(in);\n",
+    "`this->cBase::load`: not the record's"
+)]
 fn a_body_the_generator_cannot_read_is_refused_with_its_statement(
     #[case] body: &str,
     #[case] reason: &str,
 ) {
     assert_eq!(outcome(body, None), Err(reason.to_owned()));
+}
+
+#[rstest]
+#[case::a_stub_load(
+    "void cCmdNone::load(MtDataReader& r) {\n    DDON_STUB(\"cCmdNone::load\")\n}\n",
+    "`DDON_STUB(\"cCmdNone::load\")`: a read the generator does not recognize"
+)]
+#[case::the_load_of_a_class_not_a_base(
+    "void cCmdNone::load(MtDataReader& r) {\n    this->cItem::load(r);\n}\n",
+    "`cItem::load` from `cCmdNone`, not a base"
+)]
+fn a_list_whose_class_a_dti_id_chooses_is_refused_with_its_first_unread_class(
+    #[case] load: &str,
+    #[case] reason: &str,
+) {
+    let mut source = source("    nDDOIO::readMtArrayEx(in, pData->mCmds);\n", None);
+    source.add("prog/cCmdNone.cpp", load);
+    let rows = rows(&source).expect("the generator runs");
+    assert_eq!(rows[0].outcome, Err(reason.to_owned()));
 }
 
 #[test]

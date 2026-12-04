@@ -7730,6 +7730,209 @@ impl FieldTable for WeatherFogInfo {
     }
 }
 
+/// `cWSCEpv`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWSCEpv")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWSCEpv {
+    #[field(name = "mBeginFrame", member_offset = 0x8)]
+    pub begin_frame: t::F32,
+    #[field(name = "mEndFrame", member_offset = 0xc)]
+    pub end_frame: t::F32,
+    #[field(name = "mEnableStageNo", kind = "u32[8]")]
+    pub enable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mDisableStageNo", kind = "u32[8]")]
+    pub disable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mResource", member_offset = 0x50)]
+    pub resource: u64,
+    #[field(name = "mIndexNo", member_offset = 0x58)]
+    pub index_no: i32,
+    #[field(name = "mElementNo", member_offset = 0x5c)]
+    pub element_no: i32,
+}
+
+/// `cWSCSound`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWSCSound")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWSCSound {
+    #[field(name = "mBeginFrame", member_offset = 0x8)]
+    pub begin_frame: t::F32,
+    #[field(name = "mEndFrame", member_offset = 0xc)]
+    pub end_frame: t::F32,
+    #[field(name = "mEnableStageNo", kind = "u32[8]")]
+    pub enable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mDisableStageNo", kind = "u32[8]")]
+    pub disable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mResource", member_offset = 0x50)]
+    pub resource: u64,
+    #[field(name = "mReqNo", member_offset = 0x58)]
+    pub req_no: u32,
+    #[field(name = "mReqType", member_offset = 0x5c)]
+    pub req_type: u32,
+}
+
+/// `cWSCSoundRnd`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWSCSoundRnd")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWSCSoundRnd {
+    #[field(name = "mBeginFrame", member_offset = 0x8)]
+    pub begin_frame: t::F32,
+    #[field(name = "mEndFrame", member_offset = 0xc)]
+    pub end_frame: t::F32,
+    #[field(name = "mEnableStageNo", kind = "u32[8]")]
+    pub enable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mDisableStageNo", kind = "u32[8]")]
+    pub disable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mResource.mId", member_offset = 0x50)]
+    pub resource_id: u64,
+    #[field(name = "mReqFrame", member_offset = 0x58)]
+    pub req_frame: t::F32,
+    #[field(name = "mReqNos", kind = "u32[4]")]
+    pub req_nos: t::Array<u32, 4>,
+}
+
+/// `cWSCSoundVolume`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWSCSoundVolume")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWSCSoundVolume {
+    #[field(name = "mBeginFrame", member_offset = 0x8)]
+    pub begin_frame: t::F32,
+    #[field(name = "mEndFrame", member_offset = 0xc)]
+    pub end_frame: t::F32,
+    #[field(name = "mEnableStageNo", kind = "u32[8]")]
+    pub enable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mDisableStageNo", kind = "u32[8]")]
+    pub disable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mSoundVolume", member_offset = 0x50)]
+    pub sound_volume: t::F32,
+}
+
+/// `cWSCTimer`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWSCTimer")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWSCTimer {
+    #[field(name = "mBeginFrame", member_offset = 0x8)]
+    pub begin_frame: t::F32,
+    #[field(name = "mEndFrame", member_offset = 0xc)]
+    pub end_frame: t::F32,
+    #[field(name = "mEnableStageNo", kind = "u32[8]")]
+    pub enable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mDisableStageNo", kind = "u32[8]")]
+    pub disable_stage_no: t::Array<u32, 8>,
+}
+
+/// `cWeatherScriptCmd`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeatherScriptCmd")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWeatherScriptCmd {
+    #[field(name = "mBeginFrame", member_offset = 0x8)]
+    pub begin_frame: t::F32,
+    #[field(name = "mEndFrame", member_offset = 0xc)]
+    pub end_frame: t::F32,
+    #[field(name = "mEnableStageNo", kind = "u32[8]")]
+    pub enable_stage_no: t::Array<u32, 8>,
+    #[field(name = "mDisableStageNo", kind = "u32[8]")]
+    pub disable_stage_no: t::Array<u32, 8>,
+}
+
+/// `cWeatherScriptCmd` or a class derived from it, chosen by the `u32` DTI id before its reads (`nDDOIO::readMtArrayEx`).
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum CWeatherScriptCmdByDti {
+    /// `cWSCEpv`.
+    #[brw(magic = 0x5f5c_eeaa_u32)]
+    CWSCEpv(CWSCEpv),
+    /// `cWSCSound`.
+    #[brw(magic = 0x4767_3c9a_u32)]
+    CWSCSound(CWSCSound),
+    /// `cWSCSoundRnd`.
+    #[brw(magic = 0x0e38_a9d3_u32)]
+    CWSCSoundRnd(CWSCSoundRnd),
+    /// `cWSCSoundVolume`.
+    #[brw(magic = 0x04fc_5d16_u32)]
+    CWSCSoundVolume(CWSCSoundVolume),
+    /// `cWSCTimer`.
+    #[brw(magic = 0x5539_2104_u32)]
+    CWSCTimer(CWSCTimer),
+    /// `cWeatherScriptCmd`.
+    #[brw(magic = 0x70e0_d598_u32)]
+    CWeatherScriptCmd(CWeatherScriptCmd),
+}
+
+/// `cWeatherInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cWeatherInfo")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CWeatherInfo {
+    #[field(name = "mID", member_offset = 0x8)]
+    pub id: u16,
+    #[field(name = "mToFrame", member_offset = 0xc)]
+    pub to_frame: t::F32,
+    #[field(name = "mWaterLRate", member_offset = 0x10)]
+    pub water_l_rate: t::F32,
+    #[field(name = "mWeatherAttrFlag", member_offset = 0x128)]
+    pub weather_attr_flag: t::Words,
+    #[field(name = "mScriptsEfc.mScripts.elems[1]", elements = "CWSCEpv, CWSCSound, CWSCSoundRnd, CWSCSoundVolume, CWSCTimer, CWeatherScriptCmd")]
+    pub scripts_efc_scripts_elems_1: t::List<CWeatherScriptCmdByDti>,
+    #[field(name = "mScriptsEfc.mScripts.elems[2]", elements = "CWSCEpv, CWSCSound, CWSCSoundRnd, CWSCSoundVolume, CWSCTimer, CWeatherScriptCmd")]
+    pub scripts_efc_scripts_elems_2: t::List<CWeatherScriptCmdByDti>,
+    #[field(name = "mScriptsEfc.mScripts.elems[3]", elements = "CWSCEpv, CWSCSound, CWSCSoundRnd, CWSCSoundVolume, CWSCTimer, CWeatherScriptCmd")]
+    pub scripts_efc_scripts_elems_3: t::List<CWeatherScriptCmdByDti>,
+    #[field(name = "mScriptsSound.mScripts.elems[1]", elements = "CWSCEpv, CWSCSound, CWSCSoundRnd, CWSCSoundVolume, CWSCTimer, CWeatherScriptCmd")]
+    pub scripts_sound_scripts_elems_1: t::List<CWeatherScriptCmdByDti>,
+    #[field(name = "mScriptsSound.mScripts.elems[2]", elements = "CWSCEpv, CWSCSound, CWSCSoundRnd, CWSCSoundVolume, CWSCTimer, CWeatherScriptCmd")]
+    pub scripts_sound_scripts_elems_2: t::List<CWeatherScriptCmdByDti>,
+    #[field(name = "mScriptsSound.mScripts.elems[3]", elements = "CWSCEpv, CWSCSound, CWSCSoundRnd, CWSCSoundVolume, CWSCTimer, CWeatherScriptCmd")]
+    pub scripts_sound_scripts_elems_3: t::List<CWeatherScriptCmdByDti>,
+}
+
+// DD_ONLINE/prog/rWeatherInfo.cpp, DD_ONLINE/prog/rWeatherInfo.h
+/// `rWeatherInfoTbl` (`.wta`): a table of `cWeatherInfo`.
+#[resource(class = "rWeatherInfoTbl", ext = "wta", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V16)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum WeatherInfoTbl {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 16u32)]
+    V16(Tbl2Body<(), CWeatherInfo>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for WeatherInfoTbl {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<(), CWeatherInfo>(layout)
+    }
+}
+
 /// `cWeatherParamEfcInfo`'s reads, in the load's order.
 #[derive(FieldTable)]
 #[field_table(record = "cWeatherParamEfcInfo")]
@@ -7907,8 +8110,7 @@ pub static UNREAD: &[Unread] = &[
     Unread { class: "rOmLoadList", extension: "oll", reason: "loadData is a stub" },
     Unread { class: "rOmParam", extension: "omp", reason: "read by `ddon_client::om_param`" },
     Unread { class: "rPawnAIAction", extension: "paa", reason: "no `cPawnAIActInter::load` body" },
-    Unread { class: "rPriorityThink", extension: "ptk", reason: "`nDDOIO::readMtArrayEx(in, pData->mCommands);`: a read the generator does not recognize" },
-    Unread { class: "rWeatherInfoTbl", extension: "wta", reason: "`nDDOIO::readMtArrayEx(r, mScripts.elems[1]);`: a read the generator does not recognize" },
+    Unread { class: "rPriorityThink", extension: "ptk", reason: "`DDON_STUB(\"cPrioThkCmdAddEnemyHp::load\")`: a read the generator does not recognize" },
 ];
 
 /// The table classes' registry lines, after the caller's: the framed classes' over both.
@@ -8076,6 +8278,7 @@ macro_rules! with_tables {
             WeaponOffset(crate::tbl2::WeaponOffset);
             WeaponResTable(crate::tbl2::WeaponResTable);
             WeatherFogInfo(crate::tbl2::WeatherFogInfo);
+            WeatherInfoTbl(crate::tbl2::WeatherInfoTbl);
             WeatherParamEfcInfo(crate::tbl2::WeatherParamEfcInfo);
             WeatherParamInfoTbl(crate::tbl2::WeatherParamInfoTbl);
             WepCateResTbl(crate::tbl2::WepCateResTbl);

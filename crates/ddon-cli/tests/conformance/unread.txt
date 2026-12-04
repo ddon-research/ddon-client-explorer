@@ -5,5 +5,4 @@ rPawnAIAction
 rPriorityThink
 rSoundHitInfo
 rStaminaDecTbl
-rWeatherInfoTbl
 rkThinkData
