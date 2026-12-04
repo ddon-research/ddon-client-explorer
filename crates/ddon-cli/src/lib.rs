@@ -23,6 +23,7 @@ mod sound;
 mod stage;
 pub mod texture;
 
+use crate::verify::Entries;
 use clap::{Parser, Subcommand};
 use ddon_client::Layout;
 use ddon_client::container::Recompression;
@@ -68,8 +69,8 @@ enum Command {
     /// Write an archive with one entry's content replaced by a file's, laid out again under
     /// its own cipher.
     Replace(pack::ReplaceArgs),
-    /// Build a mod's archives from its documents, or write the mod that rebuilds edited
-    /// archives.
+    /// Build a mod's archives from its edited files, check the built archives against the
+    /// mod and the client, or write the mod that rebuilds edited archives.
     Mod(modding::ModArgs),
     /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
     /// need; then list the converted files per format and each that failed.
@@ -128,6 +129,10 @@ enum Command {
         /// stored stream comes back; the others are listed as `kept`.
         #[arg(long)]
         recompress: bool,
+        /// Also read every archive entry by its class, write it back and compare, and report
+        /// per class the way the loose files are; the lead numbers then count the entries too.
+        #[arg(long)]
+        entries: bool,
     },
 }
 
@@ -214,7 +219,7 @@ where
         Command::Extract(args) => extract::run(&args, out)?,
         Command::Pack(args) => pack::pack(&args, out)?,
         Command::Replace(args) => pack::replace(&args, out)?,
-        Command::Mod(args) => modding::run(&args, out)?,
+        Command::Mod(args) => modding::run(&args, context, out)?,
         Command::Texture(args) => texture::run(&args, out)?,
         Command::Export(args) => export::export(&args, out)?,
         Command::Import(args) => export::import(&args, out)?,
@@ -233,13 +238,19 @@ where
             rom,
             layout,
             recompress,
+            entries,
         } => {
             let recompression = if recompress {
                 Recompression::Measure
             } else {
                 Recompression::Skip
             };
-            let report = verify::report(&rom, layout, recompression, &context.files)?;
+            let entries = if entries {
+                Entries::ReadByClass
+            } else {
+                Entries::Skip
+            };
+            let report = verify::report(&rom, layout, recompression, entries, &context.files)?;
             verify::print(&report, out)?;
             match report.failures() {
                 0 => {}
@@ -323,22 +334,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::the_header("class\tformat\tfiles\tread\tround trip\tfirst failure")]
-    #[case::a_class_with_a_refused_file(
-        "rAchievement\trTbl2\t2\t1\t1\ta/bad.acv: rAchievement at byte 0x0 runs past the end"
+    #[case::the_header(
+        "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
     )]
-    #[case::an_xfs_class("rAIFSM\tXFS\t1\t1\t1\t-")]
-    #[case::an_unreadable_file("rBitTable\trTbl2\t1\t0\t0\tunread.btb: not read: unreadable")]
-    #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-")]
-    #[case::the_totals("total\t-\t4\t2\t2\t-")]
+    #[case::a_class_with_a_refused_file(
+        "rAchievement\trTbl2\t2\t1\t1\tload-deep\t0\t-\ta/bad.acv: rAchievement at byte 0x0 runs past the end"
+    )]
+    #[case::an_xfs_class("rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-\t-")]
+    #[case::an_unreadable_file(
+        "rBitTable\trTbl2\t1\t0\t0\t-\t0\t-\tunread.btb: not read: unreadable"
+    )]
+    #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-\t0\t-\t-")]
+    #[case::the_totals("total\t-\t4\t2\t2\t-\t0\t-\t-")]
     fn verify_reports_each_class(#[case] line: &str) {
         let (_, report) = outcome(&["verify", ROM], &context());
         assert!(report.lines().any(|found| found == line), "{report}");
     }
 
     #[rstest]
-    #[case::every_file_round_trips(GOOD, None, "total\t-\t2\t2\t2\t-")]
-    #[case::two_files_fail(ROM, Some(2), "total\t-\t4\t2\t2\t-")]
+    #[case::every_file_round_trips(GOOD, None, "total\t-\t2\t2\t2\t-\t0\t-\t-")]
+    #[case::two_files_fail(ROM, Some(2), "total\t-\t4\t2\t2\t-\t0\t-\t-")]
     fn verify_fails_when_a_file_does_not_round_trip(
         #[case] rom: &str,
         #[case] findings: Option<usize>,

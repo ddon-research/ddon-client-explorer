@@ -32,7 +32,8 @@ pub const SPLIT_MASK: u32 = 127;
     class = "rArchiveListArray",
     ext = "ala",
     ps4 = Ps4Route::ViaPc(&ARCHIVE_LIST),
-    season2 = V11
+    season2 = V11,
+    region = V11.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq, FieldTable)]

@@ -54,7 +54,8 @@ const MONTAGE_BITS: u32 = 64;
     ext = "dme",
     magic = 0x0045_4d44_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING_EM),
-    season2 = V2
+    season2 = V2,
+    region = V2.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq, FieldTable)]

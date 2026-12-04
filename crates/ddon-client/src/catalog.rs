@@ -111,6 +111,14 @@ macro_rules! resources {
                     $(Self::$variant(model) => model.version_status(),)*
                 }
             }
+
+            /// The bytes of the region the file keeps unread to its end, `None` for a model
+            /// with no such region.
+            pub fn region(&self) -> Option<usize> {
+                match self {
+                    $(Self::$variant(model) => model.region(),)*
+                }
+            }
         }
     };
 }

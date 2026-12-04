@@ -45,7 +45,8 @@ const CURVE_REF: u64 = 4;
     ext = "sdsr",
     magic = 0x5253_4453_u32,
     ps4 = Ps4Route::ViaPc(&SOUND_DIRECTIONAL_SET),
-    season2 = V2
+    season2 = V2,
+    region = V2.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
@@ -223,7 +224,8 @@ fn elements(ctx: Ctx, lists: u64, curves: u64, data: Option<&Rest>) -> RelBounds
     ext = "scsr",
     magic = 0x5253_4353_u32,
     ps4 = Ps4Route::ViaPc(&SOUND_CURVE_SET),
-    season2 = V2
+    season2 = V2,
+    region = V2.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq, FieldTable)]

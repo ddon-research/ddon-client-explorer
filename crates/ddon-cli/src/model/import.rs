@@ -24,7 +24,7 @@
 //! after the import ([`super::export::quantised`]), replaces the stored one where it is not the
 //! one the export wrote or the box grew.
 
-mod absent;
+pub(super) mod absent;
 mod buffers;
 
 use super::export::{affine, centre, mode, quantised, unquantised};
@@ -162,7 +162,7 @@ fn check_digest(document: &gltf::Document, sidecar: &Sidecar) -> Result<(), Impo
 }
 
 /// Each buffer's bytes: the `.glb` file's own, a `data:` URI's or the file a URI names.
-fn buffers(
+pub(super) fn buffers(
     gltf: &gltf::Gltf,
     file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<Vec<u8>>, ImportError> {
@@ -333,7 +333,7 @@ fn extra(extras: &gltf::json::Extras, key: &str) -> Option<u64> {
 }
 
 /// Each sidecar primitive's mesh, `None` for one the document left out.
-fn primitive_meshes<'d>(
+pub(super) fn primitive_meshes<'d>(
     document: &'d gltf::Document,
     sidecar: &Sidecar,
 ) -> Result<Vec<Option<gltf::Mesh<'d>>>, ImportError> {

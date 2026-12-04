@@ -19,12 +19,15 @@ struct Args {
     /// The version variant the season 2 build loads; `None` for a format without a version.
     season2: Option<Ident>,
     family: Option<Expr>,
+    /// The version variant and the field of its record that keeps a region to the file's end
+    /// as bytes: `region = V34.data`.
+    region: Option<(Ident, Ident)>,
 }
 
 impl Args {
     fn parse(tokens: TokenStream) -> syn::Result<Self> {
         let (mut class, mut ext, mut magic, mut ps4, mut season2) = (None, None, None, None, None);
-        let mut family = None;
+        let (mut family, mut region) = (None, None);
         syn::meta::parser(|meta| {
             let value = meta.value()?;
             if meta.path.is_ident("class") {
@@ -39,8 +42,14 @@ impl Args {
                 season2 = Some(value.parse()?);
             } else if meta.path.is_ident("family") {
                 family = Some(value.parse()?);
+            } else if meta.path.is_ident("region") {
+                let variant: Ident = value.parse()?;
+                value.parse::<syn::Token![.]>()?;
+                region = Some((variant, value.parse()?));
             } else {
-                return Err(meta.error("resource takes class, ext, magic, ps4, season2 and family"));
+                return Err(
+                    meta.error("resource takes class, ext, magic, ps4, season2, family and region")
+                );
             }
             Ok(())
         })
@@ -54,6 +63,7 @@ impl Args {
             ps4: ps4.ok_or_else(|| missing("ps4"))?,
             season2,
             family,
+            region,
         })
     }
 }
@@ -67,6 +77,12 @@ pub(crate) fn expand(args: TokenStream, item: Item) -> syn::Result<TokenStream> 
                 return Err(syn::Error::new_spanned(
                     season2,
                     "a struct is a format without a version: it takes no season2",
+                ));
+            }
+            if let Some((variant, _)) = &args.region {
+                return Err(syn::Error::new_spanned(
+                    variant,
+                    "a region is a field of a version variant's record: a struct takes none",
                 ));
             }
             add_binrw(&mut item.attrs, &args);
@@ -162,6 +178,14 @@ fn expand_enum(args: &Args, mut item: ItemEnum) -> syn::Result<TokenStream> {
         ));
     };
     let season2 = season2.base10_parse::<u32>()?;
+    if let Some((variant, _)) = &args.region
+        && !known.iter().any(|(ident, _)| ident == variant)
+    {
+        return Err(syn::Error::new_spanned(
+            variant,
+            "region names one of the enum's version variants and a field of its record",
+        ));
+    }
     let literals = known.iter().map(|(_, version)| version);
     if let Some(version) = raw.named.first_mut() {
         // On one line, the field's: binrw's error context quotes a field's attributes by line.
@@ -182,8 +206,9 @@ fn expand_enum(args: &Args, mut item: ItemEnum) -> syn::Result<TokenStream> {
     })
 }
 
-/// The `Resource` impl: the class's constants, binrw's read and write, and each variant's
-/// version status; a format without a version (`season2` `None`) keeps the trait's.
+/// The `Resource` impl: the class's constants, binrw's read and write, each variant's version
+/// status and the region a variant's record keeps as bytes; a format without a version
+/// (`season2` `None`) keeps the trait's status, and a class with no `region` the trait's.
 fn impl_resource(
     name: &Ident,
     args: &Args,
@@ -226,6 +251,18 @@ fn impl_resource(
             }
         }
     });
+    let region = args.region.as_ref().map(|(variant, field)| {
+        let others = known.iter().map(|(ident, _)| ident);
+        let others = others.filter(|ident| *ident != variant);
+        quote! {
+            fn region(&self) -> ::core::option::Option<usize> {
+                match self {
+                    Self::#variant(record) => ::core::option::Option::Some(record.#field.0.len()),
+                    #(Self::#others { .. } |)* Self::Unknown { .. } => ::core::option::Option::None,
+                }
+            }
+        }
+    });
     Ok(quote! {
         impl ::ddon_client::core::Resource for #name {
             const CLASS: &'static str = #class;
@@ -252,6 +289,8 @@ fn impl_resource(
             }
 
             #version_status
+
+            #region
         }
     })
 }
