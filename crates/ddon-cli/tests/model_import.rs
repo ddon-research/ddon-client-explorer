@@ -255,6 +255,8 @@ fn a_moved_vertex_and_an_added_triangle_import_through_the_readers_invariants() 
         [
             "the bounding box is computed again from the positions",
             "the bounding sphere's radius is computed again from the positions",
+            "joint radii grow to cover the moved positions: joint 0 from 1 to 2.795085, \
+             joint 1 from 1 to 2.795085",
             "the buffers are laid out again",
         ]
     );
@@ -358,7 +360,7 @@ fn within(sphere: &[f32; 4], position: &[f32]) -> bool {
 #[rstest]
 #[case::moved_inside_the_bounds(extra(vec![], &[]), 0, 255, [0.5, 0.5, 0.5], false)]
 #[case::moved_past_the_bounds(extra(vec![], &[]), 0, 255, [-3.0, 4.0, 0.5], true)]
-#[case::skinned_moved_past_a_joints_boundary(skinned(), 2, 1, [-3.0, 4.0, 0.5], false)]
+#[case::skinned_moved_inside_a_joints_boundary(skinned(), 2, 1, [0.5, 0.5, 0.5], false)]
 fn a_moved_vertex_computes_again_the_bounds_it_passes(
     #[case] extra: Extra,
     #[case] joints: u8,
@@ -427,6 +429,104 @@ fn a_moved_vertex_computes_again_the_bounds_it_passes(
 /// An unrotated box's matrix at (-0.5, 1.5, 0.5).
 const IDENTITY_AT_MIDDLE: [f32; 16] = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.5, 1.5, 0.5, 1.0,
+];
+
+/// A position of the skinned fixture in its joints' space: the stored identity inverse
+/// matrices take positions scaled to the box of [`bounded`], least corner (-1, -2, 0) and
+/// largest side 5.
+fn in_joint_space(position: [f32; 3]) -> [f32; 3] {
+    [-1.0, -2.0, 0.0_f32]
+        .iter()
+        .zip(position)
+        .map(|(least, value)| (value - least) / 5.0)
+        .collect::<Vec<f32>>()
+        .try_into()
+        .expect("three values")
+}
+
+fn length(position: [f32; 3]) -> f32 {
+    position
+        .iter()
+        .map(|value| value * value)
+        .sum::<f32>()
+        .sqrt()
+}
+
+/// What an import of the skinned fixture keeps of joint 1's boundary and the joints' radii.
+#[derive(Debug)]
+enum Skinned {
+    /// The whole model as stored.
+    Unedited,
+    /// The boundary and radii as stored.
+    Kept,
+    /// The boundary and radii covering the moved vertex in the joints' space.
+    Grown,
+}
+
+#[rstest]
+#[case::unedited(None, Skinned::Unedited)]
+#[case::moved_inside_the_stored_extent(Some([0.5, 0.5, 0.5]), Skinned::Kept)]
+#[case::moved_past_a_joints_boundary(Some([-3.0, 4.0, 0.5]), Skinned::Grown)]
+fn a_moved_skinned_vertex_grows_its_joints_boundaries_and_radii(
+    #[case] moved: Option<[f32; 3]>,
+    #[case] expected: Skinned,
+) {
+    let extra = skinned();
+    let original = bounded(&extra, 2, 1);
+    let effect = effect(&extra);
+    let (document, sidecar) = exported(&original, &effect);
+    let document = match moved {
+        Some(moved) => edited(&document, moved, 0, [2.0, -1.0, 0.5]),
+        None => document,
+    };
+    let imported = imported(&document, &sidecar, &effect).expect("the model imports");
+    let bytes = written(imported.model);
+    let read = read_back(&bytes);
+    let boundary = read.primitives[0].boundaries[0];
+    let radii: Vec<f32> = read.joints.iter().map(|joint| joint.radius).collect();
+    match expected {
+        Skinned::Unedited => assert_eq!(bytes, written(original)),
+        Skinned::Kept => {
+            assert_eq!(boundary, original.primitives[0].boundaries[0]);
+            assert_eq!(radii, [1.0, 1.0]);
+        }
+        Skinned::Grown => {
+            let local = [[-3.0, 4.0, 0.5], [1.0, 0.0, 0.5], [2.0, -1.0, 0.5]].map(in_joint_space);
+            let near = |found: &[f32], wanted: &[f32]| {
+                found
+                    .iter()
+                    .zip(wanted)
+                    .all(|(found, wanted)| (found - wanted).abs() <= 1e-5)
+            };
+            let [min_x, min_y, min_z, _, max_x, max_y, max_z, _] = boundary.aabb;
+            assert!(
+                near(
+                    &[min_x, min_y, min_z, max_x, max_y, max_z],
+                    &[-0.4, 0.2, 0.1, 0.6, 1.2, 0.1]
+                ),
+                "{:?}",
+                boundary.aabb
+            );
+            for position in local {
+                assert!(
+                    within(&boundary.sphere, &position),
+                    "{position:?} in its sphere"
+                );
+            }
+            assert!(
+                near(&boundary.obb[..16], &IDENTITY_AT_0_1_0_7_0_1),
+                "{:?}",
+                boundary.obb
+            );
+            let reach = length(local[0]);
+            assert!(near(&radii, &[reach, reach]), "{radii:?} for {reach}");
+        }
+    }
+}
+
+/// An unrotated box's matrix at (0.1, 0.7, 0.1).
+const IDENTITY_AT_0_1_0_7_0_1: [f32; 16] = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.1, 0.7, 0.1, 1.0,
 ];
 
 #[test]
