@@ -293,18 +293,24 @@ pub fn export_named(
         enricher: None,
         file: None,
     };
-    export_viewed(format, bytes, layout, form, pixels_file, &views)
+    let build = ClientBuild {
+        platform: Platform::of(layout),
+        number: None,
+    };
+    export_viewed(format, bytes, build, form, pixels_file, &views)
 }
 
-/// [`export`]'s document with `views` beside its values.
+/// [`export`]'s document of a file of the client build `build`, with `views` beside its
+/// values.
 pub fn export_viewed(
     format: &ClassInfo,
     bytes: &[u8],
-    layout: Layout,
+    build: ClientBuild,
     form: TextForm,
     pixels_file: &str,
     views: &Views<'_>,
 ) -> Result<Exported, DocumentError> {
+    let layout = build.layout();
     let named = match views.effect {
         Some(effect) => named_view(format, bytes, layout, effect)?,
         None => None,
@@ -334,7 +340,7 @@ pub fn export_viewed(
     let document = Document {
         class: format.class.to_owned(),
         layout,
-        build: None,
+        build: build.number,
         data,
         named,
         enriched,

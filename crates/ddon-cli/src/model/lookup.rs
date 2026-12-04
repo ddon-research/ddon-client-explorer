@@ -18,12 +18,13 @@ use ddon_client::material::{Material, Materials};
 use ddon_client::model::ModelFile;
 use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::Effect;
+use ddon_client::index::{ByteSource, SourceName};
 use ddon_client_fs::{
-    ArchiveIndex, ClientArchives, ClientDirs, ClientFolder, Completeness, Lookup, Node, Pinned,
-    ReadRange, Resolver, Status, Strictness,
+    ArchiveIndex, ClientArchives, ClientDirs, ClientFolder, Completeness, FsSource, Lookup, Node,
+    Pinned, Resolver, Status, Strictness,
 };
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// How an export of several of the client's models judges its dependency tree.
 #[derive(clap::Args, Debug)]
@@ -49,11 +50,15 @@ impl StrictArgs {
     }
 }
 
-/// A client folder and the index of its archives.
+/// A client folder, the source its files are read through, and the index of its archives.
 pub(crate) struct Client {
     pub(crate) dirs: ClientDirs,
+    pub(crate) source: FsSource,
     pub(crate) index: ArchiveIndex,
 }
+
+/// The loose files the arguments name, read by their paths as given.
+static GIVEN_FILES: FsSource = FsSource::files();
 
 /// The client folder `--client` names and the index of its archives; `None` without it.
 pub(crate) fn client(folder: Option<ClientFolder>) -> Result<Option<Client>, Failure> {
@@ -66,21 +71,24 @@ pub(crate) fn client(folder: Option<ClientFolder>) -> Result<Option<Client>, Fai
             return Err(Failure::Refused(format!("no client folder: {reason}")));
         }
     };
-    let archives = ddon_client_fs::archive_paths(&dirs.rom).map_err(Failure::Input)?;
+    let source = FsSource::client(&dirs);
+    let names = source.names().map_err(Failure::Input)?;
     let cipher = Cipher::pc().map_err(Failure::Container)?;
-    let read = |archive: &Path, offset: u64, len: usize| {
-        ddon_client_fs::read_range(&dirs.rom.join(archive), offset, len)
-    };
-    let index = ArchiveIndex::build(&archives, &read, &cipher);
-    Ok(Some(Client { dirs, index }))
+    let build = crate::client_build(&dirs)?;
+    let index = ArchiveIndex::build(&source, &names, &cipher, build);
+    Ok(Some(Client {
+        dirs,
+        source,
+        index,
+    }))
 }
 
 /// The model's place in the archives: its path, and the archive the file was extracted from.
 pub(super) struct Entry {
     /// The path, without the extension.
     pub(super) path: String,
-    /// The archive, relative to `rom`.
-    pub(super) archive: Option<PathBuf>,
+    /// The archive, by its name under `rom`.
+    pub(super) archive: Option<String>,
 }
 
 impl Entry {
@@ -88,10 +96,10 @@ impl Entry {
     pub(super) fn of(file: &Path, client: Option<&Client>) -> Self {
         let held = client.and_then(|client| {
             let model = ddon_client::dti::type_id_of_class(ModelFile::CLASS)?;
-            let holder = client.index.find_file(file, model)?;
+            let holder = client.index.find_file(&file.to_string_lossy(), model)?;
             Some(Self {
                 path: holder.info.path_text(),
-                archive: Some(client.index.archive_of(holder).to_path_buf()),
+                archive: Some(client.index.archive_of(holder).to_owned()),
             })
         });
         held.unwrap_or_else(|| Self {
@@ -109,43 +117,55 @@ impl Entry {
 }
 
 /// The files the arguments give for the model's keys.
-fn pinned(args: &ExportArgs, entry: &Entry, effect: &Path) -> Vec<Pinned> {
+fn pinned(args: &ExportArgs, entry: &Entry, effect: &Path) -> Vec<Pinned<'static>> {
     let given = [
         (ModelFile::CLASS, Some(&args.model)),
         (Material::CLASS, args.mrl.as_ref()),
         (ModelMontage::CLASS, args.montage.as_ref()),
     ];
-    let mut pinned: Vec<Pinned> = given
+    let mut pinned: Vec<Pinned<'static>> = given
         .into_iter()
         .filter_map(|(class, file)| {
             Some(Pinned {
                 key: entry.key(class)?,
-                file: file?.clone(),
+                source: &GIVEN_FILES,
+                file: given_file(file?),
             })
         })
         .collect();
     pinned.push(Pinned {
         key: ResourceKey::File(EFFECT_FILE.to_owned()),
-        file: effect.to_path_buf(),
+        source: &GIVEN_FILES,
+        file: given_file(effect),
     });
     pinned
 }
 
 /// The folders a loose file is looked up under, in order: `--tex-root`, or else each folder
 /// above the material file, or above the model file.
-fn roots(args: &ExportArgs) -> Vec<PathBuf> {
+fn roots(args: &ExportArgs) -> Vec<Box<dyn ByteSource>> {
     if let Some(root) = &args.tex_root {
-        return vec![root.clone()];
+        return vec![Box::new(FsSource::folder(root))];
     }
     let beside = args.mrl.as_deref().unwrap_or(&args.model);
-    beside.ancestors().skip(1).map(Path::to_path_buf).collect()
+    beside
+        .ancestors()
+        .skip(1)
+        .map(|folder| Box::new(FsSource::folder(folder)) as Box<dyn ByteSource>)
+        .collect()
 }
 
-/// What an export's lookups read: the client's archives, how they read, and the cipher.
+/// A file an argument names, as a loose file of [`FsSource::files`].
+pub(crate) fn given_file(path: &Path) -> SourceName {
+    SourceName::Loose(path.to_string_lossy().into_owned())
+}
+
+/// What an export's lookups read: the client's archives, the cipher, and the archive
+/// `--arc` names, by its name under `rom`.
 pub(super) struct Archives<'a> {
     pub(super) client: Option<&'a Client>,
-    pub(super) read: &'a ReadRange<'a>,
     pub(super) cipher: &'a Cipher,
+    pub(super) arc: Option<&'a str>,
 }
 
 /// The routes the export of `args`'s model looks its files up through.
@@ -155,14 +175,16 @@ pub(super) fn resolver<'a>(
     effect: &Path,
     archives: &Archives<'a>,
 ) -> Resolver<'a> {
-    let own = args.arc.as_deref().or(entry.archive.as_deref());
+    let own = archives.arc.or(entry.archive.as_deref());
     Resolver {
         pinned: pinned(args, entry, effect),
         roots: roots(args),
-        native: archives.client.map(|client| client.dirs.native.clone()),
+        native: archives
+            .client
+            .map(|client| &client.source as &dyn ByteSource),
         archives: archives.client.map(|client| ClientArchives {
             index: &client.index,
-            read: archives.read,
+            source: &client.source,
             cipher: archives.cipher,
             own,
         }),

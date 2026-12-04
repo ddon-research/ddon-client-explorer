@@ -125,11 +125,16 @@ pub(crate) struct BuildArgs {
     out: PathBuf,
 }
 
-pub(crate) fn run(args: &ModArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
+pub(crate) fn run(
+    args: &ModArgs,
+    context: &Context,
+    given: Option<ddon_client::BuildNumber>,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
     match &args.command {
         ModCommand::Build(args) => build(args, context, out),
         ModCommand::Check(args) => check::run(args, context, out),
-        ModCommand::Diff(args) => diff::run(args, out),
+        ModCommand::Diff(args) => diff::run(args, given, out),
     }
 }
 

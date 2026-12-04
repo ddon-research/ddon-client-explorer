@@ -560,15 +560,12 @@ pub(crate) fn exported(
         )));
     };
     let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
-    let read_archive = |archive: &Path, offset: u64, len: usize| match dirs {
-        Some(dirs) => ddon_client_fs::read_range(&dirs.rom.join(archive), offset, len),
-        None => Ok(Vec::new()),
-    };
     let entry = lookup::Entry::of(&args.model, client.as_ref());
+    let arc = args.arc.as_deref().map(crate::archive_name);
     let archives = lookup::Archives {
         client: client.as_ref(),
-        read: &read_archive,
         cipher: &cipher,
+        arc: arc.as_deref(),
     };
     let resolver = lookup::resolver(args, &entry, &effect_path, &archives);
     let materials = lookup::materials(args, &resolver, &entry, client.is_some())?;

@@ -185,6 +185,7 @@ fn check_file(
     let measured = edited.measure(file, &content.data).map_err(in_archive)?;
     let (kind, what, past) = judged(args, &measured);
     let archive = relative_path(&file.archive).map_err(|error| in_archive(error.to_string()))?;
+    let archive = crate::archive_name(&archive);
     let missing = checking
         .lookup
         .missing(&Compared {

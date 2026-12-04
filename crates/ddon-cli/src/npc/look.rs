@@ -263,7 +263,9 @@ fn equipment_path(index: &ArchiveIndex, id: u32, name: &str) -> Option<String> {
             let path = holder.info.path_text();
             let ends = path.ends_with(&tail) || path == name;
             let archive = index.archive_of(holder);
-            let theirs = archive.file_stem().is_some_and(|stem| *stem == *own);
+            let stem = archive.rsplit('/').next().unwrap_or(archive);
+            let stem = stem.rsplit_once('.').map_or(stem, |(stem, _)| stem);
+            let theirs = stem == own;
             ends.then_some((!theirs, path))
         })
         .collect();

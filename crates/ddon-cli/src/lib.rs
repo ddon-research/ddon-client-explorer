@@ -33,8 +33,8 @@ pub mod texture;
 
 use crate::verify::Entries;
 use clap::{Parser, Subcommand};
-use ddon_client::Layout;
 use ddon_client::container::Recompression;
+use ddon_client::{BuildNumber, ClientBuild, Layout};
 use ddon_client_fs::ClientFolder;
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -60,6 +60,10 @@ pub mod verify;
 #[derive(Parser, Debug)]
 #[command(name = "ddon-client-explorer", version)]
 struct Cli {
+    /// The client build the files are of, as the client folder's `dlinfo/versionlist` records
+    /// it (`02030004`): refused where it disagrees with the client folder's.
+    #[arg(long, global = true)]
+    client_build: Option<BuildNumber>,
     #[command(subcommand)]
     command: Command,
 }
@@ -226,6 +230,10 @@ where
     T: Into<OsString> + Clone,
 {
     let cli = Cli::try_parse_from(args).map_err(Failure::Usage)?;
+    let given = cli.client_build;
+    if given.is_some() {
+        folder_build(&context.client_from_env, given)?;
+    }
     match cli.command {
         Command::Client { dir } => {
             let folder = match dir {
@@ -250,9 +258,9 @@ where
         Command::Extract(args) => extract::run(&args, out)?,
         Command::Pack(args) => pack::pack(&args, out)?,
         Command::Replace(args) => pack::replace(&args, out)?,
-        Command::Mod(args) => modding::run(&args, context, out)?,
+        Command::Mod(args) => modding::run(&args, context, given, out)?,
         Command::Texture(args) => texture::run(&args, out)?,
-        Command::Export(args) => export::export(&args, out)?,
+        Command::Export(args) => export::export(&args, given, out)?,
         Command::Import(args) => export::import(&args, out)?,
         Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
@@ -264,7 +272,7 @@ where
         Command::Camera(command) => camera::run(&command, out)?,
         Command::Collision(command) => collision::run(&command, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
-        Command::Stage(command) => stage::run(&command, context, out)?,
+        Command::Stage(command) => stage::run(&command, context, given, out)?,
         Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
@@ -507,4 +515,49 @@ mod tests {
         );
         assert_eq!(out, "");
     }
+}
+
+/// The build of the client folder `folder`, its `dlinfo/versionlist` read from disk, with the
+/// build `given` by `--client-build`; `None` where no folder is available. Refused, naming
+/// the flag, where the two disagree.
+pub(crate) fn folder_build(
+    folder: &ClientFolder,
+    given: Option<BuildNumber>,
+) -> Result<Option<ClientBuild>, Failure> {
+    folder
+        .build(|path| std::fs::read(path), given)
+        .map_err(|error| Failure::Refused(build_refusal(&error)))
+}
+
+/// The build of the client folder `dirs`, as [`folder_build`] gives it with no build given.
+pub(crate) fn client_build(dirs: &ddon_client_fs::ClientDirs) -> Result<ClientBuild, Failure> {
+    dirs.build(|path| std::fs::read(path), None)
+        .map_err(|error| Failure::Refused(build_refusal(&error)))
+}
+
+/// Why a client folder's build is refused, naming `--client-build` where it disagrees.
+fn build_refusal(error: &ddon_client_fs::BuildError) -> String {
+    match error {
+        ddon_client_fs::BuildError::Disagrees { given, recorded } => format!(
+            "--client-build {given} disagrees with the client folder's {}, {recorded}",
+            ddon_client_fs::VERSION_LIST
+        ),
+        ddon_client_fs::BuildError::Malformed(_) => error.to_string(),
+    }
+}
+
+/// The build `--client-build` gives, as a mod's manifest names it; refused, naming the
+/// command, without one.
+pub(crate) fn required_build(given: Option<BuildNumber>, command: &str) -> Result<String, Failure> {
+    given.map(|build| build.to_string()).ok_or_else(|| {
+        Failure::Refused(format!("{command} needs --client-build, the build the mod is made for"))
+    })
+}
+
+/// An archive's name under `rom` as an argument gives its path: its parts joined by `/`.
+pub(crate) fn archive_name(path: &std::path::Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }

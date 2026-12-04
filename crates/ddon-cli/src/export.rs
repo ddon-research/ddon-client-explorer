@@ -18,14 +18,15 @@ use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
-use ddon_client::Layout;
+use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti;
 use ddon_client::enrich::{Enricher, NameKind, ResourceFile, Resources, Translation, Unnamed};
 use ddon_client::shader::Shader;
-use ddon_client_fs::{ArchiveIndex, archive_paths, entry_file, read_range};
+use ddon_client::index::ByteSource;
+use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource, entry_file};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -109,14 +110,19 @@ const CHECKED: Naming = Naming {
     output: Path::to_path_buf,
 };
 
-pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
+pub(crate) fn export(
+    args: &ExportArgs,
+    given: Option<BuildNumber>,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let build = export_build(args, given)?;
     let plan = inputs::plan(&args.inputs, &args.out, &EXPORTED).map_err(Failure::Input)?;
     let shader = match &args.effect {
         Some(path) => Some(read_effect(path, args.layout)?),
         None => None,
     };
     let enricher = match &args.enrich {
-        Some(folder) => Some(enricher(folder, args.translation.as_deref(), args.to)?),
+        Some(folder) => Some(enricher(folder, args.translation.as_deref(), args.to, build)?),
         None => None,
     };
     let views = Views {
@@ -127,7 +133,7 @@ pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Fail
     let exported: Vec<(PathBuf, Result<Enriched, String>)> = plan
         .jobs
         .par_iter()
-        .map(|job| (job.input.clone(), export_one(job, args, &views)))
+        .map(|job| (job.input.clone(), export_one(job, args, build, &views)))
         .collect();
     if enricher.is_some() {
         print_enriched(&first_input(&args.inputs), &exported, out)?;
@@ -137,6 +143,23 @@ pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Fail
         .map(|(input, result)| (input, result.map(|enriched| enriched.class)))
         .collect();
     Summary::of(plan.refused, results).print("class", "exported", out)
+}
+
+/// The client build the exported files are of: in `--layout`'s platform, its number the
+/// `--enrich` folder's `dlinfo/versionlist` records or else `--client-build`'s; refused where
+/// the two disagree.
+fn export_build(args: &ExportArgs, given: Option<BuildNumber>) -> Result<ClientBuild, Failure> {
+    let recorded = match &args.enrich {
+        Some(folder) => {
+            let folder = ClientFolder::resolve(Some(folder.clone().into_os_string()), Path::is_dir);
+            crate::folder_build(&folder, given)?
+        }
+        None => None,
+    };
+    Ok(ClientBuild {
+        platform: Platform::of(args.layout),
+        number: recorded.and_then(|build| build.number).or(given),
+    })
 }
 
 /// An exported file's class, and what enrichment named in it.
@@ -151,6 +174,7 @@ fn enricher(
     folder: &Path,
     translation: Option<&Path>,
     form: TextForm,
+    build: ClientBuild,
 ) -> Result<ClientEnricher, Failure> {
     let translation = match translation {
         Some(path) => {
@@ -160,7 +184,7 @@ fn enricher(
         }
         None => None,
     };
-    let resources = resources(folder, form);
+    let resources = resources(folder, form, build);
     let folder = folder.to_path_buf();
     let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
     Ok(Enricher::new(read, translation).with_resources(resources))
@@ -169,15 +193,17 @@ fn enricher(
 /// The resources of `folder`'s archives by resource key, through the index of every archive
 /// under it, built when a document first names one: the first holder in sorted archive order,
 /// and its document in `form` beside the entry's file in the archive's folder.
-fn resources(folder: &Path, form: TextForm) -> Resources {
+fn resources(folder: &Path, form: TextForm, build: ClientBuild) -> Resources {
     let folder = folder.to_path_buf();
     let index: OnceLock<Option<ArchiveIndex>> = OnceLock::new();
     Box::new(move |id| {
-        let index = index.get_or_init(|| archive_index(&folder)).as_ref()?;
+        let index = index.get_or_init(|| archive_index(&folder, build)).as_ref()?;
         let holder = index.holders_of_key(id).first()?;
         let path = holder.info.path_text();
         let file = entry_file(&path, &dti::extension_of(holder.info.type_id)).ok()?;
-        let document = index.archive_of(holder).with_extension("").join(file);
+        let document = Path::new(index.archive_of(holder))
+            .with_extension("")
+            .join(file);
         Some(ResourceFile {
             path,
             document: slashed(&with_suffix(&document, form.extension()))?,
@@ -186,12 +212,11 @@ fn resources(folder: &Path, form: TextForm) -> Resources {
 }
 
 /// The index of every archive under `folder`; `None` when the folder does not list.
-fn archive_index(folder: &Path) -> Option<ArchiveIndex> {
-    let archives = archive_paths(folder).ok()?;
+fn archive_index(folder: &Path, build: ClientBuild) -> Option<ArchiveIndex> {
+    let source = FsSource::archives(folder);
+    let names = source.names().ok()?;
     let cipher = Cipher::pc().ok()?;
-    let read =
-        |archive: &Path, offset: u64, len: usize| read_range(&folder.join(archive), offset, len);
-    Some(ArchiveIndex::build(&archives, &read, &cipher))
+    Some(ArchiveIndex::build(&source, &names, &cipher, build))
 }
 
 /// `path`'s place in `folder`, with `/` separators; none for a path outside it.
@@ -305,7 +330,12 @@ fn read_effect(path: &Path, layout: Layout) -> Result<Shader, Failure> {
     Shader::read(&bytes, layout).map_err(|error| refused(error.to_string()))
 }
 
-fn export_one(job: &Job, args: &ExportArgs, views: &Views<'_>) -> Result<Enriched, String> {
+fn export_one(
+    job: &Job,
+    args: &ExportArgs,
+    build: ClientBuild,
+    views: &Views<'_>,
+) -> Result<Enriched, String> {
     let extension = job.input.extension().map(|text| text.to_string_lossy());
     let format = format_of(&job.input).ok_or_else(|| match extension {
         Some(extension) => format!("no class the schema reads has `.{extension}` files"),
@@ -326,7 +356,7 @@ fn export_one(job: &Job, args: &ExportArgs, views: &Views<'_>) -> Result<Enriche
         ..*views
     };
     let exported =
-        document::export_viewed(format, &bytes, args.layout, args.to, pixels_name, &views)
+        document::export_viewed(format, &bytes, build, args.to, pixels_name, &views)
             .map_err(|error| error.to_string())?;
     let document = with_suffix(&job.output, args.to.extension());
     let mut files = vec![(document, exported.document)];

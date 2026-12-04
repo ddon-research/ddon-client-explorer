@@ -33,9 +33,6 @@ pub struct DiffArgs {
     /// `<archive path without .arc>/<entry>.<json|yaml>`.
     #[arg(long)]
     out: PathBuf,
-    /// The client build the mod is made for, as the client names its version (`02030004`).
-    #[arg(long)]
-    client_build: String,
     /// The documents' and the manifest's text.
     #[arg(long, default_value = "json")]
     to: TextForm,
@@ -44,7 +41,12 @@ pub struct DiffArgs {
 /// A document to write: where, and its bytes.
 type Written = (PathBuf, Vec<u8>);
 
-pub(super) fn run(args: &DiffArgs, out: &mut impl Write) -> Result<(), Failure> {
+pub(super) fn run(
+    args: &DiffArgs,
+    given: Option<ddon_client::BuildNumber>,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let client = crate::required_build(given, "mod diff")?;
     let pairs: Vec<(PathBuf, PathBuf)> = if args.edited.is_file() {
         let name = args
             .archive
@@ -60,7 +62,7 @@ pub(super) fn run(args: &DiffArgs, out: &mut impl Write) -> Result<(), Failure> 
             .collect()
     };
     let mut manifest = ModManifest {
-        client: args.client_build.clone(),
+        client,
         files: Vec::new(),
     };
     let mut written = Vec::new();

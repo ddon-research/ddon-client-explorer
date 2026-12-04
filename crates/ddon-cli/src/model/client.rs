@@ -19,14 +19,14 @@ use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::{ItemColor, MaterialColor};
 use ddon_client::shader::{Effect, Shader};
-use ddon_client_fs::{ClientArchives, ClientFolder, Node, Origin, ReadRange, Resolver};
-use std::io;
-use std::path::{Path, PathBuf};
+use ddon_client::index::ByteSource;
+use ddon_client_fs::{ClientArchives, ClientFolder, Node, Origin, Resolver};
+use std::path::PathBuf;
 
 /// The client's archives an export reads, and the effect file its layouts are in.
 pub(crate) struct ClientFiles<'a> {
     pub(crate) client: &'a Client,
-    pub(crate) read: &'a ReadRange<'a>,
+
     pub(crate) cipher: &'a Cipher,
     pub(crate) effect: &'a Effect,
     pub(crate) layout: Layout,
@@ -45,8 +45,8 @@ pub(crate) struct ClientModel<'a> {
     pub(crate) model: &'a Model,
     /// The model's path in the archives, without the extension.
     pub(crate) path: &'a str,
-    /// The archive that holds it, relative to `rom`: looked in first.
-    pub(crate) archive: &'a Path,
+    /// The archive that holds it, by its name under `rom`: looked in first.
+    pub(crate) archive: &'a str,
     /// The montage whose colour sets apply, and the item's numbers that pick the set.
     pub(crate) montage: Option<&'a Montage>,
     pub(crate) item: ItemColor,
@@ -56,12 +56,12 @@ pub(crate) struct ClientModel<'a> {
 }
 
 /// The routes a model of `files`' client is looked up through, its own archive first.
-pub(crate) fn resolver<'a>(files: &ClientFiles<'a>, archive: Option<&'a Path>) -> Resolver<'a> {
+pub(crate) fn resolver<'a>(files: &ClientFiles<'a>, archive: Option<&'a str>) -> Resolver<'a> {
     Resolver {
-        native: Some(files.client.dirs.native.clone()),
+        native: Some(&files.client.source as &dyn ByteSource),
         archives: Some(ClientArchives {
             index: &files.client.index,
-            read: files.read,
+            source: &files.client.source,
             cipher: files.cipher,
             own: archive,
         }),
@@ -79,7 +79,7 @@ pub(crate) fn export(
     let resolver = resolver(files, Some(part.archive));
     let entry = Entry {
         path: part.path.to_owned(),
-        archive: Some(part.archive.to_path_buf()),
+        archive: Some(part.archive.to_owned()),
     };
     let materials: Option<Materials> = lookup::at_model_path(&resolver, &entry, Material::CLASS)
         .and_then(|found| found.bytes.ok())
@@ -170,17 +170,9 @@ pub(crate) fn open(client: Option<&PathBuf>, context: &Context) -> Result<Opened
 }
 
 impl Opened {
-    /// A reader of a range of an archive under the client's `rom` folder.
-    pub(crate) fn reader(&self) -> impl Fn(&Path, u64, usize) -> io::Result<Vec<u8>> + Sync {
-        let rom = self.client.dirs.rom.clone();
-        move |archive: &Path, offset: u64, len: usize| {
-            ddon_client_fs::read_range(&rom.join(archive), offset, len)
-        }
-    }
-
-    /// The files an export of the client's models reads through `read`; refused for an effect
-    /// file of a version with no layout.
-    pub(crate) fn files<'a>(&'a self, read: &'a ReadRange<'a>) -> Result<ClientFiles<'a>, Failure> {
+    /// The files an export of the client's models reads; refused for an effect file of a
+    /// version with no layout.
+    pub(crate) fn files(&self) -> Result<ClientFiles<'_>, Failure> {
         let effect = self.shader.effect().ok_or_else(|| {
             Failure::Refused(format!(
                 "{}: an effect file version with no layout here",
@@ -189,7 +181,6 @@ impl Opened {
         })?;
         Ok(ClientFiles {
             client: &self.client,
-            read,
             cipher: &self.cipher,
             effect,
             layout: Layout::Pc,
@@ -206,7 +197,7 @@ pub(crate) struct Found {
     /// The path in the archives, without the extension.
     pub(crate) path: String,
     /// The archive, relative to `rom`.
-    pub(crate) archive: Option<PathBuf>,
+    pub(crate) archive: Option<String>,
     pub(crate) shown: String,
     pub(crate) bytes: Vec<u8>,
 }
@@ -255,7 +246,7 @@ pub(crate) fn fetch(
     });
     let (archive, shown) = match &origin {
         Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. } => {
-            (Some(PathBuf::from(archive)), format!("{archive}: {key}"))
+            (Some(archive.clone()), format!("{archive}: {key}"))
         }
         Origin::Loose { file } => (None, file.clone()),
         Origin::RunTimeOnly { .. } | Origin::Absent { .. } => {
