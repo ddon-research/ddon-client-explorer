@@ -9,7 +9,8 @@
 //! or whose entry is an empty message, is left unnamed and counted, never guessed.
 //!
 //! Each kind's name is a message of a message file, found by index or by key ([`NameKind`]
-//! lists each kind's tables and files).
+//! lists each kind's tables and files); an enum value's is its enumerator; a `cResPath`'s is the
+//! resource it names, with its class and its document, through the caller's [`Resources`].
 //!
 //! The files come through the caller's reader, each read once and shared by every document
 //! the [`Enricher`] names.
@@ -26,6 +27,7 @@ use crate::Layout;
 use crate::Text;
 use crate::core::Resource;
 use crate::core::model;
+use crate::dti::{ResPathId, class_of};
 use crate::field_area::FieldAreaList;
 use crate::framed::AreaInfoStage;
 use crate::gui_message::GuiMessage;
@@ -83,6 +85,9 @@ pub enum NameKind {
     Message,
     /// A value of an enum the field is declared as: the enumerator of that value.
     Enum,
+    /// A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's
+    /// high word, and its path and document, by the archive entry whose resource key the id is.
+    Resource,
 }
 
 impl NameKind {
@@ -104,18 +109,20 @@ impl NameKind {
             Self::Land => "land",
             Self::Message => "message",
             Self::Enum => "enum",
+            Self::Resource => "resource",
         }
     }
 }
 
-/// A raw value's name: the message that names it, where it is, and its translation; or the
-/// enumerator of its enum.
+/// A raw value's name: the message that names it, where it is, and its translation; the
+/// enumerator of its enum; or the resource it names, its class and its document.
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Named {
     /// What the value is.
     pub kind: NameKind,
-    /// The message's text in the client.
+    /// The message's text in the client, the enumerator, or the resource's path as the archives
+    /// name it.
     pub name: Text,
     /// The message file, its path in the client folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -126,6 +133,12 @@ pub struct Named {
     /// The enum whose enumerator names the value, by its qualified name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enumeration: Option<String>,
+    /// The resource's class, by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    /// The resource's document ([`ResourceFile::document`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
     /// The message's key, where the name is found by its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<Text>,
@@ -139,6 +152,21 @@ pub struct Named {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub english: Option<String>,
 }
+
+/// Where the resource a `cResPath` id names is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceFile {
+    /// The resource's path as the archives name it: folders separated by backslashes, without
+    /// the extension.
+    pub path: String,
+    /// Its document's path as an export of the client folder writes it: the file the archive's
+    /// entry is extracted to, in the folder named as the archive without its extension, then
+    /// the document's extension; `/` separators.
+    pub document: String,
+}
+
+/// Finds the resource a `cResPath` id names, `None` for an id no archive entry has.
+pub type Resources = Box<dyn Fn(ResPathId) -> Option<ResourceFile> + Send + Sync>;
 
 /// A value of a named kind no table has an entry for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -329,18 +357,26 @@ impl Table {
     }
 }
 
-/// The enumerator of `value` in the enum named `enumeration`.
+/// The enumerator of `value` in the enum named `enumeration`; where several enumerators have
+/// the value, each of them in their declaration's order, joined by ` / `.
 fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
     let (_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
-    let (_, name) = enumerators
+    let names: Vec<&str> = enumerators
         .iter()
-        .find(|(number, _)| i128::from(*number) == value)?;
+        .filter(|(number, _)| i128::from(*number) == value)
+        .map(|&(_, name)| name)
+        .collect();
+    if names.is_empty() {
+        return None;
+    }
     Some(Named {
         kind: NameKind::Enum,
-        name: Text::Utf8((*name).to_owned()),
+        name: Text::Utf8(names.join(" / ")),
         gmd: None,
         message: None,
         enumeration: Some(enumeration.to_owned()),
+        class: None,
+        document: None,
         key: None,
         description: None,
         japanese: None,
@@ -355,6 +391,7 @@ impl Lookup {
             Self::Kind(kind) => kind,
             Self::Message(_) => NameKind::Message,
             Self::Enum(_) => NameKind::Enum,
+            Self::Resource => NameKind::Resource,
         }
     }
 }
@@ -394,6 +431,7 @@ fn cell<K: Eq + Hash, V>(cells: &Mutex<HashMap<K, Cell<V>>>, key: K) -> Cell<V> 
 pub struct Enricher<R> {
     read: R,
     translation: Option<Translation>,
+    resources: Option<Resources>,
     tables: Mutex<HashMap<Table, Cell<HashMap<u32, u32>>>>,
     gmds: Mutex<HashMap<String, Cell<Gmd>>>,
 }
@@ -405,9 +443,18 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         Self {
             read,
             translation,
+            resources: None,
             tables: Mutex::new(HashMap::new()),
             gmds: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// The enricher naming each `cResPath`'s resource through `resources`; without them, those
+    /// values are left unnamed.
+    #[must_use]
+    pub fn with_resources(mut self, resources: Resources) -> Self {
+        self.resources = Some(resources);
+        self
     }
 
     /// The names of the values of `data`, a document's values of class `class`, each placed
@@ -439,6 +486,10 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             else {
                 continue;
             };
+            // A `cResPath` of 0 names no resource.
+            if matches!(rule.lookup, Lookup::Resource) && leaf.value == 0 {
+                continue;
+            }
             match self.name(rule.lookup, file, leaf.value) {
                 Some(named) => {
                     enrichment.named.insert(leaf.path, named);
@@ -471,6 +522,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 }
             }
             Lookup::Enum(enumeration) => return enumerator(enumeration, value),
+            Lookup::Resource => return self.resource(value),
         };
         let messages = self.gmd(&gmd)?;
         let (message, key) = match at {
@@ -501,10 +553,33 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             gmd: Some(gmd),
             message: Some(message),
             enumeration: None,
+            class: None,
+            document: None,
             key,
             description,
             japanese,
             english,
+        })
+    }
+
+    /// The resource the `cResPath` id `value` names: its class by name, its path and its
+    /// document; `None` for an id no archive entry has, or one of a class the table lacks.
+    fn resource(&self, value: i128) -> Option<Named> {
+        let id = ResPathId(u64::try_from(value).ok()?);
+        let class = class_of(id.type_id())?;
+        let file = (self.resources.as_ref()?)(id)?;
+        Some(Named {
+            kind: NameKind::Resource,
+            name: Text::Utf8(file.path),
+            gmd: None,
+            message: None,
+            enumeration: None,
+            class: Some(class.name.to_owned()),
+            document: Some(file.document),
+            key: None,
+            description: None,
+            japanese: None,
+            english: None,
         })
     }
 
@@ -532,8 +607,9 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             ),
             NameKind::Spot => (SPOT_NAMES.to_owned(), key(format!("SPOT_NAME_{value}"))),
             NameKind::Land => (LAND_NAMES.to_owned(), At::Index(value.checked_sub(1)?)),
-            // A message or an enum value is looked up by its rule, never by its kind alone.
-            NameKind::Message | NameKind::Enum => return None,
+            // A message, an enum value or a resource is looked up by its rule, never by its kind
+            // alone.
+            NameKind::Message | NameKind::Enum | NameKind::Resource => return None,
         })
     }
 
