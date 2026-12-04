@@ -27,7 +27,7 @@ use ddon_client::core::{RelOffset, Resource};
 use ddon_client::dti::{ResPathId, type_id_of_class};
 use ddon_client::enemy::{self, RESOURCE_NAMES};
 use ddon_client::montage::parts::{MontageRecord, Part};
-use ddon_client::montage_em::{ModelMontageEm, MontageEm};
+use ddon_client::montage_em::{ColorInfo, ModelMontageEm, MontageEm};
 use ddon_client::tbl2::types::{Array, Bool, F32};
 use ddon_client::tbl2::{BitTable, CBitTable, CEnemyStatusChange, EnemyStatusChange, Tbl2Body};
 use ddon_client_fs::ClientFolder;
@@ -66,9 +66,26 @@ fn refused(named: &str) -> Outcome {
     Outcome::Refused(named.to_owned())
 }
 
+/// The montages' colour: each montage's `modelColor`, and `color_num` sets of one record, for
+/// material slot `slot`.
+#[derive(Clone, Copy, Debug)]
+struct Colours {
+    model_color: i8,
+    color_num: u32,
+    slot: u32,
+}
+
+/// No colour set.
+const NO_COLOURS: Colours = Colours {
+    model_color: -1,
+    color_num: 0,
+    slot: 0,
+};
+
 /// The montage: parts 1 and 2 of type 1, part 1 in group bit 0 and part 2 in group bit 1;
-/// montage 0's type-1 byte 0 and montage 1's byte 1, so each draws one of them.
-fn montage() -> Vec<u8> {
+/// montage 0's type-1 byte 0 and montage 1's byte 1, so each draws one of them; their colour
+/// as `colours` says.
+fn montage(colours: Colours) -> Vec<u8> {
     let part = |no, group| Part {
         no,
         part_type: 1,
@@ -81,16 +98,21 @@ fn montage() -> Vec<u8> {
         MontageRecord {
             kind,
             id,
-            model_color: -1,
+            model_color: colours.model_color,
         }
     };
+    let set = ColorInfo {
+        specular: [0.25; 3],
+        albedo: [0.5; 3],
+        index: colours.slot,
+    };
     ModelMontageEm::V2(MontageEm {
-        color_num: 0,
-        material_num: 0,
+        color_num: colours.color_num,
+        material_num: u32::from(colours.color_num > 0),
         parts: vec![part(1, 1), part(2, 2)],
         mindex: vec![Some(0), Some(1)],
         montages: vec![record(0, 0), record(1, 1)],
-        cindex: Vec::new(),
+        cindex: (0..colours.color_num).map(|_| set).collect(),
     })
     .write(Layout::Pc)
     .expect("the montage writes")
@@ -194,7 +216,7 @@ fn list(with_model: bool) -> Vec<u8> {
 }
 
 /// The fake client's `rom` folder under `root`.
-fn client(root: &Path, with_model: bool, change: Change) -> std::path::PathBuf {
+fn client(root: &Path, with_model: bool, change: Change, colours: Colours) -> std::path::PathBuf {
     let rom = root.join("nativePC/rom");
     std::fs::create_dir_all(rom.join("EM")).expect("the folders are made");
     let list_path = enemy::list_path(enemy::tag(ID));
@@ -202,7 +224,7 @@ fn client(root: &Path, with_model: bool, change: Change) -> std::path::PathBuf {
     std::fs::write(rom.join("ala.arc"), ala).expect("it writes");
     let em = archive(&[
         (MODEL, "rModel", model_file(&[0, 1, 2], 0.0, 1)),
-        (MODEL, "rDDOModelMontageEm", montage()),
+        (MODEL, "rDDOModelMontageEm", montage(colours)),
         (BITS, "rBitTable", bit_table()),
         (CHANGES, "rEnemyStatusChange", changes(change)),
     ]);
@@ -227,7 +249,32 @@ fn drawn_parts(document: &Value) -> BTreeSet<u64> {
 /// `enemy export <id> [--montage <n>]` of a fake client.
 fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> Outcome {
     let root = tempfile::tempdir().expect("a temporary folder");
-    let rom = client(root.path(), with_model, change);
+    let text = match run_export(root.path(), id, montage, with_model, change, NO_COLOURS) {
+        Ok(text) => text,
+        Err(why) => return Outcome::Refused(why),
+    };
+    assert!(
+        text.lines().any(|line| line.starts_with("completeness\t")),
+        "{text}"
+    );
+    let out = root.path().join("out");
+    let document = std::fs::read(out.join("em010100.gltf")).expect("the scene is written");
+    Outcome::Drawn(drawn_parts(
+        &serde_json::from_slice(&document).expect("the scene reads"),
+    ))
+}
+
+/// `enemy export <id> [--montage <n>] --out <root>/out` of a fake client under `root` whose
+/// montages' colour is `colours`: its output, or its refusal.
+fn run_export(
+    root: &Path,
+    id: &str,
+    montage: Option<u32>,
+    with_model: bool,
+    change: Change,
+    colours: Colours,
+) -> Result<String, String> {
+    let rom = client(root, with_model, change, colours);
     let context = Context {
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
@@ -236,7 +283,7 @@ fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> O
             read: |path| std::fs::read(path),
         },
     };
-    let out = root.path().join("out");
+    let out = root.join("out");
     let mut args = vec![
         "ddon-client-explorer".to_owned(),
         "enemy".to_owned(),
@@ -250,19 +297,42 @@ fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> O
     }
     let mut output = Vec::new();
     match run(args, &context, &mut output) {
-        Ok(()) => {}
-        Err(Failure::Refused(why)) => return Outcome::Refused(why),
-        Err(other) => return Outcome::Refused(format!("{other}")),
+        Ok(()) => String::from_utf8(output).map_err(|error| error.to_string()),
+        Err(Failure::Refused(why)) => Err(why),
+        Err(other) => Err(format!("{other}")),
     }
-    let text = String::from_utf8(output).expect("UTF-8");
-    assert!(
-        text.lines().any(|line| line.starts_with("completeness\t")),
-        "{text}"
-    );
-    let document = std::fs::read(out.join("em010100.gltf")).expect("the scene is written");
-    Outcome::Drawn(drawn_parts(
-        &serde_json::from_slice(&document).expect("the scene reads"),
-    ))
+}
+
+#[rstest]
+#[case::no_set(NO_COLOURS, None)]
+#[case::a_set_written(
+    Colours { model_color: 0, color_num: 1, slot: 0 },
+    Some("colours\tem010100\tthe colour set 0 of montage 0\tmaterials [0]")
+)]
+#[case::a_set_past_color_num(
+    Colours { model_color: 1, color_num: 1, slot: 0 },
+    Some("not-applied\tRES_ID_MONTAGE\tthe colour set 1 of montage 0: past the montage's 1 colour sets")
+)]
+#[case::a_record_for_a_material_the_model_lacks(
+    Colours { model_color: 0, color_num: 1, slot: 1 },
+    Some("not-applied\tRES_ID_MONTAGE\tthe colour set 0 of montage 0: its record for material 1, past the model's 1 materials")
+)]
+fn the_spawn_montage_s_colour_set_is_written_or_named(
+    #[case] colours: Colours,
+    #[case] line: Option<&str>,
+) {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let text = run_export(root.path(), "0x010100", None, true, Change::None, colours)
+        .expect("the enemy exports");
+    let colour_lines: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("colours\t") || line.contains("the colour set"))
+        .collect();
+    let expected: Vec<&str> = line.into_iter().collect();
+    assert_eq!(colour_lines.len(), expected.len(), "{text}");
+    for (found, expected) in colour_lines.iter().zip(&expected) {
+        assert!(found.starts_with(expected), "{found}");
+    }
 }
 
 #[rstest]

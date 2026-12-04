@@ -416,6 +416,7 @@ fn export_model(
             color_no: -1,
         },
         edit: None,
+        set: &[],
     };
     let (exported, tree) = client::export(files, &part, name).map_err(|error| error.to_string())?;
     write_files(path, name, &exported, &mut std::io::sink()).map_err(|error| error.to_string())?;
