@@ -9,8 +9,10 @@
 mod model_fixture;
 
 use ddon_cli::model::{Container, Exported, Sidecar, Source, export};
-use ddon_client::core::{RelOffset, Resource, Rest};
-use ddon_client::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
+use ddon_client::core::Resource;
+use ddon_client::material::{
+    MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo, name_hash,
+};
 use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, Primitive};
 use ddon_client::shader::Effect;
@@ -31,10 +33,6 @@ const ALBEDO: &str = "obj\\test\\body_BM";
 fn materials() -> Materials {
     let mut fill = vec![0xcd; 64 - ALBEDO.len() - 1];
     fill.truncate(64 - ALBEDO.len() - 1);
-    let mut state = Vec::new();
-    state.extend(3u32.to_le_bytes());
-    state.extend(1u32.to_le_bytes());
-    state.extend(ALBEDO_OBJECT.to_le_bytes());
     Materials {
         shader_version: 0,
         textures: vec![TextureInfo {
@@ -47,11 +45,9 @@ fn materials() -> Materials {
         materials: vec![MaterialInfo {
             dti: 0x7a11_6358,
             name: name_hash(MATERIAL.as_bytes()),
-            state_bufsize: 12,
             bsstate: 0,
             dsstate: 0,
             rsstate: 0,
-            state_num: 1,
             reserved1: false,
             id: 0,
             fog: false,
@@ -66,11 +62,18 @@ fn materials() -> Materials {
             layer_id: 0,
             deferred_lighting: false,
             blend_factor: [1.0; 4],
-            animation_bufsize: 0,
-            states: RelOffset(Some(0)),
-            animation_list: RelOffset(None),
+            states: StateBlock {
+                states: vec![State {
+                    kind: StateKind::Texture,
+                    group: 0,
+                    index: 0,
+                    value: 1,
+                    handle: ALBEDO_OBJECT,
+                }],
+                constants: vec![],
+            },
+            animation: None,
         }],
-        data: Rest(state),
     }
 }
 

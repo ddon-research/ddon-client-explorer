@@ -27,7 +27,7 @@
 //! its name's hash is the material's `dti` and exactly one technique's name hash has the
 //! handle's bits; where both rules name one id and disagree, the id stays unnamed.
 
-use super::{Materials, State, StateKind, TextureData, name_hash};
+use super::{Materials, State, StateBlock, StateKind, TextureData, name_hash};
 use crate::core::model;
 use crate::shader::{CBUFFER, Effect, FUNCTION, Object, SAMPLER, TECHNIQUE, TEXTURE};
 use crate::{Error, Text};
@@ -44,12 +44,6 @@ pub const BUFFER_PAST_THE_BLOCK: Error = Error::Invalid {
 pub const MEMBER_PAST_THE_BUFFER: Error = Error::Invalid {
     what: "a constant buffer's member",
     why: "its words lie past the buffer's",
-};
-
-/// The refusal of a state block of `state_bufsize` bytes that lies past the material data.
-pub const BLOCK_PAST_THE_DATA: Error = Error::Invalid {
-    what: "a material's state block",
-    why: "its state_bufsize bytes lie past the material data",
 };
 
 /// The bits of a material's `dti` that a class name's hash fills.
@@ -248,23 +242,15 @@ pub struct NamedMaterial {
 }
 
 impl Materials {
-    /// Material `material`'s states named by `names`; refused where its state block or a
-    /// constant buffer lies past the data it reads.
+    /// Material `material`'s states named by `names`; refused where a constant buffer lies
+    /// outside its state block's constant buffers.
     pub fn named(&self, material: usize, names: &EffectNames<'_>) -> Result<NamedMaterial, Error> {
         let raw = self.states(material)?;
         let info = self.materials.get(material).ok_or(Error::Invalid {
             what: "a material's index",
             why: "the file has no material at it",
         })?;
-        let block = match info.states.0 {
-            None => &[][..],
-            Some(start) => {
-                let start = usize::try_from(start).map_err(|_| BLOCK_PAST_THE_DATA)?;
-                let size = usize::try_from(info.state_bufsize).map_err(|_| BLOCK_PAST_THE_DATA)?;
-                let end = start.checked_add(size).ok_or(BLOCK_PAST_THE_DATA)?;
-                self.data.0.get(start..end).ok_or(BLOCK_PAST_THE_DATA)?
-            }
-        };
+        let block = &info.states;
         let mut named = NamedMaterial {
             class: names.class(info.dti),
             functions: BTreeMap::new(),
@@ -286,7 +272,7 @@ impl Materials {
     fn name(
         &self,
         state: &State,
-        block: &[u8],
+        block: &StateBlock,
         names: &EffectNames<'_>,
         named: &mut NamedMaterial,
     ) -> Result<Result<(), Unnamed>, Error> {
@@ -318,10 +304,16 @@ impl Materials {
                 let Some(buffer) = object.constant_buffer() else {
                     return Ok(Err(Unnamed::KeptBuffer));
                 };
-                let start = usize::try_from(state.value).map_err(|_| BUFFER_PAST_THE_BLOCK)?;
+                let start = usize::try_from(state.value)
+                    .ok()
+                    .and_then(|start| start.checked_sub(block.constants_at()))
+                    .ok_or(BUFFER_PAST_THE_BLOCK)?;
                 let words = buffer.initial_values.len().saturating_mul(WORD);
                 let end = start.checked_add(words).ok_or(BUFFER_PAST_THE_BLOCK)?;
-                let words = block.get(start..end).ok_or(BUFFER_PAST_THE_BLOCK)?;
+                let words = block
+                    .constants
+                    .get(start..end)
+                    .ok_or(BUFFER_PAST_THE_BLOCK)?;
                 let words: Vec<f32> = words
                     .as_chunks::<WORD>()
                     .0

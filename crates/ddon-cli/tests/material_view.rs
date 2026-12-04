@@ -7,9 +7,10 @@
 
 use ddon_cli::document::{self, TextForm};
 use ddon_client::catalog;
-use ddon_client::core::{RelOffset, Resource, Rest};
+use ddon_client::core::Resource;
 use ddon_client::material::{
-    Material, MaterialInfo, Materials, TextureData, TextureInfo, name_hash,
+    Material, MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo,
+    name_hash,
 };
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::{Layout, Text};
@@ -77,27 +78,21 @@ fn effect() -> Effect {
 }
 
 /// A material file of one material whose states choose `FAlbedoMap`, set `tAlbedoMap` and
-/// `$Globals` (`fShininess` 30) in a block of `bufsize` bytes.
-fn file(bufsize: u32) -> Vec<u8> {
+/// `$Globals` (`fShininess` 30), the first `len` bytes of its constant buffers.
+fn file(len: usize) -> Vec<u8> {
     let states: [[u32; 3]; 3] = [
         [0x0010_0010, 2, 1],
         [0x0010_0013, 1, 3],
-        [0x0010_0011, 36, 0],
+        [0x0010_0011, 48, 0],
     ];
-    let mut data: Vec<u8> = states
-        .iter()
-        .flatten()
-        .flat_map(|word| word.to_le_bytes())
-        .collect();
-    data.extend([30.0f32, 1.0].iter().flat_map(|value| value.to_le_bytes()));
+    let mut states = state_block(&states, &[30.0f32.to_bits(), 1.0f32.to_bits()]);
+    states.constants.truncate(len);
     let info = MaterialInfo {
         dti: 0x655a_905b,
         name: name_hash(b"body"),
-        state_bufsize: bufsize,
         bsstate: 0,
         dsstate: 0,
         rsstate: 0,
-        state_num: 3,
         reserved1: false,
         id: 0,
         fog: false,
@@ -112,9 +107,8 @@ fn file(bufsize: u32) -> Vec<u8> {
         layer_id: 0,
         deferred_lighting: false,
         blend_factor: [0.0; 4],
-        animation_bufsize: 0,
-        states: RelOffset(Some(0)),
-        animation_list: RelOffset(None),
+        states,
+        animation: None,
     };
     let materials = Materials {
         shader_version: 0,
@@ -126,11 +120,27 @@ fn file(bufsize: u32) -> Vec<u8> {
             },
         }],
         materials: vec![info],
-        data: Rest(data),
     };
     Material::V34(materials)
         .write(Layout::Pc)
         .expect("the file writes")
+}
+
+/// A state block of the STATEs `[bits, value, handle]` and the constant buffers' `words`.
+fn state_block(states: &[[u32; 3]], words: &[u32]) -> StateBlock {
+    StateBlock {
+        states: states
+            .iter()
+            .map(|&[bits, value, handle]| State {
+                kind: StateKind::from(u8::try_from(bits & 0xf).expect("a type")),
+                group: u16::try_from((bits >> 4) & 0xffff).expect("a group"),
+                index: u16::try_from(bits >> 20).expect("an index"),
+                value,
+                handle,
+            })
+            .collect(),
+        constants: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
+    }
 }
 
 /// The document of `bytes` exported with `effect`, as JSON, checked against its schema, and
@@ -162,7 +172,7 @@ fn exported(bytes: &[u8], effect: Option<&Effect>, form: TextForm) -> (serde_jso
 #[case::json(TextForm::Json)]
 #[case::yaml(TextForm::Yaml)]
 fn a_material_document_names_its_states_and_imports_back(#[case] form: TextForm) {
-    let bytes = file(44);
+    let bytes = file(8);
     let (value, back) = exported(&bytes, Some(&effect()), form);
     let named = &value["named"][0]["named"];
     assert_eq!(named["functions"]["FAlbedo"], "FAlbedoMap");
@@ -173,14 +183,14 @@ fn a_material_document_names_its_states_and_imports_back(#[case] form: TextForm)
 }
 
 #[rstest]
-#[case::without_an_effect_file(44, false, None)]
-#[case::a_buffer_past_its_block(43, true, Some("a material's constant buffer"))]
+#[case::without_an_effect_file(8, false, None)]
+#[case::a_buffer_past_its_block(7, true, Some("a material's constant buffer"))]
 fn a_material_document_without_a_named_view_or_refused_still_imports_back(
-    #[case] bufsize: u32,
+    #[case] len: usize,
     #[case] with_effect: bool,
     #[case] refused: Option<&str>,
 ) {
-    let bytes = file(bufsize);
+    let bytes = file(len);
     let effect = effect();
     let (value, back) = exported(&bytes, with_effect.then_some(&effect), TextForm::Json);
     match refused {
