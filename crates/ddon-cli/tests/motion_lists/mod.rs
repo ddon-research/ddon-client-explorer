@@ -38,46 +38,11 @@ pub(crate) fn floats(values: [f32; 4]) -> impl Iterator<Item = u8> {
     values.into_iter().flat_map(f32::to_le_bytes)
 }
 
-/// A PC motion list whose table entry `k` is `table[k]`'s motion, `None` for a null entry:
-/// each motion's `MOTION_INFO`, its `MOTION_PARAM`s, their `MOTION_PARAM_EX` records and their
-/// keys one after another, every offset from the file's start.
+/// A PC motion list whose table entry `k` is `table[k]`'s motion, `None` for a null entry,
+/// laid out as the game's are: each motion's `MOTION_INFO` from a multiple of 16, its
+/// `MOTION_PARAM`s straight after, their `MOTION_PARAM_EX` records each from a multiple of 16 and
+/// each track's keys from a multiple of 4, every offset from the file's start.
 pub(crate) fn lmt(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
-    let start = 8 + 4 * table.len();
-    let mut data = Vec::new();
-    let mut at = Vec::new();
-    for spec in specs {
-        at.push(data.len());
-        let params = data.len() + 0x3c;
-        let exes = params + 0x24 * spec.tracks.len();
-        let with_ex = spec.tracks.iter().filter(|t| t.ex.is_some()).count();
-        let mut keys = exes + 0x20 * with_ex;
-        data.extend(small(start + params).to_le_bytes());
-        data.extend(small(spec.tracks.len()).to_le_bytes());
-        data.extend(spec.frame_num.to_le_bytes());
-        data.extend((-1i32).to_le_bytes());
-        data.extend(floats([0.0; 4]));
-        data.extend(floats([0.0, 0.0, 0.0, 1.0]));
-        data.extend(spec.info.to_le_bytes());
-        data.extend([0; 8]);
-        let mut ex_at = exes;
-        for track in &spec.tracks {
-            data.extend([track.kind, track.usage, track.jnt_type, track.jnt_no]);
-            data.extend(1.0f32.to_le_bytes());
-            data.extend(small(track.keys.len()).to_le_bytes());
-            data.extend(small(start + keys).to_le_bytes());
-            data.extend(floats(track.value));
-            data.extend(track.ex.map_or(0, |_| small(start + ex_at)).to_le_bytes());
-            ex_at += track.ex.map_or(0, |_| 0x20);
-            keys += track.keys.len();
-        }
-        for ex in spec.tracks.iter().filter_map(|track| track.ex) {
-            data.extend(floats(ex.range));
-            data.extend(floats(ex.bottom));
-        }
-        for track in &spec.tracks {
-            data.extend(&track.keys);
-        }
-    }
     let mut file = Vec::new();
     file.extend(*b"LMT\0");
     file.extend(67u16.to_le_bytes());
@@ -86,13 +51,61 @@ pub(crate) fn lmt(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
             .expect("a short table")
             .to_le_bytes(),
     );
-    for entry in table {
+    file.resize(8 + 4 * table.len(), 0);
+    let mut at = Vec::new();
+    for spec in specs {
+        file.resize(file.len().next_multiple_of(16), 0);
+        at.push(file.len());
+        let params = file.len() + 0x3c;
+        let mut cursor = params + 0x24 * spec.tracks.len();
+        let mut ex_at = Vec::new();
+        for track in &spec.tracks {
+            ex_at.push(track.ex.map(|_| {
+                cursor = cursor.next_multiple_of(16);
+                cursor += 0x20;
+                cursor - 0x20
+            }));
+        }
+        let mut key_at = Vec::new();
+        for track in &spec.tracks {
+            cursor = cursor.next_multiple_of(4);
+            key_at.push(cursor);
+            cursor += track.keys.len();
+        }
+        file.extend(small(params).to_le_bytes());
+        file.extend(small(spec.tracks.len()).to_le_bytes());
+        file.extend(spec.frame_num.to_le_bytes());
+        file.extend((-1i32).to_le_bytes());
+        file.extend(floats([0.0; 4]));
+        file.extend(floats([0.0, 0.0, 0.0, 1.0]));
+        file.extend(spec.info.to_le_bytes());
+        file.extend([0; 8]);
+        for (track, (&key, ex)) in spec.tracks.iter().zip(key_at.iter().zip(&ex_at)) {
+            file.extend([track.kind, track.usage, track.jnt_type, track.jnt_no]);
+            file.extend(1.0f32.to_le_bytes());
+            file.extend(small(track.keys.len()).to_le_bytes());
+            file.extend(small(key).to_le_bytes());
+            file.extend(floats(track.value));
+            file.extend(ex.map_or(0, small).to_le_bytes());
+        }
+        for (track, ex) in spec.tracks.iter().zip(&ex_at) {
+            if let (Some(values), Some(ex)) = (track.ex, ex) {
+                file.resize(*ex, 0);
+                file.extend(floats(values.range));
+                file.extend(floats(values.bottom));
+            }
+        }
+        for (track, &key) in spec.tracks.iter().zip(&key_at) {
+            file.resize(key, 0);
+            file.extend(&track.keys);
+        }
+    }
+    for (slot, entry) in table.iter().enumerate() {
         let offset = entry
             .and_then(|index| at.get(index).copied())
-            .map_or(0, |at| small(start + at));
-        file.extend(offset.to_le_bytes());
+            .map_or(0, small);
+        file[8 + 4 * slot..12 + 4 * slot].copy_from_slice(&offset.to_le_bytes());
     }
-    file.extend(data);
     file
 }
 

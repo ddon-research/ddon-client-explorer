@@ -1,5 +1,5 @@
-//! A track, `nMotion::MOTION_PARAM`, read from a whole file's image: the records of rMotionList
-//! and rCameraList, whose loads add the file's address to every offset in them.
+//! A track, `nMotion::MOTION_PARAM`: of rMotionList, from its blocks ([`super::region`]), and of
+//! rCameraList, from a whole file's image, whose load adds the file's address to every offset.
 //!
 //! `nMotion.h` defines the records, 4-byte offsets on the PC:
 //!
@@ -142,15 +142,6 @@ impl Usage {
     }
 }
 
-/// Which `pparamex` a load follows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExRule {
-    /// `rMotionList::load`'s: that of a named type outside its mask ([`TrackType::has_ex`]).
-    TypeMask,
-    /// `rCameraList::load`'s: every one that is not 0.
-    NonZero,
-}
-
 /// One track: `nMotion::MOTION_PARAM`, its keys still in the file.
 #[derive(Clone, Copy, Debug)]
 pub struct Track<'a> {
@@ -174,7 +165,24 @@ pub struct Track<'a> {
     pparam: u32,
     /// `pparamex`: the file offset of the `MOTION_PARAM_EX`, where the load follows one.
     pparamex: Option<u32>,
-    image: Image<'a>,
+    keys: KeySource<'a>,
+}
+
+/// Where a track's keys are: in the file's image at `pparam`, or the bytes of its keys block.
+#[derive(Clone, Copy, Debug)]
+enum KeySource<'a> {
+    Image(Image<'a>),
+    Block(&'a [u8]),
+}
+
+/// A motion list track's `MOTION_PARAM`, the bytes of its keys block, its `MOTION_PARAM_EX`, and
+/// the file offsets of the two.
+pub(crate) struct TrackFields<'a> {
+    pub(crate) param: &'a super::region::MotionParam,
+    pub(crate) keys: &'a [u8],
+    pub(crate) ex: Option<ParamEx>,
+    pub(crate) pparam: u32,
+    pub(crate) pparamex: Option<u32>,
 }
 
 const NOT_WHOLE: Error = Error::Invalid {
@@ -192,15 +200,12 @@ const CONSTANT_KEYS: Error = Error::Invalid {
 
 impl<'a> Track<'a> {
     /// The `MOTION_PARAM` `record` (0x24 bytes), its offsets into `image`, its `pparamex`
-    /// followed as `rule` says.
-    pub(crate) fn read(record: &[u8], image: Image<'a>, rule: ExRule) -> Result<Self, Error> {
+    /// followed when it is not 0, as `rCameraList::load` does.
+    pub(crate) fn read(record: &[u8], image: Image<'a>) -> Result<Self, Error> {
         let [kind, usage, jnt_type, jnt_no] = four(record, 0);
         let kind = TrackType::from_code(kind);
         let pparamex = u32_at(record, 0x20);
-        let pparamex = match rule {
-            ExRule::TypeMask => kind.has_ex().then_some(pparamex),
-            ExRule::NonZero => (pparamex != 0).then_some(pparamex),
-        };
+        let pparamex = (pparamex != 0).then_some(pparamex);
         let ex = if let Some(pparamex) = pparamex {
             let ex = image.at(pparamex, MOTION_PARAM_EX_SIZE, "a track's pparamex")?;
             Some(ParamEx {
@@ -221,8 +226,26 @@ impl<'a> Track<'a> {
             ex,
             pparam: u32_at(record, 0xc),
             pparamex,
-            image,
+            keys: KeySource::Image(image),
         })
+    }
+
+    /// The track of a motion list's `MOTION_PARAM`, read from its fields.
+    pub(crate) fn of(fields: &TrackFields<'a>) -> Self {
+        let param = fields.param;
+        Self {
+            kind: TrackType::from_code(param.kind),
+            usage: Usage::from_code(param.usage),
+            jnt_type: param.jnt_type,
+            jnt_no: param.jnt_no,
+            weight: param.weight,
+            param_size: u32::try_from(fields.keys.len()).unwrap_or(u32::MAX),
+            value: param.value,
+            ex: fields.ex,
+            pparam: fields.pparam,
+            pparamex: fields.pparamex,
+            keys: KeySource::Block(fields.keys),
+        }
     }
 
     /// `pparam`: the file offset of the keys.
@@ -258,7 +281,10 @@ impl<'a> Track<'a> {
         if len % size != 0 {
             return Err(NOT_WHOLE);
         }
-        self.image.at(self.pparam, len, "a track's pparam")
+        match self.keys {
+            KeySource::Image(image) => image.at(self.pparam, len, "a track's pparam"),
+            KeySource::Block(bytes) => Ok(bytes),
+        }
     }
 
     /// The track's value at `frame`, the way `nMotion::calcMotionKey` takes it: a constant
@@ -355,8 +381,8 @@ pub struct Param {
 
 impl Param {
     /// The track `record` holds, its keys and `MOTION_PARAM_EX` read from `image`.
-    pub(crate) fn read(record: &[u8], image: Image<'_>, rule: ExRule) -> Result<Self, Error> {
-        let track = Track::read(record, image, rule)?;
+    pub(crate) fn read(record: &[u8], image: Image<'_>) -> Result<Self, Error> {
+        let track = Track::read(record, image)?;
         Ok(Self {
             kind: track.kind,
             usage: track.usage,

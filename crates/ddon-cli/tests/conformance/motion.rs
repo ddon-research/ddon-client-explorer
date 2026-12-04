@@ -24,6 +24,7 @@ use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::{self, Key, ParamEx, RawKey, TrackType};
 use ddon_client::motion_list::track::{Motion, Track};
 use ddon_client::motion_list::{MotionList, Motions};
+use ddon_client::motion_list::region::MotionBlock;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -619,3 +620,81 @@ fn every_motion_list_comes_back_byte_for_byte_with_no_model() {
     assert_ne!(lists.len(), 0);
     assert!(failed.is_empty(), "{failed:?}");
 }
+
+/// The attacks of the enemy em010100, a list the PS4 layout holds.
+const ATTACKS: &str = "EM/EM010100/obj/em/em010100/motion/em010100_at/em010100_at.lmt";
+
+/// The attack list's bytes and fields, or `None` without the client.
+fn attacks() -> Option<(Vec<u8>, Motions)> {
+    let rom = crate::support::rom()?;
+    let bytes = std::fs::read(rom.join(ATTACKS)).expect("the list reads");
+    match MotionList::read(&bytes, Layout::Pc).expect("the list parses") {
+        MotionList::V67(motions) => Some((bytes, motions)),
+        MotionList::Unknown { version, .. } => panic!("a list of version {version}"),
+    }
+}
+
+/// The name of a block's kind.
+const fn block_kind(block: &MotionBlock) -> &'static str {
+    match block {
+        MotionBlock::Motion(_) => "MOTION_INFO",
+        MotionBlock::Params(_) => "MOTION_PARAMs",
+        MotionBlock::ParamEx(_) => "MOTION_PARAM_EX",
+        MotionBlock::Keys(_) => "keys",
+        MotionBlock::Sequences(_) => "SEQUENCE_INFOs",
+        MotionBlock::Sequence(_) => "seq",
+        MotionBlock::Keyframes(_) => "KEYFRAME_INFOs",
+        MotionBlock::KeyframeKeys(_) => "KEYINFO_U32s",
+        MotionBlock::Unreferenced(_) => "unreferenced",
+    }
+}
+
+#[test]
+fn an_enemy_s_attacks_read_as_fields_the_writer_places_where_the_file_has_them() {
+    let Some((bytes, motions)) = attacks() else {
+        return;
+    };
+    let mut kinds = BTreeMap::new();
+    for block in &motions.blocks {
+        *kinds.entry(block_kind(block)).or_insert(0) += 1;
+    }
+    let entries = motions.motions.iter().flatten().count();
+    let first = motions
+        .blocks
+        .iter()
+        .find_map(|block| match block {
+            MotionBlock::Motion(info) => Some(*info),
+            _ => None,
+        })
+        .expect("a motion");
+    assert_eq!(
+        format!("{} slots, {entries} motions; {kinds:?}", motions.motions.len()),
+        "43 slots, 11 motions; {\"MOTION_INFO\": 11, \"MOTION_PARAM_EX\": 216, \"MOTION_PARAMs\": 9, \"SEQUENCE_INFOs\": 11, \"keys\": 216, \"seq\": 44}"
+    );
+    assert_eq!(
+        (first.frame_num, first.loop_frame, first.attr, first.seq_num, first.duplicate),
+        (80, -1, 1, 4, 0)
+    );
+    let places = motions.places();
+    for (slot, entry) in motions.motions.iter().enumerate() {
+        let at = 8 + 4 * slot;
+        let word = u32::from_le_bytes(bytes[at..at + 4].try_into().expect("a word"));
+        let place = entry.map_or(0, |number| places[number as usize]);
+        assert_eq!(u64::from(word), place, "slot {slot}");
+    }
+    assert_eq!(MotionList::V67(motions).write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn an_enemy_s_attacks_cross_to_the_ps4_layout_and_back() {
+    let Some((bytes, motions)) = attacks() else {
+        return;
+    };
+    let pc = MotionList::V67(motions);
+    let ps4 = pc.write(Layout::Ps4).expect("crosses to the PS4 layout");
+    assert_ne!(ps4, bytes);
+    let back = MotionList::read(&ps4, Layout::Ps4).expect("the PS4 file reads");
+    assert_eq!(back, pc);
+    assert_eq!(back.write(Layout::Pc), Ok(bytes));
+}
+

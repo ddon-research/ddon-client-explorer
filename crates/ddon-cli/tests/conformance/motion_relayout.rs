@@ -137,8 +137,11 @@ fn named(motions: &Motions, motion: usize, track: usize) -> Vec<(usize, usize)> 
         .expect("motion")
         .param_offset() as usize
         + 0x24 * track;
-    let info =
-        motions.motions[motion].0.expect("an entry") as usize + 8 + 4 * motions.motions.len();
+    let info = motions
+        .motion(motion)
+        .expect("reads")
+        .expect("motion")
+        .info_offset() as usize;
     vec![
         (record, record + 1),
         (record + 8, record + 0x10),

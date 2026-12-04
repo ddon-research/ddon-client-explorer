@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "KeyframeInfo": {
+      "additionalProperties": false,
+      "description": "`nMotion::KEYFRAME_INFO`; `key_num` is the length of the block `key` names.",
+      "properties": {
+        "info": {
+          "description": "`info`: `type:8 work:16 attr:8`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key": {
+          "description": "`key`: the [`MotionBlock::KeyframeKeys`] block.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "info"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -14,6 +39,249 @@
           "type": "string"
         }
       ]
+    },
+    "MotionBlock": {
+      "description": "One block of the motions, in file order.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A `MOTION_INFO`, which `pmotion` points to.",
+          "properties": {
+            "Motion": {
+              "$ref": "#/$defs/MotionInfo"
+            }
+          },
+          "required": [
+            "Motion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A motion's `MOTION_PARAM`s, which its `param` points to.",
+          "properties": {
+            "Params": {
+              "items": {
+                "$ref": "#/$defs/MotionParam"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A `MOTION_PARAM_EX`, which a track's `pparamex` points to.",
+          "properties": {
+            "ParamEx": {
+              "$ref": "#/$defs/ParamEx"
+            }
+          },
+          "required": [
+            "ParamEx"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A track's keys, which its `pparam` points to: `param_size` bytes.",
+          "properties": {
+            "Keys": {
+              "$ref": "#/$defs/Payload"
+            }
+          },
+          "required": [
+            "Keys"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The four `SEQUENCE_INFO`s a motion's `seq_info` points to.",
+          "properties": {
+            "Sequences": {
+              "items": {
+                "$ref": "#/$defs/SequenceInfo"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Sequences"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The `seq_num` 8-byte entries a `SEQUENCE_INFO`'s `seq` points to.",
+          "properties": {
+            "Sequence": {
+              "$ref": "#/$defs/Payload"
+            }
+          },
+          "required": [
+            "Sequence"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The `KEYFRAME_INFO`s a motion's `kf_info` points to.",
+          "properties": {
+            "Keyframes": {
+              "items": {
+                "$ref": "#/$defs/KeyframeInfo"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Keyframes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The `key_num` `KEYINFO_U32`s a `KEYFRAME_INFO`'s `key` points to, 16 bytes each.",
+          "properties": {
+            "KeyframeKeys": {
+              "$ref": "#/$defs/Payload"
+            }
+          },
+          "required": [
+            "KeyframeKeys"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Bytes no offset reaches, kept as they are.",
+          "properties": {
+            "Unreferenced": {
+              "$ref": "#/$defs/Payload"
+            }
+          },
+          "required": [
+            "Unreferenced"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MotionInfo": {
+      "additionalProperties": false,
+      "description": "`nMotion::MOTION_INFO`, its offsets as block numbers; `param_num` and `kf_num` are the\nlengths of the blocks `param` and `kf_info` name.",
+      "properties": {
+        "attr": {
+          "description": "`info.attr`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "base_quat": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "base_trans": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "duplicate": {
+          "description": "`info.duplicate`, 3 bits: `D_MOTION` (1), `D_SEQUENCE` (2), `D_KEYFRAME` (4).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frame_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kf_info": {
+          "description": "`kf_info`: the [`MotionBlock::Keyframes`] block.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "loop_frame": {
+          "description": "`loop_frame`, −1 for a motion that does not loop.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "param": {
+          "description": "`param`: the [`MotionBlock::Params`] block.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reserved": {
+          "description": "`info.reserved`, 5 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seq_info": {
+          "description": "`seq_info`: the [`MotionBlock::Sequences`] block.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "seq_num": {
+          "description": "`info.seq_num`, 3 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "frame_num",
+        "loop_frame",
+        "base_trans",
+        "base_quat",
+        "attr",
+        "seq_num",
+        "duplicate",
+        "reserved"
+      ],
+      "type": "object"
     },
     "MotionList": {
       "description": "A motion list file: `magic`, then the version that selects its layout.",
@@ -62,41 +330,204 @@
         }
       ]
     },
+    "MotionParam": {
+      "additionalProperties": false,
+      "description": "`nMotion::MOTION_PARAM`, its offsets as block numbers; `param_size` is the length of the\nblock `keys` names.",
+      "properties": {
+        "ex": {
+          "description": "`pparamex`: the [`MotionBlock::ParamEx`] block, for a type the load follows it for.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "jnt_no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jnt_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keys": {
+          "description": "`pparam`: the [`MotionBlock::Keys`] block.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "`header.type`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "usage": {
+          "description": "`header.usage`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "kind",
+        "usage",
+        "jnt_type",
+        "jnt_no",
+        "weight",
+        "value"
+      ],
+      "type": "object"
+    },
     "Motions": {
       "additionalProperties": false,
       "description": "Version 67's table and motions.",
       "properties": {
-        "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The motions, from the end of the table to the end of the file."
+        "blocks": {
+          "description": "The motions' records and buffers, in file order, to the end of the file.",
+          "items": {
+            "$ref": "#/$defs/MotionBlock"
+          },
+          "type": "array"
         },
         "motions": {
-          "description": "`pmotion`: each motion's offset in [`Motions::data`], `None` for a null pointer.",
+          "description": "`pmotion`: each entry's [`MotionBlock::Motion`] block in [`Motions::blocks`], `None` for\na null pointer.",
           "items": {
-            "$ref": "#/$defs/RelOffset"
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "type": "array"
         }
       },
       "required": [
-        "motions",
-        "data"
+        "blocks",
+        "motions"
       ],
       "type": "object"
     },
-    "RelOffset": {
-      "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
-      "format": "uint32",
-      "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+    "ParamEx": {
+      "additionalProperties": false,
+      "description": "`nMotion::MOTION_PARAM_EX`: the range and bottom a quantised track's components scale into.",
+      "properties": {
+        "bottom": {
+          "description": "`vbottom`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "range": {
+          "description": "`vrange`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "range",
+        "bottom"
+      ],
+      "type": "object"
+    },
+    "Payload": {
+      "contentEncoding": "base64",
+      "description": "A buffer a load copies whole from the stream: its bytes as the file holds them, with no\nfield of it read here. Its length comes from the fields before it ([`PayloadSize`]).",
+      "type": "string"
     },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "SequenceInfo": {
+      "additionalProperties": false,
+      "description": "`nMotion::SEQUENCE_INFO`; `seq_num` is the length of the block `seq` names.",
+      "properties": {
+        "seq": {
+          "description": "`seq`: the [`MotionBlock::Sequence`] block.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "work": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 32,
+          "minItems": 32,
+          "type": "array"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

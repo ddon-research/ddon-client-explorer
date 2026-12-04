@@ -10,7 +10,7 @@ use ddon_cli::verify::{self, Entries, Files, Lead, Level, Report};
 use ddon_client::Layout;
 use ddon_client::container::Recompression;
 use ddon_client::core::{Resource, Rest};
-use ddon_client::motion_list::{MotionList, Motions};
+use ddon_client::material::{Material, Materials};
 use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
 use rstest::rstest;
 use std::io;
@@ -21,30 +21,32 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
     let files: &[&str] = match root.to_str() {
         Some("no_file") => &[],
         Some("every_byte_a_field") => &["q.fsm"],
-        Some("a_region") => &["three.lmt"],
-        Some("regions_summed") => &["three.lmt", "sub/five.lmt"],
-        Some("an_empty_region") => &["empty.lmt"],
-        Some("kept_whole") => &["old.lmt"],
-        Some("kept_whole_beside_a_region") => &["three.lmt", "old.lmt"],
-        Some("not_read") => &["bad.lmt"],
-        Some("not_read_beside_a_region") => &["bad.lmt", "five.lmt"],
-        Some("two_classes_and_an_unread_one") => &["q.fsm", "three.lmt", "one.cdt"],
+        Some("a_region") => &["three.mrl"],
+        Some("regions_summed") => &["three.mrl", "sub/five.mrl"],
+        Some("an_empty_region") => &["empty.mrl"],
+        Some("kept_whole") => &["old.mrl"],
+        Some("kept_whole_beside_a_region") => &["three.mrl", "old.mrl"],
+        Some("not_read") => &["bad.mrl"],
+        Some("not_read_beside_a_region") => &["bad.mrl", "five.mrl"],
+        Some("two_classes_and_an_unread_one") => &["q.fsm", "three.mrl", "one.cdt"],
         _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
     };
     Ok(files.iter().map(|file| root.join(file)).collect())
 }
 
-/// An rMotionList file with no motion and `data` after its table.
+/// An rMaterial file with no texture or material and `data` after its tables.
 fn list(data: &[u8]) -> io::Result<Vec<u8>> {
-    MotionList::V67(Motions {
-        motions: vec![],
+    Material::V34(Materials {
+        shader_version: 0,
+        textures: vec![],
+        materials: vec![],
         data: Rest(data.to_vec()),
     })
     .write(Layout::Pc)
     .map_err(io::Error::other)
 }
 
-/// A file's bytes, by its name: an XFS file, an rMotionList with a region of the named
+/// A file's bytes, by its name: an XFS file, an rMaterial with a region of the named
 /// length, one of a version with no layout, and three bytes no reader accepts.
 fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
     match path.file_stem().and_then(|name| name.to_str()) {
@@ -60,7 +62,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
         Some("empty") => list(&[]),
         Some("three") => list(&[1, 2, 3]),
         Some("five") => list(&[1, 2, 3, 4, 5]),
-        Some("old") => MotionList::Unknown {
+        Some("old") => Material::Unknown {
             version: 99,
             bytes: Rest(vec![7; 6]),
         }
@@ -106,29 +108,25 @@ const fn ledger(level: Option<Level>, carried: usize, region: Option<u64>) -> Le
 }
 
 #[rstest]
-#[case::no_file("no_file", "rMotionList", ledger(None, 0, None))]
+#[case::no_file("no_file", "rMaterial", ledger(None, 0, None))]
 #[case::every_byte_a_field("every_byte_a_field", "rAIFSM", ledger(Some(Level::LoadDeep), 0, None))]
-#[case::a_region("a_region", "rMotionList", ledger(Some(Level::Framed), 0, Some(3)))]
-#[case::regions_summed(
-    "regions_summed",
-    "rMotionList",
-    ledger(Some(Level::Framed), 0, Some(8))
-)]
+#[case::a_region("a_region", "rMaterial", ledger(Some(Level::Framed), 0, Some(3)))]
+#[case::regions_summed("regions_summed", "rMaterial", ledger(Some(Level::Framed), 0, Some(8)))]
 #[case::an_empty_region(
     "an_empty_region",
-    "rMotionList",
+    "rMaterial",
     ledger(Some(Level::Framed), 0, Some(0))
 )]
-#[case::kept_whole("kept_whole", "rMotionList", ledger(Some(Level::Carried), 1, None))]
+#[case::kept_whole("kept_whole", "rMaterial", ledger(Some(Level::Carried), 1, None))]
 #[case::kept_whole_beside_a_region(
     "kept_whole_beside_a_region",
-    "rMotionList",
+    "rMaterial",
     ledger(Some(Level::Carried), 1, Some(3))
 )]
-#[case::not_read("not_read", "rMotionList", ledger(None, 0, None))]
+#[case::not_read("not_read", "rMaterial", ledger(None, 0, None))]
 #[case::not_read_beside_a_region(
     "not_read_beside_a_region",
-    "rMotionList",
+    "rMaterial",
     ledger(Some(Level::Framed), 0, Some(5))
 )]
 fn a_class_has_its_level_over_the_files_read(
@@ -199,9 +197,9 @@ fn the_report_ends_with_the_lead_numbers(
 
 #[rstest]
 #[case::every_byte_a_field("every_byte_a_field", "rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-\t-")]
-#[case::a_region("regions_summed", "rMotionList\tclass\t2\t2\t2\tframed\t0\t8\t-")]
-#[case::kept_whole("kept_whole", "rMotionList\tclass\t1\t1\t1\tcarried\t1\t-\t-")]
-#[case::no_file("no_file", "rMotionList\tclass\t0\t0\t0\t-\t0\t-\t-")]
+#[case::a_region("regions_summed", "rMaterial\tclass\t2\t2\t2\tframed\t0\t8\t-")]
+#[case::kept_whole("kept_whole", "rMaterial\tclass\t1\t1\t1\tcarried\t1\t-\t-")]
+#[case::no_file("no_file", "rMaterial\tclass\t0\t0\t0\t-\t0\t-\t-")]
 #[case::the_total("kept_whole_beside_a_region", "total\t-\t2\t2\t2\t-\t1\t3\t-")]
 fn a_class_line_has_its_level_its_files_kept_whole_and_its_region(
     #[case] rom: &str,

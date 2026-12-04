@@ -6,24 +6,27 @@
 //! `nMotion::MOTION_INFO` (its parameters, sequences and key frames). `MOTION_LIST_HDR` is
 //! `magic`, `version`, `motion_num` and `motion_num` pointers, 4 bytes each on the PC.
 //!
-//! The motions after the table are kept as bytes in the PC layout, each table entry's offset
-//! into them relative to their start. The PS4 layout is the PC image widened by
-//! [`crate::pc32`]'s rMotionList rules (the offsets in every `MOTION_INFO`, `MOTION_PARAM`,
-//! `SEQUENCE_INFO` and `KEYFRAME_INFO` to 8 bytes, the records moved by their growth), and a
-//! PS4 file is read through the PC image it narrows to. A PC file whose motions carry four
-//! zeros the PS4 layout cannot tell from its padding has no PS4 write ([`PS4_AMBIGUOUS`]).
+//! The motions after the table are blocks in file order ([`region`]): each record and buffer an
+//! offset reaches, the offsets kept as block numbers and written from where the blocks lie. The
+//! PS4 layout is the PC image widened by [`crate::pc32`]'s rMotionList rules (the offsets in
+//! every `MOTION_INFO`, `MOTION_PARAM`, `SEQUENCE_INFO` and `KEYFRAME_INFO` to 8 bytes, the
+//! records moved by their growth), and a PS4 file is read through the PC image it narrows to. A
+//! PC file whose motions carry four zeros the PS4 layout cannot tell from its padding has no
+//! PS4 write ([`PS4_AMBIGUOUS`]).
 
 pub mod codec;
 pub mod curve;
 pub mod param;
+pub mod region;
 pub mod relayout;
 pub mod track;
 
-use crate::Error;
 use crate::core::model;
-use crate::core::{Ctx, FieldTable, Ps4Route, RelBounds, RelOffset, Rest, count, resource};
+use crate::core::{Ctx, FieldTable, Ps4Route, Rest, count, resource};
 use crate::pc32::motion::CROSSING;
+use crate::{Error, Layout};
 use binrw::binrw;
+use region::MotionBlock;
 use track::Motion;
 
 /// The refusal of a PS4 write that no PS4 reader could give back (see the module's text).
@@ -38,11 +41,10 @@ pub const PS4_AMBIGUOUS: Error = Error::Invalid {
     ext = "lmt",
     magic = 0x0054_4d4c_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING),
-    season2 = V67,
-    region = V67.data
+    season2 = V67
 )]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "MOTION_LIST_HDR", layout = "pc")]
 pub enum MotionList {
     /// `rMotionList::DATA_VERSION`, the version the season 2 build loads.
@@ -58,39 +60,45 @@ pub enum MotionList {
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Motions {
     #[field(member_offset = 6)]
     #[br(temp)]
     #[bw(try_calc = count(motions.len(), "motion_num"))]
     motion_num: u16,
-    /// `pmotion`: each motion's offset in [`Motions::data`], `None` for a null pointer.
     #[field(name = "pmotion", kind = "u32[motion_num]", member_offset = 8)]
-    #[br(count = motion_num, args { inner: bounds(ctx, motion_num.into(), None) })]
-    #[bw(args_raw = bounds(ctx, motions.len(), Some(data.0.len())))]
-    pub motions: Vec<RelOffset>,
-    /// The motions, from the end of the table to the end of the file.
+    #[br(temp, count = motion_num)]
+    #[bw(try_calc = region::table(motions, blocks, start(ctx, motions.len())))]
+    pmotion: Vec<u32>,
+    /// The motions' records and buffers, in file order, to the end of the file.
     #[field(skip)]
-    pub data: Rest,
+    #[br(parse_with = region::read_blocks, args(&pmotion))]
+    #[bw(write_with = region::write_blocks)]
+    pub blocks: Vec<MotionBlock>,
+    /// `pmotion`: each entry's [`MotionBlock::Motion`] block in [`Motions::blocks`], `None` for
+    /// a null pointer.
+    #[field(skip)]
+    #[br(try_calc = region::motion_numbers(&pmotion, &blocks, start(ctx, pmotion.len())))]
+    #[bw(ignore)]
+    pub motions: Vec<Option<u32>>,
 }
 
 impl Motions {
     /// The motion at `index` of the table, `None` for a null entry or an index past the table.
-    /// A motion that does not lie in [`Motions::data`] is refused by name.
     pub fn motion(&self, index: usize) -> Result<Option<Motion<'_>>, Error> {
         Motion::read(self, index)
     }
+
+    /// Each block's file offset in the PC layout.
+    pub fn places(&self) -> Vec<u64> {
+        region::places(
+            &self.blocks,
+            start(Ctx::new(Layout::Pc), self.motions.len()),
+        )
+    }
 }
 
-/// Where the motions lie: after the header and a table of `count` entries, `data` bytes long
-/// when it is known (on write) or to the end of the file.
-fn bounds(ctx: Ctx, count: usize, data: Option<usize>) -> RelBounds {
-    let start = ctx.pointer_width().saturating_mul(count).saturating_add(8);
-    let offset = |at: usize| u64::try_from(at).unwrap_or(u64::MAX);
-    RelBounds::new(
-        ctx,
-        offset(start),
-        data.map(|len| offset(start.saturating_add(len))),
-        "pmotion",
-    )
+/// The file offset the motions start at: after the header and a table of `count` entries.
+fn start(ctx: Ctx, count: usize) -> u64 {
+    crate::wide(ctx.pointer_width().saturating_mul(count).saturating_add(8))
 }
