@@ -27,10 +27,6 @@ pub fn json_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// `value` as a number when it is finite, its bits as a string otherwise.
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's `with` passes the field by reference"
-)]
 pub fn serialize<S: Serializer>(value: &f32, serializer: S) -> Result<S::Ok, S::Error> {
     if value.is_finite() {
         serializer.serialize_f32(*value)

@@ -86,6 +86,7 @@ pub trait Ranged: Sized {
     /// The first index of a range starting at `start` and holding `count` items.
     fn encode(start: u64, count: u64) -> Self::First;
     /// The record with its first index `first`.
+    #[must_use]
     fn with_first(&self, first: Self::First) -> Self;
 }
 

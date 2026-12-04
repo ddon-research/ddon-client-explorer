@@ -34,6 +34,7 @@ impl ReadContext {
     }
 
     /// The same build, read in the PC layout: a PS4 file's PC image.
+    #[must_use]
     pub const fn as_pc(self) -> Self {
         Self::new(ClientBuild {
             platform: Platform::Pc,

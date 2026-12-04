@@ -379,22 +379,22 @@ pub fn import(
     });
     let bytes = match (format.kind, document.data) {
         (Kind::Resource(ResourceId::Texture), Data::Texture(texture)) => {
-            texture.texture(pixels)?.write(&ctx)?
+            texture.texture(pixels)?.write(ctx)?
         }
         (Kind::Resource(id), Data::Tbl2(model))
             if format.family == Family::Tbl2 && model.id() == id =>
         {
-            model.write(&ctx)?
+            model.write(ctx)?
         }
         (Kind::Resource(id), Data::Xfs(model))
             if format.family == Family::Xfs && model.id() == id =>
         {
-            model.write(&ctx)?
+            model.write(ctx)?
         }
         (Kind::Resource(id), Data::Single(model))
             if !matches!(format.family, Family::Tbl2 | Family::Xfs) && model.id() == id =>
         {
-            model.write(&ctx)?
+            model.write(ctx)?
         }
         (_, data) => {
             return Err(DocumentError::Family {

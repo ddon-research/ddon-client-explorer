@@ -182,6 +182,7 @@ impl Error {
     /// The error with its byte offset moved by `by`: a part read on its own (a database, an
     /// archive entry) reports its offsets from the file's start.
     #[doc(hidden)]
+    #[must_use]
     pub fn moved(self, by: usize) -> Self {
         match self {
             Self::Truncated { what, at } => Self::Truncated { what, at: at + by },

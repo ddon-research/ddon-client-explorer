@@ -1,5 +1,9 @@
 //! The client build: a build number's eight digits, ranges of builds, a version cited for some
 //! builds and the read that selects a layout by the context's build.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
 
 use ddon_schema_api::core::{Ps4Route, ReadContext, Resource, Rest, VersionStatus, resource};
 use ddon_schema_api::{
@@ -105,8 +109,8 @@ fn a_version_of_several_layouts_reads_the_one_its_build_cites(
     #[case] expected: Ranged,
 ) {
     let ctx = build(number_text);
-    assert_eq!(Ranged::read(bytes, &ctx).as_ref(), Ok(&expected));
-    assert_eq!(expected.write(&ctx).as_deref(), Ok(bytes));
+    assert_eq!(Ranged::read(bytes, ctx).as_ref(), Ok(&expected));
+    assert_eq!(expected.write(ctx).as_deref(), Ok(bytes));
 }
 
 #[rstest]
@@ -117,7 +121,7 @@ fn a_version_read_in_a_build_its_ranges_leave_out_is_refused_by_name(
 ) {
     let ctx = build(number_text);
     assert_eq!(
-        Ranged::read(&[2, 0, 0, 0, 7, 8], &ctx),
+        Ranged::read(&[2, 0, 0, 0, 7, 8], ctx),
         Err(Error::UnknownBuild {
             class: "rRanged",
             build: ctx.build,

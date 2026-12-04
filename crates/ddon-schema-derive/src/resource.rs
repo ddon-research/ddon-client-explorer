@@ -77,9 +77,11 @@ impl Range {
     }
 
     fn tokens(self) -> TokenStream {
-        let end = |end: Option<u32>| match end {
-            Some(number) => quote!(::ddon_schema_api::BuildNumber::new(#number)),
-            None => quote!(::core::option::Option::None),
+        let end = |end: Option<u32>| {
+            end.map_or_else(
+                || quote!(::core::option::Option::None),
+                |number| quote!(::ddon_schema_api::BuildNumber::new(#number)),
+            )
         };
         let (from, to) = (end(self.from), end(self.to));
         quote!(::ddon_schema_api::BuildRange { from: #from, to: #to })
