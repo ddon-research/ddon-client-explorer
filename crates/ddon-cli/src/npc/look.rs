@@ -107,12 +107,12 @@ fn palette(kind: &str) -> Edge {
 }
 
 /// `bytes` read as `T`, refused with the file's name.
-fn read<T: Resource>(found: &Found, layout: Layout) -> Result<T, Failure> {
+pub(super) fn read<T: Resource>(found: &Found, layout: Layout) -> Result<T, Failure> {
     T::read(&found.bytes, layout)
         .map_err(|error| Failure::Refused(format!("{}: {error}", found.shown)))
 }
 
-fn version(found: &Found) -> Failure {
+pub(super) fn version(found: &Found) -> Failure {
     Failure::Refused(format!("{}: a version with no layout here", found.shown))
 }
 

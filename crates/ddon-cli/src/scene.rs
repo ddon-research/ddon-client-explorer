@@ -11,6 +11,7 @@
 //! loses its node, so no viewer draws it; the mesh stays for the part's own import. The scene's
 //! `extras` name each part, its folder and its sidecar.
 
+use ddon_client::character_edit::pose::SkeletonJoint;
 use glam::Mat4;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,8 +96,9 @@ struct Offsets {
     variants: usize,
 }
 
-/// A skeleton joint's local matrix posed, by the joint's number; `None` leaves it as it is.
-pub(crate) type Pose<'a> = &'a dyn Fn(u8, Mat4) -> Option<Mat4>;
+/// The skeleton's joints' local matrices posed, in the order of the joints given (each parent
+/// before its children).
+pub(crate) type Pose<'a> = &'a dyn Fn(&[SkeletonJoint]) -> Vec<Mat4>;
 
 /// The scene of `parts` as a `.gltf` document, the skeleton's joints posed by `pose` after every
 /// part is joined on them.
@@ -208,6 +210,23 @@ fn shift_mesh(mesh: &mut Value, offsets: &Offsets) {
 }
 
 /// A node's joint number, `extras.no`.
+/// A node's local matrix, the identity where it has none.
+fn local_matrix(node: &Value) -> Mat4 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a joint's matrix element is an f32 written as a JSON number"
+    )]
+    let values: Vec<f32> = node
+        .get("matrix")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .map(|value| value as f32)
+        .collect();
+    <[f32; 16]>::try_from(values).map_or(Mat4::IDENTITY, |values| Mat4::from_cols_array(&values))
+}
+
 fn joint_number(node: &Value) -> Option<u8> {
     node.pointer("/extras/no")
         .and_then(Value::as_u64)
@@ -577,38 +596,57 @@ impl Scene {
         Ok(())
     }
 
-    /// The scene's document.
-    /// The skeleton's joint nodes' matrices posed by `pose`.
+    /// The skeleton's joint nodes' matrices posed by `pose`, each joint's parent the skeleton's
+    /// joint whose node holds it.
     fn pose(&mut self, pose: Pose<'_>) {
         let (Some(skeleton), Some(nodes)) = (&self.skeleton, self.arrays.get_mut("nodes")) else {
             return;
         };
-        for (no, (index, _)) in skeleton {
-            let Some(node) = nodes.get_mut(*index) else {
+        let numbers: BTreeMap<usize, u8> = skeleton
+            .iter()
+            .map(|(no, (index, _))| (*index, *no))
+            .collect();
+        let mut parents: BTreeMap<u8, u8> = BTreeMap::new();
+        for (index, node) in nodes.iter().enumerate() {
+            let Some(parent) = numbers.get(&index) else {
                 continue;
             };
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a joint's matrix element is an f32 written as a JSON number"
-            )]
-            let local = node
-                .get("matrix")
-                .and_then(Value::as_array)
-                .and_then(|values| {
-                    let values: Vec<f32> = values
-                        .iter()
-                        .filter_map(Value::as_f64)
-                        .map(|value| value as f32)
-                        .collect();
-                    <[f32; 16]>::try_from(values).ok()
-                })
-                .map_or(Mat4::IDENTITY, |values| Mat4::from_cols_array(&values));
-            if let (Some(posed), Some(object)) = (pose(*no, local), node.as_object_mut()) {
-                object.insert("matrix".to_owned(), json!(posed.to_cols_array()));
+            let children = node.get("children").and_then(Value::as_array);
+            for child in children.into_iter().flatten().filter_map(Value::as_u64) {
+                if let Some(no) = usize::try_from(child).ok().and_then(|at| numbers.get(&at)) {
+                    parents.insert(*no, *parent);
+                }
+            }
+        }
+        let depth = |no: u8| {
+            std::iter::successors(Some(no), |at| parents.get(at).copied())
+                .take(usize::from(u8::MAX) + 1)
+                .count()
+        };
+        let mut joints: Vec<(usize, SkeletonJoint)> = skeleton
+            .iter()
+            .map(|(no, (index, _))| {
+                let local = nodes.get(*index).map_or(Mat4::IDENTITY, local_matrix);
+                (
+                    *index,
+                    SkeletonJoint {
+                        no: *no,
+                        parent: parents.get(no).copied(),
+                        local,
+                    },
+                )
+            })
+            .collect();
+        joints.sort_by_key(|(_, joint)| (depth(joint.no), joint.no));
+        let posed = pose(&joints.iter().map(|(_, joint)| *joint).collect::<Vec<_>>());
+        for ((index, _), local) in joints.iter().zip(posed) {
+            if let Some(object) = nodes.get_mut(*index).and_then(Value::as_object_mut) {
+                object.insert("matrix".to_owned(), json!(local.to_cols_array()));
             }
         }
     }
 
+    /// The scene's document.
     fn document(mut self) -> Result<Vec<u8>, SceneError> {
         let mut root = Map::new();
         root.insert(
