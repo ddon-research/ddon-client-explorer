@@ -33,21 +33,21 @@
 use crate::Error;
 use crate::core::model;
 use crate::core::{
-    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, Word, Zeros, count, position,
-    refused, resource,
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, Word, Zeros, count, resource,
 };
-use crate::montage::parts::{KIND_SIZE, Part, PartBits, PartsDisp, apply_parts, widen};
+use crate::montage::parts::{
+    KIND_SIZE, MONTAGE_SIZE, Montages, PARTS_SIZE, Part, PartBits, PartsDisp, apply_parts, pick,
+    read_mindex, widen, write_mindex,
+};
+pub use crate::montage::parts::{MontageRecord, NO_MONTAGE};
 use crate::pc32::montage::CROSSING_EM;
 use crate::tbl2::BitTable;
-use binrw::{BinRead, BinResult, BinWrite, binrw};
+use binrw::binrw;
 
 /// `sizeof(HEADER)` in the PC layout.
 const HEADER: u64 = 0x2c;
 /// The header's offsets' positions in the PC layout: `parts`, `mindex`, `montage`, `cindex`.
 const OFFSETS_AT: [u64; 4] = [0x1c, 0x20, 0x24, 0x28];
-/// `sizeof(PARTS)` and `sizeof(MONTAGE)`.
-const PARTS_SIZE: u64 = 12;
-const MONTAGE_SIZE: u64 = 0x28;
 /// The boundary `parts` and `cindex` start at.
 const TABLE_ALIGN: u64 = 16;
 /// The montages the bit data holds, one bit each.
@@ -167,12 +167,6 @@ pub const COLOR_COUNT: Error = Error::Invalid {
     why: "its records are not color_num sets of material_num",
 };
 
-/// The refusal of a `mindex` entry that points to no `MONTAGE`.
-pub const NO_MONTAGE: Error = Error::Invalid {
-    what: "mindex",
-    why: "an entry points to no MONTAGE",
-};
-
 /// Where each table starts, as the header's offsets hold it.
 struct Places {
     parts: u64,
@@ -207,86 +201,6 @@ fn place(index: usize, offset: Computed<Word>) -> Place {
         at: OFFSETS_AT[index],
         what: NAMES[index],
     }
-}
-
-/// Where the `MONTAGE`s lie, as `mindex` entries point to them.
-#[derive(Clone, Copy, Debug)]
-struct Montages {
-    ctx: Ctx,
-    /// The first `MONTAGE`, as a file offset.
-    start: u64,
-    count: u64,
-}
-
-impl Montages {
-    fn of(ctx: Ctx, start: u64, count: u32) -> Self {
-        Self {
-            ctx,
-            start,
-            count: count.into(),
-        }
-    }
-}
-
-#[binrw::parser(reader, endian)]
-fn read_mindex(entries: u32, table: Montages) -> BinResult<Vec<Option<u32>>> {
-    (0..entries)
-        .map(|_| {
-            let pos = position(reader)?;
-            let Word(word) = Word::read_options(reader, endian, table.ctx)?;
-            if word == 0 {
-                return Ok(None);
-            }
-            let ahead = word
-                .checked_sub(table.start)
-                .ok_or_else(|| refused(pos, NO_MONTAGE))?;
-            let index = ahead / MONTAGE_SIZE;
-            if ahead % MONTAGE_SIZE != 0 || index >= table.count {
-                return Err(refused(pos, NO_MONTAGE));
-            }
-            u32::try_from(index)
-                .map(Some)
-                .map_err(|_| refused(pos, NO_MONTAGE))
-        })
-        .collect()
-}
-
-#[binrw::writer(writer, endian)]
-fn write_mindex(entries: &Vec<Option<u32>>, table: Montages) -> BinResult<()> {
-    for entry in entries {
-        let pos = position(writer)?;
-        let word = match *entry {
-            None => 0,
-            Some(index) if u64::from(index) < table.count => table
-                .start
-                .saturating_add(u64::from(index).saturating_mul(MONTAGE_SIZE)),
-            Some(_) => return Err(refused(pos, NO_MONTAGE)),
-        };
-        Word(word).write_options(writer, endian, table.ctx)?;
-    }
-    Ok(())
-}
-
-/// `rDDOModelMontageEm::MONTAGE`: one montage's `kind` bytes, `id` and `modelColor`.
-#[derive(FieldTable)]
-#[field_table(record = "MONTAGE")]
-#[binrw]
-#[brw(little)]
-#[model]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MontageRecord {
-    /// `kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.
-    #[field(name = "kind", kind = "u32[8]", member_offset = 0)]
-    pub kind: [u8; KIND_SIZE],
-    #[field(name = "id", member_offset = 0x20)]
-    pub id: u32,
-    /// `modelColor`: the colour set, or below 0 for none.
-    #[field(name = "modelColor", member_offset = 0x24)]
-    pub model_color: i8,
-    #[field(name = "dummy", kind = "s8[3]", member_offset = 0x25)]
-    #[br(temp)]
-    #[bw(calc = Zeros)]
-    dummy: Zeros<3>,
 }
 
 /// `rDDOModelMontageEm::COLOR_INFO`: one material's colours in a set.
@@ -381,10 +295,7 @@ impl MontageEm {
     /// The `kind` bytes of the montage `applyMontage` picks for `no`: `mindex[no %
     /// montage_max]`, or `mindex[0]` when that is null; `None` when both are null.
     pub fn montage(&self, no: u32) -> Option<&[u8; KIND_SIZE]> {
-        let n = widen(no).checked_rem(self.mindex.len())?;
-        let entry = |n: usize| self.mindex.get(n).copied().flatten();
-        let index = entry(n).or_else(|| entry(0))?;
-        self.montages.get(widen(index)).map(|record| &record.kind)
+        pick(&self.mindex, &self.montages, no).map(|record| &record.kind)
     }
 
     /// The part bits `applyMontagePartsDisp` gives for `montages`: every part off, then each

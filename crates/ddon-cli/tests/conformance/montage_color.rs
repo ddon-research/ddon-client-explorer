@@ -15,18 +15,12 @@ use std::path::Path;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
-/// `sizeof(MONTAGE)` and `MONTAGE::modelColor`'s offset in it.
-const MONTAGE_SIZE: usize = 0x28;
-const MODEL_COLOR: usize = 0x24;
-
 /// What the montages' colour sets hold.
 #[derive(Default)]
 struct Colors {
     files: usize,
     color_num: BTreeMap<u32, usize>,
     material_num: BTreeMap<u32, usize>,
-    /// Files whose `COLOR_INFO` table does not read.
-    unread: Vec<String>,
     /// Files whose `index` words are not `0..material_num` in order in every set.
     out_of_order: Vec<String>,
     /// The `modelType` 9 files, their `MONTAGE`s, those whose `modelColor` is −1, and the
@@ -55,10 +49,7 @@ impl Colors {
         self.files += 1;
         *self.color_num.entry(montage.color_num).or_default() += 1;
         *self.material_num.entry(montage.material_num).or_default() += 1;
-        let Ok(sets) = montage.colors() else {
-            self.unread.push(shown);
-            return;
-        };
+        let sets = montage.colors();
         let in_order = sets.iter().all(|set| {
             set.iter()
                 .enumerate()
@@ -75,9 +66,9 @@ impl Colors {
         };
         self.with_model += 1;
         let count = model.materials.len();
-        let past = sets
+        let past = montage
+            .color
             .iter()
-            .flatten()
             .filter(|record| usize::try_from(record.index).map_or(true, |index| index >= count))
             .count();
         self.past_records += past;
@@ -94,18 +85,12 @@ impl Colors {
     /// The `modelType` 9 file's `MONTAGE`s and their `modelColor`.
     fn add_own(&mut self, montage: &Montage, shown: &str) {
         self.own += 1;
-        let start = montage.montage.0.and_then(|at| usize::try_from(at).ok());
-        let mut minus_one = 0;
-        for index in 0..usize::try_from(montage.montage_num).unwrap_or(0) {
-            let Some(&byte) = start
-                .map(|start| start + MONTAGE_SIZE * index + MODEL_COLOR)
-                .and_then(|at| montage.data.0.get(at))
-            else {
-                continue;
-            };
-            self.own_montages += 1;
-            minus_one += usize::from(byte == 0xff);
-        }
+        let minus_one = montage
+            .montages
+            .iter()
+            .filter(|record| record.model_color == -1)
+            .count();
+        self.own_montages += montage.montages.len();
         self.own_minus_one += minus_one;
         if minus_one > 0 {
             self.own_minus_one_files.push(shown.to_owned());
@@ -180,11 +165,6 @@ fn every_montage_s_colour_sets_are_counted() {
         histogram(&colors.material_num)
     );
     eprintln!(
-        "conformance: montage colour: {} files whose COLOR_INFO table does not read{}",
-        colors.unread.len(),
-        listed(&colors.unread)
-    );
-    eprintln!(
         "conformance: montage colour: {} files whose COLOR_INFO::index words are not \
          0..material_num in order in every set{}",
         colors.out_of_order.len(),
@@ -223,7 +203,6 @@ fn every_montage_s_colour_sets_are_counted() {
         listed(&colors.past_files)
     );
     assert!(colors.files > 0, "no montage file");
-    assert!(colors.unread.is_empty(), "{:?}", colors.unread);
 }
 
 /// Whether each of `actual`'s first `expected.len()` floats is within `within` of it.
@@ -255,9 +234,7 @@ fn leo_s_pieces_resolve_their_colour_sets() {
             model_parts: piece.model_parts,
             color_no: piece.color_no,
         };
-        let choice = montage
-            .color_set(item, model.materials.len())
-            .expect("the sets read");
+        let choice = montage.color_set(item, model.materials.len());
         let (kind, set, slots) = match &choice {
             ColorChoice::None => ("none", None, Vec::new()),
             ColorChoice::Set { set, values } => ("set", Some(set), slots(values)),
