@@ -9,6 +9,7 @@ mod motion_builder;
 
 use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
+use ddon_client::motion_list::region::{MotionBlock, MotionInfo};
 use ddon_client::motion_list::relayout::{
     Change, FrameValue, Placement, Relaid, RelaidTrack, TrackEdit, fit,
 };
@@ -400,6 +401,10 @@ fn why(error: &Error) -> String {
 #[case::not_rising(edit(0, keys(&[(0, turn(0.0)), (5, turn(1.0)), (5, turn(2.0))])), "do not rise")]
 #[case::a_keyed_track_made_constant(edit(0, Change::Constant(turn(0.0))), "made constant")]
 #[case::no_such_track(edit(9, Change::Constant([0.0; 4])), "no track at that index")]
+#[case::no_such_motion(
+    TrackEdit { motion: 3, track: 0, change: Change::Constant([0.0; 4]) },
+    "no motion at that index"
+)]
 #[case::outside_the_codec(
     edit(4, keys(&[(0, [0.0, 0.0, 0.0, 1.0]), (9, turn(30.0))])),
     "within one step"
@@ -420,36 +425,142 @@ fn a_track_edited_twice_is_refused() {
     assert!(why(&result.expect_err("refused")).contains("edited twice"));
 }
 
+/// A list of three motions, the second and the third naming the first's `MOTION_PARAM` block
+/// with `duplicate` set as the game sets it: `D_MOTION` on each but the first in the table.
+fn sharing(duplicate: u8) -> Motions {
+    let sharer = MotionSpec {
+        param: Some(0),
+        ..MotionSpec::of(10, Vec::new())
+    };
+    let mut list = motions(
+        &[spec(), sharer.clone(), sharer],
+        &[Some(0), Some(1), Some(2)],
+    );
+    let owner = info(&list, 0).param;
+    for entry in [1, 2] {
+        let number = list.motions[entry].expect("a motion");
+        if let Some(MotionBlock::Motion(motion)) = list.blocks.get_mut(number as usize) {
+            motion.param = owner;
+            motion.duplicate = duplicate;
+        }
+    }
+    list
+}
+
+/// The `MOTION_INFO` of table entry `entry`.
+fn info(list: &Motions, entry: usize) -> MotionInfo {
+    let number = list.motions[entry].expect("a motion");
+    let info = match list.blocks.get(number as usize) {
+        Some(MotionBlock::Motion(info)) => Some(*info),
+        _ => None,
+    };
+    info.expect("the entry names a MOTION_INFO")
+}
+
+/// Each track of the motion at `entry`: its type, value and key bytes.
+fn track_bytes(list: &Motions, entry: usize) -> Vec<(TrackType, [f32; 4], Vec<u8>)> {
+    let motion = list.motion(entry).expect("reads").expect("a motion");
+    let tracks = motion.tracks().expect("the tracks read");
+    tracks
+        .iter()
+        .map(|track| {
+            let keys = track.key_bytes().expect("keys").to_vec();
+            (track.kind, track.value, keys)
+        })
+        .collect()
+}
+
+/// An edit of one motion that shares its block gives it its own copy: the other two keep the
+/// first block and their tracks, `D_MOTION` stays on each but the first that names a block, and
+/// the list crosses to the PS4 layout and back.
 #[rstest]
-#[case::a_sharer(1, "D_MOTION")]
-#[case::the_owner(0, "D_MOTION")]
-fn a_motion_sharing_its_tracks_is_refused(#[case] motion: usize, #[case] text: &str) {
-    let owner = spec();
-    let mut sharer = MotionSpec::of(10, Vec::new());
-    sharer.info = 1 << 24;
-    let motions = motions(&[owner, sharer], &[Some(0), Some(1)]);
-    let param = motions
-        .motion(0)
-        .expect("reads")
-        .expect("owner")
-        .param_offset();
-    let list = list(motions);
-    let mut bytes = list.write(Layout::Pc).expect("writes");
-    let sharer_at = v67(&bytes)
-        .motion(1)
-        .expect("reads")
-        .expect("sharer")
-        .info_offset() as usize;
-    bytes[sharer_at..sharer_at + 4].copy_from_slice(&param.to_le_bytes());
-    bytes[sharer_at + 4..sharer_at + 8].copy_from_slice(&5u32.to_le_bytes());
-    let shared = MotionList::read(&bytes, Layout::Pc).expect("reads");
-    let error = shared
-        .with_edits(&[TrackEdit {
+#[case::the_owner(0, [0, 0, 1])]
+#[case::the_first_sharer(1, [0, 0, 1])]
+#[case::the_second_sharer(2, [0, 1, 0])]
+fn an_edited_motion_that_shares_its_tracks_gets_its_own(
+    #[case] edited: usize,
+    #[case] duplicate: [u8; 3],
+) {
+    let list = sharing(1);
+    let edits = [
+        TrackEdit {
+            motion: edited,
+            track: 2,
+            change: Change::Constant([0.25, 0.5, 0.75, 0.0]),
+        },
+        TrackEdit {
+            motion: edited,
+            track: 0,
+            change: keys(&[(0, turn(0.0)), (9, turn(40.0))]),
+        },
+    ];
+    let (_, result) = relaid(list.clone(), &edits);
+    let relaid = result.expect("relaid");
+    let back = v67(&relaid.bytes);
+    let params: Vec<Option<u32>> = (0..3).map(|entry| info(&back, entry).param).collect();
+    let others: Vec<usize> = (0..3).filter(|&entry| entry != edited).collect();
+    assert_eq!(params[others[0]], params[others[1]]);
+    assert_ne!(params[edited], params[others[0]]);
+    for &entry in &others {
+        assert_eq!(
+            track_bytes(&back, entry),
+            track_bytes(&list, entry),
+            "motion {entry}"
+        );
+    }
+    let tracks = track_bytes(&back, edited);
+    assert_eq!(tracks[2].1, [0.25, 0.5, 0.75, 0.0]);
+    assert_ne!(tracks[0], track_bytes(&list, edited)[0]);
+    assert_eq!(tracks[1..2], track_bytes(&list, edited)[1..2]);
+    let found: Vec<u8> = (0..3).map(|entry| info(&back, entry).duplicate).collect();
+    assert_eq!(found, duplicate);
+    let ps4 = list_of(back)
+        .write(Layout::Ps4)
+        .expect("crosses to the PS4 layout");
+    let pc = MotionList::read(&ps4, Layout::Ps4).expect("the PS4 file reads");
+    assert_eq!(pc.write(Layout::Pc), Ok(relaid.bytes));
+}
+
+fn list_of(motions: Motions) -> MotionList {
+    MotionList::V67(motions)
+}
+
+#[test]
+fn a_list_whose_motions_share_their_tracks_with_no_edits_is_its_own_bytes() {
+    let list = list(sharing(1));
+    let bytes = list.write(Layout::Pc).expect("writes");
+    assert_eq!(list.with_edits(&[]).map(|relaid| relaid.bytes), Ok(bytes));
+}
+
+/// A motion alone marked `D_MOTION`.
+fn marked_alone() -> Motions {
+    one(MotionSpec {
+        info: 1 << 24,
+        ..spec()
+    })
+}
+
+#[rstest]
+#[case::sharing_its_sequences(sharing(2), 1, "D_SEQUENCE")]
+#[case::marked_d_motion_with_no_motion_naming_its_block(
+    marked_alone(),
+    0,
+    "no other motion names its MOTION_PARAM block"
+)]
+fn a_motion_an_edit_cannot_own_is_refused_by_name(
+    #[case] list: Motions,
+    #[case] motion: usize,
+    #[case] text: &str,
+) {
+    let (_, result) = relaid(
+        list,
+        &[TrackEdit {
             motion,
             track: 2,
             change: Change::Constant([0.0; 4]),
-        }])
-        .expect_err("refused");
+        }],
+    );
+    let error = result.expect_err("refused");
     assert!(why(&error).contains(text), "{error}");
 }
 

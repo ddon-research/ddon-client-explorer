@@ -85,36 +85,31 @@ fn report(rom: &str) -> (Report, String) {
     (report, String::from_utf8(out).expect("UTF-8"))
 }
 
-/// A class's ledger: its level, the files kept whole and the regions' bytes.
+/// A class's ledger: its level and the files kept whole.
 #[derive(Debug, PartialEq, Eq)]
 struct Ledger {
     level: Option<Level>,
     carried: usize,
-    region: Option<u64>,
 }
 
-const fn ledger(level: Option<Level>, carried: usize, region: Option<u64>) -> Ledger {
-    Ledger {
-        level,
-        carried,
-        region,
-    }
+const fn ledger(level: Option<Level>, carried: usize) -> Ledger {
+    Ledger { level, carried }
 }
 
 #[rstest]
-#[case::no_file("no_file", "rMaterial", ledger(None, 0, None))]
-#[case::every_byte_a_field("every_byte_a_field", "rAIFSM", ledger(Some(Level::LoadDeep), 0, None))]
-#[case::kept_whole("kept_whole", "rMaterial", ledger(Some(Level::Carried), 1, None))]
+#[case::no_file("no_file", "rMaterial", ledger(None, 0))]
+#[case::every_byte_a_field("every_byte_a_field", "rAIFSM", ledger(Some(Level::LoadDeep), 0))]
+#[case::kept_whole("kept_whole", "rMaterial", ledger(Some(Level::Carried), 1))]
 #[case::kept_whole_beside_a_read_file(
     "kept_whole_beside_a_read_file",
     "rMaterial",
-    ledger(Some(Level::Carried), 1, None)
+    ledger(Some(Level::Carried), 1)
 )]
-#[case::not_read("not_read", "rMaterial", ledger(None, 0, None))]
+#[case::not_read("not_read", "rMaterial", ledger(None, 0))]
 #[case::not_read_beside_a_read_file(
     "not_read_beside_a_read_file",
     "rMaterial",
-    ledger(Some(Level::LoadDeep), 0, None)
+    ledger(Some(Level::LoadDeep), 0)
 )]
 fn a_class_has_its_level_over_the_files_read(
     #[case] rom: &str,
@@ -127,7 +122,7 @@ fn a_class_has_its_level_over_the_files_read(
         .iter()
         .find(|line| line.class == class)
         .expect("the class has a line");
-    let found = ledger(line.level(), line.carried, line.region);
+    let found = ledger(line.level(), line.carried);
     assert_eq!(found, expected, "{out}");
 }
 
@@ -137,7 +132,6 @@ const fn lead(read: usize, classes: usize, writing_back: usize, carried: usize) 
         classes,
         writing_back,
         carried,
-        framed: 0,
     }
 }
 
@@ -145,27 +139,27 @@ const fn lead(read: usize, classes: usize, writing_back: usize, carried: usize) 
 #[case::no_file(
     "no_file",
     lead(0, 0, 0, 0),
-    "lead: classes read 0 of 0; classes writing back 0; files carried 0; classes framed 0"
+    "lead: classes read 0 of 0; classes writing back 0; files carried 0"
 )]
 #[case::every_byte_a_field(
     "every_byte_a_field",
     lead(1, 1, 1, 0),
-    "lead: classes read 1 of 1; classes writing back 1; files carried 0; classes framed 0"
+    "lead: classes read 1 of 1; classes writing back 1; files carried 0"
 )]
 #[case::a_file_kept_whole_does_not_write_back(
     "kept_whole",
     lead(1, 1, 0, 1),
-    "lead: classes read 1 of 1; classes writing back 0; files carried 1; classes framed 0"
+    "lead: classes read 1 of 1; classes writing back 0; files carried 1"
 )]
 #[case::a_file_not_read_does_not_write_back(
     "not_read_beside_a_read_file",
     lead(1, 1, 0, 0),
-    "lead: classes read 1 of 1; classes writing back 0; files carried 0; classes framed 0"
+    "lead: classes read 1 of 1; classes writing back 0; files carried 0"
 )]
 #[case::an_unread_class_counts_among_the_classes(
     "two_classes_and_an_unread_one",
     lead(2, 3, 2, 0),
-    "lead: classes read 2 of 3; classes writing back 2; files carried 0; classes framed 0"
+    "lead: classes read 2 of 3; classes writing back 2; files carried 0"
 )]
 fn the_report_ends_with_the_lead_numbers(
     #[case] rom: &str,
@@ -178,17 +172,16 @@ fn the_report_ends_with_the_lead_numbers(
 }
 
 #[rstest]
-#[case::every_byte_a_field("every_byte_a_field", "rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-\t-")]
-#[case::kept_whole("kept_whole", "rMaterial\tclass\t1\t1\t1\tcarried\t1\t-\t-")]
-#[case::no_file("no_file", "rMaterial\tclass\t0\t0\t0\t-\t0\t-\t-")]
-#[case::the_total("kept_whole_beside_a_read_file", "total\t-\t2\t2\t2\t-\t1\t-\t-")]
+#[case::every_byte_a_field("every_byte_a_field", "rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-")]
+#[case::kept_whole("kept_whole", "rMaterial\tclass\t1\t1\t1\tcarried\t1\t-")]
+#[case::no_file("no_file", "rMaterial\tclass\t0\t0\t0\t-\t0\t-")]
+#[case::the_total("kept_whole_beside_a_read_file", "total\t-\t2\t2\t2\t-\t1\t-")]
 fn a_class_line_has_its_level_its_files_kept_whole_and_its_region(
     #[case] rom: &str,
     #[case] expected: &str,
 ) {
     let (_, out) = report(rom);
-    let header =
-        "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure";
+    let header = "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tfirst failure";
     assert_eq!(out.lines().next(), Some(header), "{out}");
     assert!(out.lines().any(|line| line == expected), "{out}");
 }

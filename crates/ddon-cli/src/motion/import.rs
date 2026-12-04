@@ -13,9 +13,11 @@
 //! An edit the track's own keys cannot hold is written with the track laid out again
 //! ([`MotionList::with_edits`], reported `relaid`): keys added, moved or removed, a change
 //! between a track's keys, and a constant track's new value or new keys. A key time off the
-//! frame grid is refused. An edit is not written where it cannot be written alone: a motion
-//! that shares its records with another (`D_MOTION`, `D_SEQUENCE`, `D_KEYFRAME`), and keys or a
-//! range another track shares. Each such track keeps its keys and is reported `not-applied`.
+//! frame grid is refused. An edit of a track whose records another motion or track shares
+//! (`D_MOTION`, or keys or a range another track names) is laid out again the same way, at its
+//! own key frames, so the track gets its own records and the others keep theirs. An edit of a
+//! motion that shares its sequences or key frames (`D_SEQUENCE`, `D_KEYFRAME`) is not written:
+//! its tracks keep their keys and are reported `not-applied`.
 //!
 //! The document's nodes are found by the names the export gave them ([`nodes`]), and a limb's
 //! tracks are written together or not at all ([`limbs`]).
@@ -32,7 +34,7 @@ use super::{ImportSource, Imported, ImportedList, MotionError, Outcome, TrackRep
 use ddon_client::core::Resource;
 use ddon_client::motion_list::MotionList;
 use ddon_client::motion_list::codec::{self, Key, ParamEx};
-use ddon_client::motion_list::relayout::{Change, TrackEdit, fit};
+use ddon_client::motion_list::relayout::{Change, FrameValue, TrackEdit, fit};
 use ddon_client::motion_list::track::{Motion, Track, Usage};
 use std::collections::BTreeMap;
 
@@ -236,7 +238,14 @@ fn motion_outcomes(
     };
     asked.at_keys.retain(|(index, _)| !held.contains_key(index));
     asked.relays.retain(|(index, _)| !held.contains_key(index));
-    let edits = in_place(list, map, &tracks, &asked.at_keys, image, &mut outcomes);
+    let edits = in_place(
+        Shared { list, map },
+        &tracks,
+        &asked.at_keys,
+        image,
+        &mut asked.relays,
+        &mut outcomes,
+    );
     let motion_at = (map.index, &motion);
     if let (Some(on), false) = (on, edits.is_empty()) {
         for Unheld {
@@ -353,14 +362,25 @@ fn off_grid(animation: &BTreeMap<(usize, PathKey), Keys>) -> bool {
     })
 }
 
+/// The changes that lay a track out again, or why one cannot be read from the document.
+type Relays = Vec<(usize, Result<Change, String>)>;
+
+/// What tells whether a track's records are shared: the list and the motion's map.
+#[derive(Clone, Copy)]
+struct Shared<'a> {
+    list: &'a ListMap,
+    map: &'a MotionMap,
+}
+
 /// The tracks whose keys take the document's values at their own frames, written into `image`;
-/// each edit the track cannot hold alone is `not-applied`.
+/// an edit of a track whose records are shared is added to `relays` at its key frames, and one
+/// that is not written is `not-applied`.
 fn in_place(
-    list: &ListMap,
-    map: &MotionMap,
+    shared: Shared<'_>,
     tracks: &[Track<'_>],
     at_keys: &[(usize, Vec<[f32; 4]>)],
     image: &mut [u8],
+    relays: &mut Relays,
     outcomes: &mut [Outcome],
 ) -> Vec<usize> {
     let mut edits = Vec::new();
@@ -368,17 +388,48 @@ fn in_place(
         let Some(track) = tracks.get(*index) else {
             continue;
         };
-        let refusal = refusal(list, map, track);
-        match refusal.map_or_else(|| reencode(track, values), Err) {
-            Ok((keys, ex)) => {
-                write_edit(image, track, &keys, ex.as_ref());
-                outcomes[*index] = Outcome::ReEncoded;
-                edits.push(*index);
-            }
-            Err(why) => outcomes[*index] = Outcome::NotApplied(why),
+        match written(shared, track) {
+            Written::InPlace => match reencode(track, values) {
+                Ok((keys, ex)) => {
+                    write_edit(image, track, &keys, ex.as_ref());
+                    outcomes[*index] = Outcome::ReEncoded;
+                    edits.push(*index);
+                }
+                Err(why) => outcomes[*index] = Outcome::NotApplied(why),
+            },
+            Written::LaidOut => relays.push((*index, at_key_frames(track, values))),
+            Written::Not(why) => outcomes[*index] = Outcome::NotApplied(why),
         }
     }
     edits
+}
+
+/// How an edit of a track's keys at their own frames is written.
+enum Written {
+    /// Over the track's keys.
+    InPlace,
+    /// Laid out again, the track given its own records.
+    LaidOut,
+    /// Not written, with why.
+    Not(String),
+}
+
+/// `values`, one per key of `track`, as keys at the track's own key frames.
+fn at_key_frames(track: &Track<'_>, values: &[[f32; 4]]) -> Result<Change, String> {
+    let keys: Vec<Key> = track.keys().map_err(|error| error.to_string())?;
+    if keys.len() != values.len() {
+        return Err("the document's values are not one per key".to_owned());
+    }
+    let mut frame = 0u32;
+    let mut at = Vec::new();
+    for (key, value) in keys.iter().zip(values) {
+        at.push(FrameValue {
+            frame,
+            value: *value,
+        });
+        frame = frame.saturating_add(key.frames);
+    }
+    Ok(Change::Keys(at))
 }
 
 /// The changes to lay out again; those the document cannot give are `not-applied`. A motion
@@ -427,13 +478,18 @@ fn relay(
     relaid
 }
 
-/// Why `track`'s edit is not written alone, where it is not.
-fn refusal(list: &ListMap, map: &MotionMap, track: &Track<'_>) -> Option<String> {
-    if map.duplicate != 0 {
-        return Some(format!(
-            "the motion shares its records with another (duplicate {}); an edit is not written alone",
+/// How `track`'s edit is written: in place, laid out again where another motion or track
+/// shares its records, or not where the motion shares its sequences or key frames.
+fn written(Shared { list, map }: Shared<'_>, track: &Track<'_>) -> Written {
+    if map.duplicate & !1 != 0 {
+        return Written::Not(format!(
+            "the motion shares its sequences or key frames with another (duplicate {}); an edit \
+             is not written alone",
             map.duplicate
         ));
+    }
+    if map.duplicate != 0 {
+        return Written::LaidOut;
     }
     let tracks = list.motions.iter().flat_map(|motion| &motion.tracks);
     let shared_keys = tracks
@@ -445,9 +501,11 @@ fn refusal(list: &ListMap, map: &MotionMap, track: &Track<'_>) -> Option<String>
             .filter(|other| other.ex.is_some_and(|ex| ex.offset == offset))
             .count()
     });
-    (shared_keys > 1 || shared_ex > 1).then(|| {
-        "its keys or range are shared with another track; an edit is not written alone".to_owned()
-    })
+    if shared_keys > 1 || shared_ex > 1 {
+        Written::LaidOut
+    } else {
+        Written::InPlace
+    }
 }
 
 /// `values` encoded as `track`'s keys, at the same frames, its range and bottom fitted to them;
