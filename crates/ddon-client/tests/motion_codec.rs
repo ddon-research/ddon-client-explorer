@@ -10,7 +10,7 @@ mod motion_builder;
 use ddon_client::Error;
 use ddon_client::motion_list::codec::{self, Key, ParamEx, RawKey, TrackType};
 use ddon_client::motion_list::track::Usage;
-use motion_builder::{MotionSpec, TrackSpec, motions, one};
+use motion_builder::{MotionSpec, TrackSpec, motions, one, read};
 use rstest::rstest;
 use std::f32::consts::FRAC_1_SQRT_2;
 
@@ -453,7 +453,7 @@ fn track(kind: TrackType, keys: &[([f32; 4], u32)], ex: Option<ParamEx>) -> Trac
 #[case::a_d_motion_entry_reads_the_same_motion(2, Some(1))]
 #[case::past_the_table(3, None)]
 fn a_motion_reads_its_info(#[case] index: usize, #[case] duplicate: Option<u8>) {
-    let info = 0x1234 | 5 << 16 | 3 << 21 | 1 << 24;
+    let info = 0x1234 | 3 << 21 | 1 << 24;
     let spec = MotionSpec {
         info,
         loop_frame: 4,
@@ -467,7 +467,7 @@ fn a_motion_reads_its_info(#[case] index: usize, #[case] duplicate: Option<u8>) 
             (motion.param_num, motion.frame_num, motion.loop_frame),
             (1, 30, 4)
         );
-        assert_eq!((motion.attr, motion.kf_num, motion.seq_num), (0x1234, 5, 3));
+        assert_eq!((motion.attr, motion.kf_num, motion.seq_num), (0x1234, 0, 3));
         assert_eq!(
             (motion.base_trans, motion.base_quat),
             ([1.0, 2.0, 3.0, 0.0], [0.0, 0.0, 0.0, 1.0])
@@ -518,8 +518,7 @@ fn a_track_reads_its_header_value_and_range() {
     assert_eq!(tracks[1].key_bytes().map(<[u8]>::len), Ok(5));
 }
 
-const BEFORE: &str = "it points before the data its records point into";
-const PAST_THE_END: &str = "it runs past the file's end";
+const OUTSIDE_THE_MOTIONS: &str = "it points outside the motions";
 
 fn invalid(what: &'static str, why: &'static str) -> Error {
     Error::Invalid { what, why }
@@ -546,19 +545,19 @@ fn quat40_with(change: fn(&mut TrackSpec)) -> MotionSpec {
 )]
 #[case::keys_before_the_motions(
     quat40_with(|track| track.pparam = Some(4)),
-    Err(invalid("a track's pparam", BEFORE))
+    Err(invalid("pparam", OUTSIDE_THE_MOTIONS))
 )]
 #[case::keys_past_the_motions(
     quat40_with(|track| track.pparam = Some(0xffff)),
-    Err(invalid("a track's pparam", PAST_THE_END))
+    Err(invalid("pparam", OUTSIDE_THE_MOTIONS))
 )]
 #[case::no_range_and_bottom(
     quat40_with(|track| track.ex = None),
-    Err(invalid("a track's pparamex", BEFORE))
+    Err(invalid("a track's pparamex", "its type's keys need a range and bottom"))
 )]
 #[case::tracks_past_the_motions(
     MotionSpec { param: Some(0xffff), ..quat40() },
-    Err(invalid("a motion's param", PAST_THE_END))
+    Err(invalid("param", OUTSIDE_THE_MOTIONS))
 )]
 #[case::polar3(
     quat40_with(|track| track.kind = 10),
@@ -576,10 +575,10 @@ fn a_track_s_keys_read_or_are_refused_by_name(
     #[case] spec: MotionSpec,
     #[case] expected: Result<usize, Error>,
 ) {
-    let list = one(spec);
-    let motion = list.motion(0).expect("reads").expect("a motion");
-    let keys = motion.tracks().and_then(|tracks| {
-        tracks
+    let keys = read(&[spec], &[Some(0)]).and_then(|list| {
+        let motion = list.motion(0)?.expect("a motion");
+        motion
+            .tracks()?
             .iter()
             .map(|track| track.keys().map(|keys| keys.len()))
             .sum::<Result<usize, Error>>()

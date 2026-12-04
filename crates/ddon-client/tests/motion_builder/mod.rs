@@ -2,10 +2,10 @@
 //! schema: each motion's `MOTION_INFO`, its `MOTION_PARAM`s, their `MOTION_PARAM_EX` records and
 //! their keys follow one another, every offset from the file's start.
 
-use ddon_client::Layout;
-use ddon_client::core::{RelOffset, Resource, Rest};
+use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::ParamEx;
 use ddon_client::motion_list::{MotionList, Motions};
+use ddon_client::{Error, Layout};
 
 /// One track: its `MOTION_PARAM` header bytes, value, range and bottom, and keys.
 #[derive(Clone, Debug)]
@@ -74,70 +74,100 @@ fn floats(values: [f32; 4]) -> impl Iterator<Item = u8> {
     values.into_iter().flat_map(f32::to_le_bytes)
 }
 
-/// The motions of a list whose table entry `k` is `table[k]`'s motion, `None` for a null entry,
-/// written as a PC file and read back.
-pub(crate) fn motions(specs: &[MotionSpec], table: &[Option<usize>]) -> Motions {
-    let start = 8 + 4 * table.len();
-    let mut data = Vec::new();
+/// Zeros to the next multiple of `align`.
+fn pad(file: &mut Vec<u8>, align: usize) {
+    file.resize(file.len().next_multiple_of(align), 0);
+}
+
+/// The PC file of a list whose table entry `k` is `table[k]`'s motion, `None` for a null entry:
+/// each motion's `MOTION_INFO` from a multiple of 16, its `MOTION_PARAM`s straight after, their
+/// `MOTION_PARAM_EX` records from the next multiple of 16 and each track's keys from the next
+/// multiple of 4.
+pub(crate) fn file(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
+    let mut file = Vec::new();
+    file.extend(0x0054_4d4c_u32.to_le_bytes());
+    file.extend(67u16.to_le_bytes());
+    file.extend(u16::try_from(table.len()).unwrap_or(u16::MAX).to_le_bytes());
+    file.resize(8 + 4 * table.len(), 0);
     let mut at = Vec::new();
     for spec in specs {
-        at.push(data.len());
-        let params = data.len() + 0x3c;
-        let exes = params + 0x24 * spec.tracks.len();
-        let with_ex = spec
-            .tracks
-            .iter()
-            .filter(|track| track.ex.is_some())
-            .count();
-        let mut keys = exes + 0x20 * with_ex;
-        data.extend(spec.param.unwrap_or(small(start + params)).to_le_bytes());
-        data.extend(small(spec.tracks.len()).to_le_bytes());
-        data.extend(spec.frame_num.to_le_bytes());
-        data.extend(spec.loop_frame.to_le_bytes());
-        data.extend(floats([1.0, 2.0, 3.0, 0.0]));
-        data.extend(floats([0.0, 0.0, 0.0, 1.0]));
-        data.extend(spec.info.to_le_bytes());
-        data.extend([0; 8]);
-        let mut ex_at = exes;
+        pad(&mut file, 16);
+        let motion = file.len();
+        at.push(motion);
+        let params = motion + 0x3c;
+        let mut cursor = params + 0x24 * spec.tracks.len();
+        let mut ex_at = Vec::new();
         for track in &spec.tracks {
-            data.extend([track.kind, track.usage, track.jnt_type, track.jnt_no]);
-            data.extend(0.5f32.to_le_bytes());
-            data.extend(
+            if track.ex.is_some() {
+                cursor = cursor.next_multiple_of(16);
+                ex_at.push(cursor);
+                cursor += 0x20;
+            } else {
+                ex_at.push(0);
+            }
+        }
+        let mut key_at = Vec::new();
+        for track in &spec.tracks {
+            cursor = cursor.next_multiple_of(4);
+            key_at.push(cursor);
+            cursor += track.keys.len();
+        }
+        file.extend(spec.param.unwrap_or(small(params)).to_le_bytes());
+        file.extend(small(spec.tracks.len()).to_le_bytes());
+        file.extend(spec.frame_num.to_le_bytes());
+        file.extend(spec.loop_frame.to_le_bytes());
+        file.extend(floats([1.0, 2.0, 3.0, 0.0]));
+        file.extend(floats([0.0, 0.0, 0.0, 1.0]));
+        file.extend(spec.info.to_le_bytes());
+        file.extend([0; 8]);
+        for (track, (&key, &ex)) in spec.tracks.iter().zip(key_at.iter().zip(&ex_at)) {
+            file.extend([track.kind, track.usage, track.jnt_type, track.jnt_no]);
+            file.extend(0.5f32.to_le_bytes());
+            file.extend(
                 track
                     .param_size
                     .unwrap_or(small(track.keys.len()))
                     .to_le_bytes(),
             );
-            data.extend(track.pparam.unwrap_or(small(start + keys)).to_le_bytes());
-            data.extend(floats(track.value));
-            let pparamex = track.ex.map_or(0, |_| small(start + ex_at));
-            data.extend(pparamex.to_le_bytes());
-            ex_at += track.ex.map_or(0, |_| 0x20);
-            keys += track.keys.len();
+            file.extend(track.pparam.unwrap_or(small(key)).to_le_bytes());
+            file.extend(floats(track.value));
+            file.extend(small(ex).to_le_bytes());
         }
-        for ex in spec.tracks.iter().filter_map(|track| track.ex) {
-            data.extend(floats(ex.range));
-            data.extend(floats(ex.bottom));
+        for (track, &ex) in spec.tracks.iter().zip(&ex_at) {
+            if let Some(values) = track.ex {
+                file.resize(ex, 0);
+                file.extend(floats(values.range));
+                file.extend(floats(values.bottom));
+            }
         }
-        for track in &spec.tracks {
-            data.extend(&track.keys);
+        for (track, &key) in spec.tracks.iter().zip(&key_at) {
+            file.resize(key, 0);
+            file.extend(&track.keys);
         }
     }
-    let model = MotionList::V67(Motions {
-        motions: table
-            .iter()
-            .map(|entry| RelOffset(entry.and_then(|index| at.get(index).copied()).map(small)))
-            .collect(),
-        data: Rest(data),
-    });
-    let bytes = model.write(Layout::Pc).expect("the list writes");
-    match MotionList::read(&bytes, Layout::Pc).expect("and reads back") {
-        MotionList::V67(motions) => motions,
-        MotionList::Unknown { .. } => Motions {
-            motions: Vec::new(),
-            data: Rest(Vec::new()),
-        },
+    for (slot, entry) in table.iter().enumerate() {
+        let offset = entry
+            .and_then(|index| at.get(index).copied())
+            .map_or(0, small);
+        file[8 + 4 * slot..12 + 4 * slot].copy_from_slice(&offset.to_le_bytes());
     }
+    file
+}
+
+/// The motions of [`file`]'s list, read, or the read's refusal.
+pub(crate) fn read(specs: &[MotionSpec], table: &[Option<usize>]) -> Result<Motions, Error> {
+    match MotionList::read(&file(specs, table), Layout::Pc)? {
+        MotionList::V67(motions) => Ok(motions),
+        MotionList::Unknown { .. } => Err(Error::Invalid {
+            what: "the motion list",
+            why: "another version",
+        }),
+    }
+}
+
+/// The motions of [`file`]'s list, which must read.
+pub(crate) fn motions(specs: &[MotionSpec], table: &[Option<usize>]) -> Motions {
+    read(specs, table).expect("the list reads")
 }
 
 /// The motions of a list of one motion.
