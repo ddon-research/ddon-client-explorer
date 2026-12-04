@@ -17,6 +17,7 @@ mod export;
 mod extract;
 pub mod font;
 mod gltf_builder;
+mod index;
 mod inputs;
 mod npc;
 mod pack;
@@ -125,6 +126,11 @@ enum Command {
     /// Print each class's field table from the schema: each field's record, name, type, offset
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
+    /// Index every archive's table under the client's `rom` folder, reading each archive's
+    /// first bytes only, and print the archives, the records, the records a resource tree
+    /// lists (those whose extension a class in the catalog has) and each extension it leaves
+    /// out, with its count.
+    Index(index::IndexArgs),
     /// Read, write back and compare every loose file of each class the schema knows and every
     /// archive, and report per class and per archive format: files, read, round-tripped, the
     /// first failure; then the archives' entries and what each check found. Exits 1 when a
@@ -248,6 +254,7 @@ where
         Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
+        Command::Index(args) => index::run(&args, context, out)?,
         Command::Verify {
             rom,
             layout,

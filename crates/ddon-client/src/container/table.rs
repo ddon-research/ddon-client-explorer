@@ -61,6 +61,15 @@ impl ArchiveTable {
         })
     }
 
+    /// How many of the file's first bytes the table takes: the header and its records or ids.
+    pub fn byte_len(&self) -> usize {
+        let (count, each) = match self {
+            Self::Resources { records, .. } => (records.len(), RESOURCE_INFO_SIZE),
+            Self::Ids(list) => (list.ids.len(), ID_SIZE),
+        };
+        HEADER_SIZE + count * each
+    }
+
     /// How many of the file's first bytes hold the table `header` begins: the header and its
     /// records or ids.
     pub fn len_of(header: ArcHeader) -> usize {

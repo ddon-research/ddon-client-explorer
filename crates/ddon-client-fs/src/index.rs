@@ -102,8 +102,17 @@ impl ArchiveIndex {
         sorted.sort();
         let tables: Vec<Result<ArchiveTable, String>> = sorted
             .par_iter()
-            .map(|archive| table(archive, read, cipher))
+            .map(|archive| table(archive, read, cipher).map(|(table, _)| table))
             .collect();
+        Self::from_tables(sorted, tables)
+    }
+
+    /// The index of the archives at `sorted` (sorted paths), each with its table or why it did
+    /// not read.
+    pub(crate) fn from_tables(
+        sorted: Vec<PathBuf>,
+        tables: Vec<Result<ArchiveTable, String>>,
+    ) -> Self {
         let mut index = Self::default();
         for (path, table) in sorted.into_iter().zip(tables) {
             match table {
@@ -292,17 +301,25 @@ fn same_path(a: &Path, b: &Path) -> bool {
     text(a).eq_ignore_ascii_case(&text(b))
 }
 
-/// The table of `archive`: a first read of [`FIRST_READ`] bytes, and one more of the length the
-/// table needs when it is longer.
-fn table(archive: &Path, read: &ReadRange<'_>, cipher: &Cipher) -> Result<ArchiveTable, String> {
+/// The table of `archive` and the file's first bytes that hold it: a first read of
+/// [`FIRST_READ`] bytes, and one more of the length the table needs when it is longer.
+pub(crate) fn table(
+    archive: &Path,
+    read: &ReadRange<'_>,
+    cipher: &Cipher,
+) -> Result<(ArchiveTable, Vec<u8>), String> {
     let mut len = FIRST_READ;
     loop {
-        let prefix = read(archive, 0, len).map_err(|error| error.to_string())?;
+        let mut prefix = read(archive, 0, len).map_err(|error| error.to_string())?;
         match ArchiveTable::read(&prefix, cipher) {
             Err(ContainerError::ShortPrefix { needed, have }) if have == len && needed > len => {
                 len = needed;
             }
-            other => return other.map_err(|error| error.to_string()),
+            Ok(table) => {
+                prefix.truncate(table.byte_len());
+                return Ok((table, prefix));
+            }
+            Err(error) => return Err(error.to_string()),
         }
     }
 }
