@@ -29,6 +29,7 @@
 mod attributes;
 pub(crate) mod client;
 mod colors;
+mod detail_normal;
 mod distance;
 mod document;
 mod edit_colors;
@@ -43,6 +44,7 @@ mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
+pub use detail_normal::detail_normal;
 pub(crate) use distance::{Distance, distance};
 pub(crate) use edit_colors::PartArg;
 pub use edit_colors::{

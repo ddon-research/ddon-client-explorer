@@ -20,12 +20,17 @@
 //!   baked: a material whose factor is not 0 keeps its albedo map.
 //!
 //! The edit's textures replace the material's own before the bake
-//! ([`super::edit_textures`]). An edit constant no bake reads (`FAlbedoMapAdd`'s, which reads
-//! the albedo map at another place than its blend map, the detail normal power) is listed with
-//! its value in what the document does not apply.
+//! ([`super::edit_textures`]). The detail normal power is baked into the normal map
+//! ([`super::detail_normal`]). An edit constant no bake reads is listed with its value in what
+//! the document does not apply: `FAlbedoMapAdd` (the eyes) writes `a.rgb² · fAlbedoColor +
+//! b.rgb² · C.rgb · C.w · b.a` with the albedo map's texel `a` read at the view-space normal and
+//! the blend map's texel `b` at the primary coordinates, so its `fAlbedoColor` depends on the
+//! view.
 
 use super::colors::{baked, byte, unit};
+use super::detail_normal;
 use super::edit_textures::EditTextureSource;
+use super::materials::VIEW_NORMAL_UV;
 use super::textures::{Images, rgba};
 use super::{ExportArgs, Source};
 use crate::Failure;
@@ -178,13 +183,23 @@ pub(super) fn apply(
 ) -> (EditExtras, Vec<String>) {
     let written = write(named, id, edit, &edit.param.colors());
     let albedo = named.functions.get("FAlbedo").map_or("", String::as_str);
+    let view = named.functions.get("FUVAlbedoMap").map(String::as_str) == Some(VIEW_NORMAL_UV);
     let not_applied: Vec<String> = written
         .iter()
-        .filter(|constant| !baked_by(albedo, constant))
+        .filter(|constant| !baked_by(albedo, constant) && !detail_normal::bakes(named, constant))
         .map(|constant| {
             let target = constant.value.target;
+            let why = if view && target == ALBEDO_COLOR {
+                format!(
+                    "under FAlbedo {albedo} it multiplies tAlbedoMap read at the view-space \
+                     normal (FUVAlbedoMap {VIEW_NORMAL_UV}), which depends on the view and \
+                     glTF has no texture coordinate for"
+                )
+            } else {
+                format!("no bake reads it under FAlbedo {albedo}")
+            };
             format!(
-                "{}.{} = {:?} from {}: no bake reads it under FAlbedo {albedo}",
+                "{}.{} = {:?} from {}: {why}",
                 target.buffer, target.member, constant.value.value, constant.field
             )
         })
