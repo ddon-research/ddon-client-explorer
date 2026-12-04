@@ -14,8 +14,14 @@
 //! - rSoundCurveSet: `ListNum` `List`s (four `s16`s), then `CurveNum` `Curve*` references
 //!   (4 bytes, 8), then the curves. The load adds the file's address to each reference.
 //!
-//! The elements and the curves are kept as bytes, each offset into them relative to their
-//! start; a list's `mpCurve` is kept as the index of the curve it points to. The PS4 layouts
+//! rSoundDirectionalSet's elements are `Element`s (`mAngle`, `mValue`), as many as the curves
+//! with elements give in their `mElementNum`s (`rSoundDirectionalSet::save` writes each such
+//! curve's `mElementNum` of them in the curves' order), and each `mpElementData` is kept as its
+//! offset from the first element. rSoundCurveSet's curves are `CurveNum` `Curve`s
+//! (`mElementNum`, `mMaxDistance`, `mZeroDistValue`, `mMaxDistValue`), each followed by its
+//! `mElementNum` `Element`s (`mDistance`, `mValue`), as `rSoundCurveSet::save` writes them, and
+//! each `Curve*` reference is kept as its offset from the first curve. A list's `mpCurve` is
+//! kept as the index of the curve it points to. The PS4 layouts
 //! are the PC images widened by [`crate::pc32`]'s rules for the two classes, and a PS4 file is
 //! read through the PC image it narrows to.
 
@@ -38,6 +44,10 @@ const DIRECTIONAL_CURVE: u64 = 20;
 const CURVE_LIST: u64 = 8;
 /// A `Curve*` reference in the PC layout.
 const CURVE_REF: u64 = 4;
+/// `sizeof(Element)` in both classes.
+const ELEMENT: u64 = 8;
+/// `sizeof(rSoundCurveSet::Curve)`.
+const CURVE: u64 = 0x10;
 
 /// A directional curve file: `Magic`, then the version that selects its layout.
 #[resource(
@@ -45,8 +55,7 @@ const CURVE_REF: u64 = 4;
     ext = "sdsr",
     magic = 0x5253_4453_u32,
     ps4 = Ps4Route::ViaPc(&SOUND_DIRECTIONAL_SET),
-    season2 = V2,
-    region = V2.data
+    season2 = V2
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
@@ -89,12 +98,45 @@ pub struct DirectionalSet {
         kind = "DirectionalCurve[CurveNum]",
         elements
     )]
-    #[br(count = curve_num, args { inner: elements(ctx, list_num.into(), curve_num.into(), None) })]
-    #[bw(args_raw = elements(ctx, crate::wide(lists.len()), crate::wide(curves.len()), Some(data)))]
+    #[br(count = curve_num, args { inner: element_bounds(ctx, list_num.into(), curve_num.into(), None) })]
+    #[bw(args_raw = element_bounds(ctx, crate::wide(lists.len()), crate::wide(curves.len()), Some(elements.len())))]
     pub curves: Vec<DirectionalCurve>,
-    /// The elements after the curves, to the end of the file.
-    #[field(skip)]
-    pub data: Rest,
+    /// The elements after the curves, as many as the curves with elements give.
+    #[field(name = "Element", kind = "Element[]", elements)]
+    #[br(count = element_count(&curves))]
+    #[bw(assert(elements.len() == element_count(curves), ELEMENT_COUNT))]
+    pub elements: Vec<DirectionalElement>,
+}
+
+/// The refusal of elements of another number than the curves with elements give.
+pub const ELEMENT_COUNT: Error = Error::Invalid {
+    what: "Element",
+    why: "their number is not the sum of mElementNum over the curves with elements",
+};
+
+/// The elements the curves with an `mpElementData` take: the sum of their `mElementNum`.
+fn element_count(curves: &[DirectionalCurve]) -> usize {
+    curves
+        .iter()
+        .filter(|curve| curve.element_data.0.is_some())
+        .map(|curve| usize::try_from(curve.element_num).unwrap_or(usize::MAX))
+        .fold(0, usize::saturating_add)
+}
+
+/// `rSoundDirectionalSet::Element`.
+#[derive(FieldTable)]
+#[field_table(record = "Element")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DirectionalElement {
+    #[field(name = "mAngle", member_offset = 0)]
+    #[serde(with = "crate::float")]
+    pub angle: f32,
+    #[field(name = "mValue", member_offset = 4)]
+    #[serde(with = "crate::float")]
+    pub value: f32,
 }
 
 /// `rSoundDirectionalSet::List`.
@@ -135,7 +177,8 @@ pub struct DirectionalCurve {
     pub pi_radian_value: f32,
     #[field(name = "mPadding", member_offset = 0xc)]
     pub padding: u32,
-    /// `mpElementData`: the elements' offset in [`DirectionalSet::data`], `None` for -1.
+    /// `mpElementData`: the elements' offset in bytes from the first of
+    /// [`DirectionalSet::elements`], `None` for -1.
     #[field(name = "mpElementData", member_offset = 0x10)]
     #[brw(args_raw = bounds)]
     pub element_data: RelOffset,
@@ -209,13 +252,14 @@ fn write_curve(curve: &Option<u32>, table: CurveTable) -> BinResult<()> {
     SignedWord(word).write_options(writer, endian, table.ctx)
 }
 
-/// Where a directional set's elements lie: after its curves, `data` long when it is known (on
-/// write) or to the end of the file; -1 is a null `mpElementData`.
-fn elements(ctx: Ctx, lists: u64, curves: u64, data: Option<&Rest>) -> RelBounds {
+/// Where a directional set's elements lie: after its curves, `elements` of them when their
+/// number is known (on write) or to the end of the file; -1 is a null `mpElementData`.
+fn element_bounds(ctx: Ctx, lists: u64, curves: u64, elements: Option<usize>) -> RelBounds {
     let start = HEADER
         .saturating_add(lists.saturating_mul(DIRECTIONAL_LIST))
         .saturating_add(curves.saturating_mul(DIRECTIONAL_CURVE));
-    rest_bounds(ctx, start, data, "mpElementData").null_at_minus_one()
+    let length = elements.map(|elements| crate::wide(elements).saturating_mul(ELEMENT));
+    rest_bounds(ctx, start, length, "mpElementData").null_at_minus_one()
 }
 
 /// A distance curve file: `Magic`, then the version that selects its layout.
@@ -224,11 +268,10 @@ fn elements(ctx: Ctx, lists: u64, curves: u64, data: Option<&Rest>) -> RelBounds
     ext = "scsr",
     magic = 0x5253_4353_u32,
     ps4 = Ps4Route::ViaPc(&SOUND_CURVE_SET),
-    season2 = V2,
-    region = V2.data
+    season2 = V2
 )]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(
     record = "NATIVE_FILE_HEADER",
     layout = "pc",
@@ -250,7 +293,7 @@ pub enum SoundCurveSet {
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CurveSet {
     #[field(name = "ListNum", member_offset = 8)]
     #[br(temp)]
@@ -263,14 +306,77 @@ pub struct CurveSet {
     #[field(name = "List", kind = "List[ListNum]", elements)]
     #[br(count = list_num)]
     pub lists: Vec<CurveList>,
-    /// Each `Curve*` reference: the curve's offset in [`CurveSet::curves`].
+    /// Each `Curve*` reference: the curve's offset in bytes from the first of
+    /// [`CurveSet::curves`].
     #[field(name = "mpCurveRefs", kind = "Curve*[CurveNum]")]
-    #[br(count = curve_num, args { inner: curves(ctx, list_num.into(), curve_num.into(), None) })]
-    #[bw(args_raw = curves(ctx, crate::wide(lists.len()), crate::wide(curve_refs.len()), Some(data)))]
+    #[br(count = curve_num, args { inner: curve_bounds(ctx, list_num.into(), curve_num.into(), None) })]
+    #[bw(args_raw = curve_bounds(ctx, crate::wide(lists.len()), crate::wide(curve_refs.len()), Some(curves_length(curves))))]
     pub curve_refs: Vec<RelOffset>,
-    /// The curves after the references, to the end of the file.
-    #[field(skip)]
-    pub data: Rest,
+    /// The curves after the references, one for each reference, each with its elements.
+    #[field(name = "Curve", kind = "Curve[CurveNum]", elements)]
+    #[br(count = curve_num)]
+    #[bw(assert(curves.len() == curve_refs.len(), CURVE_COUNT))]
+    pub curves: Vec<Curve>,
+}
+
+/// The refusal of curves of another number than the references.
+pub const CURVE_COUNT: Error = Error::Invalid {
+    what: "Curve",
+    why: "their number is not CurveNum, the references' number",
+};
+
+/// `rSoundCurveSet::Curve` and the `mElementNum` elements after it.
+#[derive(FieldTable)]
+#[field_table(record = "Curve")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Curve {
+    #[field(name = "mElementNum", member_offset = 0)]
+    #[br(temp)]
+    #[bw(try_calc = count(elements.len(), "mElementNum"))]
+    element_num: u32,
+    #[field(name = "mMaxDistance", member_offset = 4)]
+    #[serde(with = "crate::float")]
+    pub max_distance: f32,
+    #[field(name = "mZeroDistValue", member_offset = 8)]
+    #[serde(with = "crate::float")]
+    pub zero_dist_value: f32,
+    #[field(name = "mMaxDistValue", member_offset = 0xc)]
+    #[serde(with = "crate::float")]
+    pub max_dist_value: f32,
+    /// The elements after the curve.
+    #[field(name = "Element", kind = "Element[mElementNum]", elements)]
+    #[br(count = element_num)]
+    pub elements: Vec<CurveElement>,
+}
+
+/// `rSoundCurveSet::Element`.
+#[derive(FieldTable)]
+#[field_table(record = "Element")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CurveElement {
+    #[field(name = "mDistance", member_offset = 0)]
+    #[serde(with = "crate::float")]
+    pub distance: f32,
+    #[field(name = "mValue", member_offset = 4)]
+    #[serde(with = "crate::float")]
+    pub value: f32,
+}
+
+/// The bytes `curves` take: each curve and its elements.
+fn curves_length(curves: &[Curve]) -> usize {
+    curves
+        .iter()
+        .map(|curve| {
+            let elements = crate::wide(curve.elements.len()).saturating_mul(ELEMENT);
+            usize::try_from(CURVE.saturating_add(elements)).unwrap_or(usize::MAX)
+        })
+        .fold(0, usize::saturating_add)
 }
 
 /// `rSoundCurveSet::List`: a sound's curves, each an index of a curve reference.
@@ -291,21 +397,21 @@ pub struct CurveList {
     pub lfe_curve: i16,
 }
 
-/// Where a curve set's curves lie: after its references, `data` long when it is known (on
+/// Where a curve set's curves lie: after its references, `length` bytes when it is known (on
 /// write) or to the end of the file.
-fn curves(ctx: Ctx, lists: u64, refs: u64, data: Option<&Rest>) -> RelBounds {
+fn curve_bounds(ctx: Ctx, lists: u64, refs: u64, length: Option<usize>) -> RelBounds {
     let start = HEADER
         .saturating_add(lists.saturating_mul(CURVE_LIST))
         .saturating_add(refs.saturating_mul(CURVE_REF));
-    rest_bounds(ctx, start, data, "a Curve* reference")
+    rest_bounds(ctx, start, length.map(crate::wide), "a Curve* reference")
 }
 
-/// The bounds of the bytes after the tables, from `start`.
-fn rest_bounds(ctx: Ctx, start: u64, data: Option<&Rest>, what: &'static str) -> RelBounds {
+/// The bounds of the `length` bytes after the tables, from `start`.
+fn rest_bounds(ctx: Ctx, start: u64, length: Option<u64>, what: &'static str) -> RelBounds {
     RelBounds::new(
         ctx,
         start,
-        data.map(|data| start.saturating_add(crate::wide(data.0.len()))),
+        length.map(|length| start.saturating_add(length)),
         what,
     )
 }

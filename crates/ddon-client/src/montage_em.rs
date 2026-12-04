@@ -23,28 +23,33 @@
 //!   `0..color_num`: the `material_num` records `cindex[modelColor * material_num + j]`, each
 //!   writing `specular` and `albedo` to the model's material `index`.
 //!
-//! The data after the header is kept as bytes in the PC layout, each offset into it relative
-//! to its start. The PS4 layout is the PC image widened by [`crate::pc32`]'s
+//! The tables are fields, laid out as the files lay them: `PARTS` at the 16-byte boundary
+//! after the header, `mindex` and the `MONTAGE`s straight after, `cindex` at the next 16-byte
+//! boundary, zeros between; the header's offsets are written from that layout, and a file
+//! whose offsets name another is refused. A `mindex` entry is kept as the number of the
+//! `MONTAGE` it points to. The PS4 layout is the PC image widened by [`crate::pc32`]'s
 //! rDDOModelMontageEm rules, and a PS4 file is read through the PC image it narrows to.
 
 use crate::Error;
 use crate::core::model;
-use crate::core::{Ctx, FieldTable, Ps4Route, RelBounds, RelOffset, Rest, resource};
-use crate::montage::parts::{KIND_SIZE, Part, PartBits, PartsDisp, Tables, apply_parts, widen};
+use crate::core::{
+    Align, Computed, Ctx, FieldTable, Place, Placed, Ps4Route, Rest, Word, Zeros, count, position,
+    refused, resource,
+};
+use crate::montage::parts::{KIND_SIZE, Part, PartBits, PartsDisp, apply_parts, widen};
 use crate::pc32::montage::CROSSING_EM;
 use crate::tbl2::BitTable;
-use binrw::binrw;
+use binrw::{BinRead, BinResult, BinWrite, binrw};
 
-/// `sizeof(HEADER)` in the PC layout: where the data starts.
+/// `sizeof(HEADER)` in the PC layout.
 const HEADER: u64 = 0x2c;
-/// `sizeof(MONTAGE)`, and `id`'s and `modelColor`'s offsets in it.
-const MONTAGE_SIZE: usize = 0x28;
-const MONTAGE_ID: usize = 0x20;
-const MODEL_COLOR: usize = 0x24;
-/// `sizeof(COLOR_INFO)`, and `albedo`'s and `index`'s offsets in it.
-const COLOR_INFO_SIZE: usize = 0x30;
-const ALBEDO: usize = 0x10;
-const COLOR_INDEX: usize = 0x20;
+/// The header's offsets' positions in the PC layout: `parts`, `mindex`, `montage`, `cindex`.
+const OFFSETS_AT: [u64; 4] = [0x1c, 0x20, 0x24, 0x28];
+/// `sizeof(PARTS)` and `sizeof(MONTAGE)`.
+const PARTS_SIZE: u64 = 12;
+const MONTAGE_SIZE: u64 = 0x28;
+/// The boundary `parts` and `cindex` start at.
+const TABLE_ALIGN: u64 = 16;
 /// The montages the bit data holds, one bit each.
 const MONTAGE_BITS: u32 = 64;
 
@@ -54,11 +59,10 @@ const MONTAGE_BITS: u32 = 64;
     ext = "dme",
     magic = 0x0045_4d44_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING_EM),
-    season2 = V2,
-    region = V2.data
+    season2 = V2
 )]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
+#[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum ModelMontageEm {
     /// `rDDOModelMontageEm::DATA_VERSION`, the version the season 2 build loads.
@@ -68,92 +72,255 @@ pub enum ModelMontageEm {
     Unknown { version: u32, bytes: Rest },
 }
 
-/// Version 2's header after `version`, and the data its offsets point into.
+/// Version 2's header after `version`, and the tables its offsets point to.
 #[derive(FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 #[binrw]
 #[brw(little, import_raw(ctx: Ctx))]
 #[model]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MontageEm {
     #[field(member_offset = 8)]
-    pub parts_num: u32,
+    #[br(temp)]
+    #[bw(try_calc = count(parts.len(), "parts_num"))]
+    parts_num: u32,
     #[field(member_offset = 0xc)]
-    pub montage_num: u32,
+    #[br(temp)]
+    #[bw(try_calc = count(montages.len(), "montage_num"))]
+    montage_num: u32,
     #[field(member_offset = 0x10)]
-    pub montage_max: u32,
+    #[br(temp)]
+    #[bw(try_calc = count(mindex.len(), "montage_max"))]
+    montage_max: u32,
     #[field(member_offset = 0x14)]
     pub color_num: u32,
     #[field(member_offset = 0x18)]
     pub material_num: u32,
-    /// `parts`: the `PARTS` table's offset in [`MontageEm::data`], `None` for a null pointer.
-    #[field(member_offset = 0x20)]
-    #[br(args_raw = bounds(ctx, "parts", None))]
-    #[bw(args_raw = bounds(ctx, "parts", Some(data)))]
-    pub parts: RelOffset,
-    /// `mindex`: the montage index's offset in [`MontageEm::data`].
-    #[field(member_offset = 0x28)]
-    #[br(args_raw = bounds(ctx, "mindex", None))]
-    #[bw(args_raw = bounds(ctx, "mindex", Some(data)))]
-    pub mindex: RelOffset,
-    /// `montage`: the `MONTAGE`s' offset in [`MontageEm::data`].
-    #[field(member_offset = 0x30)]
-    #[br(args_raw = bounds(ctx, "montage", None))]
-    #[bw(args_raw = bounds(ctx, "montage", Some(data)))]
-    pub montage: RelOffset,
-    /// `cindex`: the `COLOR_INFO`s' offset in [`MontageEm::data`].
-    #[field(member_offset = 0x38)]
-    #[br(args_raw = bounds(ctx, "cindex", None))]
-    #[bw(args_raw = bounds(ctx, "cindex", Some(data)))]
-    pub cindex: RelOffset,
-    /// The records after the header, to the end of the file.
+    #[field(name = "parts", member_offset = 0x20)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(Word(places(self).parts), ctx))]
+    parts_offset: Computed<Word>,
+    #[field(name = "mindex", member_offset = 0x28)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(Word(places(self).mindex), ctx))]
+    mindex_offset: Computed<Word>,
+    #[field(name = "montage", member_offset = 0x30)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(Word(places(self).montage), ctx))]
+    montage_offset: Computed<Word>,
+    #[field(name = "cindex", member_offset = 0x38)]
+    #[br(temp, args_raw = ctx)]
+    #[bw(calc = Computed::new(Word(places(self).cindex), ctx))]
+    cindex_offset: Computed<Word>,
     #[field(skip)]
-    pub data: Rest,
+    #[br(temp)]
+    #[bw(calc = Align)]
+    parts_align: Align<TABLE_ALIGN>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(0, parts_offset))]
+    #[bw(calc = Placed)]
+    parts_at: Placed,
+    /// `PARTS`, `parts_num` of them.
+    #[field(name = "PARTS", kind = "PARTS[parts_num]", elements)]
+    #[br(count = parts_num)]
+    pub parts: Vec<Part>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(1, mindex_offset))]
+    #[bw(calc = Placed)]
+    mindex_at: Placed,
+    /// `mindex`, `montage_max` entries: each the number of the `MONTAGE` it points to in
+    /// [`MontageEm::montages`], `None` for a null pointer.
+    #[field(name = "mindex", kind = "MONTAGE*[montage_max]")]
+    #[br(parse_with = read_mindex, args(montage_max, Montages::of(ctx, montage_offset.value.0, montage_num)))]
+    #[bw(write_with = write_mindex, args(Montages { ctx, start: places(self).montage, count: crate::wide(montages.len()) }))]
+    pub mindex: Vec<Option<u32>>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(2, montage_offset))]
+    #[bw(calc = Placed)]
+    montage_at: Placed,
+    /// The `MONTAGE`s, `montage_num` of them.
+    #[field(name = "MONTAGE", kind = "MONTAGE[montage_num]", elements)]
+    #[br(count = montage_num)]
+    pub montages: Vec<MontageRecord>,
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(calc = Align)]
+    cindex_align: Align<TABLE_ALIGN>,
+    #[field(skip)]
+    #[br(temp, args_raw = place(3, cindex_offset))]
+    #[bw(calc = Placed)]
+    cindex_at: Placed,
+    /// `cindex`: `color_num` sets of `material_num` records each, set after set.
+    #[field(
+        name = "COLOR_INFO",
+        kind = "COLOR_INFO[color_num * material_num]",
+        elements
+    )]
+    #[br(count = widen(color_num).saturating_mul(widen(material_num)))]
+    #[bw(assert(cindex.len() == widen(*color_num).saturating_mul(widen(*material_num)), COLOR_COUNT))]
+    pub cindex: Vec<ColorInfo>,
 }
 
-/// Where the data an offset named `what` points into lies: after the header, `data` long when
-/// it is known (on write) or to the end of the file.
-fn bounds(ctx: Ctx, what: &'static str, data: Option<&Rest>) -> RelBounds {
-    let len = |data: &Rest| u64::try_from(data.0.len()).unwrap_or(u64::MAX);
-    RelBounds::new(
-        ctx,
-        HEADER,
-        data.map(|data| HEADER.saturating_add(len(data))),
-        what,
-    )
+/// The refusal of `cindex` records of another number than `color_num * material_num`.
+pub const COLOR_COUNT: Error = Error::Invalid {
+    what: "cindex",
+    why: "its records are not color_num sets of material_num",
+};
+
+/// The refusal of a `mindex` entry that points to no `MONTAGE`.
+pub const NO_MONTAGE: Error = Error::Invalid {
+    what: "mindex",
+    why: "an entry points to no MONTAGE",
+};
+
+/// Where each table starts, as the header's offsets hold it.
+struct Places {
+    parts: u64,
+    mindex: u64,
+    montage: u64,
+    cindex: u64,
+}
+
+/// The tables laid out after the header: `parts` and `cindex` at a 16-byte boundary, `mindex`
+/// and `montage` straight after the table before them.
+fn places(montage: &MontageEm) -> Places {
+    let wide = |len: usize, size: u64| crate::wide(len).saturating_mul(size);
+    let parts = HEADER.next_multiple_of(TABLE_ALIGN);
+    let mindex = parts.saturating_add(wide(montage.parts.len(), PARTS_SIZE));
+    let first = mindex.saturating_add(wide(montage.mindex.len(), 4));
+    let cindex = first
+        .saturating_add(wide(montage.montages.len(), MONTAGE_SIZE))
+        .next_multiple_of(TABLE_ALIGN);
+    Places {
+        parts,
+        mindex,
+        montage: first,
+        cindex,
+    }
+}
+
+/// The header's offset `index` as a [`Place`].
+fn place(index: usize, offset: Computed<Word>) -> Place {
+    const NAMES: [&str; 4] = ["parts", "mindex", "montage", "cindex"];
+    Place {
+        offset: offset.value.0,
+        at: OFFSETS_AT[index],
+        what: NAMES[index],
+    }
+}
+
+/// Where the `MONTAGE`s lie, as `mindex` entries point to them.
+#[derive(Clone, Copy, Debug)]
+struct Montages {
+    ctx: Ctx,
+    /// The first `MONTAGE`, as a file offset.
+    start: u64,
+    count: u64,
+}
+
+impl Montages {
+    fn of(ctx: Ctx, start: u64, count: u32) -> Self {
+        Self {
+            ctx,
+            start,
+            count: count.into(),
+        }
+    }
+}
+
+#[binrw::parser(reader, endian)]
+fn read_mindex(entries: u32, table: Montages) -> BinResult<Vec<Option<u32>>> {
+    (0..entries)
+        .map(|_| {
+            let pos = position(reader)?;
+            let Word(word) = Word::read_options(reader, endian, table.ctx)?;
+            if word == 0 {
+                return Ok(None);
+            }
+            let ahead = word
+                .checked_sub(table.start)
+                .ok_or_else(|| refused(pos, NO_MONTAGE))?;
+            let index = ahead / MONTAGE_SIZE;
+            if ahead % MONTAGE_SIZE != 0 || index >= table.count {
+                return Err(refused(pos, NO_MONTAGE));
+            }
+            u32::try_from(index)
+                .map(Some)
+                .map_err(|_| refused(pos, NO_MONTAGE))
+        })
+        .collect()
+}
+
+#[binrw::writer(writer, endian)]
+fn write_mindex(entries: &Vec<Option<u32>>, table: Montages) -> BinResult<()> {
+    for entry in entries {
+        let pos = position(writer)?;
+        let word = match *entry {
+            None => 0,
+            Some(index) if u64::from(index) < table.count => table
+                .start
+                .saturating_add(u64::from(index).saturating_mul(MONTAGE_SIZE)),
+            Some(_) => return Err(refused(pos, NO_MONTAGE)),
+        };
+        Word(word).write_options(writer, endian, table.ctx)?;
+    }
+    Ok(())
 }
 
 /// `rDDOModelMontageEm::MONTAGE`: one montage's `kind` bytes, `id` and `modelColor`.
+#[derive(FieldTable)]
+#[field_table(record = "MONTAGE")]
+#[binrw]
+#[brw(little)]
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MontageRecord {
     /// `kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.
+    #[field(name = "kind", kind = "u32[8]", member_offset = 0)]
     pub kind: [u8; KIND_SIZE],
+    #[field(name = "id", member_offset = 0x20)]
     pub id: u32,
     /// `modelColor`: the colour set, or below 0 for none.
+    #[field(name = "modelColor", member_offset = 0x24)]
     pub model_color: i8,
-}
-
-/// A `mindex` entry: the `MONTAGE` it points to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MindexEntry {
-    /// A null pointer.
-    Null,
-    /// The `MONTAGE` of this number in file order.
-    Montage(usize),
-    /// A file offset that is no `MONTAGE`'s start.
-    Outside(u32),
+    #[field(name = "dummy", kind = "s8[3]", member_offset = 0x25)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    dummy: Zeros<3>,
 }
 
 /// `rDDOModelMontageEm::COLOR_INFO`: one material's colours in a set.
+#[derive(FieldTable)]
+#[field_table(record = "COLOR_INFO")]
+#[binrw]
+#[brw(little)]
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorInfo {
-    /// `index`: the model's material the colours go to.
-    pub index: u32,
     /// `specular`'s `x`, `y` and `z`, written to the material's constant buffer 0x7B2C216E
     /// floats 40 to 42.
+    #[field(name = "specular", kind = "MtVector3", member_offset = 0)]
+    #[serde(with = "crate::float::array")]
     pub specular: [f32; 3],
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    specular_w: Zeros<4>,
     /// `albedo`'s `x`, `y` and `z`, written to the same buffer's floats 1 to 3.
+    #[field(name = "albedo", kind = "MtVector3", member_offset = 0x10)]
+    #[serde(with = "crate::float::array")]
     pub albedo: [f32; 3],
+    #[field(skip)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    albedo_w: Zeros<4>,
+    /// `index`: the model's material the colours go to.
+    #[field(name = "index", member_offset = 0x20)]
+    pub index: u32,
+    #[field(name = "padding", kind = "u32[3]", member_offset = 0x24)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    padding: Zeros<12>,
 }
 
 /// The montages an enemy shows: bit `i` set for montage `i` (`cBitCtrl::mCurrentBitData`).
@@ -210,97 +377,14 @@ impl MontageBits {
         (0..MONTAGE_BITS).filter(move |bit| (self.0 >> bit) & 1 == 1)
     }
 }
-
 impl MontageEm {
-    /// Where `PARTS` and `mindex` lie in the data.
-    fn tables(&self) -> Tables<'_> {
-        Tables {
-            data: &self.data.0,
-            header: usize::try_from(HEADER).unwrap_or(usize::MAX),
-            parts: self.parts.0,
-            parts_num: self.parts_num,
-            mindex: self.mindex.0,
-            montage_max: self.montage_max,
-        }
-    }
-
-    /// The `count` records of `size` bytes from `offset`, named `what` in a refusal.
-    fn records(
-        &self,
-        offset: Option<u32>,
-        count: usize,
-        size: usize,
-        what: &'static str,
-    ) -> Result<&[u8], Error> {
-        if count == 0 {
-            return Ok(&[]);
-        }
-        let start = offset.map(widen).ok_or(Error::Invalid {
-            what,
-            why: "a null pointer with records to hold",
-        })?;
-        start
-            .checked_add(count.saturating_mul(size))
-            .and_then(|end| self.data.0.get(start..end))
-            .ok_or(Error::Truncated { what, at: start })
-    }
-
-    /// `PARTS`, in file order: `parts_num` records from the `parts` offset.
-    pub fn parts(&self) -> Result<Vec<Part>, Error> {
-        self.tables().parts()
-    }
-
-    /// The `MONTAGE`s, in file order: `montage_num` records from the `montage` offset.
-    pub fn montages(&self) -> Result<Vec<MontageRecord>, Error> {
-        let bytes = self.records(
-            self.montage.0,
-            widen(self.montage_num),
-            MONTAGE_SIZE,
-            "MONTAGE",
-        )?;
-        Ok(bytes
-            .as_chunks::<MONTAGE_SIZE>()
-            .0
-            .iter()
-            .map(|record| MontageRecord {
-                kind: std::array::from_fn(|at| record[at]),
-                id: u32::from_le_bytes(std::array::from_fn(|at| record[MONTAGE_ID + at])),
-                model_color: i8::from_le_bytes([record[MODEL_COLOR]]),
-            })
-            .collect())
-    }
-
-    /// The `montage_max` `mindex` entries, each the `MONTAGE` it points to.
-    pub fn mindex(&self) -> Result<Vec<MindexEntry>, Error> {
-        let bytes = self.records(self.mindex.0, widen(self.montage_max), 4, "mindex")?;
-        let first = self
-            .montage
-            .0
-            .map(|at| widen(at).saturating_add(usize::try_from(HEADER).unwrap_or(usize::MAX)));
-        let count = widen(self.montage_num);
-        Ok(bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|entry| {
-                let pointer = u32::from_le_bytes(*entry);
-                let from_first = first.and_then(|first| widen(pointer).checked_sub(first));
-                match from_first {
-                    _ if pointer == 0 => MindexEntry::Null,
-                    Some(at) if at % MONTAGE_SIZE == 0 && at / MONTAGE_SIZE < count => {
-                        MindexEntry::Montage(at / MONTAGE_SIZE)
-                    }
-                    _ => MindexEntry::Outside(pointer),
-                }
-            })
-            .collect())
-    }
-
     /// The `kind` bytes of the montage `applyMontage` picks for `no`: `mindex[no %
     /// montage_max]`, or `mindex[0]` when that is null; `None` when both are null.
     pub fn montage(&self, no: u32) -> Option<&[u8; KIND_SIZE]> {
-        let tables = self.tables();
-        tables.kind_at(tables.montage_at(no)?)
+        let n = widen(no).checked_rem(self.mindex.len())?;
+        let entry = |n: usize| self.mindex.get(n).copied().flatten();
+        let index = entry(n).or_else(|| entry(0))?;
+        self.montages.get(widen(index)).map(|record| &record.kind)
     }
 
     /// The part bits `applyMontagePartsDisp` gives for `montages`: every part off, then each
@@ -308,8 +392,7 @@ impl MontageEm {
     /// number the table does not hold is off. A `type` of 32 or more is refused. Montage 70,
     /// which the enemy's eyelids flag adds at run time, is not applied.
     pub fn visible(&self, montages: MontageBits) -> Result<PartBits, Error> {
-        let parts = self.parts()?;
-        let mut bits = PartBits(parts.iter().map(|part| (part.no, false)).collect());
+        let mut bits = PartBits(self.parts.iter().map(|part| (part.no, false)).collect());
         for no in montages.montages() {
             self.apply_montage(no, PartsDisp::On, &mut bits)?;
         }
@@ -325,47 +408,25 @@ impl MontageEm {
         bits: &mut PartBits,
     ) -> Result<(), Error> {
         match self.montage(no) {
-            Some(kind) => apply_parts(&self.parts()?, kind, disp, bits),
+            Some(kind) => apply_parts(&self.parts, kind, disp, bits),
             None => Ok(()),
         }
     }
 
-    /// `cindex`: `color_num` sets of `material_num` records each, set after set.
-    pub fn colors(&self) -> Result<Vec<Vec<ColorInfo>>, Error> {
-        let per_set = widen(self.material_num);
-        let count = widen(self.color_num).saturating_mul(per_set);
-        let bytes = self.records(self.cindex.0, count, COLOR_INFO_SIZE, "COLOR_INFO")?;
-        let word = |record: &[u8; COLOR_INFO_SIZE], at: usize| {
-            u32::from_le_bytes([record[at], record[at + 1], record[at + 2], record[at + 3]])
-        };
-        let vector = |record: &[u8; COLOR_INFO_SIZE], at: usize| {
-            [at, at + 4, at + 8].map(|at| f32::from_bits(word(record, at)))
-        };
-        let records: Vec<ColorInfo> = bytes
-            .as_chunks::<COLOR_INFO_SIZE>()
-            .0
-            .iter()
-            .map(|record| ColorInfo {
-                index: word(record, COLOR_INDEX),
-                specular: vector(record, 0),
-                albedo: vector(record, ALBEDO),
-            })
-            .collect();
-        Ok(records
-            .chunks(per_set.max(1))
-            .map(<[ColorInfo]>::to_vec)
-            .collect())
+    /// `cindex` as its `color_num` sets of `material_num` records each.
+    pub fn colors(&self) -> Vec<&[ColorInfo]> {
+        self.cindex
+            .chunks(widen(self.material_num).max(1))
+            .collect()
     }
 
     /// The colour set `applyCore` writes for a montage's `modelColor`: set `model_color` when
     /// it is in `0..color_num`, `None` otherwise.
-    pub fn color_set(&self, model_color: i8) -> Result<Option<Vec<ColorInfo>>, Error> {
-        let Ok(set) = usize::try_from(model_color) else {
-            return Ok(None);
-        };
+    pub fn color_set(&self, model_color: i8) -> Option<&[ColorInfo]> {
+        let set = usize::try_from(model_color).ok()?;
         if set >= widen(self.color_num) || self.material_num == 0 {
-            return Ok(None);
+            return None;
         }
-        Ok(self.colors()?.into_iter().nth(set))
+        self.colors().into_iter().nth(set)
     }
 }

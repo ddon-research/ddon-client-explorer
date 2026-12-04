@@ -443,7 +443,7 @@ struct ReadTextures {
 }
 
 /// An edit read from its files, which [`Edit`] borrows.
-pub(super) struct ReadEdit {
+pub(crate) struct ReadEdit {
     param: EditParam,
     palettes: EditPalettes,
     part: EditPart,
@@ -454,7 +454,7 @@ pub(super) struct ReadEdit {
 
 impl ReadEdit {
     /// The edit's textures, each found by its resource id through `path`.
-    pub(super) fn textures<'a>(
+    pub(crate) fn textures<'a>(
         &'a self,
         path: &'a dyn Fn(ResPathId) -> Result<String, String>,
     ) -> Option<EditTextureSource<'a>> {
@@ -465,7 +465,7 @@ impl ReadEdit {
         })
     }
 
-    pub(super) const fn edit<'a>(
+    pub(crate) const fn edit<'a>(
         &'a self,
         textures: Option<&'a EditTextureSource<'a>>,
     ) -> Edit<'a> {
@@ -490,15 +490,6 @@ pub(super) fn read(
     };
     let refused = |what: String| Failure::Refused(format!("{}: {what}", path.display()));
     let bytes = std::fs::read(path).map_err(|error| refused(error.to_string()))?;
-    let param = match CharacterEdit::read(&bytes, args.layout) {
-        Ok(CharacterEdit::V23(param)) => param,
-        Ok(CharacterEdit::Unknown { version, .. }) => {
-            return Err(refused(format!(
-                "character edit version {version} has no layout here"
-            )));
-        }
-        Err(error) => return Err(refused(error.to_string())),
-    };
     let client = args
         .client_folder(context)
         .unwrap_or_else(|| context.client_from_env.clone());
@@ -512,10 +503,52 @@ pub(super) fn read(
             )));
         }
     };
+    let read = EditRead {
+        shown: &path.display().to_string(),
+        palettes: &archive,
+        part: args.edit_part.unwrap_or(PartArg::Body),
+        variants: if args.palette_variants {
+            PaletteVariants::EachRow
+        } else {
+            PaletteVariants::Off
+        },
+        layout: args.layout,
+    };
+    read_edit(&bytes, &read).map(Some)
+}
+
+/// The archive in a client's `rom` folder that holds the edit palettes.
+pub(crate) fn palette_archive(rom: &Path) -> PathBuf {
+    rom.join(PALETTE_ARCHIVE)
+}
+
+/// How an edit file is read: its name in refusals, the archive of its palettes, the model it
+/// colours, whether each palette row is a variant, and its layout.
+pub(crate) struct EditRead<'a> {
+    pub(crate) shown: &'a str,
+    pub(crate) palettes: &'a Path,
+    pub(crate) part: PartArg,
+    pub(crate) variants: PaletteVariants,
+    pub(crate) layout: Layout,
+}
+
+/// The edit file `bytes` with its palettes, as `read` says.
+pub(crate) fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, Failure> {
+    let refused = |what: String| Failure::Refused(format!("{}: {what}", read.shown));
+    let param = match CharacterEdit::read(bytes, read.layout) {
+        Ok(CharacterEdit::V23(param)) => param,
+        Ok(CharacterEdit::Unknown { version, .. }) => {
+            return Err(refused(format!(
+                "character edit version {version} has no layout here"
+            )));
+        }
+        Err(error) => return Err(refused(error.to_string())),
+    };
+    let archive = read.palettes;
     let set = PaletteSet::of(param.unit_type());
-    let (palettes, textures) = palettes(&archive, args.layout, set)
+    let (palettes, textures) = palettes(archive, read.layout, set)
         .map_err(|why| Failure::Refused(format!("{}: {why}", archive.display())))?;
-    let part = match args.edit_part.unwrap_or(PartArg::Body) {
+    let part = match read.part {
         PartArg::Body => EditPart::Body,
         PartArg::Hair => EditPart::Hair,
         PartArg::Beard => EditPart::Beard,
@@ -525,18 +558,13 @@ pub(super) fn read(
         textures: edit_textures(&param, &palettes),
         set,
     });
-    let variants = if args.palette_variants {
-        PaletteVariants::EachRow
-    } else {
-        PaletteVariants::Off
-    };
-    Ok(Some(ReadEdit {
+    Ok(ReadEdit {
         param,
         palettes,
         part,
         textures,
-        variants,
-    }))
+        variants: read.variants,
+    })
 }
 
 /// The three colour palettes of the archive at `path` and, with a `set`, the eyebrow palette
