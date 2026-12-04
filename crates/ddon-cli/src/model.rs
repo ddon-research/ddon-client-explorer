@@ -187,6 +187,41 @@ impl ExportArgs {
         }
     }
 
+    /// The arguments that export `model` with the lookups and colours `model export` takes
+    /// without options: the client folder's when `client` is given (as `--client`), its
+    /// archive `arc`, the effect file `effect`.
+    #[expect(
+        clippy::option_option,
+        reason = "`--client`'s form: absent, bare, or a folder"
+    )]
+    pub(crate) fn of_model(
+        model: PathBuf,
+        layout: Layout,
+        effect: Option<PathBuf>,
+        client: Option<Option<PathBuf>>,
+        arc: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            model,
+            effect,
+            mrl: None,
+            tex_root: None,
+            client,
+            arc,
+            out: PathBuf::new(),
+            layout,
+            montage: None,
+            color: 0,
+            model_parts: 0,
+            edit: None,
+            edit_part: None,
+            palettes: None,
+            palette_variants: false,
+            strict: false,
+            strict_applied: false,
+        }
+    }
+
     /// How the export judges its dependency tree.
     fn strictness(&self) -> Strictness {
         if self.strict_applied {
@@ -475,6 +510,35 @@ fn run_export(
     context: &crate::Context,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
+    let container = if inputs::has_extension(&args.out, "glb") {
+        Container::Glb
+    } else {
+        Container::Gltf
+    };
+    let name = args
+        .out
+        .file_stem()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+    let exported = exported(args, context, container, &name)?;
+    let findings = write_files(&args.out, &name, &exported, out)?;
+    let judged = match &exported.sidecar.dependencies {
+        Some(tree) => lookup::report(tree, "model", args.strictness(), out)?,
+        None => 0,
+    };
+    match findings + judged {
+        0 => Ok(()),
+        count => Err(Failure::Findings(count)),
+    }
+}
+
+/// The model `args` names, exported in memory as a document of `container` named `name`;
+/// with a client folder, its sidecar holds the model's dependency tree.
+pub(crate) fn exported(
+    args: &ExportArgs,
+    context: &crate::Context,
+    container: Container,
+    name: &str,
+) -> Result<Exported, Failure> {
     let refused = |what: String| Failure::Refused(what);
     let model = match ModelFile::read(&read(&args.model)?, args.layout) {
         Ok(ModelFile::V210(model)) => model,
@@ -515,15 +579,6 @@ fn run_export(
         materials: materials.as_ref(),
         texture: &texture,
     };
-    let container = if inputs::has_extension(&args.out, "glb") {
-        Container::Glb
-    } else {
-        Container::Gltf
-    };
-    let name = args
-        .out
-        .file_stem()
-        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
     let montage = lookup::montage(args, &resolver, &entry, client.is_some())?;
     let colors = montage.as_ref().map(|montage| Colors {
         montage,
@@ -538,25 +593,17 @@ fn run_export(
     let exported = match (&edit, &colors) {
         (Some(edit), colors) => {
             let edit = edit.edit(edit_textures.as_ref());
-            export_edited(&source, colors.as_ref(), &edit, container, &name)
+            export_edited(&source, colors.as_ref(), &edit, container, name)
         }
-        (None, Some(colors)) => export_colored(&source, colors, container, &name),
-        (None, None) => export(&source, container, &name),
+        (None, Some(colors)) => export_colored(&source, colors, container, name),
+        (None, None) => export(&source, container, name),
     };
     let mut exported = exported.map_err(|error| refused(error.0))?;
     if client.is_some() {
         exported.sidecar.dependencies =
             lookup::tree(&resolver, &entry, args.layout, effect, &exported.sidecar);
     }
-    let findings = write_files(&args.out, &name, &exported, out)?;
-    let judged = match &exported.sidecar.dependencies {
-        Some(tree) => lookup::report(tree, "model", args.strictness(), out)?,
-        None => 0,
-    };
-    match findings + judged {
-        0 => Ok(()),
-        count => Err(Failure::Findings(count)),
-    }
+    Ok(exported)
 }
 
 /// The exported files beside `out`, then a line for each, for each primitive not exported and
