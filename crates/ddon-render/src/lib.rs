@@ -1,0 +1,43 @@
+//! Draws a glTF 2.0 document into an offscreen image.
+//!
+//! The document is a `.gltf` JSON text or a `.glb` container in memory; the caller hands in
+//! each file its buffers and images name by URI, and decodes the images to RGBA. The crate
+//! reads no file and has no window: [`Scene::read`] builds what is drawn on the CPU (each
+//! triangle primitive of the default scene in world space, its material and its base colour
+//! image), [`Camera::fit`] frames its bounds, and [`Renderer::draw`] draws it through wgpu
+//! into an sRGB image under a fixed key light.
+//!
+//! What is drawn: each material's base colour factor, its base colour texture (with its
+//! sampler's wrapping and `KHR_texture_transform`), the vertex colours `COLOR_0`, the alpha
+//! modes (opaque, masked at the cutoff, blended after the rest) and double-sided faces. A
+//! skinned mesh is drawn in its bind pose.
+
+mod camera;
+mod gpu;
+mod scene;
+
+pub use camera::{Bounds, Camera};
+pub use glam;
+pub use gpu::{Renderer, Unavailable, View};
+pub use scene::{
+    Alpha, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex,
+    Wrap,
+};
+
+/// Why a scene could not be drawn.
+#[derive(Debug, thiserror::Error)]
+pub enum RenderError {
+    /// The image size is zero or past the device's largest texture.
+    #[error("an image of {width} by {height} pixels: {reason}")]
+    Size {
+        width: u32,
+        height: u32,
+        reason: String,
+    },
+    /// The device refused a command; its own message.
+    #[error("the device refused the draw: {0}")]
+    Device(String),
+    /// Reading the image back from the device failed.
+    #[error("reading the image back failed: {0}")]
+    Readback(String),
+}
