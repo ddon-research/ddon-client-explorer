@@ -118,8 +118,7 @@ fn a_stage_number_is_named_from_the_stage_list(
     let found: BTreeMap<String, Value> = json
         .get("enriched")
         .and_then(Value::as_object)
-        .map(|section| section.clone().into_iter().collect())
-        .unwrap_or_default();
+        .map_or_default(|section| section.clone().into_iter().collect());
     assert_eq!(found, expected);
     assert_eq!(json.get("enriched").is_some(), !names.is_empty());
     let left: Vec<(String, NameKind, i128)> = left
@@ -203,9 +202,6 @@ fn a_refused_value_is_named_at_the_place_the_section_keys() {
     let refused = document::import(spoiled.as_bytes(), TextForm::Json, None, |_| {
         Err(std::io::Error::other("no pixels"))
     });
-    let error = refused
-        .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+    let error = refused.err().map_or_default(|error| error.to_string());
     assert!(error.contains(&format!("{key}:")), "{error} names {key}");
 }

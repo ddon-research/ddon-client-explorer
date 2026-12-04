@@ -244,7 +244,11 @@ pub struct Exported {
 }
 
 /// The client's files as an enricher reads them: by their path in the client folder.
-pub type ClientEnricher = Enricher<Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>>;
+pub type ClientEnricher = Enricher<ClientReader>;
+
+/// A reader of the client's files by their path in the client folder, `None` for one it does
+/// not have.
+pub type ClientReader = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 
 /// The views a document holds beside its values: an rMaterial's states named by an effect
 /// file, and the values' names from the client's files.

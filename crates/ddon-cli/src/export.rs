@@ -10,7 +10,7 @@
 //! `enriched` section, and reports how many it named and each value no file names.
 
 use crate::Failure;
-use crate::document::{self, ClientEnricher, TextForm, Views};
+use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
 use clap::Args;
 use ddon_client::Layout;
@@ -145,8 +145,7 @@ fn enricher(folder: &Path, translation: Option<&Path>) -> Result<ClientEnricher,
         None => None,
     };
     let folder = folder.to_path_buf();
-    let read: Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync> =
-        Box::new(move |path| std::fs::read(folder.join(path)).ok());
+    let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
     Ok(Enricher::new(read, translation))
 }
 

@@ -66,13 +66,12 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn integer(self, value: i128) -> Result<(), Refused> {
+    fn integer(self, value: i128) {
         self.leaves.push(Leaf {
             path: self.path,
             holder: self.holder,
             value,
         });
-        Ok(())
     }
 
     /// The place `key` under this one.
@@ -142,7 +141,8 @@ impl Compound<'_> {
 macro_rules! integers {
     ($($method:ident: $ty:ty),*) => {
         $(fn $method(self, value: $ty) -> Result<(), Refused> {
-            self.integer(i128::from(value))
+            self.integer(i128::from(value));
+            Ok(())
         })*
     };
 }
@@ -173,7 +173,10 @@ impl<'a> ser::Serializer for Walk<'a> {
         serialize_str: &str, serialize_bytes: &[u8]);
 
     fn serialize_u128(self, value: u128) -> Result<(), Refused> {
-        i128::try_from(value).map_or(Ok(()), |value| self.integer(value))
+        if let Ok(value) = i128::try_from(value) {
+            self.integer(value);
+        }
+        Ok(())
     }
 
     fn serialize_none(self) -> Result<(), Refused> {
