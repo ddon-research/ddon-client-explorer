@@ -10,7 +10,8 @@ mod model_fixture;
 
 use ddon_cli::model::{
     Colors, Container, Edit, Exported, MaskConstants, PaletteVariants, SkinConstants, Source,
-    albedo_color, color_mask, edit_skin, export, export_colored, export_edited, roughness,
+    albedo_color, color_mask, detail_normal, edit_skin, export, export_colored, export_edited,
+    roughness,
 };
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
@@ -673,4 +674,125 @@ fn an_edit_part_without_an_edit_is_refused() {
     ];
     let result = run(args, &context, &mut Vec::new());
     assert!(matches!(result, Err(Failure::Usage(_))), "{result:?}");
+}
+
+/// The paths of the normal map and the detail normal map.
+const NORMAL: &str = "obj\\test\\body_NM";
+const DETAIL: &str = "obj\\test\\body_DM";
+
+/// A 4×4 RGBA texture of the one texel `texel`.
+fn rgba_texture(texel: [u8; 4]) -> Vec<u8> {
+    let header = Header {
+        attr: 0,
+        prebias: 0,
+        kind: 2,
+        level_count: 1,
+        width: 4,
+        height: 4,
+        array_count: 1,
+        format: 7,
+        depth: 1,
+        auto_resize: false,
+        render_target: false,
+        use_vtf: false,
+    };
+    let image = Image {
+        header,
+        sh_factor: None,
+        subresources: vec![texel.repeat(16)],
+    };
+    Texture::V209d(image)
+        .write(Layout::Pc)
+        .expect("the texture writes")
+}
+
+/// The first texel of the normal texture, and its file, of a material that chooses
+/// `FBumpDetailNormalMap` at detail power `power` with a flat normal map and a detail normal
+/// map leaning along X in full.
+fn detail_normal_texel(power: f32) -> ([u8; 4], String) {
+    let layout = extra(
+        vec![element("TexCoord", 0, Format::F16, 2, 12)],
+        &[0, 0x38, 0, 0x3c],
+    );
+    let model = model(&layout, 0);
+    let effect = effect_with([
+        object("FBump", 2, kept()),
+        object("FBumpDetailNormalMap", 2, kept()),
+        object("tNormalMap", 1, kept()),
+        object("tDetailNormalMap", 1, kept()),
+        object(
+            "$Globals",
+            0,
+            buffer(vec![variable("fDetailNormalPower", 0, 1)], 1),
+        ),
+    ]);
+    let mut materials = materials_of(&[], &[], 0);
+    let states = [
+        state(0, 4, 3),
+        state(3, 1, 5),
+        state(3, 2, 6),
+        state(1, 48, 7),
+    ];
+    let mut words: Vec<u32> = states.iter().flatten().copied().collect();
+    words.push(power.to_bits());
+    materials.data = Rest(words.iter().flat_map(|word| word.to_le_bytes()).collect());
+    materials.materials[0].state_num = 4;
+    materials.materials[0].state_bufsize = 52;
+    let path = |path: &str| TextureData::Path {
+        path: Text::from(path),
+        fill: vec![0; 64 - path.len() - 1],
+    };
+    materials.textures[0].data = path(NORMAL);
+    materials.textures[1].data = path(DETAIL);
+    let textures = |path: &str| match path {
+        NORMAL => ddon_cli::model::TextureLookup::from(Ok(rgba_texture([127, 127, 255, 255]))),
+        DETAIL => ddon_cli::model::TextureLookup::from(Ok(rgba_texture([255, 127, 255, 255]))),
+        _ => ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex"))),
+    };
+    let source = Source {
+        model: &model,
+        layout: Layout::Pc,
+        effect: &effect,
+        materials: Some(&materials),
+        texture: &textures,
+    };
+    let exported = export(&source, Container::Gltf, "test").expect("the model exports");
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
+    let material = gltf.materials().next().expect("a material");
+    let normal = material.normal_texture().expect("a normal texture");
+    let uri = match normal.texture().source().source() {
+        gltf::image::Source::Uri { uri, .. } => uri,
+        gltf::image::Source::View { .. } => "",
+    };
+    let (_, png) = exported
+        .images
+        .iter()
+        .find(|(name, _)| name == uri)
+        .expect("the image is written");
+    let image = image::load_from_memory(png).expect("a PNG").to_rgba8();
+    (image.get_pixel(0, 0).0, uri.to_owned())
+}
+
+#[rstest]
+#[case::power_0_keeps_the_normal_map(0.0, [127, 127, 255, 255], "test.body_NM.png")]
+#[case::a_part_of_the_detail_leans_the_normal(0.3, [166, 128, 249, 255], "test.body_NM.detail.png")]
+#[case::the_whole_detail_lays_it_flat(1.0, [255, 128, 128, 255], "test.body_NM.detail.png")]
+fn the_detail_normal_map_is_baked_into_the_normal_map_at_its_power(
+    #[case] power: f32,
+    #[case] texel: [u8; 4],
+    #[case] file: &str,
+) {
+    assert_eq!(detail_normal_texel(power), (texel, file.to_owned()));
+}
+
+#[rstest]
+#[case::power_0_writes_the_normal_map_s_own(0.0, [128, 128, 255, 255])]
+#[case::a_part_of_the_detail(0.3, [166, 128, 249, 255])]
+#[case::past_the_unit_circle_lies_flat(1.0, [255, 128, 128, 255])]
+#[case::a_power_that_is_no_number_gives_the_flat_normal(f32::NAN, [128, 128, 255, 255])]
+fn a_normal_texel_takes_the_detail_texel_at_its_power(#[case] power: f32, #[case] texel: [u8; 4]) {
+    assert_eq!(
+        detail_normal([127, 127, 255, 255], [255, 127, 255, 255], power),
+        texel
+    );
 }

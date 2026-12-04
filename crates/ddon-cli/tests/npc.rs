@@ -1,7 +1,7 @@
 //! `npc export` over a fake client folder: the NPC ledger, one look's equipment and edit files,
 //! the item list and the weapon resource table, the hair palette, the part lists, the weapon
 //! offsets, a body of two parts on two joints, an arm armour on the same joints with its montage,
-//! and a sword. Each row checks the scene the command writes, or its refusal.
+//! a sword and a shield. Each row checks the scene the command writes, or its refusal.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -43,9 +43,12 @@ const NPC: u32 = 5;
 const BODY: &str = "obj\\pl\\pl000000\\model\\pl000000_01";
 const ARMOUR: &str = "obj\\aa\\aa200000\\model\\aa200000_00";
 const SWORD: &str = "obj\\wp\\wp300014\\model\\wp300014";
-/// The items: an arm armour of model tag 1 and a sword of tag 309, weapon category 1.
+const SHIELD: &str = "obj\\wp\\wp301010\\model\\wp301010";
+/// The items: an arm armour of model tag 1, a sword of tag 309, weapon category 1, and a
+/// shield of tag 310, weapon category 2.
 const ARM_ITEM: u32 = 10119;
 const SWORD_ITEM: u32 = 10104;
+const SHIELD_ITEM: u32 = 10105;
 /// The body's parts: the face (list 3) and the hand (list 10).
 const FACE: u16 = 1;
 const HAND: u16 = 7;
@@ -89,6 +92,9 @@ struct Fake {
     /// How far the armour's joint 1 lies from the body's along X.
     armour_shift: f32,
     sword: bool,
+    shield: bool,
+    /// The sword's row's `mRot`, in degrees.
+    sword_rotation: [f32; 3],
 }
 
 const BODY_ONLY: Fake = Fake {
@@ -96,6 +102,8 @@ const BODY_ONLY: Fake = Fake {
     armour: None,
     armour_shift: 0.0,
     sword: false,
+    shield: false,
+    sword_rotation: [0.0; 3],
 };
 
 /// The vertices' element after the position: one pair of texture coordinates.
@@ -187,7 +195,36 @@ fn item(id: u32, equip: u8) -> ItemParam {
     }
 }
 
-/// The item list: the arm armour (equipment category 6) and the sword (category 1).
+/// A weapon item of `model_tag` and `category`.
+fn weapon_item(id: u32, model_tag: u32, category: u8) -> ItemParam {
+    let mut weapon = item(id, category);
+    weapon.weapon = Some(WeaponParam {
+        model_tag_id: model_tag,
+        power_rev: 0,
+        chance: 0,
+        defense: 0,
+        magic_defense: 0,
+        durability: 0,
+        wep_category: category,
+        attack: 0,
+        magic_attack: 0,
+        shield_stagger: 0,
+        weight: 0,
+        max_hp_rev: 0,
+        max_st_rev: 0,
+        color_no: 0,
+        sex: 0,
+        model_parts: 0,
+        ele_slot: 0,
+        physical_type: 0,
+        element_type: 0,
+        equip_params: vec![],
+    });
+    weapon
+}
+
+/// The item list: the arm armour (equipment category 6), the sword (category 1) and the shield
+/// (category 2).
 fn items() -> Vec<u8> {
     let mut arm = item(ARM_ITEM, 6);
     arm.protector = Some(ProtectorParam {
@@ -208,31 +245,12 @@ fn items() -> Vec<u8> {
         ele_slot: 0,
         equip_params: vec![],
     });
-    let mut sword = item(SWORD_ITEM, 1);
-    sword.weapon = Some(WeaponParam {
-        model_tag_id: 309,
-        power_rev: 0,
-        chance: 0,
-        defense: 0,
-        magic_defense: 0,
-        durability: 0,
-        wep_category: 1,
-        attack: 0,
-        magic_attack: 0,
-        shield_stagger: 0,
-        weight: 0,
-        max_hp_rev: 0,
-        max_st_rev: 0,
-        color_no: 0,
-        sex: 0,
-        model_parts: 0,
-        ele_slot: 0,
-        physical_type: 0,
-        element_type: 0,
-        equip_params: vec![],
-    });
     ItemList::V58(Items {
-        items: vec![arm, sword],
+        items: vec![
+            arm,
+            weapon_item(SWORD_ITEM, 309, 1),
+            weapon_item(SHIELD_ITEM, 310, 2),
+        ],
     })
     .write(Layout::Pc)
     .expect("the item list writes")
@@ -259,6 +277,7 @@ fn weapon_table() -> Vec<u8> {
         records: vec![
             weapon_row(1, 1, ARMOUR, id("rDDOModelMontage", ARMOUR)),
             weapon_row(309, 0, SWORD, 0),
+            weapon_row(310, 0, SHIELD, 0),
         ],
     })
     .write(Layout::Pc)
@@ -269,12 +288,13 @@ fn vector(values: [f32; 3]) -> Array<F32, 3> {
     Array(values.map(F32))
 }
 
-/// The primary weapon offsets: row 1 places a weapon at joint 1, moved by (1, 2, 3).
-fn offsets() -> Vec<u8> {
-    let row = |joint: i32, offset: [f32; 3]| CWeaponOffset {
+/// The primary weapon offsets: row 1 places a weapon at joint 1, moved by (1, 2, 3) and turned
+/// by `rotation`; row 2 at joint 0, moved by (4, 5, 6).
+fn offsets(rotation: [f32; 3]) -> Vec<u8> {
+    let row = |joint: i32, rotation: [f32; 3], offset: [f32; 3]| CWeaponOffset {
         const_type: 0,
         jnt_no: joint,
-        rot: vector([0.0; 3]),
+        rot: vector(rotation),
         ofs: vector(offset),
         fat: F32(1.0),
         jnt_no_hold: 0,
@@ -292,7 +312,11 @@ fn offsets() -> Vec<u8> {
     };
     WeaponOffset::V3(Tbl2Body {
         head: (),
-        records: vec![row(0, [0.0; 3]), row(1, [1.0, 2.0, 3.0])],
+        records: vec![
+            row(0, [0.0; 3], [0.0; 3]),
+            row(1, rotation, [1.0, 2.0, 3.0]),
+            row(0, [0.0; 3], [4.0, 5.0, 6.0]),
+        ],
     })
     .write(Layout::Pc)
     .expect("the offsets write")
@@ -327,12 +351,13 @@ fn equip_parts() -> Vec<u8> {
         .expect("the lists write")
 }
 
-/// The NPC's archive: the look's equipment, the sword in slot 1 and the arm armour in slot 6
-/// as `fake` says, and its character edit.
+/// The NPC's archive: the look's equipment, the sword in slot 1, the shield in slot 2 and the
+/// arm armour in slot 6 as `fake` says, and its character edit.
 fn npc_archive(fake: Fake) -> Vec<u8> {
     let equipped: Vec<u32> = (0..16)
         .map(|slot| match slot {
             1 if fake.sword => SWORD_ITEM,
+            2 if fake.shield => SHIELD_ITEM,
             6 if fake.armour.is_some() => ARM_ITEM,
             _ => 0,
         })
@@ -414,7 +439,7 @@ fn human(fake: Fake) -> Vec<u8> {
         (
             "obj\\pl\\pl000000\\param\\weapon_offset\\primary",
             "rWeaponOffset",
-            offsets(),
+            offsets(fake.sword_rotation),
         ),
     ];
     if fake.body {
@@ -423,9 +448,13 @@ fn human(fake: Fake) -> Vec<u8> {
     archive(&human)
 }
 
-/// The equipment archive: the sword, and the arm armour with its montage as `fake` says.
+/// The equipment archive: the sword, the shield, and the arm armour with its montage as `fake`
+/// says.
 fn armour(fake: Fake) -> Vec<u8> {
-    let mut armor = vec![(SWORD, "rModel", model_file(&[0], 0.0))];
+    let mut armor = vec![
+        (SWORD, "rModel", model_file(&[0], 0.0)),
+        (SHIELD, "rModel", model_file(&[0], 0.0)),
+    ];
     if let Some(hide) = fake.armour {
         let montage = montage(3, &[], &[kind(&[])], &[Some(0)], &[hide]);
         let montage = ModelMontage::V10(montage)
@@ -463,14 +492,17 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     rom
 }
 
+/// An attachment node: the name of the node it hangs under, and its matrix in thousandths.
+type Attachment = (String, Vec<i64>);
+
 /// What a scene holds: its parts, the body's mesh nodes by part number, the joint nodes, and
-/// the name of the node the weapon's attachment hangs under.
+/// each attachment.
 #[derive(Debug, PartialEq, Eq)]
 struct Scene {
     parts: Vec<String>,
     body_parts: Vec<u64>,
     joints: usize,
-    attached_under: Option<String>,
+    attachments: Vec<Attachment>,
 }
 
 fn summary(document: &Value) -> Scene {
@@ -494,10 +526,7 @@ fn summary(document: &Value) -> Scene {
         .iter()
         .filter(|node| name(node).contains("/joint_"))
         .count();
-    let attachment = nodes
-        .iter()
-        .position(|node| name(node).ends_with("/attachment"));
-    let attached_under = attachment.and_then(|at| {
+    let under = |at: usize| {
         nodes
             .iter()
             .find(|node| {
@@ -507,13 +536,32 @@ fn summary(document: &Value) -> Scene {
                         .any(|child| child.as_u64() == u64::try_from(at).ok())
                 })
             })
-            .map(name)
-    });
+            .map_or_default(name)
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a matrix element in thousandths fits an i64"
+    )]
+    let thousandths = |node: &Value| -> Vec<i64> {
+        node["matrix"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_f64)
+            .map(|value| (value * 1000.0).round() as i64)
+            .collect()
+    };
+    let attachments = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| name(node).ends_with("/attachment"))
+        .map(|(at, node)| (under(at), thousandths(node)))
+        .collect();
     Scene {
         parts,
         body_parts,
         joints,
-        attached_under,
+        attachments,
     }
 }
 
@@ -566,21 +614,65 @@ fn export(fake: Fake, npc: u32) -> Outcome {
     ))
 }
 
-/// A scene of `parts`, whose body draws `body_parts`, with `joints` joint nodes, a weapon
-/// attached under the node `attached_under`.
+/// A scene of `parts`, whose body draws `body_parts`, with `joints` joint nodes and each weapon
+/// attached under a node by a column-major matrix, `attachments`.
 fn scene(
     parts: &[&str],
     body_parts: &[u64],
     joints: usize,
-    attached_under: Option<&str>,
+    attachments: &[(&str, [f32; 16])],
 ) -> Outcome {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a matrix element in thousandths fits an i64"
+    )]
+    let thousandths = |matrix: &[f32; 16]| {
+        matrix
+            .iter()
+            .map(|value| (f64::from(*value) * 1000.0).round() as i64)
+            .collect()
+    };
     Outcome::Written(Scene {
         parts: parts.iter().map(|part| (*part).to_owned()).collect(),
         body_parts: body_parts.to_vec(),
         joints,
-        attached_under: attached_under.map(str::to_owned),
+        attachments: attachments
+            .iter()
+            .map(|(under, matrix)| ((*under).to_owned(), thousandths(matrix)))
+            .collect(),
     })
 }
+
+/// A matrix that moves by `offset` and turns by the columns `x`, `y` and `z`.
+const fn placed(x: [f32; 3], y: [f32; 3], z: [f32; 3], offset: [f32; 3]) -> [f32; 16] {
+    [
+        x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, z[0], z[1], z[2], 0.0, offset[0], offset[1],
+        offset[2], 1.0,
+    ]
+}
+
+/// The sword's place at joint 1, unturned.
+const SWORD_AT: [f32; 16] = placed(
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0],
+    [1.0, 2.0, 3.0],
+);
+/// The sword's place turned by 90 degrees about X, then 90 about Z: X goes to Y, Y to Z and Z
+/// to X.
+const SWORD_TURNED: [f32; 16] = placed(
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0],
+    [1.0, 0.0, 0.0],
+    [1.0, 2.0, 3.0],
+);
+/// The shield's place at joint 0, by the primary offsets' row 2.
+const SHIELD_AT: [f32; 16] = placed(
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0],
+    [4.0, 5.0, 6.0],
+);
 
 const ARMOURED: Fake = Fake {
     armour: Some(0),
@@ -599,16 +691,32 @@ const ARMED: Fake = Fake {
     sword: true,
     ..BODY_ONLY
 };
+const TURNED_AND_SHIELDED: Fake = Fake {
+    sword: true,
+    shield: true,
+    sword_rotation: [90.0, 0.0, 90.0],
+    ..BODY_ONLY
+};
 const NO_BODY: Fake = Fake {
     body: false,
     ..BODY_ONLY
 };
 
 #[rstest]
-#[case::one_part(BODY_ONLY, NPC, scene(&["body_pl000000_01"], &[1, 7], 2, None))]
-#[case::two_parts_on_one_skeleton(ARMOURED, NPC, scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1, 7], 2, None))]
-#[case::a_part_hidden_by_a_hide_word(HIDING, NPC, scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1], 2, None))]
-#[case::a_weapon_attached(ARMED, NPC, scene(&["body_pl000000_01", "wepmain_wp300014"], &[1, 7], 4, Some("body_pl000000_01/joint_1")))]
+#[case::one_part(BODY_ONLY, NPC, scene(&["body_pl000000_01"], &[1, 7], 2, &[]))]
+#[case::two_parts_on_one_skeleton(ARMOURED, NPC, scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1, 7], 2, &[]))]
+#[case::a_part_hidden_by_a_hide_word(HIDING, NPC, scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1], 2, &[]))]
+#[case::a_weapon_attached(ARMED, NPC, scene(&["body_pl000000_01", "wepmain_wp300014"], &[1, 7], 4, &[("body_pl000000_01/joint_1", SWORD_AT)]))]
+#[case::a_weapon_turned_about_x_then_z_and_a_shield_by_the_primary_offsets(
+    TURNED_AND_SHIELDED,
+    NPC,
+    scene(
+        &["body_pl000000_01", "wepmain_wp300014", "wepsub_wp301010"],
+        &[1, 7],
+        6,
+        &[("body_pl000000_01/joint_1", SWORD_TURNED), ("body_pl000000_01/joint_0", SHIELD_AT)],
+    )
+)]
 #[case::a_joint_off_the_skeleton(
     BENT,
     NPC,
