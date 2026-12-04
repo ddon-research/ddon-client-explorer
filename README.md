@@ -101,7 +101,9 @@ Blender 5.3.
 2. Edit each in Blender. For a motion, set the scene's Frame Rate to 30 before importing the
    document. Export as glTF into the mod's folder; for a model, with Attributes, Tangents and
    Include All Bone Influences on.
-   - A stage scene (`stage export`): move objects in the scene and export it over the scene's
+   - A stage scene (`stage export`): Blender includes only the scenery layer and excludes the
+     other layers' collections, so tick each in the Outliner before editing: an excluded
+     object's move is not written. Move objects in the scene and export it over the scene's
      own file (glTF Separate) with Custom Properties on, which keeps each object's record in
      its extras. A mesh is edited by exporting its model's objects alone (Selected Objects,
      with the model options above) over the model's own document, `<folder>/<name>.gltf`
