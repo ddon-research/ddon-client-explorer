@@ -5,7 +5,7 @@
       "description": "`rDDOModelMontageEm::COLOR_INFO`: one material's colours in a set.",
       "properties": {
         "albedo": {
-          "description": "`albedo`'s `x`, `y` and `z`, written to the same buffer's floats 1 to 3.",
+          "description": "`albedo`'s `x`, `y` and `z`, written to the material's `$Globals.fAlbedoColor`.",
           "items": {
             "anyOf": [
               {
@@ -27,7 +27,7 @@
           "type": "integer"
         },
         "specular": {
-          "description": "`specular`'s `x`, `y` and `z`, written to the material's constant buffer 0x7B2C216E\nfloats 40 to 42.",
+          "description": "`specular`'s `x`, `y` and `z`, written to the material's `$Globals.fSpecularColor`.",
           "items": {
             "anyOf": [
               {
