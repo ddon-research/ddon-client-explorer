@@ -1,8 +1,8 @@
 //! The classes of leading record tables (rArchiveListArray, rRigidBody, rSoundDirectionalSet,
 //! rSoundCurveSet, rStaminaDecTbl, rNpcLedgerList): their files are counted by version status,
-//! an object's archive is named through the archive lists, and the sound curve sets, a rigid
-//! body file, a job's stamina table and the NPC ledger are each read from a named file and
-//! written back.
+//! an object's archive is named through the archive lists, which write back, and the sound
+//! curve sets, a rigid body file, a job's stamina table and the NPC ledger are each read from
+//! a named file and written back.
 
 use crate::support::{FamilyInfo, rom, shown};
 use ddon_client::Layout;
@@ -51,10 +51,7 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
             );
             continue;
         };
-        let arc_path = list
-            .arc_path(found)
-            .expect("the path is a string")
-            .expect("the tag names a path");
+        let arc_path = list.arc_path(found).expect("the tag names a path");
         eprintln!(
             "conformance: tables: {object}: tag {tag:#010x} in {} ({} tags): {}, group {}, \
              type {}, {} nodes",
@@ -65,6 +62,11 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
             found.kind,
             found.node_num
         );
+        assert_eq!(
+            list.nodes(found).len(),
+            usize::try_from(found.node_num).expect("a usize")
+        );
+        assert_eq!(model.write(Layout::Pc), Ok(bytes), "{object}: writes back");
     }
 }
 
