@@ -212,12 +212,8 @@ impl Module {
         chosen_by: ChosenBy,
     ) -> String {
         let name = format!("{}ByDti", rust_type(base));
-        let none = (ChosenBy::Object == chosen_by).then(|| {
-            (
-                ddon_client::dti::class_id("MtObject"),
-                "None".to_owned(),
-            )
-        });
+        let none = (ChosenBy::Object == chosen_by)
+            .then(|| (ddon_client::dti::class_id("MtObject"), "None".to_owned()));
         let chosen: Vec<(u32, String)> = variants
             .iter()
             .zip(types)
@@ -248,7 +244,17 @@ impl Module {
         text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
         let _ = writeln!(text, "pub enum {candidate} {{");
         for (variant, ty) in variants.iter().zip(types) {
-            let _ = writeln!(text, "    /// `{}`.", variant.class);
+            let sources: Vec<String> = variant
+                .sources
+                .iter()
+                .map(|source| format!("`{source}`"))
+                .collect();
+            let cited = if sources.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", sources.join(", "))
+            };
+            let _ = writeln!(text, "    /// `{}`{cited}.", variant.class);
             let _ = writeln!(text, "    #[brw(magic = {})]", hex_u32(variant.id));
             let _ = writeln!(text, "    {}({ty}),", rust_type(&variant.class));
         }

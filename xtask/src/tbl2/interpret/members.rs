@@ -292,10 +292,21 @@ impl Interpreter<'_> {
                 offset: Some(0),
             };
             self.nested(frame, &nested, &mut sub, depth)?;
+            let declared = self
+                .source
+                .class(class)
+                .map(|(_, decl)| decl.header.clone());
+            let load = self
+                .source
+                .reader_method(class, "load")
+                .map(|(_, body)| body.file.clone());
+            let mut sources: Vec<String> = declared.into_iter().chain(load).collect();
+            sources.dedup();
             variants.push(super::Variant {
                 class: class.to_owned(),
                 id: ddon_client::dti::class_id(class),
                 fields: sub.out,
+                sources,
             });
         }
         Ok(variants)

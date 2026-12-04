@@ -1,12 +1,15 @@
 //! The rTbl2 tables: every class with loose files that the generated table reads round-trips
 //! every one of them (the whole folder's check), at least as many classes as below; the weather
-//! table and the pawns' actions, whose commands a DTI id chooses, are each read from a named
-//! file and written back.
+//! table, the pawns' actions and the pawns' priorities, whose commands a DTI id chooses, are
+//! each read from a named file and written back.
 
 use crate::support::{FamilyInfo, rom};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::tbl2::{CPawnActInterBaseByDti, CWeatherScriptCmdByDti, PawnAIAction, WeatherInfoTbl};
+use ddon_client::tbl2::{
+    CPawnActInterBaseByDti, CPrioThkCmdByDti, CWeatherScriptCmdByDti, PawnAIAction,
+    PriorityThink, WeatherInfoTbl,
+};
 use std::collections::BTreeMap;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
@@ -71,11 +74,46 @@ fn the_pawns_actions_give_their_interfaces_and_write_back() {
         .clone()
         .filter(|inter| inter.mp_cmd_inter == CPawnActInterBaseByDti::None)
         .count();
+    let photos: Vec<_> = inters
+        .clone()
+        .filter_map(|inter| match &inter.mp_cmd_inter {
+            CPawnActInterBaseByDti::CPawnActInterPhotoAction(photo) => Some(photo),
+            _ => None,
+        })
+        .collect();
     eprintln!(
-        "conformance: tbl2: pwact_tbl.paa: {} actions, {} interfaces, {none} without a command",
+        "conformance: tbl2: pwact_tbl.paa: {} actions, {} interfaces, {none} without a command, \
+         photo actions {photos:?}",
         records.len(),
         inters.count()
     );
-    assert_eq!(records.len(), 0x162);
+    assert_eq!(records.len(), 354);
+    assert_eq!(photos.len(), 1);
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn the_pawns_priorities_give_their_commands_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let bytes = std::fs::read(rom.join("pawn/pw/priothk.ptk")).expect("reads");
+    let model = PriorityThink::read(&bytes, Layout::Pc).expect("reads");
+    let codes = match &model {
+        PriorityThink::V47(table) => table.records.as_slice(),
+        PriorityThink::Unknown { .. } => &[],
+    };
+    let commands = codes.iter().flat_map(|code| &code.commands.0);
+    let photos = commands
+        .clone()
+        .filter(|command| matches!(command, CPrioThkCmdByDti::CPrioThkCmdIsPhotoAct(_)))
+        .count();
+    eprintln!(
+        "conformance: tbl2: priothk.ptk: {} codes, {} commands, {photos} photo action tests",
+        codes.len(),
+        commands.count()
+    );
+    assert_eq!(codes.len(), 192);
+    assert_ne!(photos, 0);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

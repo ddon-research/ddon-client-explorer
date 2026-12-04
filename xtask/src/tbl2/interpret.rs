@@ -61,12 +61,14 @@ pub(crate) enum Kind {
     },
 }
 
-/// One class a [`Kind::Classes`] element may be: its name, its DTI id and its `load`'s reads.
+/// One class a [`Kind::Classes`] element may be: its name, its DTI id, its `load`'s reads, and
+/// the files its declaration and its `load` come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Variant {
     pub(crate) class: String,
     pub(crate) id: u32,
     pub(crate) fields: Vec<Read>,
+    pub(crate) sources: Vec<String>,
 }
 
 /// One read: the member it fills, its kind and the member's offset in the record class.
