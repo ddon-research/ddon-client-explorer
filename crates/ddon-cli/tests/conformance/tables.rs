@@ -85,3 +85,66 @@ fn a_float_table_and_the_language_converter_give_their_records_and_write_back() 
     assert_eq!(resources, 33_717);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
+
+#[test]
+fn the_npc_motion_and_talk_lists_give_their_records_and_write_back() {
+    use ddon_client::emote_group::EmoteGroup;
+    use ddon_client::npc_emo_my_room::NpcEmoMyRoom;
+    use ddon_client::npc_mot_my_room::NpcMotMyRoom;
+    use ddon_client::npc_motion_set::NpcMotionSet;
+    use ddon_client::partner_pawn_talk::PartnerPawnTalk;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let bytes = read("MyRoom/etc/npc/EmoteGroup.peg");
+    let model = EmoteGroup::read(&bytes, Layout::Pc).expect("reads");
+    let groups: Vec<usize> = match &model {
+        EmoteGroup::V1(groups) => groups.groups.iter().map(|g| g.emotes.0.len()).collect(),
+        EmoteGroup::Unknown { .. } => vec![],
+    };
+    // 61 groups of 366 emotes; the first holds four.
+    assert_eq!(
+        (groups.len(), groups.iter().sum::<usize>(), groups.first()),
+        (61, 366, Some(&4))
+    );
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("MyRoom/etc/npc/NPCEmoMyRoom.nem");
+    let model = NpcEmoMyRoom::read(&bytes, Layout::Pc).expect("reads");
+    let emotes = match &model {
+        NpcEmoMyRoom::V2(emotes) => emotes.emotes.len(),
+        NpcEmoMyRoom::Unknown { .. } => 0,
+    };
+    assert_eq!(emotes, 70);
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("MyRoom/etc/npc/NPCMotMyRoom.nmm");
+    let model = NpcMotMyRoom::read(&bytes, Layout::Pc).expect("reads");
+    let sets: Vec<usize> = match &model {
+        NpcMotMyRoom::V4(sets) => sets.sets.iter().map(|s| s.motions.0.len()).collect(),
+        NpcMotMyRoom::Unknown { .. } => vec![],
+    };
+    // 21 sets of 142 motions.
+    assert_eq!((sets.len(), sets.iter().sum::<usize>()), (21, 142));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("game_common/etc/npc/NPCMotSet.nms");
+    let model = NpcMotionSet::read(&bytes, Layout::Pc).expect("reads");
+    let first = match &model {
+        NpcMotionSet::V14(types) => types.types.0.first().map(|sets| sets.sets.len()),
+        NpcMotionSet::Unknown { .. } => None,
+    };
+    // The first type holds 128 sets.
+    assert_eq!(first, Some(128));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("MyRoom/etc/npc/PartnerPawnTalk.ppt");
+    let model = PartnerPawnTalk::read(&bytes, Layout::Pc).expect("reads");
+    let groups: Vec<usize> = match &model {
+        PartnerPawnTalk::V1(groups) => groups.groups.iter().map(|g| g.talks.0.len()).collect(),
+        PartnerPawnTalk::Unknown { .. } => vec![],
+    };
+    // Six groups of 159 talks; the first holds twelve.
+    assert_eq!(
+        (groups.len(), groups.iter().sum::<usize>(), groups.first()),
+        (6, 159, Some(&12))
+    );
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}

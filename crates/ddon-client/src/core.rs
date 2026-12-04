@@ -22,7 +22,9 @@ pub use binary::{
 pub(crate) use binary::{at, position, refused, stream_end};
 pub(crate) use ddon_client_derive::model;
 pub use ddon_client_derive::{FieldTable, resource};
-pub(crate) use derived::{Ranged, derived, index_in, starts, write_checked, write_ranged};
+pub(crate) use derived::{
+    Ranged, derived, index_in, placed_refusal, placed_size, starts, write_checked, write_ranged,
+};
 pub use error::{emit_binrw, parse_binrw};
 pub use fields::{FieldRows, FieldTable, FieldType};
 pub use payload::{Payload, PayloadSize, SizedPayload};

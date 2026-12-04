@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List_Point": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/Point"
+      },
+      "type": "array"
+    },
+    "PlantTree": {
+      "description": "A plant tree file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V2": {
+              "$ref": "#/$defs/Trees"
+            }
+          },
+          "required": [
+            "V2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Point": {
+      "additionalProperties": false,
+      "description": "`rPlantTree::Tree::Point` as a file holds it.",
+      "properties": {
+        "angle": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "position": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "scale": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "angle",
+        "scale"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tree": {
+      "additionalProperties": false,
+      "description": "`rPlantTree::Tree` as a file holds it.",
+      "properties": {
+        "om_id": {
+          "description": "`mOmId`: the object the tree is.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "points": {
+          "$ref": "#/$defs/List_Point",
+          "description": "`mpPointList`: where the tree stands, `mPointListNum` points."
+        }
+      },
+      "required": [
+        "om_id",
+        "points"
+      ],
+      "type": "object"
+    },
+    "Trees": {
+      "additionalProperties": false,
+      "description": "Version 2's members: the tree count, the block's size, then the trees.",
+      "properties": {
+        "trees": {
+          "description": "`mpArray`: the trees, in the file's order.",
+          "items": {
+            "$ref": "#/$defs/Tree"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "trees"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rPlantTree"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "plant_tree": {
+              "$ref": "#/$defs/PlantTree"
+            }
+          },
+          "required": [
+            "plant_tree"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rPlantTree",
+  "type": "object"
+}

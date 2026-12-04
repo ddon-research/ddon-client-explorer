@@ -144,3 +144,43 @@ where
     }
     Ok(())
 }
+
+/// The bytes of the block a load constructs its records in: the records, `record` bytes each,
+/// rounded up to 16, then each record's list in turn, `element` bytes an item, the total
+/// rounded up to 16 after each list. Refused as an overflow of `what` past a `u32`.
+pub(crate) fn placed_size(
+    record: usize,
+    element: usize,
+    lists: impl ExactSizeIterator<Item = usize>,
+    what: &'static str,
+) -> Result<u32, Error> {
+    let bytes = |count: usize, size: usize| {
+        u64::try_from(count)
+            .unwrap_or(u64::MAX)
+            .saturating_mul(u64::try_from(size).unwrap_or(u64::MAX))
+    };
+    let rounded = |size: u64| size.saturating_add(15) & !15;
+    let records = rounded(bytes(lists.len(), record));
+    let size = lists.fold(records, |size, list| {
+        rounded(size.saturating_add(bytes(list, element)))
+    });
+    u32::try_from(size).map_err(|_| Error::Overflow { what })
+}
+
+/// The refusal of a block size at byte `at` that is not the `computed` one.
+pub(crate) fn placed_refusal(
+    what: &'static str,
+    at: usize,
+    found: u32,
+    computed: Result<u32, Error>,
+) -> Error {
+    match computed {
+        Ok(expected) => Error::Unexpected {
+            what,
+            at,
+            found: found.into(),
+            expected: expected.into(),
+        },
+        Err(error) => error,
+    }
+}
