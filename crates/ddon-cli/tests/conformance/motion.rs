@@ -624,14 +624,14 @@ fn every_motion_list_comes_back_byte_for_byte_with_no_model() {
 /// The attacks of the enemy em010100, a list the PS4 layout holds.
 const ATTACKS: &str = "EM/EM010100/obj/em/em010100/motion/em010100_at/em010100_at.lmt";
 
-/// The attack list's bytes and fields, or `None` without the client.
-fn attacks() -> Option<(Vec<u8>, Motions)> {
-    let rom = crate::support::rom()?;
+/// The attack list's bytes and fields, under the client's `rom` folder.
+fn attacks(rom: &Path) -> (Vec<u8>, Motions) {
     let bytes = std::fs::read(rom.join(ATTACKS)).expect("the list reads");
-    match MotionList::read(&bytes, Layout::Pc).expect("the list parses") {
-        MotionList::V67(motions) => Some((bytes, motions)),
-        MotionList::Unknown { version, .. } => panic!("a list of version {version}"),
-    }
+    let motions = match MotionList::read(&bytes, Layout::Pc).expect("the list parses") {
+        MotionList::V67(motions) => Some(motions),
+        MotionList::Unknown { .. } => None,
+    };
+    (bytes, motions.expect("a version 67 list"))
 }
 
 /// The name of a block's kind.
@@ -651,9 +651,10 @@ const fn block_kind(block: &MotionBlock) -> &'static str {
 
 #[test]
 fn an_enemy_s_attacks_read_as_fields_the_writer_places_where_the_file_has_them() {
-    let Some((bytes, motions)) = attacks() else {
+    let Some(rom) = crate::support::rom() else {
         return;
     };
+    let (bytes, motions) = attacks(&rom);
     let mut kinds = BTreeMap::new();
     for block in &motions.blocks {
         *kinds.entry(block_kind(block)).or_insert(0) += 1;
@@ -687,9 +688,10 @@ fn an_enemy_s_attacks_read_as_fields_the_writer_places_where_the_file_has_them()
 
 #[test]
 fn an_enemy_s_attacks_cross_to_the_ps4_layout_and_back() {
-    let Some((bytes, motions)) = attacks() else {
+    let Some(rom) = crate::support::rom() else {
         return;
     };
+    let (bytes, motions) = attacks(&rom);
     let pc = MotionList::V67(motions);
     let ps4 = pc.write(Layout::Ps4).expect("crosses to the PS4 layout");
     assert_ne!(ps4, bytes);
