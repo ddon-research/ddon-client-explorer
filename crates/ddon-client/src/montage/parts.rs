@@ -19,6 +19,8 @@
 
 use super::{HEADER, Montage};
 use crate::Error;
+use crate::core::{FieldTable, model};
+use binrw::binrw;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// `sizeof(PARTS)`.
@@ -29,15 +31,24 @@ pub(crate) const KIND_SIZE: usize = 32;
 const HIDDEN: u8 = 255;
 
 /// `rDDOModelMontage::PARTS`: one part of the model and the groups that draw it.
+#[derive(FieldTable)]
+#[field_table(record = "PARTS")]
+#[binrw]
+#[brw(little)]
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Part {
     /// `no`: the part number the model's primitives carry.
+    #[field(name = "no", member_offset = 0)]
     pub no: u16,
     /// `type`: the `kind` byte that chooses the part, 0 for a part no montage changes.
+    #[field(name = "type", member_offset = 2)]
     pub part_type: u16,
     /// `group`: the groups that draw the part, one bit each.
+    #[field(name = "group", member_offset = 4)]
     pub group: u32,
     /// `flg`.
+    #[field(name = "flg", member_offset = 8)]
     pub flg: u32,
 }
 
@@ -129,7 +140,7 @@ pub(crate) struct Tables<'a> {
     pub(crate) montage_max: u32,
 }
 
-impl<'a> Tables<'a> {
+impl Tables<'_> {
     /// `PARTS`, in file order: `parts_num` records from the `parts` offset.
     pub(crate) fn parts(&self) -> Result<Vec<Part>, Error> {
         let count =
@@ -188,14 +199,6 @@ impl<'a> Tables<'a> {
         let at = widen(pointer).checked_sub(self.header)?;
         let end = at.checked_add(KIND_SIZE)?;
         (pointer != 0 && end <= self.data.len()).then_some(at)
-    }
-
-    /// The `kind` bytes of the `MONTAGE` at `at` in the data.
-    pub(crate) fn kind_at(&self, at: usize) -> Option<&'a [u8; KIND_SIZE]> {
-        self.data
-            .get(at..at.checked_add(KIND_SIZE)?)?
-            .try_into()
-            .ok()
     }
 }
 
