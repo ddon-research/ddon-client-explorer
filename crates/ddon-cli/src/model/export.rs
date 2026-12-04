@@ -150,6 +150,7 @@ pub(super) fn export(
             stored: None,
             replaced: BTreeMap::new(),
             kept: Vec::new(),
+            extent: None,
         };
         match mesh(&mut builder, source, index, &mut map, &mut positions) {
             Ok((mesh, _)) if map.hidden.is_some() => map.mesh = Some(mesh.value()),
@@ -417,6 +418,12 @@ fn skin(builder: &mut Builder, model: &Model) -> Index<Skin> {
     })
 }
 
+/// `mine` added to the model's `positions`; where `mine` reach about `centre`.
+fn gathered(positions: &mut Vec<[f32; 3]>, mine: &[[f32; 3]], centre: [f32; 3]) -> Option<Extent> {
+    positions.extend(mine);
+    Extent::of(mine.iter(), centre)
+}
+
 /// Primitive `index`'s mesh, and whether its vertices are skinned.
 fn mesh(
     builder: &mut Builder,
@@ -454,7 +461,7 @@ fn mesh(
         if let (Semantic::Positions, attributes::Values::F32 { values, .. }) =
             (&attribute.semantic, &attribute.values)
         {
-            positions.extend(values.as_chunks::<3>().0);
+            map.extent = gathered(positions, values.as_chunks::<3>().0, centre(model));
         }
     }
     map.kept = invert::kept(&target, &mapped.attributes, &mapped.replaced, stored);

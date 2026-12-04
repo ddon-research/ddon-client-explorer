@@ -16,7 +16,8 @@
 //! sidecar lays them out, with its gaps. Otherwise they are laid out again, the primitives one
 //! after another (`vertex_ofs` 0, `vertex_base` the byte where its vertices start, `index_ofs`
 //! the index where its indices start), and the counts the header holds computed again. A
-//! position outside the model's box or sphere grows them to hold it, which for a skinned model
+//! position an edit moved past the model's box or sphere, a part's sphere or a boundary of its
+//! primitive computes them again from the positions ([`bounds`]), which for a skinned model
 //! scales its positions again.
 //!
 //! The joints are the nodes `joint_<n>`: a node's matrix replaces the stored one where their
@@ -25,11 +26,12 @@
 //! one the export wrote or the box grew.
 
 pub(super) mod absent;
+mod bounds;
 mod buffers;
 
-use super::export::{affine, centre, mode, quantised, unquantised};
+use super::export::{affine, mode, quantised, unquantised};
 use super::invert::{self, Skin, Table, Tables, Target};
-use super::sidecar::{Extent, FORMAT, PrimitiveMap, Sidecar, digest};
+use super::sidecar::{FORMAT, PrimitiveMap, Sidecar, digest};
 use super::{ImportError, ImportSource, Imported};
 use ddon_client::model::{Model, Primitive};
 use gltf::accessor::{DataType, Dimensions};
@@ -118,7 +120,7 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
             primitive.material_no = material;
         }
     }
-    grow_bounds(&mut model, &read, sidecar.positions.as_ref(), &mut notes);
+    bounds::compute(&mut model, &read, sidecar, &mut notes);
     inverse_matrices(&mut model, &sidecar.model, &inverse);
     let mut built = Vec::with_capacity(read.len());
     for (index, read) in read.iter().enumerate() {
@@ -603,48 +605,6 @@ fn custom<'s>(
         other => return Err(format!("an attribute of {other:?} values has no element")),
     };
     Ok(Table { width, values })
-}
-
-/// The box and sphere grown to hold every position, where the positions pass where the
-/// exported ones reached.
-fn grow_bounds(
-    model: &mut Model,
-    read: &[Option<Read>],
-    before: Option<&Extent>,
-    notes: &mut Vec<String>,
-) {
-    let positions = read
-        .iter()
-        .flatten()
-        .filter_map(|read| read.tables.get("POSITION"))
-        .flat_map(|table| table.values.as_chunks::<3>().0);
-    let Some(now) = Extent::of(positions, centre(model)) else {
-        return;
-    };
-    let passes = |axis: usize| {
-        before.is_none_or(|before| {
-            now.min[axis] < before.min[axis] || now.max[axis] > before.max[axis]
-        })
-    };
-    let mut grown_box = false;
-    for axis in (0..3).filter(|axis| passes(*axis)) {
-        if now.min[axis] < model.bounding_box[axis] {
-            model.bounding_box[axis] = now.min[axis];
-            grown_box = true;
-        }
-        if now.max[axis] > model.bounding_box[axis + 4] {
-            model.bounding_box[axis + 4] = now.max[axis];
-            grown_box = true;
-        }
-    }
-    let farther = before.is_none_or(|before| now.farthest > before.farthest);
-    if farther && now.farthest > model.bounding_sphere[3] {
-        model.bounding_sphere[3] = now.farthest;
-        notes.push("the bounding sphere grows to hold every position".to_owned());
-    }
-    if grown_box {
-        notes.push("the bounding box grows to hold every position".to_owned());
-    }
 }
 
 /// A primitive's vertex bytes: its attributes', a vertex's kept bytes where they still give

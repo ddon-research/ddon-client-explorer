@@ -74,8 +74,8 @@ pub struct ColorMap {
 }
 
 /// Where the glTF document's positions reach: their least and greatest coordinates, and the
-/// greatest distance of one from the centre of the model's sphere. An import grows the model's
-/// box and sphere only where its positions pass these.
+/// greatest distance of one from the centre of the model's sphere. An import computes the
+/// model's box and sphere again only where its positions pass these.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Extent {
@@ -136,6 +136,10 @@ pub struct PrimitiveMap {
     /// unit length, a tangent's fourth value), as stored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<Kept>,
+    /// Where its positions in the glTF document reach; `None` for none. An import computes its
+    /// boundaries again only where its positions pass these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extent: Option<Extent>,
     /// What an index of the glTF document adds to give the stored one: `vertex_ofs`.
     pub index_offset: u32,
     /// Why the primitive was not exported, where it was not.
