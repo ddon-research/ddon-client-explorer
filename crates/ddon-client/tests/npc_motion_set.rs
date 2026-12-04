@@ -68,7 +68,7 @@ fn a_motion_set_file_round_trips_with_each_type_s_block_size(
     let bytes = pc_round_trip(&model, &PS4_REFUSED);
     assert_eq!(bytes.len(), 8 + 8 * 8 + 11 * sets + 15 * motions);
     assert_eq!(&bytes[..8], b"nms\0\x0e\0\0\0", "the magic and the version");
-    let first = types.first().map_or(0, |sets| sets.len());
+    let first = types.first().map_or(0, Vec::len);
     assert_eq!(
         usize::try_from(word(&bytes, 8)),
         Ok(first),

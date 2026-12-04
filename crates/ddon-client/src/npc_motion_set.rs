@@ -16,10 +16,6 @@
 //! `mMotionNo` to `mDisableCancel` as `rNPCMotionSet.h` orders them). The writer computes the
 //! counts and the sizes, and the reader refuses another size. The PS4 build's records are 32
 //! and 24 bytes, so its `nSizeBinary` is another number and the PS4 layout is refused by name.
-#![expect(
-    clippy::unit_arg,
-    reason = "binrw passes the unit to a parser that takes no argument"
-)]
 
 use crate::Error;
 use crate::core::model;
