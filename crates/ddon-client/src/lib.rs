@@ -50,6 +50,7 @@
 //! - [`effect_provider`] (rEffectProvider)
 //! - [`effect_strip`] (rEffectStrip)
 //! - [`emote_group`] (rEmoteGroup)
+//! - [`enrich`], names for a document's stage numbers and quest ids
 //! - [`event_list`] (rEventParam's event register as a list of events)
 //! - [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList)
 //! - [`framed`], the classes whose own load reads a magic, a version and their members
@@ -146,6 +147,7 @@ pub mod effect_list;
 pub mod effect_provider;
 pub mod effect_strip;
 pub mod emote_group;
+pub mod enrich;
 pub mod event_list;
 pub mod field_area;
 mod float;
