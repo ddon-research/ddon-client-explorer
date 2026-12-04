@@ -15,6 +15,7 @@ binrw.workspace = true
 blowfish.workspace = true
 byteorder.workspace = true
 crc.workspace = true
+csv.workspace = true
 ddon-client-derive.workspace = true
 flate2.workspace = true
 glam.workspace = true
