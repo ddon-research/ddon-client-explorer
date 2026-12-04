@@ -1,6 +1,6 @@
 //! The bounds an import computes again from the document's positions, where they pass the
-//! stored ones: the model's box and sphere, each part's sphere and the boundaries of each
-//! primitive no joint moves.
+//! stored ones: the model's box and sphere, each part's sphere, each primitive's boundaries and
+//! each joint's radius.
 //!
 //! A value is kept as stored while the positions it bounds reach no farther than the exported
 //! ones (the sidecar's extents), so an unedited model keeps its own. Where an edit moved a
@@ -13,16 +13,23 @@
 //! | the model's sphere | its centre kept, its radius the farthest position's distance |
 //! | a part's sphere | the middle of its primitives' positions' box, the farthest's distance |
 //! | a boundary of joint 255 | its box the primitive's positions', its sphere the box's middle and the farthest's distance, its oriented box that box unrotated |
+//! | a boundary of another joint | the same over the positions any weight puts on the joint, in its space |
+//! | a joint's radius | grown to the distance from the joint of each moved position it weights |
 //!
 //! Every client file's boundary of joint 255 holds the box and sphere this computes from its
 //! primitive's positions in 147,127 of 150,506, and 60,209 of 70,718 parts a sphere centred on
-//! the box's middle. A boundary of another joint lies in that joint's space and keeps its
-//! stored values.
+//! the box's middle. A boundary of another joint lies in that joint's space, a position times
+//! the joint's inverse bind matrix, and no rule gives its stored values exactly: the client
+//! reads only its sphere's centre there, for the depth of a sorted primitive, so the box of the
+//! weighted positions in that space stands for it once an edit passes it. A skinned model is
+//! culled by its joints' positions and radii, so a joint's radius grows to cover every moved
+//! position the joint weights, at its distance in the joint's space, and never shrinks.
 
-use super::Read;
-use crate::model::export::centre;
+use super::{Read, influences};
+use crate::model::export::{centre, unquantised};
 use crate::model::sidecar::{Extent, Sidecar};
-use ddon_client::model::{Boundary, Model};
+use ddon_client::model::{Boundary, Model, Primitive};
+use std::collections::BTreeSet;
 
 /// `BOUNDARY_INFO::joint` of a primitive's boundary that no joint moves.
 const NO_JOINT: u32 = 255;
@@ -106,8 +113,10 @@ pub(super) fn compute(
     model: &mut Model,
     read: &[Option<Read>],
     sidecar: &Sidecar,
+    given: &[Option<[f32; 16]>],
     notes: &mut Vec<String>,
 ) {
+    let spaces = joint_spaces(&sidecar.model, given);
     model_bounds(model, read, sidecar.positions.as_ref(), notes);
     let boxes: Vec<Option<Box3>> = read
         .iter()
@@ -143,6 +152,7 @@ pub(super) fn compute(
             "{moved} primitive boundaries are computed again from their positions"
         ));
     }
+    joint_bounds(model, read, sidecar, &moved_primitives, &spaces, notes);
     let mut parts = 0;
     for part in &mut model.parts {
         let theirs = || {
@@ -176,6 +186,135 @@ pub(super) fn compute(
             "{parts} part spheres are computed again from their positions"
         ));
     }
+}
+
+/// The boundaries of joints other than 255 computed again, and the joints' radii grown, over
+/// the primitives `moved_primitives` marks.
+fn joint_bounds(
+    model: &mut Model,
+    read: &[Option<Read>],
+    sidecar: &Sidecar,
+    moved_primitives: &[bool],
+    spaces: &[[f32; 16]],
+    notes: &mut Vec<String>,
+) {
+    let mut reach = vec![0.0_f32; spaces.len()];
+    let mut boundaries = 0;
+    for (index, (primitive, read)) in model.primitives.iter_mut().zip(read).enumerate() {
+        if let (Some(read), Some(true)) = (read, moved_primitives.get(index)) {
+            let extent = sidecar.primitives.get(index).and_then(|map| map.extent);
+            boundaries += skinned(primitive, read, extent, spaces, &mut reach);
+        }
+    }
+    if boundaries > 0 {
+        notes.push(format!(
+            "{boundaries} joint boundaries are computed again from their positions"
+        ));
+    }
+    let grown: Vec<String> = model
+        .joints
+        .iter_mut()
+        .zip(&reach)
+        .enumerate()
+        .filter(|(_, (joint, reach))| **reach > joint.radius)
+        .map(|(index, (joint, reach))| {
+            let note = format!("joint {index} from {} to {reach}", joint.radius);
+            joint.radius = *reach;
+            note
+        })
+        .collect();
+    if !grown.is_empty() {
+        notes.push(format!(
+            "joint radii grow to cover the moved positions: {}",
+            grown.join(", ")
+        ));
+    }
+}
+
+/// Each joint's inverse bind matrix as it takes a position of the document: the skin's where
+/// it gives one, else the stored one with `written`'s position scale divided out.
+fn joint_spaces(written: &Model, given: &[Option<[f32; 16]>]) -> Vec<[f32; 16]> {
+    let quantisation = written.quantisation();
+    written
+        .joints
+        .iter()
+        .enumerate()
+        .map(|(index, joint)| {
+            given
+                .get(index)
+                .copied()
+                .flatten()
+                .unwrap_or_else(|| unquantised(&joint.inverse, quantisation))
+        })
+        .collect()
+}
+
+/// `position` times the column-major `matrix`.
+fn transformed(matrix: &[f32; 16], position: &[f32; 3]) -> [f32; 3] {
+    [0, 1, 2].map(|row| {
+        matrix[row] * position[0]
+            + matrix[4 + row] * position[1]
+            + matrix[8 + row] * position[2]
+            + matrix[12 + row]
+    })
+}
+
+/// The skinned bounds of a moved primitive whose sidecar extent is `extent`: each position past
+/// it reaches, in `reach`, its distance from each joint that weights it, and each boundary of a
+/// joint such a position weights is computed again in that joint's space where the weighted
+/// positions pass it. How many boundaries were.
+fn skinned(
+    primitive: &mut Primitive,
+    read: &Read,
+    extent: Option<Extent>,
+    spaces: &[[f32; 16]],
+    reach: &mut [f32],
+) -> usize {
+    let positions = positions(read);
+    let weights: Vec<Vec<u32>> = (0..positions.len())
+        .map(|vertex| influences(&read.tables, vertex).into_keys().collect())
+        .collect();
+    let past = |position: &[f32; 3]| {
+        position.iter().all(|v| v.is_finite())
+            && extent.is_none_or(|extent| {
+                (0..3).any(|axis| {
+                    position[axis] < extent.min[axis] || position[axis] > extent.max[axis]
+                })
+            })
+    };
+    let mut moved_joints = BTreeSet::new();
+    for (position, joints) in positions.iter().zip(&weights).filter(|(p, _)| past(p)) {
+        for joint in joints {
+            let at = usize::try_from(*joint).unwrap_or(usize::MAX);
+            if let (Some(space), Some(reach)) = (spaces.get(at), reach.get_mut(at)) {
+                *reach = reach.max(farthest([transformed(space, position)].iter(), [0.0; 3]));
+                moved_joints.insert(*joint);
+            }
+        }
+    }
+    let mut again = 0;
+    for boundary in primitive
+        .boundaries
+        .iter_mut()
+        .filter(|boundary| boundary.joint != NO_JOINT && moved_joints.contains(&boundary.joint))
+    {
+        let Some(space) = usize::try_from(boundary.joint)
+            .ok()
+            .and_then(|at| spaces.get(at))
+        else {
+            continue;
+        };
+        let local: Vec<[f32; 3]> = positions
+            .iter()
+            .zip(&weights)
+            .filter(|(_, joints)| joints.contains(&boundary.joint))
+            .map(|(position, _)| transformed(space, position))
+            .collect();
+        if let Some(found) = Box3::of(local.iter()) {
+            again += usize::from(boundary_again(boundary, found, &local));
+        }
+    }
+    again
 }
 
 /// The model's box computed again where the positions pass where the exported ones reached,

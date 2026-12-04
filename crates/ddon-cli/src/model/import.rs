@@ -120,7 +120,7 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
             primitive.material_no = material;
         }
     }
-    bounds::compute(&mut model, &read, sidecar, &mut notes);
+    bounds::compute(&mut model, &read, sidecar, &inverse, &mut notes);
     inverse_matrices(&mut model, &sidecar.model, &inverse);
     let mut built = Vec::with_capacity(read.len());
     for (index, read) in read.iter().enumerate() {

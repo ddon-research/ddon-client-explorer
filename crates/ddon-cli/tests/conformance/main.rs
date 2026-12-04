@@ -2,8 +2,8 @@
 //! class the schema knows has its files, and a file of a class whose PS4 layout differs (XFS,
 //! rTexture, rGUIMessage…) crosses to it and back, but for the rMotionList files its PS4 writer
 //! refuses by name; every loose file imports back from its JSON and YAML export; the classes
-//! with files and no reader are listed in `unread.txt`, and no class joins them. That every loose file
-//! writes back byte for byte is the `verify` command's check, not this suite's. Each family's
+//! with files and no reader are exactly those `unread.txt` lists. That every loose
+//! file writes back byte for byte is the `verify` command's check, not this suite's. Each family's
 //! own checks are in its module, with what it adds to these (its classes counted by version
 //! status, crossed, or read beside `rom`). Without the folder each test reports `unavailable`
 //! and checks nothing.
@@ -85,14 +85,13 @@ fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static st
         .collect()
 }
 
-/// The classes that may have files under `rom` and no reader, one per line: a class with
-/// files and no reader that the list does not name fails the row, so nothing joins them. A
-/// line whose class has a reader is reported and goes whenever the list is next edited; a new
-/// reader need not touch the list.
+/// The classes that have files under `rom` and no reader, one per line: the row fails on a class
+/// with files and no reader that the list does not name, and on a line whose class has a reader
+/// or no file, so the list holds exactly the classes still unread.
 const UNREAD_CLASSES: &str = include_str!("unread.txt");
 
 #[test]
-fn the_classes_with_files_and_no_reader_only_fall() {
+fn the_classes_with_files_and_no_reader_are_the_listed_ones() {
     let Some((rom, _)) = walked() else {
         return;
     };
@@ -117,13 +116,12 @@ fn the_classes_with_files_and_no_reader_only_fall() {
     );
     let listed: BTreeSet<&str> = UNREAD_CLASSES.lines().collect();
     let found: BTreeSet<&str> = unread.iter().filter_map(|line| line.class).collect();
-    for class in listed.difference(&found) {
-        eprintln!("conformance: unread list: {class} has a reader or no file: its line can go");
-    }
+    let read: Vec<&str> = listed.difference(&found).copied().collect();
     let unlisted: Vec<&str> = found.difference(&listed).copied().collect();
     assert!(
-        unlisted.is_empty(),
-        "classes with files and no reader that `unread.txt` does not list: {unlisted:?}"
+        unlisted.is_empty() && read.is_empty(),
+        "classes with files and no reader that `unread.txt` does not list: {unlisted:?}; \
+         classes it lists that have a reader or no file: {read:?}"
     );
 }
 
