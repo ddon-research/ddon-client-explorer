@@ -114,7 +114,10 @@ fn a_grass_round_trips(#[case] field: Field, #[case] clusters: u32, #[case] sett
     assert_eq!(word(&bytes, cluster_count), clusters, "the cluster count");
     assert_eq!(word(&bytes, setting_count), settings, "the setting count");
     assert_eq!(&bytes[6..8], &field.dummy.to_le_bytes(), "the dummy");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -203,7 +206,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[6..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(4049));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(4049)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -167,7 +167,7 @@ fn class(module: &mut Module, row: &FramedRow, framed: &Framed, name: &str) {
     );
     let _ = writeln!(
         text,
-        "#[resource(class = {:?}, ext = {:?}, magic = {}, ps4 = Ps4Route::Same, season2 = V{version})]",
+        "#[resource(class = {:?}, ext = {:?}, magic = {}, ps4 = Ps4Route::Same)]",
         row.class,
         row.extension,
         hex_u32(compared.magic)

@@ -301,7 +301,7 @@ fn a_table_in_a_namespace_is_a_type_of_its_parts() {
 fn an_rtable_is_written_with_its_magic_and_a_u16_version() {
     let text = super::emit::table(&table_rows(GUARDED));
     for line in [
-        "magic = 0x004c_4254_u32, ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V259)]",
+        "magic = 0x004c_4254_u32, ps4 = Ps4Route::Same, family = Family::Tbl2)]",
         "    #[brw(magic = 259u16)]",
         "    V259(Tbl2Body<GoodsHead, CGoods>),",
         "    Unknown { version: u16, bytes: Rest },",

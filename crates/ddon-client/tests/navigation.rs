@@ -147,7 +147,10 @@ fn a_mesh_round_trips(#[case] mesh: Mesh, #[case] nodes: u32, #[case] words: u32
     assert_eq!(word(&bytes, 0), 0x0056_414e, "the magic");
     assert_eq!(word(&bytes, 12), words, "attributeBuffer");
     assert_eq!(word(&bytes, 16 + 4 + 14 + 1 + 4), nodes, "mNumberOfNode");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -212,7 +215,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(34));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(34)
+    );
     assert_eq!(model.mesh(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

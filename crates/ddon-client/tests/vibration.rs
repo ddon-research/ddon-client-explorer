@@ -83,7 +83,10 @@ fn a_vibration_file_round_trips(#[case] list: Vec<Entry>, #[case] params: usize)
         Ok(count),
         "ListNum"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -175,7 +178,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x2011_0823));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x2011_0823)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

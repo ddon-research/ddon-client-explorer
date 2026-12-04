@@ -118,7 +118,10 @@ fn a_file_round_trips_in_both_layouts(#[case] model: RigidBody, #[case] num_para
     assert_eq!(pc.len(), 0x30 + 0xb0 * records + 0x10 * geometries + rest);
     let ps4 = model.write(Layout::Ps4).expect("widens");
     assert_eq!(ps4.len(), 0x30 + 0xb8 * records + 0x18 * geometries + rest);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]

@@ -62,7 +62,10 @@ fn a_converter_round_trips_12_bytes_a_resource(#[case] resources: u32) {
     assert_eq!((word(&bytes, 0), word(&bytes, 4)), (1, resources));
     assert_eq!(word(&bytes, 8 + 2 * 254), 0x8001_0000, "topOfs[255]");
     assert_eq!(word(&bytes, 0x208), 7, "nodeNum[0]");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -101,7 +104,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[4..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -1,0 +1,26 @@
+[package]
+name = "ddon-schema"
+description = "Dragon's Dogma Online's resource classes: each class's model, read and write in both client layouts, the catalog of classes and the DTI class table"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+binrw.workspace = true
+crc.workspace = true
+ddon-schema-api.workspace = true
+glam.workspace = true
+half.workspace = true
+schemars.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -92,7 +92,10 @@ fn a_table_round_trips_351_bytes_a_record(#[case] records: Vec<OmParam>, #[case]
     let bytes = round_trip(&table(records));
     assert_eq!(bytes.len(), len);
     assert_eq!(word(&bytes, 8) as usize, count);
-    assert_eq!(table(vec![]).version_status(), VersionStatus::Season2);
+    assert_eq!(
+        table(vec![]).version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -163,7 +166,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[6..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(55));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(55)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

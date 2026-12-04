@@ -135,7 +135,10 @@ fn another_version_is_kept_as_bytes() {
     let mut changed = bytes;
     changed[8..10].copy_from_slice(&35u16.to_le_bytes());
     let read = ShaderPackage::read(&changed, Layout::Pc).expect("reads");
-    assert_eq!(read.version_status(), VersionStatus::Unknown(35));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(35)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(changed));
 }
 

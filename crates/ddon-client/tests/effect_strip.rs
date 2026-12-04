@@ -55,7 +55,10 @@ fn a_strip_round_trips_its_header_and_its_buffer(#[case] len: u8) {
     assert_eq!(word(&bytes, 8), u32::from(len), "ParamBuffSize");
     let counts = [16, 20, 24, 28].map(|at| word(&bytes, at));
     assert_eq!(counts, [1, 2, 9, 3], "the four counts");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -70,7 +73,10 @@ fn a_2d_effect_round_trips_its_header_and_its_buffer(#[case] len: u8) {
     assert_eq!(word(&bytes, 8), u32::from(len), "ParamBuffSize");
     assert_eq!(word(&bytes, 12), 3, "ListNum");
     assert_eq!(word(&bytes, 16), 30.0_f32.to_bits(), "BaseFps");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -121,11 +127,17 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x2008_0911));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x2008_0911)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
     let (read, bytes) = with_version(&effect(buffer(4)), 0x2012_0305);
     let model = read.expect("reads");
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x2012_0305));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x2012_0305)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

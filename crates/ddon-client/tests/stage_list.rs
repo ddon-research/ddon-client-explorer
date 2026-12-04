@@ -38,7 +38,10 @@ fn list(stages: Vec<Info>) -> StageList {
 fn a_list_round_trips_17_bytes_a_stage(#[case] stages: Vec<Info>, #[case] len: usize) {
     let model = list(stages);
     assert_eq!(round_trip(&model).len(), len);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -81,8 +84,11 @@ fn another_version_is_kept_as_bytes() {
         }
     );
     assert_eq!(
-        (word(&bytes, 4), model.version_status()),
-        (33, VersionStatus::Unknown(33))
+        (
+            word(&bytes, 4),
+            model.version_status(&ddon_client::Layout::Pc.into())
+        ),
+        (33, VersionStatus::Uncited(33))
     );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

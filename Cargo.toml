@@ -1,6 +1,8 @@
 [workspace]
 members = [
-    "crates/ddon-client-derive",
+    "crates/ddon-schema-derive",
+    "crates/ddon-schema-api",
+    "crates/ddon-schema",
     "crates/ddon-client",
     "crates/ddon-client-fs",
     "crates/ddon-cli",
@@ -21,7 +23,9 @@ publish = false
 
 [workspace.dependencies]
 ddon-client = { path = "crates/ddon-client" }
-ddon-client-derive = { path = "crates/ddon-client-derive" }
+ddon-schema-derive = { path = "crates/ddon-schema-derive" }
+ddon-schema-api = { path = "crates/ddon-schema-api" }
+ddon-schema = { path = "crates/ddon-schema" }
 ddon-client-fs = { path = "crates/ddon-client-fs" }
 ddon-cli = { path = "crates/ddon-cli" }
 ddon-render = { path = "crates/ddon-render" }

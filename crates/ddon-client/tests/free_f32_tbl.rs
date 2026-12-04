@@ -56,7 +56,10 @@ fn a_table_round_trips_in_the_pc_layout(#[case] tags: u32) {
     let read = FreeF32Tbl::read(&bytes, Layout::Pc).expect("reads");
     assert_eq!(read, model);
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     let json = serde_json::to_string(&model).expect("serializes");
     assert_eq!(serde_json::from_str::<FreeF32Tbl>(&json).ok(), Some(model));
 }
@@ -105,7 +108,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[4..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(3));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(3)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -269,7 +269,10 @@ fn a_layout_round_trips(#[case] model: StageLayout) {
         Ok(infos.records.len()),
         "the record count"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -317,7 +320,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x74));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x74)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -127,7 +127,10 @@ fn an_enemys_parameters_round_trip(
     let bytes = round_trip(&model);
     assert_eq!(bytes[FLAG], flag, "mFlgEnemyFly");
     assert_eq!(bytes.len(), length);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -188,7 +191,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(11));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(11)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

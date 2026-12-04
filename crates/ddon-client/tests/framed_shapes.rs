@@ -98,7 +98,10 @@ fn a_u16_version_round_trips(#[case] records: u32) {
     assert_eq!(word(&bytes, 0), 0x0051_544a, "JTQ\\0");
     assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 1, "the version");
     assert_eq!(bytes.len(), 10 + 4 * records as usize);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -111,7 +114,10 @@ fn another_u16_version_is_kept_as_bytes() {
         bytes: Rest(bytes[6..].to_vec()),
     };
     assert_eq!(model, kept);
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 
@@ -124,7 +130,10 @@ fn a_load_that_compares_nothing_keeps_every_word(#[case] records: u32) {
     let bytes = round_trip(&model);
     assert_eq!((word(&bytes, 0), word(&bytes, 4)), (0x004d_4150, 3));
     assert_eq!(word(&bytes, 8), records, "the record count");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -211,7 +220,10 @@ fn a_tutorial_quest_group_file_round_trips_with_its_counts(
     assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 1, "the version");
     assert_eq!(word(&bytes, 6), records, "the group count");
     assert_eq!(bytes.len(), size);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -223,7 +235,10 @@ fn another_u32_version_is_kept_as_bytes() {
         bytes: Rest(bytes[8..].to_vec()),
     };
     assert_eq!(model, kept);
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

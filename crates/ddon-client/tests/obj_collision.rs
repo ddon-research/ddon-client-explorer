@@ -58,7 +58,10 @@ fn a_collision_round_trips_the_same_in_both_layouts(#[case] nodes: u16) {
     let pc = round_trip(&model);
     assert_eq!(model.write(Layout::Ps4), Ok(pc.clone()));
     assert_eq!(pc.len(), 8 + 8 + 8 + usize::from(nodes) * (8 + 16) + 8);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -84,8 +87,8 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u16) {
         }
     );
     assert_eq!(
-        read.version_status(),
-        VersionStatus::Unknown(version.into())
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version.into())
     );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }

@@ -58,7 +58,10 @@ fn a_sub_mixer_round_trips(#[case] model: SoundSubMixer, #[case] faders: u8) {
     );
     assert_eq!(bytes.len(), FADER_COUNT + 4 + FADER * usize::from(faders));
     assert_eq!(&bytes[10..12], &[0, 0], "the padding before the presets");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -101,7 +104,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

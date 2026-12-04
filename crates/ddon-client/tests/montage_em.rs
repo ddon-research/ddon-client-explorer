@@ -119,7 +119,10 @@ const B: ([u8; 32], i8) = ([1; 32], 0);
 fn a_montage_round_trips_and_crosses_to_the_ps4_layout(#[case] shape: Shape<'_>) {
     let model = em(&shape);
     let pc = round_trip(&model);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
     assert_eq!(&pc[..8], b"DME\0\x02\0\0\0");
     let ps4 = model.write(Layout::Ps4).expect("widens");
     assert_eq!(word(&ps4, 0x20), 0x40, "parts after the PS4 header");
@@ -138,7 +141,10 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u32) {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(read.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 

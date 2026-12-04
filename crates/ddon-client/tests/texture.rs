@@ -124,13 +124,16 @@ fn a_malformed_file_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] ex
 }
 
 #[rstest]
-#[case::with_srgb(texture(2, 1, 1), VersionStatus::Season2)]
-#[case::without_srgb(Texture::Va09d(image(2, 1, 1)), VersionStatus::Other(0xa09d))]
+#[case::with_srgb(texture(2, 1, 1), VersionStatus::Expected)]
+#[case::without_srgb(Texture::Va09d(image(2, 1, 1)), VersionStatus::Expected)]
 fn each_version_the_game_takes_has_its_status(
     #[case] texture: Texture,
     #[case] status: VersionStatus,
 ) {
-    assert_eq!(texture.version_status(), status);
+    assert_eq!(
+        texture.version_status(&ddon_client::Layout::Pc.into()),
+        status
+    );
 }
 
 #[rstest]
@@ -147,8 +150,8 @@ fn a_texture_of_another_version_reads_as_bytes(#[case] version: u16) {
     assert_eq!(read.as_ref(), Ok(&expected));
     assert_eq!(expected.image(), None);
     assert_eq!(
-        expected.version_status(),
-        VersionStatus::Unknown(version.into())
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version.into())
     );
     assert_eq!(expected.write(Layout::Pc), Ok(bytes));
 }
@@ -251,7 +254,10 @@ fn a_target_round_trips_the_same_in_both_layouts(#[case] target: RenderTarget) {
     assert_eq!(pc.len(), 16);
     assert_eq!(word(&pc, 0), render_target::MAGIC);
     assert_eq!(target.write(Layout::Ps4), Ok(pc));
-    assert_eq!(target.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        target.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -274,7 +280,10 @@ fn a_target_of_another_version_reads_as_bytes() {
         bytes: Rest(bytes[6..].to_vec()),
     };
     assert_eq!(read, Ok(expected.clone()));
-    assert_eq!(expected.version_status(), VersionStatus::Unknown(0x9d));
+    assert_eq!(
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x9d)
+    );
     assert_eq!(expected.write(Layout::Pc), Ok(bytes));
 }
 

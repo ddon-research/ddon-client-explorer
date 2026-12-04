@@ -5,6 +5,7 @@
 //! ```yaml
 //! class: rAchievement
 //! layout: pc
+//! build: null
 //! data:
 //!   tbl2: { achievement: { V2: { head: null, records: [{ id: 1, … }] } } }
 //! ```
@@ -34,13 +35,14 @@ mod schema;
 pub use schema::json_schemas;
 
 use clap::ValueEnum;
-use ddon_client::Layout;
 use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
+use ddon_client::core::ReadContext;
 use ddon_client::core::{Family, Resource, Rest};
 use ddon_client::enrich::{Enricher, Named, Unnamed};
 use ddon_client::material::{EffectNames, Material, NamedMaterial};
 use ddon_client::shader::Effect;
 use ddon_client::texture::{Header, Image, ShFactor, Texture};
+use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use schemars::JsonSchema;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -107,6 +109,10 @@ pub enum DocumentError {
 struct Document<D = Data> {
     class: String,
     layout: Layout,
+    /// The client build's number the file was read in, `null` where it is not known; a
+    /// document without one imports as one whose build is not known.
+    #[serde(default)]
+    build: Option<BuildNumber>,
     data: D,
     /// An rMaterial's materials, each with its states named by the effect file; a view of
     /// `data` the import ignores.
@@ -328,6 +334,7 @@ pub fn export_viewed(
     let document = Document {
         class: format.class.to_owned(),
         layout,
+        build: None,
         data,
         named,
         enriched,
@@ -366,24 +373,28 @@ pub fn import(
     let format = catalog::by_class(&document.class)
         .ok_or_else(|| DocumentError::UnknownClass(document.class.clone()))?;
     let layout = layout.unwrap_or(document.layout);
+    let ctx = ReadContext::new(ClientBuild {
+        platform: Platform::of(layout),
+        number: document.build,
+    });
     let bytes = match (format.kind, document.data) {
         (Kind::Resource(ResourceId::Texture), Data::Texture(texture)) => {
-            texture.texture(pixels)?.write(layout)?
+            texture.texture(pixels)?.write(&ctx)?
         }
         (Kind::Resource(id), Data::Tbl2(model))
             if format.family == Family::Tbl2 && model.id() == id =>
         {
-            model.write(layout)?
+            model.write(&ctx)?
         }
         (Kind::Resource(id), Data::Xfs(model))
             if format.family == Family::Xfs && model.id() == id =>
         {
-            model.write(layout)?
+            model.write(&ctx)?
         }
         (Kind::Resource(id), Data::Single(model))
             if !matches!(format.family, Family::Tbl2 | Family::Xfs) && model.id() == id =>
         {
-            model.write(layout)?
+            model.write(&ctx)?
         }
         (_, data) => {
             return Err(DocumentError::Family {

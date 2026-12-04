@@ -122,7 +122,7 @@ fn a_checked_load_reads_its_members(#[case] load: &str) {
     let text = table(&rows);
     for expected in [
         "#[resource(class = \"rThing\", ext = \"thg\", magic = 0x0047_4854_u32, \
-         ps4 = Ps4Route::Same, season2 = V15)]",
+         ps4 = Ps4Route::Same)]",
         "    #[brw(magic = 15u32)]\n    V15(Box<ThingV15>),",
         "            Thing(crate::framed::Thing);",
     ] {

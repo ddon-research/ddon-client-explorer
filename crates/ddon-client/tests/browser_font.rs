@@ -50,7 +50,10 @@ fn a_font_round_trips(#[case] texels: Vec<u8>) {
         u32::try_from(len).expect("few"),
         "mFontSize"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -80,7 +83,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[4..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(7));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(7)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -85,7 +85,10 @@ fn a_package_round_trips_and_crosses_layouts(#[case] package: GuiMessage) {
         .expect("crosses to the PS4");
     let back = GuiMessage::read(&ps4, Layout::Ps4).and_then(|read| read.write(Layout::Pc));
     assert_eq!(back, Ok(pc));
-    assert_eq!(package.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        package.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -148,7 +151,10 @@ fn a_malformed_package_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case]
 fn a_package_of_another_version_reads_as_bytes() {
     let bytes = set_u32(package(1, 1).write(Layout::Pc).expect("writes"), 4, 0x10301);
     let model = GuiMessage::read(&bytes, Layout::Pc).expect("reads");
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x10301));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x10301)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 
@@ -363,7 +369,7 @@ fn quest_texts_round_trip(#[case] texts: QuestText, #[case] size: usize) {
 #[case::empty(|_: Vec<u8>| Vec::new(), Err(Error::Truncated { what: "rQuestTextData", at: 0 }))]
 #[case::another_version(
     |mut bytes: Vec<u8>| { bytes[4] = 1; bytes },
-    Ok(VersionStatus::Unknown(1))
+    Ok(VersionStatus::Uncited(1))
 )]
 #[case::a_count_past_the_texts(
     |mut bytes: Vec<u8>| { bytes[8] = 3; bytes },
@@ -379,7 +385,11 @@ fn quest_texts_other_bytes(
 ) {
     let bytes = spoil(texts(2).write(Layout::Pc).expect("writes"));
     let read = QuestText::read(&bytes, Layout::Pc);
-    assert_eq!(read.clone().map(|model| model.version_status()), expected);
+    assert_eq!(
+        read.clone()
+            .map(|model| model.version_status(&ddon_client::Layout::Pc.into())),
+        expected
+    );
     if let Ok(model) = read {
         assert_eq!(model.write(Layout::Pc), Ok(bytes));
     }

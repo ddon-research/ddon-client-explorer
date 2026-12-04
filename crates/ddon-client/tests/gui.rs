@@ -303,7 +303,10 @@ fn an_unknown_version_is_kept_as_bytes() {
             ..
         }
     ));
-    assert_eq!(read.version_status(), VersionStatus::Unknown(0x21f12));
+    assert_eq!(
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x21f12)
+    );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 

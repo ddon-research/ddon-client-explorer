@@ -95,9 +95,23 @@ fn a_crossing_or_refused_class_names_its_route(#[case] class: &str, #[case] name
 #[case::a_u16_version("rMotionList", Some(67))]
 #[case::no_version_word("rSoundSourceMSADPCM", None)]
 #[case::an_xfs_classs_minor("rAIFSM", Some(2))]
-fn a_class_names_its_season2_version(#[case] class: &str, #[case] expected: Option<u32>) {
+fn a_class_cites_its_version_for_the_season2_builds(
+    #[case] class: &str,
+    #[case] expected: Option<u32>,
+) {
     let info = catalog::by_class(class).expect("a known class");
-    assert_eq!(info.season2_version, expected);
+    let cited: Vec<_> = info
+        .versions
+        .iter()
+        .map(|version| (version.word, version.builds))
+        .collect();
+    assert_eq!(
+        cited,
+        expected
+            .map(|word| (word, ddon_client::SEASON2))
+            .into_iter()
+            .collect::<Vec<_>>()
+    );
 }
 
 #[rstest]
@@ -148,8 +162,12 @@ fn a_resource_reads_through_its_id_and_writes_back() {
     let read = id.read(&bytes, Layout::Pc).expect("it reads");
     assert_eq!(read, AnyResource::EffectProvider(provider));
     assert_eq!(
-        (read.id(), read.class(), read.version_status()),
-        (id, "rEffectProvider", VersionStatus::Season2)
+        (
+            read.id(),
+            read.class(),
+            read.version_status(&ddon_client::Layout::Pc.into())
+        ),
+        (id, "rEffectProvider", VersionStatus::Expected)
     );
     assert_eq!(read.write(Layout::Pc), Ok(bytes.clone()));
     assert_eq!(info.convert(&bytes, Layout::Pc, Layout::Ps4), Ok(bytes));

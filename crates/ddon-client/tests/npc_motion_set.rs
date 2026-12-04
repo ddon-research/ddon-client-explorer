@@ -81,7 +81,10 @@ fn a_motion_set_file_round_trips_with_each_type_s_block_size(
         sizes[1],
         "the second nSizeBinary"
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 fn motions_of(sets: &[u8]) -> usize {
@@ -146,7 +149,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(13));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(13)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -152,7 +152,7 @@ impl Module {
         let _ = writeln!(
             text,
             "#[resource(class = {:?}, ext = {extension:?}, {magic}ps4 = Ps4Route::Same, \
-             family = Family::Tbl2, season2 = V{version})]",
+             family = Family::Tbl2)]",
             resource_name(&row.class)
         );
         text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
@@ -267,10 +267,10 @@ impl Module {
         if chosen_by == ChosenBy::Object {
             let _ = writeln!(text, "impl crate::core::FieldType for {candidate} {{");
             text.push_str(
-                "    fn kind(_: crate::core::Ctx) -> &'static str {\n        \"object\"\n    }\n\n",
+                "    fn kind(_: crate::core::ReadContext) -> &'static str {\n        \"object\"\n    }\n\n",
             );
             text.push_str(
-                "    fn width(_: crate::core::Ctx) -> Option<usize> {\n        None\n    }\n}\n\n",
+                "    fn width(_: crate::core::ReadContext) -> Option<usize> {\n        None\n    }\n}\n\n",
             );
         }
         candidate
@@ -391,7 +391,9 @@ impl Module {
                     .cloned()
                     .unwrap_or_else(|| class_type(class)),
                 kind: None,
-                binrw: Some("#[brw(args_raw = crate::core::Ctx::new(crate::Layout::Pc))]"),
+                binrw: Some(
+                    "#[brw(args_raw = crate::core::ReadContext::of_layout(crate::Layout::Pc))]",
+                ),
                 elements: None,
             },
             Kind::Vector3 => Declared {

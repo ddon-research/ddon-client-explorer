@@ -89,7 +89,10 @@ fn a_scheduler_round_trips_in_both_layouts(#[case] model: Scheduler, #[case] dat
         Some(bytes.len()),
         tracks.map(|tracks| 0x18 + 0x20 * tracks + data)
     );
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -126,8 +129,8 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u16) {
         }
     );
     assert_eq!(
-        read.version_status(),
-        VersionStatus::Unknown(version.into())
+        read.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version.into())
     );
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }

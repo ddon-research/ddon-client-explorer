@@ -46,7 +46,10 @@ fn a_location_list_round_trips(#[case] count: u16) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, 8), u32::from(count), "the count");
     assert_eq!(bytes.len(), 12 + DATA * usize::from(count));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -86,7 +89,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(15));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(15)
+    );
     assert_eq!(model.locations(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

@@ -144,7 +144,10 @@ fn a_stage_info_round_trips_and_names_its_references(#[case] info: Info, #[case]
     assert_eq!(found, members);
     let model = StageInfo::V81(Box::new(info));
     round_trip(&model);
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -207,8 +210,11 @@ fn another_version_is_kept_as_bytes() {
         }
     );
     assert_eq!(
-        (word(&bytes, 4), model.version_status()),
-        (80, VersionStatus::Unknown(80))
+        (
+            word(&bytes, 4),
+            model.version_status(&ddon_client::Layout::Pc.into())
+        ),
+        (80, VersionStatus::Uncited(80))
     );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

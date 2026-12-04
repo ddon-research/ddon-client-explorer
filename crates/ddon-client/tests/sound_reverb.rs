@@ -57,7 +57,10 @@ fn a_reverb_file_round_trips_64_bytes_a_reverb(#[case] reverbs: Vec<ReverbData>)
     assert_eq!(&bytes[..6], b"REVR\x01\0", "the magic and the version");
     assert_eq!(usize::from(half(&bytes, 6)), count, "ArrayNum");
     assert_eq!(half(&bytes, 8), 56, "OneSize");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -116,7 +119,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[5..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

@@ -170,7 +170,10 @@ fn a_file_round_trips(
             "the load ends at a group count of zero"
         );
     }
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 /// The totals' slot each zone shape's kind counts in, past the three part totals.
@@ -231,7 +234,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(63));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(63)
+    );
     assert_eq!(model.list(), None);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

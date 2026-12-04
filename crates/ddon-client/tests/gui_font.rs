@@ -96,7 +96,10 @@ fn a_font_round_trips(#[case] font: Font, #[case] chars: u32) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, 28), chars, "mCharNum");
     assert_eq!(word(&bytes, 32), 3, "mDescentNum");
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 /// Each bit field set alone: the word it lands in (1 to 3 after `code`) and the word's value.
@@ -230,7 +233,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(0x10c05));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(0x10c05)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

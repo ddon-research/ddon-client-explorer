@@ -47,7 +47,10 @@ fn client_wave() -> Wave {
 fn a_wave_round_trips_the_same_in_both_layouts(#[case] wave: Wave) {
     let pc = round_trip(&wave);
     assert_eq!(wave.write(Layout::Ps4), Ok(pc));
-    assert_eq!(wave.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        wave.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[test]
@@ -241,7 +244,10 @@ const ELEMENT: usize = 0x50;
 #[case::many(bank(3, 5, 2))]
 fn a_bank_round_trips_and_crosses_layouts(#[case] bank: SoundBank) {
     round_trip(&bank);
-    assert_eq!(bank.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        bank.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -356,7 +362,10 @@ fn a_bank_of_another_version_reads_as_bytes(#[case] version: u32) {
         bytes: Rest(bytes[8..].to_vec()),
     };
     assert_eq!(read.as_ref(), Ok(&expected));
-    assert_eq!(expected.version_status(), VersionStatus::Unknown(version));
+    assert_eq!(
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(version)
+    );
     assert_eq!(expected.write(Layout::Pc), Ok(bytes));
 }
 

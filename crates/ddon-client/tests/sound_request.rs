@@ -475,7 +475,10 @@ fn a_request_of_another_version_reads_as_bytes() {
         bytes: Rest(bytes[8..].to_vec()),
     };
     assert_eq!(read.as_ref(), Ok(&expected));
-    assert_eq!(expected.version_status(), VersionStatus::Unknown(2));
+    assert_eq!(
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(2)
+    );
     assert_eq!(expected.write(Layout::Ps4), Ok(bytes));
 }
 
@@ -487,7 +490,10 @@ fn a_stream_request_of_another_version_reads_as_bytes() {
         bytes: Rest(bytes[8..].to_vec()),
     };
     assert_eq!(read.as_ref(), Ok(&expected));
-    assert_eq!(expected.version_status(), VersionStatus::Unknown(3));
+    assert_eq!(
+        expected.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(3)
+    );
     assert_eq!(expected.write(Layout::Pc), Ok(bytes));
 }
 

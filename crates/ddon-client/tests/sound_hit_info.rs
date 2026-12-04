@@ -58,7 +58,10 @@ fn hit_sounds_round_trip(#[case] bodies: &[i32], #[case] count: u8) {
     let bytes = round_trip(&model);
     assert_eq!(word(&bytes, COUNT), u32::from(count), "the record count");
     assert_eq!(bytes.len(), 12 + RECORD * usize::from(count));
-    assert_eq!(model.version_status(), VersionStatus::Season2);
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Expected
+    );
 }
 
 #[rstest]
@@ -94,7 +97,10 @@ fn another_version_is_kept_as_bytes() {
             bytes: Rest(bytes[8..].to_vec())
         }
     );
-    assert_eq!(model.version_status(), VersionStatus::Unknown(6));
+    assert_eq!(
+        model.version_status(&ddon_client::Layout::Pc.into()),
+        VersionStatus::Uncited(6)
+    );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 
