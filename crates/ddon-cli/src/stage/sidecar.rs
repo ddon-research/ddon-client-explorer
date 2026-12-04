@@ -82,6 +82,9 @@ pub(super) struct StageSidecar {
     /// The stage's number.
     pub(super) stage: u32,
     pub(super) layouts: Vec<PlacedLayout>,
+    /// Each layout group of the stage whose objects take its `mPartsOffset`, which the scene
+    /// does not apply ([`super::groups`]).
+    pub(super) parts_offset_groups: Vec<String>,
     pub(super) drawn: Vec<DrawnFile>,
 }
 

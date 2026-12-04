@@ -23,6 +23,7 @@
 //! record is missing, and a file the export refuses. The output is a line per file drawn, the
 //! scene's counts, then the tree's missing and not-applied lines and the `completeness` line.
 
+use super::groups;
 use super::place::placement;
 use super::resolve;
 use super::sidecar::{self, ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
@@ -109,6 +110,13 @@ struct Planned {
     layouts: Vec<PlacedLayout>,
 }
 
+/// Each layout whose records the objects layer places, and each layout group whose objects
+/// take an offset the scene does not apply.
+struct Placed {
+    layouts: Vec<PlacedLayout>,
+    parts_offset_groups: Vec<String>,
+}
+
 /// A layout's records, and its entry where an archive holds it.
 struct LayoutRead {
     records: Vec<SetInfo>,
@@ -148,6 +156,8 @@ pub(super) fn export(
         args.number,
     )?;
     resolved.line(out)?;
+    let parts_offset_groups =
+        groups::parts_offset_groups(&opened.client.index, &reader, &opened.cipher, &resolved.own);
     let resolver = client::resolver(&files, Some(&resolved.own));
     let layouts = |key: &ResourceKey| -> Result<LayoutRead, String> {
         let lookup = resolver.lookup(key);
@@ -200,7 +210,17 @@ pub(super) fn export(
     }
     let name = resolved_name(args.number);
     write_scene(args, &name, &written, out)?;
-    write_sidecar(args, &name, planned.layouts, &written)?;
+    for group in &parts_offset_groups {
+        writeln!(
+            out,
+            "not-applied\tgroup offset\t{group}\tits objects are drawn without its mPartsOffset"
+        )?;
+    }
+    let placed = Placed {
+        layouts: planned.layouts,
+        parts_offset_groups,
+    };
+    write_sidecar(args, &name, placed, &written)?;
     let findings = lookup::report(&resolved.tree, "stage", args.strict.strictness(), out)?;
     match findings {
         0 => Ok(()),
@@ -218,7 +238,7 @@ fn resolved_name(number: u32) -> String {
 fn write_sidecar(
     args: &ExportArgs,
     name: &str,
-    layouts: Vec<PlacedLayout>,
+    placed: Placed,
     written: &[Written],
 ) -> Result<(), Failure> {
     let drawn = written
@@ -235,7 +255,8 @@ fn write_sidecar(
         .collect();
     let stage = StageSidecar {
         stage: args.number,
-        layouts,
+        layouts: placed.layouts,
+        parts_offset_groups: placed.parts_offset_groups,
         drawn,
     };
     let path = sidecar::path_of(&args.out.join(format!("{name}.gltf")));

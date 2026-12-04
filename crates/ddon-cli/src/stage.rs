@@ -15,6 +15,7 @@
 //! `stage export` places the same tree as one glTF scene ([`export`]).
 
 mod export;
+mod groups;
 mod import;
 mod place;
 mod sidecar;

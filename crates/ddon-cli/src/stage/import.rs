@@ -13,8 +13,9 @@
 //!
 //! Refused by name, with nothing written: an instance node of no record the export placed (a
 //! new object), a record the export placed with no node (a deleted one), a record placed by
-//! two nodes, an edited collision file, and a client whose entry is not the one the scene was
-//! exported from.
+//! two nodes, a record moved in a stage whose layout groups take an offset the export does not
+//! apply ([`super::groups`]), an edited collision file, and a client whose entry is not the one
+//! the scene was exported from.
 
 use super::place::{Changed, place_at, placement};
 use super::sidecar::{ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
@@ -126,7 +127,7 @@ pub(super) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Fail
     let mut written: Vec<Written> = Vec::new();
     let mut lines = Vec::new();
     for layout in &sidecar.layouts {
-        match import_layout(args, layout, &placed.matrices) {
+        match import_layout(args, layout, &placed.matrices, &sidecar.parts_offset_groups) {
             Ok(Imported { line, file }) => {
                 lines.push(line);
                 if let Some((file, document)) = file {
@@ -272,6 +273,7 @@ fn import_layout(
     args: &ImportArgs,
     layout: &PlacedLayout,
     matrices: &BTreeMap<RecordKey, Mat4>,
+    parts_offset_groups: &[String],
 ) -> Result<Imported, String> {
     let entry = &layout.entry;
     let base = client_entry(&args.client, entry)?;
@@ -300,6 +302,14 @@ fn import_layout(
         .write(Layout::Pc)
         .map_err(|error| error.to_string())?;
     let shown = format!("{}\t{}", entry.archive, entry.entry);
+    if !moved.is_empty() && !parts_offset_groups.is_empty() {
+        return Err(format!(
+            "records {} moved under a group offset the export did not apply: the stage's \
+             groups {} place their objects at mPartsOffset",
+            moved.join(", "),
+            parts_offset_groups.join(", ")
+        ));
+    }
     if moved.is_empty() {
         return if bytes == base {
             Ok(Imported {

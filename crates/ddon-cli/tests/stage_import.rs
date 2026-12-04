@@ -67,8 +67,78 @@ fn shown(path: &Path) -> String {
 
 /// The fake stage, exported.
 fn exported(collision: Collision) -> Stage {
+    exported_with(collision, Groups::None)
+}
+
+/// The layout groups the fake stage's archive holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Groups {
+    None,
+    /// A `.gpl` of one group whose objects take its `mPartsOffset`.
+    PartsOffset,
+}
+
+/// A `.gpl` of one group, group 5, whose `mDataCommon` sets `mIsParts`.
+fn parts_offset_list() -> Vec<u8> {
+    use ddon_client::layout_group::{GroupList, GroupParam, IS_PARTS, LayoutGroupParamList};
+    use ddon_client::tbl2::types::{Bool32, List};
+    let group = GroupParam {
+        data_common: IS_PARTS | 5,
+        ids: List(Vec::new()),
+        load_lot_flag: Bool32(false),
+        data_lot_flag: 0,
+        load_layout_flag: Bool32(false),
+        quest_no: 0,
+        layout_flag_no: 0,
+        random_only: Bool32(false),
+        stage: Bool32(false),
+        load_stage_no: 0,
+        area_hit: Bool32(false),
+        area_hit_shapes: List(Vec::new()),
+        simple_ev: Bool32(false),
+        set_max: 0,
+        delete_lot_flag: Bool32(false),
+        delete_layout_flag: Bool32(false),
+        life_areas: List(Vec::new()),
+        kill_area_type: 0,
+        kill_areas: List(Vec::new()),
+    };
+    LayoutGroupParamList::V64(GroupList {
+        group_list: List(vec![0x8000_0000]),
+        groups: vec![group],
+    })
+    .write(Layout::Pc)
+    .expect("the group list writes")
+}
+
+/// The fake stage with `groups` in its archive, exported.
+fn exported_with(collision: Collision, groups: Groups) -> Stage {
     let root = tempfile::tempdir().expect("a temporary folder");
     let rom = client(root.path(), collision);
+    if groups == Groups::PartsOffset {
+        let path = rom.join("stage/st0007/st0007.arc");
+        let cipher = Cipher::pc().expect("the PC key");
+        let bytes = std::fs::read(&path).expect("the stage archive reads");
+        let mut resources = match Archive::read(&bytes, &cipher).expect("it reads") {
+            Archive::Resources(resources) => Some(resources),
+            Archive::Ids(_) => None,
+        }
+        .expect("a resource archive");
+        let name = ddon_client::container::EntryName {
+            path: "scr\\st0007\\etc\\st0007_p",
+            type_id: stage_client::class("rLayoutGroupParamList"),
+            quality: 2,
+        };
+        resources.entries.push(
+            ddon_client::container::Entry::new(name, &parts_offset_list())
+                .expect("the entry compresses"),
+        );
+        resources.relayout().expect("the archive lays out");
+        let written = Archive::Resources(resources)
+            .write(&cipher)
+            .expect("the archive writes");
+        std::fs::write(&path, written).expect("the stage archive writes");
+    }
     let out = root.path().join("export");
     let (result, lines) = run_args(
         &rom,
@@ -435,6 +505,8 @@ enum Refused {
     Doubled,
     /// The scroll collision's buffer changed.
     Collision,
+    /// The first place moved in a stage whose layout group takes an offset.
+    UnderGroupOffset,
 }
 
 #[rstest]
@@ -448,8 +520,17 @@ enum Refused {
     "record 10 of scr\\st0007\\etc\\st0007_s00: placed by two nodes"
 )]
 #[case::an_edited_collision(Refused::Collision, "an edited scroll collision file")]
+#[case::a_move_under_a_group_offset(
+    Refused::UnderGroupOffset,
+    "records 10 (mPosition) moved under a group offset the export did not apply: the stage's \
+     groups scr\\st0007\\etc\\st0007_p group 5"
+)]
 fn an_edit_a_mod_cannot_carry_is_refused_by_name(#[case] edit: Refused, #[case] said: &str) {
-    let stage = exported(Collision::Scroll);
+    let groups = match edit {
+        Refused::UnderGroupOffset => Groups::PartsOffset,
+        _ => Groups::None,
+    };
+    let stage = exported_with(Collision::Scroll, groups);
     let mut scene = stage.scene();
     let layer = node_at(&scene, &format!("st{STAGE:04} objects"));
     match edit {
@@ -484,6 +565,10 @@ fn an_edit_a_mod_cannot_carry_is_refused_by_name(#[case] edit: Refused, #[case] 
             let mut bytes = std::fs::read(&bin).expect("the buffer reads");
             bytes[0] ^= 0x40;
             std::fs::write(&bin, bytes).expect("the buffer writes");
+        }
+        Refused::UnderGroupOffset => {
+            let moved = Mat4::from_translation(Vec3::X * 25.0) * stage_place(&PLACES[0]);
+            set_matrix(&mut scene, 0, moved);
         }
     }
     stage.write_scene(&scene);

@@ -16,7 +16,7 @@
 
 mod group;
 
-pub use group::{AreaHitShape, GroupParam, Id, LifeArea, ZONE};
+pub use group::{AreaHitShape, GroupParam, IS_PARTS, Id, LifeArea, ZONE};
 
 use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
