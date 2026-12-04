@@ -15,7 +15,7 @@ use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::material::{Material, Materials};
-use ddon_client::model::Model;
+use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::{ItemColor, MaterialColor};
 use ddon_client::shader::{Effect, Shader};
@@ -288,4 +288,16 @@ pub(crate) fn fetch(
         shown,
         bytes,
     })
+}
+
+/// The model of `found`, refused by its file where it does not read.
+pub(crate) fn read_model(found: &Found, layout: Layout) -> Result<Model, Failure> {
+    match ModelFile::read(&found.bytes, layout) {
+        Ok(ModelFile::V210(model)) => Ok(model),
+        Ok(ModelFile::Unknown { version, .. }) => Err(Failure::Refused(format!(
+            "{}: model version {version} has no layout here",
+            found.shown
+        ))),
+        Err(error) => Err(Failure::Refused(format!("{}: {error}", found.shown))),
+    }
 }

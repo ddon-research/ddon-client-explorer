@@ -11,6 +11,10 @@
 //! JSON with `--json`, else a line for each node missing or not applied; then the
 //! `completeness` line. `--strict` counts each missing node but one drawn at run time as a
 //! finding, `--strict-applied` each node not applied too; a finding exits 1.
+//!
+//! `stage export` places the same tree as one glTF scene ([`export`]).
+
+mod export;
 
 use crate::model::lookup::{self, Client};
 use crate::{Context, Failure};
@@ -23,7 +27,7 @@ use ddon_client::gui_message::GuiMessage;
 use ddon_client::shader::{Effect, Shader};
 use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_list::{Info, StageList};
-use ddon_client_fs::{ClientArchives, ClientFolder, Holder, Resolver, Strictness};
+use ddon_client_fs::{ClientArchives, ClientFolder, Holder, Node, ReadRange, Resolver, Strictness};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -38,6 +42,11 @@ pub(crate) enum StageCommand {
     /// Print a stage's dependency tree: what its stage info names, its layouts and their
     /// objects, each node missing or not applied, and the completeness line.
     Deps(DepsArgs),
+    /// Write a stage as one glTF scene: its scenery, the objects its layouts place (each
+    /// model written once and drawn at each placement) and its collision, each a layer of its
+    /// own; then list each model, each resource missing or not applied, and the completeness
+    /// line.
+    Export(export::ExportArgs),
 }
 
 /// `stage deps`'s arguments.
@@ -80,6 +89,7 @@ pub(crate) fn run(
 ) -> Result<(), Failure> {
     match command {
         StageCommand::Deps(args) => deps(args, context, out),
+        StageCommand::Export(args) => export::export(args, context, out),
     }
 }
 
@@ -87,6 +97,75 @@ pub(crate) fn run(
 fn key(class: &str, path: &str) -> Result<ResourceKey, Failure> {
     ResourceKey::of_class(class, path)
         .ok_or_else(|| Failure::Refused(format!("{class} has no DTI id")))
+}
+
+/// A stage's dependency tree as the client's archives resolve it: its number, its name, the
+/// key of its stage info, the stage's own archive and the tree.
+struct Resolved {
+    number: u32,
+    name: Option<String>,
+    root: ResourceKey,
+    own: PathBuf,
+    tree: Node,
+}
+
+impl Resolved {
+    /// The `stage` line: the number, the name and the stage info.
+    fn line(&self, out: &mut impl Write) -> Result<(), Failure> {
+        writeln!(
+            out,
+            "stage\t{}\t{}\t{}",
+            self.number,
+            self.name.as_deref().unwrap_or(""),
+            self.root
+        )?;
+        Ok(())
+    }
+}
+
+/// The dependency tree of stage `number` of `client`, its archives read through `read`; the
+/// textures' slots named where `effect` reads.
+fn resolve(
+    client: &Client,
+    read: &ReadRange<'_>,
+    cipher: &Cipher,
+    effect: Option<&Effect>,
+    number: u32,
+) -> Result<Resolved, Failure> {
+    let mut resolver = Resolver {
+        native: Some(client.dirs.native.clone()),
+        archives: Some(ClientArchives {
+            index: &client.index,
+            read,
+            cipher,
+            own: None,
+        }),
+        ..Resolver::default()
+    };
+    let stage = listed(&resolver, number)?;
+    let name = name(&resolver, stage.message_id);
+    let info = stage_info(client, read, cipher, number)?;
+    let own = client.index.archive_of(info);
+    let layouts = ddon_client_fs::layouts(&client.index, own);
+    let objects = ddon_client_fs::object_table(&resolver)
+        .map_err(|why| Failure::Refused(format!("the object parameter table: {why}")))?;
+    if let Some(archives) = &mut resolver.archives {
+        archives.own = Some(own);
+    }
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect,
+        objects: Some(&objects),
+    };
+    let root = key(StageInfo::CLASS, &info.info.path_text())?;
+    let tree = resolver.tree_with(&root, layouts, &reading);
+    Ok(Resolved {
+        number,
+        name,
+        root,
+        own: own.to_path_buf(),
+        tree,
+    })
 }
 
 /// `stage deps`.
@@ -103,46 +182,15 @@ fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), 
     let read = move |archive: &Path, offset: u64, len: usize| {
         ddon_client_fs::read_range(&rom.join(archive), offset, len)
     };
-    let mut resolver = Resolver {
-        native: Some(client.dirs.native.clone()),
-        archives: Some(ClientArchives {
-            index: &client.index,
-            read: &read,
-            cipher: &cipher,
-            own: None,
-        }),
-        ..Resolver::default()
-    };
-    let stage = listed(&resolver, args.number)?;
-    let name = name(&resolver, stage.message_id);
-    let info = stage_info(&client, &read, &cipher, args.number)?;
-    let own = client.index.archive_of(info);
-    let layouts = ddon_client_fs::layouts(&client.index, own);
-    let objects = ddon_client_fs::object_table(&resolver)
-        .map_err(|why| Failure::Refused(format!("the object parameter table: {why}")))?;
     let effect = effect(&client.dirs.native);
-    if let Some(archives) = &mut resolver.archives {
-        archives.own = Some(own);
-    }
-    let reading = Reading {
-        layout: Layout::Pc,
-        effect: effect.as_ref(),
-        objects: Some(&objects),
-    };
-    let root = key(StageInfo::CLASS, &info.info.path_text())?;
-    let tree = resolver.tree_with(&root, layouts, &reading);
-    writeln!(
-        out,
-        "stage\t{}\t{}\t{root}",
-        args.number,
-        name.as_deref().unwrap_or("")
-    )?;
+    let resolved = resolve(&client, &read, &cipher, effect.as_ref(), args.number)?;
+    resolved.line(out)?;
     if args.json {
-        serde_json::to_writer_pretty(&mut *out, &tree)
+        serde_json::to_writer_pretty(&mut *out, &resolved.tree)
             .map_err(|error| Failure::Refused(error.to_string()))?;
         writeln!(out)?;
     }
-    match lookup::report(&tree, "stage", args.strictness(), out)? {
+    match lookup::report(&resolved.tree, "stage", args.strictness(), out)? {
         0 => Ok(()),
         count => Err(Failure::Findings(count)),
     }

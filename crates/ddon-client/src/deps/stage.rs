@@ -18,7 +18,6 @@ use crate::dti::{ResPathId, type_id_of_class};
 use crate::om_param::{OmParam, OmParamTable};
 use crate::scheduler::{Scheduler, TrackType, Value};
 use crate::stage_info::{Info, StageInfo};
-use crate::stage_layout::set_info::Om;
 use crate::stage_layout::{self, StageLayout};
 use crate::tbl2::types::ResPtr;
 use std::collections::BTreeSet;
@@ -241,38 +240,6 @@ pub(super) fn scheduler(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, 
     Ok(references)
 }
 
-/// The `cSetInfoOm` base of a record of an object kind, `None` for another kind.
-fn om(info: &stage_layout::Info) -> Option<&Om> {
-    use stage_layout::Info as I;
-    Some(match info {
-        I::Om(om) => om,
-        I::OmGather(kind) => &kind.om,
-        I::OmLadder(kind) => &kind.om,
-        I::OmWarp(kind) => &kind.om,
-        I::OmTreasureBox(kind) => &kind.om,
-        I::OmBoard(kind) => &kind.om,
-        I::OmCtrl(kind) => &kind.om,
-        I::OmElfSw(kind) => &kind.om,
-        I::OmFall(kind) => &kind.om,
-        I::OmLever(kind) => &kind.om,
-        I::OmRange(kind) => &kind.om,
-        I::OmText(kind) => &kind.om,
-        I::OmWall(kind) => &kind.om,
-        I::OmHakuryuu(kind) => &kind.om,
-        I::OmDoor(kind) => &kind.om,
-        I::OmBowlOfLife(kind) => &kind.om,
-        I::OmNav(kind) => &kind.om,
-        I::OmHeal(kind) => &kind.om,
-        I::OmBadStatus(kind) => &kind.om,
-        I::OmBlock(kind) => &kind.om,
-        I::OmEx(kind) => &kind.om,
-        I::OmOldDoor(kind) => &kind.om,
-        I::OmOneWay(kind) => &kind.om,
-        I::OmBreakTarget(kind) => &kind.om,
-        I::Enemy(_) | I::Npc(_) | I::GeneralPoint(_) => return None,
-    })
-}
-
 /// A layout's object units, each once, as records of the object parameter table; each
 /// non-player character's and enemy's record, and each quest flag, placed and not followed.
 pub(super) fn layout(
@@ -316,7 +283,7 @@ pub(super) fn layout(
                 references.push(placed(Edge::Enemy { id: record.id }, "enemy"));
             }
             info => {
-                if let Some(om) = om(info) {
+                if let Some(om) = info.om() {
                     units.insert(om.coord.unit_id);
                     if om.quest_flag != 0 {
                         references.push(placed(Edge::Condition { id: record.id }, "quest flag"));

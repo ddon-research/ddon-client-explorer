@@ -10,6 +10,15 @@
 //! A part may name the part numbers it draws: a mesh whose `extras.parts_no` it does not name
 //! loses its node, so no viewer draws it; the mesh stays for the part's own import. The scene's
 //! `extras` name each part, its folder and its sidecar.
+//!
+//! A placed part is drawn once per instance ([`placed`]): its meshes are written once and each
+//! instance is a node of its own, with the instance's matrix, over a copy of the part's nodes.
+//! Each layer the placed parts name is a glTF scene of its own, whose one root node is the
+//! scene's frame.
+
+mod placed;
+
+pub(crate) use placed::{Frame, Instance};
 
 use ddon_client::character_edit::pose::SkeletonJoint;
 use glam::Mat4;
@@ -30,14 +39,14 @@ pub(crate) struct Part<'a> {
     pub(crate) folder: &'a str,
     /// The part's `.gltf` document.
     pub(crate) document: &'a [u8],
-    pub(crate) placement: Placement,
+    pub(crate) placement: Placement<'a>,
     /// The part numbers the part draws; `None` draws every one.
     pub(crate) drawn: Option<&'a BTreeSet<u16>>,
 }
 
 /// Where a part goes in the scene.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Placement {
+pub(crate) enum Placement<'a> {
     /// The part whose joints are the scene's skeleton.
     Skeleton,
     /// Each joint is the skeleton's joint of the same number.
@@ -46,6 +55,11 @@ pub(crate) enum Placement {
     Free,
     /// Under the skeleton's joint `joint` (its number), by `matrix` (column-major).
     Attached { joint: u8, matrix: [f32; 16] },
+    /// In the layer `layer`, once per instance.
+    Placed {
+        layer: &'a str,
+        instances: &'a [Instance],
+    },
 }
 
 /// Why a scene could not be built.
@@ -65,6 +79,10 @@ struct Scene {
     skeleton: Option<BTreeMap<u8, (usize, Option<Value>)>>,
     parts: Vec<Value>,
     asset: Option<Value>,
+    /// The frame of the layers' root nodes.
+    frame: Option<Frame>,
+    /// Each layer's name and its root node, in the order the parts name them.
+    layers: Vec<(String, usize)>,
 }
 
 /// The arrays a part's indices point into, in the order they are appended.
@@ -103,7 +121,19 @@ pub(crate) type Pose<'a> = &'a dyn Fn(&[SkeletonJoint]) -> Vec<Mat4>;
 /// The scene of `parts` as a `.gltf` document, the skeleton's joints posed by `pose` after every
 /// part is joined on them.
 pub(crate) fn assemble(parts: &[Part<'_>], pose: Pose<'_>) -> Result<Vec<u8>, SceneError> {
-    let mut scene = Scene::default();
+    assemble_in(parts, pose, None)
+}
+
+/// As [`assemble`], each layer's root node in `frame`.
+pub(crate) fn assemble_in(
+    parts: &[Part<'_>],
+    pose: Pose<'_>,
+    frame: Option<Frame>,
+) -> Result<Vec<u8>, SceneError> {
+    let mut scene = Scene {
+        frame,
+        ..Scene::default()
+    };
     for part in parts {
         scene.add(part)?;
     }
@@ -350,9 +380,13 @@ impl Scene {
             shift_mesh(mesh, &offsets);
         }
         let fates = self.fates(part, &nodes, &skins, &meshes)?;
+        let first = placed::First {
+            node: self.len("nodes"),
+            skin: offsets.skins,
+        };
         self.place_nodes(part, nodes, &fates, &offsets);
         self.place_skins(skins, &fates, &offsets);
-        self.place_roots(part, scene_roots(&root, &scenes, &fates))?;
+        self.place_roots(part, scene_roots(&root, &scenes, &fates), first)?;
         self.array("buffers").extend(buffers);
         self.array("bufferViews").extend(views);
         self.array("accessors").extend(accessors);
@@ -562,9 +596,18 @@ impl Scene {
     }
 
     /// `part`'s root nodes in the scene: under an attachment node of the skeleton's joint for
-    /// an attached part, else among the scene's roots.
-    fn place_roots(&mut self, part: &Part<'_>, roots: Vec<usize>) -> Result<(), SceneError> {
+    /// an attached part, under each of its instances for a placed part (its nodes from
+    /// `first`), else among the scene's roots.
+    fn place_roots(
+        &mut self,
+        part: &Part<'_>,
+        roots: Vec<usize>,
+        first: placed::First,
+    ) -> Result<(), SceneError> {
         match part.placement {
+            Placement::Placed { layer, instances } => {
+                self.place_instances(layer, instances, &roots, first);
+            }
             Placement::Skeleton | Placement::Joined | Placement::Free => {
                 for root in roots {
                     if !self.roots.contains(&root) {
@@ -672,9 +715,10 @@ impl Scene {
                 root.insert(name.to_owned(), Value::Array(items));
             }
         }
-        if !self.roots.is_empty() {
+        let scenes = self.scenes();
+        if !scenes.is_empty() {
             root.insert("scene".to_owned(), json!(0));
-            root.insert("scenes".to_owned(), json!([{ "nodes": self.roots }]));
+            root.insert("scenes".to_owned(), Value::Array(scenes));
         }
         root.insert("extras".to_owned(), json!({ "parts": self.parts }));
         serde_json::to_vec_pretty(&Value::Object(root))

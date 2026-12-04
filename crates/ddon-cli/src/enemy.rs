@@ -17,7 +17,7 @@
 //! missing or not applied, and a `completeness` line. An id no archive list holds, a tag with
 //! no model and a montage past the montage table are refused by name.
 
-use crate::model::client::{self, ClientFiles, ClientModel, Found, fetch};
+use crate::model::client::{self, ClientFiles, ClientModel, Found, fetch, read_model};
 use crate::model::lookup::{self, Client, StrictArgs};
 use crate::model::{self, Container, write_files};
 use crate::motion::{self, ExportOptions, ListSource, ModelDocument, RigSource, RootChoice};
@@ -33,7 +33,7 @@ use ddon_client::dti::ResPathId;
 use ddon_client::enemy::{
     self, BIT_MONTAGE, MATERIAL_CHANGE, MODEL, MONTAGE, MOTIONS, SPAWN_MONTAGES, STATUS_CHANGE,
 };
-use ddon_client::model::{Model, ModelFile};
+use ddon_client::model::Model;
 use ddon_client::montage::color::{ItemColor, MaterialColor};
 use ddon_client::montage_em::{ModelMontageEm, MontageEm};
 use ddon_client::tbl2::{BitTable, EnemyStatusChange};
@@ -329,18 +329,6 @@ fn write_model(
     let scene = scene::assemble(&[scene_part], &rest)
         .map_err(|error| Failure::Refused(format!("{label}: {}", error.0)))?;
     Ok(WrittenModel { label, scene, tree })
-}
-
-/// The model of `found`, refused by its file where it does not read.
-fn read_model(found: &Found, layout: Layout) -> Result<Model, Failure> {
-    match ModelFile::read(&found.bytes, layout) {
-        Ok(ModelFile::V210(model)) => Ok(model),
-        Ok(ModelFile::Unknown { version, .. }) => Err(Failure::Refused(format!(
-            "{}: model version {version} has no layout here",
-            found.shown
-        ))),
-        Err(error) => Err(Failure::Refused(format!("{}: {error}", found.shown))),
-    }
 }
 
 /// The montage of `found`, refused by its file where it does not read.
