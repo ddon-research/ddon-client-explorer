@@ -10,8 +10,8 @@ mod model_fixture;
 
 use ddon_cli::model::{Container, Exported, Hidden, ImportSource, Source, export, import};
 use ddon_client::Layout;
-use ddon_client::core::{RelOffset, Resource, Rest};
-use ddon_client::material::{MaterialInfo, Materials, name_hash};
+use ddon_client::core::Resource;
+use ddon_client::material::{MaterialInfo, Materials, State, StateBlock, StateKind, name_hash};
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::{
     self, BlendDesc, ConstantBuffer, DepthStencilDesc, Effect, HANDLE_ID_SHIFT, Object, ObjectBody,
@@ -230,19 +230,25 @@ struct AlphaTest {
 /// its alpha test and blend state as given, and one state: `CBMaterial` with `fTransparency`
 /// `transparency`.
 fn materials(alphatest: Option<AlphaTest>, bsstate: u32, transparency: f32) -> Materials {
-    let words = [1, 12, handle(CB_MATERIAL), transparency.to_bits()];
-    let data: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let states = StateBlock {
+        states: vec![State {
+            kind: StateKind::ConstantBuffer,
+            group: 0,
+            index: 0,
+            value: 16,
+            handle: handle(CB_MATERIAL),
+        }],
+        constants: transparency.to_bits().to_le_bytes().to_vec(),
+    };
     Materials {
         shader_version: 0,
         textures: Vec::new(),
         materials: vec![MaterialInfo {
             dti: 0x7a11_6358,
             name: name_hash(MATERIAL.as_bytes()),
-            state_bufsize: 16,
             bsstate,
             dsstate: handle(DEPTH),
             rsstate: 0,
-            state_num: 1,
             reserved1: false,
             id: 0,
             fog: false,
@@ -257,11 +263,9 @@ fn materials(alphatest: Option<AlphaTest>, bsstate: u32, transparency: f32) -> M
             layer_id: 0,
             deferred_lighting: false,
             blend_factor: [1.0; 4],
-            animation_bufsize: 0,
-            states: RelOffset(Some(0)),
-            animation_list: RelOffset(None),
+            states,
+            animation: None,
         }],
-        data: Rest(data),
     }
 }
 

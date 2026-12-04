@@ -1,29 +1,44 @@
-//! A material's shader states (`nDraw::Material::STATE`, `nDrawMaterial.h`) as values, read from
-//! its state block, and the material a model's name finds.
+//! A material's state block (`nDraw::Material::STATE`, `nDrawMaterial.h`), and the material a
+//! model's name finds.
 //!
 //! A state block starts with `state_num` STATEs of 12 bytes in the PC layout: a word of bit
 //! fields (`type`, 4 bits; `group`, 16 bits; `index`, 12 bits), the value (`ivalue`) and the
-//! handle of the effect-file object the state sets (`crc`). `rMaterial::loadEnd` maps the
-//! handle through `sShader2::remapObjectHandle`, whose low 12 bits are the object's index in the
-//! effect file's table, and reads the value by the state's type: a texture state's value is
-//! the texture's place in the texture table counting from 1, 0 for the shader's default.
+//! handle of the effect-file object the state sets (`crc`). The constant buffers follow from the
+//! next 16-byte boundary of the block, zeros between, to the block's end (`state_bufsize`):
+//! `rMaterial::loadEnd` copies them with the block, and a `STATE_CBUFFER`'s value is the offset of
+//! its buffer's words from the block's start. A block without constant buffers ends at its
+//! STATEs.
+//!
+//! `rMaterial::loadEnd` maps a handle through `sShader2::remapObjectHandle`, whose low 12 bits
+//! are the object's index in the effect file's table, and reads the value by the state's type:
+//! a texture state's value is the texture's place in the texture table counting from 1, 0 for
+//! the shader's default.
 //!
 //! `rMaterial::getMaterial` finds a model's material name by its hash,
 //! `MtCRC::getCRC(name, 0xffffffff)` ([`name_hash`]), among the materials' `name`s.
 
 use super::{Materials, TextureData};
 use crate::Error;
-use crate::core::{JAMCRC, model};
+use crate::core::{Bits, JAMCRC, model, pack_bits};
 
-/// A STATE's size in the PC layout, the layout [`Materials::data`] is kept in.
+/// A STATE's size in the PC layout.
 const STATE: usize = 12;
+/// The boundary of the block the constant buffers start at.
+const CONSTANTS_ALIGN: usize = 16;
 /// The bits of a handle that index the effect file's objects.
 const HANDLE_INDEX: u32 = 0xfff;
 
-/// The refusal of a state block that does not hold its material's states.
-pub const STATES_PAST_THE_DATA: Error = Error::Invalid {
-    what: "a material's states",
-    why: "its state_num STATEs lie past the material data",
+/// The refusal of a `state_bufsize` that is neither the STATEs' size nor reaches past the
+/// 16-byte boundary after them, where the constant buffers start.
+pub const STATE_BUFSIZE: Error = Error::Invalid {
+    what: "MATERIAL_INFO::state_bufsize",
+    why: "it is neither the size of state_num STATEs nor reaches their constant buffers",
+};
+
+/// The refusal of a STATE whose type the file would read back as another.
+pub const STATE_TYPE: Error = Error::Invalid {
+    what: "STATE::type",
+    why: "an Other type below 5 reads back as its named type, and one past 15 does not fit",
 };
 
 /// `nDraw::Material::STATE_TYPE`.
@@ -44,8 +59,9 @@ pub enum StateKind {
     Other(u8),
 }
 
-impl StateKind {
-    fn of(kind: u8) -> Self {
+impl From<u8> for StateKind {
+    /// The type of the value `type` holds.
+    fn from(kind: u8) -> Self {
         match kind {
             0 => Self::Function,
             1 => Self::ConstantBuffer,
@@ -53,6 +69,21 @@ impl StateKind {
             3 => Self::Texture,
             4 => Self::Procedural,
             other => Self::Other(other),
+        }
+    }
+}
+
+impl StateKind {
+    /// The type's value in `type`; refused for an `Other` that reads back as another type.
+    const fn code(self) -> Result<u8, Error> {
+        match self {
+            Self::Function => Ok(0),
+            Self::ConstantBuffer => Ok(1),
+            Self::Sampler => Ok(2),
+            Self::Texture => Ok(3),
+            Self::Procedural => Ok(4),
+            Self::Other(code @ 5..=15) => Ok(code),
+            Self::Other(_) => Err(STATE_TYPE),
         }
     }
 }
@@ -87,6 +118,118 @@ impl State {
         }
         usize::try_from(self.value - 1).ok()
     }
+
+    /// The STATE in `bytes`.
+    fn read(bytes: &[u8; STATE]) -> Self {
+        let [b0, b1, b2, b3, v0, v1, v2, v3, h0, h1, h2, h3] = *bytes;
+        let bits = u32::from_le_bytes([b0, b1, b2, b3]);
+        Self {
+            kind: StateKind::from(u8::try_from(bits & 0xf).unwrap_or(u8::MAX)),
+            group: u16::try_from((bits >> 4) & 0xffff).unwrap_or(u16::MAX),
+            index: u16::try_from(bits >> 20).unwrap_or(u16::MAX),
+            value: u32::from_le_bytes([v0, v1, v2, v3]),
+            handle: u32::from_le_bytes([h0, h1, h2, h3]),
+        }
+    }
+
+    /// The STATE's bytes, appended to `out`.
+    fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        let bits = pack_bits(&[
+            Bits {
+                name: "STATE::type",
+                value: self.kind.code()?.into(),
+                width: 4,
+            },
+            Bits {
+                name: "STATE::group",
+                value: self.group.into(),
+                width: 16,
+            },
+            Bits {
+                name: "STATE::index",
+                value: self.index.into(),
+                width: 12,
+            },
+        ])?;
+        out.extend_from_slice(&bits.to_le_bytes());
+        out.extend_from_slice(&self.value.to_le_bytes());
+        out.extend_from_slice(&self.handle.to_le_bytes());
+        Ok(())
+    }
+}
+
+/// A material's state block: its STATEs and the constant buffers their values point into.
+#[model]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StateBlock {
+    /// The STATEs, `state_num` of them.
+    pub states: Vec<State>,
+    /// The constant buffers' words, from the 16-byte boundary after the STATEs to the block's
+    /// end; none for a block that ends at its STATEs.
+    #[serde(with = "crate::bytes")]
+    pub constants: Vec<u8>,
+}
+
+impl StateBlock {
+    /// Where the constant buffers start, from the block's start.
+    pub fn constants_at(&self) -> usize {
+        let states = self.states.len().saturating_mul(STATE);
+        if self.constants.is_empty() {
+            states
+        } else {
+            states.next_multiple_of(CONSTANTS_ALIGN)
+        }
+    }
+
+    /// The block's size, its `state_bufsize`.
+    pub fn size(&self) -> usize {
+        self.constants_at().saturating_add(self.constants.len())
+    }
+
+    /// The block in `block`, `count` STATEs; a refusal with its position in the block.
+    pub(super) fn read(block: &[u8], count: usize) -> Result<Self, (usize, Error)> {
+        let array = count.saturating_mul(STATE);
+        let states = block.get(..array).ok_or((0, STATE_BUFSIZE))?;
+        let states = states
+            .as_chunks::<STATE>()
+            .0
+            .iter()
+            .map(State::read)
+            .collect();
+        if block.len() == array {
+            return Ok(Self {
+                states,
+                constants: Vec::new(),
+            });
+        }
+        let at = array.next_multiple_of(CONSTANTS_ALIGN);
+        let padding = block.get(array..at).ok_or((0, STATE_BUFSIZE))?;
+        if let Some(index) = padding.iter().position(|byte| *byte != 0) {
+            let at = array.saturating_add(index);
+            return Err((
+                at,
+                Error::NonZero {
+                    what: "the padding before a state block's constant buffers",
+                    at,
+                },
+            ));
+        }
+        Ok(Self {
+            states,
+            constants: block.get(at..).unwrap_or_default().to_vec(),
+        })
+    }
+
+    /// The block's bytes, appended to `out`.
+    pub(super) fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        let start = out.len();
+        for state in &self.states {
+            state.write(out)?;
+        }
+        out.resize(start.saturating_add(self.constants_at()), 0);
+        out.extend_from_slice(&self.constants);
+        Ok(())
+    }
 }
 
 /// The hash `rMaterial::getMaterial` finds a material's name by: `MtCRC::getCRC(name,
@@ -105,21 +248,13 @@ impl Materials {
             .position(|material| material.name == hash)
     }
 
-    /// Material `material`'s states, read from its state block; none for a material without
-    /// one.
+    /// Material `material`'s states; none for a material whose state block holds none.
     pub fn states(&self, material: usize) -> Result<Vec<State>, Error> {
         let info = self.materials.get(material).ok_or(Error::Invalid {
             what: "a material's index",
             why: "the file has no material at it",
         })?;
-        let Some(start) = info.states.0 else {
-            return Ok(Vec::new());
-        };
-        let start = usize::try_from(start).map_err(|_| STATES_PAST_THE_DATA)?;
-        let size = usize::from(info.state_num) * STATE;
-        let end = start.checked_add(size).ok_or(STATES_PAST_THE_DATA)?;
-        let block = self.data.0.get(start..end).ok_or(STATES_PAST_THE_DATA)?;
-        Ok(block.as_chunks::<STATE>().0.iter().map(state).collect())
+        Ok(info.states.states.clone())
     }
 
     /// Texture `texture`'s path, `None` for a lookup table or an index past the table.
@@ -128,18 +263,5 @@ impl Materials {
             TextureData::Path { path, .. } => Some(path),
             TextureData::Lut(_) => None,
         }
-    }
-}
-
-/// The STATE in `bytes`.
-fn state(bytes: &[u8; STATE]) -> State {
-    let [b0, b1, b2, b3, v0, v1, v2, v3, h0, h1, h2, h3] = *bytes;
-    let bits = u32::from_le_bytes([b0, b1, b2, b3]);
-    State {
-        kind: StateKind::of(u8::try_from(bits & 0xf).unwrap_or(u8::MAX)),
-        group: u16::try_from((bits >> 4) & 0xffff).unwrap_or(u16::MAX),
-        index: u16::try_from(bits >> 20).unwrap_or(u16::MAX),
-        value: u32::from_le_bytes([v0, v1, v2, v3]),
-        handle: u32::from_le_bytes([h0, h1, h2, h3]),
     }
 }

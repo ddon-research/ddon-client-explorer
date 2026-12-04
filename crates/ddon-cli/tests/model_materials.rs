@@ -17,8 +17,8 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::character_edit::colors::{EditPalettes, EditPart};
 use ddon_client::character_edit::{EditParam, EditValues};
-use ddon_client::core::{RelOffset, Resource, Rest};
-use ddon_client::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
+use ddon_client::core::Resource;
+use ddon_client::material::{self, MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
 use ddon_client::model::vertex::Format;
 use ddon_client::montage::color::{ColorInfo, ItemColor};
 use ddon_client::montage::{Montage, OtherInfo};
@@ -187,8 +187,14 @@ fn colour_effect() -> Effect {
 }
 
 /// One STATE: its type, value and handle.
-fn state(kind: u32, value: u32, handle: u32) -> [u32; 3] {
-    [kind, value, handle]
+fn state(kind: u8, value: u32, handle: u32) -> material::State {
+    material::State {
+        kind: kind.into(),
+        group: 0,
+        index: 0,
+        value,
+        handle,
+    }
 }
 
 /// A material file whose material [`MATERIAL`] chooses the colour mask, samples [`ALBEDO`] and
@@ -206,7 +212,7 @@ fn colour_materials() -> Materials {
 /// for `FAlbedo` (object 3), samples [`ALBEDO`] (object 2) and [`MASK`] (object 5), and holds the
 /// words `first` for the buffer of object 6 and `second` for that of object 7.
 fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
-    let first_at = 60;
+    let first_at = 64;
     let second_at = first_at + 4 * u32::try_from(first.len()).expect("a few words");
     let states = [
         state(0, 4, 3),
@@ -215,9 +221,6 @@ fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
         state(1, first_at, 6),
         state(1, second_at, 7),
     ];
-    let mut words: Vec<u32> = states.iter().flatten().copied().collect();
-    words.extend(first.iter().chain(second).map(|value| value.to_bits()));
-    let data: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
     let path = |path: &str| TextureInfo {
         dti: 0x241f_5deb,
         data: TextureData::Path {
@@ -231,11 +234,9 @@ fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
         materials: vec![MaterialInfo {
             dti: 0x655a_905b,
             name: name_hash(MATERIAL.as_bytes()),
-            state_bufsize: u32::try_from(data.len()).expect("a small block"),
             bsstate: 0,
             dsstate: 0,
             rsstate: 0,
-            state_num: 5,
             reserved1: false,
             id,
             fog: false,
@@ -250,11 +251,16 @@ fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
             layer_id: 0,
             deferred_lighting: false,
             blend_factor: [1.0; 4],
-            animation_bufsize: 0,
-            states: RelOffset(Some(0)),
-            animation_list: RelOffset(None),
+            states: material::StateBlock {
+                states: states.to_vec(),
+                constants: first
+                    .iter()
+                    .chain(second)
+                    .flat_map(|f| f.to_le_bytes())
+                    .collect(),
+            },
+            animation: None,
         }],
-        data: Rest(data),
     }
 }
 
@@ -718,18 +724,14 @@ fn detail_normal_texel(power: f32) -> ([u8; 4], String) {
             buffer(vec![variable("fDetailNormalPower", 0, 1)], 1),
         ),
     ]);
-    let mut materials = materials_of(&[], &[], 0);
+    let mut materials = materials_of(&[power], &[], 0);
     let states = [
         state(0, 4, 3),
         state(3, 1, 5),
         state(3, 2, 6),
         state(1, 48, 7),
     ];
-    let mut words: Vec<u32> = states.iter().flatten().copied().collect();
-    words.push(power.to_bits());
-    materials.data = Rest(words.iter().flat_map(|word| word.to_le_bytes()).collect());
-    materials.materials[0].state_num = 4;
-    materials.materials[0].state_bufsize = 52;
+    materials.materials[0].states.states = states.to_vec();
     let path = |path: &str| TextureData::Path {
         path: Text::from(path),
         fill: vec![0; 64 - path.len() - 1],
