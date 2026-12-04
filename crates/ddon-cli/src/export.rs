@@ -6,9 +6,11 @@
 //! path under `<out>`; two inputs whose outputs would be the same file are both refused.
 //!
 //! `export --enrich <client folder> [--translation <csv>]` also names each document's stage
-//! numbers and its quest, item, NPC, enemy, job, area, spot and land ids from that folder's
-//! files ([`ddon_client::enrich`]), in the document's `enriched` section, and reports how many
-//! it named and each value no file names.
+//! numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message indices
+//! from that folder's files, and its enum values by their enumerators
+//! ([`ddon_client::enrich`]), in the document's `enriched` section, and reports how many it
+//! named and each value no file or enum names. A document whose message file is named after its
+//! own file is named only when its file is in that folder.
 
 use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
@@ -22,7 +24,7 @@ use ddon_client::shader::Shader;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The arguments of `export`.
 #[derive(Args, Debug)]
@@ -45,8 +47,8 @@ pub(crate) struct ExportArgs {
     #[arg(long)]
     effect: Option<PathBuf>,
     /// A client folder (its `rom`) whose tables and message files name each document's stage
-    /// numbers and its quest, item, NPC, enemy, job, area, spot and land ids, in its `enriched`
-    /// section.
+    /// numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message
+    /// indices, in its `enriched` section, with its enum values' enumerators.
     #[arg(long)]
     enrich: Option<PathBuf>,
     /// A translation's CSV whose Japanese and English text go beside each name.
@@ -113,6 +115,7 @@ pub(crate) fn export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Fail
     let views = Views {
         effect: shader.as_ref().and_then(Shader::effect),
         enricher: enricher.as_ref(),
+        file: None,
     };
     let exported: Vec<(PathBuf, Result<Enriched, String>)> = plan
         .jobs
@@ -149,6 +152,26 @@ fn enricher(folder: &Path, translation: Option<&Path>) -> Result<ClientEnricher,
     let folder = folder.to_path_buf();
     let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
     Ok(Enricher::new(read, translation))
+}
+
+/// `path`'s place in `folder`, with `/` separators; none for a path outside it.
+fn place_in(folder: &Path, path: &Path) -> Option<String> {
+    let relative = match path.strip_prefix(folder) {
+        Ok(relative) => relative.to_path_buf(),
+        Err(_) => std::fs::canonicalize(path)
+            .ok()?
+            .strip_prefix(std::fs::canonicalize(folder).ok()?)
+            .ok()?
+            .to_path_buf(),
+    };
+    let parts: Option<Vec<&str>> = relative
+        .components()
+        .map(|part| match part {
+            Component::Normal(part) => part.to_str(),
+            _ => None,
+        })
+        .collect();
+    Some(parts?.join("/"))
 }
 
 /// The first input, from which each file's place is shown.
@@ -242,8 +265,16 @@ fn export_one(job: &Job, args: &ExportArgs, views: &Views<'_>) -> Result<Enriche
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("{} is not a UTF-8 name", pixels.display()))?;
+    let file = args
+        .enrich
+        .as_deref()
+        .and_then(|folder| place_in(folder, &job.input));
+    let views = Views {
+        file: file.as_deref(),
+        ..*views
+    };
     let exported =
-        document::export_viewed(format, &bytes, args.layout, args.to, pixels_name, views)
+        document::export_viewed(format, &bytes, args.layout, args.to, pixels_name, &views)
             .map_err(|error| error.to_string())?;
     let document = with_suffix(&job.output, args.to.extension());
     let mut files = vec![(document, exported.document)];

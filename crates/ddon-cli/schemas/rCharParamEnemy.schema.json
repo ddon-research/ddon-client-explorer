@@ -767,12 +767,22 @@
           "const": "land",
           "description": "A land id (`mLandId`): message `<id> - 1` of [`LAND_NAMES`], keyed `LAND_NAME_<id>`.",
           "type": "string"
+        },
+        {
+          "const": "message",
+          "description": "A message's index or key in a message file of the document's class (`mMsgIndex`,\n`mGmdIdx`, …): a fixed file such as [`ABILITY_NAMES`], or the one the document's own path\nnames (`normal_skill_data_<job>.nsd`'s `normal_skill_name_<job>.gmd`).",
+          "type": "string"
+        },
+        {
+          "const": "enum",
+          "description": "A value of an enum the field is declared as: the enumerator of that value.",
+          "type": "string"
         }
       ]
     },
     "Named": {
       "additionalProperties": false,
-      "description": "A raw value's name: the message that names it, where it is, and its translation.",
+      "description": "A raw value's name: the message that names it, where it is, and its translation; or the\nenumerator of its enum.",
       "properties": {
         "description": {
           "anyOf": [
@@ -792,9 +802,19 @@
             "null"
           ]
         },
+        "enumeration": {
+          "description": "The enum whose enumerator names the value, by its qualified name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "gmd": {
           "description": "The message file, its path in the client folder.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "japanese": {
           "description": "The translation's Japanese text of the message.",
@@ -822,7 +842,10 @@
           "description": "The message's index in it.",
           "format": "uint32",
           "minimum": 0,
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "name": {
           "$ref": "#/$defs/Text",
@@ -831,9 +854,7 @@
       },
       "required": [
         "kind",
-        "name",
-        "gmd",
-        "message"
+        "name"
       ],
       "type": "object"
     },
