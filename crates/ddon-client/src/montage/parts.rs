@@ -11,7 +11,7 @@
 //!   `mindex[0]` when that is null, and applies nothing when both are null or `montage_num` is
 //!   0. `rDDOModelMontageEm::applyMontage` picks it the same way.
 //! - `rDDOModelMontage::applyCoreParts` and `rDDOModelMontageEm::applyCore` walk `PARTS` in
-//!   file order ([`apply_parts`]). They skip a part whose `type` is 0 or whose `no` this pass
+//!   file order (`apply_parts`). They skip a part whose `type` is 0 or whose `no` this pass
 //!   already hid. The byte `k`, `kind`'s byte number `type`, hides the part when it is 255;
 //!   otherwise the part's bit `k & 31` of `group` says whether the montage draws it.
 //! - `rDDOModelMontage::getHideInfo` takes `hide[no]` by the raw `no` and keeps the bits the
@@ -248,7 +248,7 @@ pub const fn hide_mask(model_type: u32) -> u32 {
 }
 
 impl Montage {
-    /// The `kind` bytes of the montage `applyParts` picks for `model_parts` ([`pick`]), `None`
+    /// The `kind` bytes of the montage `applyParts` picks for `model_parts` (`pick`), `None`
     /// when it picks none.
     pub fn montage(&self, model_parts: u32) -> Option<&[u8; KIND_SIZE]> {
         pick(&self.mindex, &self.montages, model_parts).map(|record| &record.kind)

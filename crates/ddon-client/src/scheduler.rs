@@ -17,7 +17,7 @@
 //! The model holds each track with its name and its keys as typed values ([`Track`]), and the
 //! offsets where the file places them: the data after the track table is written back from
 //! them, each offset into it relative to its start. The PS4 layout is the PC image widened by
-//! [`crate::pc32`]'s rScheduler rules (the header, the tracks and each resource track's values
+//! `crate::pc32`'s rScheduler rules (the header, the tracks and each resource track's values
 //! to 8-byte words, the data placed to keep its PC offsets modulo 16), and a PS4 file is read
 //! through the PC image it narrows to.
 

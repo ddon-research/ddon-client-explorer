@@ -4,7 +4,7 @@
 //!
 //! A field is named only where its value is a key of the kind its reader reads it as: each rule
 //! names the class, the struct and the field. The values are found by walking the model's
-//! values ([`walk`]), and each is placed by the path a document's reader names a value it
+//! values (`walk`), and each is placed by the path a document's reader names a value it
 //! refuses (`data.tbl2.event_param.V18.records[0].stage`). A value no table has an entry for,
 //! or whose entry is an empty message, is left unnamed and counted, never guessed.
 //!

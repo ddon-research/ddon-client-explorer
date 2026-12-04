@@ -661,7 +661,7 @@
           "type": "boolean"
         },
         "boundaries": {
-          "description": "Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default\nboundaries, which [`read_primitives`] replaces with the file's.",
+          "description": "Its `boundary_num` `BOUNDARY_INFO`s: a `PRIMITIVE_INFO` reads as that many default\nboundaries, which `read_primitives` replaces with the file's.",
           "items": {
             "$ref": "#/$defs/Boundary"
           },
@@ -884,9 +884,11 @@
     "Text": {
       "anyOf": [
         {
+          "description": "Bytes that are UTF-8.",
           "type": "string"
         },
         {
+          "description": "Bytes that are not UTF-8, as the file holds them.",
           "items": {
             "format": "uint8",
             "maximum": 255,

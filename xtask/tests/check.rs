@@ -33,10 +33,16 @@ fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &st
     let plan = check_plan(&folder);
     assert_eq!(
         plan.steps,
-        [Step::Schemas, Step::Lint, Step::Deny, Step::Coverage]
+        [
+            Step::Schemas,
+            Step::Lint,
+            Step::Doc,
+            Step::Deny,
+            Step::Coverage
+        ]
     );
     let names: Vec<&str> = plan.steps.iter().map(|step| step.name()).collect();
-    assert_eq!(names, ["schemas", "lint", "deny", "coverage"]);
+    assert_eq!(names, ["schemas", "lint", "doc", "deny", "coverage"]);
     assert!(
         plan.closing
             .starts_with("check ran no client suite: `cargo xtask conformance <family>...`"),

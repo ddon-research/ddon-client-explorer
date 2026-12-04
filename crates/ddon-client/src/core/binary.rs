@@ -9,10 +9,12 @@ use std::io::{Read, Seek, SeekFrom, Write};
 /// What a record's read and write take: the client layout of the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Ctx {
+    /// The client layout the file is read or written in.
     pub layout: Layout,
 }
 
 impl Ctx {
+    /// The context of a file in `layout`.
     pub const fn new(layout: Layout) -> Self {
         Self { layout }
     }
@@ -241,11 +243,14 @@ impl BinWrite for SignedWord {
 /// arguments. Read with the layout as its arguments, like `T`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Computed<T> {
+    /// The value the writer computed.
     pub value: T,
+    /// The layout its write takes.
     pub ctx: Ctx,
 }
 
 impl<T> Computed<T> {
+    /// `value`, written in `ctx`'s layout.
     pub const fn new(value: T, ctx: Ctx) -> Self {
         Self { value, ctx }
     }
@@ -426,6 +431,7 @@ impl BinWrite for Placed {
 /// Where a [`RelOffset`]'s data lies, and the field's name in a refusal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelBounds {
+    /// The file's layout.
     pub ctx: Ctx,
     /// The data's first byte, as a file offset: the file stores an offset from its own start,
     /// the model one from here.
@@ -448,6 +454,7 @@ pub enum NullOffset {
 }
 
 impl RelBounds {
+    /// The bounds from `start` to `end` of the field `what`, whose null pointer is 0.
     pub const fn new(ctx: Ctx, start: u64, end: Option<u64>, what: &'static str) -> Self {
         Self {
             ctx,

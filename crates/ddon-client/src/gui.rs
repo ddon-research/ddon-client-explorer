@@ -16,7 +16,7 @@
 //! and a size that is not the file's length are refused by name.
 //!
 //! A parameter's value is resolved as `setData` resolves it ([`values::Value`]), and the PS4
-//! layout is the PC image with every slot widened to 8 bytes ([`crate::pc32`]'s rGUI rules).
+//! layout is the PC image with every slot widened to 8 bytes (`crate::pc32`'s rGUI rules).
 
 pub mod flow;
 pub mod records;

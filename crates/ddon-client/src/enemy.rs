@@ -199,7 +199,7 @@ const EYELIDS_ROWS: [BasicInfo; 4] = [
 ];
 
 /// Whether the eyelids montage 70 can apply to the enemy `id`: `uEnemy::update` sets
-/// `mFlgEyelidsMontage` only for an enemy whose `EM_BASIC_INFO` flag has [`EYELIDS_FLAG`], and
+/// `mFlgEyelidsMontage` only for an enemy whose `EM_BASIC_INFO` flag has `EYELIDS_FLAG`, and
 /// then from the motion being played and an effect state, so for any other enemy the montage
 /// never applies.
 pub fn eyelids_montage(id: u32) -> bool {

@@ -7,7 +7,9 @@ use std::path::Path;
 /// Whether to write the generated file or to check the committed one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    /// Write the generated file.
     Write,
+    /// Check that the committed file is what the generator gives, writing nothing.
     Check,
 }
 
