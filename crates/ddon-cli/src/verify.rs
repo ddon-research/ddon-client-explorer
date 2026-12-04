@@ -2,13 +2,12 @@
 //! each back and compares the bytes, and reports per class and per archive format, the way the
 //! format census does: the files, how many were read, how many round-tripped byte for byte, and
 //! the first that did not; and how much of the class's files its models hold as fields (its
-//! [`Level`]), with the files kept whole as bytes and the bytes kept as a region to a file's
-//! end. Beside them, the files no reader handles: one line per extension whose class has no
+//! [`Level`]), with the files kept whole as bytes. Beside them, the files no reader handles: one line per extension whose class has no
 //! reader, and the classes read against the classes with files left unread. The archives'
 //! entries follow: how many inflate to their `orgsize`, and with `--recompress` how many a
 //! level-6 rewrite reproduces. With `--entries` every archive entry is read by its class as
 //! well ([`EntryCensus`]). The last line is the [`Lead`]: the classes read of those with files
-//! or entries, the classes writing back, the files kept whole and the classes with a region.
+//! or entries, the classes writing back and the files kept whole.
 
 mod entries;
 
@@ -47,9 +46,6 @@ pub struct ClassReport {
     pub round_tripped: usize,
     /// The files read whose version has no layout, each kept whole as bytes.
     pub carried: usize,
-    /// The bytes the files read keep as a region to their end; `None` for a class whose
-    /// models have no such region.
-    pub region: Option<u64>,
     /// The first file that failed, in path order, and why.
     pub first_failure: Option<String>,
 }
@@ -59,9 +55,7 @@ pub struct ClassReport {
 pub enum Level {
     /// A file is kept whole as bytes, its version having no layout.
     Carried,
-    /// The header and tables are fields, and a region to the file's end is kept as bytes.
-    Framed,
-    /// No file is kept whole, and none keeps a region to its end as bytes.
+    /// No file is kept whole: every byte is a field.
     LoadDeep,
 }
 
@@ -70,7 +64,6 @@ impl Level {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Carried => "carried",
-            Self::Framed => "framed",
             Self::LoadDeep => "load-deep",
         }
     }
@@ -86,7 +79,6 @@ impl ClassReport {
             read: 0,
             round_tripped: 0,
             carried: 0,
-            region: None,
             first_failure: None,
         }
     }
@@ -97,10 +89,6 @@ impl ClassReport {
         self.files += 1;
         if let Some(kept) = kept {
             self.carried += usize::from(kept.carried);
-            if let Some(region) = kept.region {
-                let region = u64::try_from(region).unwrap_or(u64::MAX);
-                self.region = Some(self.region.unwrap_or(0).saturating_add(region));
-            }
         }
         let failure = match outcome {
             Outcome::Identical => {
@@ -125,10 +113,6 @@ impl ClassReport {
         self.read += other.read;
         self.round_tripped += other.round_tripped;
         self.carried += other.carried;
-        self.region = match (self.region, other.region) {
-            (Some(sum), Some(more)) => Some(sum.saturating_add(more)),
-            (sum, more) => sum.or(more),
-        };
         if self.first_failure.is_none() {
             self.first_failure = other.first_failure;
         }
@@ -140,8 +124,6 @@ impl ClassReport {
             None
         } else if self.carried > 0 {
             Some(Level::Carried)
-        } else if self.region.is_some() {
-            Some(Level::Framed)
         } else {
             Some(Level::LoadDeep)
         }
@@ -164,8 +146,6 @@ pub struct Lead {
     pub writing_back: usize,
     /// The files kept whole as bytes.
     pub carried: usize,
-    /// The classes that keep a region to a file's end as bytes.
-    pub framed: usize,
 }
 
 /// The files of one extension whose class has no reader.
@@ -238,7 +218,6 @@ impl Report {
                 read: tally.files - tally.refused,
                 round_tripped: tally.identical,
                 carried: 0,
-                region: None,
                 first_failure: tally.first_failure.clone(),
             });
         }
@@ -257,12 +236,7 @@ impl Report {
         let with_files = rows.iter().filter(|row| row.files > 0);
         let read: BTreeSet<&str> = with_files.clone().map(|row| row.class).collect();
         let fails: BTreeSet<&str> = with_files
-            .clone()
             .filter(|row| !row.writes_back())
-            .map(|row| row.class)
-            .collect();
-        let framed: BTreeSet<&str> = with_files
-            .filter(|row| row.level() == Some(Level::Framed))
             .map(|row| row.class)
             .collect();
         Lead {
@@ -270,7 +244,6 @@ impl Report {
             classes: read.len() + unread.len(),
             writing_back: read.difference(&fails).count(),
             carried: rows.iter().map(|row| row.carried).sum(),
-            framed: framed.len(),
         }
     }
 
@@ -296,8 +269,6 @@ enum Outcome {
 struct Kept {
     /// The whole file, its version having no layout.
     carried: bool,
-    /// A region to the file's end, with its length.
-    region: Option<usize>,
 }
 
 /// The class report over `rom` in `layout`: one line per class the schema knows, by class name.
@@ -428,7 +399,6 @@ fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option<Kept>, Out
     };
     let kept = Kept {
         carried: matches!(model.version_status(), VersionStatus::Unknown(_)),
-        region: model.region(),
     };
     let outcome = match model.write(layout) {
         Ok(written) if written == bytes => Outcome::Identical,
@@ -453,7 +423,7 @@ pub fn print(report: &Report, out: &mut impl Write) -> io::Result<()> {
     let rows = report.rows();
     writeln!(
         out,
-        "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
+        "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tfirst failure"
     )?;
     print_rows("", &rows, out)?;
     print_unread(&rows, &report.unread, out)?;
@@ -464,22 +434,20 @@ pub fn print(report: &Report, out: &mut impl Write) -> io::Result<()> {
     let lead = report.lead();
     writeln!(
         out,
-        "lead: classes read {} of {}; classes writing back {}; files carried {}; classes \
-         framed {}",
-        lead.read, lead.classes, lead.writing_back, lead.carried, lead.framed,
+        "lead: classes read {} of {}; classes writing back {}; files carried {}",
+        lead.read, lead.classes, lead.writing_back, lead.carried,
     )
 }
 
 /// One line per row and their totals, each line after `prefix`: the counts, the level, the
-/// files kept whole, the regions' bytes and the first failure.
+/// files kept whole and the first failure.
 fn print_rows(prefix: &str, rows: &[ClassReport], out: &mut impl Write) -> io::Result<()> {
-    let bytes = |region: Option<u64>| region.map_or_else(|| "-".to_owned(), |sum| sum.to_string());
     for row in rows {
         // The archives' level is not measured: an archive is its entries, read apart.
         let level = row.level().filter(|_| row.class != ARCHIVE_CLASS);
         writeln!(
             out,
-            "{prefix}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{prefix}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             row.class,
             row.family,
             row.files,
@@ -487,20 +455,17 @@ fn print_rows(prefix: &str, rows: &[ClassReport], out: &mut impl Write) -> io::R
             row.round_tripped,
             level.map_or("-", Level::name),
             row.carried,
-            bytes(row.region),
             row.first_failure.as_deref().unwrap_or("-"),
         )?;
     }
     let sum = |count: fn(&ClassReport) -> usize| rows.iter().map(count).sum::<usize>();
-    let regions = rows.iter().filter_map(|row| row.region);
     writeln!(
         out,
-        "{prefix}total\t-\t{}\t{}\t{}\t-\t{}\t{}\t-",
+        "{prefix}total\t-\t{}\t{}\t{}\t-\t{}\t-",
         sum(|row| row.files),
         sum(|row| row.read),
         sum(|row| row.round_tripped),
         sum(|row| row.carried),
-        bytes(regions.reduce(u64::saturating_add)),
     )
 }
 

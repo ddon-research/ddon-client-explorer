@@ -153,13 +153,9 @@ fn archive_entry(bytes: &[u8], cipher: &Cipher) -> (ClassReport, Option<Kept>, O
         read: 0,
         round_tripped: 0,
         carried: 0,
-        region: None,
         first_failure: None,
     };
-    let fields = Kept {
-        carried: false,
-        region: None,
-    };
+    let fields = Kept { carried: false };
     match checked.round_trip {
         RoundTrip::Identical => (line, Some(fields), Outcome::Identical),
         RoundTrip::Differs { offset } => (line, Some(fields), Outcome::Differs(offset)),
@@ -173,8 +169,7 @@ fn archive_entry(bytes: &[u8], cipher: &Cipher) -> (ClassReport, Option<Kept>, O
 pub(super) fn print(census: &EntryCensus, out: &mut impl Write) -> io::Result<()> {
     writeln!(
         out,
-        "entry\tclass\tformat\tentries\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst \
-         failure"
+        "entry\tclass\tformat\tentries\tread\tround trip\tlevel\tcarried\tfirst failure"
     )?;
     print_rows("entry\t", &census.classes, out)?;
     if !census.unread.is_empty() {

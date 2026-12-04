@@ -20,15 +20,21 @@
 //! - a last key past `frame_num − 1` makes `frame_num` the frame after it, and a last key before
 //!   it is held to it.
 //!
-//! A track of a motion that shares its records with another (`MOTION_INFO::info.duplicate`, or a
-//! `param` another motion points to) is refused by name, as are keys that are not at rising
-//! frames from 0, a type with no key codec or with one-frame keys, and values the codec does not
-//! hold within one step of each component.
+//! An edited motion whose `MOTION_PARAM` block another motion's `param` also names gets its own
+//! copy of the block, after the last block, and the other motions keep theirs. `info.duplicate`'s
+//! `D_MOTION` bit marks a motion whose block a motion earlier in the table already names (every
+//! game file follows that rule, and the load relocates a block's offsets only through the motion
+//! without the bit); it is set again for the motions that named the copied block, and cleared for
+//! the edited one. A motion with the bit whose block no other motion names is refused by name.
+//!
+//! A motion that shares its sequences or key frames (`D_SEQUENCE`, `D_KEYFRAME`) is refused by
+//! name, as are keys that are not at rising frames from 0, a type with no key codec or with
+//! one-frame keys, and values the codec does not hold within one step of each component.
 
-use super::MotionList;
 use super::codec::{self, Key, ParamEx, RawKey, TrackType};
 use super::param::{MOTION_PARAM_SIZE, Track, Usage, sample};
-use super::track::Motion;
+use super::region::MotionBlock;
+use super::{MotionList, Motions};
 use crate::core::Resource;
 use crate::{Error, Layout};
 use std::collections::BTreeMap;
@@ -112,9 +118,13 @@ const TWICE: Error = Error::Invalid {
     what: "an edit's track",
     why: "it is edited twice",
 };
-const D_MOTION: Error = Error::Invalid {
+const NO_PARAMS: Error = Error::Invalid {
     what: "an edit's motion",
-    why: "it shares its tracks with another motion (D_MOTION), which an edit of one would change",
+    why: "its param names no block",
+};
+const D_MOTION_ALONE: Error = Error::Invalid {
+    what: "an edit's motion",
+    why: "its D_MOTION bit is set while no other motion names its MOTION_PARAM block",
 };
 const D_OTHER: Error = Error::Invalid {
     what: "an edit's motion",
@@ -158,7 +168,12 @@ impl MotionList {
         let Self::V67(motions) = self else {
             return Err(NOT_V67);
         };
-        let mut bytes = self.write(Layout::Pc)?;
+        let mut owned = motions.clone();
+        for edit in edits {
+            own_params(&mut owned, edit.motion)?;
+        }
+        let motions = &owned;
+        let mut bytes = Self::V67(owned.clone()).write(Layout::Pc)?;
         let mut frame_nums = BTreeMap::new();
         let mut seen = Vec::new();
         let mut tracks = Vec::new();
@@ -168,7 +183,9 @@ impl MotionList {
             }
             seen.push((edit.motion, edit.track));
             let motion = motions.motion(edit.motion)?.ok_or(NO_MOTION)?;
-            refuse_shared(motions, edit.motion, &motion)?;
+            if motion.duplicate & !D_MOTION_BIT != 0 {
+                return Err(D_OTHER);
+            }
             let all = motion.tracks()?;
             let track = all.get(edit.track).ok_or(NO_TRACK)?;
             let record = usize::try_from(motion.param_offset())
@@ -226,23 +243,65 @@ impl MotionList {
     }
 }
 
-/// Refuses a motion whose records another motion shares.
-fn refuse_shared(motions: &super::Motions, index: usize, motion: &Motion<'_>) -> Result<(), Error> {
-    if motion.duplicate & 1 != 0 {
-        return Err(D_MOTION);
+/// `info.duplicate`'s `D_MOTION` bit.
+const D_MOTION_BIT: u8 = 1;
+
+/// The `MOTION_INFO` of block `number`.
+fn info_mut(motions: &mut Motions, number: u32) -> Option<&mut super::region::MotionInfo> {
+    match motions.blocks.get_mut(usize::try_from(number).ok()?) {
+        Some(MotionBlock::Motion(info)) => Some(info),
+        _ => None,
     }
-    if motion.duplicate != 0 {
-        return Err(D_OTHER);
-    }
-    for other in 0..motions.motions.len() {
-        if other == index {
-            continue;
+}
+
+/// The motion at table entry `index` given its own copy of its `MOTION_PARAM` block, after the
+/// last block, where another motion's `param` names the block too; the `D_MOTION` bits of the
+/// motions naming the block set again by the rule in the module's text. A null entry or one past
+/// the table is refused by name.
+fn own_params(motions: &mut Motions, index: usize) -> Result<(), Error> {
+    let number = motions
+        .motions
+        .get(index)
+        .copied()
+        .flatten()
+        .ok_or(NO_MOTION)?;
+    let Some(param) = info_mut(motions, number).ok_or(NO_MOTION)?.param else {
+        return Ok(());
+    };
+    let mut sharers = Vec::new();
+    for entry in motions.motions.iter().copied().flatten() {
+        let names = matches!(
+            motions.blocks.get(usize::try_from(entry).map_err(|_| TOO_LONG)?),
+            Some(MotionBlock::Motion(info)) if info.param == Some(param)
+        );
+        if names && entry != number && !sharers.contains(&entry) {
+            sharers.push(entry);
         }
-        if let Some(other) = motions.motion(other)?
-            && other.param_num != 0
-            && other.param_offset() == motion.param_offset()
-        {
-            return Err(D_MOTION);
+    }
+    let marked = info_mut(motions, number).is_some_and(|info| info.duplicate & D_MOTION_BIT != 0);
+    match (sharers.is_empty(), marked) {
+        (true, true) => return Err(D_MOTION_ALONE),
+        (true, false) => return Ok(()),
+        _ => {}
+    }
+    let block = usize::try_from(param)
+        .ok()
+        .and_then(|at| motions.blocks.get(at))
+        .cloned()
+        .ok_or(NO_PARAMS)?;
+    let copy = u32::try_from(motions.blocks.len()).map_err(|_| TOO_LONG)?;
+    motions.blocks.push(block);
+    if let Some(info) = info_mut(motions, number) {
+        info.param = Some(copy);
+        info.duplicate &= !D_MOTION_BIT;
+    }
+    for (at, sharer) in sharers.into_iter().enumerate() {
+        if let Some(info) = info_mut(motions, sharer) {
+            if at == 0 {
+                info.duplicate &= !D_MOTION_BIT;
+            } else {
+                info.duplicate |= D_MOTION_BIT;
+            }
         }
     }
     Ok(())

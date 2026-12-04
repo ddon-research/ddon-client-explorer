@@ -87,9 +87,9 @@ fn verify_reports_each_archive_format_beside_the_classes(
     let (result, output) = run_args(&args);
     assert!(result.is_ok(), "{output}");
     for line in [
-        "rArchive\tARCC\t1\t1\t1\t-\t0\t-\t-",
-        "rArchive\tARCS\t1\t1\t1\t-\t0\t-\t-",
-        "total\t-\t2\t2\t2\t-\t0\t-\t-",
+        "rArchive\tARCC\t1\t1\t1\t-\t0\t-",
+        "rArchive\tARCS\t1\t1\t1\t-\t0\t-",
+        "total\t-\t2\t2\t2\t-\t0\t-",
     ] {
         assert!(
             output.lines().any(|found| found == line),
@@ -127,7 +127,7 @@ fn verify_lists_what_it_finds_and_fails() {
         .find(|line| line.starts_with("rArchive\tunknown\t"))
         .expect("a row for the unreadable archive");
     assert!(
-        unknown.starts_with("rArchive\tunknown\t1\t0\t0\t-\t0\t-\tbad.arc: "),
+        unknown.starts_with("rArchive\tunknown\t1\t0\t0\t-\t0\tbad.arc: "),
         "{unknown}"
     );
     assert!(output.contains("\nfinding\tbad.arc\t"), "{output}");

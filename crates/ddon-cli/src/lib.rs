@@ -11,6 +11,7 @@
     )
 )]
 
+mod enemy;
 mod event;
 mod export;
 mod extract;
@@ -109,6 +110,10 @@ enum Command {
     /// Export a non-player character as the game draws it, from the client's archives alone.
     #[command(subcommand)]
     Npc(npc::NpcCommand),
+    /// Export an enemy as the game draws it when it appears, with its motions, from the
+    /// client's archives alone.
+    #[command(subcommand)]
+    Enemy(enemy::EnemyCommand),
     /// List the client's events and their archives.
     #[command(subcommand)]
     Event(event::EventCommand),
@@ -241,6 +246,7 @@ where
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Stage(command) => stage::run(&command, context, out)?,
         Command::Npc(command) => npc::run(&command, context, out)?,
+        Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Verify {
             rom,
@@ -346,26 +352,22 @@ mod tests {
     }
 
     #[rstest]
-    #[case::the_header(
-        "class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
-    )]
+    #[case::the_header("class\tformat\tfiles\tread\tround trip\tlevel\tcarried\tfirst failure")]
     #[case::a_class_with_a_refused_file(
-        "rAchievement\trTbl2\t2\t1\t1\tload-deep\t0\t-\ta/bad.acv: rAchievement at byte 0x0 runs past the end"
+        "rAchievement\trTbl2\t2\t1\t1\tload-deep\t0\ta/bad.acv: rAchievement at byte 0x0 runs past the end"
     )]
-    #[case::an_xfs_class("rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-\t-")]
-    #[case::an_unreadable_file(
-        "rBitTable\trTbl2\t1\t0\t0\t-\t0\t-\tunread.btb: not read: unreadable"
-    )]
-    #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-\t0\t-\t-")]
-    #[case::the_totals("total\t-\t4\t2\t2\t-\t0\t-\t-")]
+    #[case::an_xfs_class("rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-")]
+    #[case::an_unreadable_file("rBitTable\trTbl2\t1\t0\t0\t-\t0\tunread.btb: not read: unreadable")]
+    #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-\t0\t-")]
+    #[case::the_totals("total\t-\t4\t2\t2\t-\t0\t-")]
     fn verify_reports_each_class(#[case] line: &str) {
         let (_, report) = outcome(&["verify", ROM], &context());
         assert!(report.lines().any(|found| found == line), "{report}");
     }
 
     #[rstest]
-    #[case::every_file_round_trips(GOOD, None, "total\t-\t2\t2\t2\t-\t0\t-\t-")]
-    #[case::two_files_fail(ROM, Some(2), "total\t-\t4\t2\t2\t-\t0\t-\t-")]
+    #[case::every_file_round_trips(GOOD, None, "total\t-\t2\t2\t2\t-\t0\t-")]
+    #[case::two_files_fail(ROM, Some(2), "total\t-\t4\t2\t2\t-\t0\t-")]
     fn verify_fails_when_a_file_does_not_round_trip(
         #[case] rom: &str,
         #[case] findings: Option<usize>,

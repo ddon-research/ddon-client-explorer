@@ -47,7 +47,7 @@ fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &st
 }
 
 /// What the suite's binary prints for `--list`.
-const EVERY: &str = "the_classes_with_files_and_no_reader_only_fall: test\n\
+const EVERY: &str = "the_classes_with_files_and_no_reader_are_the_listed_ones: test\n\
      texture::every_texture_decodes: test\n\
      texture::mips::case_1_one: test\n\
      texture_paths::every_path_resolves: test\n\
