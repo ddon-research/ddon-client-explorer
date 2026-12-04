@@ -12,7 +12,13 @@ use ddon_client::enrich::{Enricher, NameKind, STAGE_LIST, STAGE_NAMES, Translati
 use ddon_client::gui_message::{GuiMessage, Package};
 use ddon_client::stage_list::{Info, StageList, Stages};
 use ddon_client::tbl2::types::List;
-use ddon_client::{Layout, Text, catalog};
+use ddon_client::{ClientBuild, Layout, Platform, Text, catalog};
+
+/// The build the synthetic files are of: the Windows client, no number.
+const PC: ClientBuild = ClientBuild {
+    platform: Platform::Pc,
+    number: None,
+};
 use rstest::rstest;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -70,7 +76,7 @@ fn export(numbers: &[u32], views: &Views<'_>) -> (Value, Vec<Unnamed>, Vec<u8>) 
     let exported = document::export_viewed(
         format,
         &bytes,
-        Layout::Pc,
+        PC,
         TextForm::Json,
         "s.pixels",
         views,
@@ -171,12 +177,12 @@ fn an_enriched_document_imports_as_the_plain_one(#[case] form: TextForm) {
         enricher: Some(&enricher),
         file: None,
     };
-    let enriched = document::export_viewed(format, &bytes, Layout::Pc, form, "s.pixels", &views)
+    let enriched = document::export_viewed(format, &bytes, PC, form, "s.pixels", &views)
         .expect("exports");
     let plain = document::export_viewed(
         format,
         &bytes,
-        Layout::Pc,
+        PC,
         form,
         "s.pixels",
         &Views::default(),
@@ -210,7 +216,7 @@ fn a_refused_value_is_named_at_the_place_the_section_keys() {
                 .cloned()
         })
         .expect("a named stage number");
-    let document = document::export_viewed(format, &bytes, Layout::Pc, TextForm::Json, "s", &views)
+    let document = document::export_viewed(format, &bytes, PC, TextForm::Json, "s", &views)
         .expect("exports")
         .document;
     let text = String::from_utf8(document).expect("UTF-8");

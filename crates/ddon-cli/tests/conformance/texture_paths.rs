@@ -4,7 +4,7 @@
 //! hold compared by content, and named models export with every texture found or drawn at run
 //! time.
 
-use crate::support::{FamilyInfo, walked};
+use crate::support::{FamilyInfo, PC, archive_names, walked};
 use ddon_cli::model::{Container, Source, TextureOrigin, export};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
@@ -15,8 +15,9 @@ use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
 use ddon_client::deps::ResourceKey;
 use ddon_client_fs::{
-    ArchiveIndex, ClientArchives, EFFECT_FILE, Resolver, archive_paths, read_range,
+    ArchiveIndex, ClientArchives, EFFECT_FILE, FsSource, Resolver,
 };
+use ddon_client::index::ByteSource;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -27,21 +28,20 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 /// The client's archive index and how its archives read.
 struct Client {
     rom: PathBuf,
+    source: FsSource,
     index: ArchiveIndex,
     cipher: Cipher,
-    /// Each archive's path without its extension, lower-cased with `/`: the folder its entries
-    /// extract to, which names the archive a loose file came from.
-    by_folder: HashMap<String, PathBuf>,
+    /// Each archive's name without its extension, lower-cased: the folder its entries extract
+    /// to, which names the archive a loose file came from.
+    by_folder: HashMap<String, String>,
 }
 
 impl Client {
     fn build(rom: &Path) -> Self {
         let started = Instant::now();
-        let archives = archive_paths(rom).expect("the archives list");
         let cipher = Cipher::pc().expect("the PC key suits Blowfish");
-        let read =
-            |archive: &Path, offset: u64, len: usize| read_range(&rom.join(archive), offset, len);
-        let index = ArchiveIndex::build(&archives, &read, &cipher);
+        let source = FsSource::archives(rom);
+        let index = ArchiveIndex::build(&source, &archive_names(rom), &cipher, PC);
         let collisions = index.collisions();
         eprintln!(
             "conformance: archive index: {} archives, {} records, {} ARCS files, {} unindexed, \
@@ -58,33 +58,28 @@ impl Client {
             .archives()
             .into_iter()
             .map(|archive| {
-                (
-                    folder_key(&archive.with_extension("")),
-                    archive.to_path_buf(),
-                )
+                let stem = archive.rsplit_once('.').map_or(archive, |(stem, _)| stem);
+                (stem.to_ascii_lowercase(), archive.to_owned())
             })
             .collect();
         Self {
             rom: rom.to_path_buf(),
+            source,
             index,
             cipher,
             by_folder,
         }
     }
 
-    fn read(&self, archive: &Path, offset: u64, len: usize) -> std::io::Result<Vec<u8>> {
-        read_range(&self.rom.join(archive), offset, len)
-    }
-
     /// The archive a loose file under `rom` was extracted from: the nearest folder above it
     /// that an archive extracts to.
-    fn own_archive(&self, file: &Path) -> Option<&Path> {
+    fn own_archive(&self, file: &Path) -> Option<&str> {
         let relative = file.strip_prefix(&self.rom).ok()?;
         relative
             .ancestors()
             .skip(1)
             .find_map(|folder| self.by_folder.get(&folder_key(folder)))
-            .map(PathBuf::as_path)
+            .map(String::as_str)
     }
 }
 
@@ -202,15 +197,18 @@ impl Tally {
         let Some(textures) = texture_paths(&mrl) else {
             return tally;
         };
-        let read = |archive: &Path, offset: u64, len: usize| client.read(archive, offset, len);
-        let loose_only = Resolver {
-            roots: mrl.ancestors().skip(1).map(Path::to_path_buf).collect(),
+            let loose_only = Resolver {
+            roots: mrl
+                .ancestors()
+                .skip(1)
+                .map(|folder| Box::new(FsSource::folder(folder)) as Box<dyn ByteSource>)
+                .collect(),
             ..Resolver::default()
         };
         let archives_only = Resolver {
             archives: Some(ClientArchives {
                 index: &client.index,
-                read: &read,
+                source: &client.source,
                 cipher: &client.cipher,
                 own: client.own_archive(model),
             }),
@@ -291,7 +289,6 @@ fn compare_holders(client: &Client, distinct: &BTreeSet<String>) {
     let Some(texture) = dti::type_id_of_class("rTexture") else {
         return;
     };
-    let read = |archive: &Path, offset: u64, len: usize| client.read(archive, offset, len);
     let shared: Vec<&String> = distinct
         .iter()
         .filter(|path| client.index.holders(path, texture).len() > 1)
@@ -302,7 +299,7 @@ fn compare_holders(client: &Client, distinct: &BTreeSet<String>) {
             let holders = client.index.holders(path, texture);
             let contents: BTreeSet<Vec<u8>> = holders
                 .iter()
-                .filter_map(|holder| client.index.read_entry(holder, &read, &client.cipher).ok())
+                .filter_map(|holder| client.index.read_entry(holder, &client.source, &client.cipher).ok())
                 .collect();
             contents.len() > 1
         })
@@ -343,7 +340,7 @@ const LEO: [&str; 15] = [
 fn exported_routes(
     client: &Client,
     model: &str,
-    own: Option<&Path>,
+    own: Option<&str>,
 ) -> Vec<(String, TextureOrigin)> {
     let file = client.rom.join(model);
     let bytes = std::fs::read(&file).expect("the model reads");
@@ -368,11 +365,10 @@ fn exported_routes(
     )
     .expect("the effect file parses");
     let effect = shader.effect().expect("an effect version with layouts");
-    let read = |archive: &Path, offset: u64, len: usize| client.read(archive, offset, len);
     let routes = Resolver {
         archives: Some(ClientArchives {
             index: &client.index,
-            read: &read,
+            source: &client.source,
             cipher: &client.cipher,
             own,
         }),
@@ -440,7 +436,7 @@ fn an_effect_model_finds_its_textures_in_its_archive_and_in_index_order() {
         return;
     };
     let client = Client::build(&rom);
-    let own = Path::new("EM/EM010113.arc");
+    let own = "EM/EM010113.arc";
     let cm01 = "EM/EM010113/effect/mod/cm/m_cm01_00/m_cm01_00_00.mod";
     let cm03 = "EM/EM010113/effect/mod/cm/m_cm03_00/m_cm03_00_00.mod";
     for model in [cm01, cm03] {
@@ -451,7 +447,7 @@ fn an_effect_model_finds_its_textures_in_its_archive_and_in_index_order() {
             .collect();
         eprintln!(
             "conformance: {model} with its archive {}: {} lookups, {} missing: {routes:?}",
-            own.display(),
+            own,
             routes.len(),
             missing.len()
         );
@@ -463,7 +459,7 @@ fn an_effect_model_finds_its_textures_in_its_archive_and_in_index_order() {
         .index
         .holders(bm, texture)
         .iter()
-        .map(|holder| client.index.archive_of(holder).display().to_string())
+        .map(|holder| client.index.archive_of(holder).to_owned())
         .collect();
     let routes = exported_routes(&client, cm01, None);
     let found = routes

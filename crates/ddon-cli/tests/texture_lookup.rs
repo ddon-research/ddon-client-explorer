@@ -8,11 +8,14 @@
 use ddon_cli::model::TextureOrigin;
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::deps::ResourceKey;
-use ddon_client_fs::{ArchiveIndex, ClientArchives, Resolver};
+use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
+use ddon_client::resolve::{ClientArchives, Resolver};
+use ddon_client::source::MemorySource;
+use ddon_client::{ClientBuild, Platform};
 use rstest::rstest;
 use std::collections::BTreeMap;
-use std::io;
-use std::path::{Path, PathBuf};
+
+
 
 const TEXTURE: u32 = 0x241f_5deb;
 const RENDER_TARGET: u32 = 0x7808_ea10;
@@ -41,10 +44,10 @@ fn archive(ciphering: Ciphering, entries: &[(&str, u32, &[u8])]) -> Vec<u8> {
 }
 
 /// The client's two archives: the model's own (ARCC) and a common one (ARC).
-fn archives() -> BTreeMap<PathBuf, Vec<u8>> {
+fn archives() -> BTreeMap<SourceName, Vec<u8>> {
     BTreeMap::from([
         (
-            PathBuf::from("em/em01.arc"),
+            SourceName::Archive("em/em01.arc".to_owned()),
             archive(
                 Ciphering::Blowfish,
                 &[
@@ -56,7 +59,7 @@ fn archives() -> BTreeMap<PathBuf, Vec<u8>> {
             ),
         ),
         (
-            PathBuf::from("game_common.arc"),
+            SourceName::Archive("game_common.arc".to_owned()),
             archive(
                 Ciphering::Plain,
                 &[
@@ -71,17 +74,12 @@ fn archives() -> BTreeMap<PathBuf, Vec<u8>> {
     ])
 }
 
-fn read(
-    files: &BTreeMap<PathBuf, Vec<u8>>,
-    path: &Path,
-    offset: u64,
-    len: usize,
-) -> io::Result<Vec<u8>> {
-    let bytes = files
-        .get(path)
-        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-    let start = usize::try_from(offset).map_or(bytes.len(), |start| start.min(bytes.len()));
-    Ok(bytes[start..start.saturating_add(len).min(bytes.len())].to_vec())
+/// The build the synthetic files are of.
+const fn build() -> ClientBuild {
+    ClientBuild {
+        platform: Platform::Pc,
+        number: None,
+    }
 }
 
 /// The lookup of `path` with `own` as the model's archive and a loose folder holding
@@ -91,21 +89,24 @@ fn lookup(
     own: Option<&str>,
     client: bool,
 ) -> (Option<TextureOrigin>, Result<Vec<u8>, String>) {
-    let folder = tempfile::tempdir().expect("a temporary folder");
-    std::fs::create_dir_all(folder.path().join("loose")).expect("the folder is made");
-    std::fs::write(folder.path().join("loose/edited_BM.tex"), b"edited").expect("the file writes");
-    let files = archives();
-    let reader = |path: &Path, offset: u64, len: usize| read(&files, path, offset, len);
-    let paths: Vec<PathBuf> = files.keys().cloned().collect();
+    let folder = MemorySource::new(
+        build(),
+        [(
+            SourceName::Loose("loose/edited_BM.tex".to_owned()),
+            b"edited".to_vec(),
+        )],
+    );
+    let source = MemorySource::new(build(), archives());
+    let names = source.names().expect("the names list");
     let cipher = cipher();
-    let index = ArchiveIndex::build(&paths, &reader, &cipher);
+    let index = ArchiveIndex::build(&source, &names, &cipher, build());
     let routes = Resolver {
-        roots: vec![folder.path().to_path_buf()],
+        roots: vec![Box::new(folder)],
         archives: client.then(|| ClientArchives {
             index: &index,
-            read: &reader,
+            source: &source,
             cipher: &cipher,
-            own: own.map(Path::new),
+            own,
         }),
         ..Resolver::default()
     };

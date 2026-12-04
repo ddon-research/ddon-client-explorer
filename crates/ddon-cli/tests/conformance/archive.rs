@@ -4,13 +4,13 @@
 //! file's ids. A large archive's table reads from its first bytes alone, and each entry from its
 //! stored bytes alone.
 
-use crate::support::{rom, run_cli, shown, walked};
+use crate::support::{PC, rom, run_cli, shown, walked};
 use ddon_client::container::Cipher;
-use ddon_client_fs::{ArchiveIndex, Holder, read_range};
+use ddon_client::index::{ArchiveIndex, Counted, Holder, SourceName};
+use ddon_client_fs::FsSource;
 use rayon::prelude::*;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[rstest]
 #[case::the_largest_archive("stage/edit/character_edit_001.arc")]
@@ -22,31 +22,34 @@ fn a_large_archive_reads_its_table_and_one_entry_alone(#[case] archive: &str) {
     let size = std::fs::metadata(rom.join(archive))
         .expect("the archive is in the folder")
         .len();
-    let read_bytes = AtomicUsize::new(0);
-    let read = |path: &Path, offset: u64, len: usize| {
-        let bytes = read_range(&rom.join(path), offset, len)?;
-        read_bytes.fetch_add(bytes.len(), Ordering::Relaxed);
-        Ok(bytes)
+    let source = Counted::new(FsSource::archives(&rom));
+    let mut taken = 0;
+    let mut read_bytes = || {
+        let read = source.bytes_read();
+        let since = read - taken;
+        taken = read;
+        since
     };
     let cipher = Cipher::pc().expect("the PC key suits Blowfish");
-    let index = ArchiveIndex::build(&[PathBuf::from(archive)], &read, &cipher);
+    let names = [SourceName::Archive(archive.to_owned())];
+    let index = ArchiveIndex::build(&source, &names, &cipher, PC);
     assert_eq!(index.unindexed(), []);
-    let table = read_bytes.swap(0, Ordering::Relaxed);
+    let table = read_bytes();
     eprintln!(
         "conformance: {archive}: {} records, table read from {table} of {size} bytes",
         index.records()
     );
-    assert!(u64::try_from(table).expect("a count fits") * 1000 < size);
+    assert!(table * 1000 < size);
     let by_size = |holder: &&Holder| holder.info.datasize;
     let largest = index.entries().max_by_key(by_size).expect("a record");
     let smallest = index.entries().min_by_key(by_size).expect("a record");
     for holder in [largest, smallest] {
         let content = index
-            .read_entry(holder, &read, &cipher)
+            .read_entry(holder, &source, &cipher)
             .expect("the entry inflates to its orgsize with its Adler-32");
-        let stored = read_bytes.swap(0, Ordering::Relaxed);
+        let stored = read_bytes();
         assert_eq!(
-            u64::try_from(stored).expect("a count fits"),
+            stored,
             u64::from(holder.info.datasize)
         );
         eprintln!(

@@ -4,7 +4,7 @@
 //! folder alone, every missing resource drawn at run time and every document valid.
 
 use crate::model_gltf::scene;
-use crate::support::{FamilyInfo, walked};
+use crate::support::{FamilyInfo, PC, archive_names, walked};
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
@@ -16,7 +16,7 @@ use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
 use ddon_client_fs::{
     ArchiveIndex, ClientArchives, ClientFolder, EFFECT_FILE, Origin, Resolver, Status,
-    archive_paths, read_range,
+    FsSource,
 };
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -104,10 +104,10 @@ fn every_model_s_dependencies_resolve_through_the_index() {
     .expect("the effect file parses");
     let effect = shader.effect().expect("an effect version with layouts");
     let started = Instant::now();
-    let archives = archive_paths(&rom).expect("the archives list");
+    let source = FsSource::archives(&rom);
+    let native_source = FsSource::folder(&native);
     let cipher = Cipher::pc().expect("the PC key suits Blowfish");
-    let read = |archive: &Path, offset: u64, len: usize| read_range(&rom.join(archive), offset, len);
-    let index = ArchiveIndex::build(&archives, &read, &cipher);
+    let index = ArchiveIndex::build(&source, &archive_names(&rom), &cipher, PC);
     let model_class = dti::type_id_of_class(ModelFile::CLASS).expect("rModel has a DTI id");
     let reading = Reading {
         layout: Layout::Pc,
@@ -126,15 +126,15 @@ fn every_model_s_dependencies_resolve_through_the_index() {
                 ..Tally::default()
             };
             let shown = file.strip_prefix(&rom).unwrap_or(file).display().to_string();
-            let Some(holder) = index.find_file(file, model_class) else {
+            let Some(holder) = index.find_file(&file.to_string_lossy(), model_class) else {
                 tally.unplaced.push(shown);
                 return tally;
             };
             let resolver = Resolver {
-                native: Some(native.clone()),
+                native: Some(&native_source),
                 archives: Some(ClientArchives {
                     index: &index,
-                    read: &read,
+                    source: &source,
                     cipher: &cipher,
                     own: Some(index.archive_of(holder)),
                 }),

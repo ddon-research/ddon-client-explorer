@@ -4,7 +4,7 @@
 //! counts), and two NPCs' files read by name. The texture palettes' rows resolved through the
 //! archive index, and every edit's eyebrow, makeup and scar looked up in them.
 
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{FamilyInfo, PC, archive_names, shown, walked};
 use ddon_client::Layout;
 use ddon_client::character_edit::textures::{
     EYEBROW_PALETTE, PaletteSet, TexturePalettes, TextureRow, edit_textures,
@@ -15,7 +15,8 @@ use ddon_client::core::Resource;
 use ddon_client::dti::ResPathId;
 use ddon_client::npc_edit::{EQUIP_SLOTS, EquipSlot, NpcEditData};
 use ddon_client::tbl2::CharacterEditTexturePalette;
-use ddon_client_fs::{ArchiveIndex, archive_paths, read_range};
+use ddon_client::index::ArchiveIndex;
+use ddon_client_fs::FsSource;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -254,11 +255,9 @@ fn the_edit_textures_resolve_through_the_archive_index() {
     let Some((rom, paths)) = walked() else {
         return;
     };
-    let archives = archive_paths(&rom).expect("the archives list");
     let cipher = Cipher::pc().expect("the PC key suits Blowfish");
-    let read =
-        |archive: &Path, offset: u64, len: usize| read_range(&rom.join(archive), offset, len);
-    let index = ArchiveIndex::build(&archives, &read, &cipher);
+    let source = FsSource::archives(&rom);
+    let index = ArchiveIndex::build(&source, &archive_names(&rom), &cipher, PC);
     let eyebrow = texture_palette(&rom, EYEBROW_PALETTE);
     let palettes: Vec<TexturePalettes> = SETS
         .iter()

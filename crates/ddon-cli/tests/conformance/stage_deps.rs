@@ -4,7 +4,7 @@
 //! its collision meshes, its model-less objects, its non-player characters and its one
 //! render target.
 
-use crate::support::{FamilyInfo, walked};
+use crate::support::{FamilyInfo, PC, archive_names, walked};
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
@@ -15,7 +15,7 @@ use ddon_client::shader::Shader;
 use ddon_client::stage_info::StageInfo;
 use ddon_client_fs::{
     ArchiveIndex, ClientArchives, ClientFolder, EFFECT_FILE, Node, Origin, Resolver, Status,
-    archive_paths, layouts, object_table, read_range, stage_infos,
+    FsSource, layouts, object_table, stage_infos,
 };
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -130,16 +130,15 @@ fn every_stage_s_dependencies_resolve_through_the_index() {
     )
     .expect("the effect file parses");
     let effect = shader.effect().expect("an effect version with layouts");
-    let archives = archive_paths(&rom).expect("the archives list");
+    let source = FsSource::archives(&rom);
+    let native_source = FsSource::folder(&native);
     let cipher = Cipher::pc().expect("the PC key suits Blowfish");
-    let read =
-        |archive: &Path, offset: u64, len: usize| read_range(&rom.join(archive), offset, len);
-    let index = ArchiveIndex::build(&archives, &read, &cipher);
+    let index = ArchiveIndex::build(&source, &archive_names(&rom), &cipher, PC);
     let base = Resolver {
-        native: Some(native.clone()),
+        native: Some(&native_source),
         archives: Some(ClientArchives {
             index: &index,
-            read: &read,
+            source: &source,
             cipher: &cipher,
             own: None,
         }),
@@ -163,7 +162,7 @@ fn every_stage_s_dependencies_resolve_through_the_index() {
             let own = index.archive_of(holder);
             if !matches!(
                 index
-                    .read_entry(holder, &read, &cipher)
+                    .read_entry(holder, &source, &cipher)
                     .map(|bytes| StageInfo::read(&bytes, Layout::Pc)),
                 Ok(Ok(StageInfo::V81(_)))
             ) {
@@ -171,10 +170,10 @@ fn every_stage_s_dependencies_resolve_through_the_index() {
                 return tally;
             }
             let resolver = Resolver {
-                native: Some(native.clone()),
+                native: Some(&native_source),
                 archives: Some(ClientArchives {
                     index: &index,
-                    read: &read,
+                    source: &source,
                     cipher: &cipher,
                     own: Some(own),
                 }),

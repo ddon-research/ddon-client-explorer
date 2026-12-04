@@ -223,7 +223,14 @@ fn exported(
     montage: &Montage,
     effect: &Effect,
 ) -> Exported {
-    let roots: Vec<PathBuf> = model_path.ancestors().skip(1).map(Path::to_path_buf).collect();
+    let roots = model_path
+        .ancestors()
+        .skip(1)
+        .map(|folder| {
+            Box::new(ddon_client_fs::FsSource::folder(folder))
+                as Box<dyn ddon_client::index::ByteSource>
+        })
+        .collect();
     let routes = ddon_client_fs::Resolver {
         roots,
         ..ddon_client_fs::Resolver::default()

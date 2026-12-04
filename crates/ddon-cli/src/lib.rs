@@ -232,7 +232,7 @@ where
     let cli = Cli::try_parse_from(args).map_err(Failure::Usage)?;
     let given = cli.client_build;
     if given.is_some() {
-        folder_build(&context.client_from_env, given)?;
+        folder_build(&context.client_from_env, given, context.files.read)?;
     }
     match cli.command {
         Command::Client { dir } => {
@@ -517,15 +517,16 @@ mod tests {
     }
 }
 
-/// The build of the client folder `folder`, its `dlinfo/versionlist` read from disk, with the
-/// build `given` by `--client-build`; `None` where no folder is available. Refused, naming
+/// The build of the client folder `folder`, its `dlinfo/versionlist` read through `read`, with
+/// the build `given` by `--client-build`; `None` where no folder is available. Refused, naming
 /// the flag, where the two disagree.
 pub(crate) fn folder_build(
     folder: &ClientFolder,
     given: Option<BuildNumber>,
+    read: fn(&std::path::Path) -> io::Result<Vec<u8>>,
 ) -> Result<Option<ClientBuild>, Failure> {
     folder
-        .build(|path| std::fs::read(path), given)
+        .build(read, given)
         .map_err(|error| Failure::Refused(build_refusal(&error)))
 }
 

@@ -152,7 +152,7 @@ fn export_build(args: &ExportArgs, given: Option<BuildNumber>) -> Result<ClientB
     let recorded = match &args.enrich {
         Some(folder) => {
             let folder = ClientFolder::resolve(Some(folder.clone().into_os_string()), Path::is_dir);
-            crate::folder_build(&folder, given)?
+            crate::folder_build(&folder, given, |path| std::fs::read(path))?
         }
         None => None,
     };

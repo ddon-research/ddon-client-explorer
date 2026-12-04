@@ -4,9 +4,10 @@
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
-use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
-use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
+use ddon_client::index::{ByteSource, SourceName};
+use ddon_client::{ClientBuild, Layout, Platform};
+use ddon_client_fs::{ClientDirs, ClientFolder, FsSource, Unavailable};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -32,6 +33,20 @@ impl FamilyInfo {
         same_crossed: &[],
         beside_rom: &[],
     };
+}
+
+/// The build of the client folder's files: the Windows client's, its number left out, as the
+/// rows read every file in the PC layout.
+pub(crate) const PC: ClientBuild = ClientBuild {
+    platform: Platform::Pc,
+    number: None,
+};
+
+/// Every archive under `rom`, by its name under it.
+pub(crate) fn archive_names(rom: &Path) -> Vec<SourceName> {
+    FsSource::archives(rom)
+        .names()
+        .expect("the archives list")
 }
 
 /// The folder's files, walked once for every check.
