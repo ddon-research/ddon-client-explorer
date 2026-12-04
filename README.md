@@ -46,7 +46,8 @@ The client folder comes from an argument or from `DDON_CLIENT_DIR`: the native f
 | `extract <rom\|arc> <out> [--filter <glob>]` | Inflates every archive entry, one folder per archive; unfiltered, each archive's manifest (`<archive>.arc.json`) goes beside its folder: its magic and version, each entry's path, type id and quality, the offsets of an archive not laid out afresh, the stored stream of an entry that zlib's level 6 does not give back (with its content's SHA-256), and an ARCS file's ids as 16-digit hex. |
 | `pack <folder> --manifest <arc.json> --out <arc>` | Writes an archive from an extracted folder and its manifest alone, byte for byte for an unchanged extraction; an edited file is compressed afresh, an entry with no `type_id` takes its class from its file's extension, and a manifest without offsets lays the archive out afresh. |
 | `replace <arc> <entry> <file> --out <arc>` | Writes an archive with one entry's content replaced, its cipher kept. |
-| `mod build <mod> --client <rom> --out <dir>` | Checks each document of a mod, verifies the client's entry against the manifest's SHA-256, and writes each edited archive into `<dir>`; exits 1 naming each problem, writing nothing. |
+| `mod build <mod> --client <rom> [--effect <mfx>] --out <dir>` | Reads each edited file a mod's manifest names through its own importer: a JSON or YAML document, a glTF document of a model, a motion list or a camera list with the sidecar its export wrote (beside it, or named by the manifest's `sidecar`), or a PNG of a texture. Verifies the client's entry against the manifest's SHA-256 and writes each edited archive into `<dir>`, with a `note` line for each thing an import changed beyond its file's values; exits 1 naming each problem, an importer's refusal among them, writing nothing. |
+| `mod check <mod> <dir> --client <rom> [--effect <mfx>] [--position-tolerance <cm>] [--rotation-tolerance <degrees>] [--translation-tolerance <cm>] [--texel-tolerance <levels>]` | Checks the archives `mod build` wrote into `<dir>`. Each entry the mod names is exported again and set beside its edited file: a model by the largest distance between a vertex's two positions (0.01 cm allowed), a motion or camera list by the largest rotation and translation between the two at a frame (0.5 degrees, 0.01 cm), a texture by the largest difference of a texel's channel (32 of 255), a document by its bytes. Then every entry of each archive is read back, and every entry the mod does not name is compared with the client's, byte for byte. Exits 1 naming each entry past its tolerance, each that does not read back and each unnamed entry that differs. |
 | `mod diff <arc\|dir> --base <rom> --out <mod> --client-build <build> [--to json\|yaml]` | Writes the mod that rebuilds edited archives: each entry that differs from the client's as a document, and the manifest (`mod.json`; its schema is `crates/ddon-cli/schemas/mod.schema.json`). |
 | `verify <rom> [--layout pc\|ps4] [--recompress] [--entries]` | Reads, writes back and compares every known file and archive; exits 1 when one does not round-trip. Each class's line has its level: `carried` when a file is kept whole as bytes, `framed` when its files keep a region to their end as bytes (with the regions' bytes), `load-deep` otherwise. Beside them it lists each extension whose class has no reader, with its files and bytes (unread files never fail the run). `--entries` also reads every archive entry by its class. The last line holds the lead numbers: the classes read of those with files, the classes writing back, the files kept whole, and the classes with a region. |
 | `texture <in…> --to dds\|png [--coverage colour\|alpha] --out <dir>` | Converts rTexture files to DDS, or one mip to PNG; each PNG gets `<png>.json`, the SHA-256 of its decoded pixels (`pixels_sha256`). `--coverage alpha` shows a `BCX_YCCA` font page as white with its coverage in alpha. |
@@ -74,6 +75,73 @@ The client folder comes from an argument or from `DDON_CLIENT_DIR`: the native f
 | `fields [<class>…]` | Prints each class's field table: name, type, offset and width in both layouts. |
 
 `ddon-client-explorer <command> --help` gives each command's options.
+
+## A mod from an edit in Blender
+
+A model and a motion, from the client's files to archives checked against the edit. `<rom>` is
+the client's `rom` folder and `<files>` a folder `extract <rom> <files>` wrote; the editor is
+Blender 5.3.
+
+1. Export the model, and the motion on the model it moves:
+
+   ```
+   ddon-client-explorer model export <files>/armor/aa200000_00/obj/aa/aa200000/model/aa200000_00.mod --client <rom> --out work/aa200000_00.gltf
+   ddon-client-explorer model export <files>/Human/obj/pl/pl000000/model/pl000000_00.mod --client <rom> --out work/body/pl000000_00.gltf
+   ddon-client-explorer motion export <files>/npc/npc_co_full/obj/np/np400000/motion/np400000_co/np400000_co.lmt --model work/body/pl000000_00.gltf --motions 6 --out work/np400000_co.gltf
+   ```
+
+2. Edit each in Blender. For a motion, set the scene's Frame Rate to 30 before importing the
+   document. Export as glTF into the mod's folder; for a model, with Attributes, Tangents and
+   Include All Bone Influences on.
+
+3. Put each export's sidecar beside its edited document under the name the export gave it
+   (`aa200000_00.ddon.json`, `np400000_co.gltf.ddon-motion.json`), or name it with `sidecar`,
+   and write the manifest `mod.json`. `base_sha256` is the SHA-256 of the entry's file as
+   `extract` wrote it (`sha256sum`, or PowerShell's `Get-FileHash`):
+
+   ```json
+   {
+     "client": "02030004",
+     "files": [
+       {
+         "document": "aa200000_00.gltf",
+         "archive": "armor/aa200000_00.arc",
+         "entry": "obj/aa/aa200000/model/aa200000_00.mod",
+         "base_sha256": "<the SHA-256 of aa200000_00.mod>"
+       },
+       {
+         "document": "np400000_co.gltf",
+         "archive": "npc/npc_co_full.arc",
+         "entry": "obj/np/np400000/motion/np400000_co/np400000_co.lmt",
+         "base_sha256": "<the SHA-256 of np400000_co.lmt>"
+       }
+     ]
+   }
+   ```
+
+4. Build the archives, then check them:
+
+   ```
+   ddon-client-explorer mod build mod --client <rom> --out built
+   ddon-client-explorer mod check mod built --client <rom>
+   ```
+
+   `mod build` lists what each import changed as `note` lines. `mod check` prints, per edited
+   file, how far the built entry lies from it, and per archive how many entries read back and
+   how many of the others are the client's byte for byte:
+
+   ```
+   model	armor/aa200000_00.arc	obj/aa/aa200000/model/aa200000_00.mod	primitives 5	vertices 1358	largest position distance 0.0007 cm	tolerance 0.01 cm
+   read-back	armor/aa200000_00.arc	9 of 9 entries
+   unchanged	armor/aa200000_00.arc	8 of 8 entries byte for byte
+   motion	npc/npc_co_full.arc	obj/np/np400000/motion/np400000_co/np400000_co.lmt	animations 1	channels 60	largest rotation 0.1312 degrees	tolerance 0.5 degrees	largest translation 0.0000 cm	tolerance 0.01 cm
+   read-back	npc/npc_co_full.arc	18 of 18 entries
+   unchanged	npc/npc_co_full.arc	17 of 17 entries byte for byte
+   checked	2 archives	2 files
+   ```
+
+   A built archive that does not hold the edit exits 1 with a `finding` line naming the entry
+   and how far it lies from the edited file.
 
 ## Licence
 

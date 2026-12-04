@@ -21,7 +21,7 @@ pub use crate::model::Container;
 pub use crate::motion::{ImportedList, ListSource, Outcome};
 pub use sidecar::{CutMap, FORMAT, ListMap, Sidecar, YfovRoute};
 
-use crate::motion::{buffer_under, read, stem};
+use crate::motion::{ImportFiles, read, stem};
 use crate::{Failure, inputs};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
@@ -240,22 +240,57 @@ fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
     Ok(())
 }
 
-fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let sidecar: Sidecar = serde_json::from_slice(&read(&args.sidecar)?)
-        .map_err(|error| Failure::Refused(format!("{}: {error}", args.sidecar.display())))?;
-    let document = read(&args.document)?;
-    let folder = args
-        .document
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .to_path_buf();
-    let buffer = |uri: &str| buffer_under(&folder, uri);
+/// The lists the document and sidecar of `files` build.
+pub(crate) fn import_files(files: &ImportFiles<Sidecar>) -> Result<Imported, Failure> {
+    let buffer = |uri: &str| files.buffer(uri);
     let source = ImportSource {
-        document: &document,
+        document: &files.document,
         buffer: &buffer,
-        sidecar: &sidecar,
+        sidecar: &files.sidecar,
     };
-    let imported = import(&source).map_err(|error| Failure::Refused(error.0))?;
+    import(&source).map_err(|error| Failure::Refused(error.0))
+}
+
+/// The camera list `built`, the list `list` of `files`' sidecar, beside the document of
+/// `files`, which it was imported from: the list exported again, and where each cut's eye and
+/// target are beside the document's at every frame. The camera's rotation follows from the two,
+/// and the field of view is no channel: neither is compared.
+pub(crate) fn distance(
+    files: &ImportFiles<Sidecar>,
+    list: &str,
+    built: &[u8],
+) -> Result<crate::motion::Distance, String> {
+    use crate::motion::gltf_io;
+    let map = files
+        .sidecar
+        .lists
+        .iter()
+        .find(|map| map.name == list)
+        .ok_or_else(|| format!("the sidecar holds no list `{list}`"))?;
+    let lists = [ListSource {
+        path: map.path.clone(),
+        name: map.name.clone(),
+        bytes: built,
+    }];
+    let options = ExportOptions {
+        layout: files.sidecar.layout,
+        container: Container::Glb,
+        name: "built".to_owned(),
+    };
+    let exported = export(&lists, &options).map_err(|error| error.0)?;
+    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let again = gltf_io::read(&exported.document, &no_buffer).map_err(|error| error.0)?;
+    let edited =
+        gltf_io::read(&files.document, &|uri| files.buffer(uri)).map_err(|error| error.0)?;
+    Ok(crate::motion::between(
+        &edited,
+        &again,
+        crate::motion::Compared::Places,
+    ))
+}
+
+fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
+    let imported = import_files(&ImportFiles::read(&args.document, &args.sidecar)?)?;
     for list in &imported.lists {
         let path = args.out_dir.join(format!("{}.lcm", list.name));
         inputs::write(&path, &list.bytes).map_err(Failure::Output)?;

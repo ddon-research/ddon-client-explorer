@@ -2,7 +2,7 @@
   "$defs": {
     "ModFile": {
       "additionalProperties": false,
-      "description": "One edited file: its document, the entry it replaces, and the entry it was made from.",
+      "description": "One edited file, the entry it replaces, and the entry it was made from.",
       "properties": {
         "archive": {
           "description": "The archive, relative to the client's `rom` folder, `/`-separated.",
@@ -13,12 +13,19 @@
           "type": "string"
         },
         "document": {
-          "description": "The document, relative to the mod's folder, `/`-separated.",
+          "description": "The edited file, relative to the mod's folder, `/`-separated: a `.json`, `.yaml` or\n`.yml` document of the entry's class; a `.gltf` or `.glb` document of a model, a motion\nlist or a camera list; or a `.png` image of a texture's first level.",
           "type": "string"
         },
         "entry": {
           "description": "The entry, as `extract` names its file inside the archive's folder:\n`<path>.<extension>`.",
           "type": "string"
+        },
+        "sidecar": {
+          "description": "The sidecar a glTF document's export wrote, relative to the mod's folder; without it,\nthe file beside the document under the name the export gives it (`<stem>.ddon.json`\nfor a model, `<document>.ddon-motion.json`, `<document>.ddon-camera.json`).",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

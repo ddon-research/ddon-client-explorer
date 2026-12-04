@@ -5,8 +5,14 @@
 
 use super::{Read, refused};
 use crate::model::invert::{self, Target};
-use crate::model::sidecar::StoredBytes;
+use crate::model::sidecar::{PrimitiveMap, StoredBytes};
 use crate::model::{ImportError, ImportSource};
+
+/// Whether a primitive with no mesh in the document stays in the model: one that was exported
+/// and that the normal view does not draw.
+pub(in crate::model) fn stays(map: &PrimitiveMap) -> bool {
+    map.refused.is_none() && map.hidden.is_some()
+}
 
 /// Primitive `index`, which has no mesh in the document: as the sidecar's bytes give it where
 /// the normal view does not draw it, `None` where it is left out.
