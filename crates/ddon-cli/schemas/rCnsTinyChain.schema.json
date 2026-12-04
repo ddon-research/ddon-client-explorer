@@ -529,16 +529,71 @@
       ]
     },
     "NameKind": {
-      "description": "What a raw value stands for.",
+      "description": "What a raw value stands for, and where its name is.",
       "oneOf": [
         {
           "const": "stage",
-          "description": "A stage number (`mStageNo`).",
+          "description": "A stage number (`mStageNo`): `rStageList`'s `mMessageId` for it, a message of\n[`STAGE_NAMES`].",
           "type": "string"
         },
         {
           "const": "quest",
-          "description": "A quest id (`mQuestId`).",
+          "description": "A quest id (`mQuestId`): message 0 of the quest's own message file ([`quest_names`]).",
+          "type": "string"
+        },
+        {
+          "const": "item",
+          "description": "An item id (`mItemId`): `rItemList`'s `mNameId` for it, a message of [`ITEM_NAMES`],\nwith the same message of [`ITEM_INFO`] as its description.",
+          "type": "string"
+        },
+        {
+          "const": "npc",
+          "description": "An NPC id (`mNpcId`): `rNpcLedgerList`'s `mNameId` for it, a message of [`NPC_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "enemy",
+          "description": "An enemy id (`mEmId`): the `mMsgIndex` of the `rEnemyGroup` group whose `mEmList`\nholds it, a message of [`ENEMY_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "enemy_group",
+          "description": "An enemy group id (`mEnemyGroupId`): its `rEnemyGroup` group's `mMsgIndex`, a message of\n[`ENEMY_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "named_enemy",
+          "description": "A named enemy's id (`mEnemyNamedId`): the message of [`NAMED_PARAMS`] keyed\n`namedparam_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "job",
+          "description": "A job (`mJob`): message `<job>` of [`JOB_NAMES`], keyed `JOB_NAME_<job>`.",
+          "type": "string"
+        },
+        {
+          "const": "area",
+          "description": "An area id (`mAreaId`): the message of [`AREA_NAMES`] keyed `AREA_NAME_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "stage_area",
+          "description": "A stage number that stands for its area: `rAreaInfoStage`'s `mAreaId` for it, named as\n[`Area`](Self::Area) is.",
+          "type": "string"
+        },
+        {
+          "const": "field_area",
+          "description": "A field area id (`mFieldAreaId`): `rFieldAreaList`'s `mGmdIdx` for it, a message of\n[`FIELD_AREA_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "spot",
+          "description": "A spot id (`mSpotId`): the message of [`SPOT_NAMES`] keyed `SPOT_NAME_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "land",
+          "description": "A land id (`mLandId`): message `<id> - 1` of [`LAND_NAMES`], keyed `LAND_NAME_<id>`.",
           "type": "string"
         }
       ]
@@ -547,6 +602,17 @@
       "additionalProperties": false,
       "description": "A raw value's name: the message that names it, where it is, and its translation.",
       "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The description beside the name: an item's message of [`ITEM_INFO`]."
+        },
         "english": {
           "description": "The translation's English text of the message.",
           "type": [
@@ -564,6 +630,17 @@
             "string",
             "null"
           ]
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The message's key, where the name is found by its key."
         },
         "kind": {
           "$ref": "#/$defs/NameKind",
@@ -688,7 +765,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/Named"
       },
-      "description": "What the values' stage numbers and quest ids stand for, each by its place in the\ndocument; a view of `data` the import ignores.",
+      "description": "What the values' stage numbers and other ids stand for, each by its place in the\ndocument; a view of `data` the import ignores.",
       "type": [
         "object",
         "null"
