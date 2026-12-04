@@ -35,6 +35,24 @@ pub const ZONE: Error = Error::Invalid {
 /// OBB.
 const ZONE_TYPES: [(i32, u32); 6] = [(1, 1), (2, 4), (3, 6), (6, 10), (8, 2), (9, 3)];
 
+/// `mDataCommon`'s `mIsParts` bit: `cLayoutSetOm::createUnitOm` adds the group's
+/// `mPartsOffset` to the position of each object it places where it is set.
+pub const IS_PARTS: u32 = 0x1000_0000;
+/// `mDataCommon`'s `mGroup` bits.
+const GROUP_BITS: u32 = 0x1ff;
+
+impl GroupParam {
+    /// Whether the group's objects are placed at its `mPartsOffset` ([`IS_PARTS`]).
+    pub const fn is_parts(&self) -> bool {
+        self.data_common & IS_PARTS != 0
+    }
+
+    /// The group's number, `mDataCommon`'s `mGroup`.
+    pub const fn group(&self) -> u32 {
+        self.data_common & GROUP_BITS
+    }
+}
+
 /// A `cGroupParam`, in the load's order.
 #[derive(FieldTable)]
 #[field_table(record = "cGroupParam")]

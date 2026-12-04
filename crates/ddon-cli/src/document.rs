@@ -395,6 +395,7 @@ pub fn import(
     };
     Ok(Imported {
         class: format.class,
+        layout,
         bytes,
     })
 }
@@ -411,9 +412,10 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Located<T> {
     }
 }
 
-/// An imported file: its class and its bytes.
+/// An imported file: its class, the layout it is written in and its bytes.
 pub struct Imported {
     pub class: &'static str,
+    pub layout: Layout,
     pub bytes: Vec<u8>,
 }
 
