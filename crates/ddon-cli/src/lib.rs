@@ -18,6 +18,7 @@ mod extract;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod font;
 mod gltf_builder;
+mod gltf_read;
 mod index;
 mod inputs;
 mod npc;

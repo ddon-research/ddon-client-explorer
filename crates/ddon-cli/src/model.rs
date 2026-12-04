@@ -54,6 +54,7 @@ pub use edit_colors::{
 pub use edit_textures::{
     EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap,
 };
+pub(crate) use import::buffers;
 pub use materials::roughness;
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,

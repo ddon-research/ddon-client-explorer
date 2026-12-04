@@ -18,6 +18,7 @@ mod export;
 mod groups;
 mod import;
 mod place;
+mod scene_meshes;
 mod sidecar;
 
 use crate::model::lookup::{self, Client};

@@ -30,7 +30,7 @@ fn positions(
     file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
     sidecar: &Sidecar,
 ) -> Result<Vec<Option<Vec<[f32; 3]>>>, String> {
-    let gltf = gltf::Gltf::from_slice(document)
+    let gltf = crate::gltf_read::from_slice(document)
         .map_err(|error| format!("the glTF document does not read: {error}"))?;
     let buffers = buffers(&gltf, file).map_err(|error| error.0)?;
     let meshes = primitive_meshes(&gltf.document, sidecar).map_err(|error| error.0)?;

@@ -110,11 +110,11 @@ struct Planned {
     layouts: Vec<PlacedLayout>,
 }
 
-/// Each layout whose records the objects layer places, and each layout group whose objects
-/// take an offset the scene does not apply.
+/// Each layout whose records the objects layer places, and each of them that is a parts
+/// layout, placed at a run-time offset the scene does not apply ([`groups`]).
 struct Placed {
     layouts: Vec<PlacedLayout>,
-    parts_offset_groups: Vec<String>,
+    parts_layouts: Vec<String>,
 }
 
 /// A layout's records, and its entry where an archive holds it.
@@ -156,8 +156,6 @@ pub(super) fn export(
         args.number,
     )?;
     resolved.line(out)?;
-    let parts_offset_groups =
-        groups::parts_offset_groups(&opened.client.index, &reader, &opened.cipher, &resolved.own);
     let resolver = client::resolver(&files, Some(&resolved.own));
     let layouts = |key: &ResourceKey| -> Result<LayoutRead, String> {
         let lookup = resolver.lookup(key);
@@ -210,15 +208,17 @@ pub(super) fn export(
     }
     let name = resolved_name(args.number);
     write_scene(args, &name, &written, out)?;
-    for group in &parts_offset_groups {
+    let parts_layouts = groups::parts_layouts(&planned.layouts);
+    for layout in &parts_layouts {
         writeln!(
             out,
-            "not-applied\tgroup offset\t{group}\tits objects are drawn without its mPartsOffset"
+            "not-applied\tgroup offset\t{layout}\ta parts layout: its objects are drawn \
+             without its parts group's offset, which is set when the stage is built"
         )?;
     }
     let placed = Placed {
         layouts: planned.layouts,
-        parts_offset_groups,
+        parts_layouts,
     };
     write_sidecar(args, &name, placed, &written)?;
     let findings = lookup::report(&resolved.tree, "stage", args.strict.strictness(), out)?;
@@ -256,7 +256,7 @@ fn write_sidecar(
     let stage = StageSidecar {
         stage: args.number,
         layouts: placed.layouts,
-        parts_offset_groups: placed.parts_offset_groups,
+        parts_layouts: placed.parts_layouts,
         drawn,
     };
     let path = sidecar::path_of(&args.out.join(format!("{name}.gltf")));
