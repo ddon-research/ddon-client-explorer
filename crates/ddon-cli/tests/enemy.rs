@@ -174,10 +174,20 @@ fn res_id(class: &str, path: &str) -> u64 {
     .0
 }
 
-/// The archive list holding the enemy's tag: its archive and a node for each resource, the
-/// model's only `with_model`.
-fn list(with_model: bool) -> Vec<u8> {
-    let tag_id = enemy::tag(ID);
+/// What the fake client holds: the enemy `held`, its model only `with_model`, its status
+/// change and its montages' colour.
+#[derive(Clone, Copy, Debug)]
+struct Fake {
+    held: u32,
+    with_model: bool,
+    change: Change,
+    colours: Colours,
+}
+
+/// The archive list holding the enemy `held`'s tag: its archive and a node for each resource,
+/// the model's only `with_model`.
+fn list(held: u32, with_model: bool) -> Vec<u8> {
+    let tag_id = enemy::tag(held);
     let mut nodes = vec![
         ("RES_ID_MONTAGE", "rDDOModelMontageEm", MODEL),
         ("RES_ID_BIT_MONTAGE", "rBitTable", BITS),
@@ -195,7 +205,7 @@ fn list(with_model: bool) -> Vec<u8> {
             dbg_res_data: 0,
         })
         .collect();
-    let path = "EM\\EM010100";
+    let path = format!("EM\\{}", enemy::archive_name(held));
     let node_at = u32::try_from(path.len() + 1).expect("a short path");
     ArchiveListArray::V11(ArchiveList {
         magic_no: 0,
@@ -209,26 +219,34 @@ fn list(with_model: bool) -> Vec<u8> {
             node_num: u32::try_from(nodes.len()).expect("a few nodes"),
             node_array: RelOffset(Some(node_at)),
         }],
-        data: vec![ListBlock::Path(Text::from(path)), ListBlock::Nodes(nodes)],
+        data: vec![
+            ListBlock::Path(Text::from(path.as_str())),
+            ListBlock::Nodes(nodes),
+        ],
     })
     .write(Layout::Pc)
     .expect("the archive list writes")
 }
 
 /// The fake client's `rom` folder under `root`.
-fn client(root: &Path, with_model: bool, change: Change, colours: Colours) -> std::path::PathBuf {
+fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     let rom = root.join("nativePC/rom");
     std::fs::create_dir_all(rom.join("EM")).expect("the folders are made");
-    let list_path = enemy::list_path(enemy::tag(ID));
-    let ala = archive(&[(&list_path, "rArchiveListArray", list(with_model))]);
+    let list_path = enemy::list_path(enemy::tag(fake.held));
+    let ala = archive(&[(
+        &list_path,
+        "rArchiveListArray",
+        list(fake.held, fake.with_model),
+    )]);
     std::fs::write(rom.join("ala.arc"), ala).expect("it writes");
     let em = archive(&[
         (MODEL, "rModel", model_file(&[0, 1, 2], 0.0, 1)),
-        (MODEL, "rDDOModelMontageEm", montage(colours)),
+        (MODEL, "rDDOModelMontageEm", montage(fake.colours)),
         (BITS, "rBitTable", bit_table()),
-        (CHANGES, "rEnemyStatusChange", changes(change)),
+        (CHANGES, "rEnemyStatusChange", changes(fake.change)),
     ]);
-    std::fs::write(rom.join("EM/EM010100.arc"), em).expect("it writes");
+    let arc = format!("EM/{}.arc", enemy::archive_name(fake.held));
+    std::fs::write(rom.join(arc), em).expect("it writes");
     effect_file(&root.join("nativePC"));
     rom
 }
@@ -249,7 +267,13 @@ fn drawn_parts(document: &Value) -> BTreeSet<u64> {
 /// `enemy export <id> [--montage <n>]` of a fake client.
 fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> Outcome {
     let root = tempfile::tempdir().expect("a temporary folder");
-    let text = match run_export(root.path(), id, montage, with_model, change, NO_COLOURS) {
+    let fake = Fake {
+        held: ID,
+        with_model,
+        change,
+        colours: NO_COLOURS,
+    };
+    let text = match run_export(root.path(), id, montage, fake) {
         Ok(text) => text,
         Err(why) => return Outcome::Refused(why),
     };
@@ -264,17 +288,10 @@ fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> O
     ))
 }
 
-/// `enemy export <id> [--montage <n>] --out <root>/out` of a fake client under `root` whose
-/// montages' colour is `colours`: its output, or its refusal.
-fn run_export(
-    root: &Path,
-    id: &str,
-    montage: Option<u32>,
-    with_model: bool,
-    change: Change,
-    colours: Colours,
-) -> Result<String, String> {
-    let rom = client(root, with_model, change, colours);
+/// `enemy export <id> [--montage <n>] --out <root>/out` of the fake client `fake` under
+/// `root`: its output, or its refusal.
+fn run_export(root: &Path, id: &str, montage: Option<u32>, fake: Fake) -> Result<String, String> {
+    let rom = client(root, fake);
     let context = Context {
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
@@ -322,8 +339,13 @@ fn the_spawn_montage_s_colour_set_is_written_or_named(
     #[case] line: Option<&str>,
 ) {
     let root = tempfile::tempdir().expect("a temporary folder");
-    let text = run_export(root.path(), "0x010100", None, true, Change::None, colours)
-        .expect("the enemy exports");
+    let fake = Fake {
+        held: ID,
+        with_model: true,
+        change: Change::None,
+        colours,
+    };
+    let text = run_export(root.path(), "0x010100", None, fake).expect("the enemy exports");
     let colour_lines: Vec<&str> = text
         .lines()
         .filter(|line| line.starts_with("colours\t") || line.contains("the colour set"))
@@ -373,5 +395,31 @@ fn enemy_export(
             assert!(got.contains(&want), "{got}");
         }
         (got, want) => assert_eq!(format!("{got:?}"), format!("{want:?}")),
+    }
+}
+
+#[rstest]
+#[case::the_goblin_s_flag_is_0(0x01_0100, false)]
+#[case::an_enemy_whose_flag_has_0x400(0x01_5720, true)]
+fn the_eyelids_clause_is_printed_only_where_the_flag_allows_it(
+    #[case] held: u32,
+    #[case] clause: bool,
+) {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let fake = Fake {
+        held,
+        with_model: true,
+        change: Change::None,
+        colours: NO_COLOURS,
+    };
+    let id = format!("0x{held:06x}");
+    let text = run_export(root.path(), &id, None, fake).expect("the enemy exports");
+    let eyelids: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("eyelids"))
+        .collect();
+    assert_eq!(eyelids.len(), usize::from(clause), "{text}");
+    for line in eyelids {
+        assert!(line.starts_with("inferred\t"), "{line}");
     }
 }

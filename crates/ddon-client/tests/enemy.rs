@@ -126,3 +126,13 @@ fn the_archive_and_its_list(#[case] id: u32, #[case] name: &str, #[case] list: &
         assert_eq!(enemy::list_path(enemy::tag(id)), list);
     }
 }
+
+#[rstest]
+#[case::the_goblin_s_flag_is_0(0x01_0100, false)]
+#[case::a_flag_of_0x460(0x01_5720, true)]
+#[case::the_last_row_with_0x400(0x07_0950, true)]
+#[case::a_flag_of_0x80(0x01_5700, false)]
+#[case::an_id_the_table_lacks(0x01_5723, false)]
+fn the_eyelids_montage_can_apply(#[case] id: u32, #[case] expected: bool) {
+    assert_eq!(enemy::eyelids_montage(id), expected);
+}
