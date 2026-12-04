@@ -1,11 +1,12 @@
 //! The rTbl2 tables: every class with loose files that the generated table reads round-trips
 //! every one of them (the whole folder's check), at least as many classes as below; the weather
-//! table, whose commands a DTI id chooses, is read from a named file and written back.
+//! table and the pawns' actions, whose commands a DTI id chooses, are each read from a named
+//! file and written back.
 
 use crate::support::{FamilyInfo, rom};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::tbl2::{CWeatherScriptCmdByDti, WeatherInfoTbl};
+use ddon_client::tbl2::{CPawnActInterBaseByDti, CWeatherScriptCmdByDti, PawnAIAction, WeatherInfoTbl};
 use std::collections::BTreeMap;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
@@ -51,5 +52,30 @@ fn the_weather_table_gives_its_commands_by_class_and_writes_back() {
         records.len()
     );
     assert_eq!(records.len(), 4);
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn the_pawns_actions_give_their_interfaces_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let bytes = std::fs::read(rom.join("pawn/pw/pwact_tbl.paa")).expect("reads");
+    let model = PawnAIAction::read(&bytes, Layout::Pc).expect("reads");
+    let records = match &model {
+        PawnAIAction::V68(table) => table.records.as_slice(),
+        PawnAIAction::Unknown { .. } => &[],
+    };
+    let inters = records.iter().flat_map(|record| &record.mp_act_inters.0);
+    let none = inters
+        .clone()
+        .filter(|inter| inter.mp_cmd_inter == CPawnActInterBaseByDti::None)
+        .count();
+    eprintln!(
+        "conformance: tbl2: pwact_tbl.paa: {} actions, {} interfaces, {none} without a command",
+        records.len(),
+        inters.count()
+    );
+    assert_eq!(records.len(), 0x162);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
