@@ -114,6 +114,9 @@ thiserror = "2.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_path_to_error = "0.1"
 schemars = "1.2"
+# The client index's cache file: the archives' tables in postcard's compact serde encoding
+# (MIT OR Apache-2.0).
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 # Test case tables, one named row per input class (MIT OR Apache-2.0).
 rstest = { version = "0.29", default-features = false }
 # Tests: a document checked against its class's JSON Schema (jsonschema, MIT), without its
