@@ -17,6 +17,7 @@ mod export;
 mod extract;
 pub mod font;
 mod gltf_builder;
+mod gltf_read;
 mod inputs;
 mod npc;
 mod pack;

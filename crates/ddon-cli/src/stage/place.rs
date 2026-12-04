@@ -9,8 +9,12 @@ use ddon_client::tbl2::types::F32;
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec3};
 
 /// How far a translation may lie from a record's position, in centimetres, and still be the
-/// record's.
+/// record's, where the position's `f32` steps are finer than this.
 const POSITION_TOLERANCE: f32 = 1e-3;
+/// How many of its `f32` steps a translation may lie from a record's position and still be the
+/// record's: an editor that writes a node's place through its parent's matrix, as Blender
+/// does, rounds it by a step, and past 16,384 cm a step is coarser than the tolerance.
+const POSITION_STEPS: f32 = 4.0;
 /// How far an element of two rotations' matrices may lie apart and the two still be one
 /// rotation.
 const ROTATION_TOLERANCE: f32 = 1e-5;
@@ -31,6 +35,20 @@ pub(super) fn placement(coord: &Coord) -> Mat4 {
         rotation(coord.angle.0.map(|angle| angle.0)),
         Vec3::from_array(coord.position.0.map(|value| value.0)),
     )
+}
+
+/// Whether `translation` lies past the tolerance from `position` on an axis: the larger of
+/// [`POSITION_TOLERANCE`] and [`POSITION_STEPS`] of the position's `f32` steps.
+fn moved(translation: Vec3, position: Vec3) -> bool {
+    let step = |value: f32| {
+        let size = value.abs();
+        f32::from_bits(size.to_bits().saturating_add(1)) - size
+    };
+    translation
+        .to_array()
+        .into_iter()
+        .zip(position.to_array())
+        .any(|(to, from)| (to - from).abs() > POSITION_TOLERANCE.max(POSITION_STEPS * step(from)))
 }
 
 /// What of a record's place a matrix changes.
@@ -57,7 +75,7 @@ pub(super) fn place_at(coord: &mut Coord, matrix: &Mat4) -> Changed {
     let kept_scale = Vec3::from_array(coord.scale.0.map(|value| value.0));
     let kept_turn = rotation(coord.angle.0.map(|angle| angle.0));
     let changed = Changed {
-        position: (translation - position).abs().max_element() > POSITION_TOLERANCE,
+        position: moved(translation, position),
         angle: !Mat3::from_quat(turn).abs_diff_eq(Mat3::from_quat(kept_turn), ROTATION_TOLERANCE),
         scale: ((scale - kept_scale).abs() - kept_scale.abs().max(Vec3::ONE) * SCALE_TOLERANCE)
             .max_element()

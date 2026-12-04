@@ -13,11 +13,12 @@
 //!
 //! Refused by name, with nothing written: an instance node of no record the export placed (a
 //! new object), a record the export placed with no node (a deleted one), a record placed by
-//! two nodes, a record moved in a stage whose layout groups take an offset the export does not
+//! two nodes, a record moved in a parts layout, whose group's offset the export does not
 //! apply ([`super::groups`]), an edited collision file, and a client whose entry is not the one
 //! the scene was exported from.
 
 use super::place::{Changed, place_at, placement};
+use super::scene_meshes;
 use super::sidecar::{ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
 use crate::Failure;
 use crate::document::{self, TextForm};
@@ -127,7 +128,7 @@ pub(super) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Fail
     let mut written: Vec<Written> = Vec::new();
     let mut lines = Vec::new();
     for layout in &sidecar.layouts {
-        match import_layout(args, layout, &placed.matrices, &sidecar.parts_offset_groups) {
+        match import_layout(args, layout, &placed.matrices, &sidecar.parts_layouts) {
             Ok(Imported { line, file }) => {
                 lines.push(line);
                 if let Some((file, document)) = file {
@@ -149,6 +150,9 @@ pub(super) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Fail
             }
             Err(what) => finding(format!("{}/{}: {what}", drawn.folder, drawn.name)),
         }
+    }
+    for what in scene_meshes::edited_in_scene(&bytes, folder, &sidecar.drawn) {
+        finding(what);
     }
     if !findings.is_empty() {
         return print_findings(&findings, out);
@@ -195,8 +199,9 @@ fn placed_nodes(scene: &Value, root: &str) -> Placed {
             .and_then(|id| i32::try_from(id).ok());
         let (Some(file), Some(id)) = (file, id) else {
             placed.refused.push(format!(
-                "node {shown}: a new object: it names no record (extras.file and extras.id); \
-                 a mod moves the records the export placed and adds none"
+                "node {shown}: a new object: it names no record (extras.file and extras.id, \
+                 which Blender writes with Custom Properties on); a mod moves the records the \
+                 export placed and adds none"
             ));
             continue;
         };
@@ -273,7 +278,7 @@ fn import_layout(
     args: &ImportArgs,
     layout: &PlacedLayout,
     matrices: &BTreeMap<RecordKey, Mat4>,
-    parts_offset_groups: &[String],
+    parts_layouts: &[String],
 ) -> Result<Imported, String> {
     let entry = &layout.entry;
     let base = client_entry(&args.client, entry)?;
@@ -302,12 +307,12 @@ fn import_layout(
         .write(Layout::Pc)
         .map_err(|error| error.to_string())?;
     let shown = format!("{}\t{}", entry.archive, entry.entry);
-    if !moved.is_empty() && !parts_offset_groups.is_empty() {
+    if !moved.is_empty() && parts_layouts.contains(&layout.file) {
         return Err(format!(
-            "records {} moved under a group offset the export did not apply: the stage's \
-             groups {} place their objects at mPartsOffset",
-            moved.join(", "),
-            parts_offset_groups.join(", ")
+            "records {} moved under a group offset the export did not apply: a parts layout, \
+             whose objects the game places at their parts group's offset, set when the stage \
+             is built",
+            moved.join(", ")
         ));
     }
     if moved.is_empty() {
