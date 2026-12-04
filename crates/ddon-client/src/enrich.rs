@@ -5,8 +5,8 @@
 //! A field is named only where its value is a key of the kind its reader reads it as: each rule
 //! names the class, the struct and the field. The values are found by walking the model's
 //! values ([`walk`]), and each is placed by the path a document's reader names a value it
-//! refuses (`data.tbl2.event_param.V18.records[0].stage`). A value no table has an entry for is
-//! left unnamed and counted, never guessed.
+//! refuses (`data.tbl2.event_param.V18.records[0].stage`). A value no table has an entry for,
+//! or whose entry is an empty message, is left unnamed and counted, never guessed.
 //!
 //! Each kind's name is a message of a message file, found by index or by key ([`NameKind`]
 //! lists each kind's tables and files).
@@ -687,7 +687,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         enrichment
     }
 
-    /// What `value` of `kind` stands for, when a table has it.
+    /// What `value` of `kind` stands for, when a table has it and its message is not empty (the
+    /// ledger lists NPC 0, "no NPC", with an empty name).
     fn name(&self, kind: NameKind, value: i128) -> Option<Named> {
         let value = u32::try_from(value).ok()?;
         let (gmd, at) = self.locate(kind, value)?;
@@ -698,7 +699,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         };
         let name = messages
             .messages
-            .get(usize::try_from(message).ok()?)?
+            .get(usize::try_from(message).ok()?)
+            .filter(|name| !name.as_bytes().is_empty())?
             .clone();
         let description = match kind {
             NameKind::Item => self

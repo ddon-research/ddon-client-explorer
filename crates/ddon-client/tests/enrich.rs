@@ -271,7 +271,7 @@ fn written<T: Resource + DeserializeOwned>(values: &serde_json::Value) -> Vec<u8
 }
 
 /// A client folder with one entry in each table: item 34 named by message 1, NPC 251 by
-/// message 0, enemy 65792 in group 1 named by message 1, named enemy 47, job 1, area 1 keyed at
+/// message 0 and NPC 0 by an empty message, enemy 65792 in group 1 named by message 1, named enemy 47, job 1, area 1 keyed at
 /// message 1, stage 100 in area 1, field area 2 named by message 1, spot 450 and land 2.
 fn tables() -> BTreeMap<String, Vec<u8>> {
     let item = json!({
@@ -280,10 +280,13 @@ fn tables() -> BTreeMap<String, Vec<u8>> {
         "is_use_lv": 0, "category": 0, "stack_max": 0, "rank": 0, "grade": 0, "icon_col_no": 0,
         "params": [], "vs_enemy": [], "weapon": null, "protector": null
     });
-    let npc = json!({
-        "npc_id": 251, "sex": 0, "name_id": 0, "class_name_id": 0, "job_id": 0, "finger": 0,
-        "voice_type": 0, "unit_type": 0, "unit_type_param": 0, "institutions": []
-    });
+    let npc = |npc_id: u32, name_id: u32| {
+        json!({
+            "npc_id": npc_id, "sex": 0, "name_id": name_id, "class_name_id": 0, "job_id": 0,
+            "finger": 0, "voice_type": 0, "unit_type": 0, "unit_type_param": 0,
+            "institutions": []
+        })
+    };
     let group = json!({"enemy_group_id": 1, "msg_index": 1, "em_list": [{"em_id": 65792}]});
     let field_area = json!({
         "field_area_id": 2, "gmd_idx": 1, "land_id": 1, "area_id": 1, "stage_no_list": [],
@@ -298,9 +301,9 @@ fn tables() -> BTreeMap<String, Vec<u8>> {
         (ITEM_INFO.to_owned(), messages(&["", "Heals"])),
         (
             NPC_LEDGER.to_owned(),
-            written::<NpcLedgerList>(&json!({"V6": {"items": [npc]}})),
+            written::<NpcLedgerList>(&json!({"V6": {"items": [npc(251, 0), npc(0, 1)]}})),
         ),
-        (NPC_NAMES.to_owned(), messages(&["Leo"])),
+        (NPC_NAMES.to_owned(), messages(&["Leo", ""])),
         (
             ENEMY_GROUPS.to_owned(),
             written::<EnemyGroup>(&json!({"V1": {"head": null, "records": [group]}})),
@@ -362,7 +365,8 @@ fn found(named: Named, key: Option<&str>, description: Option<&str>) -> Named {
     "rNpcLedgerList", "Item", "npc_id", 251,
     Ok(named(NameKind::Npc, "Leo", NPC_NAMES.to_owned(), 0))
 )]
-#[case::no_npc("rLayout", "Npc", "npc_id", 0, Err(NameKind::Npc))]
+#[case::an_npc_whose_name_is_empty("rLayout", "Npc", "npc_id", 0, Err(NameKind::Npc))]
+#[case::an_npc_not_listed("rMsgSet", "MsgGroup", "npc_id", 2, Err(NameKind::Npc))]
 #[case::an_enemy_by_its_group(
     "rEnemyGroup", "CEnemyGroupCEmList", "em_id", 65792,
     Ok(named(NameKind::Enemy, "Goblin", ENEMY_NAMES.to_owned(), 1))
