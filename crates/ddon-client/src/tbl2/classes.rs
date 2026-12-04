@@ -6225,6 +6225,1244 @@ impl FieldTable for PartsCtrlTable {
     }
 }
 
+/// `rPawnAIAction`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rPawnAIAction")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PawnAIActionHead {
+    #[field(name = "(unused)")]
+    pub unused: u32,
+    #[field(name = "(unused)")]
+    pub unused_2: u32,
+}
+
+/// `cPawnActInterActArrow`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActArrow")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActArrow {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterActArrowChange`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActArrowChange")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActArrowChange {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mArrowActGroup", member_offset = 0x10)]
+    pub arrow_act_group: u32,
+}
+
+/// `cPawnActInterActBindAnchor`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActBindAnchor")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActBindAnchor {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+    #[field(name = "mType", member_offset = 0x24)]
+    pub type_: u32,
+    #[field(name = "mHoldTime", member_offset = 0x28)]
+    pub hold_time: t::F32,
+    #[field(name = "mEnableOrder", member_offset = 0x2c)]
+    pub enable_order: t::Words,
+    #[field(name = "mIsEndDanger", member_offset = 0x4c)]
+    pub is_end_danger: t::Bool,
+    #[field(name = "mStaminaRateMin", member_offset = 0x50)]
+    pub stamina_rate_min: t::F32,
+    #[field(name = "mStaminaRateMax", member_offset = 0x54)]
+    pub stamina_rate_max: t::F32,
+}
+
+/// `cPawnActInterActChant`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActChant")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActChant {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+    #[field(name = "mChantFlag", member_offset = 0x24)]
+    pub chant_flag: u32,
+}
+
+/// `cPawnActInterActChargeMove`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActChargeMove")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActChargeMove {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+    #[field(name = "mUseTime", member_offset = 0x24)]
+    pub use_time: t::F32,
+}
+
+/// `cPawnActInterActCircleCancel`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActCircleCancel")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActCircleCancel {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterActElementArrow`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActElementArrow")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActElementArrow {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterActElementChange`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActElementChange")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActElementChange {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+    #[field(name = "mElementType", member_offset = 0x24)]
+    pub element_type: u32,
+}
+
+/// `cPawnActInterActEnchant`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActEnchant")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActEnchant {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+    #[field(name = "mEnchantType", member_offset = 0x24)]
+    pub enchant_type: u32,
+    #[field(name = "mElementType", member_offset = 0x28)]
+    pub element_type: u32,
+}
+
+/// `cPawnActInterActLight`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActLight")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActLight {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+    #[field(name = "mUseTime", member_offset = 0x24)]
+    pub use_time: t::F32,
+}
+
+/// `cPawnActInterActMedalChange`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActMedalChange")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActMedalChange {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mMedalActGroup", member_offset = 0x10)]
+    pub medal_act_group: u32,
+}
+
+/// `cPawnActInterActNo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActNo")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActNo {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterActProvoke`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActProvoke")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActProvoke {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterActRapid`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterActRapid")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterActRapid {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActType", member_offset = 0x10)]
+    pub do_act_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x14)]
+    pub do_act_no: u32,
+    #[field(name = "mDoAutoSituation", member_offset = 0x18)]
+    pub do_auto_situation: u32,
+    #[field(name = "mDoEndMinFrame", member_offset = 0x1c)]
+    pub do_end_min_frame: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x20)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterAtkHerald`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterAtkHerald")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterAtkHerald {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mDoActNo", member_offset = 0x10)]
+    pub do_act_no: u32,
+}
+
+/// `cPawnActInterAutoMotion`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterAutoMotion")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterAutoMotion {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mAutoMotSituation", member_offset = 0x10)]
+    pub auto_mot_situation: u32,
+    #[field(name = "mSetEmotion", member_offset = 0x14)]
+    pub set_emotion: t::Bool,
+}
+
+/// `cPawnActInterBase`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterBase")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterBase {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterBreak`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterBreak")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterBreak {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterCliffClimb`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterCliffClimb")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterCliffClimb {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterClimbBegin`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterClimbBegin")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterClimbBegin {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterCommon`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterCommon")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterCommon {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterDamage`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterDamage")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterDamage {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterEnemyClimb`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterEnemyClimb")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterEnemyClimb {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mEnemyStatus", member_offset = 0x10)]
+    pub enemy_status: u32,
+}
+
+/// `cPawnActInterEnemyClimbAttack`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterEnemyClimbAttack")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterEnemyClimbAttack {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mType", member_offset = 0x10)]
+    pub type_: u32,
+    #[field(name = "mTrgType", member_offset = 0x14)]
+    pub trg_type: u32,
+    #[field(name = "mClimbTargetOnly", member_offset = 0x18)]
+    pub climb_target_only: t::Bool,
+    #[field(name = "mIsUseUpGradeSkill", member_offset = 0x19)]
+    pub is_use_up_grade_skill: t::Bool,
+}
+
+/// `cPawnActInterEnemyClimbMove`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterEnemyClimbMove")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterEnemyClimbMove {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mOptFlag", member_offset = 0x10)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterEscape`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterEscape")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterEscape {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mAngle", member_offset = 0x10)]
+    pub angle: t::F32,
+}
+
+/// `cPawnActInterEscapeNotice`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterEscapeNotice")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterEscapeNotice {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mNoticeFlag", member_offset = 0x10)]
+    pub notice_flag: u32,
+}
+
+/// `cPawnActInterFree`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterFree")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterFree {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterGuard`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterGuard")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterGuard {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mOptFlag", member_offset = 0x10)]
+    pub opt_flag: t::Words,
+    #[field(name = "mMinGuardTime", member_offset = 0x14)]
+    pub min_guard_time: t::F32,
+}
+
+/// `cPawnActInterGuardCancel`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterGuardCancel")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterGuardCancel {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterHold`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterHold")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterHold {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterHoldWait`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterHoldWait")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterHoldWait {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterIfLen`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterIfLen")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterIfLen {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mEnableArea.mMinXZ", member_offset = 0x18)]
+    pub enable_area_min_xz: t::F32,
+    #[field(name = "mEnableArea.mMaxXZ", member_offset = 0x1c)]
+    pub enable_area_max_xz: t::F32,
+    #[field(name = "mEnableArea.mMinY", member_offset = 0x20)]
+    pub enable_area_min_y: t::F32,
+    #[field(name = "mEnableArea.mMaxY", member_offset = 0x24)]
+    pub enable_area_max_y: t::F32,
+    #[field(name = "mEnableArea.mRadius", member_offset = 0x28)]
+    pub enable_area_radius: t::F32,
+}
+
+/// `cPawnActInterLantern`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterLantern")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterLantern {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mOnLantern", member_offset = 0x10)]
+    pub on_lantern: t::Bool,
+}
+
+/// `cPawnActInterMove`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterMove")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterMove {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mMovePosType", member_offset = 0x10)]
+    pub move_pos_type: u32,
+    #[field(name = "mEnableRangeActNo", member_offset = 0x14)]
+    pub enable_range_act_no: i32,
+    #[field(name = "mNearRange", member_offset = 0x18)]
+    pub near_range: t::F32,
+    #[field(name = "mOptFlag", member_offset = 0x1c)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterMoveAlchemyTrap`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterMoveAlchemyTrap")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterMoveAlchemyTrap {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterMoveEnergySpot`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterMoveEnergySpot")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterMoveEnergySpot {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterMoveJump`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterMoveJump")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterMoveJump {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mJumpFlag", member_offset = 0x10)]
+    pub jump_flag: u32,
+    #[field(name = "mHeightCheckLow", member_offset = 0x14)]
+    pub height_check_low: t::F32,
+    #[field(name = "mHeightCheckHigh", member_offset = 0x18)]
+    pub height_check_high: t::F32,
+}
+
+/// `cPawnActInterMoveLightingAnchor`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterMoveLightingAnchor")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterMoveLightingAnchor {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterMoveReksElement`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterMoveReksElement")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterMoveReksElement {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterPhotoAction`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterPhotoAction")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterPhotoAction {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterRecover`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterRecover")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterRecover {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mIsTargetErosion", member_offset = 0x10)]
+    pub is_target_erosion: t::Bool,
+}
+
+/// `cPawnActInterReload`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterReload")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterReload {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mReloadType", member_offset = 0x10)]
+    pub reload_type: u32,
+}
+
+/// `cPawnActInterRot`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterRot")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterRot {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterSearchCorePoint`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterSearchCorePoint")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterSearchCorePoint {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mOptFlag", member_offset = 0x10)]
+    pub opt_flag: t::Words,
+}
+
+/// `cPawnActInterSearchMaskPoint`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterSearchMaskPoint")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterSearchMaskPoint {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterStandOff`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterStandOff")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterStandOff {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mStandOffFrame", member_offset = 0x10)]
+    pub stand_off_frame: t::F32,
+}
+
+/// `cPawnActInterStandOffHmEm`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterStandOffHmEm")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterStandOffHmEm {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mRoateR", member_offset = 0x10)]
+    pub roate_r: t::Bool,
+    #[field(name = "mStandOffFrame", member_offset = 0x14)]
+    pub stand_off_frame: t::F32,
+}
+
+/// `cPawnActInterTalkToPl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterTalkToPl")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterTalkToPl {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterWait`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterWait")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterWait {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+    #[field(name = "mOrderClear", member_offset = 0x10)]
+    pub order_clear: t::Bool,
+    #[field(name = "mWaitTime", member_offset = 0x14)]
+    pub wait_time: t::F32,
+}
+
+/// `cPawnActInterWaitFootwork`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterWaitFootwork")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterWaitFootwork {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterWarp`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnActInterWarp")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnActInterWarp {
+    #[field(name = "mLifeFrame", member_offset = 0x8)]
+    pub life_frame: t::F32,
+    #[field(name = "mDisableNotice", member_offset = 0xc)]
+    pub disable_notice: u32,
+}
+
+/// `cPawnActInterBase` or a class derived from it, chosen by the `u32` DTI id before its reads (`nDDOIO::readData` of a `cScopedPtr`).
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum CPawnActInterBaseByDti {
+    /// `cPawnActInterActArrow` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x3998_484a_u32)]
+    CPawnActInterActArrow(CPawnActInterActArrow),
+    /// `cPawnActInterActArrowChange` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0202_6ce3_u32)]
+    CPawnActInterActArrowChange(CPawnActInterActArrowChange),
+    /// `cPawnActInterActBindAnchor` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x214d_5323_u32)]
+    CPawnActInterActBindAnchor(CPawnActInterActBindAnchor),
+    /// `cPawnActInterActChant` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x628e_d103_u32)]
+    CPawnActInterActChant(CPawnActInterActChant),
+    /// `cPawnActInterActChargeMove` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x7f8e_a26b_u32)]
+    CPawnActInterActChargeMove(CPawnActInterActChargeMove),
+    /// `cPawnActInterActCircleCancel` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x1d83_ce2b_u32)]
+    CPawnActInterActCircleCancel(CPawnActInterActCircleCancel),
+    /// `cPawnActInterActElementArrow` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x3c0e_d14c_u32)]
+    CPawnActInterActElementArrow(CPawnActInterActElementArrow),
+    /// `cPawnActInterActElementChange` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x2cba_3882_u32)]
+    CPawnActInterActElementChange(CPawnActInterActElementChange),
+    /// `cPawnActInterActEnchant` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0620_9b03_u32)]
+    CPawnActInterActEnchant(CPawnActInterActEnchant),
+    /// `cPawnActInterActLight` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0ab5_fa83_u32)]
+    CPawnActInterActLight(CPawnActInterActLight),
+    /// `cPawnActInterActMedalChange` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x62e3_8548_u32)]
+    CPawnActInterActMedalChange(CPawnActInterActMedalChange),
+    /// `cPawnActInterActNo` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0edf_ccc3_u32)]
+    CPawnActInterActNo(CPawnActInterActNo),
+    /// `cPawnActInterActProvoke` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x2fbd_de9a_u32)]
+    CPawnActInterActProvoke(CPawnActInterActProvoke),
+    /// `cPawnActInterActRapid` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0d14_6f5f_u32)]
+    CPawnActInterActRapid(CPawnActInterActRapid),
+    /// `cPawnActInterAtkHerald` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x6de0_bd58_u32)]
+    CPawnActInterAtkHerald(CPawnActInterAtkHerald),
+    /// `cPawnActInterAutoMotion` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x065a_2d17_u32)]
+    CPawnActInterAutoMotion(CPawnActInterAutoMotion),
+    /// `cPawnActInterBase` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x7688_e560_u32)]
+    CPawnActInterBase(CPawnActInterBase),
+    /// `cPawnActInterBreak` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x294f_b3da_u32)]
+    CPawnActInterBreak(CPawnActInterBreak),
+    /// `cPawnActInterCliffClimb` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x379d_0e00_u32)]
+    CPawnActInterCliffClimb(CPawnActInterCliffClimb),
+    /// `cPawnActInterClimbBegin` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0927_daf3_u32)]
+    CPawnActInterClimbBegin(CPawnActInterClimbBegin),
+    /// `cPawnActInterCommon` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x374b_ac3f_u32)]
+    CPawnActInterCommon(CPawnActInterCommon),
+    /// `cPawnActInterDamage` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x436f_8802_u32)]
+    CPawnActInterDamage(CPawnActInterDamage),
+    /// `cPawnActInterEnemyClimb` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x335d_a73a_u32)]
+    CPawnActInterEnemyClimb(CPawnActInterEnemyClimb),
+    /// `cPawnActInterEnemyClimbAttack` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x6837_79d5_u32)]
+    CPawnActInterEnemyClimbAttack(CPawnActInterEnemyClimbAttack),
+    /// `cPawnActInterEnemyClimbMove` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x7094_d555_u32)]
+    CPawnActInterEnemyClimbMove(CPawnActInterEnemyClimbMove),
+    /// `cPawnActInterEscape` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x774f_6ce0_u32)]
+    CPawnActInterEscape(CPawnActInterEscape),
+    /// `cPawnActInterEscapeNotice` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x4719_4da7_u32)]
+    CPawnActInterEscapeNotice(CPawnActInterEscapeNotice),
+    /// `cPawnActInterFree` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x7b12_dac9_u32)]
+    CPawnActInterFree(CPawnActInterFree),
+    /// `cPawnActInterGuard` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0a21_f0cc_u32)]
+    CPawnActInterGuard(CPawnActInterGuard),
+    /// `cPawnActInterGuardCancel` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x5b7f_a2f8_u32)]
+    CPawnActInterGuardCancel(CPawnActInterGuardCancel),
+    /// `cPawnActInterHold` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x29f6_1606_u32)]
+    CPawnActInterHold(CPawnActInterHold),
+    /// `cPawnActInterHoldWait` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x410c_ad8e_u32)]
+    CPawnActInterHoldWait(CPawnActInterHoldWait),
+    /// `cPawnActInterIfLen` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x227e_0ee7_u32)]
+    CPawnActInterIfLen(CPawnActInterIfLen),
+    /// `cPawnActInterLantern` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x5148_8119_u32)]
+    CPawnActInterLantern(CPawnActInterLantern),
+    /// `cPawnActInterMove` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x5902_2c79_u32)]
+    CPawnActInterMove(CPawnActInterMove),
+    /// `cPawnActInterMoveAlchemyTrap` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x7b88_1c4e_u32)]
+    CPawnActInterMoveAlchemyTrap(CPawnActInterMoveAlchemyTrap),
+    /// `cPawnActInterMoveEnergySpot` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x445e_d00c_u32)]
+    CPawnActInterMoveEnergySpot(CPawnActInterMoveEnergySpot),
+    /// `cPawnActInterMoveJump` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x4c9c_2e54_u32)]
+    CPawnActInterMoveJump(CPawnActInterMoveJump),
+    /// `cPawnActInterMoveLightingAnchor` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x740e_d52d_u32)]
+    CPawnActInterMoveLightingAnchor(CPawnActInterMoveLightingAnchor),
+    /// `cPawnActInterMoveReksElement` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x1fce_5099_u32)]
+    CPawnActInterMoveReksElement(CPawnActInterMoveReksElement),
+    /// `cPawnActInterPhotoAction` (`2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPawnActInterPhotoAction registered at 0x1A3B9C0, load at 0x8D0180, save at 0x8D32F0`).
+    #[brw(magic = 0x1392_b6e7_u32)]
+    CPawnActInterPhotoAction(CPawnActInterPhotoAction),
+    /// `cPawnActInterRecover` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x0d52_f543_u32)]
+    CPawnActInterRecover(CPawnActInterRecover),
+    /// `cPawnActInterReload` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x701f_123b_u32)]
+    CPawnActInterReload(CPawnActInterReload),
+    /// `cPawnActInterRot` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x2d02_20ed_u32)]
+    CPawnActInterRot(CPawnActInterRot),
+    /// `cPawnActInterSearchCorePoint` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x5b22_7e77_u32)]
+    CPawnActInterSearchCorePoint(CPawnActInterSearchCorePoint),
+    /// `cPawnActInterSearchMaskPoint` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x1a17_dd13_u32)]
+    CPawnActInterSearchMaskPoint(CPawnActInterSearchMaskPoint),
+    /// `cPawnActInterStandOff` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x5746_129a_u32)]
+    CPawnActInterStandOff(CPawnActInterStandOff),
+    /// `cPawnActInterStandOffHmEm` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x5369_572e_u32)]
+    CPawnActInterStandOffHmEm(CPawnActInterStandOffHmEm),
+    /// `cPawnActInterTalkToPl` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x3db4_f26e_u32)]
+    CPawnActInterTalkToPl(CPawnActInterTalkToPl),
+    /// `cPawnActInterWait` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x4bd2_98e4_u32)]
+    CPawnActInterWait(CPawnActInterWait),
+    /// `cPawnActInterWaitFootwork` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x3e9e_7cc6_u32)]
+    CPawnActInterWaitFootwork(CPawnActInterWaitFootwork),
+    /// `cPawnActInterWarp` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).
+    #[brw(magic = 0x6589_9767_u32)]
+    CPawnActInterWarp(CPawnActInterWarp),
+    /// `MtObject`'s id: no object, and nothing more read.
+    #[brw(magic = 0x2ea1_0ceb_u32)]
+    None,
+}
+
+impl crate::core::FieldType for CPawnActInterBaseByDti {
+    fn kind(_: crate::core::Ctx) -> &'static str {
+        "object"
+    }
+
+    fn width(_: crate::core::Ctx) -> Option<usize> {
+        None
+    }
+}
+
+/// `cPawnAIActInter`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnAIActInter")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnAIActInter {
+    #[field(name = "mNameID", member_offset = 0x8)]
+    pub name_id: u32,
+    #[field(name = "mpCmdInter", member_offset = 0x10, elements = "CPawnActInterActArrow, CPawnActInterActArrowChange, CPawnActInterActBindAnchor, CPawnActInterActChant, CPawnActInterActChargeMove, CPawnActInterActCircleCancel, CPawnActInterActElementArrow, CPawnActInterActElementChange, CPawnActInterActEnchant, CPawnActInterActLight, CPawnActInterActMedalChange, CPawnActInterActNo, CPawnActInterActProvoke, CPawnActInterActRapid, CPawnActInterAtkHerald, CPawnActInterAutoMotion, CPawnActInterBase, CPawnActInterBreak, CPawnActInterCliffClimb, CPawnActInterClimbBegin, CPawnActInterCommon, CPawnActInterDamage, CPawnActInterEnemyClimb, CPawnActInterEnemyClimbAttack, CPawnActInterEnemyClimbMove, CPawnActInterEscape, CPawnActInterEscapeNotice, CPawnActInterFree, CPawnActInterGuard, CPawnActInterGuardCancel, CPawnActInterHold, CPawnActInterHoldWait, CPawnActInterIfLen, CPawnActInterLantern, CPawnActInterMove, CPawnActInterMoveAlchemyTrap, CPawnActInterMoveEnergySpot, CPawnActInterMoveJump, CPawnActInterMoveLightingAnchor, CPawnActInterMoveReksElement, CPawnActInterPhotoAction, CPawnActInterRecover, CPawnActInterReload, CPawnActInterRot, CPawnActInterSearchCorePoint, CPawnActInterSearchMaskPoint, CPawnActInterStandOff, CPawnActInterStandOffHmEm, CPawnActInterTalkToPl, CPawnActInterWait, CPawnActInterWaitFootwork, CPawnActInterWarp")]
+    pub mp_cmd_inter: CPawnActInterBaseByDti,
+}
+
+/// `cPawnAIAction`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPawnAIAction")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPawnAIAction {
+    #[field(name = "mPawnActID", member_offset = 0x8)]
+    pub pawn_act_id: u32,
+    #[field(name = "mGroup", member_offset = 0xc)]
+    pub group: t::Words,
+    #[field(name = "mLifeFrame", member_offset = 0x1c)]
+    pub life_frame: t::F32,
+    #[field(name = "mStandOffFrame", member_offset = 0x20)]
+    pub stand_off_frame: t::F32,
+    #[field(name = "mPawnAIActComCtrlFlag", member_offset = 0x48)]
+    pub pawn_ai_act_com_ctrl_flag: t::Words,
+    #[field(name = "mPawnAIActComCtrlOrderID", member_offset = 0x4c)]
+    pub pawn_ai_act_com_ctrl_order_id: u32,
+    #[field(name = "mPawnAIActCancelFlag", member_offset = 0x50)]
+    pub pawn_ai_act_cancel_flag: t::Words,
+    #[field(name = "mpActInters", member_offset = 0x28, elements)]
+    pub mp_act_inters: t::List<CPawnAIActInter>,
+    #[field(name = "mPawnAIActComEnableFlag", member_offset = 0x58)]
+    pub pawn_ai_act_com_enable_flag: t::Words,
+    #[field(name = "mPawnAIActComDisableFlag", member_offset = 0x5c)]
+    pub pawn_ai_act_com_disable_flag: t::Words,
+    #[field(name = "mProperTargetType", member_offset = 0x70)]
+    pub proper_target_type: u32,
+    #[field(name = "mStaminaRateMin", member_offset = 0x74)]
+    pub stamina_rate_min: t::F32,
+    #[field(name = "mStaminaRateMax", member_offset = 0x78)]
+    pub stamina_rate_max: t::F32,
+    #[field(name = "mUseRateFromStaminaVeryLow", member_offset = 0x7c)]
+    pub use_rate_from_stamina_very_low: t::F32,
+    #[field(name = "mUseRateFromStaminaLow", member_offset = 0x80)]
+    pub use_rate_from_stamina_low: t::F32,
+    #[field(name = "mUseRateFromStaminaMiddleLow", member_offset = 0x84)]
+    pub use_rate_from_stamina_middle_low: t::F32,
+    #[field(name = "mUseRateFromStaminaMiddleHigh", member_offset = 0x88)]
+    pub use_rate_from_stamina_middle_high: t::F32,
+    #[field(name = "mUseRateFromStaminaHigh", member_offset = 0x8c)]
+    pub use_rate_from_stamina_high: t::F32,
+    #[field(name = "mUseRateFromStaminaVeryHigh", member_offset = 0x90)]
+    pub use_rate_from_stamina_very_high: t::F32,
+    #[field(name = "mSupportHpRateMin", member_offset = 0x94)]
+    pub support_hp_rate_min: t::F32,
+    #[field(name = "mSupportHpRateMax", member_offset = 0x98)]
+    pub support_hp_rate_max: t::F32,
+    #[field(name = "mSupportPawnActFlag", member_offset = 0x9c)]
+    pub support_pawn_act_flag: t::Words,
+    #[field(name = "mEnableJobFlag", member_offset = 0x54)]
+    pub enable_job_flag: u32,
+    #[field(name = "mUseRate", member_offset = 0x60)]
+    pub use_rate: i32,
+    #[field(name = "mUseRangeMin", member_offset = 0x64)]
+    pub use_range_min: t::F32,
+    #[field(name = "mUseRangeMax", member_offset = 0x68)]
+    pub use_range_max: t::F32,
+    #[field(name = "mEnableJobCharge", member_offset = 0x6c)]
+    pub enable_job_charge: u32,
+    #[field(name = "mJustRangeActNo", member_offset = 0xa8)]
+    pub just_range_act_no: i32,
+    #[field(name = "mJustRangeJob", member_offset = 0xac)]
+    pub just_range_job: i32,
+    #[field(name = "mAIPawnGroupThinkID", member_offset = 0xa4)]
+    pub ai_pawn_group_think_id: u32,
+}
+
+// DD_ONLINE/prog/rPawnAI.cpp, DD_ONLINE/prog/rPawnAI.h, DD_ONLINE/prog/rPawnAI.cpp
+/// `rPawnAIAction` (`.paa`): a table of `cPawnAIAction`.
+#[resource(class = "rPawnAIAction", ext = "paa", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V68)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum PawnAIAction {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 68u32)]
+    V68(Tbl2Body<PawnAIActionHead, CPawnAIAction>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PawnAIAction {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<PawnAIActionHead, CPawnAIAction>(layout)
+    }
+}
+
 /// `cPlayerExpTable`'s reads, in the load's order.
 #[derive(FieldTable)]
 #[field_table(record = "cPlayerExpTable")]
@@ -6255,6 +7493,1463 @@ pub enum PlayerExpTable {
 impl FieldTable for PlayerExpTable {
     fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
         table_rows::<(), CPlayerExpTable>(layout)
+    }
+}
+
+/// `rPriorityThink`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "rPriorityThink")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PriorityThinkHead {
+    #[field(name = "magic_act")]
+    pub magic_act: u32,
+}
+
+/// `cPrioThkCmd`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmd")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmd {
+}
+
+/// `cPrioThkCmdAddAnimalCoop`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddAnimalCoop")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddAnimalCoop {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+}
+
+/// `cPrioThkCmdAddAnimalProtect`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddAnimalProtect")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddAnimalProtect {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+}
+
+/// `cPrioThkCmdAddBase`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddBase")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddBase {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+}
+
+/// `cPrioThkCmdAddBreakTarget`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddBreakTarget")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddBreakTarget {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+}
+
+/// `cPrioThkCmdAddCoreNearTarget`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddCoreNearTarget")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddCoreNearTarget {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetType", member_offset = 0xc)]
+    pub target_type: u32,
+}
+
+/// `cPrioThkCmdAddEnemy`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddEnemy")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddEnemy {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mHpRateMin", member_offset = 0xc)]
+    pub hp_rate_min: t::F32,
+    #[field(name = "mHpRateMax", member_offset = 0x10)]
+    pub hp_rate_max: t::F32,
+    #[field(name = "mLenXZMin", member_offset = 0x14)]
+    pub len_xz_min: t::F32,
+    #[field(name = "mLenXZMax", member_offset = 0x18)]
+    pub len_xz_max: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x1c)]
+    pub add_sort_type: u32,
+}
+
+/// `cPrioThkCmdAddEnemyClimb`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddEnemyClimb")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddEnemyClimb {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+}
+
+/// `cPrioThkCmdAddEnemyHp`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddEnemyHp")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddEnemyHp {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mIsMax", member_offset = 0x9)]
+    pub is_max: t::Bool,
+}
+
+/// `cPrioThkCmdAddEnemyRange`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddEnemyRange")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddEnemyRange {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mIsFar", member_offset = 0x9)]
+    pub is_far: t::Bool,
+}
+
+/// `cPrioThkCmdAddErosionRequest`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddErosionRequest")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddErosionRequest {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+}
+
+/// `cPrioThkCmdAddEvaluation`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddEvaluation")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddEvaluation {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetType", member_offset = 0xc)]
+    pub target_type: u32,
+    #[field(name = "mEveValueMin", member_offset = 0x10)]
+    pub eve_value_min: t::F32,
+    #[field(name = "mEveValueMax", member_offset = 0x14)]
+    pub eve_value_max: t::F32,
+}
+
+/// `cPrioThkCmdAddHiPrioEnemy`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddHiPrioEnemy")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddHiPrioEnemy {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mRemoveFlgs", member_offset = 0xc)]
+    pub remove_flgs: u32,
+}
+
+/// `cPrioThkCmdAddParty`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddParty")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddParty {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+}
+
+/// `cPrioThkCmdAddPartyAction`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddPartyAction")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddPartyAction {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+    #[field(name = "mDoActNo", member_offset = 0x18)]
+    pub do_act_no: u32,
+    #[field(name = "mDoActNoJob", member_offset = 0x1c)]
+    pub do_act_no_job: i32,
+}
+
+/// `cPrioThkCmdAddPartyHp`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddPartyHp")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddPartyHp {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+    #[field(name = "mHpRateMin", member_offset = 0x18)]
+    pub hp_rate_min: t::F32,
+    #[field(name = "mHpRateMax", member_offset = 0x1c)]
+    pub hp_rate_max: t::F32,
+    #[field(name = "mWhiteHpRateMin", member_offset = 0x20)]
+    pub white_hp_rate_min: t::F32,
+    #[field(name = "mWhiteHpRateMax", member_offset = 0x24)]
+    pub white_hp_rate_max: t::F32,
+    #[field(name = "mWhiteNoZero", member_offset = 0x28)]
+    pub white_no_zero: t::Bool,
+    #[field(name = "mTargetDistanceMin", member_offset = 0x2c)]
+    pub target_distance_min: t::F32,
+    #[field(name = "mTargetDistanceY", member_offset = 0x30)]
+    pub target_distance_y: t::F32,
+}
+
+/// `cPrioThkCmdAddPartyHpForShift`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddPartyHpForShift")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddPartyHpForShift {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+    #[field(name = "mHpRateMin", member_offset = 0x18)]
+    pub hp_rate_min: t::F32,
+    #[field(name = "mHpRateMax", member_offset = 0x1c)]
+    pub hp_rate_max: t::F32,
+    #[field(name = "mWhiteHpRateMin", member_offset = 0x20)]
+    pub white_hp_rate_min: t::F32,
+    #[field(name = "mWhiteHpRateMax", member_offset = 0x24)]
+    pub white_hp_rate_max: t::F32,
+    #[field(name = "mWhiteNoZero", member_offset = 0x28)]
+    pub white_no_zero: t::Bool,
+    #[field(name = "mTargetDistanceMin", member_offset = 0x2c)]
+    pub target_distance_min: t::F32,
+    #[field(name = "mTargetDistanceY", member_offset = 0x30)]
+    pub target_distance_y: t::F32,
+    #[field(name = "mStaminaRateMin", member_offset = 0x34)]
+    pub stamina_rate_min: t::F32,
+    #[field(name = "mStaminaRateMax", member_offset = 0x38)]
+    pub stamina_rate_max: t::F32,
+}
+
+/// `cPrioThkCmdAddPartyOcd`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddPartyOcd")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddPartyOcd {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+    #[field(name = "mEnableOcd", kind = "u32[16]")]
+    pub enable_ocd: t::Array<u32, 16>,
+    #[field(name = "mDisableOcd", kind = "u32[16]")]
+    pub disable_ocd: t::Array<u32, 16>,
+}
+
+/// `cPrioThkCmdAddPartyStamina`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddPartyStamina")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddPartyStamina {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+    #[field(name = "mStaminaRateMin", member_offset = 0x18)]
+    pub stamina_rate_min: t::F32,
+    #[field(name = "mStaminaRateMax", member_offset = 0x1c)]
+    pub stamina_rate_max: t::F32,
+    #[field(name = "mIgnoreTired", member_offset = 0x20)]
+    pub ignore_tired: t::Bool,
+}
+
+/// `cPrioThkCmdAddPartyStatus`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdAddPartyStatus")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdAddPartyStatus {
+    #[field(name = "mFilter", member_offset = 0x8)]
+    pub filter: t::Bool,
+    #[field(name = "mTargetPartyFlag", member_offset = 0xc)]
+    pub target_party_flag: u32,
+    #[field(name = "mTargetRange", member_offset = 0x10)]
+    pub target_range: t::F32,
+    #[field(name = "mAddSortType", member_offset = 0x14)]
+    pub add_sort_type: u32,
+    #[field(name = "mPrioThkStatusFlag", member_offset = 0x18)]
+    pub prio_thk_status_flag: t::Words,
+}
+
+/// `cPrioThkCmdConCureSpot`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConCureSpot")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConCureSpot {
+}
+
+/// `cPrioThkCmdConEventOmElf`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConEventOmElf")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConEventOmElf {
+}
+
+/// `cPrioThkCmdConFollowArea`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConFollowArea")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConFollowArea {
+    #[field(name = "mAreaType", member_offset = 0x8)]
+    pub area_type: u32,
+    #[field(name = "mAreaPosType", member_offset = 0x30)]
+    pub area_pos_type: u32,
+    #[field(name = "mAreaPosOfsZ", member_offset = 0x34)]
+    pub area_pos_ofs_z: t::F32,
+    #[field(name = "mAreaEnable.mMinXZ", member_offset = 0x18)]
+    pub area_enable_min_xz: t::F32,
+    #[field(name = "mAreaEnable.mMaxXZ", member_offset = 0x1c)]
+    pub area_enable_max_xz: t::F32,
+    #[field(name = "mAreaEnable.mMinY", member_offset = 0x20)]
+    pub area_enable_min_y: t::F32,
+    #[field(name = "mAreaEnable.mMaxY", member_offset = 0x24)]
+    pub area_enable_max_y: t::F32,
+    #[field(name = "mAreaEnable.mRadius", member_offset = 0x28)]
+    pub area_enable_radius: t::F32,
+    #[field(name = "mNoContinue", member_offset = 0x38)]
+    pub no_continue: t::Bool,
+}
+
+/// `cPrioThkCmdConHealFountain`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConHealFountain")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConHealFountain {
+}
+
+/// `cPrioThkCmdConHealSpot`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConHealSpot")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConHealSpot {
+}
+
+/// `cPrioThkCmdConSpot`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConSpot")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConSpot {
+    #[field(name = "mShlId", member_offset = 0x8)]
+    pub shl_id: u32,
+    #[field(name = "mLength", member_offset = 0xc)]
+    pub length: t::F32,
+    #[field(name = "mFollowRange", member_offset = 0x10)]
+    pub follow_range: t::F32,
+}
+
+/// `cPrioThkCmdConSpotExt`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdConSpotExt")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdConSpotExt {
+    #[field(name = "mShlId", member_offset = 0x8)]
+    pub shl_id: u32,
+    #[field(name = "mLength", member_offset = 0xc)]
+    pub length: t::F32,
+    #[field(name = "mThroughLength", member_offset = 0x10)]
+    pub through_length: t::F32,
+    #[field(name = "mFollowRange", member_offset = 0x14)]
+    pub follow_range: t::F32,
+}
+
+/// `cPrioThkCmdFilTargetStatus`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdFilTargetStatus")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdFilTargetStatus {
+    #[field(name = "mPrioThkStatusFlag", member_offset = 0x8)]
+    pub prio_thk_status_flag: t::Words,
+}
+
+/// `cPrioThkCmdIsAction`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsAction")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsAction {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mActNo", member_offset = 0xc)]
+    pub act_no: u32,
+}
+
+/// `cPrioThkCmdIsAutoSituation`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsAutoSituation")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsAutoSituation {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mAutoSituation", member_offset = 0xc)]
+    pub auto_situation: u32,
+}
+
+/// `cPrioThkCmdIsBakuensen`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsBakuensen")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsBakuensen {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsBase`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsBase")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsBase {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsBattle`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsBattle")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsBattle {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsBattleAct`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsBattleAct")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsBattleAct {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsCanErosionRescue`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsCanErosionRescue")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsCanErosionRescue {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsCanSetEmotion`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsCanSetEmotion")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsCanSetEmotion {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsDamage`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsDamage")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsDamage {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsDanger`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsDanger")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsDanger {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mRange", member_offset = 0xc)]
+    pub range: t::F32,
+}
+
+/// `cPrioThkCmdIsEnableArea`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsEnableArea")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsEnableArea {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsEvaluation`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsEvaluation")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsEvaluation {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mTargetType", member_offset = 0xc)]
+    pub target_type: u32,
+}
+
+/// `cPrioThkCmdIsFollowEnable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsFollowEnable")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsFollowEnable {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsGuardBit`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsGuardBit")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsGuardBit {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mCheckGuardBitNum", member_offset = 0xc)]
+    pub check_guard_bit_num: u32,
+}
+
+/// `cPrioThkCmdIsHp`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsHp")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsHp {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mHpMin", member_offset = 0xc)]
+    pub hp_min: t::F32,
+    #[field(name = "mHpMax", member_offset = 0x10)]
+    pub hp_max: t::F32,
+}
+
+/// `cPrioThkCmdIsImpactForce`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsImpactForce")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsImpactForce {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsLanternOff`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsLanternOff")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsLanternOff {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsLanternOn`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsLanternOn")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsLanternOn {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsMasterDead`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsMasterDead")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsMasterDead {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsNotice`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsNotice")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsNotice {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mNoticeFlag", member_offset = 0xc)]
+    pub notice_flag: u32,
+}
+
+/// `cPrioThkCmdIsOrder`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsOrder")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsOrder {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mOrderFlag", member_offset = 0xc)]
+    pub order_flag: t::Words,
+}
+
+/// `cPrioThkCmdIsOtherFlag`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsOtherFlag")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsOtherFlag {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mCheckPrioThkOtherFlag", member_offset = 0xc)]
+    pub check_prio_thk_other_flag: t::Words,
+}
+
+/// `cPrioThkCmdIsPartyJob`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsPartyJob")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsPartyJob {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsPhotoAct`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsPhotoAct")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsPhotoAct {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsReleaseAlchemy`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsReleaseAlchemy")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsReleaseAlchemy {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsReload`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsReload")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsReload {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mUnderNum", member_offset = 0xc)]
+    pub under_num: i32,
+    #[field(name = "mUnderRate", member_offset = 0x10)]
+    pub under_rate: t::F32,
+}
+
+/// `cPrioThkCmdIsShl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsShl")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsShl {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mShlId", member_offset = 0xc)]
+    pub shl_id: u32,
+    #[field(name = "mLength", member_offset = 0x10)]
+    pub length: t::F32,
+    #[field(name = "mChkType", member_offset = 0x14)]
+    pub chk_type: u32,
+}
+
+/// `cPrioThkCmdIsStageNo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStageNo")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStageNo {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mStageNo", member_offset = 0xc)]
+    pub stage_no: i32,
+}
+
+/// `cPrioThkCmdIsStageType`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStageType")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStageType {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mStageTypeFlag", member_offset = 0xc)]
+    pub stage_type_flag: u32,
+}
+
+/// `cPrioThkCmdIsStamina`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStamina")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStamina {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mStaminaMin", member_offset = 0xc)]
+    pub stamina_min: t::F32,
+    #[field(name = "mStaminaMax", member_offset = 0x10)]
+    pub stamina_max: t::F32,
+}
+
+/// `cPrioThkCmdIsStandOffTime`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStandOffTime")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStandOffTime {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsStatus`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStatus")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStatus {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mPrioThkStatusFlag", member_offset = 0xc)]
+    pub prio_thk_status_flag: t::Words,
+    #[field(name = "mCheckTargetMaster", member_offset = 0x14)]
+    pub check_target_master: t::Bool,
+}
+
+/// `cPrioThkCmdIsStatusCounter`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStatusCounter")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStatusCounter {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mStateID", member_offset = 0xc)]
+    pub state_id: i32,
+    #[field(name = "mStateTime", member_offset = 0x10)]
+    pub state_time: t::F32,
+}
+
+/// `cPrioThkCmdIsStatusEx`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsStatusEx")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsStatusEx {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+    #[field(name = "mCheckID", member_offset = 0xc)]
+    pub check_id: i32,
+}
+
+/// `cPrioThkCmdIsTalkWithPl`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsTalkWithPl")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsTalkWithPl {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdIsTarget`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdIsTarget")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdIsTarget {
+    #[field(name = "mIs", member_offset = 0x8)]
+    pub is: t::Bool,
+}
+
+/// `cPrioThkCmdRetActGoldBurst`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetActGoldBurst")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetActGoldBurst {
+    #[field(name = "mRetActFlag", member_offset = 0x8)]
+    pub ret_act_flag: t::Words,
+}
+
+/// `cPrioThkCmdRetActGroup`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetActGroup")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetActGroup {
+    #[field(name = "mActionInterfaceGroup", member_offset = 0x8)]
+    pub action_interface_group: u32,
+    #[field(name = "mReqTargetType", member_offset = 0xc)]
+    pub req_target_type: u32,
+    #[field(name = "mReqTargetRealPos", kind = "vector3", member_offset = 0x20)]
+    pub req_target_real_pos: t::Array<t::F32, 3>,
+    #[field(name = "mReqTargetFrameType", member_offset = 0x10)]
+    pub req_target_frame_type: u32,
+    #[field(name = "mReqTargetFrame", member_offset = 0x14)]
+    pub req_target_frame: t::F32,
+    #[field(name = "mReqUseEmChecker", member_offset = 0x34)]
+    pub req_use_em_checker: t::Bool,
+    #[field(name = "mRetActFlag", member_offset = 0x30)]
+    pub ret_act_flag: t::Words,
+}
+
+/// `cPrioThkCmdRetActInter`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetActInter")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetActInter {
+    #[field(name = "mActionInterfaceID", member_offset = 0x8)]
+    pub action_interface_id: u32,
+    #[field(name = "mReqTargetType", member_offset = 0xc)]
+    pub req_target_type: u32,
+    #[field(name = "mReqTargetRealPos", kind = "vector3", member_offset = 0x20)]
+    pub req_target_real_pos: t::Array<t::F32, 3>,
+    #[field(name = "mReqTargetFrameType", member_offset = 0x10)]
+    pub req_target_frame_type: u32,
+    #[field(name = "mReqTargetFrame", member_offset = 0x14)]
+    pub req_target_frame: t::F32,
+    #[field(name = "mRetActFlag", member_offset = 0x30)]
+    pub ret_act_flag: t::Words,
+}
+
+/// `cPrioThkCmdRetActInterTarget`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetActInterTarget")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetActInterTarget {
+    #[field(name = "mActionInterfaceID", member_offset = 0x8)]
+    pub action_interface_id: u32,
+    #[field(name = "mRetActFlag", member_offset = 0xc)]
+    pub ret_act_flag: t::Words,
+}
+
+/// `cPrioThkCmdRetCureAct`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetCureAct")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetCureAct {
+}
+
+/// `cPrioThkCmdRetDispersion`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetDispersion")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetDispersion {
+}
+
+/// `cPrioThkCmdRetEnemyTable`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetEnemyTable")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetEnemyTable {
+    #[field(name = "mPawnActionGroup", member_offset = 0x8)]
+    pub pawn_action_group: u32,
+}
+
+/// `cPrioThkCmdRetFollow`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetFollow")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetFollow {
+    #[field(name = "mReqMoveType", member_offset = 0x8)]
+    pub req_move_type: u32,
+}
+
+/// `cPrioThkCmdRetFreeParam`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetFreeParam")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetFreeParam {
+    #[field(name = "mFreeParamF32", kind = "f32[4]")]
+    pub free_param_f32: t::Array<t::F32, 4>,
+}
+
+/// `cPrioThkCmdRetGoto`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetGoto")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetGoto {
+    #[field(name = "mReqTargetType", member_offset = 0x8)]
+    pub req_target_type: u32,
+    #[field(name = "mReqTargetRealPos", kind = "vector3", member_offset = 0x10)]
+    pub req_target_real_pos: t::Array<t::F32, 3>,
+    #[field(name = "mReqTargetRange", member_offset = 0x20)]
+    pub req_target_range: t::F32,
+    #[field(name = "mReqMoveType", member_offset = 0x24)]
+    pub req_move_type: u32,
+}
+
+/// `cPrioThkCmdRetHealAct`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetHealAct")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetHealAct {
+    #[field(name = "mPrioThkHealActFlag", member_offset = 0x8)]
+    pub prio_thk_heal_act_flag: t::Words,
+}
+
+/// `cPrioThkCmdRetNoMoveJump`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetNoMoveJump")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetNoMoveJump {
+}
+
+/// `cPrioThkCmdRetOrder`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetOrder")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetOrder {
+    #[field(name = "mOrderGroup", member_offset = 0x8)]
+    pub order_group: u32,
+}
+
+/// `cPrioThkCmdRetRouteInfo`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetRouteInfo")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetRouteInfo {
+}
+
+/// `cPrioThkCmdRetStaminaHealAct`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetStaminaHealAct")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetStaminaHealAct {
+}
+
+/// `cPrioThkCmdRetSupport`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCmdRetSupport")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCmdRetSupport {
+}
+
+/// `cPrioThkCmd` or a class derived from it, chosen by the `u32` DTI id before its reads (`nDDOIO::readMtArrayEx`).
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum CPrioThkCmdByDti {
+    /// `cPrioThkCmd` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x327f_d1f0_u32)]
+    CPrioThkCmd(CPrioThkCmd),
+    /// `cPrioThkCmdAddAnimalCoop` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x3620_bcf6_u32)]
+    CPrioThkCmdAddAnimalCoop(CPrioThkCmdAddAnimalCoop),
+    /// `cPrioThkCmdAddAnimalProtect` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x73ef_4a63_u32)]
+    CPrioThkCmdAddAnimalProtect(CPrioThkCmdAddAnimalProtect),
+    /// `cPrioThkCmdAddBase` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2d8c_6813_u32)]
+    CPrioThkCmdAddBase(CPrioThkCmdAddBase),
+    /// `cPrioThkCmdAddBreakTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7a66_bd88_u32)]
+    CPrioThkCmdAddBreakTarget(CPrioThkCmdAddBreakTarget),
+    /// `cPrioThkCmdAddCoreNearTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7ca0_6981_u32)]
+    CPrioThkCmdAddCoreNearTarget(CPrioThkCmdAddCoreNearTarget),
+    /// `cPrioThkCmdAddEnemy` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x177b_9da2_u32)]
+    CPrioThkCmdAddEnemy(CPrioThkCmdAddEnemy),
+    /// `cPrioThkCmdAddEnemyClimb` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7923_e1f0_u32)]
+    CPrioThkCmdAddEnemyClimb(CPrioThkCmdAddEnemyClimb),
+    /// `cPrioThkCmdAddEnemyHp` (`DD_ONLINE/prog/rPriorityThink.h`, `2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdAddEnemyHp::load at 0xAE6D90, cPrioThkCmdAddEnemyRange::load at 0xAE6E10`).
+    #[brw(magic = 0x7a2a_12d8_u32)]
+    CPrioThkCmdAddEnemyHp(CPrioThkCmdAddEnemyHp),
+    /// `cPrioThkCmdAddEnemyRange` (`DD_ONLINE/prog/rPriorityThink.h`, `2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdAddEnemyHp::load at 0xAE6D90, cPrioThkCmdAddEnemyRange::load at 0xAE6E10`).
+    #[brw(magic = 0x370d_ecb3_u32)]
+    CPrioThkCmdAddEnemyRange(CPrioThkCmdAddEnemyRange),
+    /// `cPrioThkCmdAddErosionRequest` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2082_a584_u32)]
+    CPrioThkCmdAddErosionRequest(CPrioThkCmdAddErosionRequest),
+    /// `cPrioThkCmdAddEvaluation` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2ee8_e911_u32)]
+    CPrioThkCmdAddEvaluation(CPrioThkCmdAddEvaluation),
+    /// `cPrioThkCmdAddHiPrioEnemy` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x3355_8939_u32)]
+    CPrioThkCmdAddHiPrioEnemy(CPrioThkCmdAddHiPrioEnemy),
+    /// `cPrioThkCmdAddParty` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x6571_89eb_u32)]
+    CPrioThkCmdAddParty(CPrioThkCmdAddParty),
+    /// `cPrioThkCmdAddPartyAction` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4d7d_c417_u32)]
+    CPrioThkCmdAddPartyAction(CPrioThkCmdAddPartyAction),
+    /// `cPrioThkCmdAddPartyHp` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x414b_40e3_u32)]
+    CPrioThkCmdAddPartyHp(CPrioThkCmdAddPartyHp),
+    /// `cPrioThkCmdAddPartyHpForShift` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x3f56_645d_u32)]
+    CPrioThkCmdAddPartyHpForShift(CPrioThkCmdAddPartyHpForShift),
+    /// `cPrioThkCmdAddPartyOcd` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x173d_0ad4_u32)]
+    CPrioThkCmdAddPartyOcd(CPrioThkCmdAddPartyOcd),
+    /// `cPrioThkCmdAddPartyStamina` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7456_e51e_u32)]
+    CPrioThkCmdAddPartyStamina(CPrioThkCmdAddPartyStamina),
+    /// `cPrioThkCmdAddPartyStatus` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x71b1_2d99_u32)]
+    CPrioThkCmdAddPartyStatus(CPrioThkCmdAddPartyStatus),
+    /// `cPrioThkCmdConCureSpot` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4f00_40c4_u32)]
+    CPrioThkCmdConCureSpot(CPrioThkCmdConCureSpot),
+    /// `cPrioThkCmdConEventOmElf` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4241_81a3_u32)]
+    CPrioThkCmdConEventOmElf(CPrioThkCmdConEventOmElf),
+    /// `cPrioThkCmdConFollowArea` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x5de3_08ee_u32)]
+    CPrioThkCmdConFollowArea(CPrioThkCmdConFollowArea),
+    /// `cPrioThkCmdConHealFountain` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4e25_333e_u32)]
+    CPrioThkCmdConHealFountain(CPrioThkCmdConHealFountain),
+    /// `cPrioThkCmdConHealSpot` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7de6_d218_u32)]
+    CPrioThkCmdConHealSpot(CPrioThkCmdConHealSpot),
+    /// `cPrioThkCmdConSpot` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x63e2_154a_u32)]
+    CPrioThkCmdConSpot(CPrioThkCmdConSpot),
+    /// `cPrioThkCmdConSpotExt` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4263_6445_u32)]
+    CPrioThkCmdConSpotExt(CPrioThkCmdConSpotExt),
+    /// `cPrioThkCmdFilTargetStatus` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x03e5_37ba_u32)]
+    CPrioThkCmdFilTargetStatus(CPrioThkCmdFilTargetStatus),
+    /// `cPrioThkCmdIsAction` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x785c_c3ac_u32)]
+    CPrioThkCmdIsAction(CPrioThkCmdIsAction),
+    /// `cPrioThkCmdIsAutoSituation` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x644a_b7d9_u32)]
+    CPrioThkCmdIsAutoSituation(CPrioThkCmdIsAutoSituation),
+    /// `cPrioThkCmdIsBakuensen` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x62c5_3544_u32)]
+    CPrioThkCmdIsBakuensen(CPrioThkCmdIsBakuensen),
+    /// `cPrioThkCmdIsBase` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0366_9abc_u32)]
+    CPrioThkCmdIsBase(CPrioThkCmdIsBase),
+    /// `cPrioThkCmdIsBattle` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2c09_580a_u32)]
+    CPrioThkCmdIsBattle(CPrioThkCmdIsBattle),
+    /// `cPrioThkCmdIsBattleAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x6ec9_80b4_u32)]
+    CPrioThkCmdIsBattleAct(CPrioThkCmdIsBattleAct),
+    /// `cPrioThkCmdIsCanErosionRescue` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7d9d_a1ab_u32)]
+    CPrioThkCmdIsCanErosionRescue(CPrioThkCmdIsCanErosionRescue),
+    /// `cPrioThkCmdIsCanSetEmotion` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x51aa_273b_u32)]
+    CPrioThkCmdIsCanSetEmotion(CPrioThkCmdIsCanSetEmotion),
+    /// `cPrioThkCmdIsDamage` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2e58_1b52_u32)]
+    CPrioThkCmdIsDamage(CPrioThkCmdIsDamage),
+    /// `cPrioThkCmdIsDanger` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0985_2f4b_u32)]
+    CPrioThkCmdIsDanger(CPrioThkCmdIsDanger),
+    /// `cPrioThkCmdIsEnableArea` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x35da_479f_u32)]
+    CPrioThkCmdIsEnableArea(CPrioThkCmdIsEnableArea),
+    /// `cPrioThkCmdIsEvaluation` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x1e72_9821_u32)]
+    CPrioThkCmdIsEvaluation(CPrioThkCmdIsEvaluation),
+    /// `cPrioThkCmdIsFollowEnable` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2cb6_80cd_u32)]
+    CPrioThkCmdIsFollowEnable(CPrioThkCmdIsFollowEnable),
+    /// `cPrioThkCmdIsGuardBit` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0394_d035_u32)]
+    CPrioThkCmdIsGuardBit(CPrioThkCmdIsGuardBit),
+    /// `cPrioThkCmdIsHp` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x5feb_8bb6_u32)]
+    CPrioThkCmdIsHp(CPrioThkCmdIsHp),
+    /// `cPrioThkCmdIsImpactForce` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0c0a_9ca2_u32)]
+    CPrioThkCmdIsImpactForce(CPrioThkCmdIsImpactForce),
+    /// `cPrioThkCmdIsLanternOff` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x5f3c_0d4d_u32)]
+    CPrioThkCmdIsLanternOff(CPrioThkCmdIsLanternOff),
+    /// `cPrioThkCmdIsLanternOn` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x5239_06f8_u32)]
+    CPrioThkCmdIsLanternOn(CPrioThkCmdIsLanternOn),
+    /// `cPrioThkCmdIsMasterDead` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0c5a_390e_u32)]
+    CPrioThkCmdIsMasterDead(CPrioThkCmdIsMasterDead),
+    /// `cPrioThkCmdIsNotice` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x779d_0afc_u32)]
+    CPrioThkCmdIsNotice(CPrioThkCmdIsNotice),
+    /// `cPrioThkCmdIsOrder` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x5f0a_0018_u32)]
+    CPrioThkCmdIsOrder(CPrioThkCmdIsOrder),
+    /// `cPrioThkCmdIsOtherFlag` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2863_a0f4_u32)]
+    CPrioThkCmdIsOtherFlag(CPrioThkCmdIsOtherFlag),
+    /// `cPrioThkCmdIsPartyJob` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x6297_1962_u32)]
+    CPrioThkCmdIsPartyJob(CPrioThkCmdIsPartyJob),
+    /// `cPrioThkCmdIsPhotoAct` (`2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdIsPhotoAct registered at 0x1A66F70, its load cPrioThkCmdIsBase's at 0xAE7780`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x6901_500b_u32)]
+    CPrioThkCmdIsPhotoAct(CPrioThkCmdIsPhotoAct),
+    /// `cPrioThkCmdIsReleaseAlchemy` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x5950_5696_u32)]
+    CPrioThkCmdIsReleaseAlchemy(CPrioThkCmdIsReleaseAlchemy),
+    /// `cPrioThkCmdIsReload` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x1d28_816b_u32)]
+    CPrioThkCmdIsReload(CPrioThkCmdIsReload),
+    /// `cPrioThkCmdIsShl` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x7431_0489_u32)]
+    CPrioThkCmdIsShl(CPrioThkCmdIsShl),
+    /// `cPrioThkCmdIsStageNo` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x3c4b_beb8_u32)]
+    CPrioThkCmdIsStageNo(CPrioThkCmdIsStageNo),
+    /// `cPrioThkCmdIsStageType` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x352d_0268_u32)]
+    CPrioThkCmdIsStageType(CPrioThkCmdIsStageType),
+    /// `cPrioThkCmdIsStamina` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x28d0_ae1d_u32)]
+    CPrioThkCmdIsStamina(CPrioThkCmdIsStamina),
+    /// `cPrioThkCmdIsStandOffTime` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4bc7_e791_u32)]
+    CPrioThkCmdIsStandOffTime(CPrioThkCmdIsStandOffTime),
+    /// `cPrioThkCmdIsStatus` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4490_2a22_u32)]
+    CPrioThkCmdIsStatus(CPrioThkCmdIsStatus),
+    /// `cPrioThkCmdIsStatusCounter` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2896_9405_u32)]
+    CPrioThkCmdIsStatusCounter(CPrioThkCmdIsStatusCounter),
+    /// `cPrioThkCmdIsStatusEx` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2fd9_8928_u32)]
+    CPrioThkCmdIsStatusEx(CPrioThkCmdIsStatusEx),
+    /// `cPrioThkCmdIsTalkWithPl` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0d1b_b8cb_u32)]
+    CPrioThkCmdIsTalkWithPl(CPrioThkCmdIsTalkWithPl),
+    /// `cPrioThkCmdIsTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x79ff_60c2_u32)]
+    CPrioThkCmdIsTarget(CPrioThkCmdIsTarget),
+    /// `cPrioThkCmdRetActGoldBurst` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x2b15_c2c8_u32)]
+    CPrioThkCmdRetActGoldBurst(CPrioThkCmdRetActGoldBurst),
+    /// `cPrioThkCmdRetActGroup` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x1d73_20cd_u32)]
+    CPrioThkCmdRetActGroup(CPrioThkCmdRetActGroup),
+    /// `cPrioThkCmdRetActInter` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0c33_4967_u32)]
+    CPrioThkCmdRetActInter(CPrioThkCmdRetActInter),
+    /// `cPrioThkCmdRetActInterTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x3aa2_3b18_u32)]
+    CPrioThkCmdRetActInterTarget(CPrioThkCmdRetActInterTarget),
+    /// `cPrioThkCmdRetCureAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x1ba3_241c_u32)]
+    CPrioThkCmdRetCureAct(CPrioThkCmdRetCureAct),
+    /// `cPrioThkCmdRetDispersion` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x296c_5aa3_u32)]
+    CPrioThkCmdRetDispersion(CPrioThkCmdRetDispersion),
+    /// `cPrioThkCmdRetEnemyTable` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x6e3d_7b0c_u32)]
+    CPrioThkCmdRetEnemyTable(CPrioThkCmdRetEnemyTable),
+    /// `cPrioThkCmdRetFollow` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x13b1_7456_u32)]
+    CPrioThkCmdRetFollow(CPrioThkCmdRetFollow),
+    /// `cPrioThkCmdRetFreeParam` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x04be_8131_u32)]
+    CPrioThkCmdRetFreeParam(CPrioThkCmdRetFreeParam),
+    /// `cPrioThkCmdRetGoto` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x42d2_0886_u32)]
+    CPrioThkCmdRetGoto(CPrioThkCmdRetGoto),
+    /// `cPrioThkCmdRetHealAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x403a_d0a5_u32)]
+    CPrioThkCmdRetHealAct(CPrioThkCmdRetHealAct),
+    /// `cPrioThkCmdRetNoMoveJump` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4b21_97f1_u32)]
+    CPrioThkCmdRetNoMoveJump(CPrioThkCmdRetNoMoveJump),
+    /// `cPrioThkCmdRetOrder` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x4e58_6b74_u32)]
+    CPrioThkCmdRetOrder(CPrioThkCmdRetOrder),
+    /// `cPrioThkCmdRetRouteInfo` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x054c_e69e_u32)]
+    CPrioThkCmdRetRouteInfo(CPrioThkCmdRetRouteInfo),
+    /// `cPrioThkCmdRetStaminaHealAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x10e5_4be2_u32)]
+    CPrioThkCmdRetStaminaHealAct(CPrioThkCmdRetStaminaHealAct),
+    /// `cPrioThkCmdRetSupport` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).
+    #[brw(magic = 0x0070_04e5_u32)]
+    CPrioThkCmdRetSupport(CPrioThkCmdRetSupport),
+}
+
+/// `cPrioThkCode`'s reads, in the load's order.
+#[derive(FieldTable)]
+#[field_table(record = "cPrioThkCode")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CPrioThkCode {
+    #[field(name = "mCommands", member_offset = 0x8, elements = "CPrioThkCmd, CPrioThkCmdAddAnimalCoop, CPrioThkCmdAddAnimalProtect, CPrioThkCmdAddBase, CPrioThkCmdAddBreakTarget, CPrioThkCmdAddCoreNearTarget, CPrioThkCmdAddEnemy, CPrioThkCmdAddEnemyClimb, CPrioThkCmdAddEnemyHp, CPrioThkCmdAddEnemyRange, CPrioThkCmdAddErosionRequest, CPrioThkCmdAddEvaluation, CPrioThkCmdAddHiPrioEnemy, CPrioThkCmdAddParty, CPrioThkCmdAddPartyAction, CPrioThkCmdAddPartyHp, CPrioThkCmdAddPartyHpForShift, CPrioThkCmdAddPartyOcd, CPrioThkCmdAddPartyStamina, CPrioThkCmdAddPartyStatus, CPrioThkCmdConCureSpot, CPrioThkCmdConEventOmElf, CPrioThkCmdConFollowArea, CPrioThkCmdConHealFountain, CPrioThkCmdConHealSpot, CPrioThkCmdConSpot, CPrioThkCmdConSpotExt, CPrioThkCmdFilTargetStatus, CPrioThkCmdIsAction, CPrioThkCmdIsAutoSituation, CPrioThkCmdIsBakuensen, CPrioThkCmdIsBase, CPrioThkCmdIsBattle, CPrioThkCmdIsBattleAct, CPrioThkCmdIsCanErosionRescue, CPrioThkCmdIsCanSetEmotion, CPrioThkCmdIsDamage, CPrioThkCmdIsDanger, CPrioThkCmdIsEnableArea, CPrioThkCmdIsEvaluation, CPrioThkCmdIsFollowEnable, CPrioThkCmdIsGuardBit, CPrioThkCmdIsHp, CPrioThkCmdIsImpactForce, CPrioThkCmdIsLanternOff, CPrioThkCmdIsLanternOn, CPrioThkCmdIsMasterDead, CPrioThkCmdIsNotice, CPrioThkCmdIsOrder, CPrioThkCmdIsOtherFlag, CPrioThkCmdIsPartyJob, CPrioThkCmdIsPhotoAct, CPrioThkCmdIsReleaseAlchemy, CPrioThkCmdIsReload, CPrioThkCmdIsShl, CPrioThkCmdIsStageNo, CPrioThkCmdIsStageType, CPrioThkCmdIsStamina, CPrioThkCmdIsStandOffTime, CPrioThkCmdIsStatus, CPrioThkCmdIsStatusCounter, CPrioThkCmdIsStatusEx, CPrioThkCmdIsTalkWithPl, CPrioThkCmdIsTarget, CPrioThkCmdRetActGoldBurst, CPrioThkCmdRetActGroup, CPrioThkCmdRetActInter, CPrioThkCmdRetActInterTarget, CPrioThkCmdRetCureAct, CPrioThkCmdRetDispersion, CPrioThkCmdRetEnemyTable, CPrioThkCmdRetFollow, CPrioThkCmdRetFreeParam, CPrioThkCmdRetGoto, CPrioThkCmdRetHealAct, CPrioThkCmdRetNoMoveJump, CPrioThkCmdRetOrder, CPrioThkCmdRetRouteInfo, CPrioThkCmdRetStaminaHealAct, CPrioThkCmdRetSupport")]
+    pub commands: t::List<CPrioThkCmdByDti>,
+    #[field(name = "mPrio", member_offset = 0x28)]
+    pub prio: i32,
+    #[field(name = "mID", member_offset = 0x2c)]
+    pub id: u32,
+    #[field(name = "mDisableOrder", member_offset = 0x30)]
+    pub disable_order: t::Words,
+    #[field(name = "mDisableTypeFlag", member_offset = 0x50)]
+    pub disable_type_flag: t::Words,
+    #[field(name = "mCodeFlag", member_offset = 0x54)]
+    pub code_flag: u32,
+}
+
+// DD_ONLINE/prog/rPriorityThink.cpp, DD_ONLINE/prog/rPriorityThink.h, DD_ONLINE/prog/rPriorityThink.cpp
+/// `rPriorityThink` (`.ptk`): a table of `cPrioThkCode`.
+#[resource(class = "rPriorityThink", ext = "ptk", ps4 = Ps4Route::Same, family = Family::Tbl2, season2 = V47)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub enum PriorityThink {
+    /// `getDataVersion()`, the version the season 2 build loads.
+    #[brw(magic = 47u32)]
+    V47(Tbl2Body<PriorityThinkHead, CPrioThkCode>),
+    /// A version with no layout here, kept as bytes.
+    Unknown { version: u32, bytes: Rest },
+}
+
+impl FieldTable for PriorityThink {
+    fn field_table(layout: crate::Layout) -> Vec<crate::FieldRow> {
+        table_rows::<PriorityThinkHead, CPrioThkCode>(layout)
     }
 }
 
@@ -7864,22 +10559,22 @@ pub struct CWeatherScriptCmd {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CWeatherScriptCmdByDti {
-    /// `cWSCEpv`.
+    /// `cWSCEpv` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).
     #[brw(magic = 0x5f5c_eeaa_u32)]
     CWSCEpv(CWSCEpv),
-    /// `cWSCSound`.
+    /// `cWSCSound` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).
     #[brw(magic = 0x4767_3c9a_u32)]
     CWSCSound(CWSCSound),
-    /// `cWSCSoundRnd`.
+    /// `cWSCSoundRnd` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).
     #[brw(magic = 0x0e38_a9d3_u32)]
     CWSCSoundRnd(CWSCSoundRnd),
-    /// `cWSCSoundVolume`.
+    /// `cWSCSoundVolume` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).
     #[brw(magic = 0x04fc_5d16_u32)]
     CWSCSoundVolume(CWSCSoundVolume),
-    /// `cWSCTimer`.
+    /// `cWSCTimer` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).
     #[brw(magic = 0x5539_2104_u32)]
     CWSCTimer(CWSCTimer),
-    /// `cWeatherScriptCmd`.
+    /// `cWeatherScriptCmd` (`DD_ONLINE/prog/rWeatherScript.h`, `DD_ONLINE/prog/rWeatherScript.cpp`).
     #[brw(magic = 0x70e0_d598_u32)]
     CWeatherScriptCmd(CWeatherScriptCmd),
 }
@@ -8109,8 +10804,6 @@ pub static UNREAD: &[Unread] = &[
     Unread { class: "rCollNode", extension: "coll_node", reason: "`if (pData->mpCollGeom != nullptr) {`: a block that reads, which the generator does not recognize" },
     Unread { class: "rOmLoadList", extension: "oll", reason: "loadData is a stub" },
     Unread { class: "rOmParam", extension: "omp", reason: "read by `ddon_client::om_param`" },
-    Unread { class: "rPawnAIAction", extension: "paa", reason: "no `cPawnAIActInter::load` body" },
-    Unread { class: "rPriorityThink", extension: "ptk", reason: "`DDON_STUB(\"cPrioThkCmdAddEnemyHp::load\")`: a read the generator does not recognize" },
 ];
 
 /// The table classes' registry lines, after the caller's: the framed classes' over both.
@@ -8247,7 +10940,9 @@ macro_rules! with_tables {
             ParentRegionStatusParam(crate::tbl2::ParentRegionStatusParam);
             PartnerReactParam(crate::tbl2::PartnerReactParam);
             PartsCtrlTable(crate::tbl2::PartsCtrlTable);
+            PawnAIAction(crate::tbl2::PawnAIAction);
             PlayerExpTable(crate::tbl2::PlayerExpTable);
+            PriorityThink(crate::tbl2::PriorityThink);
             PrologueHmStatus(crate::tbl2::PrologueHmStatus);
             PushRate(crate::tbl2::PushRate);
             QuestHistoryData(crate::tbl2::QuestHistoryData);

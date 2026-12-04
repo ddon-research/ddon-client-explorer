@@ -1,0 +1,3407 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "CPawnAIActInter": {
+      "additionalProperties": false,
+      "description": "`cPawnAIActInter`'s reads, in the load's order.",
+      "properties": {
+        "mp_cmd_inter": {
+          "$ref": "#/$defs/CPawnActInterBaseByDti"
+        },
+        "name_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name_id",
+        "mp_cmd_inter"
+      ],
+      "type": "object"
+    },
+    "CPawnAIAction": {
+      "additionalProperties": false,
+      "description": "`cPawnAIAction`'s reads, in the load's order.",
+      "properties": {
+        "ai_pawn_group_think_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_job_charge": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_job_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "$ref": "#/$defs/Words"
+        },
+        "just_range_act_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "just_range_job": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "mp_act_inters": {
+          "$ref": "#/$defs/List_CPawnAIActInter"
+        },
+        "pawn_act_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pawn_ai_act_cancel_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "pawn_ai_act_com_ctrl_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "pawn_ai_act_com_ctrl_order_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pawn_ai_act_com_disable_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "pawn_ai_act_com_enable_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "proper_target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stamina_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stand_off_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "support_hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "support_hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "support_pawn_act_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "use_range_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_range_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "use_rate_from_stamina_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate_from_stamina_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate_from_stamina_middle_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate_from_stamina_middle_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate_from_stamina_very_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate_from_stamina_very_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "pawn_act_id",
+        "group",
+        "life_frame",
+        "stand_off_frame",
+        "pawn_ai_act_com_ctrl_flag",
+        "pawn_ai_act_com_ctrl_order_id",
+        "pawn_ai_act_cancel_flag",
+        "mp_act_inters",
+        "pawn_ai_act_com_enable_flag",
+        "pawn_ai_act_com_disable_flag",
+        "proper_target_type",
+        "stamina_rate_min",
+        "stamina_rate_max",
+        "use_rate_from_stamina_very_low",
+        "use_rate_from_stamina_low",
+        "use_rate_from_stamina_middle_low",
+        "use_rate_from_stamina_middle_high",
+        "use_rate_from_stamina_high",
+        "use_rate_from_stamina_very_high",
+        "support_hp_rate_min",
+        "support_hp_rate_max",
+        "support_pawn_act_flag",
+        "enable_job_flag",
+        "use_rate",
+        "use_range_min",
+        "use_range_max",
+        "enable_job_charge",
+        "just_range_act_no",
+        "just_range_job",
+        "ai_pawn_group_think_id"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActArrow": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActArrow`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActArrowChange": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActArrowChange`'s reads, in the load's order.",
+      "properties": {
+        "arrow_act_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "arrow_act_group"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActBindAnchor": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActBindAnchor`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enable_order": {
+          "$ref": "#/$defs/Words"
+        },
+        "hold_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is_end_danger": {
+          "$ref": "#/$defs/Bool"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "stamina_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "type_": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag",
+        "type_",
+        "hold_time",
+        "enable_order",
+        "is_end_danger",
+        "stamina_rate_min",
+        "stamina_rate_max"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActChant": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActChant`'s reads, in the load's order.",
+      "properties": {
+        "chant_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag",
+        "chant_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActChargeMove": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActChargeMove`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "use_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag",
+        "use_time"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActCircleCancel": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActCircleCancel`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActElementArrow": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActElementArrow`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActElementChange": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActElementChange`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "element_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag",
+        "element_type"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActEnchant": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActEnchant`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "element_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enchant_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag",
+        "enchant_type",
+        "element_type"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActLight": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActLight`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "use_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag",
+        "use_time"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActMedalChange": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActMedalChange`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "medal_act_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "medal_act_group"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActNo": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActNo`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActProvoke": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActProvoke`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActRapid": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActRapid`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterAtkHerald": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterAtkHerald`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_no"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterAutoMotion": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterAutoMotion`'s reads, in the load's order.",
+      "properties": {
+        "auto_mot_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "set_emotion": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "auto_mot_situation",
+        "set_emotion"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterBase": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterBase`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterBaseByDti": {
+      "description": "`cPawnActInterBase` or a class derived from it, chosen by the `u32` DTI id before its reads (`nDDOIO::readData` of a `cScopedPtr`).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActArrow` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActArrow": {
+              "$ref": "#/$defs/CPawnActInterActArrow"
+            }
+          },
+          "required": [
+            "CPawnActInterActArrow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActArrowChange` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActArrowChange": {
+              "$ref": "#/$defs/CPawnActInterActArrowChange"
+            }
+          },
+          "required": [
+            "CPawnActInterActArrowChange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActBindAnchor` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActBindAnchor": {
+              "$ref": "#/$defs/CPawnActInterActBindAnchor"
+            }
+          },
+          "required": [
+            "CPawnActInterActBindAnchor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActChant` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActChant": {
+              "$ref": "#/$defs/CPawnActInterActChant"
+            }
+          },
+          "required": [
+            "CPawnActInterActChant"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActChargeMove` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActChargeMove": {
+              "$ref": "#/$defs/CPawnActInterActChargeMove"
+            }
+          },
+          "required": [
+            "CPawnActInterActChargeMove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActCircleCancel` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActCircleCancel": {
+              "$ref": "#/$defs/CPawnActInterActCircleCancel"
+            }
+          },
+          "required": [
+            "CPawnActInterActCircleCancel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActElementArrow` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActElementArrow": {
+              "$ref": "#/$defs/CPawnActInterActElementArrow"
+            }
+          },
+          "required": [
+            "CPawnActInterActElementArrow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActElementChange` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActElementChange": {
+              "$ref": "#/$defs/CPawnActInterActElementChange"
+            }
+          },
+          "required": [
+            "CPawnActInterActElementChange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActEnchant` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActEnchant": {
+              "$ref": "#/$defs/CPawnActInterActEnchant"
+            }
+          },
+          "required": [
+            "CPawnActInterActEnchant"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActLight` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActLight": {
+              "$ref": "#/$defs/CPawnActInterActLight"
+            }
+          },
+          "required": [
+            "CPawnActInterActLight"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActMedalChange` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActMedalChange": {
+              "$ref": "#/$defs/CPawnActInterActMedalChange"
+            }
+          },
+          "required": [
+            "CPawnActInterActMedalChange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActNo` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActNo": {
+              "$ref": "#/$defs/CPawnActInterActNo"
+            }
+          },
+          "required": [
+            "CPawnActInterActNo"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActProvoke` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActProvoke": {
+              "$ref": "#/$defs/CPawnActInterActProvoke"
+            }
+          },
+          "required": [
+            "CPawnActInterActProvoke"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActRapid` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterActRapid": {
+              "$ref": "#/$defs/CPawnActInterActRapid"
+            }
+          },
+          "required": [
+            "CPawnActInterActRapid"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterAtkHerald` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterAtkHerald": {
+              "$ref": "#/$defs/CPawnActInterAtkHerald"
+            }
+          },
+          "required": [
+            "CPawnActInterAtkHerald"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterAutoMotion` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterAutoMotion": {
+              "$ref": "#/$defs/CPawnActInterAutoMotion"
+            }
+          },
+          "required": [
+            "CPawnActInterAutoMotion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterBase` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterBase": {
+              "$ref": "#/$defs/CPawnActInterBase"
+            }
+          },
+          "required": [
+            "CPawnActInterBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterBreak` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterBreak": {
+              "$ref": "#/$defs/CPawnActInterBreak"
+            }
+          },
+          "required": [
+            "CPawnActInterBreak"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterCliffClimb` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterCliffClimb": {
+              "$ref": "#/$defs/CPawnActInterCliffClimb"
+            }
+          },
+          "required": [
+            "CPawnActInterCliffClimb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterClimbBegin` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterClimbBegin": {
+              "$ref": "#/$defs/CPawnActInterClimbBegin"
+            }
+          },
+          "required": [
+            "CPawnActInterClimbBegin"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterCommon` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterCommon": {
+              "$ref": "#/$defs/CPawnActInterCommon"
+            }
+          },
+          "required": [
+            "CPawnActInterCommon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterDamage` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterDamage": {
+              "$ref": "#/$defs/CPawnActInterDamage"
+            }
+          },
+          "required": [
+            "CPawnActInterDamage"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEnemyClimb` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterEnemyClimb": {
+              "$ref": "#/$defs/CPawnActInterEnemyClimb"
+            }
+          },
+          "required": [
+            "CPawnActInterEnemyClimb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEnemyClimbAttack` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterEnemyClimbAttack": {
+              "$ref": "#/$defs/CPawnActInterEnemyClimbAttack"
+            }
+          },
+          "required": [
+            "CPawnActInterEnemyClimbAttack"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEnemyClimbMove` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterEnemyClimbMove": {
+              "$ref": "#/$defs/CPawnActInterEnemyClimbMove"
+            }
+          },
+          "required": [
+            "CPawnActInterEnemyClimbMove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEscape` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterEscape": {
+              "$ref": "#/$defs/CPawnActInterEscape"
+            }
+          },
+          "required": [
+            "CPawnActInterEscape"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEscapeNotice` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterEscapeNotice": {
+              "$ref": "#/$defs/CPawnActInterEscapeNotice"
+            }
+          },
+          "required": [
+            "CPawnActInterEscapeNotice"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterFree` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterFree": {
+              "$ref": "#/$defs/CPawnActInterFree"
+            }
+          },
+          "required": [
+            "CPawnActInterFree"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterGuard` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterGuard": {
+              "$ref": "#/$defs/CPawnActInterGuard"
+            }
+          },
+          "required": [
+            "CPawnActInterGuard"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterGuardCancel` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterGuardCancel": {
+              "$ref": "#/$defs/CPawnActInterGuardCancel"
+            }
+          },
+          "required": [
+            "CPawnActInterGuardCancel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterHold` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterHold": {
+              "$ref": "#/$defs/CPawnActInterHold"
+            }
+          },
+          "required": [
+            "CPawnActInterHold"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterHoldWait` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterHoldWait": {
+              "$ref": "#/$defs/CPawnActInterHoldWait"
+            }
+          },
+          "required": [
+            "CPawnActInterHoldWait"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterIfLen` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterIfLen": {
+              "$ref": "#/$defs/CPawnActInterIfLen"
+            }
+          },
+          "required": [
+            "CPawnActInterIfLen"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterLantern` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterLantern": {
+              "$ref": "#/$defs/CPawnActInterLantern"
+            }
+          },
+          "required": [
+            "CPawnActInterLantern"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMove` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterMove": {
+              "$ref": "#/$defs/CPawnActInterMove"
+            }
+          },
+          "required": [
+            "CPawnActInterMove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveAlchemyTrap` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterMoveAlchemyTrap": {
+              "$ref": "#/$defs/CPawnActInterMoveAlchemyTrap"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveAlchemyTrap"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveEnergySpot` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterMoveEnergySpot": {
+              "$ref": "#/$defs/CPawnActInterMoveEnergySpot"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveEnergySpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveJump` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterMoveJump": {
+              "$ref": "#/$defs/CPawnActInterMoveJump"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveJump"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveLightingAnchor` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterMoveLightingAnchor": {
+              "$ref": "#/$defs/CPawnActInterMoveLightingAnchor"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveLightingAnchor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveReksElement` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterMoveReksElement": {
+              "$ref": "#/$defs/CPawnActInterMoveReksElement"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveReksElement"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterPhotoAction` (`2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPawnActInterPhotoAction registered at 0x1A3B9C0, load at 0x8D0180, save at 0x8D32F0`).",
+          "properties": {
+            "CPawnActInterPhotoAction": {
+              "$ref": "#/$defs/CPawnActInterPhotoAction"
+            }
+          },
+          "required": [
+            "CPawnActInterPhotoAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterRecover` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterRecover": {
+              "$ref": "#/$defs/CPawnActInterRecover"
+            }
+          },
+          "required": [
+            "CPawnActInterRecover"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterReload` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterReload": {
+              "$ref": "#/$defs/CPawnActInterReload"
+            }
+          },
+          "required": [
+            "CPawnActInterReload"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterRot` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterRot": {
+              "$ref": "#/$defs/CPawnActInterRot"
+            }
+          },
+          "required": [
+            "CPawnActInterRot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterSearchCorePoint` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterSearchCorePoint": {
+              "$ref": "#/$defs/CPawnActInterSearchCorePoint"
+            }
+          },
+          "required": [
+            "CPawnActInterSearchCorePoint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterSearchMaskPoint` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterSearchMaskPoint": {
+              "$ref": "#/$defs/CPawnActInterSearchMaskPoint"
+            }
+          },
+          "required": [
+            "CPawnActInterSearchMaskPoint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterStandOff` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterStandOff": {
+              "$ref": "#/$defs/CPawnActInterStandOff"
+            }
+          },
+          "required": [
+            "CPawnActInterStandOff"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterStandOffHmEm` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterStandOffHmEm": {
+              "$ref": "#/$defs/CPawnActInterStandOffHmEm"
+            }
+          },
+          "required": [
+            "CPawnActInterStandOffHmEm"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterTalkToPl` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterTalkToPl": {
+              "$ref": "#/$defs/CPawnActInterTalkToPl"
+            }
+          },
+          "required": [
+            "CPawnActInterTalkToPl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterWait` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterWait": {
+              "$ref": "#/$defs/CPawnActInterWait"
+            }
+          },
+          "required": [
+            "CPawnActInterWait"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterWaitFootwork` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterWaitFootwork": {
+              "$ref": "#/$defs/CPawnActInterWaitFootwork"
+            }
+          },
+          "required": [
+            "CPawnActInterWaitFootwork"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterWarp` (`DD_ONLINE/prog/cPawnActInterface.h`, `DD_ONLINE/prog/cPawnActInterface.cpp`).",
+          "properties": {
+            "CPawnActInterWarp": {
+              "$ref": "#/$defs/CPawnActInterWarp"
+            }
+          },
+          "required": [
+            "CPawnActInterWarp"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "None",
+          "description": "`MtObject`'s id: no object, and nothing more read.",
+          "type": "string"
+        }
+      ]
+    },
+    "CPawnActInterBreak": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterBreak`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterCliffClimb": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterCliffClimb`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterClimbBegin": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterClimbBegin`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterCommon": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterCommon`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterDamage": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterDamage`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterEnemyClimb": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEnemyClimb`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enemy_status": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "enemy_status"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterEnemyClimbAttack": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEnemyClimbAttack`'s reads, in the load's order.",
+      "properties": {
+        "climb_target_only": {
+          "$ref": "#/$defs/Bool"
+        },
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_use_up_grade_skill": {
+          "$ref": "#/$defs/Bool"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "trg_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type_": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "type_",
+        "trg_type",
+        "climb_target_only",
+        "is_use_up_grade_skill"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterEnemyClimbMove": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEnemyClimbMove`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterEscape": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEscape`'s reads, in the load's order.",
+      "properties": {
+        "angle": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "angle"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterEscapeNotice": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEscapeNotice`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "notice_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "notice_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterFree": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterFree`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterGuard": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterGuard`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "min_guard_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "opt_flag",
+        "min_guard_time"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterGuardCancel": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterGuardCancel`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterHold": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterHold`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterHoldWait": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterHoldWait`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterIfLen": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterIfLen`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_area_max_xz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enable_area_max_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enable_area_min_xz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enable_area_min_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enable_area_radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "enable_area_min_xz",
+        "enable_area_max_xz",
+        "enable_area_min_y",
+        "enable_area_max_y",
+        "enable_area_radius"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterLantern": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterLantern`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "on_lantern": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "on_lantern"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterMove": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterMove`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_range_act_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "move_pos_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "near_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "move_pos_type",
+        "enable_range_act_no",
+        "near_range",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterMoveAlchemyTrap": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterMoveAlchemyTrap`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterMoveEnergySpot": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterMoveEnergySpot`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterMoveJump": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterMoveJump`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height_check_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "height_check_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "jump_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "jump_flag",
+        "height_check_low",
+        "height_check_high"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterMoveLightingAnchor": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterMoveLightingAnchor`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterMoveReksElement": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterMoveReksElement`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterPhotoAction": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterPhotoAction`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterRecover": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterRecover`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_target_erosion": {
+          "$ref": "#/$defs/Bool"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "is_target_erosion"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterReload": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterReload`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "reload_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "reload_type"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterRot": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterRot`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterSearchCorePoint": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterSearchCorePoint`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterSearchMaskPoint": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterSearchMaskPoint`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterStandOff": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterStandOff`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stand_off_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "stand_off_frame"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterStandOffHmEm": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterStandOffHmEm`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "roate_r": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stand_off_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "roate_r",
+        "stand_off_frame"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterTalkToPl": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterTalkToPl`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterWait": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterWait`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "order_clear": {
+          "$ref": "#/$defs/Bool"
+        },
+        "wait_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "order_clear",
+        "wait_time"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterWaitFootwork": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterWaitFootwork`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterWarp": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterWarp`'s reads, in the load's order.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List_CPawnAIActInter": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CPawnAIActInter"
+      },
+      "type": "array"
+    },
+    "PawnAIAction": {
+      "description": "`rPawnAIAction` (`.paa`): a table of `cPawnAIAction`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V68": {
+              "$ref": "#/$defs/Tbl2Body_CPawnAIAction"
+            }
+          },
+          "required": [
+            "V68"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PawnAIActionHead": {
+      "additionalProperties": false,
+      "description": "`rPawnAIAction`'s reads, in the load's order.",
+      "properties": {
+        "unused": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unused_2": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unused",
+        "unused_2"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body_CPawnAIAction": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/PawnAIActionHead"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CPawnAIAction"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Words": {
+      "description": "`cBitSet<N>`: a `u32` word count and the words; the writer counts the words it holds.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rPawnAIAction"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "pawn_a_i_action": {
+              "$ref": "#/$defs/PawnAIAction"
+            }
+          },
+          "required": [
+            "pawn_a_i_action"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rPawnAIAction",
+  "type": "object"
+}

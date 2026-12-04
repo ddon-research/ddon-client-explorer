@@ -79,7 +79,7 @@ fn embedded(reads: &[Read], out: &mut BTreeSet<String>) {
                 out.insert(class.clone());
             }
             Kind::List { fields, .. } => embedded(fields, out),
-            Kind::Classes { variants, .. } => {
+            Kind::Classes { variants, .. } | Kind::Object { variants, .. } => {
                 for variant in variants {
                     embedded(&variant.fields, out);
                 }
@@ -102,6 +102,13 @@ pub(super) struct Module {
     /// The `readMtArrayEx` element types declared, by their Rust name: each variant's DTI id
     /// and record type.
     choices: BTreeMap<String, Vec<(u32, String)>>,
+}
+
+/// What a type a DTI id chooses is read for: each element of a list, or one object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChosenBy {
+    List,
+    Object,
 }
 
 /// One field's declaration: the source's name, the Rust type, a kind the type does not give,
@@ -195,13 +202,23 @@ impl Module {
 
     /// Declares the element type of a `readMtArrayEx` of `base`: one variant per class, behind
     /// its DTI id, holding that class's record type (`types`, in the variants' order), unless
-    /// one with the same variants is declared already; its Rust name.
-    fn classes(&mut self, base: &str, variants: &[Variant], types: &[String]) -> String {
+    /// one with the same variants is declared already; its Rust name. An object's has the
+    /// variant `None` too, behind `MtObject`'s id.
+    fn classes(
+        &mut self,
+        base: &str,
+        variants: &[Variant],
+        types: &[String],
+        chosen_by: ChosenBy,
+    ) -> String {
         let name = format!("{}ByDti", rust_type(base));
+        let none = (ChosenBy::Object == chosen_by)
+            .then(|| (ddon_client::dti::class_id("MtObject"), "None".to_owned()));
         let chosen: Vec<(u32, String)> = variants
             .iter()
             .zip(types)
             .map(|(variant, ty)| (variant.id, ty.clone()))
+            .chain(none.clone())
             .collect();
         let mut candidate = name.clone();
         let mut suffix = 2;
@@ -214,20 +231,48 @@ impl Module {
         }
         self.choices.insert(candidate.clone(), chosen);
         let text = &mut self.text;
+        let read = match chosen_by {
+            ChosenBy::List => "`nDDOIO::readMtArrayEx`",
+            ChosenBy::Object => "`nDDOIO::readData` of a `cScopedPtr`",
+        };
         let _ = writeln!(
             text,
             "/// `{base}` or a class derived from it, chosen by the `u32` DTI id before its reads \
-             (`nDDOIO::readMtArrayEx`)."
+             ({read})."
         );
         text.push_str("#[binrw]\n#[brw(little)]\n");
         text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
         let _ = writeln!(text, "pub enum {candidate} {{");
         for (variant, ty) in variants.iter().zip(types) {
-            let _ = writeln!(text, "    /// `{}`.", variant.class);
+            let sources: Vec<String> = variant
+                .sources
+                .iter()
+                .map(|source| format!("`{source}`"))
+                .collect();
+            let cited = if sources.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", sources.join(", "))
+            };
+            let _ = writeln!(text, "    /// `{}`{cited}.", variant.class);
             let _ = writeln!(text, "    #[brw(magic = {})]", hex_u32(variant.id));
             let _ = writeln!(text, "    {}({ty}),", rust_type(&variant.class));
         }
+        if let Some((id, _)) = none {
+            text.push_str("    /// `MtObject`'s id: no object, and nothing more read.\n");
+            let _ = writeln!(text, "    #[brw(magic = {})]", hex_u32(id));
+            text.push_str("    None,\n");
+        }
         text.push_str("}\n\n");
+        if chosen_by == ChosenBy::Object {
+            let _ = writeln!(text, "impl crate::core::FieldType for {candidate} {{");
+            text.push_str(
+                "    fn kind(_: crate::core::Ctx) -> &'static str {\n        \"object\"\n    }\n\n",
+            );
+            text.push_str(
+                "    fn width(_: crate::core::Ctx) -> Option<usize> {\n        None\n    }\n}\n\n",
+            );
+        }
         candidate
     }
 
@@ -304,7 +349,7 @@ impl Module {
                     elements: Some("elements".to_owned()),
                 }
             }
-            Kind::Classes { base, variants } => {
+            Kind::Classes { base, variants } | Kind::Object { base, variants } => {
                 let types: Vec<String> = variants
                     .iter()
                     .map(|variant| {
@@ -312,10 +357,17 @@ impl Module {
                         self.record(&ty, &variant.class, &variant.fields)
                     })
                     .collect();
-                let ty = self.classes(base, variants, &types);
+                let chosen_by = match &read.kind {
+                    Kind::Object { .. } => ChosenBy::Object,
+                    _ => ChosenBy::List,
+                };
+                let ty = self.classes(base, variants, &types, chosen_by);
                 Declared {
                     name,
-                    ty: format!("t::List<{ty}>"),
+                    ty: match chosen_by {
+                        ChosenBy::List => format!("t::List<{ty}>"),
+                        ChosenBy::Object => ty,
+                    },
                     kind: None,
                     binrw: None,
                     elements: Some(format!("elements = {:?}", types.join(", "))),
@@ -378,6 +430,7 @@ const fn scalar(kind: &Kind) -> (&'static str, &'static str) {
         Kind::Resource => ("t::ResPtr", "resource"),
         Kind::Words => ("t::Words", "words"),
         Kind::List { .. } | Kind::Classes { .. } => ("()", "list"),
+        Kind::Object { .. } => ("()", "object"),
         Kind::Values { .. } => ("()", "values"),
         Kind::Table { .. } => ("()", "table"),
     }
@@ -389,7 +442,7 @@ fn array_run(reads: &[Read]) -> usize {
     let Some(first) = reads.first() else { return 0 };
     if matches!(
         first.kind,
-        Kind::List { .. } | Kind::Classes { .. } | Kind::Table { .. }
+        Kind::List { .. } | Kind::Classes { .. } | Kind::Object { .. } | Kind::Table { .. }
     ) {
         return 0;
     }
@@ -414,7 +467,7 @@ fn interleaved_run<'a>(reads: &'a [Read]) -> Option<(usize, usize)> {
     let first = reads.first()?;
     if matches!(
         first.kind,
-        Kind::List { .. } | Kind::Classes { .. } | Kind::Table { .. }
+        Kind::List { .. } | Kind::Classes { .. } | Kind::Object { .. } | Kind::Table { .. }
     ) {
         return None;
     }
