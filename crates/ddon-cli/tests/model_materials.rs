@@ -17,7 +17,7 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::character_edit::colors::{EditPalettes, EditPart};
 use ddon_client::character_edit::{EditParam, EditValues};
-use ddon_client::core::{RelOffset, Resource, Rest};
+use ddon_client::core::Resource;
 use ddon_client::material::{self, MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
 use ddon_client::model::vertex::Format;
 use ddon_client::montage::color::{ColorInfo, ItemColor};
