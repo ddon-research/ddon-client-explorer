@@ -33,7 +33,11 @@ fn linkage(operates: &[u8], params: u8) -> LinkageEnemy {
     };
     LinkageEnemy::V1(Lists {
         infos: List(operates.iter().enumerate().map(info).collect()),
-        params: List((1..=params).map(|param_id| EmParamInfo { param_id }).collect()),
+        params: List(
+            (1..=params)
+                .map(|param_id| EmParamInfo { param_id })
+                .collect(),
+        ),
     })
 }
 

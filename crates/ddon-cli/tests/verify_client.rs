@@ -1,10 +1,6 @@
 //! `verify` of a client folder: the native folder, or its `rom` folder, walks `rom` and the
 //! folders beside it, so a class file beside `rom` counts in its class's line and a file there
 //! no class reads is listed as unread; a folder under `rom` walks that folder alone.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
 use ddon_cli::verify::Files;
 use ddon_cli::{Context, run};
@@ -50,7 +46,11 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
 fn context() -> Context {
     Context {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
-        is_dir: |path| [NATIVE, ROM, UNDER_ROM].iter().any(|dir| path == Path::new(dir)),
+        is_dir: |path| {
+            [NATIVE, ROM, UNDER_ROM]
+                .iter()
+                .any(|dir| path == Path::new(dir))
+        },
         files: Files {
             walk: fake_walk,
             read: fake_read,
@@ -68,7 +68,12 @@ fn verify_walks_the_folders_beside_rom(
     #[case] unread: Option<&str>,
 ) {
     let mut out = Vec::new();
-    run(["ddon-client-explorer", "verify", folder], &context(), &mut out).expect("verify runs");
+    run(
+        ["ddon-client-explorer", "verify", folder],
+        &context(),
+        &mut out,
+    )
+    .expect("verify runs");
     let out = String::from_utf8(out).expect("UTF-8");
     let fsm = format!("rAIFSM\tXFS\t{fsm_files}\t{fsm_files}\t{fsm_files}\tload-deep\t0\t-\t-");
     assert!(out.lines().any(|line| line == fsm), "{out}");
