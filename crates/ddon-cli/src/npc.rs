@@ -212,7 +212,7 @@ const CONST_SKIN: u32 = 1;
 /// Where a weapon offset row's first pose puts a weapon: at the joint `mJntNo` by `T(mOfs) ·
 /// Rz · Ry · Rx` (column-major, the angles of `mRot` in degrees), joined on the body, or among
 /// the roots for a joint number past a byte or another constraint type.
-fn placement(row: &CWeaponOffset) -> Placement {
+fn placement(row: &CWeaponOffset) -> Placement<'static> {
     match row.const_type {
         CONST_OFFSET => {
             let Ok(joint) = u8::try_from(row.jnt_no) else {
@@ -348,7 +348,7 @@ fn weapon_placements(
     fetch_file: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, Failure>,
     extra: &mut Vec<Found>,
     out: &mut impl Write,
-) -> Result<Vec<Option<Placement>>, Failure> {
+) -> Result<Vec<Option<Placement<'static>>>, Failure> {
     let mut placements = Vec::new();
     for part in loaded {
         let Some(model) = part.named.weapon else {
@@ -379,7 +379,9 @@ fn weapon_placements(
                 format!("joint {joint}, matrix {matrix:?}")
             }
             Placement::Joined => "the body's joints (mConstType 1)".to_owned(),
-            Placement::Skeleton | Placement::Free => "no joint".to_owned(),
+            Placement::Skeleton | Placement::Free | Placement::Placed { .. } => {
+                "no joint".to_owned()
+            }
         };
         writeln!(
             out,
