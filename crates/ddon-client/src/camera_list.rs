@@ -29,7 +29,7 @@ use crate::Error;
 use crate::core::model;
 use crate::core::{Ctx, FieldTable, Ps4Route, Rest, position, refused, resource};
 use crate::motion_list::curve::{CURVE_PARAM_SIZE, Curve};
-use crate::motion_list::param::{ExRule, Image, MOTION_PARAM_SIZE, Param, f32_at, four, u32_at};
+use crate::motion_list::param::{Image, MOTION_PARAM_SIZE, Param, f32_at, four, u32_at};
 use crate::pc32::camera_list::CROSSING;
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 
@@ -157,7 +157,6 @@ impl Camera {
             Param::read(
                 part(MOT_POS + MOTION_PARAM_SIZE * index, MOTION_PARAM_SIZE),
                 image,
-                ExRule::NonZero,
             )
         };
         Ok(Self {
