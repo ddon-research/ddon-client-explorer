@@ -25,6 +25,8 @@ pub(super) enum Lookup {
     Message(MessageFile),
     /// A value of the enum of this qualified name.
     Enum(&'static str),
+    /// A `cResPath` id, the resource it names.
+    Resource,
 }
 
 /// The message file a field's value is a message of.
@@ -86,6 +88,15 @@ const fn enumerated(
         record,
         field,
         lookup: Lookup::Enum(name),
+    }
+}
+
+const fn resource(class: &'static str, record: &'static str, field: &'static str) -> Rule {
+    Rule {
+        class,
+        record,
+        field,
+        lookup: Lookup::Resource,
     }
 }
 
@@ -172,6 +183,10 @@ fn spot_infos(file: &str) -> Option<String> {
 /// `cMsgData::mMsgSerial` numbers a message within its set, and
 /// `cAreaMasterRankData::mMsgGroupSerial` a message group of the area master's own message set,
 /// which no file of the area names.
+///
+/// An integer field is named by an enum only where its type is the enum, or where the code that
+/// reads it converts the value to the enum: a field whose enum only its name or its class's
+/// nested enums suggest is not named.
 pub(super) const RULES: &[Rule] = &[
     stage("rAreaMasterSpotData", "CAreaMasterSpotData", "stage_no_map"),
     stage("rEventParam", "CEventParam", "stage"),
@@ -578,5 +593,64 @@ pub(super) const RULES: &[Rule] = &[
         "StaminaDecList",
         "execute_type",
         "nStamina::UPDATE_TYPE",
+    ),
+    resource("rOmParam", "OmParam", "model"),
+    resource("rOmParam", "OmParam", "obj_collision"),
+    resource("rOmParam", "OmParam", "motion_list"),
+    resource("rOmParam", "OmParam", "sound_motion_se"),
+    resource("rOmParam", "OmParam", "effect_provider"),
+    resource("rOmParam", "OmParam", "sound_request"),
+    resource("rOmParam", "OmParam", "swing_model"),
+    resource("rOmParam", "OmParam", "soft_body"),
+    resource("rOmParam", "OmParam", "rigid_body"),
+    resource("rOmParam", "OmParam", "br_rigid_body"),
+    resource("rOmParam", "OmParam", "br_model"),
+    resource("rOmParam", "OmParam", "br_soft_body"),
+    resource("rOmParam", "OmParam", "caught"),
+    resource("rOmParam", "OmParam", "zone"),
+    resource("rOmParam", "OmParam", "om_zone"),
+    resource("rOmParam", "OmParam", "joint_info"),
+    resource("rOmParam", "OmParam", "collision"),
+    resource("rStageCustomParts", "Info", "efc_color_zone"),
+    resource("rStageCustomParts", "Info", "efc_ctrl_zone"),
+    resource("rStageCustomParts", "Info", "indoor_zone_scr"),
+    resource("rStageCustomParts", "Info", "indoor_zone_efc"),
+    resource("rStageCustomParts", "Info", "light_and_fog_zone"),
+    resource("rStageCustomParts", "Info", "sound_area_info"),
+    resource("rStageCustomParts", "Info", "zone_unit_ctrl"),
+    resource("rStageCustomParts", "Info", "zone_status"),
+    resource("rStageCustomPartsEx", "Info", "efc_color_zone"),
+    resource("rStageCustomPartsEx", "Info", "efc_ctrl_zone"),
+    resource("rStageCustomPartsEx", "Info", "indoor_zone_scr"),
+    resource("rStageCustomPartsEx", "Info", "indoor_zone_efc"),
+    resource("rStageCustomPartsEx", "Info", "light_and_fog_zone"),
+    resource("rStageCustomPartsEx", "Info", "sound_area_info"),
+    resource("rStageCustomPartsEx", "Info", "zone_unit_ctrl"),
+    resource("rStageCustomPartsEx", "Info", "zone_status"),
+    resource("rEditStageParam", "Info", "sky_wep"),
+    resource("rEditStageParam", "Info", "room_wep"),
+    resource("rEditStageParam", "Info", "epv"),
+    resource("rStageJoint", "JointInfo", "efc_color_zone"),
+    resource("rStageJoint", "JointInfo", "efc_ctrl_zone"),
+    resource("rStageJoint", "JointInfo", "indoor_zone_scr"),
+    resource("rStageJoint", "JointInfo", "indoor_zone_efc"),
+    resource("rStageJoint", "JointInfo", "light_and_fog_zone"),
+    resource("rStageJoint", "JointInfo", "zone_unit_ctrl"),
+    resource("rStageJoint", "JointInfo", "zone_status"),
+    // `cChildRegionStatus::setParamFromRes` converts the value to the enum of its own
+    // `mCorePointType`.
+    enumerated(
+        "rChildRegionStatusParam",
+        "CChildRegionStatusParam",
+        "core_point_type",
+        "nRegionStatus::CORE_POINT_TYPE",
+    ),
+    // `uDDOModel::makeOcdAttackInfo` converts the value to the enum
+    // `cOcdDamageInfo::getOcdDataEnchantTarget` takes.
+    enumerated(
+        "rAttackParam",
+        "CAttackParam",
+        "element_type2",
+        "nDDOGame::ELEMENT_TYPE",
     ),
 ];

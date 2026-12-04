@@ -99,6 +99,8 @@ fn named(kind: NameKind, name: &str, gmd: String, message: u32) -> Named {
         gmd: Some(gmd),
         message: Some(message),
         enumeration: None,
+        class: None,
+        document: None,
         key: None,
         description: None,
         japanese: None,

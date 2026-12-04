@@ -1,0 +1,21 @@
+[package]
+name = "ddon-render"
+description = "Draws a glTF document into an offscreen image: its base colour textures and vertex colours under a fixed key light, seen by a camera fitted to its bounds"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam.workspace = true
+gltf.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true
