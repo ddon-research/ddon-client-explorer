@@ -6,8 +6,9 @@
 //! path under `<out>`; two inputs whose outputs would be the same file are both refused.
 //!
 //! `export --enrich <client folder> [--translation <csv>]` also names each document's stage
-//! numbers and quest ids from that folder's files ([`ddon_client::enrich`]), in the document's
-//! `enriched` section, and reports how many it named and each value no file names.
+//! numbers and its quest, item, NPC, enemy, job, area, spot and land ids from that folder's
+//! files ([`ddon_client::enrich`]), in the document's `enriched` section, and reports how many
+//! it named and each value no file names.
 
 use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
@@ -44,7 +45,8 @@ pub(crate) struct ExportArgs {
     #[arg(long)]
     effect: Option<PathBuf>,
     /// A client folder (its `rom`) whose tables and message files name each document's stage
-    /// numbers and quest ids, in its `enriched` section.
+    /// numbers and its quest, item, NPC, enemy, job, area, spot and land ids, in its `enriched`
+    /// section.
     #[arg(long)]
     enrich: Option<PathBuf>,
     /// A translation's CSV whose Japanese and English text go beside each name.

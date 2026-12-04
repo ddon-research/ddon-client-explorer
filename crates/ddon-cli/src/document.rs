@@ -24,10 +24,10 @@
 //! states named by it ([`ddon_client::material::NamedMaterial`]), or why they are not. It is a
 //! view of `data`, which the import ignores.
 //!
-//! A document exported with enrichment also holds `enriched`: what each stage number and quest
-//! id among its values stands for ([`ddon_client::enrich::Named`]), keyed by the value's place
-//! as the import names a value it refuses (`data.tbl2.event_param.V18.records[0].stage`). It
-//! too is a view the import ignores.
+//! A document exported with enrichment also holds `enriched`: what each stage number and each
+//! quest, item, NPC, enemy, job, area, spot or land id among its values stands for
+//! ([`ddon_client::enrich::Named`]), keyed by the value's place as the import names a value it
+//! refuses (`data.tbl2.event_param.V18.records[0].stage`). It too is a view the import ignores.
 
 mod schema;
 
@@ -112,7 +112,7 @@ struct Document<D = Data> {
     /// `data` the import ignores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     named: Option<Vec<MaterialView>>,
-    /// What the values' stage numbers and quest ids stand for, each by its place in the
+    /// What the values' stage numbers and other ids stand for, each by its place in the
     /// document; a view of `data` the import ignores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     enriched: Option<BTreeMap<String, Named>>,
