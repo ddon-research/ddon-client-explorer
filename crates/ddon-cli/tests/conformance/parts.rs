@@ -2,7 +2,7 @@
 //! checks the display relies on (reported as warnings with their counts), and one NPC's look
 //! computed from its named files.
 
-use crate::support::{FamilyInfo, rom, shown, walked};
+use crate::support::{FamilyInfo, rom, walked};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
@@ -29,8 +29,6 @@ const PL_PARTS: [&str; 2] = [
 /// The equipment-part lists, under `rom`.
 const EQUIP_PARTS: &str = "character_edit_common/obj/pl/pl000000/param/etc/equip_parts.epi";
 
-/// `sizeof(MONTAGE)`.
-const MONTAGE_SIZE: usize = 0x28;
 /// The lists after the Pawn scar's, whose parts would overwrite the scars' bits.
 const AFTER_SCARS: usize = 11;
 
@@ -54,37 +52,20 @@ struct Kinds {
     types_past_kind: usize,
     /// Files whose `montage_max` exceeds `montage_num`.
     more_entries_than_montages: usize,
-    /// Files whose `hide` block, to the `se` offset, holds fewer than `montage_max` words, the
-    /// entries `getHideInfo` may read.
-    hide_short: Vec<String>,
 }
 
 impl Kinds {
-    fn add(&mut self, montage: &Montage, path: String) {
+    fn add(&mut self, montage: &Montage) {
         self.files += 1;
-        let parts = montage.parts().unwrap_or_default();
+        let parts = &montage.parts;
         self.types_past_kind += parts.iter().filter(|part| part.part_type >= 32).count();
-        self.more_entries_than_montages += usize::from(montage.montage_max > montage.montage_num);
-        let room = match (montage.hide.0, montage.se.0) {
-            (Some(hide), Some(se)) => se.saturating_sub(hide) / 4,
-            _ => 0,
-        };
-        if room < montage.montage_max {
-            self.hide_short.push(path);
-        }
+        self.more_entries_than_montages += usize::from(montage.mindex.len() > montage.montages.len());
         let types: BTreeSet<u16> = parts
             .iter()
             .map(|part| part.part_type)
             .filter(|&part_type| part_type != 0 && part_type < 32)
             .collect();
-        let start = montage.montage.0.and_then(|at| usize::try_from(at).ok());
-        for index in 0..usize::try_from(montage.montage_num).unwrap_or(0) {
-            let Some(kind) = start
-                .map(|start| start + MONTAGE_SIZE * index)
-                .and_then(|at| montage.data.0.get(at..at + 32))
-            else {
-                continue;
-            };
+        for kind in montage.montages.iter().map(|record| &record.kind) {
             self.montages += 1;
             let mut all = true;
             for &part_type in &types {
@@ -95,7 +76,7 @@ impl Kinds {
                 }
                 if byte == 255 {
                     self.hiding += 1;
-                } else if names(&parts, part_type, byte) {
+                } else if names(parts, part_type, byte) {
                     self.naming += 1;
                 } else {
                     self.naming_none += 1;
@@ -125,14 +106,14 @@ pub(crate) fn montage_of(bytes: &[u8]) -> Option<Montage> {
 #[test]
 #[ignore = "milestone: every montage"]
 fn every_montage_s_kind_bytes_are_counted() {
-    let Some((rom, paths)) = walked() else {
+    let Some((_, paths)) = walked() else {
         return;
     };
     let mut kinds = Kinds::default();
     for path in paths.iter().filter(|path| has_extension(path, "dmt")) {
         let bytes = std::fs::read(path).expect("the montage reads");
         if let Some(montage) = montage_of(&bytes) {
-            kinds.add(&montage, shown(path, &rom));
+            kinds.add(&montage);
         }
     }
     eprintln!(
@@ -154,12 +135,6 @@ fn every_montage_s_kind_bytes_are_counted() {
         "conformance: parts: {} montage files have more mindex entries than MONTAGEs \
          (HEADER::montage_max above HEADER::montage_num)",
         kinds.more_entries_than_montages
-    );
-    eprintln!(
-        "conformance: parts: warning: {} montage files whose hide block (HEADER::hide to \
-         HEADER::se) holds fewer than montage_max words{}",
-        kinds.hide_short.len(),
-        listed(&kinds.hide_short)
     );
     eprintln!(
         "conformance: parts: warning: {} kind bytes name no PARTS row",

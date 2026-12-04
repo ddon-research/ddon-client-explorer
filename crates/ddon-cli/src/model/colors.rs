@@ -169,7 +169,7 @@ pub(super) fn colour(
         .rsplit(['\\', '/'])
         .next()
         .unwrap_or(&albedo_path);
-    let (default, sets) = sets(colouring)?;
+    let (default, sets) = sets(colouring);
     let mut bake = |set: Option<u32>, colors: [[f32; 3]; 3]| -> Result<_, String> {
         let constants = MaskConstants { colors, ..own };
         let key = format!("color mask {albedo_path} {mask_path} {constants:?}");
@@ -218,15 +218,13 @@ pub(super) fn colour(
     clippy::type_complexity,
     reason = "the default set and the list, each a set number with its colours"
 )]
-fn sets(
-    colouring: &Colouring<'_, '_>,
-) -> Result<(Option<(u32, SetColors)>, Vec<(u32, SetColors)>), String> {
+fn sets(colouring: &Colouring<'_, '_>) -> (Option<(u32, SetColors)>, Vec<(u32, SetColors)>) {
     let Some(colors) = colouring.colors else {
-        return Ok((None, Vec::new()));
+        return (None, Vec::new());
     };
-    let records = colors.montage.colors().map_err(|error| error.to_string())?;
+    let records = colors.montage.colors();
     let all: Vec<(u32, SetColors)> = (0u32..)
-        .zip(&records)
+        .zip(records)
         .filter_map(|(set, records)| {
             let record = records
                 .iter()
@@ -235,7 +233,7 @@ fn sets(
             Some((
                 set,
                 SetColors {
-                    colors: record.color_mask.map(rgb),
+                    colors: record.color_mask().map(rgb),
                     specular: record.specular,
                 },
             ))
@@ -243,14 +241,13 @@ fn sets(
         .collect();
     let choice = colors
         .montage
-        .color_set(colors.item, colouring.material_count)
-        .map_err(|error| error.to_string())?;
+        .color_set(colors.item, colouring.material_count);
     let picked = match choice {
         ColorChoice::None => None,
         ColorChoice::Set { set, .. } | ColorChoice::Own { set, .. } => Some(set),
     };
     let default = picked.and_then(|picked| all.iter().copied().find(|(set, _)| *set == picked));
-    Ok((default, all))
+    (default, all)
 }
 
 /// The albedo map with `texel` applied to each of its texels and the second map's texel read at
@@ -339,28 +336,22 @@ pub(super) fn variants(
     use gltf::json::extensions::mesh::Mapping;
     let montage = colors.montage;
     let mut warnings = Vec::new();
-    if let Ok(records) = montage.colors() {
-        let past = records
-            .iter()
-            .flatten()
-            .filter(|record| {
-                usize::try_from(record.index).map_or(true, |index| index >= material_count)
-            })
-            .count();
-        if past > 0 {
-            warnings.push(format!(
-                "{past} COLOR_INFO records name a material slot at or past the model's \
-                 {material_count} materials"
-            ));
-        }
+    let past = montage
+        .color
+        .iter()
+        .filter(|record| {
+            usize::try_from(record.index).map_or(true, |index| index >= material_count)
+        })
+        .count();
+    if past > 0 {
+        warnings.push(format!(
+            "{past} COLOR_INFO records name a material slot at or past the model's \
+             {material_count} materials"
+        ));
     }
     let set = match montage.color_set(colors.item, material_count) {
-        Ok(ColorChoice::Set { set, .. } | ColorChoice::Own { set, .. }) => Some(set),
-        Ok(ColorChoice::None) => None,
-        Err(error) => {
-            warnings.push(format!("the colour sets do not read: {error}"));
-            None
-        }
+        ColorChoice::Set { set, .. } | ColorChoice::Own { set, .. } => Some(set),
+        ColorChoice::None => None,
     };
     let mut mapped = false;
     for (slot, variants) in found {

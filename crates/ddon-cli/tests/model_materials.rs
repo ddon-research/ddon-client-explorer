@@ -20,7 +20,7 @@ use ddon_client::character_edit::{EditParam, EditValues};
 use ddon_client::core::{RelOffset, Resource, Rest};
 use ddon_client::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
 use ddon_client::model::vertex::Format;
-use ddon_client::montage::color::ItemColor;
+use ddon_client::montage::color::{ColorInfo, ItemColor};
 use ddon_client::montage::{Montage, OtherInfo};
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::tbl2::types::{Bool, F32};
@@ -291,43 +291,35 @@ const SECOND: [f32; 3] = [0.25, 0.0, 1.0];
 /// A montage of `model_type` with three colour sets for material slot 0, set `n`'s second
 /// colour [`SECOND`]`[n]` and its specular `n`.
 fn montage(model_type: u32) -> Montage {
-    let mut data = Vec::new();
-    for (set, second) in SECOND.iter().enumerate() {
-        let mut record = [0u8; 0x60];
-        let mut put = |at: usize, value: f32| {
-            record[at..at + 4].copy_from_slice(&value.to_le_bytes());
-        };
-        let specular = f32::from(u8::try_from(set).expect("a set"));
-        for (at, value) in [(0, specular), (4, specular), (8, specular)] {
-            put(at, value);
-        }
-        for channel in 0..4 {
-            put(0x20 + 4 * channel, 1.0);
-            put(0x30 + 4 * channel, *second);
-            put(0x40 + 4 * channel, 1.0);
-        }
-        data.extend(record);
-    }
+    let color = SECOND
+        .iter()
+        .enumerate()
+        .map(|(set, &second)| {
+            let specular = f32::from(u8::try_from(set).expect("a set"));
+            ColorInfo::new(
+                0,
+                [specular; 3],
+                [0.0; 3],
+                [[1.0; 4], [second; 4], [1.0; 4]],
+            )
+        })
+        .collect();
     Montage {
         model_type,
-        parts_num: 0,
-        montage_num: 0,
-        montage_max: 0,
         color_num: 3,
         material_num: 1,
         other: OtherInfo {
             swing: false,
             dummy: 0,
         },
-        parts: RelOffset(None),
-        mindex: RelOffset(None),
-        montage: RelOffset(None),
-        color: RelOffset(Some(0)),
-        hide: RelOffset(None),
-        se: RelOffset(None),
-        body: RelOffset(None),
-        expression: RelOffset(None),
-        data: Rest(data),
+        parts: Vec::new(),
+        mindex: Vec::new(),
+        montages: Vec::new(),
+        color,
+        hide: Vec::new(),
+        se: Vec::new(),
+        body: Vec::new(),
+        expression: Vec::new(),
     }
 }
 
