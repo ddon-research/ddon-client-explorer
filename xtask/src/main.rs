@@ -93,6 +93,16 @@ enum Task {
         #[arg(long)]
         check: bool,
     },
+    /// Writes ddon-client's enum table, the enumerators of each enum a document's field is
+    /// declared as, from a C++ source tree's headers.
+    Enums {
+        /// The ddon-data-s2 checkout (its `recompilation/src`).
+        #[arg(long)]
+        source: PathBuf,
+        /// Checks that the committed table is what the headers give, writing nothing.
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -137,6 +147,7 @@ fn run(task: Task) -> Result<()> {
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
+        Task::Enums { source, check } => xtask::enums::run(&root, &source, mode(check)),
         Task::DocsCheck(args) => docs_check(&args),
         Task::ComparePng { a, b } => {
             let mut out = std::io::stdout().lock();

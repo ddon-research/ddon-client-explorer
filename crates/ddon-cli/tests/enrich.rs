@@ -101,6 +101,7 @@ fn a_stage_number_is_named_from_the_stage_list(
     let views = Views {
         effect: None,
         enricher: enriched.then_some(&enricher),
+        file: None,
     };
     let (json, left, _) = export(numbers, &views);
     let expected: BTreeMap<String, Value> = names
@@ -118,9 +119,16 @@ fn a_stage_number_is_named_from_the_stage_list(
     let found: BTreeMap<String, Value> = json
         .get("enriched")
         .and_then(Value::as_object)
-        .map_or_default(|section| section.clone().into_iter().collect());
+        .map_or_default(|section| {
+            section
+                .clone()
+                .into_iter()
+                .filter(|(place, _)| place.ends_with(".stage_no"))
+                .collect()
+        });
     assert_eq!(found, expected);
-    assert_eq!(json.get("enriched").is_some(), !names.is_empty());
+    // The list's own message ids are named beside its stage numbers.
+    assert_eq!(json.get("enriched").is_some(), enriched);
     let left: Vec<(String, NameKind, i128)> = left
         .into_iter()
         .map(|value| (value.path, value.kind, value.value))
@@ -141,6 +149,7 @@ fn a_name_gains_the_translation_s_text() {
     let views = Views {
         effect: None,
         enricher: Some(&enricher),
+        file: None,
     };
     let (json, _, _) = export(&[200], &views);
     let named = &json["enriched"][place(0)];
@@ -160,6 +169,7 @@ fn an_enriched_document_imports_as_the_plain_one(#[case] form: TextForm) {
     let views = Views {
         effect: None,
         enricher: Some(&enricher),
+        file: None,
     };
     let enriched = document::export_viewed(format, &bytes, Layout::Pc, form, "s.pixels", &views)
         .expect("exports");
@@ -188,12 +198,18 @@ fn a_refused_value_is_named_at_the_place_the_section_keys() {
     let views = Views {
         effect: None,
         enricher: Some(&enricher),
+        file: None,
     };
     let (json, _, _) = export(&[200], &views);
     let key = json["enriched"]
         .as_object()
-        .and_then(|section| section.keys().next().cloned())
-        .expect("one named value");
+        .and_then(|section| {
+            section
+                .keys()
+                .find(|key| key.ends_with(".stage_no"))
+                .cloned()
+        })
+        .expect("a named stage number");
     let document = document::export_viewed(format, &bytes, Layout::Pc, TextForm::Json, "s", &views)
         .expect("exports")
         .document;

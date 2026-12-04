@@ -14,6 +14,9 @@
 //! The files come through the caller's reader, each read once and shared by every document
 //! the [`Enricher`] names.
 
+#[rustfmt::skip]
+mod enums;
+mod rules;
 mod translation;
 mod walk;
 
@@ -30,6 +33,7 @@ use crate::item_list::ItemList;
 use crate::npc_ledger_list::NpcLedgerList;
 use crate::stage_list::StageList;
 use crate::tbl2::EnemyGroup;
+use rules::{Lookup, MessageFile, RULES};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
@@ -73,6 +77,12 @@ pub enum NameKind {
     Spot,
     /// A land id (`mLandId`): message `<id> - 1` of [`LAND_NAMES`], keyed `LAND_NAME_<id>`.
     Land,
+    /// A message's index or key in a message file of the document's class (`mMsgIndex`,
+    /// `mGmdIdx`, …): a fixed file such as [`ABILITY_NAMES`], or the one the document's own path
+    /// names (`normal_skill_data_<job>.nsd`'s `normal_skill_name_<job>.gmd`).
+    Message,
+    /// A value of an enum the field is declared as: the enumerator of that value.
+    Enum,
 }
 
 impl NameKind {
@@ -92,11 +102,14 @@ impl NameKind {
             Self::FieldArea => "field_area",
             Self::Spot => "spot",
             Self::Land => "land",
+            Self::Message => "message",
+            Self::Enum => "enum",
         }
     }
 }
 
-/// A raw value's name: the message that names it, where it is, and its translation.
+/// A raw value's name: the message that names it, where it is, and its translation; or the
+/// enumerator of its enum.
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Named {
@@ -105,9 +118,14 @@ pub struct Named {
     /// The message's text in the client.
     pub name: Text,
     /// The message file, its path in the client folder.
-    pub gmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gmd: Option<String>,
     /// The message's index in it.
-    pub message: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<u32>,
+    /// The enum whose enumerator names the value, by its qualified name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enumeration: Option<String>,
     /// The message's key, where the name is found by its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<Text>,
@@ -137,315 +155,6 @@ pub struct Enrichment {
     pub named: BTreeMap<String, Named>,
     pub unnamed: Vec<Unnamed>,
 }
-
-/// One field whose value is a key of `kind`: the document's class, the struct's type name and
-/// the field's key.
-struct Rule {
-    class: &'static str,
-    record: &'static str,
-    field: &'static str,
-    kind: NameKind,
-}
-
-const fn rule(
-    kind: NameKind,
-    class: &'static str,
-    record: &'static str,
-    field: &'static str,
-) -> Rule {
-    Rule {
-        class,
-        record,
-        field,
-        kind,
-    }
-}
-
-const fn stage(class: &'static str, record: &'static str, field: &'static str) -> Rule {
-    rule(NameKind::Stage, class, record, field)
-}
-
-const fn quest(class: &'static str, record: &'static str, field: &'static str) -> Rule {
-    rule(NameKind::Quest, class, record, field)
-}
-
-/// The fields named, each by its reader's member (`mStageNo`, `mQuestId`, …) under the
-/// field's key.
-///
-/// Members whose values are not the key their names suggest are not named:
-/// - a `cSetInfoOmWarp`'s `mStageNo`, `mQuestNo` and `mSpotId` are `cBitSet`s of destinations,
-///   not numbers;
-/// - `rStageMap`'s, `rStageCustomParts`'s and `rStageCustomPartsEx`'s `mAreaNo` count the
-///   stage's own areas from 0, and `rSoundAreaInfo`'s is 0 or -1;
-/// - `rSoundOptData`'s and `rNpcEditData`'s `mItem` hold small indices (0 to 13), below the
-///   first item id;
-/// - the skill members (`mNormalSkillId`, `rAcquirement::cNormalSkillData::mSkillNo`, the
-///   `mCustomSkill`s) hold a job's skill indices and levels, not the numbers the skill
-///   message files key their names by, and most of their records name no job.
-const RULES: &[Rule] = &[
-    stage("rAreaMasterSpotData", "CAreaMasterSpotData", "stage_no_map"),
-    stage("rEventParam", "CEventParam", "stage"),
-    stage("rLayoutGroupParamList", "GroupParam", "stage"),
-    stage("rLayoutGroupParamList", "GroupParam", "load_stage_no"),
-    stage("rNpcIsNoSetPS3", "CNpcIsNoSetPS3", "stage_no"),
-    stage("rNpcIsUseJobParamEx", "CNpcIsUseJobParamEx", "stage_no"),
-    stage("rNpcMeetingPlace", "CNpcMeetingPlace", "stage_no"),
-    stage("rStageMap", "CStageMap", "stage_no"),
-    stage("rStageToSpot", "CStageToSpot", "stage_no"),
-    stage("rWarpLocation", "CWarpLocation", "stage_no"),
-    stage("rAreaInfoStage", "RAreaInfoStageCAreaInfoStage", "stage_no"),
-    stage(
-        "rCycleQuestInfo",
-        "RCycleQuestInfoCCycleQuestInfo",
-        "gather_stage_no",
-    ),
-    stage("rDungeonMarker", "DungeonMarkerV1", "warp_stage_no"),
-    stage(
-        "rDungeonMarker",
-        "RDungeonMarkerCWarpInfo",
-        "target_stage_no",
-    ),
-    stage("rFieldAreaAdjoinList", "AdjoinInfo", "destination_stage_no"),
-    stage("rFieldAreaAdjoinList", "AdjoinInfo", "next_stage_no"),
-    stage("rFieldAreaList", "FieldAreaInfo", "stage_no_list"),
-    stage("rFieldAreaList", "FieldAreaInfo", "belong_stage_no_list"),
-    stage(
-        "rFieldAreaMarkerInfo",
-        "RFieldAreaMarkerInfoCMarkerInfo",
-        "stage_no",
-    ),
-    stage("rFieldMapData", "FieldMapPoint", "stage_no"),
-    stage("rMapSpotStageList", "SpotStage", "stage_no"),
-    stage("rQuestMarkerInfo", "QuestMarkerInfoV1", "stage_no"),
-    stage("rSoundAreaInfo", "SoundAreaInfoV15", "stage_no"),
-    stage("rStageAdjoinList", "AdjoinList", "stage_no"),
-    stage("rStageAdjoinList", "AdjoinInfo", "destination_stage_no"),
-    stage("rStageAdjoinList", "AdjoinInfo", "next_stage_no"),
-    stage("rStageAdjoinList", "AdjoinListV3", "stage_no"),
-    stage("rStageAdjoinList", "AdjoinInfoV3", "destination_stage_no"),
-    stage("rStageAdjoinList", "AdjoinInfoV3", "next_stage_no"),
-    stage("rStageInfo", "Info", "stage_no"),
-    stage("rStageList", "Info", "stage_no"),
-    quest("rEventParam", "CEventParam", "quest_id"),
-    quest("rJobMasterCtrl", "CJobMasterCtrl", "job_tutorial_quest_id"),
-    quest(
-        "rJobMasterCtrl",
-        "CJobMasterCtrl",
-        "job_master_tutorial_quest_id",
-    ),
-    quest("rNpcIsNoSetPS3", "CNpcIsNoSetPS3", "quest_id"),
-    quest("rNpcIsUseJobParamEx", "CNpcIsUseJobParamEx", "quest_id"),
-    quest("rQuestHistoryData", "CQuestHistoryData", "quest_id"),
-    quest("rLayout", "OmWarp", "text_quest_no"),
-    quest("rLayout", "OmCtrl", "quest_id"),
-    quest("rLayout", "OmText", "text_quest_no"),
-    quest("rLayout", "OmDoor", "text_quest_no"),
-    quest("rLayout", "OmDoor", "quest_id"),
-    quest("rLayout", "OmBowlOfLife", "quest_id"),
-    quest("rLayout", "OmBlock", "quest_id"),
-    quest("rLayout", "OmEx", "quest_id"),
-    quest("rLayout", "OmOldDoor", "quest_id"),
-    quest("rLayout", "OmOneWay", "quest_id"),
-    quest("rStageAdjoinList", "JumpPosition", "quest_id"),
-    quest("rStageAdjoinList", "AdjoinInfoV3", "quest_id"),
-    quest("rLayoutGroupParamList", "GroupParam", "quest_no"),
-    quest("rFieldMapData", "FieldMapPoint", "quest_id"),
-    quest("rFieldAreaAdjoinList", "Position", "quest_id"),
-    quest(
-        "rJobTutorialQuestList",
-        "RJobTutorialQuestListCQuestId",
-        "quest_id",
-    ),
-    quest(
-        "rSituationMsgCtrl",
-        "RSituationMsgCtrlCSituationData",
-        "start_quest_id",
-    ),
-    quest(
-        "rSituationMsgCtrl",
-        "RSituationMsgCtrlCSituationData",
-        "end_quest_id",
-    ),
-    quest(
-        "rTutorialList",
-        "RTutorialListCTutorialNode",
-        "open_quest_id",
-    ),
-    quest(
-        "rTutorialQuestGroup",
-        "RTutorialQuestGroupCGroup",
-        "quest_ids",
-    ),
-    rule(
-        NameKind::Item,
-        "rAreaMasterSpotDetailData",
-        "CSpotItemData",
-        "item_id",
-    ),
-    rule(
-        NameKind::Item,
-        "rCraftQuality",
-        "CCraftQualityData",
-        "item_no",
-    ),
-    rule(NameKind::Item, "rEquipPreset", "CEquipPreset", "item_id"),
-    rule(
-        NameKind::Item,
-        "rFurnitureItem",
-        "CFurnitureItem",
-        "item_id",
-    ),
-    rule(
-        NameKind::Item,
-        "rGatheringItem",
-        "CGatheringItem",
-        "item_no",
-    ),
-    rule(NameKind::Item, "rItemList", "ItemParam", "item_id"),
-    rule(NameKind::Item, "rLayout", "OmCtrl", "key_item_no"),
-    rule(NameKind::Item, "rRoomWearParam", "CRoomWearParam", "item"),
-    rule(
-        NameKind::Npc,
-        "rCycleQuestInfo",
-        "RCycleQuestInfoCCycleQuestInfo",
-        "gather_npc_id",
-    ),
-    rule(NameKind::Npc, "rLayout", "Npc", "npc_id"),
-    rule(NameKind::Npc, "rMsgSet", "MsgGroup", "npc_id"),
-    rule(NameKind::Npc, "rNpcLedgerList", "Item", "npc_id"),
-    rule(
-        NameKind::Npc,
-        "rNpcMeetingPlace",
-        "CNpcMeetingPlace",
-        "npc_id",
-    ),
-    rule(
-        NameKind::Enemy,
-        "rEmBaseInfoSv",
-        "CEmBaseInfoSv",
-        "enemy_id",
-    ),
-    rule(
-        NameKind::Enemy,
-        "rEnemyGroup",
-        "CEnemyGroupCEmList",
-        "em_id",
-    ),
-    rule(
-        NameKind::Enemy,
-        "rLargeCameraParam",
-        "CLargeCameraParam",
-        "em_id",
-    ),
-    rule(
-        NameKind::EnemyGroup,
-        "rAreaMasterSpotDetailData",
-        "CSpotEnemyData",
-        "enemy_group_id",
-    ),
-    rule(
-        NameKind::EnemyGroup,
-        "rEnemyGroup",
-        "CEnemyGroup",
-        "enemy_group_id",
-    ),
-    rule(
-        NameKind::NamedEnemy,
-        "rAreaMasterSpotDetailData",
-        "CSpotEnemyData",
-        "enemy_named_id",
-    ),
-    rule(
-        NameKind::Job,
-        "rAIPawnSkillParamTbl",
-        "CAIPawnSkillParamNode",
-        "job",
-    ),
-    rule(
-        NameKind::Job,
-        "rDmJobAdjParam",
-        "CDmJobAdjParam",
-        "job_type",
-    ),
-    rule(
-        NameKind::Job,
-        "rDmJobPawnAdjParam",
-        "CDmJobPawnAdjParam",
-        "job_type",
-    ),
-    rule(NameKind::Job, "rJobMasterCtrl", "CJobMasterCtrl", "job_id"),
-    rule(NameKind::Job, "rNpcLedgerList", "Item", "job_id"),
-    rule(
-        NameKind::Job,
-        "rPrologueHmStatus",
-        "CPrologueHmStatus",
-        "job",
-    ),
-    rule(NameKind::Area, "rAreaInfo", "RAreaInfoCAreaInfo", "area_id"),
-    rule(
-        NameKind::Area,
-        "rAreaInfoJointArea",
-        "RAreaInfoJointAreaCAreaInfoJointArea",
-        "area_id",
-    ),
-    rule(
-        NameKind::Area,
-        "rAreaInfoStage",
-        "RAreaInfoStageCAreaInfoStage",
-        "area_id",
-    ),
-    rule(NameKind::Area, "rFieldAreaList", "FieldAreaInfo", "area_id"),
-    rule(
-        NameKind::Area,
-        "rJobMasterCtrl",
-        "CJobMasterCtrl",
-        "area_id",
-    ),
-    rule(
-        NameKind::Area,
-        "rLandInfo",
-        "RLandInfoCLandInfoCLandAreaInfo",
-        "area_id",
-    ),
-    rule(NameKind::Area, "rStageCustom", "Area", "area_no"),
-    rule(NameKind::Area, "rStartPosArea", "CStartPosArea", "area_id"),
-    rule(NameKind::Area, "rWarpLocation", "CWarpLocation", "area_id"),
-    rule(NameKind::StageArea, "rLayoutGroupParamList", "Id", "area"),
-    rule(
-        NameKind::FieldArea,
-        "rFieldAreaAdjoinList",
-        "AdjoinList",
-        "field_area_id",
-    ),
-    rule(
-        NameKind::FieldArea,
-        "rFieldAreaList",
-        "FieldAreaInfo",
-        "field_area_id",
-    ),
-    rule(
-        NameKind::FieldArea,
-        "rFieldAreaMarkerInfo",
-        "FieldAreaMarkerInfoV1",
-        "field_area_id",
-    ),
-    rule(
-        NameKind::Spot,
-        "rAreaMasterSpotData",
-        "CAreaMasterSpotData",
-        "spot_id",
-    ),
-    rule(
-        NameKind::Spot,
-        "rAreaMasterSpotDetailData",
-        "CAreaMasterSpotDetailData",
-        "spot_id",
-    ),
-    rule(NameKind::Spot, "rStageToSpot", "CStageToSpot", "spot_id"),
-    rule(NameKind::Spot, "rWarpLocation", "CWarpLocation", "spot_id"),
-    rule(NameKind::Land, "rFieldAreaList", "FieldAreaInfo", "land_id"),
-    rule(NameKind::Land, "rLandInfo", "RLandInfoCLandInfo", "land_id"),
-];
 
 /// The stage list's file.
 pub const STAGE_LIST: &str = "base/scr/stage_list.slt";
@@ -481,6 +190,20 @@ pub const FIELD_AREA_NAMES: &str = "game_common/ui/00_message/common/field_area_
 pub const SPOT_NAMES: &str = "ui/gui_cmn/ui/00_message/common/spot_name.gmd";
 /// The land names' message file.
 pub const LAND_NAMES: &str = "ui/gui_cmn/ui/00_message/common/land_name.gmd";
+/// The NPC classes' names' message file.
+pub const NPC_CLASS_NAMES: &str = "npc/npc_common/ui/00_message/npc/npc_class_name.gmd";
+/// The achievements' names' message file.
+pub const ACHIEVEMENT_NAMES: &str = "ui/gui_cmn/ui/00_message/achievement/achievement_name.gmd";
+/// The abilities' names' message file.
+pub const ABILITY_NAMES: &str = "ui/gui_cmn/ui/00_message/skill/ability_name.gmd";
+/// The abilities' descriptions' message file.
+pub const ABILITY_INFO: &str = "ui/uGUIJobMaster/ui/00_message/skill/ability_info.gmd";
+/// The furniture groups' names' message file.
+pub const FURNITURE_GROUP_NAMES: &str = "MyRoom/ui/00_message/common/furniture_group_name.gmd";
+/// The furniture layouts' names' message file.
+pub const FURNITURE_LAYOUT_NAMES: &str = "MyRoom/ui/00_message/common/furniture_layout_name.gmd";
+/// The tutorials' titles' message file, each keyed `TUTORIAL_<number>`.
+pub const TUTORIAL_GUIDE: &str = "tutorial_guide/ui/00_message/tutorial_guide/tutorial_guide.gmd";
 
 /// Quest `id`'s message file, which names the quest in message 0.
 pub fn quest_names(id: u32) -> String {
@@ -606,6 +329,36 @@ impl Table {
     }
 }
 
+/// The enumerator of `value` in the enum named `enumeration`.
+fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
+    let (_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
+    let (_, name) = enumerators
+        .iter()
+        .find(|(number, _)| i128::from(*number) == value)?;
+    Some(Named {
+        kind: NameKind::Enum,
+        name: Text::Utf8((*name).to_owned()),
+        gmd: None,
+        message: None,
+        enumeration: Some(enumeration.to_owned()),
+        key: None,
+        description: None,
+        japanese: None,
+        english: None,
+    })
+}
+
+impl Lookup {
+    /// The kind a value looked up so is named or left unnamed as.
+    const fn kind(self) -> NameKind {
+        match self {
+            Self::Kind(kind) => kind,
+            Self::Message(_) => NameKind::Message,
+            Self::Enum(_) => NameKind::Enum,
+        }
+    }
+}
+
 /// How a name's message is found in its file.
 enum At {
     /// By its index.
@@ -660,7 +413,20 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     /// The names of the values of `data`, a document's values of class `class`, each placed
     /// under `root` (`data`).
     pub fn enrich<T: Serialize + ?Sized>(&self, class: &str, data: &T, root: &str) -> Enrichment {
-        let rules: Vec<&Rule> = RULES.iter().filter(|rule| rule.class == class).collect();
+        self.enrich_file(class, None, data, root)
+    }
+
+    /// [`enrich`](Self::enrich)'s names for the document read from `file`, its path in the
+    /// client folder with `/` separators: the messages of a class whose message file is named
+    /// after its own are named only with it.
+    pub fn enrich_file<T: Serialize + ?Sized>(
+        &self,
+        class: &str,
+        file: Option<&str>,
+        data: &T,
+        root: &str,
+    ) -> Enrichment {
+        let rules: Vec<&rules::Rule> = RULES.iter().filter(|rule| rule.class == class).collect();
         let mut enrichment = Enrichment::default();
         if rules.is_empty() {
             return enrichment;
@@ -673,12 +439,12 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             else {
                 continue;
             };
-            match self.name(rule.kind, leaf.value) {
+            match self.name(rule.lookup, file, leaf.value) {
                 Some(named) => {
                     enrichment.named.insert(leaf.path, named);
                 }
                 None => enrichment.unnamed.push(Unnamed {
-                    kind: rule.kind,
+                    kind: rule.lookup.kind(),
                     path: leaf.path,
                     value: leaf.value,
                 }),
@@ -687,11 +453,25 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         enrichment
     }
 
-    /// What `value` of `kind` stands for, when a table has it and its message is not empty (the
-    /// ledger lists NPC 0, "no NPC", with an empty name).
-    fn name(&self, kind: NameKind, value: i128) -> Option<Named> {
-        let value = u32::try_from(value).ok()?;
-        let (gmd, at) = self.locate(kind, value)?;
+    /// What `value` looked up as `lookup` stands for, in the document read from `file`: the
+    /// enumerator of its value, or its message when a table has it and the message is not empty
+    /// (the ledger lists NPC 0, "no NPC", with an empty name).
+    fn name(&self, lookup: Lookup, file: Option<&str>, value: i128) -> Option<Named> {
+        let kind = lookup.kind();
+        let (gmd, at) = match lookup {
+            Lookup::Kind(kind) => self.locate(kind, u32::try_from(value).ok()?)?,
+            Lookup::Message(messages) => {
+                let index = u32::try_from(value).ok()?;
+                match messages {
+                    MessageFile::At(gmd) => (gmd.to_owned(), At::Index(index)),
+                    MessageFile::Keyed(gmd, prefix) => {
+                        (gmd.to_owned(), key(format!("{prefix}{index}")))
+                    }
+                    MessageFile::Beside(gmd) => (gmd(file?)?, At::Index(index)),
+                }
+            }
+            Lookup::Enum(enumeration) => return enumerator(enumeration, value),
+        };
         let messages = self.gmd(&gmd)?;
         let (message, key) = match at {
             At::Index(message) => (message, None),
@@ -718,8 +498,9 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         Some(Named {
             kind,
             name,
-            gmd,
-            message,
+            gmd: Some(gmd),
+            message: Some(message),
+            enumeration: None,
             key,
             description,
             japanese,
@@ -751,6 +532,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             ),
             NameKind::Spot => (SPOT_NAMES.to_owned(), key(format!("SPOT_NAME_{value}"))),
             NameKind::Land => (LAND_NAMES.to_owned(), At::Index(value.checked_sub(1)?)),
+            // A message or an enum value is looked up by its rule, never by its kind alone.
+            NameKind::Message | NameKind::Enum => return None,
         })
     }
 
