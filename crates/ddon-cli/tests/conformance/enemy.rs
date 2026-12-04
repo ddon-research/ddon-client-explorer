@@ -1,7 +1,8 @@
 //! The enemy montages: what every `.dme` holds (its counts, the groups, bytes and types its
 //! parts take), the data checks the montages rely on (reported as warnings with their
-//! counts), and two enemies' parts computed from their named files. An enemy's think data and
-//! a flying enemy's parameters, each read from its named file and written back.
+//! counts), and two enemies' parts computed from their named files, which write back. An
+//! enemy's think data and a flying enemy's parameters, each read from its named file and
+//! written back.
 
 use crate::parts::{has_extension, listed};
 use crate::support::{FamilyInfo, rom, shown, walked};
@@ -10,7 +11,7 @@ use ddon_client::char_param_enemy::CharParamEnemy;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use ddon_client::montage::parts::Part;
-use ddon_client::montage_em::{MindexEntry, ModelMontageEm, MontageBits, MontageEm};
+use ddon_client::montage_em::{ModelMontageEm, MontageBits, MontageEm};
 use ddon_client::tbl2::BitTable;
 use ddon_client::think_data::{ThinkData, ThinkTable};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,10 +44,9 @@ struct Census {
     wide_files: Vec<String>,
     type_0: usize,
     type_0_files: Vec<String>,
-    /// The data checks: `mindex` entries that are no `MONTAGE`'s start; non-255 bytes for a
-    /// `type` some part has that draw no part of that type; montage ids past the bit data;
-    /// colour records whose `index` reaches past the `.mod` beside the file.
-    outside: usize,
+    /// The data checks: non-255 bytes for a `type` some part has that draw no part of that
+    /// type; montage ids past the bit data; colour records whose `index` reaches past the
+    /// `.mod` beside the file.
     naming_none: usize,
     naming_none_files: Vec<String>,
     high_ids: usize,
@@ -58,10 +58,10 @@ struct Census {
 
 impl Census {
     fn add(&mut self, montage: &MontageEm, path: &Path, shown: String) {
-        let parts = montage.parts().expect("PARTS reads");
-        let montages = montage.montages().expect("MONTAGE reads");
-        *self.montage_num.entry(montage.montage_num).or_default() += 1;
-        *self.montage_max.entry(montage.montage_max).or_default() += 1;
+        let (parts, montages) = (&montage.parts, &montage.montages);
+        let count = |len: usize| u32::try_from(len).expect("a u32 count");
+        *self.montage_num.entry(count(montages.len())).or_default() += 1;
+        *self.montage_max.entry(count(montage.mindex.len())).or_default() += 1;
         *self.color_num.entry(montage.color_num).or_default() += 1;
         let multi_bit = parts.iter().filter(|p| p.group.count_ones() > 1).count();
         let type_0 = parts.iter().filter(|p| p.part_type == 0).count();
@@ -71,24 +71,17 @@ impl Census {
             .filter(|&part_type| part_type != 0 && part_type < 32)
             .collect();
         let (mut wide, mut naming_none) = (0, 0);
-        for record in &montages {
+        for record in montages {
             for &part_type in &types {
                 let byte = record.kind[usize::from(part_type)];
                 wide += usize::from(byte >= 2 && byte != 255);
-                naming_none += usize::from(byte != 255 && !draws(&parts, part_type, byte));
+                naming_none += usize::from(byte != 255 && !draws(parts, part_type, byte));
             }
         }
         let high_ids = montages
             .iter()
             .filter(|record| record.id >= MONTAGE_BITS)
             .count();
-        let outside = montage
-            .mindex()
-            .expect("mindex reads")
-            .iter()
-            .filter(|entry| matches!(entry, MindexEntry::Outside(_)))
-            .count();
-        self.outside += outside;
         for (count, total, files) in [
             (multi_bit, &mut self.multi_bit, &mut self.multi_bit_files),
             (wide, &mut self.wide_bytes, &mut self.wide_files),
@@ -106,10 +99,8 @@ impl Census {
         };
         self.with_model += 1;
         let past = montage
-            .colors()
-            .expect("COLOR_INFO reads")
+            .cindex
             .iter()
-            .flatten()
             .filter(|record| usize::try_from(record.index).map_or(true, |at| at >= materials))
             .count();
         self.past_materials += past;
@@ -213,10 +204,6 @@ fn every_enemy_montage_is_counted() {
         );
     }
     eprintln!(
-        "conformance: enemy: warning: {} mindex entries outside montage",
-        census.outside
-    );
-    eprintln!(
         "conformance: enemy: warning: {} kind bytes name no PARTS row of their type, in {} \
          files{}",
         census.naming_none,
@@ -276,6 +263,8 @@ const EM010161: Enemy = Enemy {
 fn drawn_parts(rom: &Path, enemy: &Enemy) -> (Vec<(u32, BTreeSet<u16>)>, BTreeSet<u16>) {
     let bytes = std::fs::read(rom.join(enemy.montage)).expect("the montage reads");
     let montage = montage_em(&bytes).expect("version 2");
+    let written = ModelMontageEm::V2(montage.clone()).write(Layout::Pc);
+    assert_eq!(written.as_ref(), Ok(&bytes), "{} writes back", enemy.montage);
     let table = std::fs::read(rom.join(enemy.bits)).expect("the bit table reads");
     let table = BitTable::read(&table, Layout::Pc).expect("the bit table reads");
     let bits = MontageBits(1 << enemy.spawn)

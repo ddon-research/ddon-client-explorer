@@ -8,20 +8,20 @@
 
 use ddon_cli::verify::{self, Entries, Files, Level, Report, UnreadEntries};
 use ddon_client::Layout;
-use ddon_client::archive_list::{ArchiveList, ArchiveListArray};
 use ddon_client::container::{
     Archive, Cipher, Ciphering, Entry, EntryName, Recompression, ResourceArchive,
 };
 use ddon_client::core::{Resource, Rest};
+use ddon_client::motion_list::{MotionList, Motions};
 use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
 use rstest::rstest;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// rAIFSM's DTI id, rArchiveListArray's, rAIConditionTree's (a class with no reader), and one
+/// rAIFSM's DTI id, rMotionList's, rAIConditionTree's (a class with no reader), and one
 /// the DTI table does not know.
 const FSM: u32 = 0x66b4_5610;
-const LIST: u32 = 0x0464_0630;
+const LIST: u32 = 0x7682_0d81;
 const TREE: u32 = 0x785e_6622;
 const NO_CLASS: u32 = 1;
 /// rArchive's DTI id.
@@ -56,22 +56,19 @@ fn fsm() -> Vec<u8> {
     .expect("the XFS writes")
 }
 
-/// An rArchiveListArray file with no tag and `data` after its header.
+/// An rMotionList file with no motion and `data` after its table.
 fn list(data: &[u8]) -> Vec<u8> {
-    ArchiveListArray::V11(ArchiveList {
-        magic_no: 0,
-        conv_hash: 0,
-        target_tag_no: 0,
-        tags: vec![],
+    MotionList::V67(Motions {
+        motions: vec![],
         data: Rest(data.to_vec()),
     })
     .write(Layout::Pc)
     .expect("the list writes")
 }
 
-/// An rArchiveListArray file of a version with no layout.
+/// An rMotionList file of a version with no layout.
 fn old() -> Vec<u8> {
-    ArchiveListArray::Unknown {
+    MotionList::Unknown {
         version: 99,
         bytes: Rest(vec![7; 6]),
     }
@@ -182,12 +179,12 @@ const fn unread(
 #[case::one_class("one_class", vec![deep("rAIFSM", 2)], vec![])]
 #[case::a_region(
     "a_region",
-    vec![Line { level: Some(Level::Framed), region: Some(3), ..deep("rArchiveListArray", 1) }],
+    vec![Line { level: Some(Level::Framed), region: Some(3), ..deep("rMotionList", 1) }],
     vec![]
 )]
 #[case::an_entry_kept_whole(
     "kept_whole",
-    vec![Line { level: Some(Level::Carried), carried: 1, ..deep("rArchiveListArray", 1) }],
+    vec![Line { level: Some(Level::Carried), carried: 1, ..deep("rMotionList", 1) }],
     vec![]
 )]
 #[case::an_entry_that_does_not_read(
@@ -204,7 +201,7 @@ const fn unread(
     "summed",
     vec![
         deep("rAIFSM", 3),
-        Line { level: Some(Level::Framed), region: Some(8), ..deep("rArchiveListArray", 2) },
+        Line { level: Some(Level::Framed), region: Some(8), ..deep("rMotionList", 2) },
     ],
     vec![unread(TREE, Some("rAIConditionTree"), 1, 2)]
 )]
@@ -284,10 +281,7 @@ fn the_lead_numbers_count_the_entries_read(
     "entry\tclass\tformat\tentries\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
 )]
 #[case::a_class("summed", "entry\trAIFSM\tXFS\t3\t3\t3\tload-deep\t0\t-\t-")]
-#[case::a_class_with_a_region(
-    "summed",
-    "entry\trArchiveListArray\tclass\t2\t2\t2\tframed\t0\t8\t-"
-)]
+#[case::a_class_with_a_region("summed", "entry\trMotionList\tclass\t2\t2\t2\tframed\t0\t8\t-")]
 #[case::the_total("summed", "entry\ttotal\t-\t5\t5\t5\t-\t0\t8\t-")]
 #[case::an_unread_class("summed", "unread entry\t785e6622\trAIConditionTree\t1\t2")]
 #[case::an_id_with_no_class("unread", "unread entry\t00000001\tno class\t2\t7")]
