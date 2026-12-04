@@ -248,6 +248,10 @@ fn commands() -> Vec<Variant> {
     "    u32 t5 = in.mSeekPt;\n    u32 t6 = *reinterpret_cast<unsigned int*>(reinterpret_cast<char*>(&in) + 28);\n    if (t5 >= t6) {\n        if (in.refill()) {\n            pData->mID = 0;\n        }\n    } else {\n        unsigned long t9 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(&in) + 16);\n        unsigned char t10 = *reinterpret_cast<unsigned char*>(reinterpret_cast<char*>(t9 + t5) + 0);\n        in.mSeekPt = t5 + 1u;\n        pData->mOn = t10 != 0;\n    }\n",
     vec![read("mOn", Kind::Bool, Some(0x18))]
 )]
+#[case::a_virtual_call_s_lookup_in_the_reader_s_vtable(
+    "    unsigned long t8 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(&in) + 0);\n    unsigned long t9 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(t8) + 120);\n    pData->mID = in.readU32();\n",
+    vec![read("mID", Kind::U32, Some(0xc))]
+)]
 #[case::a_loop_counted_by_a_member(
     "    pData->mNum = in.readU32();\n    u32 i = 0;\n    do {\n        u8* t17 = pData->mpTable;\n        t17[i] = in.readU8();\n        i += 1u;\n    } while (i < pData->mNum);\n",
     vec![read("mNum", Kind::List { element: "cRow".to_owned(), fields: vec![read("mpTable[i]", Kind::U8, None)] }, Some(0x78))]
@@ -339,6 +343,10 @@ fn a_load_core_override_gives_its_head(#[case] core: &str, #[case] head: Result<
 #[case::a_base_load_outside_the_record(
     "    this->cBase::load(in);\n",
     "`this->cBase::load`: not the record's"
+)]
+#[case::a_use_of_the_reader_s_vtable(
+    "    unsigned long t8 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(&in) + 0);\n    unsigned long t9 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(t8) + 120);\n    pData->mID = in.readU32();\n    pData->mNum = t9;\n",
+    "`pData->mNum = t9;`: a use of the reader's vtable (`t9`)"
 )]
 fn a_body_the_generator_cannot_read_is_refused_with_its_statement(
     #[case] body: &str,
