@@ -346,6 +346,15 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         layout,
     };
     let look = look::look(&reader, args.id, args.look)?;
+    if let Some(body) = look.models.first() {
+        writeln!(
+            out,
+            "inferred\t{}\tthe body model {} by the body type {}",
+            look.name,
+            body.key,
+            look.edit.body_type()
+        )?;
+    }
     let pl_parts = fetch_file(
         &Edge::PartsList {
             kind: "body".to_owned(),
