@@ -203,6 +203,29 @@ pub enum Edge {
         /// The member (`mrMotionList`…).
         member: String,
     },
+    /// A character's model in one of its slots: `body`, `hair`, `beard`, or an equipment
+    /// slot's name (`mArmorBody`…).
+    EquipModel {
+        /// The slot.
+        slot: String,
+    },
+    /// A character's edit palette or table, by what it gives: `hair`, `beard`, `items`,
+    /// `weapon resources`, `ledger`, `edit`.
+    Palette {
+        /// What the file gives.
+        kind: String,
+    },
+    /// The weapon offsets a weapon slot attaches by: `primary` or `secondary`.
+    WeaponOffset {
+        /// The table.
+        table: String,
+    },
+    /// A part list of the parts display: `body` (`rPlPartsInfo`) or `equipment`
+    /// (`rEquipPartsInfo`).
+    PartsList {
+        /// Which list.
+        kind: String,
+    },
 }
 
 impl fmt::Display for Edge {
@@ -237,6 +260,10 @@ impl fmt::Display for Edge {
             Self::OmModel => f.write_str("model"),
             Self::OmCollision => f.write_str("collision"),
             Self::OmResource { member } => f.write_str(member),
+            Self::EquipModel { slot } => write!(f, "model {slot}"),
+            Self::Palette { kind } => f.write_str(kind),
+            Self::WeaponOffset { table } => write!(f, "weapon offset {table}"),
+            Self::PartsList { kind } => write!(f, "parts list {kind}"),
         }
     }
 }

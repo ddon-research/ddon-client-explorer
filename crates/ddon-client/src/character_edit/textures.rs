@@ -80,6 +80,27 @@ impl PaletteSet {
             Self::OneOffNpc => "obj\\pl\\pl000000\\edit\\palette\\np_one\\npc_one_scar",
         }
     }
+
+    /// The set's hair model palette (`rCharacterEditModelPalette`) in `character_edit_common`,
+    /// without its extension: the record whose `mUID` is `mHair` names the hair model by its
+    /// `mPath`.
+    pub const fn hair_palette(self) -> &'static str {
+        match self {
+            Self::Player => "obj\\pl\\pl000000\\edit\\palette\\pl\\pl_hair",
+            Self::Npc => "obj\\pl\\pl000000\\edit\\palette\\np\\npc_hair",
+            Self::OneOffNpc => "obj\\pl\\pl000000\\edit\\palette\\np_one\\npc_one_hair",
+        }
+    }
+
+    /// The set's beard model palette in `character_edit_common`, without its extension: the
+    /// record whose `mUID` is `mBeard` names the beard model by its `mPath`.
+    pub const fn beard_palette(self) -> &'static str {
+        match self {
+            Self::Player => "obj\\pl\\pl000000\\edit\\palette\\pl\\pl_beard",
+            Self::Npc => "obj\\pl\\pl000000\\edit\\palette\\np\\npc_beard",
+            Self::OneOffNpc => "obj\\pl\\pl000000\\edit\\palette\\np_one\\npc_one_beard",
+        }
+    }
 }
 
 /// A texture palette's record: its `mUID` and the texture `mPath` names.
