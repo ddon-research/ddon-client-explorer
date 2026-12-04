@@ -274,8 +274,15 @@ pub(crate) fn check(args: &CheckArgs, out: &mut impl Write) -> Result<(), Failur
         .jobs
         .par_iter()
         .map(|job| {
-            let imported = read_document(&job.input, args.layout);
-            (job.input.clone(), imported.map(|imported| imported.class))
+            let checked = read_document(&job.input, args.layout).and_then(|imported| {
+                let findings = document_findings(&imported)?;
+                if findings.is_empty() {
+                    Ok(imported.class)
+                } else {
+                    Err(findings.join("; "))
+                }
+            });
+            (job.input.clone(), checked)
         })
         .collect();
     Summary::of(plan.refused, results).print_total("checked", out)
@@ -339,6 +346,16 @@ fn import_one(job: &Job, layout: Option<Layout>) -> Converted {
     inputs::write(&job.output, &imported.bytes)
         .map_err(|error| format!("{}: {error}", job.output.display()))?;
     Ok(imported.class)
+}
+
+/// What the file an imported document holds has that its load would not take as written
+/// ([`ClassInfo::findings`]).
+pub(crate) fn document_findings(imported: &document::Imported) -> Result<Vec<String>, String> {
+    catalog::by_class(imported.class).map_or(Ok(Vec::new()), |class| {
+        class
+            .findings(&imported.bytes, imported.layout)
+            .map_err(|error| error.to_string())
+    })
 }
 
 /// The file the document at `path` holds, written in memory in `layout` or the document's.

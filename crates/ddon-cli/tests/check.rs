@@ -328,3 +328,67 @@ fn a_folder_of_documents_checks_each() {
     assert!(output.starts_with("checked\t1\nfinding\t"), "{output}");
     assert!(output.contains("b.json"), "{output}");
 }
+
+/// A layout of `doors` `cSetInfoOmDoor` records (slot 7) with `reserved` reserved for them, and
+/// `blocks` `cSetInfoOmBlock` records, a kind the load creates one at a time.
+fn layout(doors: usize, reserved: u32, blocks: usize) -> Vec<u8> {
+    use ddon_client::stage_layout::set_info::{OmBlock, OmDoor};
+    use ddon_client::stage_layout::{Info, NEED_NUMS, SetInfo, SetInfos, StageLayout};
+    let mut need_nums = [0; NEED_NUMS];
+    need_nums[7] = reserved;
+    let doors = (0..doors).map(|_| Info::OmDoor(OmDoor::default()));
+    let blocks = (0..blocks).map(|_| Info::OmBlock(OmBlock::default()));
+    let records = doors
+        .chain(blocks)
+        .zip(0..)
+        .map(|(info, id)| SetInfo { id, info })
+        .collect();
+    StageLayout::V117(SetInfos { need_nums, records })
+        .write(Layout::Pc)
+        .expect("the layout writes")
+}
+
+#[rstest]
+#[case::none_reserved_and_none_held(0, 0, 0, None)]
+#[case::within_the_reservation(1, 2, 0, None)]
+#[case::at_the_reservation(2, 2, 0, None)]
+#[case::one_past_the_reservation(
+    3,
+    2,
+    0,
+    Some(
+        "records[2]: 3 cSetInfoOmDoor records, past the 2 mSetInfoNeedNums[7] reserves; raise \
+          mSetInfoNeedNums[7] to 3"
+    )
+)]
+#[case::a_kind_with_no_slot(0, 0, 3, None)]
+fn a_layout_record_past_its_reservation_is_a_finding(
+    #[case] doors: usize,
+    #[case] reserved: u32,
+    #[case] blocks: usize,
+    #[case] finding: Option<&str>,
+) {
+    let root = TempDir::new().expect("a temporary folder");
+    let bytes = layout(doors, reserved, blocks);
+    let exported = document::export(
+        &ResourceId::StageLayout.info(),
+        &bytes,
+        Layout::Pc,
+        TextForm::Json,
+        PIXELS,
+    )
+    .expect("the layout exports");
+    let input = root.path().join("st0001_s00.lot.json");
+    std::fs::write(&input, exported.document).expect("a file");
+    let (result, output) = run_args(&["check", input.to_str().expect("UTF-8")]);
+    match finding {
+        None => {
+            assert!(result.is_ok(), "{output}");
+            assert_eq!(output, "checked\t1\n");
+        }
+        Some(finding) => {
+            assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
+            assert!(output.contains(finding), "{output}");
+        }
+    }
+}
