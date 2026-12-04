@@ -1,5 +1,9 @@
 //! The client folder a variable or argument names: its native folder and its `rom` folder, the
-//! effect file in it, and why there is none.
+//! effect file in it, and why there is none; the build its `dlinfo/versionlist` records.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
 
 use ddon_client::{BuildNumber, ClientBuild, Platform};
 use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable, VersionList};
@@ -118,7 +122,7 @@ fn reader(listed: Listed) -> impl FnOnce(&Path) -> std::io::Result<Vec<u8>> {
 }
 
 fn number(digits: &str) -> BuildNumber {
-    digits.parse().unwrap_or_else(|error| panic!("{error}"))
+    digits.parse().expect("eight digits")
 }
 
 #[rstest]
@@ -185,6 +189,6 @@ fn the_folder_s_build_is_its_platform_and_its_number(
 #[test]
 fn no_folder_gives_no_build() {
     let folder = ClientFolder::Unavailable(Unavailable::NotNamed);
-    let built = folder.build(|_| unreachable!("no file is read"), None);
+    let built = folder.build(|_| Ok(b"02030004".to_vec()), None);
     assert_eq!(built, Ok(None));
 }

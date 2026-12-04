@@ -22,7 +22,11 @@ fn absent(_: &Path) -> io::Result<Vec<u8>> {
     Err(io::ErrorKind::NotFound.into())
 }
 
-/// A client folder whose versionlist holds no build number.
+//// A client folder whose versionlist holds no build number.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a read of the context, whose type returns a result"
+)]
 fn malformed(_: &Path) -> io::Result<Vec<u8>> {
     Ok(b"two point three".to_vec())
 }
@@ -79,11 +83,12 @@ fn the_flag_is_refused_where_the_folder_records_another_build(
     #[case] refused: Option<&str>,
 ) {
     let result = run_with(folder, read, args);
-    match (result, refused) {
-        (Ok(()), None) => {}
-        (Err(Failure::Refused(why)), Some(expected)) => assert_eq!(why, expected),
-        (other, _) => panic!("{other:?}, expected a refusal {refused:?}"),
-    }
+    let refusal = match result {
+        Ok(()) => None,
+        Err(Failure::Refused(why)) => Some(why),
+        Err(other) => Some(format!("{other:?}")),
+    };
+    assert_eq!(refusal.as_deref(), refused);
 }
 
 #[test]

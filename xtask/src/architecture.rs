@@ -489,7 +489,7 @@ impl PublicApi {
                     .as_ref()
                     .map_or_else(|| at.to_string(), ToString::to_string);
                 self.add(format!("{owner}.{name}"), |names| {
-                    names.visit_type(&field.ty)
+                    names.visit_type(&field.ty);
                 });
             }
         }
@@ -546,7 +546,7 @@ impl<'ast> Visit<'ast> for PublicApi {
                         .as_ref()
                         .map_or_else(|| at.to_string(), ToString::to_string);
                     self.add(format!("{owner}.{name}"), |names| {
-                        names.visit_type(&field.ty)
+                        names.visit_type(&field.ty);
                     });
                 }
             }

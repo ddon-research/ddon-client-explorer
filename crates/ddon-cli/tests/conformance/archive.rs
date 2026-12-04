@@ -65,7 +65,7 @@ fn a_model_s_document_reads_straight_from_its_archive(#[case] through: Through) 
         &Views::default(),
     )
     .expect("the model's document exports");
-    assert!(!exported.document.is_empty());
+    assert!(exported.document.starts_with(b"{"), "a JSON document");
     let size = std::fs::metadata(rom.join(archive))
         .expect("the archive is in the folder")
         .len();

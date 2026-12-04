@@ -186,22 +186,21 @@ impl Resolver<'_> {
         key: &ResourceKey,
         reading: &Reading<'_>,
     ) -> Result<Vec<Referenced>, String> {
-        let references = match key {
-            ResourceKey::Record { table, id } => deps::record_references(table, *id, reading)
+        let references = if let ResourceKey::Record { table, id } = key {
+            deps::record_references(table, *id, reading)
                 .map_err(|error| error.to_string())?
-                .ok_or_else(|| format!("no record {id} in {table}"))?,
-            _ => {
-                let bytes = self.route(key, Mode::Content).bytes?;
-                let (Some(type_id), Some(path)) = (key.type_id(), self.path_of(key)) else {
-                    return Ok(Vec::new());
-                };
-                let named = Named {
-                    type_id,
-                    path: &path,
-                    bytes: &bytes,
-                };
-                deps::references(&named, reading).map_err(|error| error.to_string())?
-            }
+                .ok_or_else(|| format!("no record {id} in {table}"))?
+        } else {
+            let bytes = self.route(key, Mode::Content).bytes?;
+            let (Some(type_id), Some(path)) = (key.type_id(), self.path_of(key)) else {
+                return Ok(Vec::new());
+            };
+            let named = Named {
+                type_id,
+                path: &path,
+                bytes: &bytes,
+            };
+            deps::references(&named, reading).map_err(|error| error.to_string())?
         };
         Ok(references
             .into_iter()

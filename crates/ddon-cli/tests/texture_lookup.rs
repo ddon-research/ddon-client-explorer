@@ -100,7 +100,7 @@ fn lookup(
     let index = ArchiveIndex::build(&source, &names, &cipher, build());
     let routes = Resolver {
         roots: vec![Box::new(folder)],
-        archives: client.then(|| ClientArchives {
+        archives: client.then_some(ClientArchives {
             index: &index,
             source: &source,
             cipher: &cipher,

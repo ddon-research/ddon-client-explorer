@@ -72,7 +72,10 @@ struct Folder {
 impl Folder {
     fn new(files: Vec<(&str, Vec<u8>)>) -> Self {
         let files = files.into_iter().map(|(path, bytes)| {
-            let name = if path.ends_with(".arc") {
+            let archive = std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("arc"));
+            let name = if archive {
                 SourceName::Archive(path.to_owned())
             } else {
                 SourceName::Loose(path.to_owned())
