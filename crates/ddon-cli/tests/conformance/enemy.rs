@@ -1,13 +1,15 @@
 //! The enemy montages: what every `.dme` holds (its counts, the groups, bytes and types its
 //! parts take), the data checks the montages rely on (reported as warnings with their
 //! counts), and two enemies' parts computed from their named files. An enemy's think data and
-//! a flying enemy's parameters, each read from its named file and written back.
+//! a flying enemy's parameters, each read from its named file and written back; each enemy
+//! linkage file, read and written back.
 
 use crate::parts::{has_extension, listed};
 use crate::support::{FamilyInfo, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::char_param_enemy::CharParamEnemy;
 use ddon_client::core::Resource;
+use ddon_client::linkage_enemy::LinkageEnemy;
 use ddon_client::model::ModelFile;
 use ddon_client::montage::parts::Part;
 use ddon_client::montage_em::{MindexEntry, ModelMontageEm, MontageBits, MontageEm};
@@ -18,7 +20,12 @@ use std::path::Path;
 
 // The enemy classes, counted by version status; the parameters cross to the PS4 and back.
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rDDOModelMontageEm", "rkThinkData", "rCharParamEnemy"],
+    versioned: &[
+        "rDDOModelMontageEm",
+        "rkThinkData",
+        "rCharParamEnemy",
+        "rLinkageEnemy",
+    ],
     same_crossed: &["rCharParamEnemy"],
     ..FamilyInfo::NONE
 };
@@ -381,5 +388,31 @@ fn a_flying_enemys_parameters_give_its_values_and_write_back() {
     };
     // A physical attack base of 170, a weight for each of ten jobs, four hover altitudes.
     assert_eq!(values, Some((170.0, 10, Some(4))));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[rstest::rstest]
+#[case::six_enemies("EM/EM022000/obj/em/em022000/le/em022000.lae", 6, 5)]
+#[case::nine_enemies("EM/EM080400/obj/em/em080400/le/em080400.lae", 9, 10)]
+#[case::no_enemy("EM/EM080500/obj/em/em080500/le/em080500.lae", 0, 3)]
+fn an_enemys_linkage_gives_its_lists_and_writes_back(
+    #[case] file: &str,
+    #[case] enemies: usize,
+    #[case] params: u8,
+) {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = LinkageEnemy::read(&bytes, Layout::Pc).expect("reads");
+    let lists = match &model {
+        LinkageEnemy::V1(lists) => Some((
+            lists.infos.0.len(),
+            lists.params.0.iter().map(|param| param.param_id).collect(),
+        )),
+        LinkageEnemy::Unknown { .. } => None,
+    };
+    // The parameter ids run from 1 up.
+    assert_eq!(lists, Some((enemies, (1..=params).collect::<Vec<u8>>())));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

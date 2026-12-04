@@ -62,6 +62,7 @@
 //! - [`item_list`] (rItemList)
 //! - [`language_res_id`] (rLanguageResIDConverter)
 //! - [`layout_group`] (rLayoutGroupParamList)
+//! - [`linkage_enemy`] (rLinkageEnemy)
 //! - [`location`] (rLocationData)
 //! - [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList)
 //! - [`material`] (rMaterial)
@@ -155,6 +156,7 @@ pub mod gui_message;
 pub mod item_list;
 pub mod language_res_id;
 pub mod layout_group;
+pub mod linkage_enemy;
 pub mod location;
 pub mod map;
 pub mod material;
