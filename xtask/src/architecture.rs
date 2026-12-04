@@ -561,7 +561,7 @@ impl<'ast> Visit<'ast> for PublicApi {
 }
 
 /// [`NO_PATH_API`]: the public items of one source `file` of a pure crate whose signature or
-/// fields name [`PATH_TYPES`]. A `pub` item of a private module counts: what the crate
+/// fields name `Path` or `PathBuf`. A `pub` item of a private module counts: what the crate
 /// re-exports is not followed.
 pub fn path_api(file: &str, text: &str) -> Result<Vec<Violation>> {
     let parsed = syn::parse_file(text).with_context(|| format!("parsing {file}"))?;
