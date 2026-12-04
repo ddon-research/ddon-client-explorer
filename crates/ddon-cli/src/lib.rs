@@ -21,6 +21,7 @@ mod index;
 mod inputs;
 mod npc;
 mod pack;
+mod render;
 mod scene;
 mod shader;
 mod sound;
@@ -96,6 +97,8 @@ enum Command {
     /// Convert models to glTF.
     #[command(subcommand)]
     Model(model::ModelCommand),
+    /// Draw a model or a glTF document into a PNG image, through a camera fitted to its bounds.
+    Render(render::RenderArgs),
     /// Convert motion lists to glTF animations and back.
     #[command(subcommand)]
     Motion(motion::MotionCommand),
@@ -246,6 +249,7 @@ where
         Command::Shader(args) => shader::run(&args, out)?,
         Command::Font(command) => font::run(&command, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
+        Command::Render(args) => render::run(&args, context, out)?,
         Command::Motion(command) => motion::run(&command, out)?,
         Command::Camera(command) => camera::run(&command, out)?,
         Command::Collision(command) => collision::run(&command, out)?,

@@ -1,0 +1,350 @@
+//! A glTF document's default scene walked into draws, materials and images.
+
+use super::{
+    Alpha, Draw, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex, Wrap,
+};
+use glam::{Mat3, Mat4, Vec3};
+use gltf::Gltf;
+use gltf::mesh::Mode;
+use gltf::texture::{MagFilter, WrappingMode};
+use std::collections::BTreeMap;
+
+/// The document's buffers, by index.
+struct Buffers(Vec<Vec<u8>>);
+
+/// The scene being built, and the document's materials and images already converted, by their
+/// index in the document.
+struct Builder<'a> {
+    input: &'a Input<'a>,
+    buffers: &'a Buffers,
+    scene: Scene,
+    materials: BTreeMap<Option<usize>, usize>,
+    images: BTreeMap<usize, Option<usize>>,
+}
+
+pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
+    let gltf = Gltf::from_slice(input.document)
+        .map_err(|error| SceneError::Document(error.to_string()))?;
+    let buffers = buffers(&gltf, input)?;
+    let mut builder = Builder {
+        input,
+        buffers: &buffers,
+        scene: Scene::default(),
+        materials: BTreeMap::new(),
+        images: BTreeMap::new(),
+    };
+    let scene = gltf
+        .document
+        .default_scene()
+        .or_else(|| gltf.document.scenes().next());
+    match scene {
+        Some(scene) => {
+            for node in scene.nodes() {
+                builder.node(&node, Mat4::IDENTITY);
+            }
+        }
+        None => builder
+            .scene
+            .notes
+            .push("the document has no scene".to_owned()),
+    }
+    Ok(builder.scene)
+}
+
+fn buffers(gltf: &Gltf, input: &Input<'_>) -> Result<Buffers, SceneError> {
+    gltf.document
+        .buffers()
+        .map(|buffer| {
+            let index = buffer.index();
+            let bytes = match buffer.source() {
+                gltf::buffer::Source::Bin => {
+                    gltf.blob.clone().ok_or_else(|| SceneError::Buffer {
+                        index,
+                        reason: "the document has no binary chunk".to_owned(),
+                    })?
+                }
+                gltf::buffer::Source::Uri(uri) => {
+                    (input.file)(uri).map_err(|reason| SceneError::Buffer { index, reason })?
+                }
+            };
+            if bytes.len() < buffer.length() {
+                return Err(SceneError::Buffer {
+                    index,
+                    reason: format!(
+                        "{} bytes where the document names {}",
+                        bytes.len(),
+                        buffer.length()
+                    ),
+                });
+            }
+            Ok(bytes)
+        })
+        .collect::<Result<_, _>>()
+        .map(Buffers)
+}
+
+impl Builder<'_> {
+    /// `node` and its children under `parent`'s transform. A skinned mesh is drawn in its bind
+    /// pose, where its vertices already are: its node's transform does not apply.
+    fn node(&mut self, node: &gltf::Node<'_>, parent: Mat4) {
+        let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
+        if let Some(mesh) = node.mesh() {
+            let transform = if node.skin().is_some() {
+                Mat4::IDENTITY
+            } else {
+                world
+            };
+            for primitive in mesh.primitives() {
+                let place = format!("mesh {} primitive {}", mesh.index(), primitive.index());
+                match self.primitive(&primitive, transform) {
+                    Ok(Some(draw)) => self.scene.draws.push(draw),
+                    Ok(None) => {}
+                    Err(why) => self.scene.notes.push(format!("{place}: {why}")),
+                }
+            }
+        }
+        for child in node.children() {
+            self.node(&child, world);
+        }
+    }
+
+    /// The primitive as a triangle list in world space; `None` for one with no triangle.
+    fn primitive(
+        &mut self,
+        primitive: &gltf::Primitive<'_>,
+        transform: Mat4,
+    ) -> Result<Option<Draw>, String> {
+        let buffers = self.buffers;
+        let reader = primitive.reader(|buffer| buffers.0.get(buffer.index()).map(Vec::as_slice));
+        let positions: Vec<[f32; 3]> = reader
+            .read_positions()
+            .ok_or("no POSITION attribute")?
+            .collect();
+        let count = positions.len();
+        let indices: Vec<u32> = match reader.read_indices() {
+            Some(indices) => indices.into_u32().collect(),
+            None => (0..u32::try_from(count).map_err(|_| "too many vertices")?).collect(),
+        };
+        let indices = triangles(primitive.mode(), &indices)?;
+        if let Some(index) = indices
+            .iter()
+            .find(|index| usize::try_from(**index).map_or(true, |index| index >= count))
+        {
+            return Err(format!("index {index} past its {count} vertices"));
+        }
+        if indices.is_empty() {
+            return Ok(None);
+        }
+        let material = self.material(&primitive.material());
+        let tex_coord = self.scene.materials.get(material).map_or(0, |material| {
+            material
+                .texture
+                .map_or(0, |_| texture_coordinate(primitive))
+        });
+        let uvs: Option<Vec<[f32; 2]>> = reader
+            .read_tex_coords(tex_coord)
+            .map(|uvs| uvs.into_f32().collect());
+        let colors: Option<Vec<[f32; 4]>> = reader
+            .read_colors(0)
+            .map(|colors| colors.into_rgba_f32().collect());
+        let normals: Vec<Vec3> = match reader.read_normals() {
+            Some(normals) => normals.map(Vec3::from).collect(),
+            None => face_normals(&positions, &indices),
+        };
+        let normal_matrix = Mat3::from_mat4(transform).inverse().transpose();
+        let vertices = (0..count)
+            .map(|at| Vertex {
+                position: transform
+                    .transform_point3(Vec3::from(positions[at]))
+                    .to_array(),
+                normal: (normal_matrix * normals.get(at).copied().unwrap_or(Vec3::Y))
+                    .normalize_or(Vec3::Y)
+                    .to_array(),
+                uv: uvs
+                    .as_ref()
+                    .and_then(|uvs| uvs.get(at).copied())
+                    .unwrap_or([0.0; 2]),
+                color: colors
+                    .as_ref()
+                    .and_then(|colors| colors.get(at).copied())
+                    .unwrap_or([1.0; 4]),
+            })
+            .collect();
+        Ok(Some(Draw {
+            vertices,
+            indices,
+            material,
+        }))
+    }
+
+    /// The index in the scene of `material`, converting it on first use.
+    fn material(&mut self, material: &gltf::Material<'_>) -> usize {
+        if let Some(index) = self.materials.get(&material.index()) {
+            return *index;
+        }
+        let converted = Material {
+            name: material.name().map(str::to_owned),
+            base_color: material.pbr_metallic_roughness().base_color_factor(),
+            texture: material
+                .pbr_metallic_roughness()
+                .base_color_texture()
+                .and_then(|info| self.texture(material, &info)),
+            alpha: match material.alpha_mode() {
+                gltf::material::AlphaMode::Opaque => Alpha::Opaque,
+                gltf::material::AlphaMode::Mask => {
+                    Alpha::Mask(material.alpha_cutoff().unwrap_or(0.5))
+                }
+                gltf::material::AlphaMode::Blend => Alpha::Blend,
+            },
+            double_sided: material.double_sided(),
+        };
+        let index = self.scene.materials.len();
+        self.scene.materials.push(converted);
+        self.materials.insert(material.index(), index);
+        index
+    }
+
+    /// A material's base colour texture; `None`, with a note, when its image is missing.
+    fn texture(
+        &mut self,
+        material: &gltf::Material<'_>,
+        info: &gltf::texture::Info<'_>,
+    ) -> Option<Texture> {
+        let texture = info.texture();
+        let image = self.image(&texture.source());
+        if image.is_none() {
+            let name = material.name().unwrap_or("(unnamed)");
+            self.scene.notes.push(format!(
+                "material {name}: its base colour texture is drawn without its image"
+            ));
+        }
+        let sampler = texture.sampler();
+        let transform = info
+            .texture_transform()
+            .map_or(UvTransform::IDENTITY, |transform| {
+                UvTransform::new(transform.offset(), transform.rotation(), transform.scale())
+            });
+        Some(Texture {
+            image: image?,
+            sampler: Sampler {
+                wrap_u: wrap(sampler.wrap_s()),
+                wrap_v: wrap(sampler.wrap_t()),
+                linear: !matches!(sampler.mag_filter(), Some(MagFilter::Nearest)),
+            },
+            transform,
+        })
+    }
+
+    /// The index in the scene of `image`, decoding it on first use; `None`, with a note, when
+    /// it cannot be had or decoded.
+    fn image(&mut self, image: &gltf::Image<'_>) -> Option<usize> {
+        if let Some(index) = self.images.get(&image.index()) {
+            return *index;
+        }
+        let decoded = self
+            .encoded(image)
+            .and_then(|bytes| (self.input.decode)(&bytes));
+        let index = match decoded {
+            Ok(decoded) => {
+                self.scene.images.push(decoded);
+                Some(self.scene.images.len() - 1)
+            }
+            Err(why) => {
+                self.scene
+                    .notes
+                    .push(format!("image {}: {why}", image.index()));
+                None
+            }
+        };
+        self.images.insert(image.index(), index);
+        index
+    }
+
+    /// The image's encoded bytes, from its buffer view or the file its URI names.
+    fn encoded(&self, image: &gltf::Image<'_>) -> Result<Vec<u8>, String> {
+        match image.source() {
+            gltf::image::Source::Uri { uri, .. } => (self.input.file)(uri),
+            gltf::image::Source::View { view, .. } => {
+                let buffer = self
+                    .buffers
+                    .0
+                    .get(view.buffer().index())
+                    .ok_or("its buffer is missing")?;
+                buffer
+                    .get(view.offset()..view.offset() + view.length())
+                    .map(<[u8]>::to_vec)
+                    .ok_or_else(|| "its buffer view is past its buffer".to_owned())
+            }
+        }
+    }
+}
+
+/// The coordinate set the primitive's base colour texture is read at, the texture transform's
+/// own set before the texture's.
+fn texture_coordinate(primitive: &gltf::Primitive<'_>) -> u32 {
+    primitive
+        .material()
+        .pbr_metallic_roughness()
+        .base_color_texture()
+        .map_or(0, |info| {
+            info.texture_transform()
+                .and_then(|transform| transform.tex_coord())
+                .unwrap_or_else(|| info.tex_coord())
+        })
+}
+
+/// The triangle list of a primitive drawn in `mode`; refused for points and lines.
+fn triangles(mode: Mode, indices: &[u32]) -> Result<Vec<u32>, String> {
+    match mode {
+        Mode::Triangles => Ok(indices.as_chunks::<3>().0.as_flattened().to_vec()),
+        Mode::TriangleStrip => Ok(indices
+            .windows(3)
+            .enumerate()
+            .flat_map(|(at, triangle)| {
+                if at % 2 == 0 {
+                    [triangle[0], triangle[1], triangle[2]]
+                } else {
+                    [triangle[1], triangle[0], triangle[2]]
+                }
+            })
+            .collect()),
+        Mode::TriangleFan => Ok(indices
+            .split_first()
+            .map_or_else(Vec::new, |(first, rest)| {
+                rest.windows(2)
+                    .flat_map(|pair| [*first, pair[0], pair[1]])
+                    .collect()
+            })),
+        Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip => {
+            Err(format!("drawn as {mode:?}, which has no triangle"))
+        }
+    }
+}
+
+/// Each vertex's normal as the sum of its triangles' faces, for a primitive with none.
+fn face_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<Vec3> {
+    let mut normals = vec![Vec3::ZERO; positions.len()];
+    for triangle in indices.as_chunks::<3>().0 {
+        // An index past the address space finds no position below, like one past the list.
+        let [a, b, c] = triangle.map(|index| usize::try_from(index).unwrap_or(usize::MAX));
+        let (Some(pa), Some(pb), Some(pc)) = (positions.get(a), positions.get(b), positions.get(c))
+        else {
+            continue;
+        };
+        let face = (Vec3::from(*pb) - Vec3::from(*pa)).cross(Vec3::from(*pc) - Vec3::from(*pa));
+        for corner in [a, b, c] {
+            if let Some(normal) = normals.get_mut(corner) {
+                *normal += face;
+            }
+        }
+    }
+    normals
+}
+
+fn wrap(mode: WrappingMode) -> Wrap {
+    match mode {
+        WrappingMode::Repeat => Wrap::Repeat,
+        WrappingMode::MirroredRepeat => Wrap::MirroredRepeat,
+        WrappingMode::ClampToEdge => Wrap::ClampToEdge,
+    }
+}
