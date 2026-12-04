@@ -1,0 +1,747 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "CharParam": {
+      "additionalProperties": false,
+      "description": "Version 10's values, in the save's order.",
+      "properties": {
+        "enemy": {
+          "$ref": "#/$defs/Enemy",
+          "description": "`mpCharParamEnemy`'s members to `mShakeRateSequence`."
+        },
+        "fly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnemyFly"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The members `cCharParamEnemyFly` adds: present exactly when `mFlgEnemyFly` is set."
+        },
+        "scale_disp_gui": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`cCharParamEnemy::mScaleDispGui`, which the save writes last."
+        }
+      },
+      "required": [
+        "enemy",
+        "scale_disp_gui"
+      ],
+      "type": "object"
+    },
+    "CharParamEnemy": {
+      "description": "An enemy parameter file: the magic, then the version that selects its layout.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 2 build loads.",
+          "properties": {
+            "V10": {
+              "$ref": "#/$defs/CharParam"
+            }
+          },
+          "required": [
+            "V10"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Enemy": {
+      "additionalProperties": false,
+      "description": "`cCharParamEnemy`'s members from `mAttackBasePhys` to `mShakeRateSequence`.",
+      "properties": {
+        "attack_base_magic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "attack_base_phys": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "attack_wep_magic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "attack_wep_phys": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "beardown_effective": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "damage_bounis_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "damage_special_adj_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "defence_base_magic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "defence_base_phys": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "defence_wep_magic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "defence_wep_phys": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "down_performance_off": {
+          "$ref": "#/$defs/Bool"
+        },
+        "enchant_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enemy_body_size_se": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enemy_link_radius_a": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enemy_link_radius_b": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enemy_link_radius_b_on": {
+          "$ref": "#/$defs/Bool"
+        },
+        "enemy_scale_base": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "enemy_scale_think_table": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "evaluation_pl_jobs": {
+          "$ref": "#/$defs/List_F32",
+          "description": "`mEvaluationPLJobs`: a weight per job, ten in the save, after their count."
+        },
+        "evaluation_pl_sex": {
+          "$ref": "#/$defs/List_F32",
+          "description": "`mEvaluationPLSex`: a weight per sex, two in the save, after their count."
+        },
+        "fall_damage_check_height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "guard_attack_base": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "guard_counter": {
+          "items": {
+            "$ref": "#/$defs/GuardCounter"
+          },
+          "maxItems": 10,
+          "minItems": 10,
+          "type": "array"
+        },
+        "guard_defence_base": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "guard_defence_wep": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "guard_reaction_check_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hangd_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_disp_down_guage": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_none_adbantage_bgm": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_shaked_action_enemy": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_use_enchant": {
+          "$ref": "#/$defs/Bool"
+        },
+        "jump_attack_speed": {
+          "items": {
+            "$ref": "#/$defs/JumpAttackSpeed"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "power": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "push_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "return_territory_cont_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "scr_adjust_size": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scr_adjust_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shake_cure_rate_rage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shake_rate_sequence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shrink_bounis_shake_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "think_mgr_scale_param": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_motion_blend_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "use_motion_history": {
+          "$ref": "#/$defs/Bool"
+        },
+        "use_motion_history_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weapon_type_se": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "attack_base_phys",
+        "attack_base_magic",
+        "attack_wep_phys",
+        "attack_wep_magic",
+        "defence_base_phys",
+        "defence_base_magic",
+        "defence_wep_phys",
+        "defence_wep_magic",
+        "power",
+        "weight",
+        "guard_attack_base",
+        "guard_defence_base",
+        "guard_defence_wep",
+        "weapon_type_se",
+        "enemy_body_size_se",
+        "push_group",
+        "scr_adjust_type",
+        "scr_adjust_size",
+        "shake_cure_rate_rage",
+        "jump_attack_speed",
+        "fall_damage_check_height",
+        "use_motion_blend_num",
+        "use_motion_history",
+        "use_motion_history_num",
+        "return_territory_cont_time",
+        "beardown_effective",
+        "guard_counter",
+        "guard_reaction_check_type",
+        "enemy_scale_base",
+        "enemy_scale_think_table",
+        "is_shaked_action_enemy",
+        "hangd_type",
+        "think_mgr_scale_param",
+        "enemy_link_radius_a",
+        "enemy_link_radius_b_on",
+        "enemy_link_radius_b",
+        "evaluation_pl_jobs",
+        "evaluation_pl_sex",
+        "down_performance_off",
+        "is_disp_down_guage",
+        "is_none_adbantage_bgm",
+        "is_use_enchant",
+        "enchant_type",
+        "damage_special_adj_type",
+        "damage_bounis_flag",
+        "shrink_bounis_shake_rate",
+        "shake_rate_sequence"
+      ],
+      "type": "object"
+    },
+    "EnemyFly": {
+      "additionalProperties": false,
+      "description": "The members `cCharParamEnemyFly` adds, in the save's order.",
+      "properties": {
+        "fly_altitude": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "fly_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hover_altitude": {
+          "$ref": "#/$defs/List_F32",
+          "description": "`mHoverAltitude`: an altitude per hover level, four in the save, after their count."
+        },
+        "hover_level_max": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "hover_level_range": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "hover_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "hover_speed",
+        "hover_altitude",
+        "hover_level_max",
+        "hover_level_range",
+        "fly_speed",
+        "fly_altitude"
+      ],
+      "type": "object"
+    },
+    "GuardCounter": {
+      "additionalProperties": false,
+      "description": "`cCharParamEnemy::cGuardCounter`: a guard counter's times and its chance in percent.",
+      "properties": {
+        "percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "times": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "times",
+        "percent"
+      ],
+      "type": "object"
+    },
+    "JumpAttackSpeed": {
+      "additionalProperties": false,
+      "description": "`cCharParamEnemy::cJumpAttackSpeed`: one jump attack's speeds and gravity.",
+      "properties": {
+        "gravity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is_valid": {
+          "$ref": "#/$defs/Bool"
+        },
+        "speed_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "speed_z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "is_valid",
+        "speed_z",
+        "speed_y",
+        "gravity"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List_F32": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+            "type": "string"
+          }
+        ],
+        "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+      },
+      "type": "array"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rCharParamEnemy"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "char_param_enemy": {
+              "$ref": "#/$defs/CharParamEnemy"
+            }
+          },
+          "required": [
+            "char_param_enemy"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rCharParamEnemy",
+  "type": "object"
+}

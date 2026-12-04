@@ -1,7 +1,8 @@
 //! The GUI classes: their files are counted by version status, the fonts (whose PS4 layout is
 //! the PC's) cross to the PS4 and back, the browser font's texture has a glyph in the cell of
 //! each slot and nothing in the others, and two screens, the title and the EXP gauge, export to
-//! JSON and YAML with their trees whole and import back byte for byte.
+//! JSON and YAML with their trees whole and import back byte for byte. The button font's icons
+//! are read from their named file and written back.
 
 use crate::support::{FamilyInfo, format_of, rom, walked};
 use ddon_cli::document::TextForm;
@@ -12,13 +13,43 @@ use ddon_client::browser_font::{
 use ddon_client::core::Resource;
 use ddon_client::gui::Gui;
 use ddon_client::gui_font::GuiFont;
+use ddon_client::gui_icon_info::{GuiIconInfo, IconInfo};
 use std::path::PathBuf;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &[GuiFont::CLASS, BrowserFont::CLASS, Gui::CLASS],
-    same_crossed: &[GuiFont::CLASS, BrowserFont::CLASS],
+    versioned: &[
+        GuiFont::CLASS,
+        BrowserFont::CLASS,
+        Gui::CLASS,
+        GuiIconInfo::CLASS,
+    ],
+    same_crossed: &[GuiFont::CLASS, BrowserFont::CLASS, GuiIconInfo::CLASS],
     ..FamilyInfo::NONE
 };
+
+#[test]
+fn the_button_fonts_icons_give_their_names_and_codes_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "ui/gui_cmn/ui/00_font/ddobtn.gii";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = GuiIconInfo::read(&bytes, Layout::Pc).expect("reads");
+    let icons = match &model {
+        GuiIconInfo::V10000(infos) => Some(&infos.icons),
+        GuiIconInfo::Unknown { .. } => None,
+    };
+    let named = |icon: &IconInfo| {
+        (icon.icon_name.as_bytes().to_vec(), icon.code)
+    };
+    // 126 icons, from `KB_1` at the code 0x31 to `KB_Num9`.
+    assert_eq!(icons.map(Vec::len), Some(126));
+    let first = icons.and_then(|icons| icons.first()).map(named);
+    assert_eq!(first, Some((b"KB_1".to_vec(), 0x31)));
+    let last = icons.and_then(|icons| icons.last()).map(named);
+    assert_eq!(last.map(|(name, _)| name), Some(b"KB_Num9".to_vec()));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
 
 /// The browser font's files, `fontjpn00` holding the first [`SLOTS_PER_FILE`] slots and
 /// `fontjpn01` the rest: each slot's glyph cell has coverage on its page, and every other cell
