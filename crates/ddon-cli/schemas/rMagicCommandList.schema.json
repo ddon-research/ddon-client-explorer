@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "CommandList": {
+      "additionalProperties": false,
+      "description": "`cMagicCommandList` as a file holds it: the commands of each difficulty.",
+      "properties": {
+        "easy": {
+          "$ref": "#/$defs/List_MagicCommand"
+        },
+        "hard": {
+          "$ref": "#/$defs/List_MagicCommand"
+        },
+        "normal": {
+          "$ref": "#/$defs/List_MagicCommand"
+        }
+      },
+      "required": [
+        "easy",
+        "normal",
+        "hard"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List_CommandList": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CommandList"
+      },
+      "type": "array"
+    },
+    "List_MagicCommand": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/MagicCommand"
+      },
+      "type": "array"
+    },
+    "MagicCommand": {
+      "additionalProperties": false,
+      "description": "`cMagicCommand` as a file holds it.",
+      "properties": {
+        "degree": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`mDegree`: the stick's direction, in degrees."
+        }
+      },
+      "required": [
+        "degree"
+      ],
+      "type": "object"
+    },
+    "MagicCommandList": {
+      "additionalProperties": false,
+      "description": "A chant command file: the command lists, behind their count.",
+      "properties": {
+        "lists": {
+          "$ref": "#/$defs/List_CommandList",
+          "description": "`mMagicCommandList`: the command lists, in the file's order."
+        }
+      },
+      "required": [
+        "lists"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rMagicCommandList"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "additionalProperties": false,
+          "properties": {
+            "magic_command_list": {
+              "$ref": "#/$defs/MagicCommandList"
+            }
+          },
+          "required": [
+            "magic_command_list"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rMagicCommandList",
+  "type": "object"
+}

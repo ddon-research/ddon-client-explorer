@@ -101,9 +101,9 @@ fn a_boss_music_record_is_its_enemy_its_music_then_its_request() {
 
 #[rstest]
 #[case::empty(&[], 16)]
-#[case::an_ability_without_parameters(&[&[]], 16 + 4)]
-#[case::one(&[&[1]], 16 + 4 + 12 + 8)]
-#[case::many(&[&[2, 0], &[], &[6]], 16 + 3 * 4 + 3 * 12 + 8 * 8)]
+#[case::an_ability_without_parameters(&[&[][..]], 16 + 4)]
+#[case::one(&[&[1][..]], 16 + 4 + 12 + 8)]
+#[case::many(&[&[2, 0][..], &[], &[6]], 16 + 3 * 4 + 3 * 12 + 8 * 8)]
 fn an_ability_list_round_trips_and_keeps_its_buffer_size(
     #[case] levels: &[&[u8]],
     #[case] len: usize,
@@ -161,7 +161,7 @@ fn a_command_list_is_its_easy_its_normal_then_its_hard_commands() {
     Error::Truncated { what: "rSoundBossBgm", at: 0 }
 )]
 #[case::a_boss_music_count_past_the_end(
-    SoundBossBgm::read(&set_word(boss_bgms(1).write(Layout::Pc).expect("writes"), 8, 2), Layout::Pc).err(),
+    SoundBossBgm::read(&set_word(boss_bgms(1).write(Layout::Pc).expect("writes"), 8, 20), Layout::Pc).err(),
     Error::Truncated { what: "a list's count", at: 8 }
 )]
 #[case::a_byte_after_the_boss_music(
