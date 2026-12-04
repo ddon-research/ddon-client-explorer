@@ -159,3 +159,37 @@ pub enum Info {
     #[brw(magic = 26i32)]
     OmBreakTarget(OmBreakTarget),
 }
+
+impl Info {
+    /// The `cSetInfoOm` base of a record of an object kind, `None` for another kind.
+    pub fn om(&self) -> Option<&Om> {
+        use Info as I;
+        Some(match self {
+            I::Om(om) => om,
+            I::OmGather(kind) => &kind.om,
+            I::OmLadder(kind) => &kind.om,
+            I::OmWarp(kind) => &kind.om,
+            I::OmTreasureBox(kind) => &kind.om,
+            I::OmBoard(kind) => &kind.om,
+            I::OmCtrl(kind) => &kind.om,
+            I::OmElfSw(kind) => &kind.om,
+            I::OmFall(kind) => &kind.om,
+            I::OmLever(kind) => &kind.om,
+            I::OmRange(kind) => &kind.om,
+            I::OmText(kind) => &kind.om,
+            I::OmWall(kind) => &kind.om,
+            I::OmHakuryuu(kind) => &kind.om,
+            I::OmDoor(kind) => &kind.om,
+            I::OmBowlOfLife(kind) => &kind.om,
+            I::OmNav(kind) => &kind.om,
+            I::OmHeal(kind) => &kind.om,
+            I::OmBadStatus(kind) => &kind.om,
+            I::OmBlock(kind) => &kind.om,
+            I::OmEx(kind) => &kind.om,
+            I::OmOldDoor(kind) => &kind.om,
+            I::OmOneWay(kind) => &kind.om,
+            I::OmBreakTarget(kind) => &kind.om,
+            I::Enemy(_) | I::Npc(_) | I::GeneralPoint(_) => return None,
+        })
+    }
+}
