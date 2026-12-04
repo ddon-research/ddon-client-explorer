@@ -10,6 +10,7 @@
 //! are the same bytes.
 
 pub mod colors;
+pub mod face;
 pub mod textures;
 
 use crate::core::model;
