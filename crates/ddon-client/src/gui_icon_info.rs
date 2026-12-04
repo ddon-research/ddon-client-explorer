@@ -129,10 +129,6 @@ fn read_icons(info_num: u32) -> BinResult<Vec<IconInfo>> {
 }
 
 /// The icons' codes, the name buffer's size and their names, or nothing for no icon.
-#[expect(
-    clippy::ptr_arg,
-    reason = "binrw's write_with passes the field by reference"
-)]
 #[binrw::writer(writer, endian)]
 fn write_icons(icons: &Vec<IconInfo>) -> BinResult<()> {
     if icons.is_empty() {
