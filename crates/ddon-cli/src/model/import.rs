@@ -72,7 +72,7 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
             sidecar.format
         )));
     }
-    let gltf = gltf::Gltf::from_slice(source.document)
+    let gltf = crate::gltf_read::from_slice(source.document)
         .map_err(|error| refused(format!("the glTF document does not read: {error}")))?;
     let document = &gltf.document;
     check_digest(document, sidecar)?;
@@ -164,7 +164,7 @@ fn check_digest(document: &gltf::Document, sidecar: &Sidecar) -> Result<(), Impo
 }
 
 /// Each buffer's bytes: the `.glb` file's own, a `data:` URI's or the file a URI names.
-pub(super) fn buffers(
+pub(crate) fn buffers(
     gltf: &gltf::Gltf,
     file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<Vec<u8>>, ImportError> {
