@@ -257,9 +257,10 @@ fn index_counts_the_tree_s_records_and_reuses_its_cache(
     assert!(result.is_ok(), "{output}");
     let lines: Vec<&str> = output.lines().collect();
     assert_eq!(
-        lines[..5],
+        lines[..6],
         [
             "archives\t1",
+            "loose\t0",
             "id lists\t1",
             "records\t2",
             "kept\t2\t2 extensions",
@@ -270,6 +271,22 @@ fn index_counts_the_tree_s_records_and_reuses_its_cache(
         .iter()
         .any(|line| line.starts_with("unindexed\tbad.arc\t"));
     assert_eq!(bad, lists_the_bad_archive, "{output}");
-    let last = lines.last().copied();
-    assert_eq!(last.filter(|line| line.starts_with("tables")), tables);
+    let found = lines
+        .iter()
+        .copied()
+        .find(|line| line.starts_with("tables"));
+    assert_eq!(found, tables);
+    // A rescan names the archives the cache has no table of: the bad archive, whose table
+    // never reads, each time.
+    let added: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.starts_with("added\t"))
+        .collect();
+    let expected: &[&str] = if matches!(runs, Runs::Rescan) {
+        &["added\tbad.arc"]
+    } else {
+        &[]
+    };
+    assert_eq!(added, expected);
 }
