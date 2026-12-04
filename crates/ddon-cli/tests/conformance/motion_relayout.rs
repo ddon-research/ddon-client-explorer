@@ -20,7 +20,7 @@ use gltf::json::animation::Property;
 use std::collections::BTreeMap;
 
 const CO: &str = "npc/npc_co_full/obj/np/np400000/motion/np400000_co/np400000_co.lmt";
-const SHARING: &str = "EM/EM030105/obj/em/em030105/motion/em030105_co/em030105_co.lmt";
+const GOBLIN: &str = "EM/EM010100/obj/em/em010100/motion/em010100_co/em010100_co.lmt";
 
 fn read(rom: &std::path::Path, path: &str) -> (Vec<u8>, MotionList) {
     let bytes = std::fs::read(rom.join(path)).expect("the list reads");
@@ -298,21 +298,105 @@ fn rows(motions: &Motions) -> [(&'static str, TrackEdit); 5] {
     ]
 }
 
+/// The `MOTION_INFO` file offset of each motion of `motions`, by table entry.
+fn info_offsets(motions: &Motions) -> Vec<Option<u32>> {
+    (0..motions.motions.len())
+        .map(|entry| {
+            motions
+                .motion(entry)
+                .expect("reads")
+                .map(|motion| motion.info_offset())
+        })
+        .collect()
+}
+
 #[test]
-fn a_motion_sharing_its_tracks_is_refused_by_name() {
+fn an_edited_goblin_motion_that_shares_its_tracks_gets_its_own() {
     let Some(rom) = rom() else {
         return;
     };
-    let (_, list) = read(&rom, SHARING);
-    let error = list
+    let (bytes, list) = read(&rom, GOBLIN);
+    assert_eq!(
+        list.with_edits(&[]).map(|relaid| relaid.bytes),
+        Ok(bytes.clone())
+    );
+    let before = v67(&bytes);
+    let sharers: Vec<usize> = (0..before.motions.len())
+        .filter(|&entry| {
+            before
+                .motion(entry)
+                .expect("reads")
+                .is_some_and(|motion| motion.duplicate & 1 != 0)
+        })
+        .collect();
+    assert_eq!(sharers, [5, 6, 24, 36, 37, 38]);
+    let edited = sharers[0];
+    let track = tracks(&before, edited)
+        .iter()
+        .position(|track| track.kind.is_rotation() && !track.keys().expect("keys").is_empty())
+        .expect("a keyed rotation");
+    let turned: Vec<FrameValue> = frame_values(&tracks(&before, edited)[track])
+        .into_iter()
+        .map(|key| FrameValue {
+            frame: key.frame,
+            value: (glam::Quat::from_array(key.value) * glam::Quat::from_rotation_x(0.2))
+                .to_array(),
+        })
+        .collect();
+    let relaid = list
         .with_edits(&[TrackEdit {
-            motion: 5,
-            track: 0,
-            change: Change::Constant([0.0, 0.0, 0.0, 1.0]),
+            motion: edited,
+            track,
+            change: Change::Keys(turned),
         }])
-        .expect_err("refused");
-    eprintln!("conformance: motion relayout: em030105_co motion 5: {error}");
-    assert!(error.to_string().contains("D_MOTION"));
+        .expect("the sharer's edit is written");
+    let after = v67(&relaid.bytes);
+    for entry in (0..before.motions.len()).filter(|&entry| entry != edited) {
+        let (old, new) = (
+            before.motion(entry).expect("reads"),
+            after.motion(entry).expect("reads"),
+        );
+        let Some((old, new)) = old.zip(new) else {
+            continue;
+        };
+        assert_eq!(
+            (old.duplicate, old.param_offset(), old.info_offset()),
+            (new.duplicate, new.param_offset(), new.info_offset()),
+            "motion {entry}"
+        );
+        let keys = |motions: &Motions| -> Vec<Vec<u8>> {
+            tracks(motions, entry)
+                .iter()
+                .map(|track| track.key_bytes().expect("keys").to_vec())
+                .collect()
+        };
+        assert_eq!(keys(&before), keys(&after), "motion {entry}");
+    }
+    let info = info_offsets(&before)[edited].expect("the sharer") as usize;
+    let differing: Vec<usize> = bytes
+        .iter()
+        .zip(&relaid.bytes)
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(at, _)| at)
+        .collect();
+    assert!(
+        differing
+            .iter()
+            .all(|&at| (info..info + 0x3c).contains(&at)),
+        "bytes before the old end outside the sharer's MOTION_INFO: {:?}",
+        &differing[..differing.len().min(8)]
+    );
+    let motion = after.motion(edited).expect("reads").expect("the sharer");
+    eprintln!(
+        "conformance: motion relayout: em010100_co motion {edited} track {track}: {} bytes \
+         appended, its MOTION_PARAMs at 0x{:x}, duplicate {}, {} other motions unchanged",
+        relaid.bytes.len() - bytes.len(),
+        motion.param_offset(),
+        motion.duplicate,
+        info_offsets(&before).iter().flatten().count() - 1
+    );
+    assert_eq!(motion.duplicate & 1, 0);
 }
 
 /// np400000_co's motion 6 exported with no model, its track 3's channel keyed again at
