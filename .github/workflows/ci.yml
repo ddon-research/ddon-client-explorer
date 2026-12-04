@@ -38,8 +38,13 @@ jobs:
       # fails a tool it has no manifest for instead of building or fetching it unchecked.
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny,cargo-llvm-cov,ast-grep
+          tool: cargo-deny,cargo-llvm-cov
           fallback: none
+
+      # install-action has no manifest for ast-grep, so it is built from crates.io with its
+      # lockfile; rust-cache keeps ~/.cargo/bin, so later runs reuse the binary.
+      - name: Install ast-grep
+        run: cargo install --locked ast-grep
 
       - name: Lint (fmt, clippy -D warnings, ast-grep, the file-size pin)
         run: cargo xtask lint
