@@ -1,5 +1,78 @@
 {
   "$defs": {
+    "Animation": {
+      "additionalProperties": false,
+      "description": "`nDraw::Animation::ANIMATION`.",
+      "properties": {
+        "cbuffers": {
+          "description": "`cbuffers`: the constant buffers' handles, `cbuffer_num` of them.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "crc": {
+          "description": "`crc`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "length": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "params": {
+          "description": "`params`: `param_num` of them.",
+          "items": {
+            "$ref": "#/$defs/Param"
+          },
+          "type": "array"
+        },
+        "repeat": {
+          "description": "`repeat`, 1 bit.",
+          "type": "boolean"
+        },
+        "run": {
+          "description": "`run`, 1 bit.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "length",
+        "repeat",
+        "run",
+        "crc",
+        "cbuffers",
+        "params"
+      ],
+      "type": "object"
+    },
+    "AnimationList": {
+      "additionalProperties": false,
+      "description": "A material's animation list.",
+      "properties": {
+        "animations": {
+          "description": "The `ANIMATION`s, `animation_num` of them.",
+          "items": {
+            "$ref": "#/$defs/Animation"
+          },
+          "type": "array"
+        },
+        "fill": {
+          "contentEncoding": "base64",
+          "description": "The bytes after the list, to its last `0xcd`, which its last PARAM's keys run into past\n`animation_bufsize`; none for most lists.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "animations",
+        "fill"
+      ],
+      "type": "object"
+    },
     "ClassName": {
       "additionalProperties": false,
       "description": "A material class and the technique that draws it.",
@@ -224,7 +297,7 @@
     },
     "MaterialInfo": {
       "additionalProperties": false,
-      "description": "`rMaterial::MATERIAL_INFO`, its bit fields apart.",
+      "description": "`rMaterial::MATERIAL_INFO` with the blocks its offsets point to, its bit fields apart; the\nwriter computes `state_bufsize`, `state_num`, `animation_bufsize` and the two offsets.",
       "properties": {
         "alphatest": {
           "description": "`alphatest`, 1 bit.",
@@ -244,15 +317,16 @@
           "minimum": 0,
           "type": "integer"
         },
-        "animation_bufsize": {
-          "description": "The size of its animation list in [`Materials::data`], as the file holds it.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "animation_list": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`animation_list`: the animation list's offset in [`Materials::data`], `None` for none."
+        "animation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationList"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`animation_list`: the animation list, its size `animation_bufsize`; `None` for a null\npointer."
         },
         "blend_factor": {
           "items": {
@@ -270,6 +344,7 @@
           "type": "array"
         },
         "bsstate": {
+          "description": "`bsstate`, an `SO_HANDLE`.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -286,6 +361,7 @@
           "type": "integer"
         },
         "dsstate": {
+          "description": "`dsstate`, an `SO_HANDLE`.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -336,26 +412,14 @@
           "type": "boolean"
         },
         "rsstate": {
+          "description": "`rsstate`, an `SO_HANDLE`.",
           "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "state_bufsize": {
-          "description": "The size of its state block in [`Materials::data`], as the file holds it.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "state_num": {
-          "description": "`state_num`, 12 bits: the STATEs of its state block, as the file holds it.",
-          "format": "uint16",
-          "maximum": 65535,
           "minimum": 0,
           "type": "integer"
         },
         "states": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`states`: the state block's offset in [`Materials::data`], `None` for a null pointer."
+          "$ref": "#/$defs/StateBlock",
+          "description": "`states`: the state block, its STATEs `state_num` and its size `state_bufsize`."
         },
         "stencil_ref": {
           "description": "`stencil_ref`, 8 bits.",
@@ -372,11 +436,9 @@
       "required": [
         "dti",
         "name",
-        "state_bufsize",
         "bsstate",
         "dsstate",
         "rsstate",
-        "state_num",
         "reserved1",
         "id",
         "fog",
@@ -391,9 +453,7 @@
         "layer_id",
         "deferred_lighting",
         "blend_factor",
-        "animation_bufsize",
-        "states",
-        "animation_list"
+        "states"
       ],
       "type": "object"
     },
@@ -428,14 +488,10 @@
     },
     "Materials": {
       "additionalProperties": false,
-      "description": "Version 34's header after `version`, its tables and the data they point into.",
+      "description": "Version 34's header after `version`, its tables and each material's blocks.",
       "properties": {
-        "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The state blocks and animation lists the materials point into, from the end of the\nmaterial table to the end of the file."
-        },
         "materials": {
-          "description": "The `MATERIAL_INFO` table.",
+          "description": "The `MATERIAL_INFO` table, each material with its state block and animation list.",
           "items": {
             "$ref": "#/$defs/MaterialInfo"
           },
@@ -458,8 +514,67 @@
       "required": [
         "shader_version",
         "textures",
-        "materials",
-        "data"
+        "materials"
+      ],
+      "type": "object"
+    },
+    "NameKind": {
+      "description": "What a raw value stands for.",
+      "oneOf": [
+        {
+          "const": "stage",
+          "description": "A stage number (`mStageNo`).",
+          "type": "string"
+        },
+        {
+          "const": "quest",
+          "description": "A quest id (`mQuestId`).",
+          "type": "string"
+        }
+      ]
+    },
+    "Named": {
+      "additionalProperties": false,
+      "description": "A raw value's name: the message that names it, where it is, and its translation.",
+      "properties": {
+        "english": {
+          "description": "The translation's English text of the message.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gmd": {
+          "description": "The message file, its path in the client folder.",
+          "type": "string"
+        },
+        "japanese": {
+          "description": "The translation's Japanese text of the message.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/NameKind",
+          "description": "What the value is."
+        },
+        "message": {
+          "description": "The message's index in it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "The message's text in the client."
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "gmd",
+        "message"
       ],
       "type": "object"
     },
@@ -536,14 +651,49 @@
       ],
       "type": "object"
     },
-    "RelOffset": {
-      "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
-      "format": "uint32",
-      "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+    "Param": {
+      "additionalProperties": false,
+      "description": "`nDraw::Animation::PARAM` and its keys.",
+      "properties": {
+        "handle": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interpolate": {
+          "description": "`interpolate`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key_num": {
+          "description": "`key_num`, 24 bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keys": {
+          "contentEncoding": "base64",
+          "description": "The keys, to the next object or the list's end.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`type`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "handle",
+        "kind",
+        "interpolate",
+        "key_num",
+        "keys"
+      ],
+      "type": "object"
     },
     "Rest": {
       "contentEncoding": "base64",
@@ -591,6 +741,29 @@
         "index",
         "value",
         "handle"
+      ],
+      "type": "object"
+    },
+    "StateBlock": {
+      "additionalProperties": false,
+      "description": "A material's state block: its STATEs and the constant buffers their values point into.",
+      "properties": {
+        "constants": {
+          "contentEncoding": "base64",
+          "description": "The constant buffers' words, from the 16-byte boundary after the STATEs to the block's\nend; none for a block that ends at its STATEs.",
+          "type": "string"
+        },
+        "states": {
+          "description": "The STATEs, `state_num` of them.",
+          "items": {
+            "$ref": "#/$defs/State"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "states",
+        "constants"
       ],
       "type": "object"
     },
@@ -868,6 +1041,16 @@
         "class"
       ],
       "type": "object"
+    },
+    "enriched": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Named"
+      },
+      "description": "What the values' stage numbers and quest ids stand for, each by its place in the\ndocument; a view of `data` the import ignores.",
+      "type": [
+        "object",
+        "null"
+      ]
     },
     "layout": {
       "$ref": "#/$defs/Layout"

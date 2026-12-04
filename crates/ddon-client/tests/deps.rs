@@ -4,13 +4,14 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client::core::{RelOffset, Resource, Rest};
+use ddon_client::core::{Resource, Rest};
 use ddon_client::deps::{
     EFFECT_FILE, Edge, Named, Need, Reading, Reference, ResourceKey, names_references, references,
 };
 use ddon_client::dti::ResPathId;
 use ddon_client::material::{
-    Material, MaterialInfo, Materials, TextureData, TextureInfo, name_hash,
+    Material, MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo,
+    name_hash,
 };
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{CBUFFER, ConstantBuffer, Effect, Object, ObjectBody};
@@ -25,10 +26,6 @@ const TEXTURE: u32 = 0x241f_5deb;
 /// A material file of `textures` (each a class and a path) whose one material's one state
 /// samples the first through the effect file's object 2.
 fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
-    let mut state = Vec::new();
-    state.extend(3u32.to_le_bytes());
-    state.extend(1u32.to_le_bytes());
-    state.extend(2u32.to_le_bytes());
     let materials = Materials {
         shader_version: 0,
         textures: textures
@@ -44,11 +41,9 @@ fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
         materials: vec![MaterialInfo {
             dti: 0x7a11_6358,
             name: name_hash(b"body"),
-            state_bufsize: 12,
             bsstate: 0,
             dsstate: 0,
             rsstate: 0,
-            state_num: 1,
             reserved1: false,
             id: 0,
             fog: false,
@@ -63,11 +58,18 @@ fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
             layer_id: 0,
             deferred_lighting: false,
             blend_factor: [1.0; 4],
-            animation_bufsize: 0,
-            states: RelOffset(Some(0)),
-            animation_list: RelOffset(None),
+            states: StateBlock {
+                states: vec![State {
+                    kind: StateKind::Texture,
+                    group: 0,
+                    index: 0,
+                    value: 1,
+                    handle: 2,
+                }],
+                constants: vec![],
+            },
+            animation: None,
         }],
-        data: Rest(state),
     };
     Material::V34(materials)
         .write(Layout::Pc)

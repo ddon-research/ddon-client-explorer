@@ -12,16 +12,16 @@ use ddon_client::container::{
     Archive, Cipher, Ciphering, Entry, EntryName, Recompression, ResourceArchive,
 };
 use ddon_client::core::{Resource, Rest};
-use ddon_client::motion_list::{MotionList, Motions};
+use ddon_client::material::{Material, Materials};
 use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
 use rstest::rstest;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// rAIFSM's DTI id, rMotionList's, rAIConditionTree's (a class with no reader), and one
+/// rAIFSM's DTI id, rMaterial's, rAIConditionTree's (a class with no reader), and one
 /// the DTI table does not know.
 const FSM: u32 = 0x66b4_5610;
-const LIST: u32 = 0x7682_0d81;
+const LIST: u32 = 0x2749_c8a8;
 const TREE: u32 = 0x785e_6622;
 const NO_CLASS: u32 = 1;
 /// rArchive's DTI id.
@@ -32,7 +32,6 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
     let files: &[&str] = match root.to_str() {
         Some("no_archive") => &[],
         Some("one_class") => &["fsm2.arc"],
-        Some("a_region") => &["list.arc"],
         Some("kept_whole") => &["old.arc"],
         Some("not_read") => &["bad.arc"],
         Some("unread") => &["tree.arc", "noclass.arc"],
@@ -56,19 +55,20 @@ fn fsm() -> Vec<u8> {
     .expect("the XFS writes")
 }
 
-/// An rMotionList file with no motion and `data` after its table.
-fn list(data: &[u8]) -> Vec<u8> {
-    MotionList::V67(Motions {
-        motions: vec![],
-        data: Rest(data.to_vec()),
+/// An rMaterial file with no texture or material.
+fn list() -> Vec<u8> {
+    Material::V34(Materials {
+        shader_version: 0,
+        textures: vec![],
+        materials: vec![],
     })
     .write(Layout::Pc)
     .expect("the list writes")
 }
 
-/// An rMotionList file of a version with no layout.
+/// An rMaterial file of a version with no layout.
 fn old() -> Vec<u8> {
-    MotionList::Unknown {
+    Material::Unknown {
         version: 99,
         bytes: Rest(vec![7; 6]),
     }
@@ -102,7 +102,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
     match path.file_stem().and_then(|name| name.to_str()) {
         Some("q") => Ok(fsm()),
         Some("fsm2") => archive(&[(FSM, fsm()), (FSM, fsm())]),
-        Some("list") => archive(&[(LIST, list(&[1, 2, 3]))]),
+        Some("list") => archive(&[(LIST, list())]),
         Some("old") => archive(&[(LIST, old())]),
         Some("bad") => archive(&[(FSM, vec![1, 2, 3])]),
         Some("tree") => archive(&[(TREE, vec![1, 2, 3, 4])]),
@@ -111,11 +111,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
             (ARCHIVE, archive(&[(FSM, fsm()), (TREE, vec![1])])?),
             (ARCHIVE, vec![1, 2, 3]),
         ]),
-        Some("mixed") => archive(&[
-            (FSM, fsm()),
-            (TREE, vec![1, 2]),
-            (LIST, list(&[1, 2, 3, 4, 5])),
-        ]),
+        Some("mixed") => archive(&[(FSM, fsm()), (TREE, vec![1, 2]), (LIST, list())]),
         _ => Err(io::Error::other("no such file")),
     }
 }
@@ -177,14 +173,9 @@ const fn unread(
 #[rstest]
 #[case::no_archive("no_archive", vec![], vec![])]
 #[case::one_class("one_class", vec![deep("rAIFSM", 2)], vec![])]
-#[case::a_region(
-    "a_region",
-    vec![Line { level: Some(Level::Framed), region: Some(3), ..deep("rMotionList", 1) }],
-    vec![]
-)]
 #[case::an_entry_kept_whole(
     "kept_whole",
-    vec![Line { level: Some(Level::Carried), carried: 1, ..deep("rMotionList", 1) }],
+    vec![Line { level: Some(Level::Carried), carried: 1, ..deep("rMaterial", 1) }],
     vec![]
 )]
 #[case::an_entry_that_does_not_read(
@@ -201,7 +192,7 @@ const fn unread(
     "summed",
     vec![
         deep("rAIFSM", 3),
-        Line { level: Some(Level::Framed), region: Some(8), ..deep("rMotionList", 2) },
+        deep("rMaterial", 2),
     ],
     vec![unread(TREE, Some("rAIConditionTree"), 1, 2)]
 )]
@@ -249,7 +240,7 @@ fn every_entry_is_read_by_the_class_its_id_names(
     "summed",
     Entries::ReadByClass,
     0,
-    "lead: classes read 3 of 4; classes writing back 3; files carried 0; classes framed 1"
+    "lead: classes read 3 of 4; classes writing back 3; files carried 0; classes framed 0"
 )]
 #[case::an_entry_kept_whole_does_not_write_back(
     "kept_whole",
@@ -281,8 +272,8 @@ fn the_lead_numbers_count_the_entries_read(
     "entry\tclass\tformat\tentries\tread\tround trip\tlevel\tcarried\tregion bytes\tfirst failure"
 )]
 #[case::a_class("summed", "entry\trAIFSM\tXFS\t3\t3\t3\tload-deep\t0\t-\t-")]
-#[case::a_class_with_a_region("summed", "entry\trMotionList\tclass\t2\t2\t2\tframed\t0\t8\t-")]
-#[case::the_total("summed", "entry\ttotal\t-\t5\t5\t5\t-\t0\t8\t-")]
+#[case::a_second_class("summed", "entry\trMaterial\tclass\t2\t2\t2\tload-deep\t0\t-\t-")]
+#[case::the_total("summed", "entry\ttotal\t-\t5\t5\t5\t-\t0\t-\t-")]
 #[case::an_unread_class("summed", "unread entry\t785e6622\trAIConditionTree\t1\t2")]
 #[case::an_id_with_no_class("unread", "unread entry\t00000001\tno class\t2\t7")]
 #[case::an_archive_in_an_archive(

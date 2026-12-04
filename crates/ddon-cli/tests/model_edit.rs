@@ -19,9 +19,11 @@ use ddon_client::character_edit::textures::{
     PaletteSet, TexturePalettes, TextureRow, edit_textures,
 };
 use ddon_client::character_edit::{EditParam, EditValue, EditValues, VALUE_NAMES};
-use ddon_client::core::{RelOffset, Resource, Rest};
+use ddon_client::core::Resource;
 use ddon_client::dti::ResPathId;
-use ddon_client::material::{MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
+use ddon_client::material::{
+    MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo, name_hash,
+};
 use ddon_client::model::vertex::Format;
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::tbl2::types::F32;
@@ -141,13 +143,10 @@ fn materials_of(id: u16, blend: BlendAt) -> Materials {
         [0, 4, 3],
         [3, 1, 2],
         [3, 2, 5],
-        [1, 72, 6],
+        [1, 80, 6],
         [0, 9, 7],
         [0, blend_uv, 8],
     ];
-    let mut words: Vec<u32> = states.iter().flatten().copied().collect();
-    words.extend([1.0f32; 8].map(f32::to_bits));
-    let data: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
     let path = |path: &str| TextureInfo {
         dti: 0x241f_5deb,
         data: TextureData::Path {
@@ -161,11 +160,9 @@ fn materials_of(id: u16, blend: BlendAt) -> Materials {
         materials: vec![MaterialInfo {
             dti: 0x655a_905b,
             name: name_hash(MATERIAL.as_bytes()),
-            state_bufsize: u32::try_from(data.len()).expect("a small block"),
             bsstate: 0,
             dsstate: 0,
             rsstate: 0,
-            state_num: 6,
             reserved1: false,
             id,
             fog: false,
@@ -180,11 +177,26 @@ fn materials_of(id: u16, blend: BlendAt) -> Materials {
             layer_id: 0,
             deferred_lighting: false,
             blend_factor: [1.0; 4],
-            animation_bufsize: 0,
-            states: RelOffset(Some(0)),
-            animation_list: RelOffset(None),
+            states: state_block(&states, &[1.0f32; 8].map(f32::to_bits)),
+            animation: None,
         }],
-        data: Rest(data),
+    }
+}
+
+/// A state block of the STATEs `[bits, value, handle]` and the constant buffers' `words`.
+fn state_block(states: &[[u32; 3]], words: &[u32]) -> StateBlock {
+    StateBlock {
+        states: states
+            .iter()
+            .map(|&[bits, value, handle]| State {
+                kind: StateKind::from(u8::try_from(bits & 0xf).expect("a type")),
+                group: u16::try_from((bits >> 4) & 0xffff).expect("a group"),
+                index: u16::try_from(bits >> 20).expect("an index"),
+                value,
+                handle,
+            })
+            .collect(),
+        constants: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
     }
 }
 

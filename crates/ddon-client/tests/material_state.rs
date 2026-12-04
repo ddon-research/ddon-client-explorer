@@ -1,23 +1,25 @@
 //! rMaterial's shader states read from a material's state block, and a material found by the
 //! hash of its name.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
 
-use ddon_client::Text;
-use ddon_client::core::{RelOffset, Rest};
+use ddon_client::core::Resource;
 use ddon_client::material::{
-    MaterialInfo, Materials, STATES_PAST_THE_DATA, State, StateKind, TextureData, TextureInfo,
+    Material, MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo,
     name_hash,
 };
+use ddon_client::{Layout, Text};
 use rstest::rstest;
 
-fn info(name: &str, state_num: u16, states: Option<u32>) -> MaterialInfo {
+fn info(name: &str, states: Vec<State>) -> MaterialInfo {
     MaterialInfo {
         dti: 0x7a11_6358,
         name: name_hash(name.as_bytes()),
-        state_bufsize: u32::from(state_num) * 12,
         bsstate: 0,
         dsstate: 0,
         rsstate: 0,
-        state_num,
         reserved1: false,
         id: 0,
         fog: false,
@@ -32,21 +34,15 @@ fn info(name: &str, state_num: u16, states: Option<u32>) -> MaterialInfo {
         layer_id: 0,
         deferred_lighting: false,
         blend_factor: [0.0; 4],
-        animation_bufsize: 0,
-        states: RelOffset(states),
-        animation_list: RelOffset(None),
+        states: StateBlock {
+            states,
+            constants: vec![],
+        },
+        animation: None,
     }
 }
 
-/// A STATE's 12 bytes: its bits, value and handle.
-fn state_bytes(bits: u32, value: u32, handle: u32) -> Vec<u8> {
-    [bits, value, handle]
-        .iter()
-        .flat_map(|word| word.to_le_bytes())
-        .collect()
-}
-
-fn materials(materials: Vec<MaterialInfo>, data: Vec<u8>) -> Materials {
+fn materials(materials: Vec<MaterialInfo>) -> Materials {
     Materials {
         shader_version: 0,
         textures: vec![TextureInfo {
@@ -57,8 +53,30 @@ fn materials(materials: Vec<MaterialInfo>, data: Vec<u8>) -> Materials {
             },
         }],
         materials,
-        data: Rest(data),
     }
+}
+
+/// The file of one material whose state block is one STATE of `bits`, value 2 and handle
+/// 0xabcde36d, read from its bytes.
+fn read_state(bits: u32) -> Materials {
+    let model = Material::V34(materials(vec![info(
+        "body",
+        vec![State {
+            kind: StateKind::Function,
+            group: 0,
+            index: 0,
+            value: 2,
+            handle: 0xabcd_e36d,
+        }],
+    )]));
+    let mut bytes = model.write(Layout::Pc).expect("writes");
+    // The records end at 0xa4; the block starts at the 16-byte boundary after them.
+    bytes[0xb0..0xb4].copy_from_slice(&bits.to_le_bytes());
+    match Material::read(&bytes, Layout::Pc).expect("reads") {
+        Material::V34(file) => Some(file),
+        Material::Unknown { .. } => None,
+    }
+    .expect("version 34")
 }
 
 #[rstest]
@@ -73,7 +91,7 @@ fn a_name_hashes_as_mt_crc(#[case] name: &[u8], #[case] hash: u32) {
 #[case::the_second("hair", Some(1))]
 #[case::no_material("cloth", None)]
 fn a_name_finds_its_material_by_hash(#[case] name: &str, #[case] found: Option<usize>) {
-    let file = materials(vec![info("body", 0, None), info("hair", 0, None)], vec![]);
+    let file = materials(vec![info("body", vec![]), info("hair", vec![])]);
     assert_eq!(file.find(name.as_bytes()), found);
 }
 
@@ -89,10 +107,7 @@ fn each_state_type_reads_with_its_fields(
     #[case] kind: StateKind,
     #[case] texture: Option<usize>,
 ) {
-    let file = materials(
-        vec![info("body", 1, Some(4))],
-        [vec![0; 4], state_bytes(bits, 2, 0xabcd_e36d)].concat(),
-    );
+    let file = read_state(bits);
     let states = file.states(0).expect("the states read");
     let expected = State {
         kind,
@@ -110,7 +125,14 @@ fn each_state_type_reads_with_its_fields(
 #[case::the_default(0, None)]
 #[case::the_first(1, Some(0))]
 fn a_texture_state_names_its_texture_from_1(#[case] value: u32, #[case] texture: Option<usize>) {
-    let file = materials(vec![info("body", 1, Some(0))], state_bytes(3, value, 0));
+    let state = State {
+        kind: StateKind::Texture,
+        group: 0,
+        index: 0,
+        value,
+        handle: 0,
+    };
+    let file = materials(vec![info("body", vec![state])]);
     let states = file.states(0).expect("the states read");
     assert_eq!(states[0].texture(), texture);
     let path = texture.and_then(|texture| file.texture_path(texture));
@@ -118,19 +140,23 @@ fn a_texture_state_names_its_texture_from_1(#[case] value: u32, #[case] texture:
 }
 
 #[rstest]
-#[case::no_state_block(info("body", 3, None), Ok(0))]
-#[case::no_state(info("body", 0, Some(0)), Ok(0))]
-#[case::past_the_data(info("body", 2, Some(0)), Err(STATES_PAST_THE_DATA))]
-fn a_state_block_holds_its_states_or_is_refused(
-    #[case] info: MaterialInfo,
-    #[case] expected: Result<usize, ddon_client::Error>,
-) {
-    let file = materials(vec![info], state_bytes(3, 1, 0));
-    assert_eq!(file.states(0).map(|states| states.len()), expected);
+#[case::no_state(0)]
+#[case::one(1)]
+#[case::many(3)]
+fn a_state_block_holds_its_states(#[case] count: usize) {
+    let state = State {
+        kind: StateKind::Sampler,
+        group: 0,
+        index: 0,
+        value: 0,
+        handle: 0,
+    };
+    let file = materials(vec![info("body", vec![state; count])]);
+    assert_eq!(file.states(0).map(|states| states.len()), Ok(count));
 }
 
 #[test]
 fn a_material_past_the_table_is_refused() {
-    let file = materials(vec![], vec![]);
+    let file = materials(vec![]);
     assert!(file.states(0).is_err());
 }
