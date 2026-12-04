@@ -167,6 +167,47 @@ const CHANGE_MONTAGE: u32 = 10;
 const TYPE_FRAME: u32 = 11;
 const TYPE_SETUP: u32 = 13;
 
+/// A row of `nEnemy::EM_BASIC_INFO` (`i_6`, 0x1befe40): an enemy id and its `enemyFlag`.
+struct BasicInfo {
+    id: u32,
+    enemy_flag: u32,
+}
+
+/// The `enemyFlag` bit under which `uEnemy::update` sets `mFlgEyelidsMontage` (the test at
+/// 0x8f53b5, the store at 0x8f53f9).
+const EYELIDS_FLAG: u32 = 0x400;
+
+/// The rows of `nEnemy::EM_BASIC_INFO` (`i_6`, 0x1befe40) whose `enemyFlag` has
+/// [`EYELIDS_FLAG`]; every other row's flag lacks it.
+const EYELIDS_ROWS: [BasicInfo; 4] = [
+    BasicInfo {
+        id: 0x01_5720,
+        enemy_flag: 0x460,
+    },
+    BasicInfo {
+        id: 0x01_5721,
+        enemy_flag: 0x460,
+    },
+    BasicInfo {
+        id: 0x08_0600,
+        enemy_flag: 0x460,
+    },
+    BasicInfo {
+        id: 0x07_0950,
+        enemy_flag: 0x460,
+    },
+];
+
+/// Whether the eyelids montage 70 can apply to the enemy `id`: `uEnemy::update` sets
+/// `mFlgEyelidsMontage` only for an enemy whose `EM_BASIC_INFO` flag has [`EYELIDS_FLAG`], and
+/// then from the motion being played and an effect state, so for any other enemy the montage
+/// never applies.
+pub fn eyelids_montage(id: u32) -> bool {
+    EYELIDS_ROWS
+        .iter()
+        .any(|row| row.id == id && row.enemy_flag & EYELIDS_FLAG != 0)
+}
+
 /// An enemy's archive name: `EM%06X` of its id.
 pub fn archive_name(id: u32) -> String {
     format!("EM{id:06X}")

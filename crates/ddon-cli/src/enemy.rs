@@ -390,10 +390,16 @@ fn drawn_parts(
          mMontageRandom with the layout's set number, gives it at run time",
         args.montage
     )?;
+    let eyelids = if enemy::eyelids_montage(args.id) {
+        "; the eyelids montage 70 not applied: its flag follows the motion being played and an \
+         effect state"
+    } else {
+        ""
+    };
     writeln!(
         out,
         "inferred\t{name}\tthe montage status changes of group 0, sub-group 0, applied at once \
-         ({:?}); mMontageBitProg 0; the eyelids montage 70 not applied",
+         ({:?}); mMontageBitProg 0{eyelids}",
         spawn.applied
     )?;
     let montages: Vec<u32> = spawn.bits.montages().collect();

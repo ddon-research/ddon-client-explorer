@@ -233,13 +233,22 @@ pub(crate) enum Applied<'a> {
 /// The fixture's model, with texture coordinates, exported with the colour mask's material
 /// file and what `applied` names.
 pub(crate) fn exported(applied: &Applied<'_>) -> Exported {
+    exported_with(&colour_effect(), &colour_materials(), applied)
+}
+
+/// The fixture's model, with texture coordinates, exported with the effect file `effect`, the
+/// material file `materials` (whose textures are [`ALBEDO`] and [`MASK`]) and what `applied`
+/// names.
+pub(crate) fn exported_with(
+    effect: &Effect,
+    materials: &Materials,
+    applied: &Applied<'_>,
+) -> Exported {
     let layout = extra(
         vec![element("TexCoord", 0, Format::F16, 2, 12)],
         &[0, 0x38, 0, 0x3c],
     );
     let model = model(&layout, 0);
-    let effect = colour_effect();
-    let materials = colour_materials();
     let textures = |path: &str| {
         if path == ALBEDO || path == MASK {
             ddon_cli::model::TextureLookup::from(Ok(texture()))
@@ -250,8 +259,8 @@ pub(crate) fn exported(applied: &Applied<'_>) -> Exported {
     let source = Source {
         model: &model,
         layout: Layout::Pc,
-        effect: &effect,
-        materials: Some(&materials),
+        effect,
+        materials: Some(materials),
         texture: &textures,
     };
     match applied {
