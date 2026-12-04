@@ -31,7 +31,7 @@ use ddon_client::tbl2::{
     Tbl2Body, WeaponOffset, WeaponResTable,
 };
 use ddon_client_fs::ClientFolder;
-use model_fixture::{effect, element, extra, model};
+use model_fixture::{Extra, effect, element, extra, model};
 use montage_builder::{kind, montage};
 use rstest::rstest;
 use serde_json::Value;
@@ -98,9 +98,9 @@ const BODY_ONLY: Fake = Fake {
     sword: false,
 };
 
-/// A model of `parts`, one triangle each, on two joints, joint 1 moved by `shift` along X.
-fn model_file(parts: &[u16], shift: f32) -> Vec<u8> {
-    let extra = extra(
+/// The vertices' element after the position: one pair of texture coordinates.
+fn texcoord() -> Extra {
+    extra(
         vec![element(
             "TexCoord",
             0,
@@ -109,8 +109,12 @@ fn model_file(parts: &[u16], shift: f32) -> Vec<u8> {
             12,
         )],
         &[0; 8],
-    );
-    let mut model = model(&extra, 2);
+    )
+}
+
+/// A model of `parts`, one triangle each, on two joints, joint 1 moved by `shift` along X.
+fn model_file(parts: &[u16], shift: f32) -> Vec<u8> {
+    let mut model = model(&texcoord(), 2);
     model.joints[1].local[12] += shift;
     let first = model.primitives[0].clone();
     model.primitives = parts
@@ -323,10 +327,9 @@ fn equip_parts() -> Vec<u8> {
         .expect("the lists write")
 }
 
-/// The fake client's `rom` folder under `root`.
-fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
-    let rom = root.join("nativePC/rom");
-    std::fs::create_dir_all(rom.join("npc")).expect("the folders are made");
+/// The NPC's archive: the look's equipment, the sword in slot 1 and the arm armour in slot 6
+/// as `fake` says, and its character edit.
+fn npc_archive(fake: Fake) -> Vec<u8> {
     let equipped: Vec<u32> = (0..16)
         .map(|slot| match slot {
             1 if fake.sword => SWORD_ITEM,
@@ -340,6 +343,15 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     })
     .write(Layout::Pc)
     .expect("the equipment writes");
+    let edit_path = "obj\\np\\np400000\\edit\\n0005_00";
+    archive(&[
+        (edit_path, "rNpcEditData", ned),
+        (edit_path, "rCharacterEdit", edit()),
+    ])
+}
+
+/// The NPC ledger: NPC [`NPC`], sex 1.
+fn ledger() -> Vec<u8> {
     let ledger = NpcLedgerList::V6(Ledger {
         items: List(vec![Item {
             npc_id: NPC,
@@ -356,6 +368,12 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     })
     .write(Layout::Pc)
     .expect("the ledger writes");
+    archive(&[("etc\\npc\\npc", "rNpcLedgerList", ledger)])
+}
+
+/// The base archive: the item list, the weapon resource table and the one-off NPCs' hair
+/// palette, whose one record no edit of the rows picks.
+fn base() -> Vec<u8> {
     let hair = CharacterEditModelPalette::V34(Tbl2Body {
         head: (),
         records: vec![CCharacterEditModelPalette {
@@ -369,13 +387,7 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     })
     .write(Layout::Pc)
     .expect("the palette writes");
-    let edit_path = "obj\\np\\np400000\\edit\\n0005_00";
-    let npc = archive(&[
-        (edit_path, "rNpcEditData", ned),
-        (edit_path, "rCharacterEdit", edit()),
-    ]);
-    let common = archive(&[("etc\\npc\\npc", "rNpcLedgerList", ledger)]);
-    let base = archive(&[
+    archive(&[
         ("etc\\itemlist", "rItemList", items()),
         ("etc\\wepResTable", "rWeaponResTable", weapon_table()),
         (
@@ -383,7 +395,11 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
             "rCharacterEditModelPalette",
             hair,
         ),
-    ]);
+    ])
+}
+
+/// The human archive: the part lists, the primary weapon offsets and the body as `fake` says.
+fn human(fake: Fake) -> Vec<u8> {
     let mut human = vec![
         (
             "obj\\pl\\pl000000\\param\\etc\\pl_parts",
@@ -404,6 +420,11 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     if fake.body {
         human.push((BODY, "rModel", model_file(&[FACE, HAND], 0.0)));
     }
+    archive(&human)
+}
+
+/// The equipment archive: the sword, and the arm armour with its montage as `fake` says.
+fn armour(fake: Fake) -> Vec<u8> {
     let mut armor = vec![(SWORD, "rModel", model_file(&[0], 0.0))];
     if let Some(hide) = fake.armour {
         let montage = montage(3, &[], &[kind(&[])], &[Some(0)], &[hide]);
@@ -413,31 +434,32 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
         armor.push((ARMOUR, "rModel", model_file(&[150], fake.armour_shift)));
         armor.push((ARMOUR, "rDDOModelMontage", montage));
     }
-    std::fs::write(rom.join("npc/n0005.arc"), npc).expect("it writes");
-    std::fs::write(rom.join("npc/npc_common.arc"), common).expect("it writes");
-    std::fs::write(rom.join("base.arc"), base).expect("it writes");
-    std::fs::write(rom.join("Human.arc"), archive(&human)).expect("it writes");
-    std::fs::write(rom.join("armor.arc"), archive(&armor)).expect("it writes");
-    let extra = extra(
-        vec![element(
-            "TexCoord",
-            0,
-            ddon_client::model::vertex::Format::F32,
-            2,
-            12,
-        )],
-        &[0; 8],
-    );
-    let mut effect = effect(&extra);
+    archive(&armor)
+}
+
+/// The effect file whose input layout the models' vertices are in, written under `native`.
+fn effect_file(native: &Path) {
+    let mut effect = effect(&texcoord());
     if let Some(Some(object)) = effect.objects.get_mut(2) {
         object.kind = ddon_client::shader::CBUFFER;
     }
     let shader = Shader::V33(effect)
         .write(Layout::Pc)
         .expect("the effect file writes");
-    let native = root.join("nativePC");
     std::fs::create_dir_all(native.join("usershader")).expect("the folder is made");
     std::fs::write(native.join("usershader/DDOShaderPackage.mfx"), shader).expect("it writes");
+}
+
+/// The fake client's `rom` folder under `root`.
+fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
+    let rom = root.join("nativePC/rom");
+    std::fs::create_dir_all(rom.join("npc")).expect("the folders are made");
+    std::fs::write(rom.join("npc/n0005.arc"), npc_archive(fake)).expect("it writes");
+    std::fs::write(rom.join("npc/npc_common.arc"), ledger()).expect("it writes");
+    std::fs::write(rom.join("base.arc"), base()).expect("it writes");
+    std::fs::write(rom.join("Human.arc"), human(fake)).expect("it writes");
+    std::fs::write(rom.join("armor.arc"), armour(fake)).expect("it writes");
+    effect_file(&root.join("nativePC"));
     rom
 }
 
@@ -495,8 +517,19 @@ fn summary(document: &Value) -> Scene {
     }
 }
 
-/// `npc export <npc>` of a fake client with `fake`: the scene it wrote, or its refusal.
-fn export(fake: Fake, npc: u32) -> Result<Scene, String> {
+/// What `npc export` did: the scene it wrote, or its refusal (in a row, a part of it).
+#[derive(Debug)]
+enum Outcome {
+    Written(Scene),
+    Refused(String),
+}
+
+fn refused(named: &str) -> Outcome {
+    Outcome::Refused(named.to_owned())
+}
+
+/// `npc export <npc>` of a fake client with `fake`.
+fn export(fake: Fake, npc: u32) -> Outcome {
     let root = tempfile::tempdir().expect("a temporary folder");
     let rom = client(root.path(), fake);
     let context = Context {
@@ -519,8 +552,8 @@ fn export(fake: Fake, npc: u32) -> Result<Scene, String> {
     let mut output = Vec::new();
     match run(args, &context, &mut output) {
         Ok(()) => {}
-        Err(Failure::Refused(why)) => return Err(why),
-        Err(other) => return Err(format!("{other}")),
+        Err(Failure::Refused(why)) => return Outcome::Refused(why),
+        Err(other) => return Outcome::Refused(format!("{other}")),
     }
     let text = String::from_utf8(output).expect("UTF-8");
     assert!(
@@ -528,20 +561,25 @@ fn export(fake: Fake, npc: u32) -> Result<Scene, String> {
         "{text}"
     );
     let document = std::fs::read(out.join("n0005_00.gltf")).expect("the scene is written");
-    Ok(summary(
+    Outcome::Written(summary(
         &serde_json::from_slice(&document).expect("the scene reads"),
     ))
 }
 
 /// A scene of `parts`, whose body draws `body_parts`, with `joints` joint nodes, a weapon
 /// attached under the node `attached_under`.
-fn scene(parts: &[&str], body_parts: &[u64], joints: usize, attached_under: Option<&str>) -> Scene {
-    Scene {
+fn scene(
+    parts: &[&str],
+    body_parts: &[u64],
+    joints: usize,
+    attached_under: Option<&str>,
+) -> Outcome {
+    Outcome::Written(Scene {
         parts: parts.iter().map(|part| (*part).to_owned()).collect(),
         body_parts: body_parts.to_vec(),
         joints,
         attached_under: attached_under.map(str::to_owned),
-    }
+    })
 }
 
 const ARMOURED: Fake = Fake {
@@ -567,24 +605,27 @@ const NO_BODY: Fake = Fake {
 };
 
 #[rstest]
-#[case::one_part(BODY_ONLY, NPC, Ok(scene(&["body_pl000000_01"], &[1, 7], 2, None)))]
-#[case::two_parts_on_one_skeleton(ARMOURED, NPC, Ok(scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1, 7], 2, None)))]
-#[case::a_part_hidden_by_a_hide_word(HIDING, NPC, Ok(scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1], 2, None)))]
-#[case::a_weapon_attached(ARMED, NPC, Ok(scene(&["body_pl000000_01", "wepmain_wp300014"], &[1, 7], 4, Some("body_pl000000_01/joint_1"))))]
-#[case::a_joint_off_the_skeleton(BENT, NPC, Err("joint 1's matrix differs from the skeleton's"))]
-#[case::an_unknown_npc(BODY_ONLY, 6, Err("NPC 6: the NPC ledger"))]
-#[case::a_missing_part(NO_BODY, NPC, Err("obj\\pl\\pl000000\\model\\pl000000_01.mod"))]
+#[case::one_part(BODY_ONLY, NPC, scene(&["body_pl000000_01"], &[1, 7], 2, None))]
+#[case::two_parts_on_one_skeleton(ARMOURED, NPC, scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1, 7], 2, None))]
+#[case::a_part_hidden_by_a_hide_word(HIDING, NPC, scene(&["body_pl000000_01", "armorarm_aa200000_00"], &[1], 2, None))]
+#[case::a_weapon_attached(ARMED, NPC, scene(&["body_pl000000_01", "wepmain_wp300014"], &[1, 7], 4, Some("body_pl000000_01/joint_1")))]
+#[case::a_joint_off_the_skeleton(
+    BENT,
+    NPC,
+    refused("joint 1's matrix differs from the skeleton's")
+)]
+#[case::an_unknown_npc(BODY_ONLY, 6, refused("NPC 6: the NPC ledger"))]
+#[case::a_missing_part(NO_BODY, NPC, refused("obj\\pl\\pl000000\\model\\pl000000_01.mod"))]
 fn npc_export_writes_the_look_as_the_game_draws_it(
     #[case] fake: Fake,
     #[case] npc: u32,
-    #[case] expected: Result<Scene, &str>,
+    #[case] expected: Outcome,
 ) {
-    let got = export(fake, npc);
-    match expected {
-        Ok(expected) => assert_eq!(got, Ok(expected)),
-        Err(named) => assert!(
-            got.as_ref().is_err_and(|why| why.contains(named)),
-            "{got:?}"
-        ),
+    match (export(fake, npc), expected) {
+        (Outcome::Written(got), Outcome::Written(expected)) => assert_eq!(got, expected),
+        (Outcome::Refused(why), Outcome::Refused(named)) => {
+            assert!(why.contains(&named), "{why}");
+        }
+        (got, expected) => assert_eq!(format!("{got:?}"), format!("{expected:?}")),
     }
 }
