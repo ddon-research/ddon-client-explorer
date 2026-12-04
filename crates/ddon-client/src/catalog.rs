@@ -224,6 +224,9 @@ crate::tbl2::with_tables! {
     NpcMotMyRoom(crate::npc_mot_my_room::NpcMotMyRoom);
     NpcMotionSet(crate::npc_motion_set::NpcMotionSet);
     PartnerPawnTalk(crate::partner_pawn_talk::PartnerPawnTalk);
+    SoundBossBgm(crate::sound_boss_bgm::SoundBossBgm);
+    AbilityList(crate::ability_list::AbilityList);
+    MagicCommandList(crate::magic_command::MagicCommandList);
     ThinkData(crate::think_data::ThinkData);
     CharParamEnemy(crate::char_param_enemy::CharParamEnemy);
     SoundHitInfo(crate::sound_hit_info::SoundHitInfo);

@@ -18,6 +18,9 @@ pub(crate) struct Shapes {
     field_load: Regex,
     /// `*reinterpret_cast<T*>(reinterpret_cast<char*>(&in) + 28)` alone.
     field: Regex,
+    /// `unsigned long t9 = *reinterpret_cast<unsigned long*>(reinterpret_cast<char*>(t8) +
+    /// 120);`: a word loaded from a pointer a temporary holds.
+    slot_load: Regex,
     /// `u8 t = buf[in.mSeekPt];`.
     load_index: Regex,
     /// `t = *reinterpret_cast<unsigned char*>(reinterpret_cast<char*>(buf + seek) + 0);`.
@@ -42,6 +45,9 @@ impl Shapes {
                 r"^(?:{ty}\*? )?(\w+) = (?:{field}|\w+\.(mSeekPt|mBufsiz|mBuffer));$"
             ))?,
             field: Regex::new(&format!(r"^\(?{field}\)?$"))?,
+            slot_load: Regex::new(&format!(
+                r"^(?:{ty} )?(\w+) = \*reinterpret_cast<[\w ]+\*>\(reinterpret_cast<char\*>\((\w+)\) \+ \d+\);$"
+            ))?,
             load_index: Regex::new(&format!(
                 r"^(?:({ty}) )?(\w+) = (\w+(?:\.mBuffer)?)\[\w+\.mSeekPt\];$"
             ))?,
@@ -67,6 +73,9 @@ pub(crate) struct Reader {
     sizes: BTreeSet<String>,
     /// The width of a load the seek has not yet moved past.
     pub(super) pending: Option<usize>,
+    /// Temporaries holding the reader's vtable pointer, or a slot loaded from it: the lookup
+    /// of a virtual call on the reader, which reads nothing as long as they are not used.
+    vtables: BTreeSet<String>,
 }
 
 /// Whether a line touches the reader's fields through its address, so that a shape the
@@ -102,6 +111,15 @@ impl Interpreter<'_> {
         })
     }
 
+    /// Whether `offset` in `MtDataReader` is its vtable pointer: offset 0, which no member holds.
+    fn is_vtable(&self, offset: &str) -> bool {
+        offset == "0"
+            && self
+                .source
+                .class("MtDataReader")
+                .is_some_and(|(_, decl)| decl.members.iter().all(|member| member.offset != 0))
+    }
+
     /// Whether `operand` is the buffer's size: the field, or a temporary holding it.
     fn is_size(&self, operand: &str, state: &State) -> bool {
         operand.ends_with(".mBufsiz")
@@ -126,9 +144,41 @@ impl Interpreter<'_> {
                 .is_some_and(|found| self.reader_field(&found[1]) == Some("mBuffer"))
     }
 
+    /// The lookup of a virtual call on the reader: its vtable pointer loaded, and a slot loaded
+    /// from that. Neither reads the stream; a statement that uses either is refused.
+    fn vtable(&self, line: &str, state: &mut State) -> Result<bool, Refusal> {
+        let shapes = &self.shapes.inlined;
+        if let Some(found) = shapes.slot_load.captures(line)
+            && state.reader.vtables.contains(&found[2])
+        {
+            state.reader.vtables.insert(found[1].to_owned());
+            return Ok(true);
+        }
+        if let Some(used) = state
+            .reader
+            .vtables
+            .iter()
+            .find(|name| names_word(line, name))
+        {
+            return Err(format!("`{line}`: a use of the reader's vtable (`{used}`)"));
+        }
+        if let Some(found) = shapes.field_load.captures(line)
+            && found
+                .get(2)
+                .is_some_and(|offset| self.is_vtable(offset.as_str()))
+        {
+            state.reader.vtables.insert(found[1].to_owned());
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// One statement of an inlined read: a field of the reader, a load from its buffer, the
     /// seek moved past it, or the loaded byte merged into a wider register.
     pub(super) fn inlined(&self, line: &str, state: &mut State) -> Result<bool, Refusal> {
+        if self.vtable(line, state)? {
+            return Ok(true);
+        }
         let shapes = &self.shapes.inlined;
         if let Some(found) = shapes.field_load.captures(line) {
             let field = match (found.get(2), found.get(3)) {
@@ -326,4 +376,14 @@ impl Interpreter<'_> {
         };
         Ok(())
     }
+}
+
+/// Whether `line` names `word` as a whole word.
+fn names_word(line: &str, word: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    line.match_indices(word).any(|(at, _)| {
+        let before = line[..at].chars().next_back();
+        let after = line[at + word.len()..].chars().next();
+        !before.is_some_and(is_word) && !after.is_some_and(is_word)
+    })
 }

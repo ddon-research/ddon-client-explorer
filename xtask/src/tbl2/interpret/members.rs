@@ -178,21 +178,7 @@ impl Interpreter<'_> {
         state: &mut State,
         depth: usize,
     ) -> Result<(), Refusal> {
-        let ty = place.ty.as_deref().unwrap_or_default();
-        // The array type itself, or the one an alias stands for (`using AdjoinInfoArray =
-        // MtTypedArray<rStageAdjoinList::cAdjoinInfo>;`).
-        // The class's own alias first: two classes may declare one of the same name.
-        let ty = self.source.scoped_alias(&frame.class, ty).unwrap_or(ty);
-        let array = self
-            .source
-            .spellings(ty)
-            .into_iter()
-            .find(|spelling| bare(spelling) == "MtTypedArray");
-        let element = array
-            .and_then(template_arg)
-            .ok_or_else(|| format!("readMtArray of `{ty}`"))?;
-        // A class nested in the reading class before one of the same name outside it.
-        let element = &self.qualified(&frame.class, element);
+        let element = &self.array_element(frame, place, "readMtArray")?;
         let mut sub = State::default();
         let nested = Nested {
             class: element,
@@ -210,6 +196,100 @@ impl Interpreter<'_> {
             offset: place.offset,
         });
         Ok(())
+    }
+
+    /// The element class of the `MtTypedArray<T>` member `place` names.
+    fn array_element(&self, frame: &Frame, place: &Place, read: &str) -> Result<String, Refusal> {
+        let ty = place.ty.as_deref().unwrap_or_default();
+        // The array type itself, or the one an alias stands for (`using AdjoinInfoArray =
+        // MtTypedArray<rStageAdjoinList::cAdjoinInfo>;`).
+        // The class's own alias first: two classes may declare one of the same name.
+        let ty = self.source.scoped_alias(&frame.class, ty).unwrap_or(ty);
+        let array = self
+            .source
+            .spellings(ty)
+            .into_iter()
+            .find(|spelling| bare(spelling) == "MtTypedArray");
+        let element = array
+            .and_then(template_arg)
+            .ok_or_else(|| format!("{read} of `{ty}`"))?;
+        // A class nested in the reading class before one of the same name outside it.
+        Ok(self.qualified(&frame.class, element))
+    }
+
+    /// `nDDOIO::readMtArrayEx(r, member)`: a count, then per element the DTI id of its class
+    /// and that class's `load`. The element may be the array's class or any class derived
+    /// from it that has a DTI (a `getDTI` body); each one's `load` must read, or the read is
+    /// refused.
+    pub(super) fn classes(
+        &self,
+        frame: &Frame,
+        place: &Place,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        let base = self.array_element(frame, place, "readMtArrayEx")?;
+        let mut candidates: Vec<&str> = std::iter::once(base.as_str())
+            .chain(self.source.subclasses(&base))
+            .filter(|class| !self.source.bodies(class, "getDTI").is_empty())
+            .collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        if candidates.is_empty() {
+            return Err(format!("readMtArrayEx of `{base}`: no class with a DTI"));
+        }
+        let mut variants = Vec::new();
+        for class in candidates {
+            // The DTI's name is the class's own; a nested class's would need its scope.
+            if class.contains("::") {
+                return Err(format!(
+                    "readMtArrayEx of `{base}`: the nested class `{class}`"
+                ));
+            }
+            let mut sub = State::default();
+            let nested = Nested {
+                class,
+                method: "load",
+                prefix: String::new(),
+                offset: Some(0),
+            };
+            self.nested(frame, &nested, &mut sub, depth)?;
+            variants.push(super::Variant {
+                class: class.to_owned(),
+                id: ddon_client::dti::class_id(class),
+                fields: sub.out,
+            });
+        }
+        state.out.push(Read {
+            name: place.name.clone(),
+            kind: Kind::Classes { base, variants },
+            offset: place.offset,
+        });
+        Ok(())
+    }
+
+    /// `this->Base::load(r)`: the base class's own `load`, into the frame's record.
+    pub(super) fn base_load(
+        &self,
+        frame: &Frame,
+        base: &str,
+        state: &mut State,
+        depth: usize,
+    ) -> Result<(), Refusal> {
+        // Only inside a record class's own method is `this` the record.
+        if !frame.receivers.iter().any(|receiver| receiver == "this") {
+            return Err(format!("`this->{base}::load`: not the record's"));
+        }
+        if !self.source.derives(&frame.class, bare(base)) {
+            return Err(format!("`{base}::load` from `{}`, not a base", frame.class));
+        }
+        let nested = Nested {
+            class: base,
+            method: "load",
+            prefix: frame.prefix.clone(),
+            offset: frame.offset,
+        };
+        self.nested(frame, &nested, state, depth)
     }
 
     /// `member.load(r)`, `readClass(r, member)`: the member's class's own method.

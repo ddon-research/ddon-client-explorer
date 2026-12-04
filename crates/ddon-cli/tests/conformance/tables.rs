@@ -1,18 +1,22 @@
 //! The classes of leading record tables (rArchiveListArray, rRigidBody, rSoundDirectionalSet,
-//! rSoundCurveSet, rStaminaDecTbl, rNpcLedgerList): their files are counted by version status,
-//! an object's archive is named through the archive lists, which write back, and the sound
-//! curve sets, a rigid body file, a job's stamina table and the NPC ledger are each read from
-//! a named file and written back.
+//! rSoundCurveSet, rStaminaDecTbl, rNpcLedgerList, rSoundBossBgm, rAbilityList,
+//! rMagicCommandList): their files are counted by version status, an object's archive is named
+//! through the archive lists, which write back, and the sound curve sets, a rigid body file, a
+//! job's stamina table, the NPC ledger, the boss music, the abilities and the chant commands are
+//! each read from a named file and written back.
 
 use crate::support::{FamilyInfo, rom, shown};
 use ddon_client::Layout;
+use ddon_client::ability_list::AbilityList;
 use ddon_client::archive_list::{ArchiveListArray, tag_id, target_tag_no};
 use ddon_client::core::Resource;
+use ddon_client::magic_command::MagicCommandList;
 use ddon_client::npc_ledger_list::NpcLedgerList;
+use ddon_client::sound_boss_bgm::SoundBossBgm;
 use ddon_client::stamina_dec_tbl::StaminaDecTbl;
 
-// The classes, counted by version status; the stamina table and the ledger cross to the PS4
-// and back.
+// The classes, counted by version status; the stamina table, the ledger, the boss music, the
+// abilities and the chant commands cross to the PS4 and back.
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
         "rArchiveListArray",
@@ -21,8 +25,16 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
         "rSoundCurveSet",
         "rStaminaDecTbl",
         "rNpcLedgerList",
+        "rSoundBossBgm",
+        "rAbilityList",
     ],
-    same_crossed: &["rStaminaDecTbl", "rNpcLedgerList"],
+    same_crossed: &[
+        "rStaminaDecTbl",
+        "rNpcLedgerList",
+        "rSoundBossBgm",
+        "rAbilityList",
+        "rMagicCommandList",
+    ],
     ..FamilyInfo::NONE
 };
 
@@ -255,5 +267,38 @@ fn the_npc_motion_and_talk_lists_give_their_records_and_write_back() {
         (groups.len(), groups.iter().sum::<usize>(), groups.first()),
         (6, 159, Some(&12))
     );
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn the_boss_music_the_abilities_and_the_chant_commands_give_their_records_and_write_back() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let bytes = read("sound/sound_game_common/sound/stream/bgm/bgm_battle/sound_boss_bgm.sbb");
+    let model = SoundBossBgm::read(&bytes, Layout::Pc).expect("reads");
+    let bgms = match &model {
+        SoundBossBgm::V1(bgms) => bgms.bgms.0.len(),
+        SoundBossBgm::Unknown { .. } => 0,
+    };
+    assert_eq!(bgms, 172);
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("base/obj/pl/pl000000/param/etc/abilityinfo.abl");
+    let model = AbilityList::read(&bytes, Layout::Pc).expect("reads");
+    let counts = match &model {
+        AbilityList::V8(list) => {
+            let params = list.abilities.0.iter().flat_map(|a| &a.params.0);
+            let levels: usize = params.clone().map(|p| p.data.0.len()).sum();
+            Some((list.buffer_need_size, list.abilities.0.len(), params.count(), levels))
+        }
+        AbilityList::Unknown { .. } => None,
+    };
+    // 461 abilities of 598 parameters and 3,523 level values, in a buffer of 98,728 bytes.
+    assert_eq!(counts, Some((98_728, 461, 598, 3_523)));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("job06/obj/pl/pl000000/param/chantcommand/chantcommand.mgcc");
+    let model = MagicCommandList::read(&bytes, Layout::Pc).expect("reads");
+    assert_eq!(model.lists.0.len(), 27);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

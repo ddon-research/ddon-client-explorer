@@ -30,6 +30,7 @@
 //!
 //! One line per module, in the modules' order:
 //!
+//! - [`ability_list`] (rAbilityList)
 //! - [`archive_list`] (rArchiveListArray)
 //! - [`browser_font`] (rBrowserFont)
 //! - [`camera_list`] (rCameraList, an event's camera cuts)
@@ -64,6 +65,7 @@
 //! - [`layout_group`] (rLayoutGroupParamList)
 //! - [`linkage_enemy`] (rLinkageEnemy)
 //! - [`location`] (rLocationData)
+//! - [`magic_command`] (rMagicCommandList)
 //! - [`map`] (rGUIMapSetting, rFieldMapData, rMapSpotData, rMapSpotStageList)
 //! - [`material`] (rMaterial)
 //! - [`model`] (rModel)
@@ -93,6 +95,7 @@
 //! - [`shader_package`] (rShaderPackage)
 //! - [`sky`] (rSky, rStarCatalog)
 //! - [`sound_bank`] (rSoundBank)
+//! - [`sound_boss_bgm`] (rSoundBossBgm)
 //! - [`sound_eq`] (rSoundEQ)
 //! - [`sound_hit_info`] (rSoundHitInfo)
 //! - [`sound_request`] (rSoundRequest)
@@ -121,6 +124,7 @@
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_client;
 
+pub mod ability_list;
 pub mod archive_list;
 pub mod browser_font;
 mod bytes;
@@ -158,6 +162,7 @@ pub mod language_res_id;
 pub mod layout_group;
 pub mod linkage_enemy;
 pub mod location;
+pub mod magic_command;
 pub mod map;
 pub mod material;
 pub mod model;
@@ -188,6 +193,7 @@ pub mod shader;
 pub mod shader_package;
 pub mod sky;
 pub mod sound_bank;
+pub mod sound_boss_bgm;
 pub mod sound_eq;
 pub mod sound_hit_info;
 pub mod sound_request;

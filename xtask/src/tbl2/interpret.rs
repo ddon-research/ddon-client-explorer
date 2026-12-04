@@ -47,6 +47,20 @@ pub(crate) enum Kind {
     Table {
         class: String,
     },
+    /// `readMtArrayEx` of an array of `base`: a `u32` count, then per element the `u32` DTI id
+    /// of its class (`base` or a class derived from it) and that class's reads.
+    Classes {
+        base: String,
+        variants: Vec<Variant>,
+    },
+}
+
+/// One class a [`Kind::Classes`] element may be: its name, its DTI id and its `load`'s reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Variant {
+    pub(crate) class: String,
+    pub(crate) id: u32,
+    pub(crate) fields: Vec<Read>,
 }
 
 /// One read: the member it fills, its kind and the member's offset in the record class.
@@ -107,6 +121,8 @@ pub(crate) struct Shapes {
     read_data: Regex,
     read_class: Regex,
     read_array: Regex,
+    read_array_ex: Regex,
+    base_load: Regex,
     read_values: Regex,
     assign_read: Regex,
     temp_read: Regex,
@@ -138,6 +154,8 @@ impl Shapes {
             read_data: Regex::new(r"^nDDOIO::readData\((\w+), (.+)\);$")?,
             read_class: Regex::new(r"^nDDOIO::readClass\((\w+), (.+)\);$")?,
             read_array: Regex::new(r"^nDDOIO::readMtArray\((\w+), (.+)\);$")?,
+            read_array_ex: Regex::new(r"^nDDOIO::readMtArrayEx\((\w+), (.+)\);$")?,
+            base_load: Regex::new(r"^this->(?:::)?([\w:]+)::load\((\w+)\);$")?,
             read_values: Regex::new(r"^nDDOIO::readDataArray\((\w+), ([^,]+), [\w:]+\);$")?,
             assign_read: Regex::new(r"^([\w>.\[\]-]+) = (\w+)\.read(\w+)\(\)( != 0)?;$")?,
             temp_read: Regex::new(
@@ -442,6 +460,14 @@ impl Interpreter<'_> {
         if let Some(found) = shapes.read_array.captures(line) {
             let place = self.place(frame, &found[2])?;
             return self.list(frame, &place, state, depth);
+        }
+        if let Some(found) = shapes.read_array_ex.captures(line) {
+            let place = self.place(frame, &found[2])?;
+            return self.classes(frame, &place, state, depth);
+        }
+        if let Some(found) = shapes.base_load.captures(line) {
+            // `this->Base::load(r)`: a base class's own load, into the same record.
+            return self.base_load(frame, &found[1], state, depth);
         }
         if let Some(found) = shapes.read_values.captures(line) {
             let place = self.place(frame, &found[2])?;
