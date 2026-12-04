@@ -52,7 +52,7 @@ fn id(class_name: &str, path: &str) -> u64 {
 }
 
 /// A resource archive of `entries`, each a path, a class and its content.
-fn archive(entries: &[(&str, &str, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn archive(entries: &[(&str, &str, Vec<u8>)]) -> Vec<u8> {
     let mut archive = ResourceArchive::new(Ciphering::Plain);
     for (path, class_name, data) in entries {
         let name = EntryName {
@@ -123,7 +123,7 @@ fn texcoord() -> Extra {
 }
 
 /// A model of `parts`, one triangle each, on two joints, joint 1 moved by `shift` along X.
-fn model_file(parts: &[u16], shift: f32, joint: u8) -> Vec<u8> {
+pub(crate) fn model_file(parts: &[u16], shift: f32, joint: u8) -> Vec<u8> {
     let mut model = model(&texcoord(), 2);
     model.joints[1].local[12] += shift;
     model.joints[1].no = joint;
@@ -573,7 +573,7 @@ fn armour(fake: Fake) -> Vec<u8> {
 }
 
 /// The effect file whose input layout the models' vertices are in, written under `native`.
-fn effect_file(native: &Path) {
+pub(crate) fn effect_file(native: &Path) {
     let mut effect = effect(&texcoord());
     if let Some(Some(object)) = effect.objects.get_mut(2) {
         object.kind = ddon_client::shader::CBUFFER;
