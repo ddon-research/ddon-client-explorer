@@ -6,7 +6,7 @@
 use crate::model_fixture::{Extra, effect, element, extra, model};
 use crate::montage_builder::{kind, montage};
 use ddon_client::Layout;
-use ddon_client::character_edit::{CharacterEdit, EditParam, EditValue, EditValues};
+use ddon_client::character_edit::{CharacterEdit, EditParam, EditValue, EditValues, VALUE_NAMES};
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::core::Resource;
 use ddon_client::dti::ResPathId;
@@ -19,8 +19,9 @@ use ddon_client::parts_info::{EquipPartsInfo, PartList, PartsTable, PlPartsInfo}
 use ddon_client::shader::Shader;
 use ddon_client::tbl2::types::{Array, F32, List};
 use ddon_client::tbl2::{
-    CCharacterEditModelPalette, CFacialEditJointPreset, CWeaponOffset, CWeaponResTable,
-    CharacterEditModelPalette, FacialEditJointPreset, Tbl2Body, WeaponOffset, WeaponResTable,
+    CCharacterEditModelPalette, CCharacterEditMuscle, CFacialEditJointPreset, CWeaponOffset,
+    CWeaponResTable, CharacterEditModelPalette, CharacterEditMuscle, FacialEditJointPreset,
+    Tbl2Body, WeaponOffset, WeaponResTable,
 };
 use std::path::Path;
 
@@ -88,6 +89,9 @@ pub(crate) struct Fake {
     pub(crate) eye_preset: i32,
     /// The edit's `mHitai`.
     pub(crate) forehead: f32,
+    /// The edit's `mHeight` and `mHeadSize`.
+    pub(crate) height: f32,
+    pub(crate) head_size: f32,
 }
 
 pub(crate) const BODY_ONLY: Fake = Fake {
@@ -100,6 +104,8 @@ pub(crate) const BODY_ONLY: Fake = Fake {
     joint: 1,
     eye_preset: 0,
     forehead: 0.0,
+    height: 180.0,
+    head_size: 1.0,
 };
 
 /// The vertices' element after the position: one pair of texture coordinates.
@@ -135,9 +141,59 @@ fn model_file(parts: &[u16], shift: f32, joint: u8) -> Vec<u8> {
         .expect("the model writes")
 }
 
-fn edit(fake: Fake) -> Vec<u8> {
+/// The sliders at a body edit that leaves every joint as it is, each named one at `value`; the
+/// height rates at 0.5.
+fn neutral(set: &[(&str, f32)]) -> EditValues {
     let mut values = EditValues(Box::new([EditValue::default(); 63]));
-    values.0[1].value = F32(fake.forehead);
+    let ones = [
+        "mHeadSize",
+        "mNeckScale",
+        "mUpperBodyScaleX",
+        "mUpperBodyScaleZ",
+        "mBellySize",
+        "mTeatScale",
+        "mTekubiSize",
+        "mArmScaleYZ",
+    ];
+    let rates = [
+        "mHeightScaleArmRateP",
+        "mHeightScaleArmRateM",
+        "mHeightScaleLegRateP",
+        "mHeightScaleLegRateM",
+        "mHeightScaleBodyRateP",
+        "mHeightScaleBodyRateM",
+        "mHeadRateP",
+        "mHeadRateM",
+    ];
+    let named = ones
+        .iter()
+        .map(|name| (*name, 1.0))
+        .chain(rates.iter().map(|name| (*name, 0.5)))
+        .chain([("mHeight", 180.0)])
+        .chain(set.iter().copied());
+    for (name, value) in named {
+        let index = VALUE_NAMES
+            .iter()
+            .position(|member| *member == name)
+            .expect("a slider");
+        values.0[index].value = F32(value);
+    }
+    values
+}
+
+fn edit(fake: Fake) -> Vec<u8> {
+    edit_file(
+        neutral(&[
+            ("mHitai", fake.forehead),
+            ("mHeight", fake.height),
+            ("mHeadSize", fake.head_size),
+        ]),
+        fake.eye_preset,
+    )
+}
+
+/// An edit file of `values`, female, naming eye preset `eye_preset`.
+fn edit_file(values: EditValues, eye_preset: i32) -> Vec<u8> {
     CharacterEdit::V23(EditParam {
         version: 23,
         unit_type: 3,
@@ -152,7 +208,7 @@ fn edit(fake: Fake) -> Vec<u8> {
         race: 0,
         personality: 0,
         speech_freq: 0,
-        eye_preset_no: fake.eye_preset,
+        eye_preset_no: eye_preset,
         nose_preset_no: 0,
         mouth_preset_no: 0,
         eyebrow_tex_no: -1,
@@ -463,15 +519,38 @@ fn face_preset(count: usize) -> Vec<u8> {
     .expect("the preset writes")
 }
 
-/// The face presets: the normal face, and eye, nose and mouth preset 0, each the normal face.
+/// A muscle table of 22 records that change no joint.
+fn muscle() -> Vec<u8> {
+    let record = CCharacterEditMuscle {
+        fat_p: vector([1.0; 3]),
+        fat_m: vector([1.0; 3]),
+        muscle: vector([1.0; 3]),
+    };
+    CharacterEditMuscle::V256(Tbl2Body {
+        head: (),
+        records: vec![record; 22],
+    })
+    .write(Layout::Pc)
+    .expect("the muscle table writes")
+}
+
+/// The face presets: the normal face, and eye, nose and mouth preset 0, each the normal face;
+/// and the female body preset and muscle table.
 fn presets() -> Vec<u8> {
     let path = |stem: &str| format!("obj\\pl\\pl000000\\edit\\preset\\face\\{stem}");
+    let body = |stem: &str| format!("obj\\pl\\pl000000\\edit\\preset\\body\\{stem}");
     let class = "rFacialEditJointPreset";
     archive(&[
         (&path("facial_normal_joint"), class, face_preset(65)),
         (&path("eye0"), class, face_preset(18)),
         (&path("nose0"), class, face_preset(7)),
         (&path("mouth0"), class, face_preset(16)),
+        (
+            &body("human_f_preset"),
+            "rCharacterEdit",
+            edit_file(neutral(&[]), 0),
+        ),
+        (&body("human_f_muscle"), "rCharacterEditMuscle", muscle()),
     ])
 }
 

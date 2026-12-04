@@ -231,6 +231,12 @@ pub enum Edge {
         /// Which preset.
         part: String,
     },
+    /// A body preset of a character's body edit: `edit` (`rCharacterEdit`, the body type's
+    /// constant values) or `muscle` (`rCharacterEditMuscle`).
+    BodyPreset {
+        /// Which preset.
+        part: String,
+    },
 }
 
 impl fmt::Display for Edge {
@@ -270,6 +276,7 @@ impl fmt::Display for Edge {
             Self::WeaponOffset { table } => write!(f, "weapon offset {table}"),
             Self::PartsList { kind } => write!(f, "parts list {kind}"),
             Self::FacePreset { part } => write!(f, "face preset {part}"),
+            Self::BodyPreset { part } => write!(f, "body preset {part}"),
         }
     }
 }
