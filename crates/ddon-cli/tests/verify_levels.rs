@@ -21,33 +21,29 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
     let files: &[&str] = match root.to_str() {
         Some("no_file") => &[],
         Some("every_byte_a_field") => &["q.fsm"],
-        Some("a_region") => &["three.mrl"],
-        Some("regions_summed") => &["three.mrl", "sub/five.mrl"],
-        Some("an_empty_region") => &["empty.mrl"],
         Some("kept_whole") => &["old.mrl"],
-        Some("kept_whole_beside_a_region") => &["three.mrl", "old.mrl"],
+        Some("kept_whole_beside_a_read_file") => &["deep.mrl", "old.mrl"],
         Some("not_read") => &["bad.mrl"],
-        Some("not_read_beside_a_region") => &["bad.mrl", "five.mrl"],
-        Some("two_classes_and_an_unread_one") => &["q.fsm", "three.mrl", "one.cdt"],
+        Some("not_read_beside_a_read_file") => &["bad.mrl", "sub/deep.mrl"],
+        Some("two_classes_and_an_unread_one") => &["q.fsm", "deep.mrl", "one.cdt"],
         _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
     };
     Ok(files.iter().map(|file| root.join(file)).collect())
 }
 
-/// An rMaterial file with no texture or material and `data` after its tables.
-fn list(data: &[u8]) -> io::Result<Vec<u8>> {
+/// An rMaterial file with no texture or material.
+fn list() -> io::Result<Vec<u8>> {
     Material::V34(Materials {
         shader_version: 0,
         textures: vec![],
         materials: vec![],
-        data: Rest(data.to_vec()),
     })
     .write(Layout::Pc)
     .map_err(io::Error::other)
 }
 
-/// A file's bytes, by its name: an XFS file, an rMaterial with a region of the named
-/// length, one of a version with no layout, and three bytes no reader accepts.
+/// A file's bytes, by its name: an XFS file, an rMaterial read whole, one of a version with no
+/// layout, and three bytes no reader accepts.
 fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
     match path.file_stem().and_then(|name| name.to_str()) {
         Some("q") => AiFsm(XfsFile::V15(Xfs {
@@ -59,9 +55,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
         }))
         .write(Layout::Pc)
         .map_err(io::Error::other),
-        Some("empty") => list(&[]),
-        Some("three") => list(&[1, 2, 3]),
-        Some("five") => list(&[1, 2, 3, 4, 5]),
+        Some("deep") => list(),
         Some("old") => Material::Unknown {
             version: 99,
             bytes: Rest(vec![7; 6]),
@@ -110,24 +104,17 @@ const fn ledger(level: Option<Level>, carried: usize, region: Option<u64>) -> Le
 #[rstest]
 #[case::no_file("no_file", "rMaterial", ledger(None, 0, None))]
 #[case::every_byte_a_field("every_byte_a_field", "rAIFSM", ledger(Some(Level::LoadDeep), 0, None))]
-#[case::a_region("a_region", "rMaterial", ledger(Some(Level::Framed), 0, Some(3)))]
-#[case::regions_summed("regions_summed", "rMaterial", ledger(Some(Level::Framed), 0, Some(8)))]
-#[case::an_empty_region(
-    "an_empty_region",
-    "rMaterial",
-    ledger(Some(Level::Framed), 0, Some(0))
-)]
 #[case::kept_whole("kept_whole", "rMaterial", ledger(Some(Level::Carried), 1, None))]
-#[case::kept_whole_beside_a_region(
-    "kept_whole_beside_a_region",
+#[case::kept_whole_beside_a_read_file(
+    "kept_whole_beside_a_read_file",
     "rMaterial",
-    ledger(Some(Level::Carried), 1, Some(3))
+    ledger(Some(Level::Carried), 1, None)
 )]
 #[case::not_read("not_read", "rMaterial", ledger(None, 0, None))]
-#[case::not_read_beside_a_region(
-    "not_read_beside_a_region",
+#[case::not_read_beside_a_read_file(
+    "not_read_beside_a_read_file",
     "rMaterial",
-    ledger(Some(Level::Framed), 0, Some(5))
+    ledger(Some(Level::LoadDeep), 0, None)
 )]
 fn a_class_has_its_level_over_the_files_read(
     #[case] rom: &str,
@@ -165,25 +152,20 @@ const fn lead(read: usize, classes: usize, writing_back: usize, carried: usize) 
     lead(1, 1, 1, 0),
     "lead: classes read 1 of 1; classes writing back 1; files carried 0; classes framed 0"
 )]
-#[case::a_region_writes_back(
-    "regions_summed",
-    Lead { framed: 1, ..lead(1, 1, 1, 0) },
-    "lead: classes read 1 of 1; classes writing back 1; files carried 0; classes framed 1"
-)]
 #[case::a_file_kept_whole_does_not_write_back(
     "kept_whole",
     lead(1, 1, 0, 1),
     "lead: classes read 1 of 1; classes writing back 0; files carried 1; classes framed 0"
 )]
 #[case::a_file_not_read_does_not_write_back(
-    "not_read_beside_a_region",
-    Lead { framed: 1, ..lead(1, 1, 0, 0) },
-    "lead: classes read 1 of 1; classes writing back 0; files carried 0; classes framed 1"
+    "not_read_beside_a_read_file",
+    lead(1, 1, 0, 0),
+    "lead: classes read 1 of 1; classes writing back 0; files carried 0; classes framed 0"
 )]
 #[case::an_unread_class_counts_among_the_classes(
     "two_classes_and_an_unread_one",
-    Lead { framed: 1, ..lead(2, 3, 2, 0) },
-    "lead: classes read 2 of 3; classes writing back 2; files carried 0; classes framed 1"
+    lead(2, 3, 2, 0),
+    "lead: classes read 2 of 3; classes writing back 2; files carried 0; classes framed 0"
 )]
 fn the_report_ends_with_the_lead_numbers(
     #[case] rom: &str,
@@ -197,10 +179,9 @@ fn the_report_ends_with_the_lead_numbers(
 
 #[rstest]
 #[case::every_byte_a_field("every_byte_a_field", "rAIFSM\tXFS\t1\t1\t1\tload-deep\t0\t-\t-")]
-#[case::a_region("regions_summed", "rMaterial\tclass\t2\t2\t2\tframed\t0\t8\t-")]
 #[case::kept_whole("kept_whole", "rMaterial\tclass\t1\t1\t1\tcarried\t1\t-\t-")]
 #[case::no_file("no_file", "rMaterial\tclass\t0\t0\t0\t-\t0\t-\t-")]
-#[case::the_total("kept_whole_beside_a_region", "total\t-\t2\t2\t2\t-\t1\t3\t-")]
+#[case::the_total("kept_whole_beside_a_read_file", "total\t-\t2\t2\t2\t-\t1\t-\t-")]
 fn a_class_line_has_its_level_its_files_kept_whole_and_its_region(
     #[case] rom: &str,
     #[case] expected: &str,
