@@ -1,15 +1,9 @@
 rAbilityList
 rCharParamEnemy
-rEmoteGroup
 rGUIIconInfo
 rMagicCommandList
-rNPCEmoMyRoom
-rNPCMotMyRoom
-rNPCMotionSet
 rNpcLedgerList
-rPartnerPawnTalk
 rPawnAIAction
-rPlantTree
 rPriorityThink
 rSoundBossBgm
 rSoundHitInfo

@@ -721,3 +721,27 @@ fn an_occluder_gives_its_quads_and_writes_back() {
     assert_eq!(active, [true; 3]);
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
+
+#[test]
+fn a_plant_tree_file_gives_its_trees_and_writes_back() {
+    use ddon_client::plant_tree::PlantTree;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "stage/st0952/st0952/scr/st0952/etc/st0952.plt";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = PlantTree::read(&bytes, Layout::Pc).expect("reads");
+    let trees: Vec<(u32, usize)> = match &model {
+        PlantTree::V2(trees) => trees
+            .trees
+            .iter()
+            .map(|tree| (tree.om_id, tree.points.0.len()))
+            .collect(),
+        PlantTree::Unknown { .. } => vec![],
+    };
+    // Six trees standing at 84 points; the first is object 500440, at nine.
+    let points: usize = trees.iter().map(|tree| tree.1).sum();
+    assert_eq!((trees.len(), points), (6, 84));
+    assert_eq!(trees.first(), Some(&(500_440, 9)));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}

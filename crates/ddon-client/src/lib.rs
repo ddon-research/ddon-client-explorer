@@ -48,6 +48,7 @@
 //! - [`effect_list`] (rEffectList)
 //! - [`effect_provider`] (rEffectProvider)
 //! - [`effect_strip`] (rEffectStrip)
+//! - [`emote_group`] (rEmoteGroup)
 //! - [`event_list`] (rEventParam's event register as a list of events)
 //! - [`field_area`] (rFieldAreaAdjoinList, rFieldAreaList)
 //! - [`framed`], the classes whose own load reads a magic, a version and their members
@@ -71,12 +72,17 @@
 //! - [`msg_set`] (rMsgSet)
 //! - [`navigation`] (rNavigationMesh)
 //! - [`npc_edit`] (rNpcEditData)
+//! - [`npc_emo_my_room`] (rNPCEmoMyRoom)
 //! - [`npc_ledger_list`] (rNpcLedgerList)
+//! - [`npc_mot_my_room`] (rNPCMotMyRoom)
+//! - [`npc_motion_set`] (rNPCMotionSet)
 //! - [`obj_collision`] (rObjCollision)
 //! - [`occluder`] (rOccluder)
 //! - [`om_param`] (rOmParam)
 //! - [`parts_display`], which parts a character draws
 //! - [`parts_info`] (rPlPartsInfo, rEquipPartsInfo)
+//! - [`partner_pawn_talk`] (rPartnerPawnTalk)
+//! - [`plant_tree`] (rPlantTree)
 //! - [`pose`], a model posed by a motion
 //! - [`quest_text`] (rQuestTextData)
 //! - [`render_target`] (rRenderTargetTexture)
@@ -134,6 +140,7 @@ pub mod effect_anim;
 pub mod effect_list;
 pub mod effect_provider;
 pub mod effect_strip;
+pub mod emote_group;
 pub mod event_list;
 pub mod field_area;
 mod float;
@@ -158,13 +165,18 @@ pub mod motion_list;
 pub mod msg_set;
 pub mod navigation;
 pub mod npc_edit;
+pub mod npc_emo_my_room;
 pub mod npc_ledger_list;
+pub mod npc_mot_my_room;
+pub mod npc_motion_set;
 pub mod obj_collision;
 pub mod occluder;
 pub mod om_param;
+pub mod partner_pawn_talk;
 pub mod parts_display;
 pub mod parts_info;
 mod pc32;
+pub mod plant_tree;
 pub mod pose;
 pub mod quest_text;
 pub mod render_target;

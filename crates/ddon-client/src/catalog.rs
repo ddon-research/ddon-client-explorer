@@ -218,6 +218,12 @@ crate::tbl2::with_tables! {
     FreeF32Tbl(crate::free_f32_tbl::FreeF32Tbl);
     SoundEq(crate::sound_eq::SoundEq);
     LanguageResIdConverter(crate::language_res_id::LanguageResIdConverter);
+    PlantTree(crate::plant_tree::PlantTree);
+    EmoteGroup(crate::emote_group::EmoteGroup);
+    NpcEmoMyRoom(crate::npc_emo_my_room::NpcEmoMyRoom);
+    NpcMotMyRoom(crate::npc_mot_my_room::NpcMotMyRoom);
+    NpcMotionSet(crate::npc_motion_set::NpcMotionSet);
+    PartnerPawnTalk(crate::partner_pawn_talk::PartnerPawnTalk);
     ThinkData(crate::think_data::ThinkData);
     CharParamEnemy(crate::char_param_enemy::CharParamEnemy);
     SoundHitInfo(crate::sound_hit_info::SoundHitInfo);
