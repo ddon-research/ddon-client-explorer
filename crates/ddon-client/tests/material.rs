@@ -1,6 +1,6 @@
-//! rMaterial: its tables, its texture union chosen by `dti`, its bit fields, its offsets into the
-//! carried data, its versions, its field table, and the crossing to the PS4 layout through the
-//! PC image.
+//! rMaterial: its tables, its texture union chosen by `dti`, its bit fields, each material's state
+//! block and animation list placed by its offsets, its versions, its field table, and the
+//! crossing to the PS4 layout through the PC image.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -8,8 +8,12 @@
 
 mod support;
 
-use ddon_client::core::{FieldTable, RelOffset, Resource, Rest, VersionStatus};
-use ddon_client::material::{LutInfo, Material, MaterialInfo, Materials, TextureData, TextureInfo};
+use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_client::material::{
+    ANIMATION_LIST, ANIMATION_OFFSET, Animation, AnimationList, FILL, LutInfo, Material,
+    MaterialInfo, Materials, Param, STATE_BUFSIZE, STATE_TYPE, State, StateBlock, StateKind,
+    TextureData, TextureInfo,
+};
 use ddon_client::{Error, Layout, Text};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
@@ -42,15 +46,72 @@ fn lut() -> TextureInfo {
     }
 }
 
-fn info(states: Option<u32>, animation_list: Option<u32>) -> MaterialInfo {
+fn state(kind: StateKind, value: u32) -> State {
+    State {
+        kind,
+        group: 2,
+        index: 3,
+        value,
+        handle: 0x1234_5678,
+    }
+}
+
+/// A state block of `count` constant-buffer STATEs, with 8 bytes of constants when `constants`.
+fn block(count: usize, constants: bool) -> StateBlock {
+    StateBlock {
+        states: vec![state(StateKind::ConstantBuffer, 16); count],
+        constants: if constants { vec![0x5a; 8] } else { vec![] },
+    }
+}
+
+/// An animation list of two animations: one with two constant buffers and two PARAMs (a
+/// `PARAM_TEXCOORD` of two keys, a `PARAM_FLOAT` of one), one with neither; 140 bytes.
+fn animations(fill: Vec<u8>) -> AnimationList {
+    AnimationList {
+        animations: vec![
+            Animation {
+                length: 30,
+                repeat: true,
+                run: false,
+                crc: 0xdead_beef,
+                cbuffers: vec![7, 8],
+                params: vec![
+                    Param {
+                        handle: 1,
+                        kind: 6,
+                        interpolate: 1,
+                        key_num: 2,
+                        keys: vec![0x11; 52],
+                    },
+                    Param {
+                        handle: 2,
+                        kind: 0,
+                        interpolate: 0,
+                        key_num: 1,
+                        keys: vec![0x22; 12],
+                    },
+                ],
+            },
+            Animation {
+                length: 0,
+                repeat: false,
+                run: true,
+                crc: 1,
+                cbuffers: vec![],
+                params: vec![],
+            },
+        ],
+        fill,
+    }
+}
+
+fn info(states: StateBlock, animation: Option<AnimationList>) -> MaterialInfo {
     MaterialInfo {
         dti: 0x655a_905b,
         name: 0x656d_9af4,
-        state_bufsize: 8,
         bsstate: 1,
         dsstate: 2,
         rsstate: 3,
-        state_num: 0xfff,
         reserved1: true,
         id: 0xffff,
         fog: false,
@@ -65,34 +126,33 @@ fn info(states: Option<u32>, animation_list: Option<u32>) -> MaterialInfo {
         layer_id: 3,
         deferred_lighting: true,
         blend_factor: [0.0, -0.0, 1.0, 0.5],
-        animation_bufsize: 4,
-        states: RelOffset(states),
-        animation_list: RelOffset(animation_list),
+        states,
+        animation,
     }
 }
 
-fn tables(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>, data: Vec<u8>) -> Material {
+fn material(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>) -> Material {
     Material::V34(Materials {
         shader_version: 0x4363_cdf4,
         textures,
         materials,
-        data: Rest(data),
     })
-}
-
-fn material(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>) -> Material {
-    tables(textures, materials, vec![0x5a; 12])
 }
 
 #[rstest]
 #[case::empty(material(vec![], vec![]))]
-#[case::one_texture(material(vec![path("obj\\a_BM")], vec![info(Some(0), None)]))]
-#[case::a_lookup_table(material(vec![lut()], vec![info(Some(4), Some(8))]))]
-#[case::many(material(vec![path(""), lut(), path("b")], vec![info(Some(0), Some(12)); 3]))]
+#[case::one_texture(material(vec![path("obj\\a_BM")], vec![info(block(1, true), None)]))]
+#[case::an_animation_list(material(vec![lut()], vec![info(block(2, false), Some(animations(vec![])))]))]
+#[case::many(material(vec![path(""), lut(), path("b")], vec![
+    info(StateBlock::default(), None),
+    info(block(3, true), Some(animations(vec![0, 0xcd]))),
+    info(block(0, true), None),
+    info(block(1, true), Some(animations(vec![]))),
+]))]
 #[case::no_bit_set(material(vec![], vec![MaterialInfo {
-    state_num: 0, reserved1: false, id: 0, tangent: false, half_lambert: false, stencil_ref: 0,
+    reserved1: false, id: 0, tangent: false, half_lambert: false, stencil_ref: 0,
     alphatest_ref: 0, polygon_offset: 0, alphatest: false, alphatest_func: 0, draw_pass: 0,
-    layer_id: 0, deferred_lighting: false, ..info(None, None)
+    layer_id: 0, deferred_lighting: false, ..info(StateBlock::default(), None)
 }]))]
 fn a_material_round_trips_in_the_pc_layout(#[case] model: Material) {
     let bytes = model.write(Layout::Pc).expect("writes");
@@ -107,22 +167,55 @@ fn a_material_round_trips_in_the_pc_layout(#[case] model: Material) {
 
 #[test]
 fn the_header_holds_the_counts_and_the_tables_offsets() {
-    let model = material(vec![path("a"), lut()], vec![info(Some(4), None)]);
+    let model = material(vec![path("a"), lut()], vec![info(block(1, true), None)]);
     let bytes = model.write(Layout::Pc).expect("writes");
     let words: Vec<u32> = (0..7).map(|index| word(&bytes, index * 4)).collect();
     assert_eq!(words, [0x004c_524d, 34, 1, 2, 0x4363_cdf4, 0x1c, 0xb4]);
-    // The material's `states` and `animation_list`: 4 bytes into the data after its record.
+    // `state_bufsize`, `states` and `animation_list`: the block at the data's start.
     assert_eq!(
-        (word(&bytes, 0xb4 + 0x34), word(&bytes, 0xb4 + 0x38)),
-        (0xf0 + 4, 0)
+        (
+            word(&bytes, 0xb4 + 8),
+            word(&bytes, 0xb4 + 0x34),
+            word(&bytes, 0xb4 + 0x38)
+        ),
+        (24, 0xf0, 0)
     );
-    assert_eq!(bytes.len(), 0xf0 + 12);
+    assert_eq!(bytes.len(), 0x110);
+}
+
+#[test]
+fn the_blocks_lie_where_the_layout_puts_them() {
+    let model = material(
+        vec![path("a")],
+        vec![
+            info(block(1, true), Some(animations(vec![0xcd]))),
+            info(StateBlock::default(), Some(animations(vec![]))),
+        ],
+    );
+    let bytes = model.write(Layout::Pc).expect("writes");
+    // The records end at 0xe0: the state block there, 24 bytes; the empty block at the next
+    // 16-byte boundary, taking no room; each animation list straight after the block and the
+    // fill before it.
+    let first = 0x1c + 0x4c;
+    let second = first + 0x3c;
+    let at = |record: usize, member: usize| word(&bytes, record + member);
+    assert_eq!((at(first, 8), at(first, 0x34)), (24, 0xe0));
+    assert_eq!((at(second, 8), at(second, 0x34)), (0, 0x100));
+    assert_eq!((at(first, 0x30), at(first, 0x38)), (140, 0xf8));
+    assert_eq!((at(second, 0x30), at(second, 0x38)), (140, 0xf8 + 140 + 4));
+    let list = 0xf8;
+    // `animations`, the first animation's `cbuffers` and `params`, the second's `cbuffers`.
+    assert_eq!(
+        [4, 8, 12 + 8, 12 + 16, 12 + 20, 124 + 8].map(|member| word(&bytes, list + member)),
+        [12, 124, 36, 44, 104, 0]
+    );
+    assert_eq!(bytes[list + 140], 0xcd);
+    assert_eq!(bytes.len(), 0xf8 + 140 + 4 + 140);
 }
 
 #[test]
 fn the_bit_fields_pack_from_the_lowest_bit() {
     let one = MaterialInfo {
-        state_num: 1,
         reserved1: false,
         id: 2,
         fog: true,
@@ -136,7 +229,7 @@ fn the_bit_fields_pack_from_the_lowest_bit() {
         draw_pass: 7,
         layer_id: 1,
         deferred_lighting: false,
-        ..info(None, None)
+        ..info(block(1, false), None)
     };
     let bytes = material(vec![], vec![one])
         .write(Layout::Pc)
@@ -146,13 +239,16 @@ fn the_bit_fields_pack_from_the_lowest_bit() {
         word(&bytes, 0x1c + 0x1c),
         3 | 4 << 8 | 5 << 16 | 6 << 21 | 7 << 24 | 1 << 29
     );
+    // The STATE at the 16-byte boundary after the record: `type` 1, `group` 2 and `index` 3
+    // from the lowest bit.
+    assert_eq!(word(&bytes, 0x60), 1 | 2 << 4 | 3 << 20);
 }
 
 #[rstest]
 #[case::another_version(35)]
 #[case::an_earlier_version(33)]
 fn another_version_reads_and_writes_back_as_bytes(#[case] version: u32) {
-    let model = material(vec![path("a")], vec![info(Some(0), None)]);
+    let model = material(vec![path("a")], vec![info(block(1, true), None)]);
     let (read, bytes) = with_version(&model, version);
     let read = read.expect("reads");
     assert_eq!(
@@ -170,6 +266,10 @@ const OUTSIDE: Error = Error::Invalid {
     what: "states",
     why: "it does not point into the data after the tables",
 };
+
+/// The one material's record in [`a_malformed_material_is_refused`], and its state block.
+const RECORD: usize = 0x68;
+const BLOCK: usize = 0xb0;
 
 #[rstest]
 #[case::empty(|_: Vec<u8>| vec![], Error::Truncated { what: "rMaterial", at: 0 })]
@@ -189,19 +289,70 @@ const OUTSIDE: Error = Error::Invalid {
     |mut b: Vec<u8>| { b[0x20] = 1; b },
     Error::NonZero { what: "padding", at: 0x20 }
 )]
-#[case::states_inside_the_tables(|mut b: Vec<u8>| { b[0x68 + 0x34] = 0x10; b }, OUTSIDE)]
-#[case::states_past_the_file(|mut b: Vec<u8>| { b[0x68 + 0x34] = 0xb5; b }, OUTSIDE)]
+#[case::states_inside_the_tables(|b: Vec<u8>| set_word(b, RECORD + 0x34, 0x10), OUTSIDE)]
+#[case::states_past_the_file(|b: Vec<u8>| set_word(b, RECORD + 0x34, 0x1000), OUTSIDE)]
+#[case::a_state_block_off_its_boundary(
+    |b: Vec<u8>| set_word(b, RECORD + 0x34, 0xa4),
+    Error::Unexpected { what: "MATERIAL_INFO::states", at: RECORD + 0x34, found: 0xa4, expected: 0xb0 }
+)]
+#[case::a_state_bufsize_short_of_its_states(|b: Vec<u8>| set_word(b, RECORD + 8, 8), STATE_BUFSIZE)]
+#[case::a_state_bufsize_short_of_its_constants(|b: Vec<u8>| set_word(b, RECORD + 8, 14), STATE_BUFSIZE)]
+#[case::a_padding_byte_before_the_block(
+    |mut b: Vec<u8>| { b[0xa4] = 1; b },
+    Error::NonZero { what: "the padding between a material's blocks", at: 0xa4 }
+)]
+#[case::a_padding_byte_before_the_constants(
+    |mut b: Vec<u8>| { b[BLOCK + 12] = 1; b },
+    Error::NonZero { what: "the padding before a state block's constant buffers", at: BLOCK + 12 }
+)]
+#[case::a_padding_byte_at_the_end(
+    |mut b: Vec<u8>| { b[BLOCK + 24] = 1; b },
+    Error::NonZero { what: "the padding between a material's blocks", at: BLOCK + 24 }
+)]
+#[case::bytes_after_the_end(
+    |mut b: Vec<u8>| { b.extend([0; 16]); b },
+    Error::Trailing { at: BLOCK + 32, count: 16 }
+)]
+#[case::an_animation_list_without_its_size(
+    |b: Vec<u8>| set_word(b, RECORD + 0x38, 0xc8),
+    ANIMATION_LIST
+)]
 #[case::a_path_without_nul(
     |mut b: Vec<u8>| { b[0x28..0x68].fill(b'a'); b },
     Error::Invalid { what: "TEXTURE_INFO::rpath", why: "it has no NUL in its 64 bytes" }
 )]
 #[case::a_table_past_the_file(
-    |mut b: Vec<u8>| { b[8] = 9; b[0x68 + 0x34] = 0; b },
+    |mut b: Vec<u8>| { b[8] = 9; b[RECORD + 0x34] = 0; b },
     Error::Truncated { what: "rMaterial", at: 0 }
 )]
 fn a_malformed_material_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
-    let model = material(vec![path("a")], vec![info(Some(0), None)]);
+    let model = material(vec![path("a")], vec![info(block(1, true), None)]);
     let bytes = model.write(Layout::Pc).expect("writes");
+    assert_eq!(Material::read(&spoil(bytes), Layout::Pc), Err(expected));
+}
+
+/// Where [`a_malformed_animation_list_is_refused`]'s list starts: the empty state block takes
+/// no room, so the list starts where the records end.
+const LIST: usize = 0xa4;
+
+#[rstest]
+#[case::an_animation_off_its_place(|b: Vec<u8>| set_word(b, LIST + 4, 16), ANIMATION_OFFSET)]
+#[case::constant_buffers_off_their_place(|b: Vec<u8>| set_word(b, LIST + 12 + 8, 40), ANIMATION_OFFSET)]
+#[case::a_param_off_its_place(|b: Vec<u8>| set_word(b, LIST + 12 + 16, 48), ANIMATION_OFFSET)]
+#[case::constant_buffers_without_a_count(|b: Vec<u8>| set_word(b, LIST + 124 + 8, 4), ANIMATION_OFFSET)]
+#[case::an_animation_list_on_another_place(
+    |b: Vec<u8>| set_word(b, RECORD + 0x38, 0xa8),
+    Error::Unexpected { what: "MATERIAL_INFO::animation_list", at: RECORD + 0x38, found: 0xa8, expected: 0xa4 }
+)]
+fn a_malformed_animation_list_is_refused(
+    #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
+    #[case] expected: Error,
+) {
+    let list = info(StateBlock::default(), Some(animations(vec![])));
+    let bytes = material(vec![path("a")], vec![list])
+        .write(Layout::Pc)
+        .expect("writes");
+    assert_eq!(word(&bytes, RECORD + 0x38), 0xa4);
     assert_eq!(Material::read(&spoil(bytes), Layout::Pc), Err(expected));
 }
 
@@ -222,21 +373,36 @@ fn a_malformed_material_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case
     material(vec![TextureInfo { dti: 1, ..lut() }], vec![]),
     Error::Invalid { what: "TEXTURE_INFO::dti", why: "a lookup table's dti that is not 0 reads back as a path" }
 )]
-#[case::states_past_the_data(
-    material(vec![], vec![info(Some(13), None)]),
-    Error::Invalid { what: "states", why: "it points past the data" }
-)]
-#[case::an_animation_list_past_the_data(
-    material(vec![], vec![info(None, Some(13))]),
-    Error::Invalid { what: "animation_list", why: "it points past the data" }
-)]
 #[case::a_bit_field_too_wide(
-    material(vec![], vec![MaterialInfo { draw_pass: 32, ..info(None, None) }]),
+    material(vec![], vec![MaterialInfo { draw_pass: 32, ..info(StateBlock::default(), None) }]),
     Error::Overflow { what: "draw_pass" }
 )]
 #[case::a_state_count_too_wide(
-    material(vec![], vec![MaterialInfo { state_num: 0x1000, ..info(None, None) }]),
-    Error::Overflow { what: "state_num" }
+    material(vec![], vec![info(block(0x1000, false), None)]),
+    Error::Overflow { what: "MATERIAL_INFO::state_num" }
+)]
+#[case::a_state_type_that_reads_back_as_another(
+    material(vec![], vec![info(StateBlock { states: vec![state(StateKind::Other(3), 0)], constants: vec![] }, None)]),
+    STATE_TYPE
+)]
+#[case::a_state_type_too_wide(
+    material(vec![], vec![info(StateBlock { states: vec![state(StateKind::Other(16), 0)], constants: vec![] }, None)]),
+    STATE_TYPE
+)]
+#[case::a_state_index_too_wide(
+    material(vec![], vec![info(StateBlock { states: vec![State { index: 0x1000, ..state(StateKind::Texture, 0) }], constants: vec![] }, None)]),
+    Error::Overflow { what: "STATE::index" }
+)]
+#[case::a_fill_not_ending_in_0xcd(
+    material(vec![], vec![info(StateBlock::default(), Some(animations(vec![0xcd, 0])))]),
+    FILL
+)]
+#[case::a_param_type_too_wide(
+    material(vec![], vec![info(StateBlock::default(), Some(AnimationList {
+        animations: vec![Animation { params: vec![Param { kind: 16, ..Param::default() }], ..Animation::default() }],
+        fill: vec![],
+    }))]),
+    Error::Overflow { what: "PARAM::type" }
 )]
 fn a_material_the_format_cannot_hold_is_refused(#[case] model: Material, #[case] expected: Error) {
     assert_eq!(model.write(Layout::Pc), Err(expected));
@@ -282,37 +448,28 @@ fn the_field_table_is_the_pc_layout_with_each_bit_field() {
     assert_eq!(rows.len(), 7 + 4 + 10 + 24);
 }
 
-/// A material with one state block of one STATE (`bits`, `ivalue`) and 4 bytes of data, at the
-/// 16-byte boundary after the records, as the PC layout places it.
-fn with_states(bits: u32, ivalue: u32) -> Material {
-    Material::V34(state_tables(bits, ivalue))
-}
-
-/// [`with_states`]'s tables.
-fn state_tables(bits: u32, ivalue: u32) -> Materials {
-    // The records end at 0x1c + 0x4c + 0x3c = 0xa4; the block starts at 0xb0.
-    let mut data = vec![0; 0xc];
-    for word in [bits, ivalue, 0x1234_5678, 0x5a5a_5a5a] {
-        data.extend(word.to_le_bytes());
-    }
-    let state = MaterialInfo {
-        state_bufsize: 16,
-        state_num: 1,
-        animation_bufsize: 0,
-        ..info(Some(0xc), None)
-    };
-    Materials {
-        shader_version: 0x4363_cdf4,
-        textures: vec![path("a")],
-        materials: vec![state],
-        data: Rest(data),
-    }
+/// A material with one state block of one STATE (`kind`, `value`) and 4 bytes of constants.
+fn with_states(kind: StateKind, value: u32) -> Material {
+    material(
+        vec![path("a")],
+        vec![info(
+            StateBlock {
+                states: vec![state(kind, value)],
+                constants: vec![0x5a; 4],
+            },
+            None,
+        )],
+    )
 }
 
 #[rstest]
-#[case::empty(tables(vec![], vec![], vec![0; 4]))]
-#[case::a_state_block(with_states(2, 7))]
-#[case::a_state_with_an_offset(with_states(1, 12))]
+#[case::empty(material(vec![], vec![]))]
+#[case::a_state_block(with_states(StateKind::Sampler, 7))]
+#[case::a_state_with_an_offset(with_states(StateKind::ConstantBuffer, 16))]
+#[case::animation_lists(material(vec![path("a")], vec![
+    info(block(1, true), Some(animations(vec![]))),
+    info(block(1, true), Some(animations(vec![]))),
+]))]
 fn a_material_crosses_to_the_ps4_layout_and_back(#[case] model: Material) {
     let pc = round_trip(&model);
     let ps4 = model.write(Layout::Ps4).expect("widens");
@@ -332,19 +489,8 @@ fn a_malformed_ps4_material_is_refused(
     #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
     #[case] expected: Error,
 ) {
-    let bytes = with_states(2, 7).write(Layout::Ps4).expect("widens");
+    let bytes = with_states(StateKind::Sampler, 7)
+        .write(Layout::Ps4)
+        .expect("widens");
     assert_eq!(Material::read(&spoil(bytes), Layout::Ps4), Err(expected));
-}
-
-#[test]
-fn a_pc_block_off_its_rule_has_no_ps4_layout() {
-    let mut tables = state_tables(2, 7);
-    tables.data.0[0] = 1;
-    assert_eq!(
-        Material::V34(tables).write(Layout::Ps4),
-        Err(Error::NonZero {
-            what: "a byte the PS4 translation drops",
-            at: 0xa4
-        })
-    );
 }

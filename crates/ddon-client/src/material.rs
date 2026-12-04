@@ -18,32 +18,43 @@
 //! 4. the data the materials' offsets point into: each material's state block (`state_num`
 //!    `nDraw::Material::STATE`s and its constant buffers) and animation list.
 //!
-//! The tables follow one another, and the writer computes their offsets and counts. The data
-//! after them is kept as bytes in the PC layout, each material's offsets into it relative to
-//! its start, and the sizes and counts that describe it (`state_bufsize`, `state_num`,
-//! `animation_bufsize`) as the file holds them. The PS4 layout is the PC image widened by
-//! [`crate::pc32`]'s rMaterial rules (the records, each state block's
-//! `nDraw::Material::STATE`s, 0xc bytes on the PC and 0x18 on the PS4, and each animation
-//! list's `nDraw::Animation` records), and a PS4 file is read through the PC image it narrows
-//! to. In a path the bytes after its NUL are the tool's fill and are kept.
+//! The tables follow one another, and the data after them is each material's state block
+//! ([`StateBlock`]) and animation list ([`AnimationList`]), laid out as the files lay them: every
+//! state block in the materials' order, each at the next 16-byte boundary, then every
+//! animation list in the materials' order, each straight after the block before it and its
+//! fill. The file ends at the 16-byte boundary after a last state block, straight after a last
+//! animation list; the bytes between are zeros. A state block of no bytes is placed where the
+//! next would start and takes no room. The writer computes the tables' offsets and counts and
+//! each material's `state_bufsize`, `state_num`, `animation_bufsize` and offsets from the
+//! blocks, and a file whose offsets or sizes name another layout is refused. The PS4 layout is
+//! the PC image widened by [`crate::pc32`]'s rMaterial rules (the records, each state block's
+//! `nDraw::Material::STATE`s, 0xc bytes on the PC and 0x18 on the PS4, and each animation list's
+//! `nDraw::Animation` records), and a PS4 file is read through the PC image it narrows to. In a
+//! path the bytes after its NUL are the tool's fill and are kept.
 
+mod animation;
 mod named;
+mod region;
 mod state;
 
+pub use animation::{ANIMATION_BUFSIZE, ANIMATION_OFFSET, Animation, AnimationList, Param};
+
 pub use named::{
-    BLOCK_PAST_THE_DATA, BUFFER_PAST_THE_BLOCK, ClassName, EffectNames, MEMBER_PAST_THE_BUFFER,
-    MaterialClass, NamedMaterial, TextureRef, Unnamed, UnnamedState,
+    BUFFER_PAST_THE_BLOCK, ClassName, EffectNames, MEMBER_PAST_THE_BUFFER, MaterialClass,
+    NamedMaterial, TextureRef, Unnamed, UnnamedState,
 };
-pub use state::{STATES_PAST_THE_DATA, State, StateKind, name_hash};
+pub use region::{ANIMATION_LIST, FILL};
+pub use state::{STATE_BUFSIZE, STATE_TYPE, State, StateBlock, StateKind, name_hash};
 
 use crate::core::model;
 use crate::core::{
-    Bits, Ctx, FieldTable, FieldType, Place, Placed, Ps4Route, RelBounds, RelOffset, Rest, Zeros,
-    bit_field, count, pack_bits, position, refused, resource,
+    Ctx, FieldTable, FieldType, Place, Placed, Ps4Route, Rest, Zeros, count, position, refused,
+    resource,
 };
 use crate::pc32::material::CROSSING;
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+use region::MaterialRecord;
 use std::io::{Read, Seek, Write};
 
 /// `sizeof(HEADER)` in the PC layout: where the texture table starts.
@@ -61,8 +72,7 @@ const PATH: usize = 64;
     ext = "mrl",
     magic = 0x004c_524d_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING),
-    season2 = V34,
-    region = V34.data
+    season2 = V34
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
@@ -75,7 +85,7 @@ pub enum Material {
     Unknown { version: u32, bytes: Rest },
 }
 
-/// Version 34's header after `version`, its tables and the data they point into.
+/// Version 34's header after `version`, its tables and each material's blocks.
 #[derive(FieldTable)]
 #[field_table(record = "HEADER", layout = "pc")]
 #[binrw]
@@ -114,15 +124,11 @@ pub struct Materials {
     #[br(temp, args_raw = Place { offset: materials_at.into(), at: 0x18, what: "materials" })]
     #[bw(calc = Placed)]
     materials_placed: Placed,
-    /// The `MATERIAL_INFO` table.
-    #[field(skip, elements)]
-    #[br(count = material_num, args { inner: bounds(ctx, tables_end(texture_num, material_num), None) })]
-    #[bw(args_raw = bounds(ctx, tables_end(textures.len(), materials.len()), Some(data)))]
+    /// The `MATERIAL_INFO` table, each material with its state block and animation list.
+    #[field(skip, elements = "MaterialRecord")]
+    #[br(parse_with = region::read, args(material_num, ctx, tables_end(texture_num, material_num)))]
+    #[bw(write_with = region::write, args(ctx, tables_end(textures.len(), materials.len())))]
     pub materials: Vec<MaterialInfo>,
-    /// The state blocks and animation lists the materials point into, from the end of the
-    /// material table to the end of the file.
-    #[field(skip)]
-    pub data: Rest,
 }
 
 /// `rMaterial::TEXTURE_INFO`: a texture by its class and path, or a lookup table.
@@ -287,148 +293,58 @@ pub struct LutInfo {
     pub hermite_y: [u16; 8],
 }
 
-/// `rMaterial::MATERIAL_INFO`, its bit fields apart.
+/// `rMaterial::MATERIAL_INFO` with the blocks its offsets point to, its bit fields apart; the
+/// writer computes `state_bufsize`, `state_num`, `animation_bufsize` and the two offsets.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the one-bit fields of MATERIAL_INFO, as rMaterial.h declares them"
 )]
-#[derive(FieldTable)]
-#[field_table(record = "MATERIAL_INFO")]
-#[binrw]
-#[brw(little, import_raw(data: RelBounds))]
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub struct MaterialInfo {
     /// The material's class, by DTI id.
-    #[field(member_offset = 0)]
     pub dti: u32,
     /// The hash of its name.
-    #[field(member_offset = 8)]
     pub name: u32,
-    /// The size of its state block in [`Materials::data`], as the file holds it.
-    #[field(member_offset = 0xc)]
-    pub state_bufsize: u32,
-    #[field(kind = "SO_HANDLE", member_offset = 0x10)]
+    /// `bsstate`, an `SO_HANDLE`.
     pub bsstate: u32,
-    #[field(kind = "SO_HANDLE", member_offset = 0x14)]
+    /// `dsstate`, an `SO_HANDLE`.
     pub dsstate: u32,
-    #[field(kind = "SO_HANDLE", member_offset = 0x18)]
+    /// `rsstate`, an `SO_HANDLE`.
     pub rsstate: u32,
-    #[field(
-        bits = "state_num:12, reserved1:1, id:16, fog:1, tangent:1, half_lambert:1",
-        member_offset = 0x1c
-    )]
-    #[br(temp)]
-    #[bw(try_calc = pack_bits(&[
-        Bits { name: "state_num", value: (*state_num).into(), width: 12 },
-        Bits { name: "reserved1", value: (*reserved1).into(), width: 1 },
-        Bits { name: "id", value: (*id).into(), width: 16 },
-        Bits { name: "fog", value: (*fog).into(), width: 1 },
-        Bits { name: "tangent", value: (*tangent).into(), width: 1 },
-        Bits { name: "half_lambert", value: (*half_lambert).into(), width: 1 },
-    ]))]
-    first: u32,
-    /// `state_num`, 12 bits: the STATEs of its state block, as the file holds it.
-    #[field(skip)]
-    #[br(calc = bit_field(first, 0, 12))]
-    #[bw(ignore)]
-    pub state_num: u16,
     /// `reserved1`, 1 bit.
-    #[field(skip)]
-    #[br(calc = bit_field::<u8>(first, 12, 1) != 0)]
-    #[bw(ignore)]
     pub reserved1: bool,
     /// `id`, 16 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(first, 13, 16))]
-    #[bw(ignore)]
     pub id: u16,
     /// `fog`, 1 bit.
-    #[field(skip)]
-    #[br(calc = bit_field::<u8>(first, 29, 1) != 0)]
-    #[bw(ignore)]
     pub fog: bool,
     /// `tangent`, 1 bit.
-    #[field(skip)]
-    #[br(calc = bit_field::<u8>(first, 30, 1) != 0)]
-    #[bw(ignore)]
     pub tangent: bool,
     /// `half_lambert`, 1 bit.
-    #[field(skip)]
-    #[br(calc = bit_field::<u8>(first, 31, 1) != 0)]
-    #[bw(ignore)]
     pub half_lambert: bool,
-    #[field(
-        bits = "stencil_ref:8, alphatest_ref:8, polygon_offset:4, alphatest:1, alphatest_func:3, \
-                draw_pass:5, layer_id:2, deferred_lighting:1",
-        member_offset = 0x20
-    )]
-    #[br(temp)]
-    #[bw(try_calc = pack_bits(&[
-        Bits { name: "stencil_ref", value: (*stencil_ref).into(), width: 8 },
-        Bits { name: "alphatest_ref", value: (*alphatest_ref).into(), width: 8 },
-        Bits { name: "polygon_offset", value: (*polygon_offset).into(), width: 4 },
-        Bits { name: "alphatest", value: (*alphatest).into(), width: 1 },
-        Bits { name: "alphatest_func", value: (*alphatest_func).into(), width: 3 },
-        Bits { name: "draw_pass", value: (*draw_pass).into(), width: 5 },
-        Bits { name: "layer_id", value: (*layer_id).into(), width: 2 },
-        Bits { name: "deferred_lighting", value: (*deferred_lighting).into(), width: 1 },
-    ]))]
-    second: u32,
     /// `stencil_ref`, 8 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(second, 0, 8))]
-    #[bw(ignore)]
     pub stencil_ref: u8,
     /// `alphatest_ref`, 8 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(second, 8, 8))]
-    #[bw(ignore)]
     pub alphatest_ref: u8,
     /// `polygon_offset`, 4 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(second, 16, 4))]
-    #[bw(ignore)]
     pub polygon_offset: u8,
     /// `alphatest`, 1 bit.
-    #[field(skip)]
-    #[br(calc = bit_field::<u8>(second, 20, 1) != 0)]
-    #[bw(ignore)]
     pub alphatest: bool,
     /// `alphatest_func`, 3 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(second, 21, 3))]
-    #[bw(ignore)]
     pub alphatest_func: u8,
     /// `draw_pass`, 5 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(second, 24, 5))]
-    #[bw(ignore)]
     pub draw_pass: u8,
     /// `layer_id`, 2 bits.
-    #[field(skip)]
-    #[br(calc = bit_field(second, 29, 2))]
-    #[bw(ignore)]
     pub layer_id: u8,
     /// `deferred_lighting`, 1 bit.
-    #[field(skip)]
-    #[br(calc = bit_field::<u8>(second, 31, 1) != 0)]
-    #[bw(ignore)]
     pub deferred_lighting: bool,
-    #[field(kind = "MtFloat4", member_offset = 0x24)]
     #[serde(with = "crate::float::array")]
     pub blend_factor: [f32; 4],
-    /// The size of its animation list in [`Materials::data`], as the file holds it.
-    #[field(member_offset = 0x34)]
-    pub animation_bufsize: u32,
-    /// `states`: the state block's offset in [`Materials::data`], `None` for a null pointer.
-    #[field(member_offset = 0x38)]
-    #[brw(args_raw = RelBounds { what: "states", ..data })]
-    pub states: RelOffset,
-    /// `animation_list`: the animation list's offset in [`Materials::data`], `None` for none.
-    #[field(member_offset = 0x40)]
-    #[brw(args_raw = RelBounds { what: "animation_list", ..data })]
-    pub animation_list: RelOffset,
+    /// `states`: the state block, its STATEs `state_num` and its size `state_bufsize`.
+    pub states: StateBlock,
+    /// `animation_list`: the animation list, its size `animation_bufsize`; `None` for a null
+    /// pointer.
+    pub animation: Option<AnimationList>,
 }
 
 /// The end of the material table, where the data starts: the header, then `textures` and
@@ -443,16 +359,4 @@ fn tables_end<T: TryInto<u64>>(textures: T, materials: T) -> u64 {
 /// `at` as the `u32` offset the header holds, refused as an overflow of `what`.
 fn offset32(at: u64, what: &'static str) -> Result<u32, Error> {
     u32::try_from(at).map_err(|_| Error::Overflow { what })
-}
-
-/// Where the data the materials' offsets point into lies: from `start`, `data` long when it is
-/// known (on write) or to the end of the file.
-fn bounds(ctx: Ctx, start: u64, data: Option<&Rest>) -> RelBounds {
-    let len = |data: &Rest| u64::try_from(data.0.len()).unwrap_or(u64::MAX);
-    RelBounds::new(
-        ctx,
-        start,
-        data.map(|data| start.saturating_add(len(data))),
-        "the material data",
-    )
 }
