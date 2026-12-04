@@ -242,7 +242,9 @@ impl Interpreter<'_> {
         for class in candidates {
             // The DTI's name is the class's own; a nested class's would need its scope.
             if class.contains("::") {
-                return Err(format!("readMtArrayEx of `{base}`: the nested class `{class}`"));
+                return Err(format!(
+                    "readMtArrayEx of `{base}`: the nested class `{class}`"
+                ));
             }
             let mut sub = State::default();
             let nested = Nested {

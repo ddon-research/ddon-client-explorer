@@ -164,7 +164,10 @@ impl Interpreter<'_> {
             return Err(format!("`{line}`: a use of the reader's vtable (`{used}`)"));
         }
         if let Some(found) = shapes.field_load.captures(line) {
-            if found.get(2).is_some_and(|offset| self.is_vtable(offset.as_str())) {
+            if found
+                .get(2)
+                .is_some_and(|offset| self.is_vtable(offset.as_str()))
+            {
                 state.reader.vtables.insert(found[1].to_owned());
                 return Ok(true);
             }

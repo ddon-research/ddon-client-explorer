@@ -130,7 +130,10 @@ fn a_weather_table_round_trips(#[case] records: Vec<CWeatherInfo>, #[case] len: 
     let model = table(records);
     let bytes = round_trip(&model);
     assert_eq!(bytes.len(), len);
-    assert_eq!((word(&bytes, 0), word(&bytes, 4)), (16, u32::try_from(count).expect("small")));
+    assert_eq!(
+        (word(&bytes, 0), word(&bytes, 4)),
+        (16, u32::try_from(count).expect("small"))
+    );
     assert_eq!(model.version_status(), VersionStatus::Season2);
 }
 
@@ -153,7 +156,11 @@ fn a_command_is_its_class_s_dti_id_then_its_reads(
     assert_eq!(word(&bytes, FIRST_COMMAND), 1, "the command count");
     assert_eq!(word(&bytes, FIRST_COMMAND + 4), id);
     assert_eq!(class_id(class), id);
-    assert_eq!(word(&bytes, FIRST_COMMAND + 8), F32(1.5).0.to_bits(), "mBeginFrame");
+    assert_eq!(
+        word(&bytes, FIRST_COMMAND + 8),
+        F32(1.5).0.to_bits(),
+        "mBeginFrame"
+    );
 }
 
 #[rstest]
@@ -195,7 +202,9 @@ fn a_malformed_weather_table_is_refused(
 #[test]
 fn another_version_is_kept_as_bytes() {
     let bytes = set_word(
-        table(vec![info(0, vec![])]).write(Layout::Pc).expect("writes"),
+        table(vec![info(0, vec![])])
+            .write(Layout::Pc)
+            .expect("writes"),
         0,
         15,
     );
