@@ -57,6 +57,7 @@ pub use stream::RangeStream;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io::{self, Read};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// A file a source holds, named the same way whatever the source keeps it in.
@@ -132,6 +133,62 @@ pub trait ByteSource: Send + Sync {
     /// The file `name` as messages show it: its path in the source's own terms.
     fn shown(&self, name: &SourceName) -> String {
         name.path().to_owned()
+    }
+}
+
+/// A boxed source reads through the source it holds.
+impl<S: ByteSource + ?Sized> ByteSource for Box<S> {
+    fn read_range(&self, name: &SourceName, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+        (**self).read_range(name, offset, len)
+    }
+
+    fn stamp(&self, name: &SourceName) -> Option<Stamp> {
+        (**self).stamp(name)
+    }
+
+    fn names(&self) -> io::Result<Vec<SourceName>> {
+        (**self).names()
+    }
+
+    fn stream<'a>(
+        &'a self,
+        name: &SourceName,
+        offset: u64,
+        len: u64,
+    ) -> io::Result<Box<dyn Read + Send + 'a>> {
+        (**self).stream(name, offset, len)
+    }
+
+    fn shown(&self, name: &SourceName) -> String {
+        (**self).shown(name)
+    }
+}
+
+/// A shared source reads through the source it shares.
+impl<S: ByteSource + ?Sized> ByteSource for Arc<S> {
+    fn read_range(&self, name: &SourceName, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+        (**self).read_range(name, offset, len)
+    }
+
+    fn stamp(&self, name: &SourceName) -> Option<Stamp> {
+        (**self).stamp(name)
+    }
+
+    fn names(&self) -> io::Result<Vec<SourceName>> {
+        (**self).names()
+    }
+
+    fn stream<'a>(
+        &'a self,
+        name: &SourceName,
+        offset: u64,
+        len: u64,
+    ) -> io::Result<Box<dyn Read + Send + 'a>> {
+        (**self).stream(name, offset, len)
+    }
+
+    fn shown(&self, name: &SourceName) -> String {
+        (**self).shown(name)
     }
 }
 

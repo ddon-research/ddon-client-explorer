@@ -5,12 +5,71 @@
 //! stored bytes alone.
 
 use crate::support::{PC, rom, run_cli, shown, walked};
+use ddon_cli::document::{self, TextForm, Views};
 use ddon_client::container::Cipher;
-use ddon_client::index::{ArchiveIndex, Counted, Holder, SourceName};
+use ddon_client::core::Resource;
+use ddon_client::index::{ArchiveIndex, ByteSource, Counted, Holder, SourceName};
+use ddon_client::model::ModelFile;
+use ddon_client::source::MemorySource;
+use ddon_client::{catalog, dti};
 use ddon_client_fs::FsSource;
 use rayon::prelude::*;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
+
+/// The source a row reads an archive through.
+#[derive(Debug, Clone, Copy)]
+enum Through {
+    /// The archive's file in the client folder, read a range at a time.
+    Folder,
+    /// The archive's bytes held in memory, as a file dropped on a viewer is.
+    Memory,
+}
+
+#[rstest]
+#[case::from_the_folder(Through::Folder)]
+#[case::from_memory(Through::Memory)]
+fn a_model_s_document_reads_straight_from_its_archive(#[case] through: Through) {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let archive = "om/om502612.arc";
+    let name = SourceName::Archive(archive.to_owned());
+    let source: Counted<Box<dyn ByteSource>> = Counted::new(match through {
+        Through::Folder => Box::new(FsSource::archives(&rom)),
+        Through::Memory => {
+            let bytes = std::fs::read(rom.join(archive)).expect("the archive reads");
+            Box::new(MemorySource::new(PC, [(name.clone(), bytes)]))
+        }
+    });
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let index = ArchiveIndex::build(&source, &[name], &cipher, PC);
+    let table = source.bytes_read();
+    let class = catalog::by_class(ModelFile::CLASS).expect("rModel is in the catalog");
+    let type_id = dti::type_id_of_class(ModelFile::CLASS).expect("rModel has a DTI id");
+    let holder = index
+        .entries()
+        .find(|holder| holder.info.type_id == type_id)
+        .expect("the archive holds a model");
+    let bytes = index
+        .read_entry(holder, &source, &cipher)
+        .expect("the model's entry reads");
+    let read = source.bytes_read();
+    assert_eq!(read - table, u64::from(holder.info.datasize));
+    let exported =
+        document::export_viewed(class, &bytes, PC, TextForm::Json, "m.pixels", &Views::default())
+            .expect("the model's document exports");
+    assert!(!exported.document.is_empty());
+    let size = std::fs::metadata(rom.join(archive))
+        .expect("the archive is in the folder")
+        .len();
+    eprintln!(
+        "conformance: {archive}: {} read through {through:?} as a {}-byte document, {read} of \
+         {size} bytes read",
+        holder.info.path_text(),
+        exported.document.len()
+    );
+}
 
 #[rstest]
 #[case::the_largest_archive("stage/edit/character_edit_001.arc")]
