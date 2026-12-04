@@ -87,9 +87,9 @@ fn verify_reports_each_archive_format_beside_the_classes(
     let (result, output) = run_args(&args);
     assert!(result.is_ok(), "{output}");
     for line in [
-        "rArchive\tARCC\t1\t1\t1\t-",
-        "rArchive\tARCS\t1\t1\t1\t-",
-        "total\t-\t2\t2\t2\t-",
+        "rArchive\tARCC\t1\t1\t1\t-\t0\t-\t-",
+        "rArchive\tARCS\t1\t1\t1\t-\t0\t-\t-",
+        "total\t-\t2\t2\t2\t-\t0\t-\t-",
     ] {
         assert!(
             output.lines().any(|found| found == line),
@@ -98,8 +98,23 @@ fn verify_reports_each_archive_format_beside_the_classes(
     }
     let archives = output
         .split_once("archive format\tentries\tinflated\treproduced\n")
-        .map(|(_, rest)| rest);
+        .and_then(|(_, rest)| rest.split_once("lead: "))
+        .map(|(archives, _)| archives);
     assert_eq!(archives, Some(entries), "{output}");
+}
+
+#[rstest]
+#[case::as_containers_only(&[][..], false)]
+#[case::entries_by_class(&["--entries"][..], true)]
+fn verify_reads_the_entries_by_class_when_asked(#[case] flags: &[&str], #[case] census: bool) {
+    let root = client(false);
+    let mut args = vec!["verify", text(root.path())];
+    args.extend(flags);
+    let (_, output) = run_args(&args);
+    let header = output
+        .lines()
+        .any(|line| line.starts_with("entry\tclass\t"));
+    assert_eq!(header, census, "{output}");
 }
 
 #[test]
@@ -112,7 +127,7 @@ fn verify_lists_what_it_finds_and_fails() {
         .find(|line| line.starts_with("rArchive\tunknown\t"))
         .expect("a row for the unreadable archive");
     assert!(
-        unknown.starts_with("rArchive\tunknown\t1\t0\t0\tbad.arc: "),
+        unknown.starts_with("rArchive\tunknown\t1\t0\t0\t-\t0\t-\tbad.arc: "),
         "{unknown}"
     );
     assert!(output.contains("\nfinding\tbad.arc\t"), "{output}");

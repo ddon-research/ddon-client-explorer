@@ -183,6 +183,7 @@ fn changed(
     let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
     let file = ModFile {
         document: slashed(&document),
+        sidecar: None,
         archive: slashed(relative),
         entry: slashed(&file),
         base_sha256: sha256(&base),
@@ -191,12 +192,12 @@ fn changed(
 }
 
 /// What matches an entry across two archives: its path and type.
-fn key(entry: &Entry) -> (String, u32) {
+pub(super) fn key(entry: &Entry) -> (String, u32) {
     (entry.info().path_text(), entry.info().type_id)
 }
 
 /// An entry as a finding names it: its file inside the archive's folder.
-fn shown(entry: &Entry) -> String {
+pub(super) fn shown(entry: &Entry) -> String {
     entry_file_of(entry).map_or_else(
         |_| entry.info().path_text(),
         |file| file.to_string_lossy().replace('\\', "/"),

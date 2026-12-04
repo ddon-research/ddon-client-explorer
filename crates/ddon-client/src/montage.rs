@@ -35,7 +35,8 @@ const HEADER: u64 = 0x44;
     ext = "dmt",
     magic = 0x0054_4d44_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING),
-    season2 = V10
+    season2 = V10,
+    region = V10.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq, FieldTable)]

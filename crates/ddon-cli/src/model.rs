@@ -28,6 +28,7 @@
 
 mod attributes;
 mod colors;
+mod distance;
 mod document;
 mod edit_colors;
 mod edit_textures;
@@ -41,6 +42,7 @@ mod sidecar;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
+pub(crate) use distance::{Distance, distance};
 pub use edit_colors::{
     Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, edit_makeup, edit_skin,
 };
@@ -350,40 +352,95 @@ fn effect_file(
     Ok((effect_path, shader))
 }
 
+/// Where an import's effect file is: the one named, or else the client folder's, `client`'s
+/// before the one `DDON_CLIENT_DIR` names.
+pub(crate) struct EffectFrom<'a> {
+    pub(crate) effect: Option<&'a Path>,
+    pub(crate) client: Option<&'a ClientDirs>,
+    pub(crate) context: &'a crate::Context,
+}
+
+/// What an import reads, from its files: the document and the folder its buffers are under,
+/// its sidecar and the effect file.
+pub(crate) struct ImportFiles {
+    document: Vec<u8>,
+    folder: PathBuf,
+    pub(crate) sidecar: Sidecar,
+    effect_path: PathBuf,
+    shader: Shader,
+}
+
+impl ImportFiles {
+    pub(crate) fn read(
+        document: &Path,
+        sidecar: &Path,
+        effect: &EffectFrom<'_>,
+    ) -> Result<Self, Failure> {
+        let parsed: Sidecar = serde_json::from_slice(&read(sidecar)?)
+            .map_err(|error| Failure::Refused(format!("{}: {error}", sidecar.display())))?;
+        let (effect_path, shader) =
+            effect_file(effect.effect, effect.client, effect.context, parsed.layout)?;
+        Ok(Self {
+            document: read(document)?,
+            folder: document
+                .parent()
+                .unwrap_or_else(|| Path::new(""))
+                .to_path_buf(),
+            sidecar: parsed,
+            effect_path,
+            shader,
+        })
+    }
+
+    /// The effect whose input layouts the vertices are in.
+    pub(crate) fn effect(&self) -> Result<&Effect, Failure> {
+        self.shader.effect().ok_or_else(|| {
+            Failure::Refused(format!(
+                "{}: an effect file version with no layout here",
+                self.effect_path.display()
+            ))
+        })
+    }
+
+    /// The document's bytes and, by its URI, each file its buffers name.
+    pub(crate) fn document(&self) -> (&[u8], impl Fn(&str) -> Result<Vec<u8>, String>) {
+        (&self.document, |uri: &str| {
+            crate::motion::buffer_under(&self.folder, uri)
+        })
+    }
+
+    /// The model file the document and its sidecar build, and what the import changed beyond
+    /// the document's values.
+    pub(crate) fn import(&self) -> Result<(Vec<u8>, Vec<String>), Failure> {
+        let (document, buffer) = self.document();
+        let source = ImportSource {
+            document,
+            sidecar: &self.sidecar,
+            effect: self.effect()?,
+            buffer: &buffer,
+        };
+        let imported = import(&source).map_err(|error| Failure::Refused(error.0))?;
+        let bytes = ModelFile::V210(imported.model)
+            .write(self.sidecar.layout)
+            .map_err(|error| Failure::Refused(format!("the model does not write: {error}")))?;
+        Ok((bytes, imported.notes))
+    }
+}
+
 fn run_import(
     args: &ImportArgs,
     context: &crate::Context,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
-    let refused = |what: String| Failure::Refused(what);
-    let sidecar: Sidecar = serde_json::from_slice(&read(&args.sidecar)?)
-        .map_err(|error| refused(format!("{}: {error}", args.sidecar.display())))?;
-    let (effect_path, shader) = effect_file(args.effect.as_deref(), None, context, sidecar.layout)?;
-    let Some(effect) = shader.effect() else {
-        return Err(refused(format!(
-            "{}: an effect file version with no layout here",
-            effect_path.display()
-        )));
+    let effect = EffectFrom {
+        effect: args.effect.as_deref(),
+        client: None,
+        context,
     };
-    let folder = args.document.parent().unwrap_or_else(|| Path::new(""));
-    let buffer = |uri: &str| {
-        let file = folder.join(uri.split(['\\', '/']).collect::<PathBuf>());
-        std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))
-    };
-    let document = read(&args.document)?;
-    let source = ImportSource {
-        document: &document,
-        sidecar: &sidecar,
-        effect,
-        buffer: &buffer,
-    };
-    let imported = import(&source).map_err(|error| refused(error.0))?;
-    let bytes = ModelFile::V210(imported.model)
-        .write(sidecar.layout)
-        .map_err(|error| refused(format!("the model does not write: {error}")))?;
+    let (bytes, notes) = ImportFiles::read(&args.document, &args.sidecar, &effect)?.import()?;
     inputs::write(&args.out, &bytes).map_err(Failure::Output)?;
     writeln!(out, "wrote\t{}", args.out.display())?;
-    for note in &imported.notes {
+    for note in &notes {
         writeln!(out, "note\t{note}")?;
     }
     Ok(())

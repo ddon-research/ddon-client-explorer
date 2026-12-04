@@ -154,6 +154,12 @@ pub trait Resource: Sized {
         VersionStatus::Season2
     }
 
+    /// The bytes of the region the file's version keeps unread to the file's end: `None` for
+    /// a model that has no such region, and for a file of a version kept whole as bytes.
+    fn region(&self) -> Option<usize> {
+        None
+    }
+
     /// Reads a whole file in `layout`: through the class's PS4 route, refusing bytes after the
     /// resource's last.
     fn read(bytes: &[u8], layout: Layout) -> Result<Self, Error> {

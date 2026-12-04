@@ -28,7 +28,8 @@ use binrw::binrw;
     ext = "rbd",
     magic = 0x0044_4252_u32,
     ps4 = Ps4Route::ViaPc(&RIGID_BODY),
-    season2 = V77de39d8
+    season2 = V77de39d8,
+    region = V77de39d8.parameters
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
