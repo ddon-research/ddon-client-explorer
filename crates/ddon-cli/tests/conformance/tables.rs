@@ -1,8 +1,9 @@
 //! The classes of leading record tables (rArchiveListArray, rRigidBody, rSoundDirectionalSet,
 //! rSoundCurveSet, rStaminaDecTbl, rNpcLedgerList, rSoundBossBgm, rAbilityList,
 //! rMagicCommandList): their files are counted by version status, an object's archive is named
-//! through the archive lists, and a job's stamina table, the NPC ledger, the boss music, the
-//! abilities and the chant commands are each read from a named file and written back.
+//! through the archive lists, which write back, and the sound curve sets, a rigid body file, a
+//! job's stamina table, the NPC ledger, the boss music, the abilities and the chant commands are
+//! each read from a named file and written back.
 
 use crate::support::{FamilyInfo, rom, shown};
 use ddon_client::Layout;
@@ -62,10 +63,7 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
             );
             continue;
         };
-        let arc_path = list
-            .arc_path(found)
-            .expect("the path is a string")
-            .expect("the tag names a path");
+        let arc_path = list.arc_path(found).expect("the tag names a path");
         eprintln!(
             "conformance: tables: {object}: tag {tag:#010x} in {} ({} tags): {}, group {}, \
              type {}, {} nodes",
@@ -76,7 +74,66 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
             found.kind,
             found.node_num
         );
+        assert_eq!(
+            list.nodes(found).len(),
+            usize::try_from(found.node_num).expect("a usize")
+        );
+        assert_eq!(model.write(Layout::Pc), Ok(bytes), "{object}: writes back");
     }
+}
+
+#[test]
+fn the_sound_curve_sets_give_their_elements_and_write_back() {
+    use ddon_client::sound_set::{SoundCurveSet, SoundDirectionalSet};
+    let Some(rom) = rom() else {
+        return;
+    };
+    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let bytes = read("sound/sound_common/sound/set/cv/snd_int_di_set.sdsr");
+    let model = SoundDirectionalSet::read(&bytes, Layout::Pc).expect("reads");
+    let set = match &model {
+        SoundDirectionalSet::V2(set) => Some(set),
+        SoundDirectionalSet::Unknown { .. } => None,
+    }
+    .expect("version 2");
+    // Eight curves of nine elements, the sixth curve holding two; the first element's value
+    // is 1.
+    let counts: Vec<u32> = set.curves.iter().map(|curve| curve.element_num).collect();
+    assert_eq!(counts, [1, 1, 1, 1, 1, 2, 1, 1]);
+    assert_eq!(set.elements.len(), 9);
+    assert_eq!(set.elements.first().map(|element| element.value), Some(1.0));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let bytes = read("sound/sound_common/sound/set/cv/snd_int_cv_set.scsr");
+    let model = SoundCurveSet::read(&bytes, Layout::Pc).expect("reads");
+    let set = match &model {
+        SoundCurveSet::V2(set) => Some(set),
+        SoundCurveSet::Unknown { .. } => None,
+    }
+    .expect("version 2");
+    // 11,120 lists over 291 curves of 351 elements.
+    let elements: usize = set.curves.iter().map(|curve| curve.elements.len()).sum();
+    assert_eq!(
+        (set.lists.len(), set.curves.len(), elements),
+        (11_120, 291, 351)
+    );
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn a_rigid_body_file_gives_each_geometry_s_parameters_and_writes_back() {
+    use ddon_client::rigid_body::RigidBody;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "om/om513000/obj/om/om513000/etc/om513000.rbd";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = RigidBody::read(&bytes, Layout::Pc).expect("reads");
+    let bodies = model.bodies().expect("the season 2 version");
+    // One rigid body with two geometries, of types 9 and 5: seven parameters and four.
+    let kinds: Vec<i16> = bodies.geometries.iter().map(|g| g.kind).collect();
+    let counts: Vec<usize> = bodies.parameters.iter().map(|p| p.values.len()).collect();
+    assert_eq!((bodies.rigid_bodies.len(), kinds, counts), (1, vec![9, 5], vec![7, 4]));
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 
 #[test]

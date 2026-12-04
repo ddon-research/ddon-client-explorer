@@ -49,6 +49,43 @@
       ],
       "type": "object"
     },
+    "GeometryParameters": {
+      "additionalProperties": false,
+      "description": "The parameters one geometry takes, by its `Type`.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`Type` 10's path, written to its NUL and padded with zeros to a whole `f32`; `None` for\nanother type."
+        },
+        "values": {
+          "description": "Its `f32`s: 4 for `Type` 5, 7 for 6 and 9, 15 for 8, 3 for 10, none for another type.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -101,15 +138,12 @@
           "minimum": 0,
           "type": "integer"
         },
-        "num_parameter": {
-          "description": "`NumParameter`: the `f32`s in [`RigidBodies::parameters`] the load reads.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "parameters": {
-          "$ref": "#/$defs/Rest",
-          "description": "The parameters after the geometries, to the end of the file."
+          "description": "The parameters after the geometries: each geometry's, in their order.",
+          "items": {
+            "$ref": "#/$defs/GeometryParameters"
+          },
+          "type": "array"
         },
         "rigid_bodies": {
           "items": {
@@ -131,7 +165,6 @@
       "required": [
         "num_level",
         "model_scale",
-        "num_parameter",
         "start_show_bit",
         "rigid_bodies",
         "geometries",
@@ -454,6 +487,23 @@
         "scroll_filter"
       ],
       "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
     },
     "Word": {
       "description": "A pointer-width word: a `u32` in a PC file, a `u64` in a PS4 file. A value past `u32` is\nrefused when written in the PC layout.",

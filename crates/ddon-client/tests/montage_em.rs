@@ -1,5 +1,6 @@
-//! rDDOModelMontageEm: its versions, the crossing to the PS4 layout, its records, the parts its
-//! montages draw and the montage bits a bit table's record gives.
+//! rDDOModelMontageEm: its versions, the crossing to the PS4 layout, its tables as fields laid
+//! out as the files lay them, the refusals of a table of another length or place than the
+//! header gives, the parts its montages draw and the montage bits a bit table's record gives.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -7,19 +8,16 @@
 
 mod support;
 
-use ddon_client::core::{FieldTable, RelOffset, Resource, Rest, VersionStatus};
-use ddon_client::montage::parts::{PartBits, PartsDisp};
+use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_client::montage::parts::{self, PartBits, PartsDisp};
 use ddon_client::montage_em::{
-    ColorInfo, MindexEntry, ModelMontageEm, MontageBits, MontageEm, MontageRecord,
+    COLOR_COUNT, ColorInfo, ModelMontageEm, MontageBits, MontageEm, MontageRecord, NO_MONTAGE,
 };
 use ddon_client::tbl2::{BitTable, CBitTable, Tbl2Body};
 use ddon_client::{Error, Layout};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use support::{round_trip, row, set_word, with_version, word};
-
-/// `sizeof(HEADER)` in the PC layout.
-const HEADER: usize = 0x2c;
 
 /// A part `(no, type, group)`.
 type Part = (u16, u16, u32);
@@ -58,51 +56,37 @@ struct Shape<'a> {
     colors: &'a [&'a [ColorInfo]],
 }
 
-/// A file laid out as every PC file is: `parts` at the 16-byte boundary after the header,
-/// `mindex` and `montage` straight after, `cindex` at the next 16-byte boundary.
+/// The file of `shape`'s tables.
 fn em(shape: &Shape<'_>) -> ModelMontageEm {
-    let parts_at = HEADER.next_multiple_of(16) - HEADER;
-    let mut data = vec![0; parts_at];
-    for &(no, part_type, group) in shape.parts {
-        data.extend(no.to_le_bytes());
-        data.extend(part_type.to_le_bytes());
-        data.extend(group.to_le_bytes());
-        data.extend(0u32.to_le_bytes());
-    }
-    let mindex_at = data.len();
-    let montage_at = mindex_at + 4 * shape.mindex.len();
-    for entry in shape.mindex {
-        let pointer = entry.map_or(0, |index| HEADER + montage_at + 0x28 * index);
-        data.extend(small(pointer).to_le_bytes());
-    }
-    for (id, (kind, model_color)) in shape.montages.iter().enumerate() {
-        data.extend(kind);
-        data.extend(small(id).to_le_bytes());
-        data.extend(model_color.to_le_bytes());
-        data.extend([0; 3]);
-    }
-    data.resize((HEADER + data.len()).next_multiple_of(16) - HEADER, 0);
-    let cindex_at = data.len();
-    for record in shape.colors.iter().flat_map(|set| set.iter()) {
-        for vector in [record.specular, record.albedo] {
-            data.extend(vector.iter().flat_map(|value| value.to_le_bytes()));
-            data.extend([0; 4]);
-        }
-        data.extend(record.index.to_le_bytes());
-        data.extend([0; 12]);
-    }
-    let at = |offset: usize| RelOffset(Some(small(offset)));
     ModelMontageEm::V2(MontageEm {
-        parts_num: small(shape.parts.len()),
-        montage_num: small(shape.montages.len()),
-        montage_max: small(shape.mindex.len()),
         color_num: small(shape.colors.len()),
         material_num: small(shape.colors.first().map_or(0, |set| set.len())),
-        parts: at(parts_at),
-        mindex: at(mindex_at),
-        montage: at(montage_at),
-        cindex: at(cindex_at),
-        data: Rest(data),
+        parts: shape
+            .parts
+            .iter()
+            .map(|&(no, part_type, group)| parts::Part {
+                no,
+                part_type,
+                group,
+                flg: 0,
+            })
+            .collect(),
+        mindex: shape.mindex.iter().map(|entry| entry.map(small)).collect(),
+        montages: shape
+            .montages
+            .iter()
+            .enumerate()
+            .map(|(id, &(kind, model_color))| MontageRecord {
+                kind,
+                id: small(id),
+                model_color,
+            })
+            .collect(),
+        cindex: shape
+            .colors
+            .iter()
+            .flat_map(|set| set.iter().copied())
+            .collect(),
     })
 }
 
@@ -166,14 +150,32 @@ fn another_version_reads_and_writes_back_as_bytes(#[case] version: u32) {
 )]
 #[case::an_offset_past_the_file(
     |b: Vec<u8>| set_word(b, 0x1c, 0x1000),
-    Error::Invalid { what: "parts", why: "it does not point into the data after the tables" }
+    Error::Unexpected { what: "parts", at: 0x1c, found: 0x1000, expected: 0x30 }
 )]
+#[case::mindex_off_its_place(
+    |b: Vec<u8>| set_word(b, 0x20, 0x40),
+    Error::Unexpected { what: "mindex", at: 0x20, found: 0x40, expected: 0x3c }
+)]
+#[case::cindex_off_its_boundary(
+    |b: Vec<u8>| set_word(b, 0x28, 0x6c),
+    Error::Unexpected { what: "cindex", at: 0x28, found: 0x6c, expected: 0x70 }
+)]
+#[case::the_padding_before_parts(|b: Vec<u8>| set_word(b, 0x2c, 1), Error::NonZero { what: "padding", at: 0x2c })]
+#[case::a_mindex_entry_inside_a_montage(|b: Vec<u8>| set_word(b, 0x3c, 0x44), NO_MONTAGE)]
+#[case::a_mindex_entry_past_the_montages(|b: Vec<u8>| set_word(b, 0x3c, 0x68), NO_MONTAGE)]
+#[case::a_mindex_entry_before_the_montages(|b: Vec<u8>| set_word(b, 0x3c, 0x30), NO_MONTAGE)]
+#[case::a_montage_s_dummy(|b: Vec<u8>| set_word(b, 0x64, 0x100), Error::NonZero { what: "padding", at: 0x65 })]
+#[case::a_colour_record_short(|b: Vec<u8>| b[..b.len() - 0x30].to_vec(), Error::Truncated { what: "rDDOModelMontageEm", at: 0 })]
+#[case::a_colour_record_over(|b: Vec<u8>| [b, vec![0; 0x30]].concat(), Error::Trailing { at: 0xa0, count: 0x30 })]
+#[case::a_colour_set_more(|b: Vec<u8>| set_word(b, 0x14, 2), Error::Truncated { what: "rDDOModelMontageEm", at: 0 })]
+#[case::a_colour_s_padding(|b: Vec<u8>| set_word(b, 0x9c, 1), Error::NonZero { what: "padding", at: 0x9c })]
 fn a_malformed_montage_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
+    // parts at 0x30, mindex at 0x3c, the montage at 0x40, cindex at 0x70, the end at 0xa0.
     let shape = Shape {
         parts: &[(5, 1, 1)],
         montages: &[A],
         mindex: &[Some(0)],
-        ..Shape::default()
+        colors: &[&[color(0.5, 0)]],
     };
     let bytes = em(&shape).write(Layout::Pc).expect("writes");
     assert_eq!(
@@ -226,6 +228,22 @@ fn the_field_table_is_the_pc_header_with_each_member_s_offset() {
             "mindex",
             "montage",
             "cindex",
+            "PARTS",
+            "mindex",
+            "MONTAGE",
+            "COLOR_INFO",
+            "no",
+            "type",
+            "group",
+            "flg",
+            "kind",
+            "id",
+            "modelColor",
+            "dummy",
+            "specular",
+            "albedo",
+            "index",
+            "padding",
         ]
     );
     let at = |name| {
@@ -238,48 +256,40 @@ fn the_field_table_is_the_pc_header_with_each_member_s_offset() {
 }
 
 #[test]
-fn the_records_read_in_file_order() {
+fn the_tables_lie_where_the_header_points() {
     let shape = Shape {
         parts: &[(130, 1, 2), (7, 0, 1)],
         montages: &[A, B],
         mindex: &[Some(1), None, Some(0)],
         colors: &[&[color(0.5, 3)], &[color(1.5, 4)]],
     };
+    let bytes = em(&shape).write(Layout::Pc).expect("writes");
+    // parts at 0x30, mindex 24 bytes on at 0x48, the montages at 0x54, cindex at 0xb0.
+    assert_eq!(
+        [0x8, 0xc, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x28].map(|at| word(&bytes, at)),
+        [2, 2, 3, 2, 1, 0x30, 0x48, 0x54, 0xb0]
+    );
+    assert_eq!(
+        [0x48, 0x4c, 0x50].map(|at| word(&bytes, at)),
+        [0x54 + 0x28, 0, 0x54]
+    );
+    assert_eq!(bytes.len(), 0xb0 + 2 * 0x30);
     let montage = read(&shape);
-    let parts: Vec<_> = montage
-        .parts()
-        .expect("reads")
-        .iter()
-        .map(|part| (part.no, part.part_type, part.group))
-        .collect();
-    assert_eq!(parts, [(130, 1, 2), (7, 0, 1)]);
-    assert_eq!(
-        montage.montages(),
-        Ok(vec![
-            MontageRecord {
-                kind: A.0,
-                id: 0,
-                model_color: -1
-            },
-            MontageRecord {
-                kind: B.0,
-                id: 1,
-                model_color: 0
-            },
-        ])
-    );
-    assert_eq!(
-        montage.mindex(),
-        Ok(vec![
-            MindexEntry::Montage(1),
-            MindexEntry::Null,
-            MindexEntry::Montage(0)
-        ])
-    );
+    assert_eq!(montage.mindex, [Some(1), None, Some(0)]);
     assert_eq!(
         montage.colors(),
-        Ok(vec![vec![color(0.5, 3)], vec![color(1.5, 4)]])
+        [&[color(0.5, 3)][..], &[color(1.5, 4)][..]]
     );
+}
+
+#[rstest]
+#[case::a_montage_past_the_montages(Shape { montages: &[A], mindex: &[Some(1)], ..Shape::default() }, NO_MONTAGE)]
+#[case::a_colour_set_short(Shape { colors: &[&[color(0.5, 0), color(0.5, 1)], &[color(0.5, 0)]], ..Shape::default() }, COLOR_COUNT)]
+fn a_montage_its_counts_cannot_hold_is_not_written(
+    #[case] shape: Shape<'_>,
+    #[case] expected: Error,
+) {
+    assert_eq!(em(&shape).write(Layout::Pc), Err(expected));
 }
 
 #[rstest]
@@ -298,22 +308,9 @@ fn the_colour_set_is_the_model_colour_s(
         ],
         ..Shape::default()
     };
-    assert_eq!(read(&shape).color_set(model_color), Ok(expected));
-}
-
-#[test]
-fn a_mindex_entry_off_a_montage_is_outside() {
-    let mut montage = read(&Shape {
-        montages: &[A],
-        mindex: &[Some(0), Some(0)],
-        ..Shape::default()
-    });
-    let second = montage.mindex.0.map(|at| at + 4).expect("a mindex");
-    montage.data.0[usize::try_from(second).expect("small")..][..4]
-        .copy_from_slice(&0x29u32.to_le_bytes());
     assert_eq!(
-        montage.mindex(),
-        Ok(vec![MindexEntry::Montage(0), MindexEntry::Outside(0x29)])
+        read(&shape).color_set(model_color).map(<[_]>::to_vec),
+        expected
     );
 }
 

@@ -10,8 +10,11 @@
           "type": "integer"
         },
         "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The paths and node arrays after the tags, to the end of the file."
+          "description": "The paths and node arrays after the tags, in file order.",
+          "items": {
+            "$ref": "#/$defs/ListBlock"
+          },
+          "type": "array"
         },
         "magic_no": {
           "format": "uint32",
@@ -86,13 +89,47 @@
         }
       ]
     },
+    "ArchiveListNode": {
+      "additionalProperties": false,
+      "description": "`cArchiveListNode` (`rArchiveListTag.h`): a resource of a tag's archive.",
+      "properties": {
+        "dbg_res_data": {
+          "description": "`mpDbgResData` as the file holds it: the load sets it to null.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "res_id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "search_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tag_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "search_id",
+        "tag_id",
+        "res_id",
+        "dbg_res_data"
+      ],
+      "type": "object"
+    },
     "ArchiveListTag": {
       "additionalProperties": false,
       "description": "`cArchiveListTag` (`rArchiveListTag.h`): an archive's tag.",
       "properties": {
         "arc_path": {
           "$ref": "#/$defs/RelOffset",
-          "description": "`mpArcPath`: the archive's path's offset in [`ArchiveList::data`], a string to its NUL."
+          "description": "`mpArcPath`: the archive's path's offset in bytes from the first of\n[`ArchiveList::data`]."
         },
         "group": {
           "format": "uint32",
@@ -107,7 +144,7 @@
         },
         "node_array": {
           "$ref": "#/$defs/RelOffset",
-          "description": "`mpNodeArray`: the `cArchiveListNode`s' offset in [`ArchiveList::data`]."
+          "description": "`mpNodeArray`: the `cArchiveListNode`s' offset in bytes from the first of\n[`ArchiveList::data`]."
         },
         "node_num": {
           "format": "uint32",
@@ -145,6 +182,40 @@
         }
       ]
     },
+    "ListBlock": {
+      "description": "A block of the data after the tags.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A tag's `mpArcPath`: its string, written to its NUL.",
+          "properties": {
+            "Path": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "Path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A tag's `mpNodeArray`: its `mNodeNum` nodes.",
+          "properties": {
+            "Nodes": {
+              "items": {
+                "$ref": "#/$defs/ArchiveListNode"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Nodes"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "RelOffset": {
       "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
       "format": "uint32",
@@ -158,6 +229,23 @@
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
