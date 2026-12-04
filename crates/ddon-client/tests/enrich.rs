@@ -1,6 +1,7 @@
 //! Enrichment through its public entries: a quest id named by its quest's message file, a stage
-//! number by the stage list, each value placed by its path, a value no file names left unnamed,
-//! and a translation's CSV read by message file and index.
+//! number by the stage list, each other kind by its table and message file, each value placed
+//! by its path, a value no file names left unnamed, a member whose values are not keys left
+//! alone, and a translation's CSV read by message file and index.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -8,15 +9,25 @@
 
 use ddon_client::core::Resource;
 use ddon_client::enrich::{
-    Enricher, Enrichment, NameKind, Named, STAGE_LIST, STAGE_NAMES, Translated, Translation,
-    TranslationError, Unnamed, quest_names,
+    AREA_NAMES, AREA_STAGES, ENEMY_GROUPS, ENEMY_NAMES, Enricher, Enrichment, FIELD_AREA_LIST,
+    FIELD_AREA_NAMES, ITEM_INFO, ITEM_LIST, ITEM_NAMES, JOB_NAMES, LAND_NAMES, NAMED_PARAMS,
+    NPC_LEDGER, NPC_NAMES, NameKind, Named, SPOT_NAMES, STAGE_LIST, STAGE_NAMES, Translated,
+    Translation, TranslationError, Unnamed, quest_names,
 };
-use ddon_client::gui_message::{GuiMessage, Package};
+use ddon_client::field_area::FieldAreaList;
+use ddon_client::framed::AreaInfoStage;
+use ddon_client::gui_message::{GuiMessage, Index, Package};
+use ddon_client::item_list::ItemList;
+use ddon_client::npc_ledger_list::NpcLedgerList;
 use ddon_client::stage_list::{Info, StageList, Stages};
+use ddon_client::tbl2::EnemyGroup;
 use ddon_client::tbl2::types::List;
 use ddon_client::{Layout, Text};
 use rstest::rstest;
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::ser::SerializeStruct;
+use serde::{Serialize, Serializer};
+use serde_json::json;
 use std::collections::BTreeMap;
 
 /// A record of the event parameters' shape: the struct and field names the rules name.
@@ -87,6 +98,8 @@ fn named(kind: NameKind, name: &str, gmd: String, message: u32) -> Named {
         name: Text::from(name),
         gmd,
         message,
+        key: None,
+        description: None,
         japanese: None,
         english: None,
     }
@@ -207,4 +220,280 @@ fn a_translation_without_its_columns_is_refused(
     #[case] expected: TranslationError,
 ) {
     assert_eq!(Translation::read(csv.as_bytes()), Err(expected));
+}
+
+/// One record of the struct `shape`, holding `value` in its field `field`: the shape a rule
+/// names.
+struct Record {
+    shape: &'static str,
+    field: &'static str,
+    value: i64,
+}
+
+impl Serialize for Record {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut record = serializer.serialize_struct(self.shape, 1)?;
+        record.serialize_field(self.field, &self.value)?;
+        record.end()
+    }
+}
+
+/// A message file whose message `index` is keyed by each `(key, index)` of `keys`.
+fn keyed_messages(texts: &[&str], keys: &[(&str, u32)]) -> Vec<u8> {
+    GuiMessage::V10302(Package {
+        language_id: 1,
+        update_time: 0,
+        package_name: Text::from("names"),
+        indices: keys
+            .iter()
+            .map(|&(name, index)| Index {
+                index,
+                same_hash_different_name: None,
+                hash_a: None,
+                hash_b: None,
+                name: Text::from(name),
+                link: None,
+            })
+            .collect(),
+        hash_table: None,
+        messages: texts.iter().copied().map(Text::from).collect(),
+    })
+    .write(Layout::Pc)
+    .expect("writes")
+}
+
+/// A resource's file, from its document's values.
+fn written<T: Resource + DeserializeOwned>(values: &serde_json::Value) -> Vec<u8> {
+    serde_json::from_value::<T>(values.clone())
+        .expect("a model's values")
+        .write(Layout::Pc)
+        .expect("writes")
+}
+
+/// A client folder with one entry in each table: item 34 named by message 1, NPC 251 by
+/// message 0 and NPC 0 by an empty message, enemy 65792 in group 1 named by message 1, named enemy 47, job 1, area 1 keyed at
+/// message 1, stage 100 in area 1, field area 2 named by message 1, spot 450 and land 2.
+fn tables() -> BTreeMap<String, Vec<u8>> {
+    let item = json!({
+        "item_id": 34, "name_id": 1, "category2": 0, "price": 0, "sort_no": 0,
+        "name_sort_no": 0, "attack_status": 0, "is_use_job": 0, "flag": 0, "icon_no": 0,
+        "is_use_lv": 0, "category": 0, "stack_max": 0, "rank": 0, "grade": 0, "icon_col_no": 0,
+        "params": [], "vs_enemy": [], "weapon": null, "protector": null
+    });
+    let npc = |npc_id: u32, name_id: u32| {
+        json!({
+            "npc_id": npc_id, "sex": 0, "name_id": name_id, "class_name_id": 0, "job_id": 0,
+            "finger": 0, "voice_type": 0, "unit_type": 0, "unit_type_param": 0,
+            "institutions": []
+        })
+    };
+    let group = json!({"enemy_group_id": 1, "msg_index": 1, "em_list": [{"em_id": 65792}]});
+    let field_area = json!({
+        "field_area_id": 2, "gmd_idx": 1, "land_id": 1, "area_id": 1, "stage_no_list": [],
+        "belong_stage_no_list": []
+    });
+    BTreeMap::from([
+        (
+            ITEM_LIST.to_owned(),
+            written::<ItemList>(&json!({"V58": {"items": [item]}})),
+        ),
+        (ITEM_NAMES.to_owned(), messages(&["", "Potion"])),
+        (ITEM_INFO.to_owned(), messages(&["", "Heals"])),
+        (
+            NPC_LEDGER.to_owned(),
+            written::<NpcLedgerList>(&json!({"V6": {"items": [npc(251, 0), npc(0, 1)]}})),
+        ),
+        (NPC_NAMES.to_owned(), messages(&["Leo", ""])),
+        (
+            ENEMY_GROUPS.to_owned(),
+            written::<EnemyGroup>(&json!({"V1": {"head": null, "records": [group]}})),
+        ),
+        (ENEMY_NAMES.to_owned(), messages(&["", "Goblin"])),
+        (
+            NAMED_PARAMS.to_owned(),
+            keyed_messages(&["Training "], &[("namedparam_47", 0)]),
+        ),
+        (JOB_NAMES.to_owned(), messages(&["None", "Fighter"])),
+        (
+            AREA_NAMES.to_owned(),
+            keyed_messages(
+                &["Breya Coast", "Hidell Plains"],
+                &[("AREA_NAME_2", 0), ("AREA_NAME_1", 1)],
+            ),
+        ),
+        (
+            AREA_STAGES.to_owned(),
+            written::<AreaInfoStage>(
+                &json!({"V2": {"area_info_stage": [{"stage_no": 100, "area_id": 1}]}}),
+            ),
+        ),
+        (
+            FIELD_AREA_LIST.to_owned(),
+            written::<FieldAreaList>(&json!({"V2": {"areas": [field_area]}})),
+        ),
+        (
+            FIELD_AREA_NAMES.to_owned(),
+            messages(&["Lestania", "Mergoda"]),
+        ),
+        (
+            SPOT_NAMES.to_owned(),
+            keyed_messages(&["The White Dragon Temple"], &[("SPOT_NAME_450", 0)]),
+        ),
+        (
+            LAND_NAMES.to_owned(),
+            messages(&["Lestania", "Bloodbane Isle"]),
+        ),
+    ])
+}
+
+/// `named` with the key it is found by and the description beside it.
+fn found(named: Named, key: Option<&str>, description: Option<&str>) -> Named {
+    Named {
+        key: key.map(Text::from),
+        description: description.map(Text::from),
+        ..named
+    }
+}
+
+#[rstest]
+#[case::an_item_with_its_description(
+    "rItemList", "ItemParam", "item_id", 34,
+    Ok(found(named(NameKind::Item, "Potion", ITEM_NAMES.to_owned(), 1), None, Some("Heals")))
+)]
+#[case::an_item_not_listed("rItemList", "ItemParam", "item_id", 33, Err(NameKind::Item))]
+#[case::an_npc(
+    "rNpcLedgerList", "Item", "npc_id", 251,
+    Ok(named(NameKind::Npc, "Leo", NPC_NAMES.to_owned(), 0))
+)]
+#[case::an_npc_whose_name_is_empty("rLayout", "Npc", "npc_id", 0, Err(NameKind::Npc))]
+#[case::an_npc_not_listed("rMsgSet", "MsgGroup", "npc_id", 2, Err(NameKind::Npc))]
+#[case::an_enemy_by_its_group(
+    "rEnemyGroup", "CEnemyGroupCEmList", "em_id", 65792,
+    Ok(named(NameKind::Enemy, "Goblin", ENEMY_NAMES.to_owned(), 1))
+)]
+#[case::an_enemy_in_no_group(
+    "rLargeCameraParam",
+    "CLargeCameraParam",
+    "em_id",
+    65793,
+    Err(NameKind::Enemy)
+)]
+#[case::an_enemy_group(
+    "rEnemyGroup", "CEnemyGroup", "enemy_group_id", 1,
+    Ok(named(NameKind::EnemyGroup, "Goblin", ENEMY_NAMES.to_owned(), 1))
+)]
+#[case::a_named_enemy_by_its_key(
+    "rAreaMasterSpotDetailData", "CSpotEnemyData", "enemy_named_id", 47,
+    Ok(found(
+        named(NameKind::NamedEnemy, "Training ", NAMED_PARAMS.to_owned(), 0),
+        Some("namedparam_47"),
+        None
+    ))
+)]
+#[case::a_named_enemy_without_a_key(
+    "rAreaMasterSpotDetailData",
+    "CSpotEnemyData",
+    "enemy_named_id",
+    48,
+    Err(NameKind::NamedEnemy)
+)]
+#[case::a_job(
+    "rJobMasterCtrl", "CJobMasterCtrl", "job_id", 1,
+    Ok(named(NameKind::Job, "Fighter", JOB_NAMES.to_owned(), 1))
+)]
+#[case::a_job_past_the_messages(
+    "rPrologueHmStatus",
+    "CPrologueHmStatus",
+    "job",
+    2,
+    Err(NameKind::Job)
+)]
+#[case::an_area_by_its_key(
+    "rAreaInfo", "RAreaInfoCAreaInfo", "area_id", 1,
+    Ok(found(
+        named(NameKind::Area, "Hidell Plains", AREA_NAMES.to_owned(), 1),
+        Some("AREA_NAME_1"),
+        None
+    ))
+)]
+#[case::an_area_without_a_key("rWarpLocation", "CWarpLocation", "area_id", 18, Err(NameKind::Area))]
+#[case::a_stage_s_area(
+    "rLayoutGroupParamList", "Id", "area", 100,
+    Ok(found(
+        named(NameKind::StageArea, "Hidell Plains", AREA_NAMES.to_owned(), 1),
+        Some("AREA_NAME_1"),
+        None
+    ))
+)]
+#[case::a_stage_in_no_area("rLayoutGroupParamList", "Id", "area", 101, Err(NameKind::StageArea))]
+#[case::a_field_area(
+    "rFieldAreaMarkerInfo", "FieldAreaMarkerInfoV1", "field_area_id", 2,
+    Ok(named(NameKind::FieldArea, "Mergoda", FIELD_AREA_NAMES.to_owned(), 1))
+)]
+#[case::a_spot_by_its_key(
+    "rStageToSpot", "CStageToSpot", "spot_id", 450,
+    Ok(found(
+        named(NameKind::Spot, "The White Dragon Temple", SPOT_NAMES.to_owned(), 0),
+        Some("SPOT_NAME_450"),
+        None
+    ))
+)]
+#[case::a_land_one_below_its_id(
+    "rLandInfo", "RLandInfoCLandInfo", "land_id", 2,
+    Ok(named(NameKind::Land, "Bloodbane Isle", LAND_NAMES.to_owned(), 1))
+)]
+#[case::land_zero("rFieldAreaList", "FieldAreaInfo", "land_id", 0, Err(NameKind::Land))]
+fn each_kind_is_named_by_its_table(
+    #[case] class: &str,
+    #[case] shape: &'static str,
+    #[case] field: &'static str,
+    #[case] value: i64,
+    #[case] expected: Result<Named, NameKind>,
+) {
+    let files = tables();
+    let enricher = Enricher::new(|path: &str| files.get(path).cloned(), None);
+    let records = vec![Record {
+        shape,
+        field,
+        value,
+    }];
+    let enrichment = enricher.enrich(class, &records, "data");
+    let place = format!("data[0].{field}");
+    let (named, unnamed) = match expected {
+        Ok(named) => (vec![(place, named)], vec![]),
+        Err(kind) => (
+            vec![],
+            vec![Unnamed {
+                kind,
+                path: place,
+                value: i128::from(value),
+            }],
+        ),
+    };
+    assert_eq!(enrichment.named.into_iter().collect::<Vec<_>>(), named);
+    assert_eq!(enrichment.unnamed, unnamed);
+}
+
+#[rstest]
+#[case::an_option_index("rSoundOptData", "CSoundOptData", "item")]
+#[case::an_npc_edit_s_item("rNpcEditData", "NpcEdit", "item")]
+#[case::a_stage_s_own_area("rStageMap", "CStageMapCParam", "area_no")]
+#[case::a_skill_index("rNpcCustomSkill", "CNpcCustomSkill", "custom_skill1")]
+#[case::a_warp_s_spots("rLayout", "OmWarp", "spot_id")]
+fn a_member_whose_values_are_not_keys_is_left_alone(
+    #[case] class: &str,
+    #[case] shape: &'static str,
+    #[case] field: &'static str,
+) {
+    let files = tables();
+    let enricher = Enricher::new(|path: &str| files.get(path).cloned(), None);
+    let records = vec![Record {
+        shape,
+        field,
+        value: 34,
+    }];
+    assert_eq!(
+        enricher.enrich(class, &records, "data"),
+        Enrichment::default()
+    );
 }
