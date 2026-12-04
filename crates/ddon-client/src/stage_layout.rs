@@ -11,11 +11,14 @@
 //! The writer computes the record count; `mSetInfoNeedNums` is kept as the file holds it. No
 //! record holds a pointer, so the PC and PS4 layouts are the same bytes.
 
+mod reserve;
 pub mod set_info;
 
-use crate::Error;
+pub use reserve::Overrun;
+
 use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
+use crate::{Error, Layout};
 use binrw::binrw;
 use set_info::{
     Enemy, GeneralPoint, Npc, Om, OmBadStatus, OmBlock, OmBoard, OmBowlOfLife, OmBreakTarget,
@@ -160,36 +163,63 @@ pub enum Info {
     OmBreakTarget(OmBreakTarget),
 }
 
+/// What the layout `bytes` in `layout` holds that its load would not take as written: each
+/// slot whose records outnumber its reservation ([`SetInfos::reservation_overruns`]).
+pub fn findings(bytes: &[u8], layout: Layout) -> Result<Vec<String>, Error> {
+    use crate::core::Resource;
+    Ok(match StageLayout::read(bytes, layout)? {
+        StageLayout::V117(set_infos) => set_infos
+            .reservation_overruns()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        StageLayout::Unknown { .. } => Vec::new(),
+    })
+}
+
+/// The `cSetInfoOm` base of `$info`, a record of an object kind, as `$reference`.
+macro_rules! om_of {
+    ($info:expr, $($reference:tt)+) => {{
+        use Info as I;
+        Some(match $info {
+            I::Om(om) => om,
+            I::OmGather(kind) => $($reference)+ kind.om,
+            I::OmLadder(kind) => $($reference)+ kind.om,
+            I::OmWarp(kind) => $($reference)+ kind.om,
+            I::OmTreasureBox(kind) => $($reference)+ kind.om,
+            I::OmBoard(kind) => $($reference)+ kind.om,
+            I::OmCtrl(kind) => $($reference)+ kind.om,
+            I::OmElfSw(kind) => $($reference)+ kind.om,
+            I::OmFall(kind) => $($reference)+ kind.om,
+            I::OmLever(kind) => $($reference)+ kind.om,
+            I::OmRange(kind) => $($reference)+ kind.om,
+            I::OmText(kind) => $($reference)+ kind.om,
+            I::OmWall(kind) => $($reference)+ kind.om,
+            I::OmHakuryuu(kind) => $($reference)+ kind.om,
+            I::OmDoor(kind) => $($reference)+ kind.om,
+            I::OmBowlOfLife(kind) => $($reference)+ kind.om,
+            I::OmNav(kind) => $($reference)+ kind.om,
+            I::OmHeal(kind) => $($reference)+ kind.om,
+            I::OmBadStatus(kind) => $($reference)+ kind.om,
+            I::OmBlock(kind) => $($reference)+ kind.om,
+            I::OmEx(kind) => $($reference)+ kind.om,
+            I::OmOldDoor(kind) => $($reference)+ kind.om,
+            I::OmOneWay(kind) => $($reference)+ kind.om,
+            I::OmBreakTarget(kind) => $($reference)+ kind.om,
+            I::Enemy(_) | I::Npc(_) | I::GeneralPoint(_) => return None,
+        })
+    }};
+}
+
 impl Info {
     /// The `cSetInfoOm` base of a record of an object kind, `None` for another kind.
     pub fn om(&self) -> Option<&Om> {
-        use Info as I;
-        Some(match self {
-            I::Om(om) => om,
-            I::OmGather(kind) => &kind.om,
-            I::OmLadder(kind) => &kind.om,
-            I::OmWarp(kind) => &kind.om,
-            I::OmTreasureBox(kind) => &kind.om,
-            I::OmBoard(kind) => &kind.om,
-            I::OmCtrl(kind) => &kind.om,
-            I::OmElfSw(kind) => &kind.om,
-            I::OmFall(kind) => &kind.om,
-            I::OmLever(kind) => &kind.om,
-            I::OmRange(kind) => &kind.om,
-            I::OmText(kind) => &kind.om,
-            I::OmWall(kind) => &kind.om,
-            I::OmHakuryuu(kind) => &kind.om,
-            I::OmDoor(kind) => &kind.om,
-            I::OmBowlOfLife(kind) => &kind.om,
-            I::OmNav(kind) => &kind.om,
-            I::OmHeal(kind) => &kind.om,
-            I::OmBadStatus(kind) => &kind.om,
-            I::OmBlock(kind) => &kind.om,
-            I::OmEx(kind) => &kind.om,
-            I::OmOldDoor(kind) => &kind.om,
-            I::OmOneWay(kind) => &kind.om,
-            I::OmBreakTarget(kind) => &kind.om,
-            I::Enemy(_) | I::Npc(_) | I::GeneralPoint(_) => return None,
-        })
+        om_of!(self, &)
+    }
+
+    /// The `cSetInfoOm` base of a record of an object kind to change, `None` for another
+    /// kind.
+    pub fn om_mut(&mut self) -> Option<&mut Om> {
+        om_of!(self, &mut)
     }
 }

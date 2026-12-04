@@ -15,6 +15,9 @@
 //! `stage export` places the same tree as one glTF scene ([`export`]).
 
 mod export;
+mod import;
+mod place;
+mod sidecar;
 
 use crate::model::lookup::{self, Client};
 use crate::{Context, Failure};
@@ -47,6 +50,10 @@ pub(crate) enum StageCommand {
     /// own; then list each model, each resource missing or not applied, and the completeness
     /// line.
     Export(export::ExportArgs),
+    /// Write an edited scene of `stage export` as a mod: each object moved in the scene into
+    /// its layout record, and each scenery or object model whose files changed; refuse a new or
+    /// deleted object and an edited collision file by name.
+    Import(import::ImportArgs),
 }
 
 /// `stage deps`'s arguments.
@@ -90,6 +97,7 @@ pub(crate) fn run(
     match command {
         StageCommand::Deps(args) => deps(args, context, out),
         StageCommand::Export(args) => export::export(args, context, out),
+        StageCommand::Import(args) => import::import(args, out),
     }
 }
 

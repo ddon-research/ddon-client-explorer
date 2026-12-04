@@ -23,8 +23,11 @@
 //! record is missing, and a file the export refuses. The output is a line per file drawn, the
 //! scene's counts, then the tree's missing and not-applied lines and the `completeness` line.
 
+use super::place::placement;
 use super::resolve;
+use super::sidecar::{self, ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
 use crate::collision::{self as collision_export, ExportSource, Kind};
+use crate::modding::sha256;
 use crate::model::client::{self, ClientFiles, ClientModel, Found, fetch, read_model};
 use crate::model::lookup::{self, StrictArgs};
 use crate::model::{Container, write_files};
@@ -37,15 +40,14 @@ use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::dti::type_id_of_class;
 use ddon_client::model::ModelFile;
 use ddon_client::montage::color::ItemColor;
-use ddon_client::stage_layout::set_info::Coord;
 use ddon_client::stage_layout::{SetInfo, StageLayout};
-use ddon_client_fs::{Node, Resolver};
-use glam::{Mat4, Quat, Vec3};
+use ddon_client_fs::{Node, Origin, Resolver};
+use glam::{Mat4, Vec3};
 use rayon::prelude::*;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// What the stage export marks a resource it does not place with.
 const NOT_PLACED: &str = "stage export does not place it";
@@ -101,6 +103,18 @@ struct Drawn {
 /// Every file the scene draws, by layer and by its key in the tree.
 type Plan = BTreeMap<(Layer, ResourceKey), Drawn>;
 
+/// What the scene draws, and each layout whose records the objects layer places.
+struct Planned {
+    drawn: Plan,
+    layouts: Vec<PlacedLayout>,
+}
+
+/// A layout's records, and its entry where an archive holds it.
+struct LayoutRead {
+    records: Vec<SetInfo>,
+    entry: Option<ClientEntry>,
+}
+
 /// A file written for the scene: its name, its folder from the scene, its document, and the
 /// layer and places it is drawn at.
 struct Written {
@@ -111,6 +125,10 @@ struct Written {
     instances: Vec<Instance>,
     /// The tree the export of a model found, to stand for the model's node.
     tree: Option<Node>,
+    /// Its entry, where an archive holds it.
+    entry: Option<ClientEntry>,
+    /// Each file the export wrote that an edit changes, by name, and its SHA-256.
+    hashes: BTreeMap<String, String>,
 }
 
 /// `stage export`.
@@ -131,18 +149,29 @@ pub(super) fn export(
     )?;
     resolved.line(out)?;
     let resolver = client::resolver(&files, Some(&resolved.own));
-    let layouts = |key: &ResourceKey| -> Result<Vec<SetInfo>, String> {
-        let bytes = resolver.lookup(key).bytes?;
+    let layouts = |key: &ResourceKey| -> Result<LayoutRead, String> {
+        let lookup = resolver.lookup(key);
+        let bytes = lookup.bytes?;
+        let entry = match &lookup.origin {
+            Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => {
+                Some(ClientEntry::of(key, Path::new(archive), &bytes)?)
+            }
+            _ => None,
+        };
         match StageLayout::read(&bytes, Layout::Pc) {
-            Ok(StageLayout::V117(set_infos)) => Ok(set_infos.records),
+            Ok(StageLayout::V117(set_infos)) => Ok(LayoutRead {
+                records: set_infos.records,
+                entry,
+            }),
             Ok(StageLayout::Unknown { version, .. }) => {
                 Err(format!("layout version {version} has no layout here"))
             }
             Err(error) => Err(error.to_string()),
         }
     };
-    let plan = plan(&mut resolved.tree, &layouts);
-    let results: Vec<((Layer, ResourceKey), Result<Written, String>)> = plan
+    let planned = plan(&mut resolved.tree, &layouts);
+    let results: Vec<((Layer, ResourceKey), Result<Written, String>)> = planned
+        .drawn
         .into_par_iter()
         .map(|((layer, key), drawn)| {
             let written = write_drawn(args, &files, &resolver, layer, &key, drawn);
@@ -169,7 +198,9 @@ pub(super) fn export(
             Err(why) => mark(&mut resolved.tree, &key, &format!("not placed: {why}")),
         }
     }
-    write_scene(args, &resolved_name(args.number), &written, out)?;
+    let name = resolved_name(args.number);
+    write_scene(args, &name, &written, out)?;
+    write_sidecar(args, &name, planned.layouts, &written)?;
     let findings = lookup::report(&resolved.tree, "stage", args.strict.strictness(), out)?;
     match findings {
         0 => Ok(()),
@@ -182,10 +213,42 @@ fn resolved_name(number: u32) -> String {
     format!("st{number:04}")
 }
 
+/// The stage sidecar of the scene `<out>/<name>.gltf` ([`sidecar`]): `layouts`, and each
+/// file of `written` an archive holds.
+fn write_sidecar(
+    args: &ExportArgs,
+    name: &str,
+    layouts: Vec<PlacedLayout>,
+    written: &[Written],
+) -> Result<(), Failure> {
+    let drawn = written
+        .iter()
+        .filter_map(|file| {
+            Some(DrawnFile {
+                folder: file.folder.clone(),
+                name: file.name.clone(),
+                layer: file.layer.name().to_owned(),
+                entry: file.entry.clone()?,
+                written: file.hashes.clone(),
+            })
+        })
+        .collect();
+    let stage = StageSidecar {
+        stage: args.number,
+        layouts,
+        drawn,
+    };
+    let path = sidecar::path_of(&args.out.join(format!("{name}.gltf")));
+    let bytes = serde_json::to_vec_pretty(&stage)
+        .map_err(|error| Failure::Refused(format!("the stage sidecar: {error}")))?;
+    inputs::write(&path, &bytes).map_err(Failure::Output)
+}
+
 /// What the scene draws from `tree`, each layout's records read through `layouts`; every node
 /// the scene does not place marked not applied.
-fn plan(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> Result<Vec<SetInfo>, String>) -> Plan {
+fn plan(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> Result<LayoutRead, String>) -> Planned {
     let mut plan = Plan::new();
+    let mut placed_layouts = Vec::new();
     let model = type_id_of_class(ModelFile::CLASS);
     for member in &mut tree.children {
         if member.status().missing() {
@@ -228,13 +291,35 @@ fn plan(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> Result<Vec<SetInfo>, 
                 draw(&mut plan, layer, member, instance);
             }
             Some(Edge::LayoutFile { .. }) => match layouts(&member.key) {
-                Ok(records) => place_records(&mut plan, member, &records),
+                Ok(read) => {
+                    let placed = place_records(&mut plan, member, &read.records);
+                    if let Some(entry) = read.entry
+                        && !placed.is_empty()
+                    {
+                        placed_layouts.push(PlacedLayout {
+                            file: path_text(&member.key),
+                            entry,
+                            placed,
+                        });
+                    }
+                }
                 Err(why) => member.not_applied.push(format!("not placed: {why}")),
             },
             _ => member.not_applied.push(NOT_PLACED.to_owned()),
         }
     }
-    plan
+    Planned {
+        drawn: plan,
+        layouts: placed_layouts,
+    }
+}
+
+/// `key`'s path, or its text for a key with no path.
+fn path_text(key: &ResourceKey) -> String {
+    match key {
+        ResourceKey::Path { path, .. } => path.clone(),
+        other => other.to_string(),
+    }
 }
 
 /// `node`'s file drawn in `layer` at `instance`.
@@ -262,12 +347,11 @@ struct Unit {
 }
 
 /// The object records of the layout `layout` placed: each drawn with its unit's model and
-/// object collision; each other resource of a unit marked not applied.
-fn place_records(plan: &mut Plan, layout: &mut Node, records: &[SetInfo]) {
-    let file = match &layout.key {
-        ResourceKey::Path { path, .. } => path.clone(),
-        other => other.to_string(),
-    };
+/// object collision; each other resource of a unit marked not applied. The `mID` of each
+/// record the objects layer draws.
+fn place_records(plan: &mut Plan, layout: &mut Node, records: &[SetInfo]) -> Vec<i32> {
+    let file = path_text(&layout.key);
+    let mut placed = Vec::new();
     let mut units: BTreeMap<i32, Unit> = BTreeMap::new();
     for (at, unit) in layout.children.iter_mut().enumerate() {
         let Some(Edge::LayoutUnit { id }) = unit.edge else {
@@ -321,6 +405,7 @@ fn place_records(plan: &mut Plan, layout: &mut Node, records: &[SetInfo]) {
                 ));
             } else {
                 draw(plan, Layer::Objects, model, instance.clone());
+                placed.push(record.id);
             }
         }
         if let Some(collision) = child(unit.collision)
@@ -330,18 +415,7 @@ fn place_records(plan: &mut Plan, layout: &mut Node, records: &[SetInfo]) {
         }
     }
     layout.not_applied.extend(lines);
-}
-
-/// A record's place: `T(mPosition) · Ry · Rx · Rz · S(mScale)` (column-major), the angles of
-/// `mAngle` in radians.
-fn placement(coord: &Coord) -> Mat4 {
-    let [x, y, z] = coord.angle.0.map(|angle| angle.0);
-    let rotation = Quat::from_rotation_y(y) * Quat::from_rotation_x(x) * Quat::from_rotation_z(z);
-    Mat4::from_scale_rotation_translation(
-        Vec3::from_array(coord.scale.0.map(|value| value.0)),
-        rotation,
-        Vec3::from_array(coord.position.0.map(|value| value.0)),
-    )
+    placed
 }
 
 /// `text`, or `otherwise` where it is empty.
@@ -381,29 +455,46 @@ fn write_drawn(
         .to_owned();
     let folder = found.path.replace('\\', "/");
     let path = args.out.join(&folder).join(format!("{name}.gltf"));
-    let (document, tree) = if layer.is_model() {
+    let entry = found
+        .archive
+        .as_ref()
+        .map(|archive| ClientEntry::of(&found.key, archive, &found.bytes))
+        .transpose()?;
+    let (exported, tree) = if layer.is_model() {
         export_model(files, &found, &name, &path)?
     } else {
         (export_collision(&found, layer, &name, &path)?, None)
     };
+    let mut hashes = BTreeMap::from([(format!("{name}.gltf"), sha256(&exported.document))]);
+    if let Some(buffer) = &exported.buffer {
+        hashes.insert(format!("{name}.bin"), sha256(buffer));
+    }
     Ok(Written {
         name,
         folder,
-        document,
+        document: exported.document,
         layer,
         instances: drawn.instances,
         tree,
+        entry,
+        hashes,
     })
 }
 
+/// A file's export: its document and its buffer.
+struct Document {
+    document: Vec<u8>,
+    buffer: Option<Vec<u8>>,
+}
+
 /// The model of `found` exported as `model export --client` exports it and written at `path`
-/// with its files: its document and the tree the export found.
+/// with its files: its document and buffer, and the tree the export found.
 fn export_model(
     files: &ClientFiles<'_>,
     found: &Found,
     name: &str,
     path: &std::path::Path,
-) -> Result<(Vec<u8>, Option<Node>), String> {
+) -> Result<(Document, Option<Node>), String> {
     let model = read_model(found, files.layout).map_err(|error| error.to_string())?;
     let archive = found.archive.clone().unwrap_or_default();
     let part = ClientModel {
@@ -419,17 +510,23 @@ fn export_model(
     };
     let (exported, tree) = client::export(files, &part, name).map_err(|error| error.to_string())?;
     write_files(path, name, &exported, &mut std::io::sink()).map_err(|error| error.to_string())?;
-    Ok((exported.document, tree))
+    Ok((
+        Document {
+            document: exported.document,
+            buffer: exported.buffer,
+        },
+        tree,
+    ))
 }
 
 /// The collision file of `found` exported and written at `path` with its buffer: its
-/// document.
+/// document and buffer.
 fn export_collision(
     found: &Found,
     layer: Layer,
     name: &str,
     path: &std::path::Path,
-) -> Result<Vec<u8>, String> {
+) -> Result<Document, String> {
     let kind = if layer == Layer::ObjectCollision {
         Kind::Object
     } else {
@@ -449,7 +546,10 @@ fn export_collision(
         let bin = path.with_file_name(format!("{name}.bin"));
         inputs::write(&bin, buffer).map_err(|error| error.to_string())?;
     }
-    Ok(exported.document)
+    Ok(Document {
+        document: exported.document,
+        buffer: exported.buffer,
+    })
 }
 
 /// Every node of `tree` whose key is `key` given `why` as not applied.

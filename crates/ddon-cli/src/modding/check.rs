@@ -9,11 +9,13 @@
 //! (its rotation follows from the two); a texture decoded again, by the largest difference of a
 //! texel's channel; a document, by its bytes. A distance past its tolerance is a finding, and
 //! so is a file nothing of which could be compared. Then every entry of each built archive is
-//! inflated and, where a class reads it, read and written back to its own bytes; and every
-//! entry the mod does not name is compared with the client's, byte for byte.
+//! inflated and, where a class reads it, read and written back to its own bytes and checked
+//! for what its load would not take as written (a layout's records past their reservation);
+//! and every entry the mod does not name is compared with the client's, byte for byte.
 
 use super::diff::{key, shown};
 use super::edited::{Edited, Measured, Tools};
+use super::references::{ClientLookup, Compared};
 use super::{ModFile, by_archive, print_findings, read_manifest, read_resources};
 use crate::pack::entry_named;
 use crate::{Context, Failure};
@@ -79,10 +81,16 @@ pub(super) fn run(
 ) -> Result<(), Failure> {
     let manifest = read_manifest(&args.folder)?;
     let tools = Tools::new(&args.client, args.effect.as_deref(), context);
+    let lookup = ClientLookup::new(&args.client, context);
     let archives = by_archive(&manifest);
     let mut found = Found::default();
+    let checking = Checking {
+        args,
+        tools: &tools,
+        lookup: &lookup,
+    };
     for (archive, files) in &archives {
-        check_archive(args, &tools, archive, files, &mut found);
+        check_archive(&checking, archive, files, &mut found);
     }
     for line in &found.lines {
         writeln!(out, "{line}")?;
@@ -100,15 +108,18 @@ pub(super) fn run(
     }
 }
 
+/// What a check reads beside the mod: its arguments, the importers' files and the client's
+/// archives.
+struct Checking<'a> {
+    args: &'a CheckArgs,
+    tools: &'a Tools<'a>,
+    lookup: &'a ClientLookup<'a>,
+}
+
 /// One built archive: each of `files` beside its entry, then its entries read back and
 /// compared with the client's.
-fn check_archive(
-    args: &CheckArgs,
-    tools: &Tools<'_>,
-    archive: &str,
-    files: &[&ModFile],
-    found: &mut Found,
-) {
+fn check_archive(checking: &Checking<'_>, archive: &str, files: &[&ModFile], found: &mut Found) {
+    let args = checking.args;
     let relative = match relative_path(archive) {
         Ok(relative) => relative,
         Err(error) => return found.finding(PathBuf::from(archive), error.to_string()),
@@ -129,7 +140,7 @@ fn check_archive(
         if let Ok(entry) = entry_named(&mut client, &file.entry) {
             named.insert(key(entry));
         }
-        match check_file(args, tools, file, &mut client, &mut built) {
+        match check_file(checking, file, &mut client, &mut built) {
             Ok(checked) => {
                 found.lines.push(checked.line);
                 if let Some(past) = checked.past {
@@ -149,17 +160,23 @@ struct Checked {
     past: Option<String>,
 }
 
-/// `file`'s entry of the built archive beside the mod's edited file.
+/// `file`'s entry of the built archive beside the mod's edited file; then each file the built
+/// entry names, and the client's does not, that the client lacks.
 fn check_file(
-    args: &CheckArgs,
-    tools: &Tools<'_>,
+    checking: &Checking<'_>,
     file: &ModFile,
     client: &mut ResourceArchive,
     built: &mut ResourceArchive,
 ) -> Result<Checked, String> {
+    let (args, tools) = (checking.args, checking.tools);
     let in_archive = |what: String| format!("{} in {}: {what}", file.entry, file.archive);
     let before = entry_named(client, &file.entry).map_err(in_archive)?;
     let class = class_of(before.info().type_id).map(|class| class.name);
+    let (type_id, path) = (before.info().type_id, before.info().path_text());
+    let base = before
+        .inflate()
+        .map_err(|error| in_archive(error.to_string()))?
+        .data;
     let entry = entry_named(built, &file.entry).map_err(in_archive)?;
     let content = entry
         .inflate()
@@ -167,9 +184,21 @@ fn check_file(
     let edited = Edited::open(&args.folder, file, class, tools)?;
     let measured = edited.measure(file, &content.data).map_err(in_archive)?;
     let (kind, what, past) = judged(args, &measured);
+    let archive = relative_path(&file.archive).map_err(|error| in_archive(error.to_string()))?;
+    let missing = checking
+        .lookup
+        .missing(&Compared {
+            type_id,
+            path: &path,
+            archive: &archive,
+            client: &base,
+            built: &content.data,
+        })
+        .map_err(in_archive)?;
+    let past: Vec<String> = past.into_iter().chain(missing).collect();
     Ok(Checked {
         line: format!("{kind}\t{}\t{}\t{what}", file.archive, file.entry),
-        past: past.map(in_archive),
+        past: (!past.is_empty()).then(|| in_archive(past.join("; "))),
     })
 }
 
@@ -281,11 +310,21 @@ fn read_back(archive: &str, built: &ResourceArchive, path: &std::path::Path, fou
 fn entry_reads(entry: &Entry) -> Result<(), String> {
     let content = entry.inflate().map_err(|error| error.to_string())?.data;
     let class = class_of(entry.info().type_id).and_then(|class| catalog::by_class(class.name));
-    match class.map(|class| class.round_trip(&content, Layout::Pc)) {
-        None => Ok(()),
-        Some(Ok(written)) if written == content => Ok(()),
-        Some(Ok(_)) => Err("it does not write back to its own bytes".to_owned()),
-        Some(Err(error)) => Err(error.to_string()),
+    let Some(class) = class else {
+        return Ok(());
+    };
+    match class.round_trip(&content, Layout::Pc) {
+        Ok(written) if written == content => {}
+        Ok(_) => return Err("it does not write back to its own bytes".to_owned()),
+        Err(error) => return Err(error.to_string()),
+    }
+    let findings = class
+        .findings(&content, Layout::Pc)
+        .map_err(|error| error.to_string())?;
+    if findings.is_empty() {
+        Ok(())
+    } else {
+        Err(findings.join("; "))
     }
 }
 
