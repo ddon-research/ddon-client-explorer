@@ -123,10 +123,14 @@ pub(crate) fn check(args: &CheckArgs, out: &mut impl Write) -> Result<(), Failur
     Summary::of(plan.refused, results).print_total("checked", out)
 }
 
-/// The class whose files have `path`'s extension, without case.
+/// The class whose files have `path`'s extension: as the file spells it, else the class whose
+/// extension it is in another case (a few classes' extensions have a capital, `oIp`).
 fn format_of(path: &Path) -> Option<&'static ClassInfo> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    catalog::by_file_extension(&extension)
+    let extension = path.extension()?.to_str()?;
+    catalog::by_file_extension(extension).or_else(|| {
+        let mut classes = catalog::all().iter();
+        classes.find(|info| info.extension.eq_ignore_ascii_case(extension))
+    })
 }
 
 /// The effect file at `path`, read in `layout`.

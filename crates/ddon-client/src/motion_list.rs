@@ -38,7 +38,8 @@ pub const PS4_AMBIGUOUS: Error = Error::Invalid {
     ext = "lmt",
     magic = 0x0054_4d4c_u32,
     ps4 = Ps4Route::ViaPc(&CROSSING),
-    season2 = V67
+    season2 = V67,
+    region = V67.data
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq, FieldTable)]
