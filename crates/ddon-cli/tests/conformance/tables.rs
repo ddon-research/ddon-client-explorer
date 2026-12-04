@@ -1,7 +1,8 @@
 //! The classes of leading record tables (rArchiveListArray, rRigidBody, rSoundDirectionalSet,
 //! rSoundCurveSet, rStaminaDecTbl, rNpcLedgerList): their files are counted by version status,
-//! an object's archive is named through the archive lists, and a job's stamina table and the
-//! NPC ledger are each read from a named file and written back.
+//! an object's archive is named through the archive lists, and the sound curve sets, a rigid
+//! body file, a job's stamina table and the NPC ledger are each read from a named file and
+//! written back.
 
 use crate::support::{FamilyInfo, rom, shown};
 use ddon_client::Layout;
@@ -101,6 +102,23 @@ fn the_sound_curve_sets_give_their_elements_and_write_back() {
         (set.lists.len(), set.curves.len(), elements),
         (11_120, 291, 351)
     );
+    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+}
+
+#[test]
+fn a_rigid_body_file_gives_each_geometry_s_parameters_and_writes_back() {
+    use ddon_client::rigid_body::RigidBody;
+    let Some(rom) = rom() else {
+        return;
+    };
+    let file = "om/om513000/obj/om/om513000/etc/om513000.rbd";
+    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let model = RigidBody::read(&bytes, Layout::Pc).expect("reads");
+    let bodies = model.bodies().expect("the season 2 version");
+    // One rigid body with two geometries, of types 9 and 5: seven parameters and four.
+    let kinds: Vec<i16> = bodies.geometries.iter().map(|g| g.kind).collect();
+    let counts: Vec<usize> = bodies.parameters.iter().map(|p| p.values.len()).collect();
+    assert_eq!((bodies.rigid_bodies.len(), kinds, counts), (1, vec![9, 5], vec![7, 4]));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
 

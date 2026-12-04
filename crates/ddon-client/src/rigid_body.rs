@@ -9,18 +9,24 @@
 //! `Geometry` at 0x64) and `GEOMETRY` 0x10 (0x18, with `padding` and an 8-byte `Parameter` at
 //! 4).
 //!
-//! The parameters are kept as bytes. `Geometry` and `Parameter` are kept as the file holds
-//! them: the load sets both, and `rRigidBody::saveCore` writes them as 0. The PS4 layout is the
-//! PC image widened by [`crate::pc32`]'s rRigidBody rules, and a PS4 file is read through the
-//! PC image it narrows to.
+//! The parameters are kept by geometry, in the geometries' order, as `loadCore` hands them
+//! out: 4 `f32`s for `Type` 5, 7 for 6 and 9, 15 for 8, and for 10 three `f32`s, then a path to
+//! its NUL padded to a whole `f32`; none for another type. `NumParameter` is their number.
+//! `Geometry` and `Parameter` are kept as the file holds them: the load sets both, and
+//! `rRigidBody::saveCore` writes them as 0. The PS4 layout is the PC image widened by
+//! [`crate::pc32`]'s rRigidBody rules, and a PS4 file is read through the PC image it narrows
+//! to.
 
-use crate::Error;
 use crate::core::model;
 use crate::core::{
-    Bits, Ctx, FieldTable, Ps4Route, Rest, Word, bit_field, count, pack_bits, resource,
+    Bits, Ctx, FieldTable, Ps4Route, Rest, Word, bit_field, count, pack_bits, position, refused,
+    resource,
 };
 use crate::pc32::tables::RIGID_BODY;
-use binrw::binrw;
+use crate::tbl2::types::F32;
+use crate::{Error, Text};
+use binrw::{BinRead, BinResult, BinWrite, binrw};
+use std::io::{Read, Seek};
 
 /// A rigid body file: `Magic`, then the version that selects its layout.
 #[resource(
@@ -28,8 +34,7 @@ use binrw::binrw;
     ext = "rbd",
     magic = 0x0044_4252_u32,
     ps4 = Ps4Route::ViaPc(&RIGID_BODY),
-    season2 = V77de39d8,
-    region = V77de39d8.parameters
+    season2 = V77de39d8
 )]
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
@@ -76,9 +81,11 @@ pub struct RigidBodies {
     #[field(name = "ModelScale", kind = "MtFloat3A", member_offset = 0x10)]
     #[serde(with = "crate::float::array")]
     pub model_scale: [f32; 3],
-    /// `NumParameter`: the `f32`s in [`RigidBodies::parameters`] the load reads.
+    /// `NumParameter`: the `f32`s [`RigidBodies::parameters`] take.
     #[field(name = "NumParameter", member_offset = 0x1c)]
-    pub num_parameter: u32,
+    #[br(temp)]
+    #[bw(try_calc = parameter_words(geometries, parameters))]
+    num_parameter: u32,
     #[field(name = "StartShowBit", kind = "u32[4]", member_offset = 0x20)]
     pub start_show_bit: [u32; 4],
     #[field(name = "RIGID_BODY", kind = "RIGID_BODY[NumRigidBody]", elements)]
@@ -89,9 +96,147 @@ pub struct RigidBodies {
     #[br(count = num_geometry, args { inner: ctx })]
     #[bw(args_raw = ctx)]
     pub geometries: Vec<Geometry>,
-    /// The parameters after the geometries, to the end of the file.
-    #[field(skip)]
-    pub parameters: Rest,
+    /// The parameters after the geometries: each geometry's, in their order.
+    #[field(name = "Parameter", kind = "f32[NumParameter]")]
+    #[br(parse_with = read_parameters, args(&geometries))]
+    #[br(assert(words(&parameters) == Some(u64::from(num_parameter)), NUM_PARAMETER))]
+    #[bw(write_with = write_parameters)]
+    pub parameters: Vec<GeometryParameters>,
+}
+
+/// The parameters one geometry takes, by its `Type`.
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct GeometryParameters {
+    /// Its `f32`s: 4 for `Type` 5, 7 for 6 and 9, 15 for 8, 3 for 10, none for another type.
+    pub values: Vec<F32>,
+    /// `Type` 10's path, written to its NUL and padded with zeros to a whole `f32`; `None` for
+    /// another type.
+    pub path: Option<Text>,
+}
+
+/// The refusal of a `NumParameter` other than the parameters the geometries take.
+pub const NUM_PARAMETER: Error = Error::Invalid {
+    what: "NumParameter",
+    why: "it is not the number of f32s the geometries' types take",
+};
+
+/// The refusal of parameters other than their geometry's `Type` takes.
+pub const PARAMETER_SHAPE: Error = Error::Invalid {
+    what: "Parameter",
+    why: "a geometry's parameters are not the ones its Type takes",
+};
+
+/// `Type` 10, whose parameters end with a path.
+const PATH_TYPE: i16 = 10;
+
+/// The `f32`s a geometry of `Type` `kind` takes before a path.
+const fn values_of(kind: i16) -> usize {
+    match kind {
+        5 => 4,
+        6 | 9 => 7,
+        8 => 15,
+        PATH_TYPE => 3,
+        _ => 0,
+    }
+}
+
+/// The `f32`s `parameters` take, path included; `None` past `u64`.
+fn words(parameters: &[GeometryParameters]) -> Option<u64> {
+    parameters.iter().try_fold(0u64, |sum, parameters| {
+        let path = parameters.path.as_ref().map_or(0, path_words);
+        sum.checked_add(crate::wide(parameters.values.len()))?
+            .checked_add(path)
+    })
+}
+
+/// The `f32`s a path takes with its NUL.
+fn path_words(path: &Text) -> u64 {
+    crate::wide(path.as_bytes().len()).saturating_add(4) / 4
+}
+
+/// `NumParameter` for `parameters`, refused when they are not the ones `geometries` take.
+fn parameter_words(
+    geometries: &[Geometry],
+    parameters: &[GeometryParameters],
+) -> Result<u32, Error> {
+    let shaped = geometries.len() == parameters.len()
+        && geometries
+            .iter()
+            .zip(parameters)
+            .all(|(geometry, parameters)| {
+                parameters.values.len() == values_of(geometry.kind)
+                    && match &parameters.path {
+                        Some(path) => geometry.kind == PATH_TYPE && !path.as_bytes().contains(&0),
+                        None => geometry.kind != PATH_TYPE,
+                    }
+            });
+    if !shaped {
+        return Err(PARAMETER_SHAPE);
+    }
+    words(parameters)
+        .and_then(|words| u32::try_from(words).ok())
+        .ok_or(Error::Overflow {
+            what: "NumParameter",
+        })
+}
+
+#[binrw::parser(reader, endian)]
+fn read_parameters(geometries: &[Geometry]) -> BinResult<Vec<GeometryParameters>> {
+    geometries
+        .iter()
+        .map(|geometry| {
+            let values = (0..values_of(geometry.kind))
+                .map(|_| F32::read_options(reader, endian, ()))
+                .collect::<BinResult<Vec<_>>>()?;
+            let path = if geometry.kind == PATH_TYPE {
+                Some(read_path(reader)?)
+            } else {
+                None
+            };
+            Ok(GeometryParameters { values, path })
+        })
+        .collect()
+}
+
+/// A path to its NUL, then the zeros that pad it to a whole `f32`.
+fn read_path<R: Read + Seek>(reader: &mut R) -> BinResult<Text> {
+    let pos = position(reader)?;
+    let mut bytes = Vec::new();
+    loop {
+        let mut word = [0u8; 4];
+        reader.read_exact(&mut word).map_err(binrw::Error::Io)?;
+        if let Some(nul) = word.iter().position(|byte| *byte == 0) {
+            if word[nul..].iter().any(|byte| *byte != 0) {
+                return Err(refused(
+                    pos,
+                    Error::Invalid {
+                        what: "Parameter",
+                        why: "a byte after a path's NUL is not 0",
+                    },
+                ));
+            }
+            bytes.extend_from_slice(&word[..nul]);
+            return Ok(Text::from(bytes.as_slice()));
+        }
+        bytes.extend_from_slice(&word);
+    }
+}
+
+#[binrw::writer(writer, endian)]
+fn write_parameters(parameters: &Vec<GeometryParameters>) -> BinResult<()> {
+    for parameters in parameters {
+        for value in &parameters.values {
+            value.write_options(writer, endian, ())?;
+        }
+        if let Some(path) = &parameters.path {
+            let length = path_words(path).saturating_mul(4);
+            let mut bytes = path.as_bytes().to_vec();
+            bytes.resize(usize::try_from(length).unwrap_or(usize::MAX), 0);
+            writer.write_all(&bytes).map_err(binrw::Error::Io)?;
+        }
+    }
+    Ok(())
 }
 
 /// `rRigidBody::RIGID_BODY`.

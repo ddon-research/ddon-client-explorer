@@ -117,7 +117,11 @@ fn a_curve_set_round_trips_in_both_layouts(#[case] model: SoundCurveSet) {
     }
     .expect("version 2");
     let (lists, refs) = (fields.lists.len(), fields.curve_refs.len());
-    let rest: usize = fields.curves.iter().map(|c| 16 + 8 * c.elements.len()).sum();
+    let rest: usize = fields
+        .curves
+        .iter()
+        .map(|c| 16 + 8 * c.elements.len())
+        .sum();
     assert_eq!(pc.len(), 0x10 + 8 * lists + 4 * refs + rest);
     let ps4 = model.write(Layout::Ps4).expect("widens");
     assert_eq!(ps4.len(), 0x10 + 8 * lists + 8 * refs + rest);
@@ -230,7 +234,10 @@ fn a_curve_region_of_another_length_than_its_counts_is_refused(
     let bytes = curve_set(0, &[Some(0)], &[1])
         .write(Layout::Pc)
         .expect("writes");
-    assert_eq!(SoundCurveSet::read(&spoil(bytes), Layout::Pc), Err(expected));
+    assert_eq!(
+        SoundCurveSet::read(&spoil(bytes), Layout::Pc),
+        Err(expected)
+    );
 }
 
 #[test]
