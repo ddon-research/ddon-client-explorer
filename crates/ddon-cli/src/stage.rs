@@ -29,10 +29,11 @@ use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{EFFECT_FILE, Reading, ResourceKey};
 use ddon_client::gui_message::GuiMessage;
+use ddon_client::index::ByteSource;
 use ddon_client::shader::{Effect, Shader};
 use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_list::{Info, StageList};
-use ddon_client_fs::{ClientArchives, ClientFolder, Holder, Node, ReadRange, Resolver, Strictness};
+use ddon_client_fs::{ClientArchives, ClientFolder, Holder, Node, Resolver, Strictness};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -94,12 +95,13 @@ impl DepsArgs {
 pub(crate) fn run(
     command: &StageCommand,
     context: &Context,
+    given: Option<ddon_client::BuildNumber>,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     match command {
         StageCommand::Deps(args) => deps(args, context, out),
         StageCommand::Export(args) => export::export(args, context, out),
-        StageCommand::Import(args) => import::import(args, out),
+        StageCommand::Import(args) => import::import(args, given, out),
     }
 }
 
@@ -115,7 +117,7 @@ struct Resolved {
     number: u32,
     name: Option<String>,
     root: ResourceKey,
-    own: PathBuf,
+    own: String,
     tree: Node,
 }
 
@@ -137,16 +139,15 @@ impl Resolved {
 /// textures' slots named where `effect` reads.
 fn resolve(
     client: &Client,
-    read: &ReadRange<'_>,
     cipher: &Cipher,
     effect: Option<&Effect>,
     number: u32,
 ) -> Result<Resolved, Failure> {
     let mut resolver = Resolver {
-        native: Some(client.dirs.native.clone()),
+        native: Some(&client.source as &dyn ByteSource),
         archives: Some(ClientArchives {
             index: &client.index,
-            read,
+            source: &client.source,
             cipher,
             own: None,
         }),
@@ -154,7 +155,7 @@ fn resolve(
     };
     let stage = listed(&resolver, number)?;
     let name = name(&resolver, stage.message_id);
-    let info = stage_info(client, read, cipher, number)?;
+    let info = stage_info(client, cipher, number)?;
     let own = client.index.archive_of(info);
     let layouts = ddon_client_fs::layouts(&client.index, own);
     let objects = ddon_client_fs::object_table(&resolver)
@@ -173,7 +174,7 @@ fn resolve(
         number,
         name,
         root,
-        own: own.to_path_buf(),
+        own: own.to_owned(),
         tree,
     })
 }
@@ -188,12 +189,8 @@ fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), 
         return Err(Failure::Refused("no client folder".to_owned()));
     };
     let cipher = Cipher::pc().map_err(Failure::Container)?;
-    let rom = client.dirs.rom.clone();
-    let read = move |archive: &Path, offset: u64, len: usize| {
-        ddon_client_fs::read_range(&rom.join(archive), offset, len)
-    };
     let effect = effect(&client.dirs.native);
-    let resolved = resolve(&client, &read, &cipher, effect.as_ref(), args.number)?;
+    let resolved = resolve(&client, &cipher, effect.as_ref(), args.number)?;
     resolved.line(out)?;
     if args.json {
         serde_json::to_writer_pretty(&mut *out, &resolved.tree)
@@ -240,16 +237,11 @@ fn name(resolver: &Resolver<'_>, message_id: u32) -> Option<String> {
 }
 
 /// The stage info entry whose `mStageNo` is `number`, the first in path order.
-fn stage_info<'a>(
-    client: &'a Client,
-    read: &ddon_client_fs::ReadRange<'_>,
-    cipher: &Cipher,
-    number: u32,
-) -> Result<&'a Holder, Failure> {
+fn stage_info<'a>(client: &'a Client, cipher: &Cipher, number: u32) -> Result<&'a Holder, Failure> {
     ddon_client_fs::stage_infos(&client.index)
         .into_iter()
         .find(|holder| {
-            let Ok(bytes) = client.index.read_entry(holder, read, cipher) else {
+            let Ok(bytes) = client.index.read_entry(holder, &client.source, cipher) else {
                 return false;
             };
             matches!(

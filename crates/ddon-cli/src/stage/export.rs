@@ -146,17 +146,15 @@ pub(super) fn export(
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     let opened = client::open(args.client.as_ref(), context)?;
-    let reader = opened.reader();
-    let files = opened.files(&reader)?;
+    let files = opened.files()?;
     let mut resolved = resolve(
         &opened.client,
-        &reader,
         &opened.cipher,
         Some(files.effect),
         args.number,
     )?;
     resolved.line(out)?;
-    let resolver = client::resolver(&files, Some(&resolved.own));
+    let resolver = client::resolver(&files, Some(resolved.own.as_str()));
     let layouts = |key: &ResourceKey| -> Result<LayoutRead, String> {
         let lookup = resolver.lookup(key);
         let bytes = lookup.bytes?;
@@ -479,7 +477,7 @@ fn write_drawn(
     let entry = found
         .archive
         .as_ref()
-        .map(|archive| ClientEntry::of(&found.key, archive, &found.bytes))
+        .map(|archive| ClientEntry::of(&found.key, Path::new(archive), &found.bytes))
         .transpose()?;
     let (exported, tree) = if layer.is_model() {
         export_model(files, &found, &name, &path)?

@@ -1,8 +1,9 @@
-//! The archive index over a fake folder of synthetic archives: lookups by path and class and by
+//! The archive index over synthetic archives held in memory: lookups by path and class and by
 //! resource key, the fixed order among several holders, the entries read from their stored
-//! bytes alone, the tables read from the archives' first bytes alone, the key collisions, the
-//! archives whose table does not read, the records a resource tree keeps and leaves out, and
-//! the tables a cache keeps under their archives' stamps.
+//! bytes alone, whole and as a stream, the tables read from the archives' first bytes alone,
+//! the key collisions, the archives whose table does not read, the records a resource tree
+//! keeps and leaves out, the loose files beside the archives, and the tables a cache keeps
+//! under their archives' stamps.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -11,13 +12,18 @@
 use ddon_client::container::{
     Archive, Cipher, Ciphering, Entry, EntryName, IdList, ResourceArchive,
 };
+use ddon_client::deps::ResourceKey;
 use ddon_client::dti::ResPathId;
-use ddon_client_fs::{ArchiveIndex, KeyCollision, Stamp, TableCache};
+use ddon_client::index::{
+    ArchiveIndex, ByteSource, ClientBuild, Counted, Held, KeyCollision, Rescan, ResourceIndex,
+    SourceName, Stamp, TableCache,
+};
+use ddon_client::source::MemorySource;
+use ddon_client::{BuildNumber, Platform};
 use rstest::rstest;
 use std::collections::BTreeMap;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const TEXTURE: u32 = 0x241f_5deb;
@@ -48,61 +54,65 @@ fn archive(ciphering: Ciphering, entries: &[(&str, u32, &[u8])]) -> Vec<u8> {
         .expect("the archive writes")
 }
 
-/// A fake folder: each archive's bytes by its relative path, and how many bytes its reads
-/// have returned.
+/// The build the synthetic files are of.
+fn build() -> ClientBuild {
+    ClientBuild {
+        platform: Platform::Pc,
+        number: BuildNumber::new(2_030_004),
+    }
+}
+
+/// A source held in memory, `.arc` files as archives and every other file as a loose file,
+/// counting the bytes its reads return.
 struct Folder {
-    files: BTreeMap<PathBuf, Vec<u8>>,
-    read_bytes: AtomicUsize,
+    source: Counted<MemorySource>,
+    taken: AtomicU64,
 }
 
 impl Folder {
     fn new(files: Vec<(&str, Vec<u8>)>) -> Self {
+        let files = files.into_iter().map(|(path, bytes)| {
+            let archive = std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("arc"));
+            let name = if archive {
+                SourceName::Archive(path.to_owned())
+            } else {
+                SourceName::Loose(path.to_owned())
+            };
+            (name, bytes)
+        });
         Self {
-            files: files
-                .into_iter()
-                .map(|(path, bytes)| (PathBuf::from(path), bytes))
-                .collect(),
-            read_bytes: AtomicUsize::new(0),
+            source: Counted::new(MemorySource::new(build(), files)),
+            taken: AtomicU64::new(0),
         }
-    }
-
-    fn read(&self, path: &Path, offset: u64, len: usize) -> io::Result<Vec<u8>> {
-        let bytes = self
-            .files
-            .get(path)
-            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-        let start = usize::try_from(offset).map_or(bytes.len(), |start| start.min(bytes.len()));
-        let end = start.saturating_add(len).min(bytes.len());
-        self.read_bytes.fetch_add(end - start, Ordering::Relaxed);
-        Ok(bytes[start..end].to_vec())
     }
 
     /// How many bytes the reads have returned since the last call.
     fn take_read_bytes(&self) -> usize {
-        self.read_bytes.swap(0, Ordering::Relaxed)
+        let read = self.source.bytes_read();
+        let since = read - self.taken.swap(read, Ordering::Relaxed);
+        usize::try_from(since).expect("a count fits")
+    }
+
+    fn names(&self) -> Vec<SourceName> {
+        let mut names = self.source.names().expect("the names list");
+        names.reverse();
+        names
     }
 
     fn index(&self) -> ArchiveIndex {
-        let paths: Vec<PathBuf> = self.files.keys().rev().cloned().collect();
-        ArchiveIndex::build(
-            &paths,
-            &|path, offset, len| self.read(path, offset, len),
-            &cipher(),
-        )
+        ArchiveIndex::build(&self.source, &self.names(), &cipher(), build())
     }
 
     /// The content of `path`'s texture as the index resolves it with `own` first.
     fn resolved(&self, path: &str, own: Option<&str>) -> Option<(String, Vec<u8>)> {
         let index = self.index();
-        let holder = index.resolve(path, TEXTURE, own.map(Path::new))?;
+        let holder = index.resolve(path, TEXTURE, own)?;
         let content = index
-            .read_entry(
-                holder,
-                &|path, offset, len| self.read(path, offset, len),
-                &cipher(),
-            )
+            .read_entry(holder, &self.source, &cipher())
             .expect("the entry reads");
-        Some((index.archive_of(holder).display().to_string(), content))
+        Some((index.archive_of(holder).to_owned(), content))
     }
 }
 
@@ -154,12 +164,8 @@ fn a_texture_resolves_in_the_fixed_order(
     #[case] own: Option<&str>,
     #[case] expected: Option<(&str, &str)>,
 ) {
-    let expected = expected.map(|(archive, content)| {
-        (
-            PathBuf::from(archive).display().to_string(),
-            content.as_bytes().to_vec(),
-        )
-    });
+    let expected =
+        expected.map(|(archive, content)| (archive.to_owned(), content.as_bytes().to_vec()));
     assert_eq!(folder().resolved(path, own), expected);
 }
 
@@ -190,7 +196,7 @@ fn an_archive_whose_table_does_not_read_is_listed(#[case] bytes: Vec<u8>, #[case
     let index = folder.index();
     let unindexed = index.unindexed();
     assert_eq!(unindexed.len(), 1);
-    assert_eq!(unindexed[0].archive, PathBuf::from("bad.arc"));
+    assert_eq!(unindexed[0].archive, "bad.arc");
     assert!(unindexed[0].why.contains(why), "{}", unindexed[0].why);
 }
 
@@ -330,14 +336,19 @@ fn one_entry_reads_from_its_stored_bytes_alone(
         .expect("the entry is indexed");
     folder.take_read_bytes();
     let read = index
-        .read_entry(
-            &holder,
-            &|path, offset, len| folder.read(path, offset, len),
-            &cipher(),
-        )
+        .read_entry(&holder, &folder.source, &cipher())
         .expect("the entry reads");
     assert_eq!(read, data);
     let stored = usize::try_from(holder.info.datasize).expect("a datasize fits");
+    assert_eq!(folder.take_read_bytes(), stored);
+    let cipher = cipher();
+    let mut streamed = Vec::new();
+    index
+        .open_entry(&holder, &folder.source, &cipher)
+        .expect("the entry opens")
+        .read_to_end(&mut streamed)
+        .expect("the entry streams");
+    assert_eq!(streamed, data);
     assert_eq!(folder.take_read_bytes(), stored);
     match content {
         Content::Compressible => assert!(stored * 10 < data.len(), "{stored}"),
@@ -379,15 +390,10 @@ fn the_tree_lists_its_records_by_archive_and_then_in_record_order() {
     let listed: Vec<(String, String)> = tree
         .kept
         .iter()
-        .map(|holder| {
-            (
-                index.archive_of(holder).display().to_string(),
-                holder.info.path_text(),
-            )
-        })
+        .map(|holder| (index.archive_of(holder).to_owned(), holder.info.path_text()))
         .collect();
-    let in_em = PathBuf::from("em/em01.arc").display().to_string();
-    let in_common = PathBuf::from("game_common.arc").display().to_string();
+    let in_em = "em/em01.arc".to_owned();
+    let in_common = "game_common.arc".to_owned();
     assert_eq!(
         listed,
         [
@@ -414,54 +420,70 @@ enum Change {
     Touched,
     /// `game_common.arc` is gone.
     Removed,
+    /// `game_common.arc` is new.
+    Added,
 }
+
+/// `game_common.arc`, the archive a rescan finds gone or new.
+const COMMON: &str = "game_common.arc";
 
 impl Folder {
     /// Each archive with a stamp of its size and the time `modified`.
-    fn stamped(&self, modified: u64) -> Vec<(PathBuf, Stamp)> {
-        self.files
-            .iter()
-            .map(|(path, bytes)| {
+    fn stamped(&self, modified: u64) -> Vec<(SourceName, Stamp)> {
+        self.names()
+            .into_iter()
+            .map(|name| {
                 let stamp = Stamp {
-                    size: u64::try_from(bytes.len()).expect("a size fits"),
                     modified: Some(Duration::from_secs(modified)),
+                    ..self.source.stamp(&name).expect("the file is held")
                 };
-                (path.clone(), stamp)
+                (name, stamp)
             })
             .collect()
     }
 }
 
+/// The archives of `names`, owned.
+fn owned(names: &[&str]) -> Vec<String> {
+    names.iter().map(|&name| name.to_owned()).collect()
+}
+
 /// Every record of `index`: its archive, path and class, in the index's order.
-fn listed(index: &ArchiveIndex) -> Vec<(PathBuf, String, u32)> {
+fn listed(index: &ArchiveIndex) -> Vec<(String, String, u32)> {
     index
         .entries()
         .map(|holder| {
-            let archive = index.archive_of(holder).to_path_buf();
+            let archive = index.archive_of(holder).to_owned();
             (archive, holder.info.path_text(), holder.info.type_id)
         })
         .collect()
 }
 
 #[rstest]
-#[case::no_cache(Change::NoCache, 0, 3, 3)]
-#[case::nothing_changed(Change::Nothing, 3, 0, 3)]
-#[case::an_archive_resized(Change::Resized, 2, 1, 3)]
-#[case::an_archive_touched(Change::Touched, 2, 1, 3)]
-#[case::an_archive_gone(Change::Removed, 2, 0, 2)]
+#[case::no_cache(Change::NoCache, 0, 3, 3, [&["em/em01.arc", COMMON, "ids.arc"][..], &[], &[]])]
+#[case::nothing_changed(Change::Nothing, 3, 0, 3, [&[][..], &[], &[]])]
+#[case::an_archive_resized(Change::Resized, 2, 1, 3, [&[][..], &[], &["em/em01.arc"]])]
+#[case::an_archive_touched(Change::Touched, 2, 1, 3, [&[][..], &[], &["em/em01.arc"]])]
+#[case::an_archive_gone(Change::Removed, 2, 0, 2, [&[][..], &[COMMON], &[]])]
+#[case::an_archive_added(Change::Added, 2, 1, 3, [&[COMMON][..], &[], &[]])]
 fn a_cached_table_is_taken_while_its_archive_s_stamp_holds(
     #[case] change: Change,
     #[case] reused: usize,
     #[case] read: usize,
     #[case] cached: usize,
+    #[case] rescan: [&[&str]; 3],
 ) {
     let folder = folder();
-    let reader = |path: &Path, offset: u64, len: usize| folder.read(path, offset, len);
+    let mut before = folder.stamped(1);
+    if matches!(change, Change::Added) {
+        before.retain(|(name, _)| name.path() != COMMON);
+    }
     let first = ArchiveIndex::build_cached(
-        &folder.stamped(1),
-        &reader,
+        &folder.source,
+        &before,
         &cipher(),
         TableCache::default(),
+        build(),
     );
     let old = match change {
         Change::NoCache => TableCache::default(),
@@ -469,34 +491,101 @@ fn a_cached_table_is_taken_while_its_archive_s_stamp_holds(
             .expect("the cache reads back"),
     };
     let mut stamped = folder.stamped(1);
-    let em = PathBuf::from("em/em01.arc");
-    for (path, stamp) in &mut stamped {
+    for (name, stamp) in &mut stamped {
         match change {
-            Change::Resized if *path == em => stamp.size += 1,
-            Change::Touched if *path == em => stamp.modified = Some(Duration::from_secs(2)),
+            Change::Resized if name.path() == "em/em01.arc" => stamp.size += 1,
+            Change::Touched if name.path() == "em/em01.arc" => {
+                stamp.modified = Some(Duration::from_secs(2));
+            }
             _ => {}
         }
     }
     if matches!(change, Change::Removed) {
-        stamped.retain(|(path, _)| path != Path::new("game_common.arc"));
+        stamped.retain(|(name, _)| name.path() != COMMON);
     }
     folder.take_read_bytes();
-    let built = ArchiveIndex::build_cached(&stamped, &reader, &cipher(), old);
+    let built = ArchiveIndex::build_cached(&folder.source, &stamped, &cipher(), old, build());
     assert_eq!((built.reused, built.read), (reused, read));
-    assert_eq!(built.cache.archives().len(), cached);
+    assert_eq!(built.cache.names().len(), cached);
+    let [added, removed, changed] = rescan;
+    assert_eq!(
+        built.rescan,
+        Rescan {
+            added: owned(added),
+            removed: owned(removed),
+            changed: owned(changed),
+        }
+    );
     if read == 0 {
         assert_eq!(folder.take_read_bytes(), 0);
     }
-    let paths: Vec<PathBuf> = stamped.into_iter().map(|(path, _)| path).collect();
-    let direct = ArchiveIndex::build(&paths, &reader, &cipher());
+    let names: Vec<SourceName> = stamped.into_iter().map(|(name, _)| name).collect();
+    let direct = ArchiveIndex::build(&folder.source, &names, &cipher(), build());
     assert_eq!(listed(&built.index), listed(&direct));
     assert_eq!(built.index.id_lists(), direct.id_lists());
+    assert_eq!(built.index.client_build(), build());
+}
+
+#[rstest]
+#[case::the_whole_entry(usize::MAX)]
+#[case::a_few_bytes(16)]
+#[case::none(0)]
+fn a_streamed_entry_stops_where_its_reader_does(#[case] take: usize) {
+    let data = noise(1 << 20);
+    let folder = Folder::new(vec![(
+        "big.arc",
+        archive(Ciphering::Blowfish, &[("big_BM", TEXTURE, &data)]),
+    )]);
+    let index = folder.index();
+    let holder = *index
+        .holders("big_BM", TEXTURE)
+        .first()
+        .expect("the entry is indexed");
+    let stored = usize::try_from(holder.info.datasize).expect("a datasize fits");
+    folder.take_read_bytes();
+    let cipher = cipher();
+    let mut got = Vec::new();
+    index
+        .open_entry(&holder, &folder.source, &cipher)
+        .expect("the entry opens")
+        .take(u64::try_from(take).expect("a count fits"))
+        .read_to_end(&mut got)
+        .expect("the entry streams");
+    assert_eq!(got, data.get(..take.min(data.len())).expect("a prefix"));
+    let read = folder.take_read_bytes();
+    if take < data.len() {
+        assert!(read <= 0x1_0000, "{read} of {stored} stored bytes read");
+    } else {
+        assert_eq!(read, stored);
+    }
+}
+
+#[rstest]
+#[case::a_sound_stream("sound/se/a.sngw", ResourceKey::File("sound/se/a.sngw".to_owned()), true)]
+#[case::any_ascii_case("sound/se/a.sngw", ResourceKey::File("SOUND\\SE\\A.SNGW".to_owned()), true)]
+#[case::the_effect_file("effect/effect.mfx", ResourceKey::File("effect/effect.mfx".to_owned()), true)]
+#[case::a_file_not_beside("sound/se/a.sngw", ResourceKey::File("sound/se/b.sngw".to_owned()), false)]
+fn the_loose_files_beside_the_archives_are_indexed(
+    #[case] file: &str,
+    #[case] key: ResourceKey,
+    #[case] held: bool,
+) {
+    let folder = Folder::new(vec![(file, b"OggS".to_vec())]);
+    let index = folder.index();
+    assert_eq!(index.loose(), [file.to_owned()]);
+    let expected = if held {
+        vec![Held::Loose(file.to_owned())]
+    } else {
+        Vec::new()
+    };
+    assert_eq!(ResourceIndex::holders(&index, &key), expected);
+    assert_eq!(ResourceIndex::build(&index), build());
 }
 
 #[rstest]
 #[case::empty(Vec::new(), "not an index cache")]
 #[case::another_file(b"ARC\0\x07\0\x01\0".to_vec(), "not an index cache")]
-#[case::cut_short(b"DDONIDX1\x05".to_vec(), "does not decode")]
+#[case::cut_short(b"DDONIDX2\x05".to_vec(), "does not decode")]
 fn a_file_that_is_no_cache_is_refused(#[case] bytes: Vec<u8>, #[case] why: &str) {
     let refused = TableCache::read(&bytes)
         .map(|_| ())

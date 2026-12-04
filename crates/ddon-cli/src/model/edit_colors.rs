@@ -59,10 +59,11 @@ use ddon_client::character_edit::{CharacterEdit, EditColors, EditParam};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti::{self, ResPathId};
+use ddon_client::index::SourceName;
 use ddon_client::material::{NamedMaterial, TextureRef};
 use ddon_client::montage::color::ConstantMember;
 use ddon_client::tbl2::{CharacterEditColorDef, CharacterEditTexturePalette};
-use ddon_client_fs::{ArchiveIndex, ClientFolder, read_range};
+use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource};
 use gltf::json::{Index, Texture};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -720,11 +721,18 @@ fn palettes(
     set: Option<PaletteSet>,
 ) -> Result<(EditPalettes, Option<TexturePalettes>), String> {
     let folder = path.parent().unwrap_or_else(|| Path::new(""));
-    let file = PathBuf::from(path.file_name().unwrap_or_default());
-    let read_archive =
-        |archive: &Path, offset: u64, len: usize| read_range(&folder.join(archive), offset, len);
+    let file = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let source = FsSource::archives(folder);
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
-    let index = ArchiveIndex::build(&[file], &read_archive, &cipher);
+    let build = ddon_client::ClientBuild {
+        platform: ddon_client::Platform::of(layout),
+        number: None,
+    };
+    let index = ArchiveIndex::build(&source, &[SourceName::Archive(file)], &cipher, build);
     if let Some(unindexed) = index.unindexed().first() {
         return Err(unindexed.why.clone());
     }
@@ -735,7 +743,7 @@ fn palettes(
             .first()
             .ok_or_else(|| format!("no {class} entry {name}"))?;
         index
-            .read_entry(holder, &read_archive, &cipher)
+            .read_entry(holder, &source, &cipher)
             .map_err(|error| error.to_string())
     };
     let color = |name: &str| {

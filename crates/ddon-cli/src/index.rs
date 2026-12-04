@@ -6,9 +6,10 @@
 use crate::{Context, Failure};
 use clap::Args;
 use ddon_client::container::Cipher;
-use ddon_client_fs::{ArchiveIndex, ClientFolder, TableCache};
+use ddon_client::index::ByteSource;
+use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource, TableCache};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The arguments of `index`.
 #[derive(Args, Debug)]
@@ -44,12 +45,11 @@ pub(crate) fn run(
         }
     };
     let cipher = Cipher::pc().map_err(Failure::Container)?;
-    let read = |archive: &Path, offset: u64, len: usize| {
-        ddon_client_fs::read_range(&dirs.rom.join(archive), offset, len)
-    };
+    let source = FsSource::client(&dirs);
+    let build = crate::client_build(&dirs)?;
     let Some(cache_file) = &args.cache else {
-        let archives = ddon_client_fs::archive_paths(&dirs.rom).map_err(Failure::Input)?;
-        let index = ArchiveIndex::build(&archives, &read, &cipher);
+        let names = source.names().map_err(Failure::Input)?;
+        let index = ArchiveIndex::build(&source, &names, &cipher, build);
         return print(&index, out);
     };
     let cache = match std::fs::read(cache_file) {
@@ -60,13 +60,13 @@ pub(crate) fn run(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => TableCache::default(),
         Err(error) => return Err(Failure::Input(error)),
     };
-    let archives = if args.rescan || cache.is_empty() {
-        ddon_client_fs::archive_paths(&dirs.rom).map_err(Failure::Input)?
+    let names = if args.rescan || cache.is_empty() {
+        source.names().map_err(Failure::Input)?
     } else {
-        cache.archives()
+        cache.names()
     };
-    let stamped = ddon_client_fs::stamps(&dirs.rom, &archives);
-    let built = ArchiveIndex::build_cached(&stamped, &read, &cipher, cache);
+    let stamped = ddon_client_fs::stamps(&source, &names);
+    let built = ArchiveIndex::build_cached(&source, &stamped, &cipher, cache, build);
     let bytes = built
         .cache
         .write()
@@ -74,6 +74,18 @@ pub(crate) fn run(
     std::fs::write(cache_file, bytes)?;
     print(&built.index, out)?;
     writeln!(out, "tables\t{} cached\t{} read", built.reused, built.read)?;
+    if args.rescan {
+        let rescan = &built.rescan;
+        for (what, archives) in [
+            ("added", &rescan.added),
+            ("removed", &rescan.removed),
+            ("changed", &rescan.changed),
+        ] {
+            for archive in archives {
+                writeln!(out, "{what}\t{archive}")?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -81,6 +93,7 @@ pub(crate) fn run(
 fn print(index: &ArchiveIndex, out: &mut impl Write) -> Result<(), Failure> {
     let tree = index.tree_entries();
     writeln!(out, "archives\t{}", index.archives().len())?;
+    writeln!(out, "loose\t{}", index.loose().len())?;
     writeln!(out, "id lists\t{}", index.id_lists())?;
     writeln!(out, "records\t{}", index.records())?;
     writeln!(
@@ -99,12 +112,7 @@ fn print(index: &ArchiveIndex, out: &mut impl Write) -> Result<(), Failure> {
         writeln!(out, "skipped\t{extension}\t{count}")?;
     }
     for unindexed in index.unindexed() {
-        writeln!(
-            out,
-            "unindexed\t{}\t{}",
-            unindexed.archive.display(),
-            unindexed.why
-        )?;
+        writeln!(out, "unindexed\t{}\t{}", unindexed.archive, unindexed.why)?;
     }
     Ok(())
 }

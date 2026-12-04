@@ -588,10 +588,12 @@ dependencies = [
  "byteorder",
  "crc",
  "csv",
+ "ddon-client-api",
  "ddon-schema",
  "flate2",
  "glam",
  "modular-bitfield",
+ "postcard",
  "rstest",
  "schemars",
  "serde",
@@ -601,14 +603,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ddon-client-api"
+version = "0.1.0"
+dependencies = [
+ "ddon-schema-api",
+ "rstest",
+ "serde",
+]
+
+[[package]]
 name = "ddon-client-fs"
 version = "0.1.0"
 dependencies = [
  "ddon-client",
- "postcard",
  "rayon",
  "rstest",
- "serde",
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",

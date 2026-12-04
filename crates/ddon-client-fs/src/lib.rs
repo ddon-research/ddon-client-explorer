@@ -31,25 +31,24 @@
 //! ```
 
 mod archives;
-mod cache;
-mod index;
-mod resolve;
-mod stage;
-mod tree;
+mod source;
+mod version;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
     entry_path, relative_path, verify_archives,
 };
-pub use cache::{CacheError, CachedBuild, Stamp, TableCache, stamps};
 pub use ddon_client::deps::EFFECT_FILE;
-pub use index::{ArchiveIndex, EntryError, Holder, KeyCollision, ReadRange, Unindexed, read_range};
-pub use resolve::{
+pub use ddon_client::index::{
+    ArchiveIndex, CacheError, CachedBuild, EntryError, Holder, KeyCollision, Rescan, Stamp,
+    TableCache, TreeEntries, Unindexed, layouts, object_table, stage_infos,
+};
+pub use ddon_client::resolve::{
     ClientArchives, Completeness, Lookup, Node, Origin, Pinned, Placed, Resolver, Status,
     Strictness,
 };
-pub use stage::{layouts, object_table, stage_infos};
-pub use tree::TreeEntries;
+pub use source::{FsSource, read_range, stamps};
+pub use version::{BuildError, VERSION_LIST, VersionList};
 
 use std::ffi::OsString;
 use std::fmt;
@@ -86,6 +85,13 @@ impl ClientDirs {
     /// The effect file, `usershader/DDOShaderPackage.mfx` in the native folder.
     pub fn effect_file(&self) -> PathBuf {
         self.native.join(EFFECT_FILE)
+    }
+
+    /// The install folder: the native folder's parent, which holds `dlinfo`.
+    pub fn install(&self) -> PathBuf {
+        self.native
+            .parent()
+            .map_or_else(PathBuf::new, Path::to_path_buf)
     }
 }
 

@@ -401,9 +401,9 @@ impl<'ast> Visit<'ast> for Paths {
     }
 }
 
-/// [`PURE_SOURCES`]: the paths of one source `file` of a pure crate that name [`IMPURE`]'s
-/// modules.
-pub fn pure_source(file: &str, text: &str) -> Result<Vec<Violation>> {
+/// The paths of the source `file` (its text `text`) that name one of `modules` or an item in
+/// it, each as a violation of `rule`.
+fn naming(rule: &'static str, modules: &[&str], file: &str, text: &str) -> Result<Vec<Violation>> {
     let parsed = syn::parse_file(text).with_context(|| format!("parsing {file}"))?;
     let mut paths = Paths::default();
     paths.visit_file(&parsed);
@@ -412,7 +412,7 @@ pub fn pure_source(file: &str, text: &str) -> Result<Vec<Violation>> {
         .iter()
         .filter(|path| {
             let path = path.trim_start_matches("::");
-            IMPURE.iter().any(|module| {
+            modules.iter().any(|module| {
                 path == *module
                     || path
                         .strip_prefix(module)
@@ -420,13 +420,167 @@ pub fn pure_source(file: &str, text: &str) -> Result<Vec<Violation>> {
             })
         })
         .map(|path| Violation {
-            rule: PURE_SOURCES,
+            rule,
             what: format!("{file} names {path}"),
         })
         .collect();
     found.sort();
     found.dedup();
     Ok(found)
+}
+
+/// [`PURE_SOURCES`]: the paths of one source `file` of a pure crate that name [`IMPURE`]'s
+/// modules.
+pub fn pure_source(file: &str, text: &str) -> Result<Vec<Violation>> {
+    naming(PURE_SOURCES, &IMPURE, file, text)
+}
+
+/// The rule that, of the library crates (the pure and adapter layers), only [`FS_CRATE`]
+/// touches the file system.
+pub const FS_LIBRARY: &str = "only ddon-client-fs among the library crates touches the file system";
+
+/// The one library crate that reads the file system: the client folder's adapter.
+pub const FS_CRATE: &str = "ddon-client-fs";
+
+/// [`FS_LIBRARY`]: the paths of one source `file` of the library crate `package` that name
+/// `std::fs`, none where `package` is [`FS_CRATE`].
+pub fn file_system_source(package: &str, file: &str, text: &str) -> Result<Vec<Violation>> {
+    if package == FS_CRATE {
+        return Ok(Vec::new());
+    }
+    naming(FS_LIBRARY, &["std::fs"], file, text)
+}
+
+/// The rule that a pure crate's public API takes and gives no file-system path.
+pub const NO_PATH_API: &str = "a pure crate's public API names no Path or PathBuf";
+
+/// The types a pure crate's public API may not name: a file-system path, by its last segment.
+const PATH_TYPES: [&str; 2] = ["Path", "PathBuf"];
+
+/// Every type name a signature or a field names, by its last segment.
+#[derive(Default)]
+struct TypeNames(BTreeSet<String>);
+
+impl<'ast> Visit<'ast> for TypeNames {
+    fn visit_type_path(&mut self, path: &'ast syn::TypePath) {
+        if let Some(last) = path.path.segments.last() {
+            self.0.insert(last.ident.to_string());
+        }
+        syn::visit::visit_type_path(self, path);
+    }
+}
+
+/// The public items of a source, each with the type names its signature or fields name.
+#[derive(Default)]
+struct PublicApi(Vec<(String, BTreeSet<String>)>);
+
+impl PublicApi {
+    fn add(&mut self, item: String, visit: impl FnOnce(&mut TypeNames)) {
+        let mut names = TypeNames::default();
+        visit(&mut names);
+        self.0.push((item, names.0));
+    }
+
+    fn fields(&mut self, owner: &str, fields: &syn::Fields) {
+        for (at, field) in fields.iter().enumerate() {
+            if matches!(field.vis, syn::Visibility::Public(_)) {
+                let name = field
+                    .ident
+                    .as_ref()
+                    .map_or_else(|| at.to_string(), ToString::to_string);
+                self.add(format!("{owner}.{name}"), |names| {
+                    names.visit_type(&field.ty);
+                });
+            }
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for PublicApi {
+    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            self.add(format!("fn {}", item.sig.ident), |names| {
+                names.visit_signature(&item.sig);
+            });
+        }
+    }
+
+    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+        let of_trait = item.trait_.is_some();
+        for member in &item.items {
+            if let syn::ImplItem::Fn(method) = member
+                && (of_trait || matches!(method.vis, syn::Visibility::Public(_)))
+            {
+                self.add(format!("fn {}", method.sig.ident), |names| {
+                    names.visit_signature(&method.sig);
+                });
+            }
+        }
+    }
+
+    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            for member in &item.items {
+                if let syn::TraitItem::Fn(method) = member {
+                    self.add(format!("fn {}", method.sig.ident), |names| {
+                        names.visit_signature(&method.sig);
+                    });
+                }
+            }
+        }
+    }
+
+    fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            self.fields(&item.ident.to_string(), &item.fields);
+        }
+    }
+
+    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            for variant in &item.variants {
+                let owner = format!("{}::{}", item.ident, variant.ident);
+                for (at, field) in variant.fields.iter().enumerate() {
+                    let name = field
+                        .ident
+                        .as_ref()
+                        .map_or_else(|| at.to_string(), ToString::to_string);
+                    self.add(format!("{owner}.{name}"), |names| {
+                        names.visit_type(&field.ty);
+                    });
+                }
+            }
+        }
+    }
+
+    fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            syn::visit::visit_item_mod(self, item);
+        }
+    }
+}
+
+/// [`NO_PATH_API`]: the public items of one source `file` of a pure crate whose signature or
+/// fields name `Path` or `PathBuf`. A `pub` item of a private module counts: what the crate
+/// re-exports is not followed.
+pub fn path_api(file: &str, text: &str) -> Result<Vec<Violation>> {
+    let parsed = syn::parse_file(text).with_context(|| format!("parsing {file}"))?;
+    let mut api = PublicApi::default();
+    api.visit_file(&parsed);
+    Ok(api
+        .0
+        .into_iter()
+        .filter_map(|(item, names)| {
+            let named: Vec<&str> = PATH_TYPES
+                .into_iter()
+                .filter(|path| names.contains(*path))
+                .collect();
+            (!named.is_empty()).then(|| Violation {
+                rule: NO_PATH_API,
+                what: format!("{file}: {item} names {}", named.join(", ")),
+            })
+        })
+        .collect())
 }
 
 /// The workspace crates of `layer`.

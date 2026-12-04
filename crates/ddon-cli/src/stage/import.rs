@@ -47,9 +47,6 @@ pub(crate) struct ImportArgs {
     /// to.
     #[arg(long)]
     client: PathBuf,
-    /// The client build the mod is made for, as the client names its version (`02030004`).
-    #[arg(long)]
-    client_build: String,
     /// The mod's folder: its manifest and each edited file.
     #[arg(long)]
     out: PathBuf,
@@ -99,7 +96,12 @@ impl Placed {
 type Written = (PathBuf, Vec<u8>);
 
 /// `stage import`.
-pub(super) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
+pub(super) fn import(
+    args: &ImportArgs,
+    given: Option<ddon_client::BuildNumber>,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let client = crate::required_build(given, "stage import")?;
     let sidecar = StageSidecar::read(&args.scene)?;
     let refused = |what: String| Failure::Refused(format!("{}: {what}", args.scene.display()));
     let bytes = std::fs::read(&args.scene).map_err(|error| refused(error.to_string()))?;
@@ -122,7 +124,7 @@ pub(super) fn import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Fail
         finding(what);
     }
     let mut manifest = ModManifest {
-        client: args.client_build.clone(),
+        client,
         files: Vec::new(),
     };
     let mut written: Vec<Written> = Vec::new();

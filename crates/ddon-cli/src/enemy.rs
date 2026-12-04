@@ -41,7 +41,7 @@ use ddon_client_fs::{Node, Origin, Resolver};
 use glam::Mat4;
 use std::collections::BTreeSet;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The enemy commands.
 #[derive(Subcommand, Debug)]
@@ -113,8 +113,8 @@ struct Read {
 
 /// Whether `archive` (relative to `rom`) is `arc_path`'s archive: without ASCII case, either
 /// separator.
-fn same_archive(archive: &Path, arc_path: &str) -> bool {
-    let shown = archive.to_string_lossy().replace('\\', "/");
+fn same_archive(archive: &str, arc_path: &str) -> bool {
+    let shown = archive.replace('\\', "/");
     shown.eq_ignore_ascii_case(&format!("{}.arc", arc_path.replace('\\', "/")))
 }
 
@@ -122,8 +122,7 @@ fn same_archive(archive: &Path, arc_path: &str) -> bool {
 fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
     let opened = client::open(args.client.as_ref(), context)?;
     let layout = Layout::Pc;
-    let reader = opened.reader();
-    let files = opened.files(&reader)?;
+    let files = opened.files()?;
     let client = &opened.client;
     let name = enemy::archive_name(args.id);
     let tag_id = enemy::tag(args.id);
@@ -152,7 +151,7 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         .arc_path(tag)
         .map(|path| String::from_utf8_lossy(path.as_bytes()).into_owned())
         .ok_or_else(|| refused(format!("tag 0x{tag_id:08x} names no archive")))?;
-    let arc_file = PathBuf::from(format!("{arc_path}.arc"));
+    let arc_file = format!("{arc_path}.arc");
     let own = client::resolver(&files, Some(&arc_file));
     let mut read = read_resources(client, &own, list, tag, &arc_path);
     let Some(model_file) = read.model.take() else {

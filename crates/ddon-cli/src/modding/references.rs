@@ -23,7 +23,7 @@ pub(super) struct ClientLookup<'a> {
 pub(super) struct Compared<'a> {
     pub(super) type_id: u32,
     pub(super) path: &'a str,
-    pub(super) archive: &'a Path,
+    pub(super) archive: &'a str,
     pub(super) client: &'a [u8],
     pub(super) built: &'a [u8],
 }
@@ -53,10 +53,7 @@ impl<'a> ClientLookup<'a> {
             })
             .as_ref()
             .map_err(Clone::clone)?;
-        let reader = opened.reader();
-        let files = opened
-            .files(&reader)
-            .map_err(|failure| failure.to_string())?;
+        let files = opened.files().map_err(|failure| failure.to_string())?;
         let resolver = client::resolver(&files, Some(compared.archive));
         let objects = ddon_client_fs::object_table(&resolver).ok();
         let reading = Reading {

@@ -2,9 +2,9 @@
 //! own extension in the class catalog. Every other record is counted under its extension, so
 //! what the tree leaves out is named.
 
-use crate::index::{ArchiveIndex, Holder};
-use ddon_client::catalog;
-use ddon_client::dti::extension_of;
+use super::{ArchiveIndex, Holder};
+use crate::catalog;
+use crate::dti::extension_of;
 use std::collections::BTreeMap;
 
 /// The records a resource tree lists, and the ones it leaves out.

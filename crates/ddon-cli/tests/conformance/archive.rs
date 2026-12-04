@@ -4,13 +4,78 @@
 //! file's ids. A large archive's table reads from its first bytes alone, and each entry from its
 //! stored bytes alone.
 
-use crate::support::{rom, run_cli, shown, walked};
+use crate::support::{PC, rom, run_cli, shown, walked};
+use ddon_cli::document::{self, TextForm, Views};
 use ddon_client::container::Cipher;
-use ddon_client_fs::{ArchiveIndex, Holder, read_range};
+use ddon_client::core::Resource;
+use ddon_client::index::{ArchiveIndex, ByteSource, Counted, Holder, SourceName};
+use ddon_client::model::ModelFile;
+use ddon_client::source::MemorySource;
+use ddon_client::{catalog, dti};
+use ddon_client_fs::FsSource;
 use rayon::prelude::*;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// The source a row reads an archive through.
+#[derive(Debug, Clone, Copy)]
+enum Through {
+    /// The archive's file in the client folder, read a range at a time.
+    Folder,
+    /// The archive's bytes held in memory, as a file dropped on a viewer is.
+    Memory,
+}
+
+#[rstest]
+#[case::from_the_folder(Through::Folder)]
+#[case::from_memory(Through::Memory)]
+fn a_model_s_document_reads_straight_from_its_archive(#[case] through: Through) {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let archive = "om/om502612.arc";
+    let name = SourceName::Archive(archive.to_owned());
+    let source: Counted<Box<dyn ByteSource>> = Counted::new(match through {
+        Through::Folder => Box::new(FsSource::archives(&rom)),
+        Through::Memory => {
+            let bytes = std::fs::read(rom.join(archive)).expect("the archive reads");
+            Box::new(MemorySource::new(PC, [(name.clone(), bytes)]))
+        }
+    });
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let index = ArchiveIndex::build(&source, &[name], &cipher, PC);
+    let table = source.bytes_read();
+    let class = catalog::by_class(ModelFile::CLASS).expect("rModel is in the catalog");
+    let type_id = dti::type_id_of_class(ModelFile::CLASS).expect("rModel has a DTI id");
+    let holder = index
+        .entries()
+        .find(|holder| holder.info.type_id == type_id)
+        .expect("the archive holds a model");
+    let bytes = index
+        .read_entry(holder, &source, &cipher)
+        .expect("the model's entry reads");
+    let read = source.bytes_read();
+    assert_eq!(read - table, u64::from(holder.info.datasize));
+    let exported = document::export_viewed(
+        class,
+        &bytes,
+        PC,
+        TextForm::Json,
+        "m.pixels",
+        &Views::default(),
+    )
+    .expect("the model's document exports");
+    assert!(exported.document.starts_with(b"{"), "a JSON document");
+    let size = std::fs::metadata(rom.join(archive))
+        .expect("the archive is in the folder")
+        .len();
+    eprintln!(
+        "conformance: {archive}: {} read through {through:?} as a {}-byte document, {read} of \
+         {size} bytes read",
+        holder.info.path_text(),
+        exported.document.len()
+    );
+}
 
 #[rstest]
 #[case::the_largest_archive("stage/edit/character_edit_001.arc")]
@@ -22,33 +87,33 @@ fn a_large_archive_reads_its_table_and_one_entry_alone(#[case] archive: &str) {
     let size = std::fs::metadata(rom.join(archive))
         .expect("the archive is in the folder")
         .len();
-    let read_bytes = AtomicUsize::new(0);
-    let read = |path: &Path, offset: u64, len: usize| {
-        let bytes = read_range(&rom.join(path), offset, len)?;
-        read_bytes.fetch_add(bytes.len(), Ordering::Relaxed);
-        Ok(bytes)
+    let source = Counted::new(FsSource::archives(&rom));
+    let mut taken = 0;
+    let mut read_bytes = || {
+        let read = source.bytes_read();
+        let since = read - taken;
+        taken = read;
+        since
     };
     let cipher = Cipher::pc().expect("the PC key suits Blowfish");
-    let index = ArchiveIndex::build(&[PathBuf::from(archive)], &read, &cipher);
+    let names = [SourceName::Archive(archive.to_owned())];
+    let index = ArchiveIndex::build(&source, &names, &cipher, PC);
     assert_eq!(index.unindexed(), []);
-    let table = read_bytes.swap(0, Ordering::Relaxed);
+    let table = read_bytes();
     eprintln!(
         "conformance: {archive}: {} records, table read from {table} of {size} bytes",
         index.records()
     );
-    assert!(u64::try_from(table).expect("a count fits") * 1000 < size);
+    assert!(table * 1000 < size);
     let by_size = |holder: &&Holder| holder.info.datasize;
     let largest = index.entries().max_by_key(by_size).expect("a record");
     let smallest = index.entries().min_by_key(by_size).expect("a record");
     for holder in [largest, smallest] {
         let content = index
-            .read_entry(holder, &read, &cipher)
+            .read_entry(holder, &source, &cipher)
             .expect("the entry inflates to its orgsize with its Adler-32");
-        let stored = read_bytes.swap(0, Ordering::Relaxed);
-        assert_eq!(
-            u64::try_from(stored).expect("a count fits"),
-            u64::from(holder.info.datasize)
-        );
+        let stored = read_bytes();
+        assert_eq!(stored, u64::from(holder.info.datasize));
         eprintln!(
             "conformance: {archive}: {} read from its {stored} stored bytes to {} bytes",
             holder.info.path_text(),

@@ -383,6 +383,104 @@ pub const ddon_client::enrich::STAGE_NAMES: &str
 pub const ddon_client::enrich::TUTORIAL_GUIDE: &str
 pub fn ddon_client::enrich::quest_names(u32) -> alloc::string::String
 pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::option::Option<ddon_client::enrich::ResourceFile> + core::marker::Send + core::marker::Sync)>
+pub mod ddon_client::index
+pub use ddon_client::index::ByteSource
+pub use ddon_client::index::ClientBuild
+pub use ddon_client::index::Counted
+pub use ddon_client::index::ResourceIndex
+pub use ddon_client::index::SourceName
+pub use ddon_client::index::Stamp
+pub enum ddon_client::index::CacheError
+pub ddon_client::index::CacheError::Encode(postcard::error::Error)
+pub ddon_client::index::CacheError::Malformed(postcard::error::Error)
+pub ddon_client::index::CacheError::NotACache
+pub enum ddon_client::index::EntryError
+pub ddon_client::index::EntryError::Content
+pub ddon_client::index::EntryError::Content::archive: alloc::string::String
+pub ddon_client::index::EntryError::Content::error: ddon_client::container::ContainerError
+pub ddon_client::index::EntryError::Content::path: alloc::string::String
+pub ddon_client::index::EntryError::Io
+pub ddon_client::index::EntryError::Io::archive: alloc::string::String
+pub ddon_client::index::EntryError::Io::error: core::io::error::Error
+pub enum ddon_client::index::Held
+pub ddon_client::index::Held::Loose(alloc::string::String)
+pub ddon_client::index::Held::Record(ddon_client::index::Holder)
+pub struct ddon_client::index::ArchiveIndex
+impl ddon_client::index::ArchiveIndex
+pub fn ddon_client::index::ArchiveIndex::archive_of(&self, &ddon_client::index::Holder) -> &str
+pub fn ddon_client::index::ArchiveIndex::archives(&self) -> alloc::vec::Vec<&str>
+pub fn ddon_client::index::ArchiveIndex::build(&dyn ddon_client_api::ByteSource, &[ddon_client_api::SourceName], &ddon_client::container::Cipher, ddon_schema_api::build::ClientBuild) -> Self
+pub const fn ddon_client::index::ArchiveIndex::client_build(&self) -> ddon_schema_api::build::ClientBuild
+pub fn ddon_client::index::ArchiveIndex::collisions(&self) -> &[ddon_client::index::KeyCollision]
+pub fn ddon_client::index::ArchiveIndex::entries(&self) -> impl core::iter::traits::iterator::Iterator<Item = &ddon_client::index::Holder>
+pub fn ddon_client::index::ArchiveIndex::find_file(&self, &str, u32) -> core::option::Option<&ddon_client::index::Holder>
+pub fn ddon_client::index::ArchiveIndex::from_tables(ddon_schema_api::build::ClientBuild, alloc::vec::Vec<alloc::string::String>, alloc::vec::Vec<core::result::Result<ddon_client::container::ArchiveTable, alloc::string::String>>, alloc::vec::Vec<alloc::string::String>) -> Self
+pub fn ddon_client::index::ArchiveIndex::holders(&self, &str, u32) -> &[ddon_client::index::Holder]
+pub fn ddon_client::index::ArchiveIndex::holders_of_key(&self, ddon_schema::dti::ResPathId) -> &[ddon_client::index::Holder]
+pub fn ddon_client::index::ArchiveIndex::holders_of_path(&self, &str) -> alloc::vec::Vec<&ddon_client::index::Holder>
+pub const fn ddon_client::index::ArchiveIndex::id_lists(&self) -> usize
+pub fn ddon_client::index::ArchiveIndex::loose(&self) -> &[alloc::string::String]
+pub fn ddon_client::index::ArchiveIndex::loose_file(&self, &str) -> core::option::Option<&str>
+pub fn ddon_client::index::ArchiveIndex::open_entry<'a>(&self, &ddon_client::index::Holder, &'a dyn ddon_client_api::ByteSource, &'a ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::EntryReader<'a>, ddon_client::index::EntryError>
+pub fn ddon_client::index::ArchiveIndex::read_entry(&self, &ddon_client::index::Holder, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client::index::EntryError>
+pub fn ddon_client::index::ArchiveIndex::records(&self) -> usize
+pub fn ddon_client::index::ArchiveIndex::resolve(&self, &str, u32, core::option::Option<&str>) -> core::option::Option<&ddon_client::index::Holder>
+pub fn ddon_client::index::ArchiveIndex::unindexed(&self) -> &[ddon_client::index::Unindexed]
+impl ddon_client::index::ArchiveIndex
+pub fn ddon_client::index::ArchiveIndex::build_cached(&dyn ddon_client_api::ByteSource, &[(ddon_client_api::SourceName, ddon_client_api::Stamp)], &ddon_client::container::Cipher, ddon_client::index::TableCache, ddon_schema_api::build::ClientBuild) -> ddon_client::index::CachedBuild
+impl ddon_client::index::ArchiveIndex
+pub fn ddon_client::index::ArchiveIndex::tree_entries(&self) -> ddon_client::index::TreeEntries<'_>
+impl ddon_client_api::ResourceIndex for ddon_client::index::ArchiveIndex
+pub type ddon_client::index::ArchiveIndex::Holder = ddon_client::index::Held
+pub type ddon_client::index::ArchiveIndex::Key = ddon_client::deps::ResourceKey
+pub fn ddon_client::index::ArchiveIndex::build(&self) -> ddon_schema_api::build::ClientBuild
+pub fn ddon_client::index::ArchiveIndex::holders(&self, &ddon_client::deps::ResourceKey) -> alloc::vec::Vec<ddon_client::index::Held>
+pub struct ddon_client::index::CachedBuild
+pub ddon_client::index::CachedBuild::cache: ddon_client::index::TableCache
+pub ddon_client::index::CachedBuild::index: ddon_client::index::ArchiveIndex
+pub ddon_client::index::CachedBuild::read: usize
+pub ddon_client::index::CachedBuild::rescan: ddon_client::index::Rescan
+pub ddon_client::index::CachedBuild::reused: usize
+pub struct ddon_client::index::EntryReader<'a>
+impl<'a> ddon_client::index::EntryReader<'a>
+pub const fn ddon_client::index::EntryReader<'a>::given(&self) -> u64
+impl alloc::io::read::Read for ddon_client::index::EntryReader<'_>
+pub fn ddon_client::index::EntryReader<'_>::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
+pub struct ddon_client::index::Holder
+pub ddon_client::index::Holder::archive: usize
+pub ddon_client::index::Holder::info: ddon_client::container::ResourceInfo
+pub ddon_client::index::Holder::record: usize
+pub struct ddon_client::index::KeyCollision
+pub ddon_client::index::KeyCollision::key: ddon_schema::dti::ResPathId
+pub ddon_client::index::KeyCollision::paths: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_client::index::Rescan
+pub ddon_client::index::Rescan::added: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::index::Rescan::changed: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::index::Rescan::removed: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_client::index::TableCache
+impl ddon_client::index::TableCache
+pub fn ddon_client::index::TableCache::is_empty(&self) -> bool
+pub fn ddon_client::index::TableCache::names(&self) -> alloc::vec::Vec<ddon_client_api::SourceName>
+pub fn ddon_client::index::TableCache::read(&[u8]) -> core::result::Result<Self, ddon_client::index::CacheError>
+pub fn ddon_client::index::TableCache::write(&self) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client::index::CacheError>
+pub struct ddon_client::index::TableRead
+pub ddon_client::index::TableRead::bytes: alloc::vec::Vec<u8>
+pub ddon_client::index::TableRead::table: ddon_client::container::ArchiveTable
+pub struct ddon_client::index::TreeEntries<'a>
+pub ddon_client::index::TreeEntries::kept: alloc::vec::Vec<&'a ddon_client::index::Holder>
+pub ddon_client::index::TreeEntries::kept_extensions: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+pub ddon_client::index::TreeEntries::skipped: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+impl ddon_client::index::TreeEntries<'_>
+pub fn ddon_client::index::TreeEntries<'_>::skipped_records(&self) -> usize
+pub struct ddon_client::index::Unindexed
+pub ddon_client::index::Unindexed::archive: alloc::string::String
+pub ddon_client::index::Unindexed::why: alloc::string::String
+pub const ddon_client::index::LOOSE_EXTENSIONS: [&str; 3]
+pub fn ddon_client::index::layouts(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_client::deps::Reference>
+pub fn ddon_client::index::loose_name(&str, &str) -> core::option::Option<alloc::string::String>
+pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
+pub fn ddon_client::index::read_table(&dyn ddon_client_api::ByteSource, &str, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::TableRead, alloc::string::String>
+pub fn ddon_client::index::stage_infos(&ddon_client::index::ArchiveIndex) -> alloc::vec::Vec<&ddon_client::index::Holder>
 pub mod ddon_client::pose
 pub enum ddon_client::pose::Error
 pub ddon_client::pose::Error::ConflictingJointType
@@ -443,3 +541,97 @@ pub const ddon_client::pose::Trs::IDENTITY: Self
 pub fn ddon_client::pose::Trs::matrix(&self) -> glam::f32::sse2::mat4::Mat4
 pub const ddon_client::pose::FRAMES_PER_SECOND: f32
 pub fn ddon_client::pose::evaluate(&ddon_client::pose::Skeleton, &ddon_schema::motion_list::track::Motion<'_>, f32, &ddon_client::pose::PoseOptions) -> core::result::Result<ddon_client::pose::Pose, ddon_client::pose::Error>
+pub mod ddon_client::resolve
+pub enum ddon_client::resolve::Origin
+pub ddon_client::resolve::Origin::Absent
+pub ddon_client::resolve::Origin::Absent::held_as: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::resolve::Origin::Absent::tried: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::resolve::Origin::Indexed
+pub ddon_client::resolve::Origin::Indexed::archive: alloc::string::String
+pub ddon_client::resolve::Origin::Indexed::differing: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::resolve::Origin::Indexed::record: usize
+pub ddon_client::resolve::Origin::Loose
+pub ddon_client::resolve::Origin::Loose::file: alloc::string::String
+pub ddon_client::resolve::Origin::OwnArchive
+pub ddon_client::resolve::Origin::OwnArchive::archive: alloc::string::String
+pub ddon_client::resolve::Origin::OwnArchive::record: usize
+pub ddon_client::resolve::Origin::RunTimeOnly
+pub ddon_client::resolve::Origin::RunTimeOnly::holder: alloc::string::String
+impl ddon_client::resolve::Origin
+pub fn ddon_client::resolve::Origin::found(&self) -> bool
+pub enum ddon_client::resolve::Status
+pub ddon_client::resolve::Status::Absent
+pub ddon_client::resolve::Status::NotApplied
+pub ddon_client::resolve::Status::Resolved
+pub ddon_client::resolve::Status::RunTimeOnly
+pub ddon_client::resolve::Status::Unreadable
+impl ddon_client::resolve::Status
+pub fn ddon_client::resolve::Status::missing(self) -> bool
+pub enum ddon_client::resolve::Strictness
+pub ddon_client::resolve::Strictness::Lenient
+pub ddon_client::resolve::Strictness::Missing
+pub ddon_client::resolve::Strictness::MissingAndNotApplied
+pub struct ddon_client::resolve::ClientArchives<'a>
+pub ddon_client::resolve::ClientArchives::cipher: &'a ddon_client::container::Cipher
+pub ddon_client::resolve::ClientArchives::index: &'a ddon_client::index::ArchiveIndex
+pub ddon_client::resolve::ClientArchives::own: core::option::Option<&'a str>
+pub ddon_client::resolve::ClientArchives::source: &'a dyn ddon_client_api::ByteSource
+pub struct ddon_client::resolve::Completeness
+pub ddon_client::resolve::Completeness::missing: usize
+pub ddon_client::resolve::Completeness::not_applied: usize
+pub ddon_client::resolve::Completeness::resolved: usize
+pub ddon_client::resolve::Completeness::run_time_only: usize
+impl ddon_client::resolve::Completeness
+pub fn ddon_client::resolve::Completeness::findings(&self, ddon_client::resolve::Strictness) -> usize
+impl core::fmt::Display for ddon_client::resolve::Completeness
+pub fn ddon_client::resolve::Completeness::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_client::resolve::Lookup
+pub ddon_client::resolve::Lookup::bytes: core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_client::resolve::Lookup::origin: core::option::Option<ddon_client::resolve::Origin>
+impl core::convert::From<core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>> for ddon_client::resolve::Lookup
+pub fn ddon_client::resolve::Lookup::from(core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>) -> Self
+pub struct ddon_client::resolve::Node
+pub ddon_client::resolve::Node::children: alloc::vec::Vec<ddon_client::resolve::Node>
+pub ddon_client::resolve::Node::edge: core::option::Option<ddon_client::deps::Edge>
+pub ddon_client::resolve::Node::key: ddon_client::deps::ResourceKey
+pub ddon_client::resolve::Node::not_applied: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::resolve::Node::origin: ddon_client::resolve::Origin
+pub ddon_client::resolve::Node::unreadable: core::option::Option<alloc::string::String>
+impl ddon_client::resolve::Node
+pub fn ddon_client::resolve::Node::completeness(&self) -> ddon_client::resolve::Completeness
+pub fn ddon_client::resolve::Node::status(&self) -> ddon_client::resolve::Status
+pub fn ddon_client::resolve::Node::visit_mut(&mut self, &mut impl core::ops::function::FnMut(&mut Self))
+pub fn ddon_client::resolve::Node::walk(&self) -> alloc::vec::Vec<ddon_client::resolve::Placed<'_>>
+pub fn ddon_client::resolve::Node::why(&self) -> core::option::Option<alloc::string::String>
+pub struct ddon_client::resolve::Pinned<'a>
+pub ddon_client::resolve::Pinned::file: ddon_client_api::SourceName
+pub ddon_client::resolve::Pinned::key: ddon_client::deps::ResourceKey
+pub ddon_client::resolve::Pinned::source: &'a dyn ddon_client_api::ByteSource
+pub struct ddon_client::resolve::Placed<'a>
+pub ddon_client::resolve::Placed::node: &'a ddon_client::resolve::Node
+pub ddon_client::resolve::Placed::path: alloc::string::String
+pub struct ddon_client::resolve::Referenced
+pub ddon_client::resolve::Referenced::origin: ddon_client::resolve::Origin
+pub ddon_client::resolve::Referenced::reference: ddon_client::deps::Reference
+pub struct ddon_client::resolve::Resolver<'a>
+pub ddon_client::resolve::Resolver::archives: core::option::Option<ddon_client::resolve::ClientArchives<'a>>
+pub ddon_client::resolve::Resolver::native: core::option::Option<&'a dyn ddon_client_api::ByteSource>
+pub ddon_client::resolve::Resolver::pinned: alloc::vec::Vec<ddon_client::resolve::Pinned<'a>>
+pub ddon_client::resolve::Resolver::roots: alloc::vec::Vec<alloc::boxed::Box<(dyn ddon_client_api::ByteSource + 'a)>>
+impl ddon_client::resolve::Resolver<'_>
+pub fn ddon_client::resolve::Resolver<'_>::locate(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Origin
+pub fn ddon_client::resolve::Resolver<'_>::lookup(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Lookup
+pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, alloc::string::String>
+pub fn ddon_client::resolve::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
+pub fn ddon_client::resolve::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
+pub mod ddon_client::source
+pub struct ddon_client::source::MemorySource
+impl ddon_client::source::MemorySource
+pub const fn ddon_client::source::MemorySource::client_build(&self) -> ddon_schema_api::build::ClientBuild
+pub fn ddon_client::source::MemorySource::index(&self, &ddon_client::container::Cipher) -> ddon_client::index::ArchiveIndex
+pub fn ddon_client::source::MemorySource::insert(&mut self, ddon_client_api::SourceName, alloc::vec::Vec<u8>)
+pub fn ddon_client::source::MemorySource::new(ddon_schema_api::build::ClientBuild, impl core::iter::traits::collect::IntoIterator<Item = (ddon_client_api::SourceName, alloc::vec::Vec<u8>)>) -> Self
+impl ddon_client_api::ByteSource for ddon_client::source::MemorySource
+pub fn ddon_client::source::MemorySource::names(&self) -> core::io::error::Result<alloc::vec::Vec<ddon_client_api::SourceName>>
+pub fn ddon_client::source::MemorySource::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn ddon_client::source::MemorySource::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>

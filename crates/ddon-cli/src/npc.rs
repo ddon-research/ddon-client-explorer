@@ -237,8 +237,7 @@ fn placement(row: &CWeaponOffset) -> Placement<'static> {
 fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
     let opened = client::open(args.client.as_ref(), context)?;
     let layout = Layout::Pc;
-    let read = opened.reader();
-    let files = opened.files(&read)?;
+    let files = opened.files()?;
     let client = &opened.client;
     let resolver = crate::model::client::resolver(&files, None);
     let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&resolver, client, edge, key);

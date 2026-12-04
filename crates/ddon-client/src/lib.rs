@@ -6,13 +6,19 @@
 //! - [`deps`], the resources a file names that load with it
 //! - [`enrich`], names for a document's stage numbers and quest ids
 //! - [`pose`], a model posed by a motion
+//! - [`index`], the archives' tables by path and key, read through a byte source
+//! - [`resolve`], where a resource another names is found, and the tree of what a file names
+//! - [`source`], archives and loose files held in memory
 
 pub mod container;
 pub mod deps;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enrich;
+pub mod index;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
+pub mod resolve;
+pub mod source;
 
 pub use ddon_schema::core;
 pub use ddon_schema::*;

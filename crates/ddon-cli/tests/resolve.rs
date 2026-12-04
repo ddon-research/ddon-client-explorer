@@ -14,15 +14,19 @@ use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::core::Resource;
+use ddon_client::deps::{Reading, ResourceKey};
+use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::material::{
     Material, MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo,
     name_hash,
 };
 use ddon_client::model::ModelFile;
 use ddon_client::model::vertex::Format;
+use ddon_client::resolve::{ClientArchives, Origin, Resolver};
 use ddon_client::shader::Shader;
+use ddon_client::source::MemorySource;
 use ddon_client::texture::{Header, Image, Texture};
-use ddon_client::{Layout, Text};
+use ddon_client::{ClientBuild, Layout, Platform, Text};
 use ddon_client_fs::{ClientFolder, Completeness, Status, Strictness, Unavailable};
 use model_fixture::{MATERIAL, effect, element, extra, model};
 use rstest::rstest;
@@ -154,9 +158,15 @@ enum Folder {
     Cycle,
 }
 
-/// The fake client's native folder, under `root`: its archive, effect file and the model's
-/// file as the archive extracts it, which this returns.
-fn client(root: &Path, folder: Folder) -> std::path::PathBuf {
+/// The files of a fake client: its model, its effect file and its archive.
+struct Made {
+    model: Vec<u8>,
+    shader: Shader,
+    archived: Vec<u8>,
+}
+
+/// The fake client's files.
+fn made(folder: Folder) -> Made {
     let extra = extra(vec![element("TexCoord", 0, Format::F32, 2, 12)], &[0; 8]);
     let model = ModelFile::V210(model(&extra, 0))
         .write(Layout::Pc)
@@ -166,9 +176,7 @@ fn client(root: &Path, folder: Folder) -> std::path::PathBuf {
     if let Some(Some(object)) = effect.objects.get_mut(2) {
         object.kind = ddon_client::shader::CBUFFER;
     }
-    let shader = Shader::V33(effect)
-        .write(Layout::Pc)
-        .expect("the effect file writes");
+    let shader = Shader::V33(effect);
     let material = match folder {
         Folder::Complete | Folder::LooseOverride => material_file(&[(TEXTURE, ALBEDO)]),
         Folder::Absent => material_file(&[(TEXTURE, ALBEDO), (TEXTURE, "obj\\gone_BM")]),
@@ -185,6 +193,22 @@ fn client(root: &Path, folder: Folder) -> std::path::PathBuf {
         (ALBEDO, TEXTURE, texture()),
         ("scr\\Cube_CM", RENDER_TARGET, b"target".to_vec()),
     ]);
+    Made {
+        model,
+        shader,
+        archived,
+    }
+}
+
+/// The fake client's native folder, under `root`: its archive, effect file and the model's
+/// file as the archive extracts it, which this returns.
+fn client(root: &Path, folder: Folder) -> std::path::PathBuf {
+    let Made {
+        model,
+        shader,
+        archived,
+    } = made(folder);
+    let shader = shader.write(Layout::Pc).expect("the effect file writes");
     let native = root.join("nativePC");
     let rom = native.join("rom");
     let extracted = rom.join("em/em01/obj/m01/model");
@@ -394,4 +418,118 @@ fn a_sidecar_reads_with_or_without_its_tree(#[case] tree: bool) {
     }
     let read: Sidecar = serde_json::from_value(json).expect("the sidecar reads");
     assert_eq!(read.dependencies.is_some(), tree);
+}
+
+/// Where a one-level lookup finds a reference, by route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Route {
+    /// A loose file of the native folder.
+    Loose,
+    /// In the own archive.
+    Own,
+    /// Drawn at run time.
+    RunTime,
+    /// Nowhere.
+    Absent,
+}
+
+const fn route(origin: &Origin) -> Option<Route> {
+    match origin {
+        Origin::Loose { .. } => Some(Route::Loose),
+        Origin::OwnArchive { .. } => Some(Route::Own),
+        Origin::RunTimeOnly { .. } => Some(Route::RunTime),
+        Origin::Absent { .. } => Some(Route::Absent),
+        Origin::Indexed { .. } => None,
+    }
+}
+
+/// rDDOModelMontage, which a model names at its own path where there is one.
+const MONTAGE: u32 = 0x2de1_9f3e;
+/// The effect file, under the native folder.
+const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
+
+/// The key of the resource of class `type_id` at `path`.
+fn at(type_id: u32, path: &str) -> ResourceKey {
+    ResourceKey::Path {
+        type_id,
+        path: path.to_owned(),
+    }
+}
+
+#[rstest]
+#[case::a_model(Folder::Complete, MODEL, Ok(vec![
+    (at(MATERIAL_CLASS, PATH), Route::Own),
+    (ResourceKey::File(EFFECT_FILE.to_owned()), Route::Loose),
+    (at(MONTAGE, PATH), Route::Absent),
+]))]
+#[case::one_texture(Folder::Complete, MATERIAL_CLASS, Ok(vec![(at(TEXTURE, ALBEDO), Route::Own)]))]
+#[case::one_absent(Folder::Absent, MATERIAL_CLASS, Ok(vec![
+    (at(TEXTURE, ALBEDO), Route::Own),
+    (at(TEXTURE, "obj\\gone_BM"), Route::Absent),
+]))]
+#[case::one_render_target(Folder::RenderTarget, MATERIAL_CLASS, Ok(vec![
+    (at(TEXTURE, ALBEDO), Route::Own),
+    (at(TEXTURE, "scr\\Cube_CM"), Route::RunTime),
+]))]
+#[case::itself_one_level_only(Folder::Cycle, MATERIAL_CLASS, Ok(vec![
+    (at(TEXTURE, ALBEDO), Route::Own),
+    (at(MATERIAL_CLASS, PATH), Route::Own),
+]))]
+#[case::an_unreadable_file(Folder::Unreadable, MATERIAL_CLASS, Err(()))]
+fn the_one_level_lookup_names_each_reference_with_its_route(
+    #[case] folder: Folder,
+    #[case] class: u32,
+    #[case] expected: Result<Vec<(ResourceKey, Route)>, ()>,
+) {
+    let made = made(folder);
+    let build = ClientBuild {
+        platform: Platform::Pc,
+        number: None,
+    };
+    let source = MemorySource::new(
+        build,
+        [(SourceName::Archive("em/em01.arc".to_owned()), made.archived)],
+    );
+    let shader = made
+        .shader
+        .write(Layout::Pc)
+        .expect("the effect file writes");
+    let native = MemorySource::new(build, [(SourceName::Loose(EFFECT_FILE.to_owned()), shader)]);
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let index = ArchiveIndex::build(
+        &source,
+        &source.names().expect("the names list"),
+        &cipher,
+        build,
+    );
+    let resolver = Resolver {
+        native: Some(&native),
+        archives: Some(ClientArchives {
+            index: &index,
+            source: &source,
+            cipher: &cipher,
+            own: Some("em/em01.arc"),
+        }),
+        ..Resolver::default()
+    };
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect: made.shader.effect(),
+        objects: None,
+    };
+    let found = resolver
+        .references(&at(class, PATH), &reading)
+        .map(|references| {
+            references
+                .into_iter()
+                .map(|referenced| (referenced.reference.key, route(&referenced.origin)))
+                .collect::<Vec<_>>()
+        });
+    let expected = expected.map(|references| {
+        references
+            .into_iter()
+            .map(|(key, route)| (key, Some(route)))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(found.map_err(|_| ()), expected);
 }
