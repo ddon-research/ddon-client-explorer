@@ -6,10 +6,11 @@
 use std::collections::BTreeSet;
 
 /// The crates whose public API has a snapshot: the libraries.
-pub const CRATES: [&str; 5] = [
+pub const CRATES: [&str; 6] = [
     "ddon-schema-api",
     "ddon-schema-derive",
     "ddon-schema",
+    "ddon-client-api",
     "ddon-client",
     "ddon-client-fs",
 ];

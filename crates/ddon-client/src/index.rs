@@ -487,7 +487,7 @@ pub fn loose_name(path: &str, extension: &str) -> Option<String> {
 }
 
 /// The table of the archive `name` and the file's first bytes that hold it: a first read of
-/// [`FIRST_READ`] bytes, and one more of the length the table needs when it is longer.
+/// `FIRST_READ` bytes, and one more of the length the table needs when it is longer.
 pub fn read_table(
     source: &dyn ByteSource,
     name: &str,
