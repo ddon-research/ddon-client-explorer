@@ -1,5 +1,106 @@
 {
   "$defs": {
+    "ColorInfo": {
+      "additionalProperties": false,
+      "description": "`rDDOModelMontage::COLOR_INFO`: one material's colours in a set.",
+      "properties": {
+        "colormask1": {
+          "description": "`colormask1`'s `x`, `y`, `z` and `w`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "colormask2": {
+          "description": "`colormask2`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "colormask3": {
+          "description": "`colormask3`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "index": {
+          "description": "`index`: the model's material slot the colours go to.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reflective": {
+          "description": "`reflective`'s `x`, `y` and `z`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "specular": {
+          "description": "`specular`'s `x`, `y` and `z`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "specular",
+        "reflective",
+        "colormask1",
+        "colormask2",
+        "colormask3",
+        "index"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -63,32 +164,48 @@
     },
     "Montage": {
       "additionalProperties": false,
-      "description": "Version 10's header after `version`, and the data its offsets point into.",
+      "description": "Version 10's header after `version`, and the tables its offsets point to.",
       "properties": {
         "body": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`body`: the `BODY_INFO`s' offset in [`Montage::data`]."
+          "description": "`body`: one `BODY_INFO` byte per `mindex` entry, `shakeBust` its lowest bit and `dummy`\nthe 7 above.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "color": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`color`: the `COLOR_INFO`s' offset in [`Montage::data`]."
+          "description": "`color`: `color_num` sets of `material_num` records each, set after set.",
+          "items": {
+            "$ref": "#/$defs/ColorInfo"
+          },
+          "type": "array"
         },
         "color_num": {
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
-        "data": {
-          "$ref": "#/$defs/Rest",
-          "description": "The records after the header, to the end of the file."
-        },
         "expression": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`expression`: the `EXPRESSION_INFO`s' offset in [`Montage::data`]."
+          "description": "`expression`: one `EXPRESSION_INFO` byte per `mindex` entry, `playExpression` its\nlowest bit and `dummy` the 7 above.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "hide": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`hide`: the `HIDE_INFO`s' offset in [`Montage::data`]."
+          "description": "`hide`: one `HIDE_INFO` word per `mindex` entry, its bits the parts the montage hides.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "material_num": {
           "format": "uint32",
@@ -96,63 +213,100 @@
           "type": "integer"
         },
         "mindex": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`mindex`: the montage index's offset in [`Montage::data`]."
+          "description": "`mindex`, `montage_max` entries: each the number of the `MONTAGE` it points to in\n[`Montage::montages`], `None` for a null pointer.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": "array"
         },
         "model_type": {
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
-        "montage": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`montage`: the `MONTAGE`s' offset in [`Montage::data`]."
-        },
-        "montage_max": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "montage_num": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
+        "montages": {
+          "description": "The `MONTAGE`s, `montage_num` of them.",
+          "items": {
+            "$ref": "#/$defs/MontageRecord"
+          },
+          "type": "array"
         },
         "other": {
           "$ref": "#/$defs/OtherInfo",
           "description": "`other`."
         },
         "parts": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`parts`: the `PARTS` table's offset in [`Montage::data`], `None` for a null pointer."
-        },
-        "parts_num": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
+          "description": "`PARTS`, `parts_num` of them.",
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "type": "array"
         },
         "se": {
-          "$ref": "#/$defs/RelOffset",
-          "description": "`se`: the `SE_INFO`s' offset in [`Montage::data`]."
+          "description": "`se`: one `SE_INFO::soundType` per `mindex` entry.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         }
       },
       "required": [
         "model_type",
-        "parts_num",
-        "montage_num",
-        "montage_max",
         "color_num",
         "material_num",
         "other",
         "parts",
         "mindex",
-        "montage",
+        "montages",
         "color",
         "hide",
         "se",
         "body",
-        "expression",
-        "data"
+        "expression"
+      ],
+      "type": "object"
+    },
+    "MontageRecord": {
+      "additionalProperties": false,
+      "description": "`MONTAGE` (rDDOModelMontage's, and the same in rDDOModelMontageEm): one montage's `kind`\nbytes, `id` and `modelColor`.",
+      "properties": {
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 32,
+          "minItems": 32,
+          "type": "array"
+        },
+        "model_color": {
+          "description": "`modelColor`: the colour set, or below 0 for none.",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "model_color"
       ],
       "type": "object"
     },
@@ -177,14 +331,44 @@
       ],
       "type": "object"
     },
-    "RelOffset": {
-      "description": "An offset into a file's data that the load turns into a pointer: the file stores a\npointer-width [`Word`] counting from its own start, 0 for a null pointer; the model holds the\noffset from the data's start ([`RelBounds::start`]), `None` for a null pointer. One that\npoints before the data or past its end is refused.",
-      "format": "uint32",
-      "minimum": 0,
-      "type": [
-        "integer",
-        "null"
-      ]
+    "Part": {
+      "additionalProperties": false,
+      "description": "`rDDOModelMontage::PARTS`: one part of the model and the groups that draw it.",
+      "properties": {
+        "flg": {
+          "description": "`flg`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "description": "`group`: the groups that draw the part, one bit each.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "no": {
+          "description": "`no`: the part number the model's primitives carry.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "part_type": {
+          "description": "`type`: the `kind` byte that chooses the part, 0 for a part no montage changes.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "no",
+        "part_type",
+        "group",
+        "flg"
+      ],
+      "type": "object"
     },
     "Rest": {
       "contentEncoding": "base64",

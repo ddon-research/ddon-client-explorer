@@ -1,0 +1,3254 @@
+{
+  "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
+    "CPrioThkCmd": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmd`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdAddAnimalCoop": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddAnimalCoop`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddAnimalProtect": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddAnimalProtect`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddBase": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddBase`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddBreakTarget": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddBreakTarget`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddCoreNearTarget": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddCoreNearTarget`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filter",
+        "target_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddEnemy": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddEnemy`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "len_xz_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "len_xz_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "hp_rate_min",
+        "hp_rate_max",
+        "len_xz_min",
+        "len_xz_max",
+        "add_sort_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddEnemyClimb": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddEnemyClimb`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddEnemyHp": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddEnemyHp`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_max": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter",
+        "is_max"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddEnemyRange": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddEnemyRange`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_far": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter",
+        "is_far"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddErosionRequest": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddErosionRequest`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddEvaluation": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddEvaluation`'s reads, in the load's order.",
+      "properties": {
+        "eve_value_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "eve_value_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filter",
+        "target_type",
+        "eve_value_min",
+        "eve_value_max"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddHiPrioEnemy": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddHiPrioEnemy`'s reads, in the load's order.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "remove_flgs": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filter",
+        "remove_flgs"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddParty": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddParty`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyAction": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyAction`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no_job": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "do_act_no",
+        "do_act_no_job"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyHp": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyHp`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_distance_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_distance_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "white_hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "white_hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "white_no_zero": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "hp_rate_min",
+        "hp_rate_max",
+        "white_hp_rate_min",
+        "white_hp_rate_max",
+        "white_no_zero",
+        "target_distance_min",
+        "target_distance_y"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyHpForShift": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyHpForShift`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_distance_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_distance_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "white_hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "white_hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "white_no_zero": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "hp_rate_min",
+        "hp_rate_max",
+        "white_hp_rate_min",
+        "white_hp_rate_max",
+        "white_no_zero",
+        "target_distance_min",
+        "target_distance_y",
+        "stamina_rate_min",
+        "stamina_rate_max"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyOcd": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyOcd`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disable_ocd": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 16,
+          "minItems": 16,
+          "type": "array"
+        },
+        "enable_ocd": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 16,
+          "minItems": 16,
+          "type": "array"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "enable_ocd",
+        "disable_ocd"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyStamina": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyStamina`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "ignore_tired": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stamina_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "stamina_rate_min",
+        "stamina_rate_max",
+        "ignore_tired"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyStatus": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyStatus`'s reads, in the load's order.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "prio_thk_status_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "prio_thk_status_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdByDti": {
+      "description": "`cPrioThkCmd` or a class derived from it, chosen by the `u32` DTI id before its reads (`nDDOIO::readMtArrayEx`).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmd` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmd": {
+              "$ref": "#/$defs/CPrioThkCmd"
+            }
+          },
+          "required": [
+            "CPrioThkCmd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddAnimalCoop` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddAnimalCoop": {
+              "$ref": "#/$defs/CPrioThkCmdAddAnimalCoop"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddAnimalCoop"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddAnimalProtect` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddAnimalProtect": {
+              "$ref": "#/$defs/CPrioThkCmdAddAnimalProtect"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddAnimalProtect"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddBase` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddBase": {
+              "$ref": "#/$defs/CPrioThkCmdAddBase"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddBreakTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddBreakTarget": {
+              "$ref": "#/$defs/CPrioThkCmdAddBreakTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddBreakTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddCoreNearTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddCoreNearTarget": {
+              "$ref": "#/$defs/CPrioThkCmdAddCoreNearTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddCoreNearTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemy` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddEnemy": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemy"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemyClimb` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddEnemyClimb": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemyClimb"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemyClimb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemyHp` (`DD_ONLINE/prog/rPriorityThink.h`, `2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdAddEnemyHp::load at 0xAE6D90, cPrioThkCmdAddEnemyRange::load at 0xAE6E10`).",
+          "properties": {
+            "CPrioThkCmdAddEnemyHp": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemyHp"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemyHp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemyRange` (`DD_ONLINE/prog/rPriorityThink.h`, `2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdAddEnemyHp::load at 0xAE6D90, cPrioThkCmdAddEnemyRange::load at 0xAE6E10`).",
+          "properties": {
+            "CPrioThkCmdAddEnemyRange": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemyRange"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemyRange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddErosionRequest` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddErosionRequest": {
+              "$ref": "#/$defs/CPrioThkCmdAddErosionRequest"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddErosionRequest"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEvaluation` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddEvaluation": {
+              "$ref": "#/$defs/CPrioThkCmdAddEvaluation"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEvaluation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddHiPrioEnemy` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddHiPrioEnemy": {
+              "$ref": "#/$defs/CPrioThkCmdAddHiPrioEnemy"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddHiPrioEnemy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddParty` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddParty": {
+              "$ref": "#/$defs/CPrioThkCmdAddParty"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddParty"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyAction` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddPartyAction": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyAction"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyHp` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddPartyHp": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyHp"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyHp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyHpForShift` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddPartyHpForShift": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyHpForShift"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyHpForShift"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyOcd` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddPartyOcd": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyOcd"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyOcd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyStamina` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddPartyStamina": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyStamina"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyStamina"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyStatus` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdAddPartyStatus": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyStatus"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyStatus"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConCureSpot` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConCureSpot": {
+              "$ref": "#/$defs/CPrioThkCmdConCureSpot"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConCureSpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConEventOmElf` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConEventOmElf": {
+              "$ref": "#/$defs/CPrioThkCmdConEventOmElf"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConEventOmElf"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConFollowArea` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConFollowArea": {
+              "$ref": "#/$defs/CPrioThkCmdConFollowArea"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConFollowArea"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConHealFountain` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConHealFountain": {
+              "$ref": "#/$defs/CPrioThkCmdConHealFountain"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConHealFountain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConHealSpot` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConHealSpot": {
+              "$ref": "#/$defs/CPrioThkCmdConHealSpot"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConHealSpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConSpot` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConSpot": {
+              "$ref": "#/$defs/CPrioThkCmdConSpot"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConSpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConSpotExt` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdConSpotExt": {
+              "$ref": "#/$defs/CPrioThkCmdConSpotExt"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConSpotExt"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdFilTargetStatus` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdFilTargetStatus": {
+              "$ref": "#/$defs/CPrioThkCmdFilTargetStatus"
+            }
+          },
+          "required": [
+            "CPrioThkCmdFilTargetStatus"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsAction` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsAction": {
+              "$ref": "#/$defs/CPrioThkCmdIsAction"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsAutoSituation` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsAutoSituation": {
+              "$ref": "#/$defs/CPrioThkCmdIsAutoSituation"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsAutoSituation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBakuensen` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsBakuensen": {
+              "$ref": "#/$defs/CPrioThkCmdIsBakuensen"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBakuensen"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBase` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsBase": {
+              "$ref": "#/$defs/CPrioThkCmdIsBase"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBattle` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsBattle": {
+              "$ref": "#/$defs/CPrioThkCmdIsBattle"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBattle"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBattleAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsBattleAct": {
+              "$ref": "#/$defs/CPrioThkCmdIsBattleAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBattleAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsCanErosionRescue` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsCanErosionRescue": {
+              "$ref": "#/$defs/CPrioThkCmdIsCanErosionRescue"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsCanErosionRescue"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsCanSetEmotion` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsCanSetEmotion": {
+              "$ref": "#/$defs/CPrioThkCmdIsCanSetEmotion"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsCanSetEmotion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsDamage` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsDamage": {
+              "$ref": "#/$defs/CPrioThkCmdIsDamage"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsDamage"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsDanger` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsDanger": {
+              "$ref": "#/$defs/CPrioThkCmdIsDanger"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsDanger"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsEnableArea` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsEnableArea": {
+              "$ref": "#/$defs/CPrioThkCmdIsEnableArea"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsEnableArea"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsEvaluation` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsEvaluation": {
+              "$ref": "#/$defs/CPrioThkCmdIsEvaluation"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsEvaluation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsFollowEnable` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsFollowEnable": {
+              "$ref": "#/$defs/CPrioThkCmdIsFollowEnable"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsFollowEnable"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsGuardBit` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsGuardBit": {
+              "$ref": "#/$defs/CPrioThkCmdIsGuardBit"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsGuardBit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsHp` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsHp": {
+              "$ref": "#/$defs/CPrioThkCmdIsHp"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsHp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsImpactForce` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsImpactForce": {
+              "$ref": "#/$defs/CPrioThkCmdIsImpactForce"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsImpactForce"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsLanternOff` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsLanternOff": {
+              "$ref": "#/$defs/CPrioThkCmdIsLanternOff"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsLanternOff"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsLanternOn` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsLanternOn": {
+              "$ref": "#/$defs/CPrioThkCmdIsLanternOn"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsLanternOn"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsMasterDead` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsMasterDead": {
+              "$ref": "#/$defs/CPrioThkCmdIsMasterDead"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsMasterDead"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsNotice` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsNotice": {
+              "$ref": "#/$defs/CPrioThkCmdIsNotice"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsNotice"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsOrder` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsOrder": {
+              "$ref": "#/$defs/CPrioThkCmdIsOrder"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsOrder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsOtherFlag` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsOtherFlag": {
+              "$ref": "#/$defs/CPrioThkCmdIsOtherFlag"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsOtherFlag"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsPartyJob` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsPartyJob": {
+              "$ref": "#/$defs/CPrioThkCmdIsPartyJob"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsPartyJob"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsPhotoAct` (`2022_01_29_DDO_DUMP_FIX.exe (PC build 03040008): cPrioThkCmdIsPhotoAct registered at 0x1A66F70, its load cPrioThkCmdIsBase's at 0xAE7780`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsPhotoAct": {
+              "$ref": "#/$defs/CPrioThkCmdIsPhotoAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsPhotoAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsReleaseAlchemy` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsReleaseAlchemy": {
+              "$ref": "#/$defs/CPrioThkCmdIsReleaseAlchemy"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsReleaseAlchemy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsReload` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsReload": {
+              "$ref": "#/$defs/CPrioThkCmdIsReload"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsReload"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsShl` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsShl": {
+              "$ref": "#/$defs/CPrioThkCmdIsShl"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsShl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStageNo` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStageNo": {
+              "$ref": "#/$defs/CPrioThkCmdIsStageNo"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStageNo"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStageType` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStageType": {
+              "$ref": "#/$defs/CPrioThkCmdIsStageType"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStageType"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStamina` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStamina": {
+              "$ref": "#/$defs/CPrioThkCmdIsStamina"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStamina"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStandOffTime` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStandOffTime": {
+              "$ref": "#/$defs/CPrioThkCmdIsStandOffTime"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStandOffTime"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStatus` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStatus": {
+              "$ref": "#/$defs/CPrioThkCmdIsStatus"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStatus"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStatusCounter` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStatusCounter": {
+              "$ref": "#/$defs/CPrioThkCmdIsStatusCounter"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStatusCounter"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStatusEx` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsStatusEx": {
+              "$ref": "#/$defs/CPrioThkCmdIsStatusEx"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStatusEx"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsTalkWithPl` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsTalkWithPl": {
+              "$ref": "#/$defs/CPrioThkCmdIsTalkWithPl"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsTalkWithPl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdIsTarget": {
+              "$ref": "#/$defs/CPrioThkCmdIsTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActGoldBurst` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetActGoldBurst": {
+              "$ref": "#/$defs/CPrioThkCmdRetActGoldBurst"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActGoldBurst"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActGroup` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetActGroup": {
+              "$ref": "#/$defs/CPrioThkCmdRetActGroup"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActGroup"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActInter` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetActInter": {
+              "$ref": "#/$defs/CPrioThkCmdRetActInter"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActInter"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActInterTarget` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetActInterTarget": {
+              "$ref": "#/$defs/CPrioThkCmdRetActInterTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActInterTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetCureAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetCureAct": {
+              "$ref": "#/$defs/CPrioThkCmdRetCureAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetCureAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetDispersion` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetDispersion": {
+              "$ref": "#/$defs/CPrioThkCmdRetDispersion"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetDispersion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetEnemyTable` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetEnemyTable": {
+              "$ref": "#/$defs/CPrioThkCmdRetEnemyTable"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetEnemyTable"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetFollow` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetFollow": {
+              "$ref": "#/$defs/CPrioThkCmdRetFollow"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetFollow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetFreeParam` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetFreeParam": {
+              "$ref": "#/$defs/CPrioThkCmdRetFreeParam"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetFreeParam"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetGoto` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetGoto": {
+              "$ref": "#/$defs/CPrioThkCmdRetGoto"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetGoto"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetHealAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetHealAct": {
+              "$ref": "#/$defs/CPrioThkCmdRetHealAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetHealAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetNoMoveJump` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetNoMoveJump": {
+              "$ref": "#/$defs/CPrioThkCmdRetNoMoveJump"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetNoMoveJump"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetOrder` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetOrder": {
+              "$ref": "#/$defs/CPrioThkCmdRetOrder"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetOrder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetRouteInfo` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetRouteInfo": {
+              "$ref": "#/$defs/CPrioThkCmdRetRouteInfo"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetRouteInfo"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetStaminaHealAct` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetStaminaHealAct": {
+              "$ref": "#/$defs/CPrioThkCmdRetStaminaHealAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetStaminaHealAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetSupport` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetSupport": {
+              "$ref": "#/$defs/CPrioThkCmdRetSupport"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetSupport"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CPrioThkCmdConCureSpot": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConCureSpot`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdConEventOmElf": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConEventOmElf`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdConFollowArea": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConFollowArea`'s reads, in the load's order.",
+      "properties": {
+        "area_enable_max_xz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "area_enable_max_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "area_enable_min_xz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "area_enable_min_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "area_enable_radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "area_pos_ofs_z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "area_pos_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "area_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "no_continue": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "area_type",
+        "area_pos_type",
+        "area_pos_ofs_z",
+        "area_enable_min_xz",
+        "area_enable_max_xz",
+        "area_enable_min_y",
+        "area_enable_max_y",
+        "area_enable_radius",
+        "no_continue"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdConHealFountain": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConHealFountain`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdConHealSpot": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConHealSpot`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdConSpot": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConSpot`'s reads, in the load's order.",
+      "properties": {
+        "follow_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shl_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shl_id",
+        "length",
+        "follow_range"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdConSpotExt": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdConSpotExt`'s reads, in the load's order.",
+      "properties": {
+        "follow_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shl_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "through_length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "shl_id",
+        "length",
+        "through_length",
+        "follow_range"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdFilTargetStatus": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdFilTargetStatus`'s reads, in the load's order.",
+      "properties": {
+        "prio_thk_status_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "prio_thk_status_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsAction": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsAction`'s reads, in the load's order.",
+      "properties": {
+        "act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is",
+        "act_no"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsAutoSituation": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsAutoSituation`'s reads, in the load's order.",
+      "properties": {
+        "auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is",
+        "auto_situation"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsBakuensen": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsBakuensen`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsBase": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsBase`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsBattle": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsBattle`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsBattleAct": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsBattleAct`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsCanErosionRescue": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsCanErosionRescue`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsCanSetEmotion": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsCanSetEmotion`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsDamage": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsDamage`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsDanger": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsDanger`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "is",
+        "range"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsEnableArea": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsEnableArea`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsEvaluation": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsEvaluation`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "is",
+        "target_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsFollowEnable": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsFollowEnable`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsGuardBit": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsGuardBit`'s reads, in the load's order.",
+      "properties": {
+        "check_guard_bit_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is",
+        "check_guard_bit_num"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsHp": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsHp`'s reads, in the load's order.",
+      "properties": {
+        "hp_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hp_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is",
+        "hp_min",
+        "hp_max"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsImpactForce": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsImpactForce`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsLanternOff": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsLanternOff`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsLanternOn": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsLanternOn`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsMasterDead": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsMasterDead`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsNotice": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsNotice`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "notice_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "is",
+        "notice_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsOrder": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsOrder`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "order_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "is",
+        "order_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsOtherFlag": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsOtherFlag`'s reads, in the load's order.",
+      "properties": {
+        "check_prio_thk_other_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is",
+        "check_prio_thk_other_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsPartyJob": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsPartyJob`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsPhotoAct": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsPhotoAct`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsReleaseAlchemy": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsReleaseAlchemy`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsReload": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsReload`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "under_num": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "under_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "is",
+        "under_num",
+        "under_rate"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsShl": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsShl`'s reads, in the load's order.",
+      "properties": {
+        "chk_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shl_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "is",
+        "shl_id",
+        "length",
+        "chk_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStageNo": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStageNo`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "is",
+        "stage_no"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStageType": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStageType`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stage_type_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "is",
+        "stage_type_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStamina": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStamina`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stamina_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "is",
+        "stamina_min",
+        "stamina_max"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStandOffTime": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStandOffTime`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStatus": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStatus`'s reads, in the load's order.",
+      "properties": {
+        "check_target_master": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "prio_thk_status_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "is",
+        "prio_thk_status_flag",
+        "check_target_master"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStatusCounter": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStatusCounter`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        },
+        "state_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "state_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "is",
+        "state_id",
+        "state_time"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsStatusEx": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsStatusEx`'s reads, in the load's order.",
+      "properties": {
+        "check_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is",
+        "check_id"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsTalkWithPl": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsTalkWithPl`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdIsTarget": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdIsTarget`'s reads, in the load's order.",
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetActGoldBurst": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetActGoldBurst`'s reads, in the load's order.",
+      "properties": {
+        "ret_act_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "ret_act_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetActGroup": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetActGroup`'s reads, in the load's order.",
+      "properties": {
+        "action_interface_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_target_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "req_target_frame_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_target_real_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "req_target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_use_em_checker": {
+          "$ref": "#/$defs/Bool"
+        },
+        "ret_act_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "action_interface_group",
+        "req_target_type",
+        "req_target_real_pos",
+        "req_target_frame_type",
+        "req_target_frame",
+        "req_use_em_checker",
+        "ret_act_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetActInter": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetActInter`'s reads, in the load's order.",
+      "properties": {
+        "action_interface_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_target_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "req_target_frame_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_target_real_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "req_target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ret_act_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "action_interface_id",
+        "req_target_type",
+        "req_target_real_pos",
+        "req_target_frame_type",
+        "req_target_frame",
+        "ret_act_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetActInterTarget": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetActInterTarget`'s reads, in the load's order.",
+      "properties": {
+        "action_interface_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ret_act_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "action_interface_id",
+        "ret_act_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetCureAct": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetCureAct`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdRetDispersion": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetDispersion`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdRetEnemyTable": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetEnemyTable`'s reads, in the load's order.",
+      "properties": {
+        "pawn_action_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pawn_action_group"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetFollow": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetFollow`'s reads, in the load's order.",
+      "properties": {
+        "req_move_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "req_move_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetFreeParam": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetFreeParam`'s reads, in the load's order.",
+      "properties": {
+        "free_param_f32": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "free_param_f32"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetGoto": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetGoto`'s reads, in the load's order.",
+      "properties": {
+        "req_move_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "req_target_real_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "req_target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "req_target_type",
+        "req_target_real_pos",
+        "req_target_range",
+        "req_move_type"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetHealAct": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetHealAct`'s reads, in the load's order.",
+      "properties": {
+        "prio_thk_heal_act_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "prio_thk_heal_act_flag"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetNoMoveJump": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetNoMoveJump`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdRetOrder": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetOrder`'s reads, in the load's order.",
+      "properties": {
+        "order_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "order_group"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdRetRouteInfo": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetRouteInfo`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdRetStaminaHealAct": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetStaminaHealAct`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCmdRetSupport": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdRetSupport`'s reads, in the load's order.",
+      "type": "object"
+    },
+    "CPrioThkCode": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCode`'s reads, in the load's order.",
+      "properties": {
+        "code_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "commands": {
+          "$ref": "#/$defs/List_CPrioThkCmdByDti"
+        },
+        "disable_order": {
+          "$ref": "#/$defs/Words"
+        },
+        "disable_type_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prio": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commands",
+        "prio",
+        "id",
+        "disable_order",
+        "disable_type_flag",
+        "code_flag"
+      ],
+      "type": "object"
+    },
+    "Layout": {
+      "description": "The client build a file was written for: the two differ in pointer width and in some\nclasses' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "List_CPrioThkCmdByDti": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CPrioThkCmdByDti"
+      },
+      "type": "array"
+    },
+    "PriorityThink": {
+      "description": "`rPriorityThink` (`.ptk`): a table of `cPrioThkCode`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "properties": {
+            "V47": {
+              "$ref": "#/$defs/Tbl2Body_CPrioThkCode"
+            }
+          },
+          "required": [
+            "V47"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PriorityThinkHead": {
+      "additionalProperties": false,
+      "description": "`rPriorityThink`'s reads, in the load's order.",
+      "properties": {
+        "magic_act": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "magic_act"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body_CPrioThkCode": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/PriorityThinkHead"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CPrioThkCode"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Words": {
+      "description": "`cBitSet<N>`: a `u32` word count and the words; the writer counts the words it holds.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "class": {
+      "const": "rPriorityThink"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "priority_think": {
+              "$ref": "#/$defs/PriorityThink"
+            }
+          },
+          "required": [
+            "priority_think"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rPriorityThink",
+  "type": "object"
+}

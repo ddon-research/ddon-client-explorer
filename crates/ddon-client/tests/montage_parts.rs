@@ -62,25 +62,19 @@ fn the_parts_read_in_file_order() {
         group,
         flg: 0,
     };
-    assert_eq!(montage.parts(), Ok(vec![part(130, 1, 2), part(7, 0, 1)]));
+    assert_eq!(montage.parts, [part(130, 1, 2), part(7, 0, 1)]);
 }
 
-#[rstest]
-#[case::a_type_past_the_kind_bytes(
-    |_: &mut ddon_client::montage::Montage| {},
-    Error::Invalid { what: "PARTS", why: "a type of 32 or more, past the kind bytes" }
-)]
-#[case::a_table_past_the_data(
-    |m: &mut ddon_client::montage::Montage| m.parts_num = 1000,
-    Error::Truncated { what: "PARTS", at: 0 }
-)]
-fn a_part_table_past_the_data_is_refused(
-    #[case] spoil: fn(&mut ddon_client::montage::Montage),
-    #[case] expected: Error,
-) {
-    let mut montage = montage(0, &[(5, 40, 1)], &[kind(&[])], &[Some(0)], &[]);
-    spoil(&mut montage);
-    assert_eq!(montage.visible(0), Err(expected));
+#[test]
+fn a_part_type_past_the_kind_bytes_is_refused() {
+    let montage = montage(0, &[(5, 40, 1)], &[kind(&[])], &[Some(0)], &[]);
+    assert_eq!(
+        montage.visible(0),
+        Err(Error::Invalid {
+            what: "PARTS",
+            why: "a type of 32 or more, past the kind bytes"
+        })
+    );
 }
 
 #[rstest]

@@ -3,8 +3,6 @@
 
 mod montage_builder;
 
-use ddon_client::Error;
-use ddon_client::core::RelOffset;
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::{
     ColorChoice, ColorInfo, ColorValue, ConstantMember, ItemColor, MaterialColor,
@@ -16,10 +14,6 @@ use rstest::rstest;
 const SETS: u32 = 3;
 /// The records in each set.
 const MATERIALS: u32 = 2;
-/// Where the synthetic montage's one `MONTAGE` starts in the data: after one `mindex` entry.
-const MONTAGE_AT: usize = 4;
-/// Where its colour sets start: after the `MONTAGE`.
-const COLOR_AT: u32 = 0x2c;
 
 /// What a synthetic montage holds of its colour: its `modelType`, its one `MONTAGE`'s
 /// `modelColor`, `color_num`, and `montage_num` (0 for a montage `applyParts` cannot pick).
@@ -63,12 +57,12 @@ const fn item(model_parts: u32, color_no: i32) -> ItemColor {
 fn record(s: u32, k: u32) -> ColorInfo {
     let index = k;
     let (s, k) = (float(s), float(k));
-    ColorInfo {
+    ColorInfo::new(
         index,
-        specular: [s, k, 0.5],
-        reflective: [s, k, 0.25],
-        color_mask: [[s, k, 1.0, 0.0], [s, k, 2.0, 0.0], [s, k, 3.0, 0.0]],
-    }
+        [s, k, 0.5],
+        [s, k, 0.25],
+        [[s, k, 1.0, 0.0], [s, k, 2.0, 0.0], [s, k, 3.0, 0.0]],
+    )
 }
 
 /// A small count as a float.
@@ -76,33 +70,23 @@ fn float(value: u32) -> f32 {
     f32::from(u16::try_from(value).unwrap_or(u16::MAX))
 }
 
-/// A record's bytes as the PC files lay out `COLOR_INFO`.
-fn record_bytes(info: &ColorInfo) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    for (vector, w) in [(info.specular, 0.0_f32), (info.reflective, 0.0)] {
-        bytes.extend(vector.iter().chain([&w]).flat_map(|x| x.to_le_bytes()));
-    }
-    for mask in &info.color_mask {
-        bytes.extend(mask.iter().flat_map(|x| x.to_le_bytes()));
-    }
-    bytes.extend(info.index.to_le_bytes());
-    bytes.extend([0xcd; 12]);
-    bytes
+/// `color_num` sets of `material_num` records each, set after set.
+fn records(color_num: u32, material_num: u32) -> Vec<ColorInfo> {
+    (0..color_num)
+        .flat_map(|s| (0..material_num).map(move |k| record(s, k)))
+        .collect()
 }
 
 /// The montage `colored` describes, with [`MATERIALS`] records in each set.
 fn colored(colored: Colored) -> Montage {
     let mut montage = montage(colored.model_type, &[], &[kind(&[])], &[Some(0)], &[]);
-    montage.data.0[MONTAGE_AT + 0x24] = colored.model_color.to_le_bytes()[0];
-    for s in 0..colored.color_num {
-        for k in 0..MATERIALS {
-            montage.data.0.extend(record_bytes(&record(s, k)));
-        }
+    montage.montages[0].model_color = colored.model_color;
+    if colored.montage_num == 0 {
+        montage.montages.clear();
     }
-    montage.color = RelOffset(Some(COLOR_AT));
+    montage.color = records(colored.color_num, MATERIALS);
     montage.color_num = colored.color_num;
     montage.material_num = MATERIALS;
-    montage.montage_num = colored.montage_num;
     montage
 }
 
@@ -117,7 +101,7 @@ fn written(s: u32, slots: &[u32]) -> Vec<MaterialColor> {
                 target,
                 value: value.to_vec(),
             };
-            let [mask1, mask2, mask3] = &info.color_mask;
+            let [mask1, mask2, mask3] = &info.color_mask();
             MaterialColor {
                 slot: k,
                 values: vec![
@@ -179,7 +163,7 @@ fn the_item_s_number_picks_a_set(
             values: written(set, slots),
         },
     };
-    assert_eq!(montage.color_set(item, material_count), Ok(expected));
+    assert_eq!(montage.color_set(item, material_count), expected);
 }
 
 #[rstest]
@@ -202,27 +186,10 @@ fn the_records_read_by_set(
 ) {
     let mut montage = colored(plain(color_num));
     montage.material_num = material_num;
+    montage.color = records(color_num, material_num);
     let expected: Vec<Vec<ColorInfo>> = (0..expected_sets)
-        .map(|s| (0..MATERIALS).map(|k| record(s, k)).collect())
+        .map(|s| (0..material_num).map(|k| record(s, k)).collect())
         .collect();
-    assert_eq!(montage.colors(), Ok(expected));
-}
-
-#[rstest]
-#[case::a_null_color_pointer(
-    |m: &mut Montage| m.color = RelOffset(None),
-    Error::Invalid { what: "color", why: "a null pointer with color_num and material_num above 0" }
-)]
-#[case::sets_past_the_data(
-    |m: &mut Montage| m.color_num = 1000,
-    Error::Truncated { what: "COLOR_INFO", at: 0x2c }
-)]
-fn a_color_table_past_the_data_is_refused(
-    #[case] spoil: fn(&mut Montage),
-    #[case] expected: Error,
-) {
-    let mut montage = colored(plain(SETS));
-    spoil(&mut montage);
-    assert_eq!(montage.colors(), Err(expected.clone()));
-    assert_eq!(montage.color_set(item(0, 0), 2), Err(expected));
+    let sets: Vec<Vec<ColorInfo>> = montage.colors().into_iter().map(<[_]>::to_vec).collect();
+    assert_eq!(sets, expected);
 }

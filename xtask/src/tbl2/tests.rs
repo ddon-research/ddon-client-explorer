@@ -162,16 +162,33 @@ fn item_fields() -> Vec<Read> {
 /// `cCmdWait` by its own after its base's; `cCmdHidden` has no DTI.
 fn commands() -> Vec<Variant> {
     let begin = read("mBegin", Kind::F32, Some(0x8));
-    let variant = |class: &str, fields: Vec<Read>| Variant {
+    vec![
+        variant(
+            "cCmd",
+            vec![begin.clone()],
+            &["prog/rRow.h", "prog/rRow.cpp"],
+        ),
+        variant(
+            "cCmdNone",
+            vec![begin.clone()],
+            &["prog/rRow.h", "prog/rRow.cpp"],
+        ),
+        variant(
+            "cCmdWait",
+            vec![begin, read("mWait", Kind::U32, Some(0xc))],
+            &["prog/rRow.h", "prog/rRow.cpp"],
+        ),
+    ]
+}
+
+/// One class an element may be, with the files its declaration and its `load` come from.
+fn variant(class: &str, fields: Vec<Read>, sources: &[&str]) -> Variant {
+    Variant {
         class: class.to_owned(),
         id: ddon_client::dti::class_id(class),
         fields,
-    };
-    vec![
-        variant("cCmd", vec![begin.clone()]),
-        variant("cCmdNone", vec![begin.clone()]),
-        variant("cCmdWait", vec![begin, read("mWait", Kind::U32, Some(0xc))]),
-    ]
+        sources: sources.iter().map(|&source| source.to_owned()).collect(),
+    }
 }
 
 #[rstest]
@@ -372,6 +389,66 @@ fn a_list_whose_class_a_dti_id_chooses_is_refused_with_its_first_unread_class(
     source.add("prog/cCmdNone.cpp", load);
     let rows = rows(&source).expect("the generator runs");
     assert_eq!(rows[0].outcome, Err(reason.to_owned()));
+}
+
+const STUB: &str = "void cCmdNone::load(MtDataReader& r) {\n    DDON_STUB(\"cCmdNone::load\")\n}\n";
+const SUPPLIED_LOAD: &str =
+    "void cCmdNone::load(MtDataReader& r) {\n    mBegin = r.readF32();\n}\n";
+const SUPPLIED_CLASS: &str = "\
+class cCmdPhoto : public cCmd
+{
+};
+const MtDTI& cCmdPhoto::getDTI() const {
+    return cCmdPhoto::DTI;
+}
+";
+
+/// A text given beside the sources: a load it defines replaces the sources' stub, and a class
+/// it declares joins the list by its base's load; a text without the load leaves the stub.
+#[rstest]
+#[case::a_load_in_place_of_a_stub(Some(STUB), SUPPLIED_LOAD, Ok(vec![
+    variant("cCmd", vec![read("mBegin", Kind::F32, Some(0x8))], &["prog/rRow.h", "prog/rRow.cpp"]),
+    variant("cCmdNone", vec![read("mBegin", Kind::F32, Some(0x8))], &["prog/rRow.h", "app.exe"]),
+    commands().remove(2),
+]))]
+#[case::a_class_by_its_base_s_load(None, SUPPLIED_CLASS, Ok(vec![
+    commands().remove(0),
+    commands().remove(1),
+    variant("cCmdPhoto", vec![read("mBegin", Kind::F32, Some(0x8))], &["app.exe", "prog/rRow.cpp"]),
+    commands().remove(2),
+]))]
+#[case::a_text_without_the_load(
+    Some(STUB),
+    SUPPLIED_CLASS,
+    Err("`DDON_STUB(\"cCmdNone::load\")`: a read the generator does not recognize")
+)]
+fn a_supplied_text_reads_beside_the_sources(
+    #[case] stub: Option<&str>,
+    #[case] supplied: &str,
+    #[case] expected: Result<Vec<Variant>, &str>,
+) {
+    let mut source = source("    nDDOIO::readMtArrayEx(in, pData->mCmds);\n", None);
+    if let Some(stub) = stub {
+        source.add("prog/cCmdNone.cpp", stub);
+    }
+    source.supply("app.exe", supplied);
+    let rows = rows(&source).expect("the generator runs");
+    let expected = expected
+        .map(|variants| {
+            vec![read(
+                "mCmds",
+                Kind::Classes {
+                    base: "cCmd".to_owned(),
+                    variants,
+                },
+                Some(0x80),
+            )]
+        })
+        .map_err(str::to_owned);
+    assert_eq!(
+        rows[0].outcome.clone().map(|layout| layout.fields),
+        expected
+    );
 }
 
 #[test]

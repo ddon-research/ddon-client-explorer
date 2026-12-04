@@ -18,7 +18,7 @@ use rstest::rstest;
 #[case::a_texture("tex", Some(("rTexture", Family::Texture)))]
 #[case::a_wave("xsew", Some(("rSoundSourceMSADPCM", Family::Class)))]
 #[case::the_last_resource("zon", Some(("rZone", Family::Class)))]
-#[case::a_class_without_a_reader("paa", None)]
+#[case::a_class_without_a_reader("cdt", None)]
 #[case::unknown("arc", None)]
 #[case::empty("", None)]
 fn an_extension_names_its_class_and_family(

@@ -208,6 +208,17 @@ impl Source {
         }
     }
 
+    /// Indexes one text given beside the sources: each method it defines replaces the bodies
+    /// indexed before (a stubbed `load` gives way to the one the text reads).
+    pub(crate) fn supply(&mut self, file: &str, text: &str) {
+        self.add(file, text);
+        for bodies in self.bodies.values_mut() {
+            if bodies.iter().any(|body| body.file == file) {
+                bodies.retain(|body| body.file == file);
+            }
+        }
+    }
+
     /// Records `line` when it declares an `rTbl2<T>` subclass: one declared in a namespace
     /// (`rAcquirement::rAbilityData`) by its qualified name, as its methods' definitions name
     /// it.
