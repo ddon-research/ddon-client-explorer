@@ -222,31 +222,19 @@ fn an_interface_is_its_class_s_dti_id_then_its_reads(
     assert_eq!(bytes.len(), 16 + ACTION + 4 + 4 + 4 * reads.len());
 }
 
-/// The table's file with one command or interface, spoiled, as read; the class's name.
-fn spoiled(class: &str, spoil: fn(Vec<u8>, usize) -> Vec<u8>) -> Result<(), Error> {
-    let at = match class {
-        "rPriorityThink" => FIRST_COMMAND,
-        _ => FIRST_INTER,
-    };
-    let read = if class == "rPriorityThink" {
+/// The class's file with one command or interface, and the offset of that one's id.
+fn file(class: &str) -> (Vec<u8>, usize) {
+    if class == "rPriorityThink" {
         let bytes = priorities(vec![code(0, commands().split_off(3))])
             .write(Layout::Pc)
             .expect("writes");
-        PriorityThink::read(&spoil(bytes, at), Layout::Pc).map(drop)
+        (bytes, FIRST_COMMAND)
     } else {
         let bytes = actions(vec![action(0, vec![photo()])])
             .write(Layout::Pc)
             .expect("writes");
-        PawnAIAction::read(&spoil(bytes, at), Layout::Pc).map(drop)
-    };
-    // A refused id names each class it is not; the place is what the row checks.
-    read.map_err(|error| match error {
-        Error::Binary { at, .. } => Error::Binary {
-            at,
-            why: String::new(),
-        },
-        other => other,
-    })
+        (bytes, FIRST_INTER)
+    }
 }
 
 #[rstest]
@@ -277,7 +265,21 @@ fn a_malformed_table_is_refused(
     #[case] spoil: fn(Vec<u8>, usize) -> Vec<u8>,
     #[case] expected: Error,
 ) {
-    assert_eq!(spoiled(class, spoil), Err(expected));
+    let (bytes, at) = file(class);
+    let spoiled = spoil(bytes, at);
+    let read = match class {
+        "rPriorityThink" => PriorityThink::read(&spoiled, Layout::Pc).map(drop),
+        _ => PawnAIAction::read(&spoiled, Layout::Pc).map(drop),
+    };
+    // A refused id names each class it is not; the place is what the row checks.
+    let read = read.map_err(|error| match error {
+        Error::Binary { at, .. } => Error::Binary {
+            at,
+            why: String::new(),
+        },
+        other => other,
+    });
+    assert_eq!(read, Err(expected));
 }
 
 #[test]
