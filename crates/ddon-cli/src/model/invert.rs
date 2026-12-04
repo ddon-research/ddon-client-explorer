@@ -5,7 +5,7 @@
 //! | Attribute | An element's values |
 //! |---|---|
 //! | `POSITION` | for a normalised integer, the stored value whose scaled value is the position, else the nearest; the position as it is for another format |
-//! | `NORMAL`, `TANGENT` | the stored values nearest the unit vector where theirs is the attribute's, else the longest whose unit vector is, else those nearest; a tangent's fourth value `_TANGENT_W`'s where its sign agrees, else the sign |
+//! | `NORMAL`, `TANGENT` | of the stored values nearest the unit vector and those a step from them, the ones whose unit vector is the attribute's and whose length is nearest one; else the longest whose unit vector is, else those nearest; a tangent's fourth value `_TANGENT_W`'s where its sign agrees, else the sign |
 //! | `TEXCOORD_k` | the two values |
 //! | `COLOR_0` | each channel's byte read through its element's format, or the float as it is |
 //! | `_JOINT`, `_WEIGHT` | the stored values; without them, the weighted joints of `JOINTS_n` and `WEIGHTS_n` in the layout's slots, the last joint in the last slot, an `IEF_U16` joint with its top bit set |
@@ -485,8 +485,9 @@ fn scaled(span: &Span, target: f32, offset: f32, scale: f32) -> f32 {
         .unwrap_or(base)
 }
 
-/// The stored values of a direction: those nearest `target` whose unit vector is `target`,
-/// where one is near; else the nearest.
+/// The stored values of a direction: of the nearest values and their neighbours, a step away
+/// on any axis, those whose unit vector is `target`, the one whose length is nearest one; where
+/// none is, the longest whose unit vector is `target`; else the nearest.
 fn direction(span: &Span, target: [f32; 3]) -> [f32; 3] {
     let snapped = |values: [f32; 3]| -> Option<[f32; 3]> {
         Some([
@@ -498,8 +499,8 @@ fn direction(span: &Span, target: [f32; 3]) -> [f32; 3] {
     let (Some(step), Some(base)) = (span.format.step(span.client), snapped(target)) else {
         return target;
     };
-    if same(&attributes::unit(base), &target) {
-        return base;
+    if let Some(found) = nearest_unit(span, step, base, target) {
+        return found;
     }
     // A stored direction need not be of unit length: try each length its largest component
     // can take, longest first.
@@ -529,6 +530,45 @@ fn direction(span: &Span, target: [f32; 3]) -> [f32; 3] {
         units -= 1.0;
     }
     base
+}
+
+/// Of `base` and the values a step from it on any axis, those whose unit vector is `target`,
+/// the one whose length is nearest one (the first in axis order where two are as near).
+fn nearest_unit(span: &Span, step: f32, base: [f32; 3], target: [f32; 3]) -> Option<[f32; 3]> {
+    const STEPS: [f32; 3] = [0.0, -1.0, 1.0];
+    let mut best: Option<([f32; 3], f64)> = None;
+    for dx in STEPS {
+        for dy in STEPS {
+            for dz in STEPS {
+                let moved = [
+                    base[0] + dx * step,
+                    base[1] + dy * step,
+                    base[2] + dz * step,
+                ];
+                let (Some(x), Some(y), Some(z)) = (
+                    snap(span, moved[0]),
+                    snap(span, moved[1]),
+                    snap(span, moved[2]),
+                ) else {
+                    continue;
+                };
+                let candidate = [x, y, z];
+                if !same(&attributes::unit(candidate), &target) {
+                    continue;
+                }
+                let length = candidate
+                    .iter()
+                    .map(|value| f64::from(*value) * f64::from(*value))
+                    .sum::<f64>()
+                    .sqrt();
+                let off = (length - 1.0).abs();
+                if best.is_none_or(|(_, nearest)| off < nearest) {
+                    best = Some((candidate, off));
+                }
+            }
+        }
+    }
+    best.map(|(found, _)| found)
 }
 
 /// The width of semantic `name`'s values in `layout`.

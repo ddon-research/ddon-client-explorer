@@ -14,7 +14,7 @@ use ddon_cli::model::{
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::vertex::Format;
-use ddon_client::model::{Model, ModelFile};
+use ddon_client::model::{Boundary, Model, ModelFile, Part, Rcn};
 use ddon_client::shader::Effect;
 use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
 use gltf::json::mesh::Semantic;
@@ -253,8 +253,8 @@ fn a_moved_vertex_and_an_added_triangle_import_through_the_readers_invariants() 
     assert_eq!(
         imported.notes,
         [
-            "the bounding sphere grows to hold every position",
-            "the bounding box grows to hold every position",
+            "the bounding box is computed again from the positions",
+            "the bounding sphere's radius is computed again from the positions",
             "the buffers are laid out again",
         ]
     );
@@ -309,6 +309,164 @@ fn a_moved_vertex_and_an_added_triangle_import_through_the_readers_invariants() 
         "{indices:?}"
     );
     assert_eq!((primitive.min_index, primitive.max_index), (0, 3));
+}
+
+/// The fixture's positions' box, `[min, max]`: (0, 1, 0.5), (1, 0, 0.5) and (2, -1, 0.5).
+const FIXTURE_BOX: [f32; 8] = [0.0, -1.0, 0.5, 0.0, 2.0, 1.0, 0.5, 0.0];
+
+/// An oriented box no rule computes, so that a kept one shows.
+const ROTATED: [f32; 20] = [
+    0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.5, 1.0, 1.0, 1.0, 0.0,
+    0.0,
+];
+
+/// The fixture with a boundary of `joint` and a part, both holding its positions.
+fn bounded(extra: &Extra, joints: u8, joint: u32) -> Model {
+    let mut model = model(extra, joints);
+    let sphere = [1.0, 0.0, 0.5, 2.0_f32.sqrt()];
+    model.primitives[0].boundaries = vec![Boundary {
+        joint,
+        reserved: [0; 3],
+        sphere,
+        aabb: FIXTURE_BOX,
+        obb: ROTATED,
+    }];
+    model.parts = vec![Part {
+        no: 0,
+        reserved: [0; 3],
+        boundary: [1.0, 0.0, 0.5, 1.5],
+    }];
+    model.bounding_box = [-1.0, -2.0, 0.0, 0.0, 3.0, 2.0, 1.0, 0.0];
+    model.bounding_sphere = [1.0, 0.0, 0.5, 3.0];
+    model
+}
+
+/// Whether `position` lies in the box `[min, max]`.
+fn inside(bounds: &[f32; 8], position: &[f32]) -> bool {
+    (0..3).all(|axis| (bounds[axis]..=bounds[axis + 4]).contains(&position[axis]))
+}
+
+/// Whether `position` lies in the sphere `[centre, radius]`.
+fn within(sphere: &[f32; 4], position: &[f32]) -> bool {
+    let distance = (0..3)
+        .map(|axis| (position[axis] - sphere[axis]).powi(2))
+        .sum::<f32>()
+        .sqrt();
+    distance <= sphere[3]
+}
+
+#[rstest]
+#[case::moved_inside_the_bounds(extra(vec![], &[]), 0, 255, [0.5, 0.5, 0.5], false)]
+#[case::moved_past_the_bounds(extra(vec![], &[]), 0, 255, [-3.0, 4.0, 0.5], true)]
+#[case::skinned_moved_past_a_joints_boundary(skinned(), 2, 1, [-3.0, 4.0, 0.5], false)]
+fn a_moved_vertex_computes_again_the_bounds_it_passes(
+    #[case] extra: Extra,
+    #[case] joints: u8,
+    #[case] joint: u32,
+    #[case] moved: [f32; 3],
+    #[case] boundary_again: bool,
+) {
+    let original = bounded(&extra, joints, joint);
+    let effect = effect(&extra);
+    let (document, sidecar) = exported(&original, &effect);
+    let document = edited(&document, moved, 0, [2.0, -1.0, 0.5]);
+    let imported = imported(&document, &sidecar, &effect).expect("the edited model imports");
+    let read = read_back(&written(imported.model));
+    let vertices = read
+        .vertices(0, &effect, Layout::Pc)
+        .expect("the vertices decode");
+    let positions: Vec<Vec<f32>> = (0..vertices.count)
+        .map(|vertex| {
+            vertices
+                .semantic("Position", 0, vertex)
+                .expect("a position")
+        })
+        .collect();
+    let boundary = read.primitives[0].boundaries[0];
+    let passed = !inside(&FIXTURE_BOX, &moved);
+    for position in &positions {
+        assert!(
+            inside(&read.bounding_box, position),
+            "{position:?} in the box"
+        );
+        assert!(
+            within(&read.bounding_sphere, position),
+            "{position:?} in the sphere"
+        );
+        if passed {
+            assert!(
+                within(&read.parts[0].boundary, position),
+                "{position:?} in the part"
+            );
+        }
+        if boundary_again {
+            assert!(
+                inside(&boundary.aabb, position),
+                "{position:?} in the boundary"
+            );
+            assert!(
+                within(&boundary.sphere, position),
+                "{position:?} in its sphere"
+            );
+        }
+    }
+    if passed {
+        assert_ne!(read.bounding_box, original.bounding_box);
+    } else {
+        assert_eq!(read.bounding_box, original.bounding_box);
+        assert_eq!(read.parts, original.parts);
+    }
+    if boundary_again {
+        assert_eq!(boundary.aabb, [-3.0, -1.0, 0.5, 0.0, 2.0, 4.0, 0.5, 0.0]);
+        assert_eq!(&boundary.obb[..16], &IDENTITY_AT_MIDDLE);
+    } else {
+        assert_eq!(boundary, original.primitives[0].boundaries[0]);
+    }
+}
+
+/// An unrotated box's matrix at (-0.5, 1.5, 0.5).
+const IDENTITY_AT_MIDDLE: [f32; 16] = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.5, 1.5, 0.5, 1.0,
+];
+
+#[test]
+fn an_added_triangle_on_a_model_with_recalculated_normals_is_refused_by_name() {
+    let extra = extra(vec![], &[]);
+    let mut original = model(&extra, 0);
+    original.rcn = Some(Rcn {
+        triangle_num: 1,
+        width: 0,
+        height: 0,
+        map_vertex_base: vec![0],
+        triangles: Vec::new(),
+        vertex_to_index: Vec::new(),
+    });
+    let effect = effect(&extra);
+    let (document, sidecar) = exported(&original, &effect);
+    let document = edited(&document, [0.0, 1.0, 0.5], 1, [2.5, 2.0, -0.5]);
+    let refusal = imported(&document, &sidecar, &effect).expect_err("the edit is refused");
+    assert!(
+        refusal.0.contains("recalculated-normal data"),
+        "{}",
+        refusal.0
+    );
+}
+
+/// A direction whose unit vector three other stored values give as well: (90, -20, 90).
+#[rstest]
+#[case::normal_s8n(extra(vec![element("Normal", 0, Format::S8N, 3, 12)], &[217, 107, 217, 0]))]
+#[case::normal_scmp3n(extra(vec![element("Normal", 0, Format::Scmp3N, 1, 12)], &[217, 107, 217, 0xff]))]
+#[case::tangent_s8n(extra(vec![element("Tangent", 0, Format::S8N, 4, 12)], &[217, 107, 217, 254]))]
+fn the_encoder_gives_a_direction_back_as_stored(#[case] extra: Extra) {
+    let original = model(&extra, 0);
+    let effect = effect(&extra);
+    let (document, sidecar) = exported(&original, &effect);
+    assert!(
+        sidecar.primitives[0].kept.is_empty(),
+        "no vertex keeps its bytes"
+    );
+    let imported = imported(&document, &sidecar, &effect).expect("the model imports");
+    assert_eq!(written(imported.model), written(original));
 }
 
 /// The document with `semantic`'s attribute dropped.
