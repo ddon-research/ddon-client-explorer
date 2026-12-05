@@ -27,7 +27,13 @@ struct Vertex {
 
 impl Walk<'_> {
     /// The quads of a `cGUIObjTextureSet`, each drawn as a texture quad.
-    pub(super) fn texture_set(&mut self, object: &Object, props: &Props, frame: &Frame, node: &str) {
+    pub(super) fn texture_set(
+        &mut self,
+        object: &Object,
+        props: &Props,
+        frame: &Frame,
+        node: &str,
+    ) {
         match self.set_quads(object, props, frame, node) {
             Ok(quads) => {
                 if props.int("Mask", 0) != 0 {

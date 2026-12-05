@@ -34,10 +34,7 @@ impl HermiteCurve {
     /// The curve from the 64 bytes at `bytes`' start; `None` where it is shorter.
     pub(super) fn read(bytes: &[u8]) -> Option<Self> {
         let mut points = [0.0; 16];
-        for (point, chunk) in points
-            .iter_mut()
-            .zip(bytes.get(..64)?.as_chunks::<4>().0)
-        {
+        for (point, chunk) in points.iter_mut().zip(bytes.get(..64)?.as_chunks::<4>().0) {
             *point = f32::from_le_bytes(*chunk);
         }
         Some(Self(points))
@@ -59,7 +56,10 @@ impl HermiteCurve {
     /// `MtHermiteCurve::getValue`: `y` at `xx`, clamped to 0..1. Before the first point, its
     /// `y`; from 1 on, the `y` of the first point whose `x` is 1; between two points a cubic
     /// Hermite whose tangents come from the points around them, each scaled to the span.
-    #[expect(clippy::float_cmp, reason = "the curve tests its points against 1 exactly")]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the curve tests its points against 1 exactly"
+    )]
     pub(super) fn value(&self, xx: f32) -> f32 {
         if self.x(0) >= xx {
             return self.y(0);
@@ -102,11 +102,8 @@ impl HermiteCurve {
         let t = (xx - start) / span;
         let quadratic = from.mul_add(-3.0, to * 3.0) + start_tangent * -2.0 - end_tangent;
         let cubic = (from + from) + to * -2.0 + start_tangent + end_tangent;
-        let value = from
-            + start_tangent.mul_add(
-                t,
-                quadratic.mul_add(t * t, cubic * (t * (t * t))),
-            );
+        let value =
+            from + start_tangent.mul_add(t, quadratic.mul_add(t * t, cubic * (t * (t * t))));
         value.clamp(0.0, 1.0)
     }
 }

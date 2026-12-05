@@ -272,11 +272,17 @@ impl ScreenBuilder {
         }
         for [x, y, u, v] in strip {
             for value in [x, y, 0.0] {
-                self.sections.vertices.extend_from_slice(&value.to_le_bytes());
+                self.sections
+                    .vertices
+                    .extend_from_slice(&value.to_le_bytes());
             }
-            self.sections.vertices.extend_from_slice(&0_u32.to_le_bytes());
+            self.sections
+                .vertices
+                .extend_from_slice(&0_u32.to_le_bytes());
             for value in [u, v] {
-                self.sections.vertices.extend_from_slice(&value.to_le_bytes());
+                self.sections
+                    .vertices
+                    .extend_from_slice(&value.to_le_bytes());
             }
         }
         let extend = u32::try_from(self.sections.extend_data.len()).expect("small");

@@ -47,7 +47,8 @@ impl Walk<'_> {
         for filter in ["FontFilter0", "FontFilter1"] {
             let value = props.int(filter, -1);
             if value != -1 {
-                self.report.unread(format!("font filter ({filter} {value})"));
+                self.report
+                    .unread(format!("font filter ({filter} {value})"));
             }
         }
         self.report
@@ -67,7 +68,8 @@ impl Walk<'_> {
             .map(|channel| channel / 255.0);
         let (glyphs, missing) = layout(face, &style(props, &face.font), text, box_of(props));
         if missing > 0 {
-            self.report.unread(format!("{node}: {missing} characters not in its font"));
+            self.report
+                .unread(format!("{node}: {missing} characters not in its font"));
         }
         for (at, glyph) in glyphs.into_iter().enumerate() {
             let [l, t, r, b] = glyph.rect;
@@ -154,7 +156,11 @@ fn layout(face: &FontFace, style: &Style, text: &str, bounds: [f32; 4]) -> (Vec<
         let advance = |c: &FontChar| f32::from(c.w).mul_add(sx, style.letter_space);
         let found: Vec<&FontChar> = line.iter().flatten().copied().collect();
         let line_width = found.iter().map(|c| advance(c)).sum::<f32>()
-            - if found.is_empty() { 0.0 } else { style.letter_space };
+            - if found.is_empty() {
+                0.0
+            } else {
+                style.letter_space
+            };
         let mut pen = (width - line_width).mul_add(fraction(style.layout & 0xf), left);
         for c in found {
             if !c.invisible && c.tw > 0 && c.th > 0 {

@@ -229,7 +229,8 @@ impl Canvas<'_> {
             .iter()
             .enumerate()
             .map(|(index, own)| {
-                let around = enclosing.map_or(1.0, |alpha| alpha.get(index).copied().unwrap_or(0.0));
+                let around =
+                    enclosing.map_or(1.0, |alpha| alpha.get(index).copied().unwrap_or(0.0));
                 if kind == MaskKind::AlphaAdd {
                     (around + own).min(1.0)
                 } else {

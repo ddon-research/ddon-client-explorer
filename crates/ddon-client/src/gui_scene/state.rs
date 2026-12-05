@@ -8,9 +8,9 @@
 //! keyed parameter's values are its keys' run in the pool from its `valueOffset`, one value
 //! each.
 
+use super::curve::{HermiteCurve, ease_in, ease_out, hermite};
 use crate::gui::records::{InitParam, Key, Param};
 use crate::gui::sections::Sections;
-use super::curve::{HermiteCurve, ease_in, ease_out, hermite};
 use crate::gui::values::{ControlPoint, Horizontal, Value, Vertical};
 use std::collections::BTreeMap;
 
@@ -267,12 +267,10 @@ fn offset(value: Prop, frames: f32) -> Prop {
 fn lerp(a: Prop, b: Prop, t: f32) -> Prop {
     match (a, b) {
         (Prop::Float(a), Prop::Float(b)) => Prop::Float((1.0 - t).mul_add(a, t * b)),
-        (Prop::Vector(a), Prop::Vector(b)) => {
-            Prop::Vector(std::array::from_fn(|at| (1.0 - t).mul_add(a[at], t * b[at])))
-        }
-        (Prop::Int(a), Prop::Int(b)) => {
-            Prop::Int((1.0 - t).mul_add(a as f32, t * b as f32) as i64)
-        }
+        (Prop::Vector(a), Prop::Vector(b)) => Prop::Vector(std::array::from_fn(|at| {
+            (1.0 - t).mul_add(a[at], t * b[at])
+        })),
+        (Prop::Int(a), Prop::Int(b)) => Prop::Int((1.0 - t).mul_add(a as f32, t * b as f32) as i64),
         _ => a,
     }
 }
@@ -281,12 +279,20 @@ fn lerp(a: Prop, b: Prop, t: f32) -> Prop {
 /// value where they differ in kind.
 fn lanes(values: [Prop; 4], curve: impl Fn([f32; 4]) -> f32) -> Prop {
     match values {
-        [Prop::Float(a), Prop::Float(b), Prop::Float(c), Prop::Float(d)] => {
-            Prop::Float(curve([a, b, c, d]))
-        }
-        [Prop::Vector(a), Prop::Vector(b), Prop::Vector(c), Prop::Vector(d)] => {
-            Prop::Vector(std::array::from_fn(|at| curve([a[at], b[at], c[at], d[at]])))
-        }
+        [
+            Prop::Float(a),
+            Prop::Float(b),
+            Prop::Float(c),
+            Prop::Float(d),
+        ] => Prop::Float(curve([a, b, c, d])),
+        [
+            Prop::Vector(a),
+            Prop::Vector(b),
+            Prop::Vector(c),
+            Prop::Vector(d),
+        ] => Prop::Vector(std::array::from_fn(|at| {
+            curve([a[at], b[at], c[at], d[at]])
+        })),
         [_, from, ..] => from,
     }
 }
