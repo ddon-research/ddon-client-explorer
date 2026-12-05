@@ -183,6 +183,7 @@ pub(super) fn resolver<'a>(
             cipher: archives.cipher,
             own,
         }),
+        ..Resolver::default()
     }
 }
 

@@ -156,6 +156,7 @@ fn a_model_of_an_archive_in_memory_exports_into_a_memory_sink(
         Some(Origin::OwnArchive {
             archive: ARCHIVE.to_owned(),
             record: 2,
+            differing: Vec::new(),
         })
     );
     assert_eq!(texture.missing, None);
