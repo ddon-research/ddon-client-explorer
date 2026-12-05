@@ -4,8 +4,9 @@
 
 use crate::client::{self, BuildShown, CacheState, Client, Indexed};
 use crate::content::{self, Dependency, Records, Selected};
-use crate::model3d::{self, Asked, Mesh, Orbit};
+use crate::model3d::{self, Mesh, Orbit};
 use crate::picture::{self, Decoded, Picture, View};
+use crate::sound::{self, Audio, Clip, Player};
 use crate::tree::{Filter, Folders, Row, Tree};
 use ddon_client::container::Cipher;
 use ddon_client::deps::{self, Named, Reading};
@@ -16,6 +17,22 @@ use ddon_render::Look;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// Where a loose file's selection says it is held, in place of an archive's name.
+pub const LOOSE: &str = "the native folder";
+
+/// Where what a tab asks of the selected record stands: its mesh, its sounds.
+#[derive(Debug, Clone, Default)]
+pub enum Asked<T> {
+    /// The tab has not asked for it.
+    #[default]
+    No,
+    /// A worker makes it.
+    Building,
+    /// Made: `None` for a class the tab does not show, else what it shows or why it is
+    /// refused.
+    Built(Option<Result<Arc<T>, String>>),
+}
 
 /// A job a worker runs.
 pub type Job = Box<dyn FnOnce() + Send>;
@@ -48,6 +65,8 @@ pub enum Message {
     Level(u64, u32, Decoded),
     /// The selected record's mesh; `None` for a class the 3D tab does not show.
     Mesh(u64, Option<Result<Arc<Mesh>, String>>),
+    /// The selected record's sounds; `None` for a class the sound tab does not play.
+    Sounds(u64, Option<Result<Arc<Vec<Clip>>, String>>),
 }
 
 /// The translation the Text tab names messages with.
@@ -182,11 +201,15 @@ pub struct State {
     /// How the 2D tab views the picture.
     pub view: View,
     /// The selected record's mesh for the 3D tab.
-    pub mesh: Asked,
+    pub mesh: Asked<Mesh>,
     /// The camera the 3D tab looks through, once a mesh is read.
     pub orbit: Option<Orbit>,
     /// How the 3D tab draws the mesh.
     pub look: Look,
+    /// The selected record's sounds for the sound tab.
+    pub sounds: Asked<Vec<Clip>>,
+    /// The sound tab's player.
+    pub player: Player,
     /// The notes pane's text.
     pub notes: String,
     /// The translation the Text tab names messages with.
@@ -240,6 +263,8 @@ impl State {
             mesh: Asked::No,
             orbit: None,
             look: Look::default(),
+            sounds: Asked::No,
+            player: Player::default(),
             notes: String::new(),
             translating: Translating::None,
         })
@@ -251,6 +276,11 @@ impl State {
             sender: self.sender.clone(),
             repaint: Arc::clone(&self.repaint),
         }
+    }
+
+    /// Plays the sound tab's sounds through `audio`, once the composition root opened it.
+    pub fn set_audio(&mut self, audio: Audio) {
+        self.player.set_audio(audio);
     }
 
     /// Replaces the repaint, once the window's context is known.
@@ -379,6 +409,9 @@ impl State {
                 };
                 self.mesh = Asked::Built(mesh);
             }
+            Message::Sounds(selection, sounds) if selection == self.selection => {
+                self.sounds = Asked::Built(sounds);
+            }
             _ => {}
         }
     }
@@ -466,6 +499,8 @@ impl State {
         self.view = View::default();
         self.mesh = Asked::No;
         self.orbit = None;
+        self.sounds = Asked::No;
+        self.player.choose(0);
     }
 
     /// Drops the text shown and any text a worker still makes, so it is asked again.
@@ -484,14 +519,12 @@ impl State {
         };
         self.clear_selection();
         let selection = self.selection;
-        let archive = self
-            .tree
-            .archives
-            .get(found.archive)
-            .cloned()
-            .unwrap_or_default();
+        let archive = found.archive.map_or_else(
+            || LOOSE.to_owned(),
+            |archive| self.tree.archives.get(archive).cloned().unwrap_or_default(),
+        );
         self.run(move |sender| {
-            let bytes = records.read(&found.holder).map(Arc::new);
+            let bytes = records.read_held(&found.held).map(Arc::new);
             let selected = Selected {
                 entry: found,
                 archive,
@@ -558,6 +591,23 @@ impl State {
         self.run(move |sender| {
             let mesh = model3d::of(&selected, &records).map(|built| built.map(Arc::new));
             let _ = sender.send(Message::Mesh(selection, mesh));
+        });
+    }
+
+    /// Decodes the selected record's sounds for the sound tab on a worker, where they are
+    /// not asked yet.
+    pub fn want_sounds(&mut self) {
+        if !matches!(self.sounds, Asked::No) {
+            return;
+        }
+        let (Some(selected), Some(records)) = (self.selected.clone(), self.records.clone()) else {
+            return;
+        };
+        self.sounds = Asked::Building;
+        let selection = self.selection;
+        self.run(move |sender| {
+            let sounds = sound::of(&selected, &records).map(|read| read.map(Arc::new));
+            let _ = sender.send(Message::Sounds(selection, sounds));
         });
     }
 

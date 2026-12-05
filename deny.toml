@@ -65,6 +65,10 @@ deny = [
     { crate = "eframe", wrappers = ["ddon-gui"] },
     { crate = "egui_dock", wrappers = ["ddon-gui"] },
     { crate = "rfd", wrappers = ["ddon-gui"] },
+    # The sound tab's audio device: rodio only at the window's composition root, cpal only
+    # under rodio.
+    { crate = "rodio", wrappers = ["ddon-gui"] },
+    { crate = "cpal", wrappers = ["rodio"] },
     { crate = "hound", wrappers = ["ddon-cli"] },
     { crate = "flacenc", wrappers = ["ddon-cli"] },
     { crate = "symphonia-core", wrappers = [

@@ -1,13 +1,14 @@
 //! The window over the client folder: its index from a cache, then one texture's and one
 //! message file's text, each read from its own record, and one texture and one font drawn
-//! in the 2D tab, and one model and one collision mesh built for the 3D tab and drawn.
+//! in the 2D tab, one model and one collision mesh built for the 3D tab and drawn, and one
+//! bank's waves and one stream decoded for the sound tab.
 
 use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientFolder, FsSource};
 use ddon_client_test::conformance::rom;
 use ddon_gui::client::{self, CacheFile, CacheState, Client};
-use ddon_gui::model3d::Asked;
-use ddon_gui::state::{Opening, State};
+use ddon_gui::content::Selected;
+use ddon_gui::state::{Asked, Opening, State};
 use ddon_gui::tree::{Filter, Tree};
 use ddon_render::{Renderer, View};
 use std::path::{Path, PathBuf};
@@ -104,7 +105,7 @@ fn the_tree_opens_from_the_cache_and_a_texture_and_a_message_read_as_text() {
         eprintln!(
             "conformance: window: {} ({} stored bytes): text {}",
             entry.slashed(),
-            entry.holder.info.datasize,
+            state.selected.as_ref().map_or(0, Selected::stored),
             shown.as_ref().map_or_else(
                 |why| format!("refused: {why}"),
                 |text| format!("{} bytes", text.len())
@@ -163,6 +164,7 @@ fn the_tree_opens_from_the_cache_and_a_texture_and_a_message_read_as_text() {
         assert!(images.iter().all(|image| !image.pixels.is_empty()));
     }
     three_d(&mut state);
+    sounds(&mut state);
 }
 
 /// One model and one collision mesh built for the 3D tab, each drawn where there is a
@@ -214,5 +216,61 @@ fn three_d(state: &mut State) {
             "conformance: window: 3D {entry}: {}, built in {built} ms; {drawn}",
             mesh.summary
         );
+    }
+}
+
+/// One bank's waves and one stream decoded for the sound tab, each played to PCM (decoding
+/// only: no audio device is opened).
+fn sounds(state: &mut State) {
+    for (class, glob) in [
+        ("rSoundBank", "**/em_shl_mgc.sbkr"),
+        (
+            "rSoundSourceOggVorbis",
+            "sound/stream/vo/jp/np/m_06/wave/npc_m_06_01.sngw",
+        ),
+    ] {
+        let filter = Filter {
+            class: Some(class.to_owned()),
+            glob: glob.to_owned(),
+            ..Filter::default()
+        };
+        let matching = state.tree.matching(&filter).expect("the filter applies");
+        let at = *matching.first().expect("the client holds the record");
+        let pass = Instant::now();
+        state.select(at);
+        state.receive();
+        state.want_sounds();
+        state.receive();
+        let entry = state.tree.entries[at].slashed();
+        let clips = match state.sounds.clone() {
+            Asked::Built(clips) => clips,
+            Asked::No | Asked::Building => None,
+        }
+        .expect("the sound tab plays the class")
+        .map_err(|why| format!("{entry}: {why}"))
+        .expect("the record decodes");
+        let played: Vec<String> = clips
+            .iter()
+            .filter_map(|clip| {
+                let sound = clip.sound.as_ref().ok()?;
+                Some(format!("{} ({})", clip.name, sound.summary()))
+            })
+            .collect();
+        eprintln!(
+            "conformance: window: sound {entry}: {} of {} sounds decode in {} ms: {}",
+            played.len(),
+            clips.len(),
+            pass.elapsed().as_millis(),
+            played.first().map_or("", String::as_str)
+        );
+        for clip in clips.iter() {
+            if let Err(why) = &clip.sound {
+                eprintln!(
+                    "conformance: window: sound {entry}: {} refused: {why}",
+                    clip.name
+                );
+            }
+        }
+        assert!(!played.is_empty(), "{entry}: no sound decodes");
     }
 }

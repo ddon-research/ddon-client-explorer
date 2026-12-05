@@ -6,6 +6,7 @@ mod event;
 mod export;
 mod extract;
 mod font;
+mod gui;
 mod index;
 mod inputs;
 mod npc;
@@ -104,6 +105,9 @@ enum Command {
     /// A stage's dependency tree through the client's archives.
     #[command(subcommand)]
     Stage(stage::StageCommand),
+    /// A screen's dependency tree through the client's archives.
+    #[command(subcommand)]
+    Gui(gui::GuiCommand),
     /// Export a non-player character as the game draws it, from the client's archives alone.
     #[command(subcommand)]
     Npc(npc::NpcCommand),
@@ -261,6 +265,7 @@ where
         Command::Collision(command) => collision::run(&command, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Stage(command) => stage::run(&command, context, given, out)?,
+        Command::Gui(command) => gui::run(&command, context, out)?,
         Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,

@@ -4,8 +4,8 @@
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
-use crate::model3d::{self, Asked, Kind, Mesh, Orbit};
-use crate::state::State;
+use crate::model3d::{self, Kind, Mesh, Orbit};
+use crate::state::{Asked, State};
 use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Sense, Ui, WidgetInfo};

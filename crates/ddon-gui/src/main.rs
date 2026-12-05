@@ -23,6 +23,7 @@ fn main() -> eframe::Result {
         Box::new(move |creation| {
             let mut explorer = Explorer::new(spawn, repaint)?;
             explorer.attach_device(creation.wgpu_render_state.as_ref());
+            explorer.state.set_audio(platform::audio());
             let context = creation.egui_ctx.clone();
             explorer
                 .state

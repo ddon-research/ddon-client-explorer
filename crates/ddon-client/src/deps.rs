@@ -11,15 +11,25 @@
 //!   reads; a layout's object unit is a record of the object parameter table, whose resources
 //!   [`record_references`] reads.
 //!
+//! - A screen (`rGUI`) names its textures, fonts, messages, included screens and general
+//!   resources, and a font (`rGUIFont`) its texture pages: the `gui` module reads them.
+//!
 //! Every other class names nothing here.
 
+mod gui;
 mod stage;
 
+pub use gui::{
+    LANGUAGE_SHORT_NAMES, PLATFORM_NAMES, language_path, loaded_variant, platform_name,
+    platform_path,
+};
 pub use stage::{OM_PARAM, record_references};
 
 use crate::core::Resource;
 use crate::core::model;
 use crate::dti::{ResPathId, class_of, extension_of, type_id_of_class};
+use crate::gui::Gui;
+use crate::gui_font::GuiFont;
 use crate::material::{Material, Materials, TextureData};
 use crate::model::ModelFile;
 use crate::montage::ModelMontage;
@@ -245,6 +255,56 @@ pub enum Edge {
         /// The resource type's name.
         name: String,
     },
+    /// A screen's texture (`nGUI::TEXTURE`), by its id.
+    GuiTexture {
+        /// The record's `id`.
+        id: u32,
+    },
+    /// A screen's font (`nGUI::FONT`), by its id.
+    GuiFont {
+        /// The record's `id`.
+        id: u32,
+    },
+    /// A font's texture page, by its number.
+    FontPage {
+        /// The page's number, from 0.
+        index: u32,
+    },
+    /// A screen's message file (`nGUI::MESSAGE`), by its id.
+    GuiMessage {
+        /// The record's `id`.
+        id: u32,
+    },
+    /// A screen a screen includes (`nGUI::GUIRESOURCE`), by its id.
+    GuiResource {
+        /// The record's `id`.
+        id: u32,
+    },
+    /// A screen's resource of any class (`nGUI::GENERALRESOURCE`), by its id and its class's
+    /// DTI id.
+    GuiGeneral {
+        /// The record's `id`.
+        id: u32,
+        /// The record's `dtiId`.
+        dti: u32,
+    },
+}
+
+impl Edge {
+    /// Whether the edge is a screen's or a font's, whose resource the game takes from what is
+    /// already loaded where it can: which copy that is depends on what is loaded, so every
+    /// holder is compared.
+    pub fn is_gui(&self) -> bool {
+        matches!(
+            self,
+            Self::GuiTexture { .. }
+                | Self::GuiFont { .. }
+                | Self::FontPage { .. }
+                | Self::GuiMessage { .. }
+                | Self::GuiResource { .. }
+                | Self::GuiGeneral { .. }
+        )
+    }
 }
 
 impl fmt::Display for Edge {
@@ -287,6 +347,12 @@ impl fmt::Display for Edge {
             Self::BodyPreset { part } => write!(f, "body preset {part}"),
             Self::ArchiveList => f.write_str("archive list"),
             Self::ListNode { name } => f.write_str(name),
+            Self::GuiTexture { id } => write!(f, "gui texture {id}"),
+            Self::GuiFont { id } => write!(f, "gui font {id}"),
+            Self::FontPage { index } => write!(f, "page {index}"),
+            Self::GuiMessage { id } => write!(f, "gui message {id}"),
+            Self::GuiResource { id } => write!(f, "gui screen {id}"),
+            Self::GuiGeneral { id, dti } => write!(f, "gui resource {id} {dti:08x}"),
         }
     }
 }
@@ -366,6 +432,14 @@ pub enum ReferenceError {
         /// The table's class.
         table: &'static str,
     },
+    /// A record names a string the file's string pool does not hold.
+    #[error("{record}'s path at {offset:#x} is past the string pool")]
+    NoString {
+        /// The record.
+        record: &'static str,
+        /// The string's offset in the pool.
+        offset: u32,
+    },
 }
 
 /// Whether a file of class `type_id` names resources [`references`] reads.
@@ -376,6 +450,8 @@ pub fn names_references(type_id: u32) -> bool {
         StageInfo::CLASS,
         Scheduler::CLASS,
         StageLayout::CLASS,
+        Gui::CLASS,
+        GuiFont::CLASS,
     ]
     .into_iter()
     .any(|class| type_id_of_class(class) == Some(type_id))
@@ -393,6 +469,8 @@ pub fn references(
         Some(StageInfo::CLASS) => stage::stage_info(file.bytes, reading.layout)?,
         Some(Scheduler::CLASS) => stage::scheduler(file.bytes, reading.layout)?,
         Some(StageLayout::CLASS) => stage::layout(file, reading.layout)?,
+        Some(Gui::CLASS) => gui::screen(file.bytes, reading.layout)?,
+        Some(GuiFont::CLASS) => gui::font(file.bytes, reading.layout)?,
         _ => Vec::new(),
     };
     references.sort();

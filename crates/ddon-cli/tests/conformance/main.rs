@@ -32,4 +32,5 @@ families!(
     texture,
     dependencies,
     stage_deps,
+    gui_deps,
 );

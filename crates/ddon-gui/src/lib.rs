@@ -13,6 +13,7 @@
 //! - [`palette`]: the command palette's matches.
 //! - [`picture`]: what the 2D tab shows of a texture or a font, and how it is viewed.
 //! - [`model3d`]: what the 3D tab shows of a model or a collision, and its orbit camera.
+//! - [`sound`]: what the sound tab plays of a wave, a stream or a bank, and its player.
 //! - [`state`]: the window's state and its jobs.
 //! - [`ui`]: the window drawn.
 //! - [`view3d`]: the 3D tab drawn on the window's graphics device.
@@ -22,8 +23,10 @@ pub mod content;
 pub mod model3d;
 pub mod palette;
 pub mod picture;
+pub mod sound;
 pub mod state;
 pub mod tree;
 pub mod ui;
 mod view2d;
 pub mod view3d;
+mod viewsound;
