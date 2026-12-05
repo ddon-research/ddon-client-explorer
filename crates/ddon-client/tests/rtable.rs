@@ -1,12 +1,8 @@
 //! The `rTable` classes and the tables declared in the `rAcquirement` namespace: a file with no
 //! record, one or many reads and writes back with the count the writer computes; another
 //! version is kept as bytes; a wrong magic is refused; the field table places the header.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::tbl2::types::{Array, Bool, F32, List};

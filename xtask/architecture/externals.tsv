@@ -2,15 +2,15 @@
 # dev-dependency aside), so a thread pool, a file walk or a format library stays in its
 # adapter; tab-separated, the crates space-separated.
 # crate	the workspace crates that may depend on it
-rayon	ddon-client-fs ddon-cli
+rayon	ddon-client-fs ddon-cli ddon-client-test
 walkdir	ddon-client-fs ddon-cli xtask
 clap	ddon-cli xtask
 globset	ddon-cli
 which	ddon-cli
-image	ddon-cli ddon-export xtask
+image	ddon-cli ddon-client-test ddon-export xtask
 image_dds	ddon-export
 texpresso	ddon-export
-gltf	ddon-cli ddon-export ddon-render
+gltf	ddon-cli ddon-client-test ddon-export ddon-render
 wgpu	ddon-render
 hound	ddon-cli
 flacenc	ddon-cli

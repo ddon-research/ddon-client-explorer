@@ -104,3 +104,4 @@ pub fn ddon_client_fs::read_range(&std::path::Path, u64, usize) -> core::io::err
 pub fn ddon_client_fs::relative_path(&str) -> core::result::Result<std::path::PathBuf, ddon_client_fs::EscapingPath>
 pub fn ddon_client_fs::stamps(&ddon_client_fs::FsSource, &[ddon_client_api::SourceName]) -> alloc::vec::Vec<(ddon_client_api::SourceName, ddon_client_api::Stamp)>
 pub fn ddon_client_fs::verify_archives<R>(&[std::path::PathBuf], R, &ddon_client::container::cipher::Cipher, ddon_client::container::verify::Recompression) -> ddon_client_fs::ArchiveReport where R: core::ops::function::Fn(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>> + core::marker::Sync
+pub fn ddon_client_fs::walk(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>

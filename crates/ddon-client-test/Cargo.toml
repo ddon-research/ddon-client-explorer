@@ -1,0 +1,36 @@
+[package]
+name = "ddon-client-test"
+description = "What the Dragon's Dogma Online client crates' tests share: schema-written fixtures, a synthetic client in memory, a counting byte source, the byte-source conformance suite and the client folder's conformance support"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories = ["development-tools::testing", "game-development"]
+readme = "README.md"
+# A dev-dependency of the workspace's crates only.
+publish = false
+
+[dependencies]
+ddon-client.workspace = true
+ddon-client-api.workspace = true
+ddon-client-fs.workspace = true
+ddon-export = { workspace = true, optional = true }
+gltf = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# The model fixtures: a model exported to glTF and imported back, and the colour mask's
+# effect and material file.
+model = ["dep:ddon-export", "ddon-export/model", "dep:gltf", "dep:image"]
+
+[dev-dependencies]
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

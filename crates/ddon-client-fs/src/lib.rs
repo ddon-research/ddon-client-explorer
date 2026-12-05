@@ -33,6 +33,7 @@
 mod archives;
 mod source;
 mod version;
+mod walk;
 
 pub use archives::{
     ARCHIVE_EXTENSION, ArchiveReport, EscapingPath, Finding, Tally, archive_paths, entry_file,
@@ -49,6 +50,7 @@ pub use ddon_client::resolve::{
 };
 pub use source::{FsSource, read_range, stamps};
 pub use version::{BuildError, VERSION_LIST, VersionList};
+pub use walk::walk;
 
 use std::ffi::OsString;
 use std::fmt;

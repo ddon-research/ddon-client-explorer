@@ -21,7 +21,9 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
-use xtask::check::{ConformanceStep, Selection, Step, Suite, check_plan, conformance_step};
+use xtask::check::{
+    ConformanceStep, Selection, Step, Suite, check_plan, conformance_packages, conformance_step,
+};
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
 use xtask::guards;
@@ -62,7 +64,7 @@ enum Task {
     /// client folder; without it they are `unavailable`, and the command says so. With no
     /// filter it runs every test in release, the milestone rows included: the milestone run.
     Conformance {
-        /// A family (a module of `crates/ddon-cli/tests/conformance`, which selects that
+        /// A family (a module of a crate's `tests/conformance`, which selects that
         /// module's tests alone) or a part of a test's name.
         filters: Vec<String>,
     },
@@ -190,7 +192,20 @@ fn step(name: &str, task: Task) -> Result<()> {
 /// lists its tests, the run's first line counts those selected, and cargo runs them. Without
 /// the client folder, the line that says they are unavailable.
 fn conformance(root: &Path, filters: &[String]) -> Result<()> {
-    let listing = match conformance_step(&ddon_client_fs::ClientFolder::from_env(), filters) {
+    let metadata = listed(
+        root,
+        &["metadata", "--format-version", "1", "--no-deps", "--locked"].map(str::to_owned),
+    )?;
+    let packages: Vec<(String, PathBuf)> = xtask::architecture::packages(&metadata)?
+        .into_iter()
+        .map(|package| (package.name, package.dir))
+        .collect();
+    let packages = conformance_packages(&packages, Path::is_file);
+    let listing = match conformance_step(
+        &ddon_client_fs::ClientFolder::from_env(),
+        filters,
+        &packages,
+    ) {
         ConformanceStep::List(listing) => listing,
         ConformanceStep::Unavailable(line) => {
             eprintln!("xtask: {line}");
@@ -202,7 +217,7 @@ fn conformance(root: &Path, filters: &[String]) -> Result<()> {
         &listed(root, &listing.every)?,
         &listed(root, &listing.milestone)?,
     );
-    let selection = Selection::of(filters, &suite)?;
+    let selection = Selection::of(filters, &suite, &packages)?;
     eprintln!("xtask: {}", selection.line);
     let cargo: Vec<&str> = selection.cargo.iter().map(String::as_str).collect();
     let outcome = tool(root, "cargo", &cargo, ClientEnv::Inherit);

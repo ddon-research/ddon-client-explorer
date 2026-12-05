@@ -4,7 +4,7 @@
 //! byte and have every Ogg page checked, and a sample of them decodes to WAV. A sub-mixer and a
 //! weapon's hit sounds are each read from a named file and written back.
 
-use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, format_of, run_cli};
+use crate::support::{Stripped, every_file_writes_back_stripped, format_of, run_cli};
 use crate::support::{rom, shown, walked};
 use ddon_cli::verify;
 use ddon_client::Layout;
@@ -18,19 +18,6 @@ use ddon_client::sound_sub_mixer::SoundSubMixer;
 use ddon_client::stream_request::SoundStreamRequest;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &[
-        "rSoundBank",
-        "rSoundRequest",
-        "rSoundStreamRequest",
-        "rSoundSubMixer",
-        "rSoundHitInfo",
-    ],
-    same_crossed: &["rSoundSubMixer", "rSoundHitInfo"],
-    beside_rom: &[OggVorbis::CLASS],
-    ..FamilyInfo::NONE
-};
 
 /// One wave in this many is converted, each file name once.
 const WAVE_SAMPLE: usize = 40;

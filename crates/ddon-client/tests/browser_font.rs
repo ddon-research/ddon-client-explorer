@@ -1,16 +1,8 @@
 //! rBrowserFont: a font reads and writes back with the size the writer computes, a short file is
 //! refused, another version is kept as bytes, and the texture's view gives each slot its code
 //! and cell and each texel's four pages, high byte first.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-#[expect(
-    dead_code,
-    reason = "with_version sets the word after a magic, and this class starts with its version"
-)]
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::browser_font::{
     BrowserFont, BrowserFontData, GlyphCell, NOT_THE_TEXTURE, PAGES, SIDE, cell_of, code_of,

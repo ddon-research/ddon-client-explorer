@@ -2,14 +2,8 @@
 //! `specular` written over the material's `$Globals.fAlbedoColor` and `fSpecularColor` before
 //! the colour mask's bake, and the document unchanged where the set names no material it has;
 //! the burn map's program baked with the set's albedo.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-#[expect(dead_code, reason = "the rows here apply no montage's colour sets")]
-mod colour_fixture;
-mod model_fixture;
+use ddon_client_test::fixture::colour as colour_fixture;
 
 use colour_fixture::{
     Applied, base_red, buffer, effect_with, exported, exported_with, kept, materials_of, object,

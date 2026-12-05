@@ -4,10 +4,10 @@
 //! primitives are counted by input layout.
 
 use crate::support::{FamilyInfo, walked};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::model::{Model, ModelFile};
-use ddon_client::shader::{Effect, Shader};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::model::{Model, ModelFile};
+use ddon_schema::shader::{Effect, Shader};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -54,12 +54,12 @@ impl Tally {
 #[test]
 #[ignore = "milestone: every model's primitives"]
 fn every_primitive_decodes_and_encodes_back() {
-    use rayon::prelude::*;
+    use ddon_client_test::conformance::rayon::prelude::*;
     let Some((rom, paths)) = walked() else {
         return;
     };
     let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let Ok(bytes) = std::fs::read(native.join(EFFECT)) else {
+    let Ok(bytes) = crate::support::read(native.join(EFFECT)) else {
         eprintln!("conformance: vertices unavailable (no {EFFECT} beside rom)");
         return;
     };
@@ -72,7 +72,7 @@ fn every_primitive_decodes_and_encodes_back() {
     let tally = models
         .par_iter()
         .map(|path| {
-            let bytes = std::fs::read(path).expect("the model reads");
+            let bytes = crate::support::read(path).expect("the model reads");
             let mut tally = Tally::default();
             if let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) {
                 let shown = path.strip_prefix(&rom).unwrap_or(path).display();
@@ -130,9 +130,9 @@ fn one(
     index: usize,
     effect: &Effect,
     tally: &mut Tally,
-) -> Result<(), ddon_client::Error> {
+) -> Result<(), ddon_schema::Error> {
     let primitive = &model.primitives[index];
-    let layout = primitive.inputlayout & ddon_client::model::vertex::HANDLE_INDEX;
+    let layout = primitive.inputlayout & ddon_schema::model::vertex::HANDLE_INDEX;
     let object = usize::try_from(layout).ok().and_then(|index| effect.objects.get(index));
     let name = object
         .and_then(Option::as_ref)
@@ -146,7 +146,7 @@ fn one(
     let vertices = model.vertices(index, effect, Layout::Pc)?;
     let stored = &model.vertices[primitive.vertex_range()?];
     if vertices.encode(u16::from(primitive.vertex_stride))? != stored {
-        return Err(ddon_client::Error::Invalid {
+        return Err(ddon_schema::Error::Invalid {
             what: "a primitive's vertices",
             why: "they encode back to other bytes",
         });
@@ -157,7 +157,7 @@ fn one(
     }
     for element in &vertices.elements {
         if element.element.sindex != 0
-            || element.element.sname.as_ref().map(ddon_client::Text::as_bytes) != Some(b"Normal")
+            || element.element.sname.as_ref().map(ddon_schema::Text::as_bytes) != Some(b"Normal")
         {
             continue;
         }

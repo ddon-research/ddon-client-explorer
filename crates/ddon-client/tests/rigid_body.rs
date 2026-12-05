@@ -1,12 +1,8 @@
 //! rRigidBody: its rigid bodies, geometries and each geometry's parameters round-trip in both
 //! layouts, the header packs its counts, parameters other than the geometries take are refused,
 //! and a malformed file is refused in each layout.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus, Word};
 use ddon_client::rigid_body::{

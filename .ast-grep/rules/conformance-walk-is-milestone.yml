@@ -3,7 +3,7 @@ message: "A conformance test that calls `walked()` walks every file of the clien
 language: rust
 severity: error
 files:
-  - "crates/ddon-cli/tests/conformance/**/*.rs"
+  - "crates/*/tests/conformance/**/*.rs"
 rule:
   all:
     - kind: function_item

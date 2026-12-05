@@ -1,23 +1,23 @@
 //! The import tests' shared steps: a model exported to glTF and imported back, a
 //! document edited in its JSON and binary chunk, and the written model read back.
 
-use crate::model_fixture::{Extra, element, extra};
-use ddon_cli::model::{
-    Container, ImportError, ImportSource, Imported, Sidecar, Source, export, import,
-};
+use crate::fixture::model::{Extra, element, extra};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::Effect;
+use ddon_export::model::{
+    Container, ImportError, ImportSource, Imported, Sidecar, Source, export, import,
+};
 use gltf::json::accessor::{ComponentType, GenericComponentType, Type};
 use gltf::json::mesh::Semantic;
 use gltf::json::validation::{Checked, USize64};
 
 /// A model's glTF document (a `.glb`) and its sidecar, through the sidecar's JSON.
-pub(crate) fn exported(model: &Model, effect: &Effect) -> (Vec<u8>, Sidecar) {
+pub fn exported(model: &Model, effect: &Effect) -> (Vec<u8>, Sidecar) {
     let no_texture =
-        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
+        |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model,
         layout: Layout::Pc,
@@ -31,7 +31,8 @@ pub(crate) fn exported(model: &Model, effect: &Effect) -> (Vec<u8>, Sidecar) {
     (exported.document, sidecar)
 }
 
-pub(crate) fn imported(
+/// The model imported from a glTF `document` and its `sidecar`, over `effect`'s layouts.
+pub fn imported(
     document: &[u8],
     sidecar: &Sidecar,
     effect: &Effect,
@@ -45,14 +46,15 @@ pub(crate) fn imported(
     })
 }
 
-pub(crate) fn written(model: Model) -> Vec<u8> {
+/// The model written in the PC layout.
+pub fn written(model: Model) -> Vec<u8> {
     ModelFile::V210(model)
         .write(Layout::Pc)
         .expect("the model writes")
 }
 
 /// A skinned vertex: four joints (U8) and four weights (U8N).
-pub(crate) fn skinned() -> Extra {
+pub fn skinned() -> Extra {
     extra(
         vec![
             element("Joint", 0, Format::U8, 4, 12),
@@ -63,7 +65,7 @@ pub(crate) fn skinned() -> Extra {
 }
 
 /// The glTF document with `edit` applied to its JSON and binary chunk.
-pub(crate) fn rewritten(
+pub fn rewritten(
     document: &[u8],
     edit: impl FnOnce(&mut gltf::json::Root, &mut Vec<u8>),
 ) -> Vec<u8> {
@@ -124,7 +126,7 @@ fn replace_accessor(
 
 /// Vertex 0 moved to `moved` and `added` copies of vertex 2 after the three, the last of them
 /// at `last`; the indices the triangle and one more, of vertices 2, 1 and the last.
-pub(crate) fn edited(document: &[u8], moved: [f32; 3], added: usize, last: [f32; 3]) -> Vec<u8> {
+pub fn edited(document: &[u8], moved: [f32; 3], added: usize, last: [f32; 3]) -> Vec<u8> {
     rewritten(document, |root, blob| {
         let attributes: Vec<(Semantic, usize)> = root.meshes[0].primitives[0]
             .attributes
@@ -194,7 +196,7 @@ pub(crate) fn edited(document: &[u8], moved: [f32; 3], added: usize, last: [f32;
 }
 
 /// The model `bytes` read back.
-pub(crate) fn read_back(bytes: &[u8]) -> Model {
+pub fn read_back(bytes: &[u8]) -> Model {
     match ModelFile::read(bytes, Layout::Pc) {
         Ok(ModelFile::V210(model)) => Some(model),
         _ => None,

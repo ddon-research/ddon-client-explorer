@@ -4,7 +4,7 @@
 //! folder alone, every missing resource drawn at run time and every document valid.
 
 use crate::model_gltf::scene;
-use crate::support::{FamilyInfo, PC, archive_names, walked};
+use crate::support::{PC, archive_names, walked};
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
@@ -22,8 +22,6 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// A node's edge kind, for the counts.
 fn kind(edge: Option<&Edge>) -> &'static str {

@@ -4,7 +4,7 @@
 //! hold compared by content, and named models export with every texture found or drawn at run
 //! time.
 
-use crate::support::{FamilyInfo, PC, archive_names, walked};
+use crate::support::{PC, archive_names, walked};
 use ddon_cli::model::{Container, Source, TextureOrigin, export};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
@@ -22,8 +22,6 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The client's archive index and how its archives read.
 struct Client {

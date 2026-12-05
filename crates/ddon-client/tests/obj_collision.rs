@@ -1,11 +1,7 @@
 //! rObjCollision: its three tables, rCollNode's records with their geometry tables, its
 //! versions, the refusal of an embedded table of another version, and its field table.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::obj_collision::{self, CollNode, CollNodes, CollisionTables, ObjCollision};

@@ -12,7 +12,7 @@ mod stage;
 mod tree;
 
 pub use cache::{CacheError, CachedBuild, Rescan, TableCache};
-pub use ddon_client_api::{ByteSource, ClientBuild, Counted, ResourceIndex, SourceName, Stamp};
+pub use ddon_client_api::{ByteSource, ClientBuild, ResourceIndex, SourceName, Stamp};
 pub use entry::EntryReader;
 pub use stage::{layouts, object_table, stage_infos};
 pub use tree::TreeEntries;

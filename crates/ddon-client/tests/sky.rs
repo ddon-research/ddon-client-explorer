@@ -1,12 +1,8 @@
 //! rSky and rStarCatalog: version 6's sky and version 0's star table read and write back, the
 //! star count computed by the writer, a cut file, a count past the end and a trailing byte are
 //! refused, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::Text;
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};

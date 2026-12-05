@@ -8,7 +8,7 @@
 mod colors;
 pub(crate) mod scene;
 
-use crate::support::{FamilyInfo, walked};
+use crate::support::walked;
 use scene::{Census, Scene};
 use ddon_cli::model::{Container, ImportSource, Sidecar, Source, export, import};
 use ddon_client::Layout;
@@ -18,9 +18,6 @@ use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::Shader;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-/// The glTF export adds no class to the whole folder's checks.
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The effect file's path under a client's native folder.
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";

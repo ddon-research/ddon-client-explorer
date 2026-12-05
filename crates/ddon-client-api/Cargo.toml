@@ -20,6 +20,7 @@ ddon-schema-api.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+ddon-client-test.workspace = true
 rstest.workspace = true
 
 [lints]

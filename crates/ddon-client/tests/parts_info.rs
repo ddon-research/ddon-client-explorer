@@ -1,11 +1,7 @@
 //! rPlPartsInfo and rEquipPartsInfo: their lists round-trip in both layouts with every start
 //! derived, a file laid out otherwise is refused, and a list the format cannot hold is refused.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource};
 use ddon_client::parts_info::{EquipPartsInfo, PartList, PartsTable, PlPartsInfo};

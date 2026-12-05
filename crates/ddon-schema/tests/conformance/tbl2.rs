@@ -4,9 +4,9 @@
 //! each read from a named file and written back.
 
 use crate::support::{FamilyInfo, rom};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::tbl2::{
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::tbl2::{
     CPawnActInterBaseByDti, CPrioThkCmdByDti, CWeatherScriptCmdByDti, PawnAIAction,
     PriorityThink, WeatherInfoTbl,
 };
@@ -22,7 +22,7 @@ fn the_weather_table_gives_its_commands_by_class_and_writes_back() {
     let Some(rom) = rom() else {
         return;
     };
-    let bytes = std::fs::read(rom.join("weather/scr/sky/weathertbl.wta")).expect("reads");
+    let bytes = crate::support::read(rom.join("weather/scr/sky/weathertbl.wta")).expect("reads");
     let model = WeatherInfoTbl::read(&bytes, Layout::Pc).expect("reads");
     let records = match &model {
         WeatherInfoTbl::V16(table) => table.records.as_slice(),
@@ -63,7 +63,7 @@ fn the_pawns_actions_give_their_interfaces_and_write_back() {
     let Some(rom) = rom() else {
         return;
     };
-    let bytes = std::fs::read(rom.join("pawn/pw/pwact_tbl.paa")).expect("reads");
+    let bytes = crate::support::read(rom.join("pawn/pw/pwact_tbl.paa")).expect("reads");
     let model = PawnAIAction::read(&bytes, Layout::Pc).expect("reads");
     let records = match &model {
         PawnAIAction::V68(table) => table.records.as_slice(),
@@ -97,7 +97,7 @@ fn the_pawns_priorities_give_their_commands_and_write_back() {
     let Some(rom) = rom() else {
         return;
     };
-    let bytes = std::fs::read(rom.join("pawn/pw/priothk.ptk")).expect("reads");
+    let bytes = crate::support::read(rom.join("pawn/pw/priothk.ptk")).expect("reads");
     let model = PriorityThink::read(&bytes, Layout::Pc).expect("reads");
     let codes = match &model {
         PriorityThink::V47(table) => table.records.as_slice(),

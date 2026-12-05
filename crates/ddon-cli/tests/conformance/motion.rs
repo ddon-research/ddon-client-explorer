@@ -5,8 +5,8 @@
 //! their lengths, and a joint turned by 10 degrees decodes back within its codec's step.
 
 use crate::motion_gltf::{edit_channel, node_numbered, walk};
-use crate::parts::{has_extension, listed};
-use crate::support::{FamilyInfo, shown, walked};
+use crate::support::{has_extension, listed};
+use crate::support::{shown, walked};
 use ddon_cli::model::{self, Container, Source};
 use ddon_cli::motion::{
     self, ExportOptions, Exported, ImportSource, Imported, ListSource, ModelDocument, Outcome,
@@ -27,11 +27,6 @@ use ddon_client::motion_list::{MotionList, Motions};
 use ddon_client::motion_list::region::MotionBlock;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rMotionList", "rScheduler"],
-    ..FamilyInfo::NONE
-};
 
 /// One codec's keys over the folder.
 #[derive(Default)]

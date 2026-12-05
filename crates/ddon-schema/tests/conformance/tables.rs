@@ -6,14 +6,14 @@
 //! each read from a named file and written back.
 
 use crate::support::{FamilyInfo, rom, shown};
-use ddon_client::Layout;
-use ddon_client::ability_list::AbilityList;
-use ddon_client::archive_list::{ArchiveListArray, tag_id, target_tag_no};
-use ddon_client::core::Resource;
-use ddon_client::magic_command::MagicCommandList;
-use ddon_client::npc_ledger_list::NpcLedgerList;
-use ddon_client::sound_boss_bgm::SoundBossBgm;
-use ddon_client::stamina_dec_tbl::StaminaDecTbl;
+use ddon_schema::Layout;
+use ddon_schema::ability_list::AbilityList;
+use ddon_schema::archive_list::{ArchiveListArray, tag_id, target_tag_no};
+use ddon_schema::core::Resource;
+use ddon_schema::magic_command::MagicCommandList;
+use ddon_schema::npc_ledger_list::NpcLedgerList;
+use ddon_schema::sound_boss_bgm::SoundBossBgm;
+use ddon_schema::stamina_dec_tbl::StaminaDecTbl;
 
 // The classes, counted by version status; the stamina table, the ledger, the boss music, the
 // abilities and the chant commands cross to the PS4 and back.
@@ -49,7 +49,7 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
     for object in OBJECTS {
         let tag = tag_id(object);
         let path = rom.join(format!("ala/ala/{:02x}.ala", target_tag_no(tag)));
-        let Ok(bytes) = std::fs::read(&path) else {
+        let Ok(bytes) = crate::support::read(&path) else {
             eprintln!("conformance: tables: {object}: unavailable, no {}", path.display());
             continue;
         };
@@ -84,11 +84,11 @@ fn an_object_s_archive_is_named_by_its_archive_list() {
 
 #[test]
 fn the_sound_curve_sets_give_their_elements_and_write_back() {
-    use ddon_client::sound_set::{SoundCurveSet, SoundDirectionalSet};
+    use ddon_schema::sound_set::{SoundCurveSet, SoundDirectionalSet};
     let Some(rom) = rom() else {
         return;
     };
-    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let read = |file: &str| crate::support::read(rom.join(file)).expect("reads");
     let bytes = read("sound/sound_common/sound/set/cv/snd_int_di_set.sdsr");
     let model = SoundDirectionalSet::read(&bytes, Layout::Pc).expect("reads");
     let set = match &model {
@@ -121,12 +121,12 @@ fn the_sound_curve_sets_give_their_elements_and_write_back() {
 
 #[test]
 fn a_rigid_body_file_gives_each_geometry_s_parameters_and_writes_back() {
-    use ddon_client::rigid_body::RigidBody;
+    use ddon_schema::rigid_body::RigidBody;
     let Some(rom) = rom() else {
         return;
     };
     let file = "om/om513000/obj/om/om513000/etc/om513000.rbd";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = RigidBody::read(&bytes, Layout::Pc).expect("reads");
     let bodies = model.bodies().expect("the season 2 version");
     // One rigid body with two geometries, of types 9 and 5: seven parameters and four.
@@ -142,7 +142,7 @@ fn a_jobs_stamina_table_gives_its_lists_and_writes_back() {
         return;
     };
     let file = "job01/obj/pl/pl000000/param/stamina/job01.sdt";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = StaminaDecTbl::read(&bytes, Layout::Pc).expect("reads");
     let lists = match &model {
         StaminaDecTbl::V5(table) => Some(&table.lists.0),
@@ -164,7 +164,7 @@ fn the_npc_ledger_gives_its_npcs_and_writes_back() {
         return;
     };
     let file = "npc/npc_common/etc/npc/npc.nll";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = NpcLedgerList::read(&bytes, Layout::Pc).expect("reads");
     let items = match &model {
         NpcLedgerList::V6(ledger) => Some(&ledger.items.0),
@@ -183,12 +183,12 @@ fn the_npc_ledger_gives_its_npcs_and_writes_back() {
 
 #[test]
 fn a_float_table_and_the_language_converter_give_their_records_and_write_back() {
-    use ddon_client::free_f32_tbl::FreeF32Tbl;
-    use ddon_client::language_res_id::LanguageResIdConverter;
+    use ddon_schema::free_f32_tbl::FreeF32Tbl;
+    use ddon_schema::language_res_id::LanguageResIdConverter;
     let Some(rom) = rom() else {
         return;
     };
-    let bytes = std::fs::read(rom.join("game_common/pw/pw_info.f2p")).expect("reads");
+    let bytes = crate::support::read(rom.join("game_common/pw/pw_info.f2p")).expect("reads");
     let model = FreeF32Tbl::read(&bytes, Layout::Pc).expect("reads");
     let counts = match &model {
         FreeF32Tbl::V2(table) => Some((table.tags.0.len(), table.values.len())),
@@ -197,7 +197,7 @@ fn a_float_table_and_the_language_converter_give_their_records_and_write_back() 
     // 92 tags over 120 floats.
     assert_eq!(counts, Some((92, 120)));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
-    let bytes = std::fs::read(rom.join("lng_jpn/lng/lng_jpn.lrc")).expect("reads");
+    let bytes = crate::support::read(rom.join("lng_jpn/lng/lng_jpn.lrc")).expect("reads");
     let model = LanguageResIdConverter::read(&bytes, Layout::Pc).expect("reads");
     let resources = match &model {
         LanguageResIdConverter::V1(converter) => converter.resources.len(),
@@ -209,15 +209,15 @@ fn a_float_table_and_the_language_converter_give_their_records_and_write_back() 
 
 #[test]
 fn the_npc_motion_and_talk_lists_give_their_records_and_write_back() {
-    use ddon_client::emote_group::EmoteGroup;
-    use ddon_client::npc_emo_my_room::NpcEmoMyRoom;
-    use ddon_client::npc_mot_my_room::NpcMotMyRoom;
-    use ddon_client::npc_motion_set::NpcMotionSet;
-    use ddon_client::partner_pawn_talk::PartnerPawnTalk;
+    use ddon_schema::emote_group::EmoteGroup;
+    use ddon_schema::npc_emo_my_room::NpcEmoMyRoom;
+    use ddon_schema::npc_mot_my_room::NpcMotMyRoom;
+    use ddon_schema::npc_motion_set::NpcMotionSet;
+    use ddon_schema::partner_pawn_talk::PartnerPawnTalk;
     let Some(rom) = rom() else {
         return;
     };
-    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let read = |file: &str| crate::support::read(rom.join(file)).expect("reads");
     let bytes = read("MyRoom/etc/npc/EmoteGroup.peg");
     let model = EmoteGroup::read(&bytes, Layout::Pc).expect("reads");
     let groups: Vec<usize> = match &model {
@@ -275,7 +275,7 @@ fn the_boss_music_the_abilities_and_the_chant_commands_give_their_records_and_wr
     let Some(rom) = rom() else {
         return;
     };
-    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let read = |file: &str| crate::support::read(rom.join(file)).expect("reads");
     let bytes = read("sound/sound_game_common/sound/stream/bgm/bgm_battle/sound_boss_bgm.sbb");
     let model = SoundBossBgm::read(&bytes, Layout::Pc).expect("reads");
     let bgms = match &model {

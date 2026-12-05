@@ -4,11 +4,11 @@
 //! their buffers and write back.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, rom};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::deform_weight_map::DeformWeightMap;
-use ddon_client::model::ModelFile;
-use ddon_client::swing_model::SwingModel;
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::deform_weight_map::DeformWeightMap;
+use ddon_schema::model::ModelFile;
+use ddon_schema::swing_model::SwingModel;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
@@ -45,7 +45,7 @@ fn a_deform_weight_map_gives_its_levels_and_writes_back() {
         return;
     };
     let file = "equip_preset_coordinate02/obj/ab/ab210020/model/ab210020_01.dwm";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = DeformWeightMap::read(&bytes, Layout::Pc).expect("reads");
     let levels: Vec<_> = match &model {
         DeformWeightMap::V53(body) => body
@@ -66,7 +66,7 @@ fn a_swing_model_gives_its_buffers_and_writes_back() {
         return;
     };
     let file = "om/om500034/obj/om/om500030/etc/om500034_s00.swm";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = SwingModel::read(&bytes, Layout::Pc).expect("reads");
     let buffers = match &model {
         SwingModel::V3805(swing) => Some((

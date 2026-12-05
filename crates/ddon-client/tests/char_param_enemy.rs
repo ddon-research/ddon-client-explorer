@@ -1,12 +1,8 @@
 //! rCharParamEnemy: an enemy's parameters read and write back with and without the flight
 //! settings, the flag and the arrays' counts the writer's; a count past the end, a bool that
 //! is neither 0 nor 1 and a trailing byte are refused, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::char_param_enemy::{
     CharParam, CharParamEnemy, Enemy, EnemyFly, GuardCounter, JumpAttackSpeed,

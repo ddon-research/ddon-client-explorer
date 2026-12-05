@@ -2,7 +2,6 @@
 //! by material, the makeup layer drawn over the face with the depth test and no depth write, and
 //! an additive material listed as not applied.
 
-use crate::support::FamilyInfo;
 use ddon_cli::model::{Container, Exported, Source, TextureLookup, export};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -12,8 +11,6 @@ use ddon_client::shader::{Effect, Shader};
 use ddon_client_fs::{ClientDirs, ClientFolder};
 use gltf::material::AlphaMode;
 use std::path::Path;
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The effect file's path under a client's native folder.
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";

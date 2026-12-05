@@ -37,6 +37,7 @@ zlib-bitexact-rs.workspace = true
 document = ["ddon-schema/document"]
 
 [dev-dependencies]
+ddon-client-test.workspace = true
 crc.workspace = true
 rstest.workspace = true
 serde_json.workspace = true

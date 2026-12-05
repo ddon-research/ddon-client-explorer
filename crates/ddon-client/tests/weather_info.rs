@@ -1,16 +1,8 @@
 //! rWeatherInfoTbl: a weather table's records read and write back with their script commands,
 //! each command behind the DTI id of its class; a count past the end, an id no class has and a
 //! trailing byte are refused, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-#[expect(
-    dead_code,
-    reason = "with_version sets the word after a magic, and this class starts with its version"
-)]
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::dti::class_id;

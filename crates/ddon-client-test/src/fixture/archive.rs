@@ -1,11 +1,7 @@
 //! The files of a fake client's archive: a texture, a material file naming textures, and a
 //! resource archive of entries, for the rows that look a model's files up in the archives.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers fail the test through expect"
-)]
 
-use crate::model_fixture::MATERIAL;
+use crate::fixture::model::MATERIAL;
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::core::Resource;
 use ddon_client::material::{
@@ -16,7 +12,7 @@ use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
 
 /// A 4×4 BC1 texture of one colour.
-pub(crate) fn texture() -> Vec<u8> {
+pub fn texture() -> Vec<u8> {
     let header = Header {
         attr: 0,
         prebias: 0,
@@ -43,7 +39,7 @@ pub(crate) fn texture() -> Vec<u8> {
 
 /// A material file whose one material, named [`MATERIAL`], samples the first of `textures`
 /// (each a class and a path) as its `tAlbedoMap`.
-pub(crate) fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
+pub fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
     let materials = Materials {
         shader_version: 0,
         textures: textures
@@ -95,7 +91,7 @@ pub(crate) fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
 }
 
 /// A resource archive of `entries`, each a path, a class and its content.
-pub(crate) fn archive(entries: &[(&str, u32, Vec<u8>)]) -> Vec<u8> {
+pub fn archive(entries: &[(&str, u32, Vec<u8>)]) -> Vec<u8> {
     let mut archive = ResourceArchive::new(Ciphering::Plain);
     for (path, type_id, data) in entries {
         let name = EntryName {
@@ -111,4 +107,28 @@ pub(crate) fn archive(entries: &[(&str, u32, Vec<u8>)]) -> Vec<u8> {
     Archive::Resources(archive)
         .write(&Cipher::pc().expect("the PC key suits Blowfish"))
         .expect("the archive writes")
+}
+
+/// One entry of a resource archive: its path, its class by name and its content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveEntry<'a> {
+    /// The entry's path, `\` between folders (`obj\m01\model\m01`).
+    pub path: &'a str,
+    /// Its class (`rModel`).
+    pub class: &'a str,
+    /// Its content.
+    pub bytes: Vec<u8>,
+}
+
+/// A resource archive of `entries`, each class by its type id.
+pub fn archive_of(entries: &[ArchiveEntry<'_>]) -> Vec<u8> {
+    let entries: Vec<(&str, u32, Vec<u8>)> = entries
+        .iter()
+        .map(|entry| {
+            let id =
+                ddon_client::dti::type_id_of_class(entry.class).expect("the class has a type id");
+            (entry.path, id, entry.bytes.clone())
+        })
+        .collect();
+    archive(&entries)
 }

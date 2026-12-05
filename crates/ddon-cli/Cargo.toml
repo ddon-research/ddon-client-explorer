@@ -46,6 +46,7 @@ walkdir.workspace = true
 which.workspace = true
 
 [dev-dependencies]
+ddon-client-test = { workspace = true, features = ["model"] }
 bmfont_rs.workspace = true
 crc.workspace = true
 flate2.workspace = true

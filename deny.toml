@@ -42,16 +42,16 @@ allow-wildcard-paths = true
 # `xtask/tests/architecture.rs`'s, over `xtask/architecture/externals.tsv`; this is its
 # backstop over the whole graph.
 deny = [
-    { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs"] },
+    { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs", "ddon-client-test"] },
     { crate = "walkdir", wrappers = ["ddon-cli", "ddon-client-fs", "xtask"] },
     { crate = "clap", wrappers = ["ddon-cli", "xtask"] },
     { crate = "globset", wrappers = ["ddon-cli"] },
     { crate = "which", wrappers = ["ddon-cli"] },
-    { crate = "image", wrappers = ["ddon-cli", "ddon-export", "image_dds", "xtask"] },
+    { crate = "image", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "image_dds", "xtask"] },
     { crate = "image_dds", wrappers = ["ddon-export"] },
     { crate = "ddsfile", wrappers = ["image_dds"] },
     { crate = "texpresso", wrappers = ["ddon-export"] },
-    { crate = "gltf", wrappers = ["ddon-cli", "ddon-export", "ddon-render"] },
+    { crate = "gltf", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "ddon-render"] },
     { crate = "wgpu", wrappers = ["ddon-render"] },
     { crate = "hound", wrappers = ["ddon-cli"] },
     { crate = "flacenc", wrappers = ["ddon-cli"] },

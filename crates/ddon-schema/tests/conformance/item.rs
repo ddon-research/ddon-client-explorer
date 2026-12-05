@@ -3,11 +3,11 @@
 //! id.
 
 use crate::support::{FamilyInfo, walked};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::item_list::{Equipment, ItemList, WEAPON_CATEGORY_GUN};
-use ddon_client::npc_edit::{EquipSlot, NpcEditData};
-use ddon_client::tbl2::WeaponResTable;
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::item_list::{Equipment, ItemList, WEAPON_CATEGORY_GUN};
+use ddon_schema::npc_edit::{EquipSlot, NpcEditData};
+use ddon_schema::tbl2::WeaponResTable;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -35,7 +35,7 @@ const LEO: [(u32, u32, u8, u8); 8] = [
 ];
 
 fn read_list(rom: &Path) -> ItemList {
-    let bytes = std::fs::read(rom.join(ITEM_LIST)).expect("itemlist.ipa reads");
+    let bytes = crate::support::read(rom.join(ITEM_LIST)).expect("itemlist.ipa reads");
     eprintln!(
         "conformance: itemlist.ipa: {} bytes; pool sizes {:?}",
         bytes.len(),
@@ -56,7 +56,7 @@ fn the_catalogue_gives_each_npc_item_its_model() {
     };
     let list = read_list(&rom);
     let items = list.items().expect("version 58");
-    let table = std::fs::read(rom.join(WEAPON_RES_TABLE)).expect("wepResTable.wrt reads");
+    let table = crate::support::read(rom.join(WEAPON_RES_TABLE)).expect("wepResTable.wrt reads");
     let table = match WeaponResTable::read(&table, Layout::Pc).expect("wepResTable.wrt reads") {
         WeaponResTable::V9(table) => Some(table),
         WeaponResTable::Unknown { .. } => None,
@@ -96,7 +96,7 @@ fn the_catalogue_gives_each_npc_item_its_model() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "ned"))
     {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let ned = NpcEditData::read(&bytes, Layout::Pc).expect("the file reads");
         for slot in EquipSlot::ALL {
             let Some(id) = ned.equipment(slot).filter(|id| *id != 0) else {

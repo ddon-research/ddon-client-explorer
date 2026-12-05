@@ -8,11 +8,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-#[expect(
-    dead_code,
-    reason = "these tests write typed schedules and use the round trip alone"
-)]
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{RelOffset, Resource as _};
 use ddon_client::scheduler::{Key, MetaText, Name, Resource, Schedule, Scheduler, Track, Value};

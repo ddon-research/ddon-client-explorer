@@ -6,12 +6,8 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-#[expect(
-    dead_code,
-    reason = "the rows here apply no enemy montage's colour set"
-)]
-mod colour_fixture;
-mod model_fixture;
+use ddon_client_test::fixture::colour as colour_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 
 use colour_fixture::{
     ALBEDO, Applied, MASK, base_red, buffer, effect_with, exported, kept, materials_of, object,

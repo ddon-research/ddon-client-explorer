@@ -5,8 +5,8 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod model_fixture;
-mod model_import_fixture;
+use ddon_client_test::fixture::model as model_fixture;
+use ddon_client_test::fixture::model_import as model_import_fixture;
 
 use ddon_client::Layout;
 use ddon_client::core::Resource;

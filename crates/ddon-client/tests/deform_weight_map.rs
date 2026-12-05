@@ -8,7 +8,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Payload, Resource, Rest, SizedPayload, VersionStatus};
 use ddon_client::deform_weight_map::{DeformWeightMap, LEVEL_COUNT, Lod, SoftBody};

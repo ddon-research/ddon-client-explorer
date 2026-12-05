@@ -6,7 +6,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod model_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 #[path = "../../ddon-client/tests/montage_builder/mod.rs"]
 #[expect(dead_code, reason = "the enemy rows build no rDDOModelMontage")]
 mod montage_builder;

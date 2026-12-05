@@ -1,12 +1,8 @@
 //! rStageList: a list reads and writes back with no, one and many stages, a stage is found by
 //! its number with its message and type, a malformed file is refused, and another version is
 //! kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::stage_list::{Info, StageList, Stages};

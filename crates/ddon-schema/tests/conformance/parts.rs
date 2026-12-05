@@ -2,16 +2,16 @@
 //! checks the display relies on (reported as warnings with their counts), and one NPC's look
 //! computed from its named files.
 
-use crate::support::{FamilyInfo, rom, walked};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::model::ModelFile;
-use ddon_client::montage::parts::Part;
-use ddon_client::montage::{ModelMontage, Montage};
-use ddon_client::parts_display::{
+use crate::support::{FamilyInfo, has_extension, rom, walked};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::model::ModelFile;
+use ddon_schema::montage::parts::Part;
+use ddon_schema::montage::{ModelMontage, Montage};
+use ddon_schema::parts_display::{
     Display, DisplayInput, EQUIP_SLOT_LIST, FirstWeapon, Piece, Scars, Slot, display,
 };
-use ddon_client::parts_info::{EquipPartsInfo, PartsTable, PlPartsInfo};
+use ddon_schema::parts_info::{EquipPartsInfo, PartsTable, PlPartsInfo};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -111,7 +111,7 @@ fn every_montage_s_kind_bytes_are_counted() {
     };
     let mut kinds = Kinds::default();
     for path in paths.iter().filter(|path| has_extension(path, "dmt")) {
-        let bytes = std::fs::read(path).expect("the montage reads");
+        let bytes = crate::support::read(path).expect("the montage reads");
         if let Some(montage) = montage_of(&bytes) {
             kinds.add(&montage);
         }
@@ -143,27 +143,9 @@ fn every_montage_s_kind_bytes_are_counted() {
     assert!(kinds.files > 0, "no montage file");
 }
 
-/// Up to five of `paths`, after a colon.
-pub(crate) fn listed(paths: &[String]) -> String {
-    if paths.is_empty() {
-        return String::new();
-    }
-    let more = paths.len().saturating_sub(5);
-    let first = paths[..paths.len().min(5)].join(", ");
-    if more > 0 {
-        format!(": {first} and {more} more")
-    } else {
-        format!(": {first}")
-    }
-}
-
-pub(crate) fn has_extension(path: &Path, extension: &str) -> bool {
-    path.extension().is_some_and(|ext| ext == extension)
-}
-
 /// The body-part lists of `rom`'s `path`.
 fn pl_parts(rom: &Path, path: &str) -> (Vec<u8>, PartsTable) {
-    let bytes = std::fs::read(rom.join(path)).expect("the body-part lists read");
+    let bytes = crate::support::read(rom.join(path)).expect("the body-part lists read");
     let read = PlPartsInfo::read(&bytes, Layout::Pc).expect("version 1 reads");
     let table = read.table().expect("version 1").clone();
     (bytes, table)
@@ -171,7 +153,7 @@ fn pl_parts(rom: &Path, path: &str) -> (Vec<u8>, PartsTable) {
 
 /// The equipment-part lists.
 fn equip_parts(rom: &Path) -> PartsTable {
-    let bytes = std::fs::read(rom.join(EQUIP_PARTS)).expect("the equipment-part lists read");
+    let bytes = crate::support::read(rom.join(EQUIP_PARTS)).expect("the equipment-part lists read");
     let read = EquipPartsInfo::read(&bytes, Layout::Pc).expect("version 1 reads");
     assert_eq!(read.write(Layout::Pc).as_ref(), Ok(&bytes));
     read.table().expect("version 1").clone()
@@ -272,7 +254,7 @@ pub(crate) const LEO: [LeoPiece; 6] = [
 
 /// A model's part numbers, each once.
 fn model_parts(path: &Path) -> Vec<u16> {
-    let bytes = std::fs::read(path).expect("the model reads");
+    let bytes = crate::support::read(path).expect("the model reads");
     let ModelFile::V210(model) = ModelFile::read(&bytes, Layout::Pc).expect("the model reads")
     else {
         return Vec::new();
@@ -299,7 +281,7 @@ fn leo_pieces(rom: &Path, equip_parts: &PartsTable) -> (Vec<Montage>, Vec<Vec<u1
     let montages: Vec<Montage> = LEO
         .iter()
         .map(|piece| {
-            let bytes = std::fs::read(piece_file(rom, piece.name, "dmt")).expect("reads");
+            let bytes = crate::support::read(piece_file(rom, piece.name, "dmt")).expect("reads");
             montage_of(&bytes).expect("a version 10 montage")
         })
         .collect();

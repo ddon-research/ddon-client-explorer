@@ -15,11 +15,12 @@ use ddon_client::container::{
 use ddon_client::deps::ResourceKey;
 use ddon_client::dti::ResPathId;
 use ddon_client::index::{
-    ArchiveIndex, ByteSource, ClientBuild, Counted, Held, KeyCollision, Rescan, ResourceIndex,
-    SourceName, Stamp, TableCache,
+    ArchiveIndex, ByteSource, ClientBuild, Held, KeyCollision, Rescan, ResourceIndex, SourceName,
+    Stamp, TableCache,
 };
 use ddon_client::source::MemorySource;
 use ddon_client::{BuildNumber, Platform};
+use ddon_client_test::count::Counted;
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::io::Read;
