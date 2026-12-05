@@ -87,8 +87,8 @@ pub fn run(a: &Path, b: &Path, region: Option<Region>) -> Result<Vec<String>> {
             .with_context(|| format!("{} does not read as a picture", path.display()))
     };
     let crop = |image: RgbaImage| match region {
-        Some([x, y, w, h]) if image.dimensions() != (w, h) => {
-            image::imageops::crop_imm(&image, x, y, w, h).to_image()
+        Some([left, top, width, height]) if image.dimensions() != (width, height) => {
+            image::imageops::crop_imm(&image, left, top, width, height).to_image()
         }
         Some(_) | None => image,
     };

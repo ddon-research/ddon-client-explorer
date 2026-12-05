@@ -41,12 +41,11 @@ fn the_files_compare_or_are_refused(#[case] pictures: bool) {
             std::fs::write(&b, b"text").is_ok()
         };
     assert!(written);
-    let lines = run(&a, &b);
+    let lines = run(&a, &b, None);
     assert_eq!(lines.is_ok(), pictures, "{lines:?}");
     if let Ok(lines) = lines {
-        assert_eq!(
-            lines.last().map(String::as_str),
-            Some("largest difference\t0")
-        );
+        for expected in ["largest difference\t0", "rms\t0.000"] {
+            assert!(lines.iter().any(|line| line == expected), "{lines:?}");
+        }
     }
 }
