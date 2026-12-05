@@ -51,6 +51,7 @@ enum Input {
 fn an_effect_files_functions_are_written_or_the_file_refused(
     #[case] input: Input,
     #[case] printed: Option<&str>,
+    #[values("tree", "d3d9")] dialect: &str,
 ) {
     let folder = TempDir::new().expect("a temporary folder");
     let path = folder.path().join("effect.mfx");
@@ -76,6 +77,8 @@ fn an_effect_files_functions_are_written_or_the_file_refused(
         path.to_str().expect("UTF-8"),
         "--out",
         out.to_str().expect("UTF-8"),
+        "--dialect",
+        dialect,
     ]);
     if let Some(printed) = printed {
         assert!(result.is_ok(), "{result:?}");

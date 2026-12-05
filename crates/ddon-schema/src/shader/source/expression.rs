@@ -1,7 +1,8 @@
 //! An expression's postfix sequence turned into HLSL text, each operator's operands
 //! parenthesized by `nDraw::OP_INFO`'s priority and direction.
 
-use super::{Names, Unresolved, value_type_name};
+use super::direct3d9::Texture;
+use super::{Dialect, Names, Unresolved, value_type_name};
 use crate::Error;
 use crate::shader::{Expression, Sequence};
 use std::fmt::Write as _;
@@ -388,6 +389,11 @@ fn call(sequence: Sequence, stack: &mut Vec<Operand>, names: &Names<'_>) -> Resu
         } => {
             let mut operands = pop(stack, arguments.saturating_add(1), names)?;
             let object = operands.remove(0);
+            if names.dialect == Dialect::Direct3D9
+                && let Some(texture) = names.texture(&object.text)
+            {
+                return texture_call(function, &texture, &operands, names).map(Operand::atom);
+            }
             let name = intrinsic_name(function).ok_or_else(|| unnamed("method", function))?;
             Operand {
                 text: format!(
@@ -399,6 +405,56 @@ fn call(sequence: Sequence, stack: &mut Vec<Operand>, names: &Names<'_>) -> Resu
             }
         }
         _ => return Err(names.refused(format!("{sequence:?} is not a call"))),
+    })
+}
+
+/// A texture's sampling method in Direct3D 9: `Sample`, `SampleBias`, `SampleGrad` and
+/// `SampleLevel` as `tex*`, `tex*bias`, `tex*grad` and `tex*lod` through the combined sampler
+/// of the method's sampler and the texture; `Sample`'s texel offset added to the coordinates
+/// in units of the texture's inverse size. Any other method is refused.
+fn texture_call(
+    method: u16,
+    texture: &Texture,
+    operands: &[Operand],
+    names: &Names<'_>,
+) -> Result<String, Error> {
+    let refused = || {
+        names.refused(format!(
+            "method {} of {} has no Direct3D 9 form here",
+            intrinsic_name(method).unwrap_or("?"),
+            texture.name
+        ))
+    };
+    let [sampler, coordinates, rest @ ..] = operands else {
+        return Err(refused());
+    };
+    let suffix = texture.dimension.suffix();
+    let sampler = names.combined_sampler(&sampler.text, texture);
+    let uv = coordinates.at(3, false);
+    let offset = |offset: &Operand| {
+        format!(
+            "{} + {} * {}.xy",
+            coordinates.at(13, false),
+            offset.at(14, false),
+            names.inverse_size(texture)
+        )
+    };
+    let padded = |uv: &str, last: &Operand| {
+        let padding = ", 0".repeat(3 - texture.dimension.coordinates());
+        format!("float4({uv}{padding}, {})", last.at(3, false))
+    };
+    Ok(match (method, rest) {
+        (96, []) => format!("tex{suffix}({sampler}, {uv})"),
+        (96, [by]) => format!("tex{suffix}({sampler}, {})", offset(by)),
+        (97, [bias]) => format!("tex{suffix}bias({sampler}, {})", padded(&uv, bias)),
+        (101, [level]) => format!("tex{suffix}lod({sampler}, {})", padded(&uv, level)),
+        (101, [level, by]) => format!("tex{suffix}lod({sampler}, {})", padded(&offset(by), level)),
+        (100, [x, y]) => format!(
+            "tex{suffix}grad({sampler}, {uv}, {}, {})",
+            x.at(3, false),
+            y.at(3, false)
+        ),
+        _ => return Err(refused()),
     })
 }
 
