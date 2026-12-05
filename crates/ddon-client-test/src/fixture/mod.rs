@@ -7,6 +7,7 @@ pub mod collision;
 #[cfg(feature = "model")]
 pub mod colour;
 pub mod gui;
+pub mod gui_screen;
 pub mod model;
 #[cfg(feature = "model")]
 pub mod model_import;

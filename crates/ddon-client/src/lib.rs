@@ -4,6 +4,7 @@
 //!
 //! - [`container`], the archives (ARC, ARCC and ARCS) that hold the files
 //! - [`deps`], the resources a file names that load with it
+//! - [`gui_scene`], a screen drawn in one state: its draw list, masks and blends
 //! - [`enrich`], names for a document's stage numbers and quest ids
 //! - [`pose`], a model posed by a motion
 //! - [`index`], the archives' tables by path and key, read through a byte source
@@ -14,6 +15,7 @@ pub mod container;
 pub mod deps;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod enrich;
+pub mod gui_scene;
 pub mod index;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;

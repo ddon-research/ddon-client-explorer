@@ -80,6 +80,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # `texture --from png`: BC1, BC2 and BC3 blocks encoded by texpresso (MIT, pure Rust; libm,
 # MIT OR Apache-2.0), which builds for every target the workspace does.
 texpresso = "2.0"
+# `gui render`: a screen's quads filled into coverage masks without anti-aliasing by tiny-skia
+# (BSD-3-Clause; 0.12), the pixel shading and blending by the effect file's factors in a loop.
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 # `font export` and `font import`: AngelCode BMFont descriptors, text and XML, written and read
 # by bmfont_rs (MIT OR Apache-2.0; XML read through roxmltree, MIT OR Apache-2.0).
 bmfont_rs = { version = "0.4", features = ["xml"] }
