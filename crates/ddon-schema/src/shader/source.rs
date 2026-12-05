@@ -8,8 +8,10 @@
 
 mod direct3d9;
 mod expression;
+mod program;
 
 use super::{CBUFFER, Effect, Expression, FUNCTION, FunctionBody, Statement, ValueType, Variable};
+use crate::shader_package::key::States;
 use crate::{Error, Text};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -17,6 +19,7 @@ use std::fmt::Write as _;
 
 pub use direct3d9::{Global, Owner};
 pub use expression::intrinsic_name;
+pub use program::{CALL_CYCLE, ProgramSource, ProgramWriter, RESERVED_C0};
 
 /// The HLSL a function is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +44,9 @@ pub struct FunctionSource {
     /// In [`Dialect::Direct3D9`], the globals the function reads, in the order the writer
     /// declares them ([`Global`]); empty in [`Dialect::Tree`].
     pub globals: Vec<Global>,
+    /// The functions the text calls, by their index in the object table, in the order first
+    /// called; in a program each function slot resolved to the function it is set to.
+    pub callees: Vec<usize>,
 }
 
 /// An effect written as HLSL ([`Effect::effect_source`]).
@@ -76,6 +82,11 @@ pub(super) struct Names<'n> {
     globals: RefCell<Vec<Global>>,
     /// The effect objects the expressions name (textures, samplers), by the text written.
     objects: RefCell<BTreeMap<String, u16>>,
+    /// In a program, the request's states, through which a call to a function slot names the
+    /// function the slot is set to; `None` for a function written alone.
+    slots: Option<&'n States>,
+    /// The functions called, in the order first called.
+    callees: RefCell<Vec<usize>>,
 }
 
 impl Names<'_> {
@@ -149,12 +160,22 @@ impl Names<'_> {
 
     /// `SQ_FUNCTION`'s callee: the effect's function object at that index.
     fn callee(&self, function: u16) -> Result<String, Error> {
-        self.effect
-            .object(usize::from(function))
+        let function = match self.slots {
+            Some(states) => self.effect.slot_function(usize::from(function), states)?,
+            None => usize::from(function),
+        };
+        let name = self
+            .effect
+            .object(function)
             .filter(|object| object.kind == FUNCTION)
             .and_then(|object| object.name.as_ref())
             .map(text_of)
-            .ok_or_else(|| self.refused(format!("call {function} names no function")))
+            .ok_or_else(|| self.refused(format!("call {function} names no function")))?;
+        let mut callees = self.callees.borrow_mut();
+        if !callees.contains(&function) {
+            callees.push(function);
+        }
+        Ok(name)
     }
 
     fn member(&self, hstruct: u16, member: u16) -> Result<String, Error> {
@@ -413,7 +434,7 @@ impl Effect {
         dialect: Dialect,
     ) -> Result<FunctionSource, Error> {
         let structs = self.structures();
-        self.function_source_with(slot, body, &structs, dialect)
+        self.function_source_with(slot, body, &structs, dialect, None)
     }
 
     /// The whole effect written as HLSL in `dialect`, in one text: each structure after a
@@ -457,8 +478,9 @@ impl Effect {
         self.function_bodies()
             .into_iter()
             .map(|(slot, body)| {
-                let source =
-                    body.and_then(|body| self.function_source_with(slot, &body, &structs, dialect));
+                let source = body.and_then(|body| {
+                    self.function_source_with(slot, &body, &structs, dialect, None)
+                });
                 (slot, source)
             })
             .collect()
@@ -470,6 +492,7 @@ impl Effect {
         body: &FunctionBody,
         structs: &BTreeMap<usize, Vec<Variable>>,
         dialect: Dialect,
+        slots: Option<&States>,
     ) -> Result<FunctionSource, Error> {
         let object = self.object(slot).ok_or(super::NOT_A_FUNCTION)?;
         let name = object.name.as_ref().map_or_else(String::new, text_of);
@@ -482,6 +505,8 @@ impl Effect {
             dialect,
             globals: RefCell::new(Vec::new()),
             objects: RefCell::new(BTreeMap::new()),
+            slots,
+            callees: RefCell::new(Vec::new()),
         };
         let arguments: Vec<String> = body
             .locals
@@ -520,6 +545,7 @@ impl Effect {
             text,
             unresolved: names.unresolved.into_inner(),
             globals: direct3d9::in_declaration_order(names.globals.into_inner()),
+            callees: names.callees.into_inner(),
         })
     }
 }

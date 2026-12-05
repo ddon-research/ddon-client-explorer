@@ -6,8 +6,10 @@ use ddon_schema::Layout;
 use ddon_schema::Text;
 use ddon_schema::shader::{
     Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, Kept, Object,
-    ObjectBody, SAMPLER, STRUCT, Sequence, Statement, TEXTURE, Variable, intrinsic_name,
+    ObjectBody, RESERVED_C0, SAMPLER, STRUCT, Sequence, Statement, TEXTURE, Variable,
+    intrinsic_name,
 };
+use ddon_schema::shader_package::key::States;
 use rstest::rstest;
 
 /// A local: `cbuffer` 0, `variable` at bit 20.
@@ -545,4 +547,63 @@ fn the_effect_is_written_whole_with_its_counts(
         source.text
     );
     assert!(source.text.contains(holds), "{}", source.text);
+}
+
+/// A program of `f`, which calls the function slot `g` (object 2), with the slot's state set
+/// to `crc`; the effect's object 9 is the function `h`. The functions written, callee first,
+/// and the call in `f`'s text.
+#[rstest]
+#[case::slot_at_its_default(None, &[2, 1], "g(b)")]
+#[case::slot_set_to_another_function(Some(9), &[9, 1], "h(b)")]
+#[case::slot_set_with_id_bits(Some(0x1234_5009), &[9, 1], "h(b)")]
+#[case::slot_naming_no_function(Some(3), &[2, 1], "g(b)")]
+fn a_program_writes_each_callee_first_through_its_slot(
+    #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
+    #[case] crc: Option<u32>,
+    #[case] functions: &[usize],
+    #[case] call_text: &str,
+) {
+    let mut effect = effect(layout, &[local(1), call(2, 1)], &[]);
+    effect
+        .objects
+        .push(Some(function(layout, "h", 0x4000, &[local(0)], &[])));
+    let mut states = States::defaults(&effect);
+    if let Some(crc) = crc {
+        states.set(2, crc).expect("slot 2 is in the table");
+    }
+    let program = effect
+        .program_writer()
+        .program(1, &states)
+        .expect("the program writes");
+    assert_eq!(program.functions, functions);
+    assert!(program.text.starts_with(RESERVED_C0), "{}", program.text);
+    assert!(program.text.contains("struct s\n"), "{}", program.text);
+    let entry = program
+        .text
+        .rfind("float f(")
+        .expect("the entry is written");
+    assert!(
+        program.text[entry..].contains(call_text),
+        "{}",
+        program.text
+    );
+}
+
+/// Functions that call each other are each written once, the first callee reached first.
+#[test]
+fn functions_calling_each_other_are_written_once() {
+    let mut effect = effect(Layout::Pc, &[local(1), call(2, 1)], &[]);
+    effect.objects[2] = Some(function(
+        Layout::Pc,
+        "g",
+        0x2000,
+        &[local(1), call(1, 1)],
+        &[],
+    ));
+    let states = States::defaults(&effect);
+    let program = effect
+        .program_writer()
+        .program(1, &states)
+        .expect("the program writes");
+    assert_eq!(program.functions, [2, 1]);
 }

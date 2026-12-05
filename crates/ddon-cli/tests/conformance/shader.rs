@@ -375,3 +375,39 @@ fn every_function_of_the_effect_file_writes_as_hlsl(#[case] dialect: &str, #[cas
         "{output}"
     );
 }
+
+/// Every pass's vertex and pixel stage of the PC effect file writes as one program through
+/// `shader programs`, its function slots at their defaults: the 496 pass stages name 300
+/// programs, all but the one whose entry reads a texture through `Load`.
+#[test]
+fn every_pass_stage_writes_as_a_program() {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: shader programs unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let effect = rom
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf)
+        .join(EFFECT);
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let (result, output) = run_cli(&[
+        "shader",
+        "programs",
+        &effect.display().to_string(),
+        "--out",
+        &folder.path().display().to_string(),
+    ]);
+    assert!(result.is_ok(), "{result:?}: {output}");
+    eprintln!("conformance: shader programs: {output}");
+    let first = output.lines().next().unwrap_or_default();
+    assert_eq!(first, "496 pass stages: 299 programs written, 1 refused");
+    assert!(
+        output
+            .lines()
+            .skip(1)
+            .all(|line| line.contains("has no Direct3D 9 form")),
+        "{output}"
+    );
+    let listing = std::fs::read_to_string(folder.path().join("programs.tsv")).expect("the list");
+    assert_eq!(listing.lines().count(), 496);
+}
