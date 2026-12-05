@@ -4,6 +4,7 @@ members = [
     "crates/ddon-schema-api",
     "crates/ddon-schema",
     "crates/ddon-client-api",
+    "crates/ddon-deflate",
     "crates/ddon-client",
     "crates/ddon-client-fs",
     "crates/ddon-export",
@@ -27,6 +28,7 @@ publish = false
 
 [workspace.dependencies]
 ddon-client = { path = "crates/ddon-client" }
+ddon-deflate = { path = "crates/ddon-deflate" }
 ddon-schema-derive = { path = "crates/ddon-schema-derive" }
 ddon-schema-api = { path = "crates/ddon-schema-api" }
 ddon-schema = { path = "crates/ddon-schema" }
@@ -50,9 +52,6 @@ adler2 = "2.0"
 half = "2.7"
 # The Ogg page checksum of a sound stream (crc, MIT OR Apache-2.0).
 crc = "3.4"
-# zlib's level-6 deflate, bit for bit: zlib-bitexact-rs 0.131.1 (BSD-3-Clause) with a
-# level-6 entry point, from a fork whose README states the patch.
-zlib-bitexact-rs = { git = "https://github.com/ddon-research/zlib-bitexact-rs", tag = "v0.131.1-level6" }
 # A pose's joint transforms: glam's vectors, quaternions and matrices in f32 (MIT OR
 # Apache-2.0).
 glam = { version = "0.34", default-features = false, features = ["std"] }
@@ -216,6 +215,10 @@ opt-level = 3
 [profile.dev.package.simd-adler32]
 opt-level = 3
 [profile.dev.package.image]
+opt-level = 3
+# zlib's level-6 deflate optimised in dev and test builds: a rewritten archive compresses in
+# milliseconds rather than tenths of a second.
+[profile.dev.package.ddon-deflate]
 opt-level = 3
 # The graphics device opens and translates its shaders in tenths of a second, not seconds.
 [profile.dev.package.naga]

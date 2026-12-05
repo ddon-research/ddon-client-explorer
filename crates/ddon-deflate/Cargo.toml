@@ -1,0 +1,24 @@
+[package]
+name = "ddon-deflate"
+description = "zlib 1.3.1's raw deflate at level 6, bit for bit: the stream the client's archives hold"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+keywords.workspace = true
+categories = ["compression", "encoding"]
+readme = "README.md"
+# The package holds the sources, the licences and the README; the tests stay in the repository.
+include = ["src/**", "LICENSE", "LICENSE-ZLIB", "README.md"]
+
+[dependencies]
+
+[dev-dependencies]
+rstest.workspace = true
+sha2.workspace = true
+base16ct.workspace = true
+
+[lints]
+workspace = true
