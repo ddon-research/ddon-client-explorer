@@ -1,11 +1,14 @@
-//! `cGUIObjMessage` and `cGUIObjText`: the string the caller gives, laid out in the font the
-//! object's `Font` names by [`FontFace`]'s rules, one textured quad per visible glyph.
+//! `cGUIObjMessage` and `cGUIObjText`: the string the caller gives, or else the message its
+//! message id and key name in the screen's message package ([`MessageRef`]), laid out in the
+//! font the object's `Font` names by [`FontFace`]'s rules, one textured quad per visible glyph.
 
 use super::{Walk, control_fraction};
 use crate::gui_font::{Font, FontChar};
 use crate::gui_scene::place::Frame;
+use crate::gui_scene::state::Prop;
 use crate::gui_scene::state::Props;
-use crate::gui_scene::{FontFace, Quad, Step, TextureSource, TextureUv};
+use crate::gui_scene::{FontFace, MessageRef, Quad, Step, TextureSource, TextureUv, message_of};
+use std::collections::BTreeMap;
 
 /// A glyph placed in the object's frame: its cell and its page.
 struct Placed {
@@ -25,21 +28,28 @@ struct Style {
 impl Walk<'_> {
     /// A text object: its string's glyphs, or skipped where no string or font is given.
     pub(super) fn text(&mut self, props: &Props, frame: &Frame, node: &str) {
-        let name = node.rsplit('/').next().unwrap_or(node);
-        let given = self
-            .request
-            .texts
-            .get(node)
-            .or_else(|| self.request.texts.get(name));
-        let Some(text) = given else {
-            self.report.unread("text set at run time, none given");
-            self.skip(node, "its text is set at run time; none given");
-            return;
+        let text = match self.string(props, node) {
+            Ok(Some(text)) => text,
+            Ok(None) => {
+                self.report.unread("text set at run time, none given");
+                self.skip(node, "its text is set at run time; none given");
+                return;
+            }
+            Err(why) => {
+                self.skip(node, &why);
+                return;
+            }
         };
+        if text.contains('<') {
+            self.report
+                .unread("message tags (cGUIMessageAnalyzer::analyzeTag), drawn as characters");
+        }
+        self.report.texts.insert(node.to_owned(), text.clone());
+        let text = &text;
         let font_id = props.int("Font", -1);
         let Some((id, face)) = u32::try_from(font_id)
             .ok()
-            .and_then(|id| self.fonts.get(&id).map(|face| (id, face)))
+            .and_then(|id| self.assets.fonts.get(&id).map(|face| (id, face)))
         else {
             self.skip(node, &format!("its Font {font_id} has no font read"));
             return;
@@ -52,8 +62,7 @@ impl Walk<'_> {
             }
         }
         self.report
-            .unread("text layout (inferred: line, alignment and descent placement)");
-        self.report.texts.insert(node.to_owned(), text.clone());
+            .unread("text layout (inferred: lines and their placement, calcPosition not read)");
         let blend = match self.blend(props.int("BlendState", 1)) {
             Ok(blend) => blend,
             Err(why) => {
@@ -94,11 +103,56 @@ impl Walk<'_> {
                     uv: [[u0, v0], [u1, v0], [u0, v1], [u1, v1]],
                 }),
                 blend: blend.clone(),
+                adjust: self.color,
             };
             self.drawn(&quad, "text");
             self.steps.push(Step::Draw(quad));
         }
     }
+}
+
+impl Walk<'_> {
+    /// The string a text object shows: the caller's, by its node path or name; else the message
+    /// the caller's or its own `MessageId` and `MessageIndex` name; `None` where neither is.
+    fn string(&self, props: &Props, node: &str) -> Result<Option<String>, String> {
+        if let Some(text) = by_node(&self.request.texts, node) {
+            return Ok(Some(text.clone()));
+        }
+        let message = by_node(&self.request.messages, node)
+            .cloned()
+            .or_else(|| self.own_message(props));
+        message.map(|message| self.message(&message)).transpose()
+    }
+
+    /// The object's own `MessageId` and `MessageIndex`, where both are set.
+    fn own_message(&self, props: &Props) -> Option<MessageRef> {
+        let id = u32::try_from(props.int("MessageId", -1)).ok()?;
+        let offset = props.get("MessageIndex").and_then(Prop::int)?;
+        let key = self.sections.string(u32::try_from(offset).ok()?)?;
+        Some(MessageRef {
+            id,
+            key: String::from_utf8_lossy(key).into_owned(),
+        })
+    }
+
+    /// The message `message` names in the screen's message packages.
+    fn message(&self, message: &MessageRef) -> Result<String, String> {
+        let MessageRef { id, key } = message;
+        let package = self
+            .assets
+            .messages
+            .get(id)
+            .ok_or_else(|| format!("its MESSAGE {id} has no message package read"))?;
+        message_of(package, key)
+            .map(str::to_owned)
+            .map_err(|why| format!("its MESSAGE {id}: {why}"))
+    }
+}
+
+/// The caller's value for the node `node`, by its path or else its name.
+fn by_node<'m, T>(map: &'m BTreeMap<String, T>, node: &str) -> Option<&'m T> {
+    let name = node.rsplit('/').next().unwrap_or(node);
+    map.get(node).or_else(|| map.get(name))
 }
 
 /// The object's `Size` box in its frame, placed by its `ControlPoint`: left, top, width, height.

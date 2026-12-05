@@ -74,6 +74,7 @@ pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Pi
                 size: None,
                 hidden: Vec::new(),
                 texts: std::collections::BTreeMap::new(),
+                messages: std::collections::BTreeMap::new(),
             };
             let rendered =
                 gui_raster::render(&resolver, &key, Some(&shader), &request, [0, 0, 0, 0])?;

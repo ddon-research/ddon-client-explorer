@@ -3,7 +3,8 @@
 //! Each quad's pixels are those whose centre it covers, as a GPU rasterises without
 //! multisampling: tiny-skia fills the quad's path into a coverage mask without anti-aliasing.
 //! Each covered pixel then takes its colour from the quad's corners (bilinear in the quad's
-//! two edges), times its texel (the nearest to the pixel's texture coordinate), and is blended
+//! two edges), times its texel (the nearest to the pixel's texture coordinate), changed by the
+//! quad's colour adjust ([`ddon_client::gui_scene::ColorAdjust`]), and is blended
 //! into the image by the quad's `BLEND_DESC` (`blend`): its source and destination factors
 //! and operation as the effect file defines them, in a loop over the pixels, since tiny-skia's
 //! blend modes are Porter-Duff and separable modes and not a factor pair. A blend whose entry has
@@ -123,12 +124,12 @@ impl Canvas<'_> {
             .collect()
     }
 
-    /// The colour of `quad` at (s, t): its corners' colours times its texel; `None` where its
-    /// texture has no image.
+    /// The colour of `quad` at (s, t): its corners' colours times its texel, changed by its
+    /// colour adjust; `None` where its texture has no image.
     fn shade(&self, quad: &Quad, st: [f32; 2]) -> Option<[f32; 4]> {
         let color = bilinear(&quad.colors, st);
         let Some(texture) = &quad.texture else {
-            return Some(color);
+            return Some(quad.adjust.apply(color));
         };
         let image = self.textures.get(&texture.source)?;
         let uv = bilinear(&texture.uv.map(|[u, v]| [u, v, 0.0, 0.0]), st);
@@ -138,7 +139,10 @@ impl Canvas<'_> {
             .get_pixel(x, y)
             .0
             .map(|channel| f32::from(channel) / 255.0);
-        Some(std::array::from_fn(|at| color[at] * texel[at]))
+        Some(
+            quad.adjust
+                .apply(std::array::from_fn(|at| color[at] * texel[at])),
+        )
     }
 
     fn draw(&mut self, quad: &Quad) {

@@ -8,7 +8,7 @@ use ddon_client::core::Resource;
 use ddon_client::gui::Gui;
 use ddon_client::gui_font::{Font, FontChar};
 use ddon_client::gui_scene::blend::BlendStates;
-use ddon_client::gui_scene::{FontFace, Request, Scene, Step, TextureSource, scene};
+use ddon_client::gui_scene::{Assets, FontFace, Request, Scene, Step, TextureSource, scene};
 use ddon_client::shader::BlendDesc;
 use ddon_client::tbl2::types::F32;
 use ddon_client_test::fixture::gui_screen::{K, P, ScreenBuilder};
@@ -44,6 +44,7 @@ fn request(frame: f32, size: Option<[u32; 2]>) -> Request {
         size,
         hidden: Vec::new(),
         texts: BTreeMap::new(),
+        messages: BTreeMap::new(),
     }
 }
 
@@ -115,7 +116,7 @@ fn siblings_draw_by_priority_ascending_and_stable(
             &screen,
             &request(0.0, None),
             &blends(),
-            &BTreeMap::new()
+            &Assets::default()
         )),
         order
     );
@@ -150,7 +151,7 @@ fn a_parent_draws_before_its_sorted_children_and_after_its_lower_siblings() {
             &screen,
             &request(0.0, None),
             &blends(),
-            &BTreeMap::new()
+            &Assets::default()
         )),
         ["low", "parent", "child1", "child2"]
     );
@@ -179,7 +180,7 @@ fn an_alignment_takes_its_point_of_the_view(#[case] alignment: i32, #[case] orig
         },
     )
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &Assets::default());
     assert_eq!(
         bounds(&scene, 0),
         [origin[0], origin[1], origin[0] + 4.0, origin[1] + 4.0]
@@ -218,7 +219,7 @@ fn a_resolution_adjust_scales_the_translation_and_the_size(
         &screen,
         &request(0.0, Some([640, 1440])),
         &blends(),
-        &BTreeMap::new(),
+        &Assets::default(),
     );
     let [x, y] = [100.0 * scale[0], 100.0 * scale[1]];
     assert_eq!(
@@ -255,7 +256,7 @@ fn reference_position_takes_the_parent_s_origin(#[case] reference: i32, #[case] 
         &builder.build(),
         &request(0.0, None),
         &blends(),
-        &BTreeMap::new(),
+        &Assets::default(),
     );
     assert_eq!(bounds(&scene, 0), [at[0], at[1], at[0] + 2.0, at[1] + 2.0]);
 }
@@ -305,7 +306,7 @@ fn a_mask_encloses_its_children(
         builder.object(masking, "c", "cGUIObjPolygon", &polygon(0.0, 0.0, 4.0, 0));
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &Assets::default());
     assert_eq!(masks(&scene), steps);
 }
 
@@ -355,7 +356,12 @@ fn a_float_keyed_parameter_at_a_frame(#[case] mode: u8, #[case] frame: f32, #[ca
         );
     })
     .build();
-    let scene = scene(&screen, &request(frame, None), &blends(), &BTreeMap::new());
+    let scene = scene(
+        &screen,
+        &request(frame, None),
+        &blends(),
+        &Assets::default(),
+    );
     let at = bounds(&scene, 0)[0];
     assert!((at - x).abs() < 1e-3, "{at} is not {x}");
     let unread: Vec<&str> = scene.report.unread.keys().map(String::as_str).collect();
@@ -387,7 +393,12 @@ fn a_hermite2_key_follows_its_curve(#[case] curve: [f32; 16], #[case] frame: f32
         );
     })
     .build();
-    let scene = scene(&screen, &request(frame, None), &blends(), &BTreeMap::new());
+    let scene = scene(
+        &screen,
+        &request(frame, None),
+        &blends(),
+        &Assets::default(),
+    );
     let at = bounds(&scene, 0)[0];
     assert!((at - x).abs() < 1e-2, "{at} is not {x}");
 }
@@ -414,7 +425,7 @@ fn an_integer_keyed_parameter_at_a_frame(#[case] mode: u8, #[case] x: f32) {
         );
     })
     .build();
-    let scene = scene(&screen, &request(40.5, None), &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request(40.5, None), &blends(), &Assets::default());
     assert_eq!(bounds(&scene, 0)[0], x);
 }
 
@@ -430,7 +441,7 @@ fn a_texture_rectangle_maps_to_the_corners(#[case] rect: [f32; 4], #[case] uv: [
         builder.object(root, "t", "cGUIObjTexture", &props);
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &Assets::default());
     let drawn = match &scene.steps[0] {
         Step::Draw(quad) => quad.texture.as_ref().map(|texture| texture.uv),
         Step::BeginMask { .. } | Step::EndMask => None,
@@ -462,7 +473,7 @@ fn a_blend_mode_names_its_state(
         builder.object(root, "a", "cGUIObjPolygon", &props);
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &Assets::default());
     assert_eq!(scene.report.drawn[0].state, state);
     assert_eq!(
         scene.report.unread.keys().next().map(String::as_str),
@@ -480,7 +491,7 @@ fn an_instance_the_caller_hides_is_skipped(#[case] hidden: Vec<String>, #[case] 
     .build();
     let mut request = request(0.0, None);
     request.hidden = hidden.clone();
-    let scene = scene(&screen, &request, &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request, &blends(), &Assets::default());
     assert_eq!(scene.report.hidden, hidden);
     let reasons: Vec<&str> = scene
         .report
@@ -514,7 +525,7 @@ fn a_child_animation_root_draws_its_animation_in_its_frame() {
         &builder.build(),
         &request(0.0, None),
         &blends(),
-        &BTreeMap::new(),
+        &Assets::default(),
     );
     assert_eq!(drawn(&scene), ["bar"]);
     assert_eq!(bounds(&scene, 0), [11.0, 22.0, 15.0, 26.0]);
@@ -540,18 +551,18 @@ fn a_screen_written_and_read_back_draws_the_same() {
     }
     .expect("a version 0x21f13 screen");
     let request = request(50.0, None);
-    let expected = scene(&built().build(), &request, &blends(), &BTreeMap::new()).report;
+    let expected = scene(&built().build(), &request, &blends(), &Assets::default()).report;
     assert_eq!(
         drawn(&scene(
             &built().build(),
             &request,
             &blends(),
-            &BTreeMap::new()
+            &Assets::default()
         )),
         ["a"]
     );
     assert_eq!(
-        scene(&read, &request, &blends(), &BTreeMap::new()).report,
+        scene(&read, &request, &blends(), &Assets::default()).report,
         expected
     );
 }
@@ -596,7 +607,7 @@ fn a_texture_set_draws_its_quads_from_the_vertices(
         );
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &Assets::default());
     let drawn = quads(&scene);
     assert_eq!(drawn.len(), count + 1);
     for (quad, expected) in drawn[1..].iter().zip(set) {
@@ -689,8 +700,11 @@ fn a_text_object_draws_its_given_string(
     .build();
     let mut request = request(0.0, None);
     request.texts.insert(key.to_owned(), text.to_owned());
-    let fonts = BTreeMap::from([(4, face())]);
-    let scene = scene(&screen, &request, &blends(), &fonts);
+    let assets = Assets {
+        fonts: BTreeMap::from([(4, face())]),
+        ..Assets::default()
+    };
+    let scene = scene(&screen, &request, &blends(), &assets);
     let bounds: Vec<[f32; 4]> = scene
         .report
         .drawn
@@ -749,8 +763,11 @@ fn a_text_object_without_its_string_or_font_is_skipped(
     if let Some(text) = text {
         request.texts.insert("m".to_owned(), text.to_owned());
     }
-    let fonts = BTreeMap::from([(4, face())]);
-    let scene = scene(&screen, &request, &blends(), &fonts);
+    let assets = Assets {
+        fonts: BTreeMap::from([(4, face())]),
+        ..Assets::default()
+    };
+    let scene = scene(&screen, &request, &blends(), &assets);
     assert_eq!(scene.report.drawn.len(), 0);
     assert_eq!(scene.report.skipped[0].why, why);
 }
@@ -772,8 +789,11 @@ fn a_font_filter_is_listed_unread() {
     .build();
     let mut request = request(0.0, None);
     request.texts.insert("m".to_owned(), "A".to_owned());
-    let fonts = BTreeMap::from([(4, face())]);
-    let scene = scene(&screen, &request, &blends(), &fonts);
+    let assets = Assets {
+        fonts: BTreeMap::from([(4, face())]),
+        ..Assets::default()
+    };
+    let scene = scene(&screen, &request, &blends(), &assets);
     assert_eq!(
         scene.report.unread.get("font filter (FontFilter0 3)"),
         Some(&1)

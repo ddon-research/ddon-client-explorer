@@ -8,8 +8,9 @@ use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, Reading, ResourceKey};
 use ddon_client::gui::Gui;
 use ddon_client::gui_font::GuiFont;
+use ddon_client::gui_message::GuiMessage;
 use ddon_client::gui_scene::blend::BlendStates;
-use ddon_client::gui_scene::{FontFace, Report, Request, Skipped, TextureSource, scene};
+use ddon_client::gui_scene::{Assets, FontFace, Report, Request, Skipped, TextureSource, scene};
 use ddon_client::resolve::{Node, Resolver};
 use ddon_client::shader::Shader;
 use ddon_client::texture::Texture;
@@ -26,23 +27,31 @@ pub struct Rendered {
     pub report: Report,
 }
 
-/// The images and fonts a screen's tree resolves: each `TEXTURE` record's image, and each
-/// `FONT` record's font with its pages' images (a page whose format holds its coverage in luma
-/// as white with that coverage in alpha); and why each other did not resolve or read.
+/// The images, fonts and message packages a screen's tree resolves: each `TEXTURE` record's
+/// image, each `FONT` record's font with its pages' images (a page whose format holds its
+/// coverage in luma as white with that coverage in alpha), and each `MESSAGE` record's
+/// package; and why each other did not resolve or read.
 #[derive(Clone, Debug, Default)]
 pub struct Sources {
     /// The images, by the texture they are.
     pub images: BTreeMap<TextureSource, RgbaImage>,
-    /// The fonts, by `FONT` record id.
-    pub fonts: BTreeMap<u32, FontFace>,
+    /// The fonts and message packages, by record id.
+    pub assets: Assets,
     /// Why each texture, font or page that did not resolve or read did not; a font's under its
     /// page 0.
     pub problems: BTreeMap<TextureSource, String>,
+    /// Why each `MESSAGE` record's package that did not resolve or read did not, by its id.
+    pub message_problems: BTreeMap<u32, String>,
 }
 
 /// The screen `key` names, read through `resolver`, drawn in the state `request` names over
 /// `background`, its blends from `shader`'s state objects (none read without it: every quad is
 /// then skipped).
+///
+/// Over an opaque background the image is what the display shows: the target's colour with
+/// each pixel's alpha 1, as a swap chain presents the colour and not the alpha the blends
+/// leave (below 1 where a texture's alpha is, which a viewer shows as a lighter box). Over a
+/// background with any transparency the target's alpha is kept, for compositing.
 ///
 /// # Errors
 ///
@@ -61,9 +70,20 @@ pub fn render(
     };
     let blends = shader.map_or_default(BlendStates::of);
     let sources = textures(resolver, key);
-    let scene = scene(&screen, request, &blends, &sources.fonts);
-    let Raster { image, untextured } = rasterise(&scene, &sources.images, background);
+    let scene = scene(&screen, request, &blends, &sources.assets);
+    let Raster {
+        mut image,
+        untextured,
+    } = rasterise(&scene, &sources.images, background);
+    if background[3] == u8::MAX {
+        for pixel in image.pixels_mut() {
+            pixel.0[3] = u8::MAX;
+        }
+    }
     let mut report = scene.report;
+    for (id, why) in &sources.message_problems {
+        report.unread(format!("MESSAGE {id}: {why}"));
+    }
     report
         .skipped
         .extend(untextured.into_iter().map(|(node, source)| Skipped {
@@ -107,6 +127,24 @@ pub fn textures(resolver: &Resolver<'_>, key: &ResourceKey) -> Sources {
                 }
             }
             Some(Edge::GuiFont { id }) => font(resolver, node, id, &mut sources),
+            Some(Edge::GuiMessage { id }) => {
+                let read = resolver.lookup(&node.key).bytes.and_then(|bytes| {
+                    GuiMessage::read(&bytes, Layout::Pc).map_err(|error| error.to_string())
+                });
+                match read {
+                    Ok(GuiMessage::V10302(package)) => {
+                        sources.assets.messages.insert(id, package);
+                    }
+                    Ok(GuiMessage::Unknown { version, .. }) => {
+                        sources
+                            .message_problems
+                            .insert(id, format!("a message package of version {version:#x}"));
+                    }
+                    Err(why) => {
+                        sources.message_problems.insert(id, why);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -160,7 +198,10 @@ fn font(resolver: &Resolver<'_>, node: &Node, id: u32, sources: &mut Sources) {
             }
         }
     }
-    sources.fonts.insert(id, FontFace { font, page_sizes });
+    sources
+        .assets
+        .fonts
+        .insert(id, FontFace { font, page_sizes });
 }
 
 /// The first level and layer of the texture `key` names, its coverage shown as `coverage`.

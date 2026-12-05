@@ -1,5 +1,6 @@
 //! `gui render <path> [--archive] [--client] [--loaded]... [--language] --sequence <name>
 //! --frame <n> [--size WxH] [--hide <instance>]... [--text <object>=<string>]...
+//! [--message <object>=<package>:<key>]...
 //! [--background RRGGBBAA] --out <png>`: the
 //! screen drawn ([`ddon_export::gui_raster::render`]) into a PNG, and its report beside it as
 //! `<out>.report.json`: each node drawn, each skipped with its reason, each feature not read
@@ -15,10 +16,14 @@ use crate::{Context, Failure};
 use clap::Args;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::gui_scene::Request;
+use ddon_client::deps::{Edge, ResourceKey, loaded_variant};
+use ddon_client::gui_message::GuiMessage;
+use ddon_client::gui_scene::{Request, message_of};
+use ddon_client::resolve::Resolver;
 use ddon_client::shader::Shader;
 use ddon_export::gui_raster;
 use ddon_export::texture::encode_png;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -43,6 +48,12 @@ pub(crate) struct RenderArgs {
     /// path (its text is set by code at run time); repeatable.
     #[arg(long, value_parser = parse_text)]
     text: Vec<(String, String)>,
+    /// The message a text object shows, `<object>=<package>:<key>`: the message the key names
+    /// in the message package (`.gmd`, its path in the archives, the language token replaced
+    /// by `--language`), as code sets a package's message on it; repeatable. `--text` wins
+    /// over it.
+    #[arg(long, value_parser = parse_message)]
+    message: Vec<(String, PackageMessage)>,
     /// The colour under the screen, eight hex digits `RRGGBBAA`.
     #[arg(long, value_parser = parse_colour, default_value = "00000000")]
     background: [u8; 4],
@@ -73,6 +84,66 @@ fn parse_text(text: &str) -> Result<(String, String), String> {
         .ok_or_else(|| format!("{text}: not <object>=<string>"))
 }
 
+/// A message package's path and a key in it.
+#[derive(Clone, Debug)]
+struct PackageMessage {
+    package: String,
+    key: String,
+}
+
+/// `<object>=<package>:<key>`, none of the three empty; the key after the last `:`.
+fn parse_message(text: &str) -> Result<(String, PackageMessage), String> {
+    let refused = || format!("{text}: not <object>=<package>:<key>");
+    let (object, message) = text
+        .split_once('=')
+        .filter(|(object, _)| !object.is_empty())
+        .ok_or_else(refused)?;
+    let (package, key) = message
+        .rsplit_once(':')
+        .filter(|(package, key)| !package.is_empty() && !key.is_empty())
+        .ok_or_else(refused)?;
+    Ok((
+        object.to_owned(),
+        PackageMessage {
+            package: package.to_owned(),
+            key: key.to_owned(),
+        },
+    ))
+}
+
+/// The string each `--message` names, read through `resolver`; refused where its package does
+/// not resolve or read or holds no such key.
+fn package_messages(
+    args: &RenderArgs,
+    resolver: &Resolver<'_>,
+) -> Result<BTreeMap<String, String>, Failure> {
+    let mut texts = BTreeMap::new();
+    for (object, PackageMessage { package, key }) in &args.message {
+        let refused =
+            |why: String| Failure::Refused(format!("--message {object}: {package}: {why}"));
+        let path = loaded_variant(
+            &Edge::GuiMessage { id: 0 },
+            package,
+            resolver.language.as_deref(),
+            Layout::Pc,
+        )
+        .unwrap_or_else(|| package.clone());
+        let resource = ResourceKey::of_class(GuiMessage::CLASS, &path)
+            .ok_or_else(|| refused("not a path".to_owned()))?;
+        let bytes = resolver.lookup(&resource).bytes.map_err(refused)?;
+        let read =
+            GuiMessage::read(&bytes, Layout::Pc).map_err(|error| refused(error.to_string()))?;
+        let GuiMessage::V10302(read) = read else {
+            return Err(refused(
+                "a message package of a version with no layout here".to_owned(),
+            ));
+        };
+        let text = message_of(&read, key).map_err(refused)?;
+        texts.insert(object.clone(), text.to_owned());
+    }
+    Ok(texts)
+}
+
 /// `RRGGBBAA`.
 fn parse_colour(text: &str) -> Result<[u8; 4], String> {
     let value = (text.len() == 8)
@@ -97,12 +168,15 @@ pub(super) fn run(
             Shader::read(&bytes, Layout::Pc)
                 .map_err(|error| Failure::Refused(format!("{}: {error}", effect.display())))
         })?;
+    let mut texts = package_messages(args, &resolver)?;
+    texts.extend(args.text.iter().cloned());
     let request = Request {
         sequence: args.sequence.clone(),
         frame: args.frame,
         size: args.size,
         hidden: args.hide.clone(),
-        texts: args.text.iter().cloned().collect(),
+        texts,
+        messages: BTreeMap::new(),
     };
     let rendered = gui_raster::render(
         &resolver,
