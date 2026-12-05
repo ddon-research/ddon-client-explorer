@@ -15,9 +15,10 @@ every agent; `CLAUDE.md` imports this file.
     It prints each step's time and names the step that fails: about 350 s with warm builds,
     520 s with doc and coverage's instrumented build cold.
   - `conformance <filter>...` runs the conformance rows its filters name, in a debug build,
-    with `DDON_CLIENT_DIR` naming the client folder. A filter is a family (a module of
-    `crates/ddon-cli/tests/conformance`) or a part of a test's name; a name that is neither is
-    refused with the list of families. It leaves the milestone rows out and prints how many
+    with `DDON_CLIENT_DIR` naming the client folder. A filter is a family (a module of a
+    crate's `tests/conformance`, run in every crate whose suite has it: the resource classes'
+    rows in `ddon-schema`, the command line's in `ddon-cli`) or a part of a test's name; a name
+    that is neither is refused with the list of families. It leaves the milestone rows out and prints how many
     rows run of how many exist. In a built debug binary a family of rows over named files
     takes under a second, and one with a row that lists the folder's files 6 s; the 30 rows
     of 15 families together take 6 s. One milestone row alone:
