@@ -626,8 +626,8 @@ fn a_texture_set_draws_its_quads_from_the_vertices(
 }
 
 /// A font of size 10, ascent 8 and descent 2: `A` 6 wide on page 0 (64 by 32), `B` 4 wide on
-/// page 1 (16 by 16), a space 3 wide and invisible.
-fn face() -> FontFace {
+/// page 1 (16 by 16), a space 3 wide and invisible; as `FONT` record 4.
+fn with_face() -> Assets {
     let glyph = |code: u32, texture_index: u8, u: u16, width: u16, invisible: bool| FontChar {
         code,
         texture_index,
@@ -641,7 +641,7 @@ fn face() -> FontFace {
         invisible,
         ..FontChar::default()
     };
-    FontFace {
+    let face = FontFace {
         font: Font {
             attr: 0,
             suffix: 0,
@@ -660,6 +660,11 @@ fn face() -> FontFace {
             dynamic: None,
         },
         page_sizes: vec![[64, 32], [16, 16]],
+    };
+    let fonts = BTreeMap::from([(4, face)]);
+    Assets {
+        fonts,
+        ..Assets::default()
     }
 }
 
@@ -700,10 +705,7 @@ fn a_text_object_draws_its_given_string(
     .build();
     let mut request = request(0.0, None);
     request.texts.insert(key.to_owned(), text.to_owned());
-    let assets = Assets {
-        fonts: BTreeMap::from([(4, face())]),
-        ..Assets::default()
-    };
+    let assets = with_face();
     let scene = scene(&screen, &request, &blends(), &assets);
     let bounds: Vec<[f32; 4]> = scene
         .report
@@ -763,10 +765,7 @@ fn a_text_object_without_its_string_or_font_is_skipped(
     if let Some(text) = text {
         request.texts.insert("m".to_owned(), text.to_owned());
     }
-    let assets = Assets {
-        fonts: BTreeMap::from([(4, face())]),
-        ..Assets::default()
-    };
+    let assets = with_face();
     let scene = scene(&screen, &request, &blends(), &assets);
     assert_eq!(scene.report.drawn.len(), 0);
     assert_eq!(scene.report.skipped[0].why, why);
@@ -789,10 +788,7 @@ fn a_font_filter_is_listed_unread() {
     .build();
     let mut request = request(0.0, None);
     request.texts.insert("m".to_owned(), "A".to_owned());
-    let assets = Assets {
-        fonts: BTreeMap::from([(4, face())]),
-        ..Assets::default()
-    };
+    let assets = with_face();
     let scene = scene(&screen, &request, &blends(), &assets);
     assert_eq!(
         scene.report.unread.get("font filter (FontFilter0 3)"),
