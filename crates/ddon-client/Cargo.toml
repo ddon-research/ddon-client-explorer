@@ -22,6 +22,7 @@ blowfish.workspace = true
 byteorder.workspace = true
 csv.workspace = true
 ddon-client-api.workspace = true
+ddon-deflate.workspace = true
 ddon-schema.workspace = true
 flate2.workspace = true
 glam.workspace = true
@@ -30,7 +31,6 @@ postcard.workspace = true
 schemars.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-zlib-bitexact-rs.workspace = true
 
 [features]
 # The schema's documents, with the enricher naming their values.

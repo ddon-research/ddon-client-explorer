@@ -1,7 +1,7 @@
 //! The entries' compression: a zlib stream (RFC 1950) that inflates to `orgsize` bytes
 //! (`rArchive::DecompressStream::read`; ddon-data-s2's `archive.md`). Reading goes through
-//! flate2 and miniz_oxide; a rewrite goes through zlib-bitexact-rs at zlib's level 6, which
-//! reproduces the client's streams bit for bit where any compressor does.
+//! flate2 and miniz_oxide; a rewrite goes through `ddon-deflate`, zlib 1.3.1's level 6 bit for
+//! bit, which reproduces the client's streams where any compressor does.
 
 use super::ContainerError;
 use flate2::bufread::ZlibDecoder;
@@ -41,7 +41,7 @@ pub fn inflate(stored: &[u8], orgsize: usize) -> Result<Inflated, ContainerError
 /// `data` as stock zlib's `compress2(…, 6)` writes it: the level-6 header, the raw deflate
 /// stream, and the Adler-32 of `data`, big-endian.
 pub fn deflate(data: &[u8]) -> Vec<u8> {
-    let raw = zlib_bitexact_rs::deflate_raw_level6(data);
+    let raw = ddon_deflate::deflate_raw_level6(data);
     let mut stream = Vec::with_capacity(raw.len() + 6);
     stream.extend_from_slice(&LEVEL6_HEADER);
     stream.extend_from_slice(&raw);

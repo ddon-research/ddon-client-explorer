@@ -16,7 +16,7 @@ ignore = []
 # added with the crate that brings it, its reason beside it.
 allow = [
     "Apache-2.0",
-    # zlib-bitexact-rs: zlib level 6 bit for bit.
+    # encoding_rs's generated index data: permissive, with notice.
     "BSD-3-Clause",
     # wgpu's Vulkan loader (ash through libloading): permissive, with notice.
     "ISC",
@@ -74,5 +74,3 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# zlib-bitexact-rs with its level-6 entry point (the fork's README states the patch).
-allow-git = ["https://github.com/ddon-research/zlib-bitexact-rs"]
