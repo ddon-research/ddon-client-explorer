@@ -7177,6 +7177,12 @@ pub const ddon_schema::shader::Shader::VERSIONS: &'static [ddon_schema_api::buil
 pub fn ddon_schema::shader::Shader::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Shader::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Shader::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::shader::Stage
+pub ddon_schema::shader::Stage::Pixel
+pub ddon_schema::shader::Stage::Vertex
+impl ddon_schema::shader::Stage
+pub const fn ddon_schema::shader::Stage::short(self) -> &'static str
+pub const fn ddon_schema::shader::Stage::target(self) -> &'static str
 pub enum ddon_schema::shader::Statement
 pub ddon_schema::shader::Statement::Block
 pub ddon_schema::shader::Statement::Block::attribute: ddon_schema::shader::Attribute
@@ -7278,6 +7284,11 @@ pub fn ddon_schema::shader::Effect::input_layouts(&self) -> impl core::iter::tra
 pub fn ddon_schema::shader::Effect::kinds(&self) -> alloc::collections::btree::map::BTreeMap<&'static str, usize>
 pub fn ddon_schema::shader::Effect::object(&self, usize) -> core::option::Option<&ddon_schema::shader::Object>
 impl ddon_schema::shader::Effect
+pub fn ddon_schema::shader::Effect::name_of(&self, usize) -> alloc::string::String
+pub fn ddon_schema::shader::Effect::pass_stages(&self) -> core::result::Result<alloc::vec::Vec<ddon_schema::shader::PassStage>, ddon_schema_api::Error>
+pub fn ddon_schema::shader::Effect::program_writer(&self) -> ddon_schema::shader::ProgramWriter<'_>
+pub fn ddon_schema::shader::Effect::slot_function(&self, usize, &ddon_schema::shader_package::key::States) -> core::result::Result<usize, ddon_schema_api::Error>
+impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::object_by_handle(&self, u32) -> core::result::Result<&ddon_schema::shader::Object, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Effect::object_index_by_handle(&self, u32) -> core::result::Result<usize, ddon_schema_api::Error>
 impl ddon_schema::shader::Effect
@@ -7305,6 +7316,7 @@ pub ddon_schema::shader::FunctionBody::locals: alloc::vec::Vec<ddon_schema::shad
 pub ddon_schema::shader::FunctionBody::ret: ddon_schema::shader::Variable
 pub ddon_schema::shader::FunctionBody::statement: core::option::Option<ddon_schema::shader::Statement>
 pub struct ddon_schema::shader::FunctionSource
+pub ddon_schema::shader::FunctionSource::callees: alloc::vec::Vec<usize>
 pub ddon_schema::shader::FunctionSource::globals: alloc::vec::Vec<ddon_schema::shader::Global>
 pub ddon_schema::shader::FunctionSource::text: alloc::string::String
 pub ddon_schema::shader::FunctionSource::unresolved: alloc::vec::Vec<alloc::string::String>
@@ -7372,6 +7384,19 @@ impl binrw::meta::ReadEndian for ddon_schema::shader::Pass
 pub const ddon_schema::shader::Pass::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::shader::Pass
 pub const ddon_schema::shader::Pass::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::shader::PassStage
+pub ddon_schema::shader::PassStage::entry: usize
+pub ddon_schema::shader::PassStage::pass: usize
+pub ddon_schema::shader::PassStage::stage: ddon_schema::shader::Stage
+pub ddon_schema::shader::PassStage::technique: usize
+pub struct ddon_schema::shader::ProgramSource
+pub ddon_schema::shader::ProgramSource::functions: alloc::vec::Vec<usize>
+pub ddon_schema::shader::ProgramSource::globals: alloc::vec::Vec<ddon_schema::shader::Global>
+pub ddon_schema::shader::ProgramSource::text: alloc::string::String
+pub ddon_schema::shader::ProgramSource::unresolved: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_schema::shader::ProgramWriter<'e>
+impl ddon_schema::shader::ProgramWriter<'_>
+pub fn ddon_schema::shader::ProgramWriter<'_>::program(&self, usize, &ddon_schema::shader_package::key::States) -> core::result::Result<ddon_schema::shader::ProgramSource, ddon_schema_api::Error>
 pub struct ddon_schema::shader::ValueType
 pub ddon_schema::shader::ValueType::class: u8
 pub ddon_schema::shader::ValueType::cols: u8
@@ -7391,6 +7416,7 @@ pub ddon_schema::shader::Variable::svalue: u8
 pub ddon_schema::shader::Variable::type_info: u32
 pub const ddon_schema::shader::BLEND: u8
 pub const ddon_schema::shader::BLEND_DESC_SIZE: usize
+pub const ddon_schema::shader::CALL_CYCLE: ddon_schema_api::Error
 pub const ddon_schema::shader::CBUFFER: u8
 pub const ddon_schema::shader::DEPTHSTENCIL: u8
 pub const ddon_schema::shader::DEPTHSTENCIL_DESC_SIZE: usize
@@ -7409,6 +7435,7 @@ pub const ddon_schema::shader::NOT_A_TECHNIQUE: ddon_schema_api::Error
 pub const ddon_schema::shader::PASSES_PAST_THE_OBJECT: ddon_schema_api::Error
 pub const ddon_schema::shader::PASS_COUNT: ddon_schema_api::Error
 pub const ddon_schema::shader::PASS_TYPES: [&str; 25]
+pub const ddon_schema::shader::RESERVED_C0: &str
 pub const ddon_schema::shader::SAMPLER: u8
 pub const ddon_schema::shader::STRUCT: u8
 pub const ddon_schema::shader::TECHNIQUE: u8
@@ -7432,22 +7459,49 @@ pub ddon_schema::shader_package::hlsl::HlslError::Unsupported::what: alloc::stri
 pub fn ddon_schema::shader_package::hlsl::compare(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::hlsl::Comparison, ddon_schema::shader_package::program::ProgramError>
 pub fn ddon_schema::shader_package::hlsl::decompile(&[u8]) -> core::result::Result<alloc::string::String, ddon_schema::shader_package::hlsl::HlslError>
 pub mod ddon_schema::shader_package::key
+pub enum ddon_schema::shader_package::key::AlphaTest
+pub ddon_schema::shader_package::key::AlphaTest::Compare(u8)
+pub ddon_schema::shader_package::key::AlphaTest::Coverage
+pub ddon_schema::shader_package::key::AlphaTest::Off
+pub enum ddon_schema::shader_package::key::AmbientMask
+pub ddon_schema::shader_package::key::AmbientMask::Off
+pub ddon_schema::shader_package::key::AmbientMask::On
 pub enum ddon_schema::shader_package::key::ColorSpace
 pub ddon_schema::shader_package::key::ColorSpace::Linear
 pub ddon_schema::shader_package::key::ColorSpace::Srgb
+pub enum ddon_schema::shader_package::key::DeferredLight
+pub ddon_schema::shader_package::key::DeferredLight::ApproximateSpecular
+pub ddon_schema::shader_package::key::DeferredLight::Monochrome
+pub ddon_schema::shader_package::key::DeferredLight::SeparateSpecular
+pub enum ddon_schema::shader_package::key::Fog
+pub ddon_schema::shader_package::key::Fog::Default
+pub ddon_schema::shader_package::key::Fog::Uber
+pub enum ddon_schema::shader_package::key::Instancing
+pub ddon_schema::shader_package::key::Instancing::Off
+pub ddon_schema::shader_package::key::Instancing::On
 pub enum ddon_schema::shader_package::key::Lambert
 pub ddon_schema::shader_package::key::Lambert::Full
 pub ddon_schema::shader_package::key::Lambert::Half
+pub enum ddon_schema::shader_package::key::Lighting
+pub ddon_schema::shader_package::key::Lighting::Deferred(ddon_schema::shader_package::key::DeferredLight)
+pub ddon_schema::shader_package::key::Lighting::Forward
+pub ddon_schema::shader_package::key::Lighting::Tangent
 pub struct ddon_schema::shader_package::key::DrawState
+pub ddon_schema::shader_package::key::DrawState::alpha_test: ddon_schema::shader_package::key::AlphaTest
+pub ddon_schema::shader_package::key::DrawState::ambient_mask: ddon_schema::shader_package::key::AmbientMask
 pub ddon_schema::shader_package::key::DrawState::color: ddon_schema::shader_package::key::ColorSpace
 pub ddon_schema::shader_package::key::DrawState::encode_targets: u32
+pub ddon_schema::shader_package::key::DrawState::fog: ddon_schema::shader_package::key::Fog
 pub ddon_schema::shader_package::key::DrawState::inputlayout: u32
+pub ddon_schema::shader_package::key::DrawState::instancing: ddon_schema::shader_package::key::Instancing
 pub ddon_schema::shader_package::key::DrawState::lambert: ddon_schema::shader_package::key::Lambert
+pub ddon_schema::shader_package::key::DrawState::lighting: ddon_schema::shader_package::key::Lighting
 pub ddon_schema::shader_package::key::DrawState::scene_pass: u32
 pub ddon_schema::shader_package::key::DrawState::weights: u8
 impl ddon_schema::shader_package::key::DrawState
 pub fn ddon_schema::shader_package::key::DrawState::apply(&self, &ddon_schema::shader::Effect, &mut ddon_schema::shader_package::key::States) -> core::result::Result<(), ddon_schema_api::Error>
 pub fn ddon_schema::shader_package::key::DrawState::choices(&self) -> alloc::vec::Vec<ddon_schema::shader_package::key::SlotChoice>
+pub fn ddon_schema::shader_package::key::DrawState::deferred_choices(&self) -> alloc::vec::Vec<ddon_schema::shader_package::key::SlotChoice>
 pub const fn ddon_schema::shader_package::key::DrawState::head(&self) -> ddon_schema::shader_package::key::RequestHead
 pub const fn ddon_schema::shader_package::key::DrawState::technique_pass(&self) -> usize
 pub struct ddon_schema::shader_package::key::RequestHead
