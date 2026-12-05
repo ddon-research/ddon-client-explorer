@@ -211,6 +211,19 @@ pub ddon_client::deps::Edge::EquipModel
 pub ddon_client::deps::Edge::EquipModel::slot: alloc::string::String
 pub ddon_client::deps::Edge::FacePreset
 pub ddon_client::deps::Edge::FacePreset::part: alloc::string::String
+pub ddon_client::deps::Edge::FontPage
+pub ddon_client::deps::Edge::FontPage::index: u32
+pub ddon_client::deps::Edge::GuiFont
+pub ddon_client::deps::Edge::GuiFont::id: u32
+pub ddon_client::deps::Edge::GuiGeneral
+pub ddon_client::deps::Edge::GuiGeneral::dti: u32
+pub ddon_client::deps::Edge::GuiGeneral::id: u32
+pub ddon_client::deps::Edge::GuiMessage
+pub ddon_client::deps::Edge::GuiMessage::id: u32
+pub ddon_client::deps::Edge::GuiResource
+pub ddon_client::deps::Edge::GuiResource::id: u32
+pub ddon_client::deps::Edge::GuiTexture
+pub ddon_client::deps::Edge::GuiTexture::id: u32
 pub ddon_client::deps::Edge::LayoutFile
 pub ddon_client::deps::Edge::LayoutFile::archive: alloc::string::String
 pub ddon_client::deps::Edge::LayoutUnit
@@ -249,6 +262,8 @@ pub ddon_client::deps::Edge::Weather::role: alloc::string::String
 pub ddon_client::deps::Edge::Zone
 pub ddon_client::deps::Edge::Zone::index: core::option::Option<u8>
 pub ddon_client::deps::Edge::Zone::role: alloc::string::String
+impl ddon_client::deps::Edge
+pub fn ddon_client::deps::Edge::is_gui(&self) -> bool
 impl core::fmt::Display for ddon_client::deps::Edge
 pub fn ddon_client::deps::Edge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum ddon_client::deps::Need
@@ -256,6 +271,9 @@ pub ddon_client::deps::Need::NotApplied(&'static str)
 pub ddon_client::deps::Need::Required
 pub ddon_client::deps::Need::WherePresent
 pub enum ddon_client::deps::ReferenceError
+pub ddon_client::deps::ReferenceError::NoString
+pub ddon_client::deps::ReferenceError::NoString::offset: u32
+pub ddon_client::deps::ReferenceError::NoString::record: &'static str
 pub ddon_client::deps::ReferenceError::NoTable
 pub ddon_client::deps::ReferenceError::NoTable::table: &'static str
 pub ddon_client::deps::ReferenceError::Read(ddon_schema_api::Error)
@@ -291,8 +309,14 @@ pub ddon_client::deps::Reference::edge: ddon_client::deps::Edge
 pub ddon_client::deps::Reference::key: ddon_client::deps::ResourceKey
 pub ddon_client::deps::Reference::need: ddon_client::deps::Need
 pub const ddon_client::deps::EFFECT_FILE: &str
+pub const ddon_client::deps::LANGUAGE_SHORT_NAMES: [&str; 22]
 pub const ddon_client::deps::OM_PARAM: &str
+pub const ddon_client::deps::PLATFORM_NAMES: [&str; 7]
+pub fn ddon_client::deps::language_path(&str, &str) -> alloc::string::String
+pub fn ddon_client::deps::loaded_variant(&ddon_client::deps::Edge, &str, core::option::Option<&str>, ddon_schema_api::Layout) -> core::option::Option<alloc::string::String>
 pub fn ddon_client::deps::names_references(u32) -> bool
+pub fn ddon_client::deps::platform_name(ddon_schema_api::Layout) -> &'static str
+pub fn ddon_client::deps::platform_path(&str, &str) -> alloc::string::String
 pub fn ddon_client::deps::record_references(&ddon_client::deps::ResourceKey, i64, &ddon_client::deps::Reading<'_>) -> core::result::Result<core::option::Option<alloc::vec::Vec<ddon_client::deps::Reference>>, ddon_client::deps::ReferenceError>
 pub fn ddon_client::deps::references(&ddon_client::deps::Named<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, ddon_client::deps::ReferenceError>
 pub mod ddon_client::enrich
@@ -557,6 +581,7 @@ pub ddon_client::resolve::Origin::Loose
 pub ddon_client::resolve::Origin::Loose::file: alloc::string::String
 pub ddon_client::resolve::Origin::OwnArchive
 pub ddon_client::resolve::Origin::OwnArchive::archive: alloc::string::String
+pub ddon_client::resolve::Origin::OwnArchive::differing: alloc::vec::Vec<alloc::string::String>
 pub ddon_client::resolve::Origin::OwnArchive::record: usize
 pub ddon_client::resolve::Origin::RunTimeOnly
 pub ddon_client::resolve::Origin::RunTimeOnly::holder: alloc::string::String
@@ -618,6 +643,8 @@ pub ddon_client::resolve::Referenced::origin: ddon_client::resolve::Origin
 pub ddon_client::resolve::Referenced::reference: ddon_client::deps::Reference
 pub struct ddon_client::resolve::Resolver<'a>
 pub ddon_client::resolve::Resolver::archives: core::option::Option<ddon_client::resolve::ClientArchives<'a>>
+pub ddon_client::resolve::Resolver::language: core::option::Option<alloc::string::String>
+pub ddon_client::resolve::Resolver::loaded: alloc::vec::Vec<alloc::string::String>
 pub ddon_client::resolve::Resolver::native: core::option::Option<&'a dyn ddon_client_api::ByteSource>
 pub ddon_client::resolve::Resolver::pinned: alloc::vec::Vec<ddon_client::resolve::Pinned<'a>>
 pub ddon_client::resolve::Resolver::roots: alloc::vec::Vec<alloc::boxed::Box<(dyn ddon_client_api::ByteSource + 'a)>>
