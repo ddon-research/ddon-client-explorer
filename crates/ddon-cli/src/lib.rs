@@ -29,7 +29,6 @@ mod shader;
 mod sound;
 mod stage;
 mod text_form;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod texture;
 
 use crate::verify::Entries;

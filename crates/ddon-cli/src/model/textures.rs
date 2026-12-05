@@ -9,8 +9,8 @@
 use super::Source;
 use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
 use crate::gltf_builder::Builder;
+use crate::texture::Pixels;
 use crate::texture::encode_png;
-use crate::texture::format::Pixels;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 use gltf::json::{Image, Index};

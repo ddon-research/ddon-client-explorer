@@ -6,26 +6,10 @@
 //! The sidecar is `<png>.json` (`fruit.png.json` beside `fruit.png`):
 //! `{"pixels_sha256": "<64 hex digits>"}`.
 
-use crate::modding::sha256;
+use super::PixelHash;
 use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-
-/// A decoded image's hash, in lowercase hex.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct PixelHash(pub String);
-
-impl PixelHash {
-    /// The hash of `image`'s pixels.
-    pub fn of(image: &RgbaImage) -> Self {
-        let mut bytes = Vec::with_capacity(8 + image.as_raw().len());
-        bytes.extend(image.width().to_le_bytes());
-        bytes.extend(image.height().to_le_bytes());
-        bytes.extend(image.as_raw());
-        Self(sha256(&bytes))
-    }
-}
 
 /// The sidecar of one PNG.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

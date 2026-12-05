@@ -15,11 +15,11 @@
 
 use super::FontError;
 use super::sidecar::{CoverageName, PageRecord};
-use crate::texture::format::{MtFormat, Pixels, Transform, codec};
 use crate::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs, image_of};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::{Image, Texture};
+use ddon_export::texture::{MtFormat, Pixels, Transform, codec};
 use image::{Rgba, RgbaImage};
 
 /// One page shown as an image.

@@ -12,8 +12,6 @@
 //! coverage from luma to alpha over white, and back.
 
 mod distance;
-pub(crate) mod format;
-mod import;
 mod recorded;
 
 use crate::Failure;
@@ -21,14 +19,14 @@ use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_s
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::texture::{Image, Texture};
+use ddon_client::texture::Texture;
+pub use ddon_export::texture::{
+    ConvertError, Coverage, Extent, Fidelity, Imported, Picture, PixelHash, Pixels, Pngs,
+    decode_png, encode_png, image_of, import, to_dds, to_png,
+};
 pub(crate) use distance::{Distance, distance};
-use format::Pixels;
-pub use format::{ConvertError, Coverage, Extent};
-use image::RgbaImage;
 use rayon::prelude::*;
-pub use recorded::PixelHash;
-use std::io::{self, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The file `texture` writes, or with `--from` reads.
@@ -61,7 +59,7 @@ pub(crate) struct TextureArgs {
     mip: u32,
     /// Where a PNG holds a font page's coverage: in its colours, or in alpha over white (a
     /// `BCX_YCCA` format only).
-    #[arg(long, value_enum, default_value_t = Coverage::Colour)]
+    #[arg(long, default_value = "colour", value_parser = coverage_parser())]
     coverage: Coverage,
     /// Where the files go: `<name>.dds`, `<name>.png`, or `<name>.<layer>.png` for each layer
     /// of a cube map or array, each PNG with its pixel hash in `<png>.json`; a folder's files
@@ -79,165 +77,23 @@ const NAMING: Naming = Naming {
     output: |relative| relative.with_extension(""),
 };
 
-/// What [`import`] reads a texture's pixels from.
-#[derive(Debug, Clone, Copy)]
-pub enum Picture<'a> {
-    /// A DDS file, its levels the blocks as stored.
-    Dds(&'a [u8]),
-    /// One PNG file per array layer, as `texture --to png` writes them.
-    Png(Pngs<'a>),
-}
-
-/// The PNG files of a texture's array layers.
-#[derive(Debug, Clone, Copy)]
-pub struct Pngs<'a> {
-    /// One PNG file per array layer, in layer order.
-    pub files: &'a [Vec<u8>],
-    /// The pixel hash recorded beside each file, in the same order; a file with none, or a
-    /// list shorter than the files, is encoded.
-    pub recorded: &'a [Option<PixelHash>],
-    /// Where the files hold a font page's coverage.
-    pub coverage: Coverage,
-}
-
-/// How the pixels of an imported texture relate to its picture's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fidelity {
-    /// The picture's blocks, byte for byte.
-    Stored,
-    /// The `--like` texture's own bytes: every PNG decodes to its recorded hash and to the
-    /// pixels the texture shows.
-    Unchanged,
-    /// Encoded from the picture's colours: close to them, not byte for byte.
-    Encoded,
-    /// Encoded from the picture's colours through the inverse of a channel transform that is
-    /// inferred, not cited: close to them, not byte for byte.
-    Inferred,
-}
-
-impl std::fmt::Display for Fidelity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Stored => "stored: the DDS's blocks byte for byte",
-            Self::Unchanged => {
-                "unchanged: every PNG has its recorded pixels, so the texture's bytes are kept"
-            }
-            Self::Encoded => "encoded: lossy, not byte for byte",
-            Self::Inferred => {
-                "encoded through an inferred channel transform's inverse: lossy, not byte for byte"
-            }
-        })
-    }
-}
-
-/// A texture [`import`] built.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Imported {
-    pub texture: Texture,
-    /// Its format's name, without `FORMAT_`.
-    pub format: &'static str,
-    pub fidelity: Fidelity,
-}
-
-/// `like` with its pixels from `picture`: a DDS's levels as they are, with its size and level
-/// count; PNG images encoded to `like`'s format, size and levels, or `like` itself when they
-/// are unchanged. Every other header field, the SH factors and the version are `like`'s.
-pub fn import(
-    picture: Picture<'_>,
-    like: &Texture,
-    layout: Layout,
-) -> Result<Imported, ConvertError> {
-    let like_image = image_of(like)?;
-    let format = format::MtFormat::of_header(&like_image.header, layout)?;
-    let (image, fidelity) = match picture {
-        Picture::Dds(dds) => (import::from_dds(dds, like_image, layout)?, Fidelity::Stored),
-        Picture::Png(pngs) => {
-            pngs.coverage.check(format)?;
-            let images = pngs
-                .files
-                .iter()
-                .map(|png| decode_png(png))
-                .collect::<Result<Vec<_>, _>>()?;
-            if unchanged(&images, pngs, like_image, layout) {
-                return Ok(Imported {
-                    texture: like.clone(),
-                    format: format.name,
-                    fidelity: Fidelity::Unchanged,
-                });
-            }
-            let image = import::from_png(&images, like_image, layout, pngs.coverage)?;
-            let fidelity = if format.transform == format::Transform::None {
-                Fidelity::Encoded
-            } else {
-                Fidelity::Inferred
-            };
-            (image, fidelity)
+/// The parser of `--coverage`: `colour` or `alpha`, each with its help.
+fn coverage_parser() -> impl clap::builder::TypedValueParser<Value = Coverage> {
+    use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser as _};
+    PossibleValuesParser::new([
+        PossibleValue::new("colour").help("In the colours the format's transform gives"),
+        PossibleValue::new("alpha").help(
+            "In alpha over white, the bitmap-font convention: luma becomes alpha and back. Only \
+             the `BCX_YCCA` formats take it, whose font pages hold their coverage in luma",
+        ),
+    ])
+    .map(|coverage: String| {
+        if coverage == "alpha" {
+            Coverage::Alpha
+        } else {
+            Coverage::Colour
         }
-    };
-    let texture = if matches!(like, Texture::Va09d(_)) {
-        Texture::Va09d(image)
-    } else {
-        Texture::V209d(image)
-    };
-    Ok(Imported {
-        texture,
-        format: format.name,
-        fidelity,
     })
-}
-
-/// Whether every image has a recorded hash, decodes to it, and shows what `like`'s mip 0
-/// shows with the same coverage.
-fn unchanged(images: &[RgbaImage], pngs: Pngs<'_>, like: &Image, layout: Layout) -> bool {
-    let Ok(shown) = Pixels::of(like, layout).and_then(|pixels| pixels.images_as(0, pngs.coverage))
-    else {
-        return false;
-    };
-    images.len() == shown.len()
-        && pngs.recorded.len() == images.len()
-        && images
-            .iter()
-            .zip(&shown)
-            .zip(pngs.recorded)
-            .all(|((image, shown), recorded)| {
-                let hash = PixelHash::of(image);
-                recorded.as_ref() == Some(&hash) && PixelHash::of(shown) == hash
-            })
-}
-
-/// The texture's pixels as a DDS file, every level as stored.
-pub fn to_dds(texture: &Texture, layout: Layout) -> Result<Vec<u8>, ConvertError> {
-    Pixels::of(image_of(texture)?, layout)?.dds()
-}
-
-/// Mip `mip` of each array layer as a PNG file, through its format's channel transform, with
-/// its coverage where `coverage` puts it.
-pub fn to_png(
-    texture: &Texture,
-    layout: Layout,
-    mip: u32,
-    coverage: Coverage,
-) -> Result<Vec<Vec<u8>>, ConvertError> {
-    Pixels::of(image_of(texture)?, layout)?
-        .images_as(mip, coverage)?
-        .iter()
-        .map(|image| encode_png(image).map_err(ConvertError::Codec))
-        .collect()
-}
-
-/// A PNG file's pixels.
-fn decode_png(png: &[u8]) -> Result<RgbaImage, ConvertError> {
-    image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .map(|image| image.to_rgba8())
-        .map_err(format::codec)
-}
-
-/// The image of a version with a layout.
-pub(crate) fn image_of(texture: &Texture) -> Result<&Image, ConvertError> {
-    match texture {
-        Texture::V209d(image) | Texture::Va09d(image) => Ok(image),
-        Texture::Unknown { version, .. } => Err(ConvertError::Version(*version)),
-    }
 }
 
 pub(crate) fn run(args: &TextureArgs, out: &mut impl Write) -> Result<(), Failure> {
@@ -383,12 +239,4 @@ fn png_files(output: &Path, pixels: &Pixels, mip: u32, coverage: Coverage) -> Ve
             ]
         })
         .collect()
-}
-
-pub(crate) fn encode_png(image: &image::RgbaImage) -> Result<Vec<u8>, String> {
-    let mut bytes = io::Cursor::new(Vec::new());
-    image
-        .write_to(&mut bytes, image::ImageFormat::Png)
-        .map_err(|error| error.to_string())?;
-    Ok(bytes.into_inner())
 }

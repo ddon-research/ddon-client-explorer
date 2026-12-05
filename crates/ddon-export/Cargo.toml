@@ -17,7 +17,13 @@ include = ["src/**", "LICENSE", "README.md"]
 
 [dependencies]
 ddon-client = { workspace = true, optional = true }
+base16ct = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+image_dds = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+texpresso = { workspace = true, optional = true }
 symphonia-core = { workspace = true, optional = true }
 symphonia-codec-adpcm = { workspace = true, optional = true }
 symphonia-format-ogg = { workspace = true, optional = true }
@@ -37,6 +43,17 @@ sound = [
     "dep:symphonia-codec-vorbis",
     "dep:thiserror",
 ]
+# An rTexture's pixels as DDS, RGBA images or PNG files, and back.
+texture = [
+    "dep:ddon-client",
+    "dep:base16ct",
+    "dep:image",
+    "dep:image_dds",
+    "dep:serde",
+    "dep:sha2",
+    "dep:texpresso",
+    "dep:thiserror",
+]
 
 [dev-dependencies]
 rstest.workspace = true
@@ -45,6 +62,10 @@ serde_json.workspace = true
 [[test]]
 name = "document"
 required-features = ["document"]
+
+[[test]]
+name = "texture"
+required-features = ["texture"]
 
 [[test]]
 name = "sound"

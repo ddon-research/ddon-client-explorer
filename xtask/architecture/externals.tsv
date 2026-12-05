@@ -7,10 +7,9 @@ walkdir	ddon-client-fs ddon-cli xtask
 clap	ddon-cli xtask
 globset	ddon-cli
 which	ddon-cli
-image	ddon-cli xtask
-image_dds	ddon-cli
-ddsfile	ddon-cli
-texpresso	ddon-cli
+image	ddon-cli ddon-export xtask
+image_dds	ddon-export
+texpresso	ddon-export
 gltf	ddon-cli ddon-render
 wgpu	ddon-render
 hound	ddon-cli

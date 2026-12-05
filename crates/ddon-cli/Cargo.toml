@@ -23,15 +23,12 @@ path = "src/main.rs"
 base64.workspace = true
 bmfont_rs.workspace = true
 clap.workspace = true
-ddsfile.workspace = true
 encoding_rs.workspace = true
 globset.workspace = true
 gltf.workspace = true
 glam.workspace = true
 image.workspace = true
 pathdiff.workspace = true
-image_dds.workspace = true
-texpresso.workspace = true
 rayon.workspace = true
 hound.workspace = true
 flacenc.workspace = true
@@ -45,7 +42,7 @@ base16ct.workspace = true
 thiserror.workspace = true
 ddon-client-fs.workspace = true
 ddon-client.workspace = true
-ddon-export = { workspace = true, features = ["document", "sound"] }
+ddon-export = { workspace = true, features = ["document", "sound", "texture"] }
 ddon-render.workspace = true
 walkdir.workspace = true
 which.workspace = true

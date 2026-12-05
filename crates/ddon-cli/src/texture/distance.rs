@@ -1,7 +1,7 @@
 //! How far a texture lies from the PNG image it was built from: the texture's first level
 //! decoded again, beside the image, texel by texel.
 
-use super::format::{Coverage, Pixels};
+use super::{Coverage, Pixels};
 use super::{decode_png, image_of};
 use ddon_client::Layout;
 use ddon_client::texture::Texture;
