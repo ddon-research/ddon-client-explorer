@@ -16,6 +16,8 @@ ignore = []
 # added with the crate that brings it, its reason beside it.
 allow = [
     "Apache-2.0",
+    # encoding_rs's generated index data: permissive, with notice.
+    "BSD-3-Clause",
     # wgpu's Vulkan loader (ash through libloading): permissive, with notice.
     "ISC",
     "MIT",
