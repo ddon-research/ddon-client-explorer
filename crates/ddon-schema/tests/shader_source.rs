@@ -5,7 +5,7 @@
 use ddon_schema::Layout;
 use ddon_schema::Text;
 use ddon_schema::shader::{
-    Attribute, Effect, Expression, FUNCTION, Kept, Object, ObjectBody, Sequence, Statement,
+    Attribute, Effect, Expression, FUNCTION, Kept, Object, ObjectBody, STRUCT, Sequence, Statement,
     intrinsic_name,
 };
 use rstest::rstest;
@@ -50,7 +50,7 @@ const fn call(object: u32, arguments: u32) -> u32 {
 }
 
 /// The string pool: a NUL at 0, then each name once.
-const NAMES: [&str; 5] = ["f", "a", "b", "c", "g"];
+const NAMES: [&str; 6] = ["f", "a", "b", "c", "g", "s"];
 
 fn pool() -> Vec<u8> {
     let mut pool = vec![0];
@@ -182,7 +182,43 @@ fn function(layout: Layout, name: &str, at: u64, sequences: &[u32], immediates: 
     }
 }
 
-/// An effect whose object 1 is `f` returning `sequences`, and object 2 the function `g`.
+/// The structure `s` (`nDraw::STRUCT`: `member_num` from bit 10, then its members pointer)
+/// of the float members `a` and `b`, its kept bytes at file offset `at`.
+fn structure(layout: Layout, at: u64) -> Object {
+    let base = u32::try_from(at).unwrap_or(0) + object_width(layout);
+    let mut bytes = Bytes {
+        layout,
+        bytes: Vec::new(),
+    };
+    bytes.word(2 << 10);
+    if layout == Layout::Ps4 {
+        bytes.word(0);
+    }
+    let members =
+        u32::try_from(bytes.bytes.len()).unwrap_or(0) + if layout == Layout::Ps4 { 8 } else { 4 };
+    bytes.pointer(base + members);
+    bytes.float_variable("a");
+    bytes.float_variable("b");
+    Object {
+        name: Some(Text::Utf8("s".to_owned())),
+        sname: None,
+        kind: STRUCT,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Kept(Kept {
+            layout,
+            at,
+            annotation_num: 0,
+            annotations: 0,
+            bytes: bytes.bytes,
+        }),
+    }
+}
+
+/// An effect whose object 1 is `f` returning `sequences`, object 2 the function `g` and
+/// object 3 the structure `s`.
 fn effect(layout: Layout, sequences: &[u32], immediates: &[u32]) -> Effect {
     Effect {
         shader_version: 0,
@@ -190,6 +226,7 @@ fn effect(layout: Layout, sequences: &[u32], immediates: &[u32]) -> Effect {
             None,
             Some(function(layout, "f", 0x1000, sequences, immediates)),
             Some(function(layout, "g", 0x2000, &[local(0)], &[])),
+            Some(structure(layout, 0x3000)),
         ],
         string_pool: pool(),
         fill: 0,
@@ -218,6 +255,8 @@ fn returned(text: &str) -> String {
 #[case::vector_swizzle(&[local(0), subscript(&[0, 0, 1], 1, 1)], &[], "a.xxy")]
 #[case::matrix_element(&[local(0), subscript(&[1, 6], 4, 4)], &[], "a._m01_m12")]
 #[case::call(&[local(1), call(2, 1)], &[], "g(b)")]
+#[case::structure_cast(&[local(0), 9 | (3 << 8)], &[], "(s)a")]
+#[case::member(&[local(0), 0xb | (1 << 4) | (3 << 16)], &[], "a.b")]
 fn a_return_expression_is_written_as_hlsl(
     #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
     #[case] sequences: &[u32],
@@ -274,6 +313,15 @@ fn the_tree_reads_as_a_block_returning_the_sequences_in_postfix_order() {
             attribute: Attribute::default(),
             statements: vec![Statement::Return(Some(returned))],
         })
+    );
+}
+
+#[rstest]
+fn a_structure_is_declared_with_its_members(#[values(Layout::Pc, Layout::Ps4)] layout: Layout) {
+    let structures = effect(layout, &[local(0)], &[]).struct_sources();
+    assert_eq!(
+        structures.get(&3).map(String::as_str),
+        Some("struct s\n{\n    float a;\n    float b;\n};\n")
     );
 }
 

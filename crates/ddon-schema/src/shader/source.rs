@@ -52,10 +52,7 @@ impl Names<'_> {
     }
 
     fn object_name(&self, index: u16) -> String {
-        self.effect
-            .object(usize::from(index))
-            .and_then(|object| object.name.as_ref())
-            .map_or_else(|| format!("object{index}"), text_of)
+        self.effect.object_name(index)
     }
 
     /// `SQ_VARIABLE`: with `cbuffer` 0 a local; otherwise the effect's object at that index,
@@ -229,7 +226,37 @@ const QUALIFIERS: [(u32, &str); 9] = [
     (0x4000, "column_major "),
 ];
 
-impl Names<'_> {
+impl Effect {
+    /// The name of the object at `index`, `object<index>` where it has none.
+    fn object_name(&self, index: u16) -> String {
+        self.object(usize::from(index))
+            .and_then(|object| object.name.as_ref())
+            .map_or_else(|| format!("object{index}"), text_of)
+    }
+
+    /// Every structure written as an HLSL declaration, its members with their semantics, by
+    /// the structure's index in the object table.
+    pub fn struct_sources(&self) -> BTreeMap<usize, String> {
+        self.struct_members()
+            .into_iter()
+            .map(|(slot, members)| {
+                let name = u16::try_from(slot)
+                    .map_or_else(|_| String::new(), |slot| self.object_name(slot));
+                let mut text = format!("struct {name}\n{{\n");
+                for member in &members {
+                    let _ = writeln!(
+                        text,
+                        "    {}{};",
+                        self.declaration(member),
+                        semantic(member)
+                    );
+                }
+                text.push_str("};\n");
+                (slot, text)
+            })
+            .collect()
+    }
+
     /// A variable's type: its value type, its structure's name or its object's kind.
     fn variable_type(&self, variable: &Variable) -> String {
         let info = variable.type_info;
@@ -369,11 +396,17 @@ impl Effect {
             .locals
             .iter()
             .take(usize::from(body.arguments))
-            .map(|argument| format!("{}{}", names.declaration(argument), semantic(argument)))
+            .map(|argument| {
+                format!(
+                    "{}{}",
+                    names.effect.declaration(argument),
+                    semantic(argument)
+                )
+            })
             .collect();
         let mut text = format!(
             "{} {name}({}){}\n",
-            names.variable_type(&body.ret),
+            names.effect.variable_type(&body.ret),
             arguments.join(", "),
             semantic(&body.ret)
         );
@@ -450,7 +483,7 @@ fn write_statement(
                 .locals
                 .get(usize::from(*variable))
                 .ok_or_else(|| names.refused(format!("local {variable} is absent")))?;
-            text.push_str(&names.declaration(local));
+            text.push_str(&names.effect.declaration(local));
             if let Some(initializer) = initializer {
                 let _ = write!(
                     text,

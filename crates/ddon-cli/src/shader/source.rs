@@ -1,5 +1,6 @@
-//! `shader source`: each function of an effect file (`.mfx`) written as HLSL from its
-//! statement tree, all in one file in the effect's order, then the counts and each refusal.
+//! `shader source`: each structure and function of an effect file (`.mfx`) written as HLSL,
+//! the functions from their statement trees, all in one file in the effect's order; then the
+//! counts and each refusal.
 
 use crate::Failure;
 use crate::inputs;
@@ -33,6 +34,9 @@ pub(super) fn run(args: &SourceArgs, out: &mut impl Write) -> Result<(), Failure
         .ok_or_else(|| refused("an effect file of this version is kept as bytes".to_owned()))?;
     let sources = effect.function_sources();
     let mut text = String::new();
+    for (slot, structure) in effect.struct_sources() {
+        let _ = writeln!(text, "// structure {slot}\n{structure}");
+    }
     let mut refusals = Vec::new();
     let mut unresolved = 0;
     for (slot, source) in &sources {
