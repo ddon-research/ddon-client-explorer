@@ -37,16 +37,14 @@
 //! the blend map's texel `b` at the primary coordinates, so its `fAlbedoColor` depends on the
 //! view.
 
+use super::Source;
 use super::colors::{baked, byte, unit};
 use super::detail_normal;
 use super::edit_textures::EditTextureSource;
 use super::materials::VIEW_NORMAL_UV;
 use super::textures::{Images, rgba};
-use super::{ExportArgs, Source};
-use crate::Failure;
 use crate::gltf_builder::Builder;
 use crate::texture::encode_png;
-use clap::ValueEnum;
 use ddon_client::Layout;
 use ddon_client::character_edit::colors::{
     ALBEDO_BLEND_COLOR, ALBEDO_BLEND_RATE, ALBEDO_BLEND_RATE2, ALBEDO_COLOR, EditConstant,
@@ -59,14 +57,12 @@ use ddon_client::character_edit::{CharacterEdit, EditColors, EditParam};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti::{self, ResPathId};
-use ddon_client::index::SourceName;
+use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::material::{NamedMaterial, TextureRef};
 use ddon_client::montage::color::ConstantMember;
 use ddon_client::tbl2::{CharacterEditColorDef, CharacterEditTexturePalette};
-use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource};
 use gltf::json::{Index, Texture};
 use serde::Serialize;
-use std::path::{Path, PathBuf};
 
 /// The `FAlbedo` choice that multiplies the albedo map by `fAlbedoColor`.
 const ALBEDO_MAP: &str = "FAlbedoMap";
@@ -561,7 +557,7 @@ pub(super) fn bake(
 }
 
 /// The archive in a client's `rom` folder that holds the edit palettes.
-const PALETTE_ARCHIVE: &str = "character_edit_common.arc";
+pub const PALETTE_ARCHIVE: &str = "character_edit_common.arc";
 /// The palettes' entries in it, skin, hair and makeup (`cpCharacterEdit::updateBody`).
 const PALETTE_ENTRIES: [&str; 3] = [
     "obj\\pl\\pl000000\\edit\\palette\\common\\color_skin",
@@ -573,15 +569,6 @@ const PALETTE_CLASS: &str = "rCharacterEditColorDef";
 /// The texture palettes' class.
 const TEXTURE_PALETTE_CLASS: &str = "rCharacterEditTexturePalette";
 
-/// `--edit-part`: the model the edit colours.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub(crate) enum PartArg {
-    Body,
-    Hair,
-    Beard,
-    Makeup,
-}
-
 /// An edit's textures with the set its makeup and scar palettes are of.
 struct ReadTextures {
     textures: EditTextures,
@@ -589,7 +576,7 @@ struct ReadTextures {
 }
 
 /// An edit read from its files, which [`Edit`] borrows.
-pub(crate) struct ReadEdit {
+pub struct ReadEdit {
     param: EditParam,
     palettes: EditPalettes,
     part: EditPart,
@@ -600,7 +587,7 @@ pub(crate) struct ReadEdit {
 
 impl ReadEdit {
     /// The edit's textures, each found by its resource id through `path`.
-    pub(crate) fn textures<'a>(
+    pub fn textures<'a>(
         &'a self,
         path: &'a dyn Fn(ResPathId) -> Result<String, String>,
     ) -> Option<EditTextureSource<'a>> {
@@ -611,10 +598,8 @@ impl ReadEdit {
         })
     }
 
-    pub(crate) const fn edit<'a>(
-        &'a self,
-        textures: Option<&'a EditTextureSource<'a>>,
-    ) -> Edit<'a> {
+    /// The edit an export applies, with its textures `textures`.
+    pub const fn edit<'a>(&'a self, textures: Option<&'a EditTextureSource<'a>>) -> Edit<'a> {
         Edit {
             param: &self.param,
             palettes: &self.palettes,
@@ -625,62 +610,30 @@ impl ReadEdit {
     }
 }
 
-/// The edit `--edit` names with the palettes of `--palettes` (or the client folder's), `None`
-/// without `--edit`.
-pub(super) fn read(
-    args: &ExportArgs,
-    context: &crate::Context,
-) -> Result<Option<ReadEdit>, Failure> {
-    let Some(path) = &args.edit else {
-        return Ok(None);
-    };
-    let refused = |what: String| Failure::Refused(format!("{}: {what}", path.display()));
-    let bytes = std::fs::read(path).map_err(|error| refused(error.to_string()))?;
-    let client = args
-        .client_folder(context)
-        .unwrap_or_else(|| context.client_from_env.clone());
-    let archive = match (&args.palettes, &client) {
-        (Some(path), _) => path.clone(),
-        (None, ClientFolder::Available(dirs)) => dirs.rom.join(PALETTE_ARCHIVE),
-        (None, ClientFolder::Unavailable(reason)) => {
-            return Err(Failure::Refused(format!(
-                "no edit palettes: name their archive with --palettes, or a client folder \
-                 ({reason})"
-            )));
-        }
-    };
-    let read = EditRead {
-        shown: &path.display().to_string(),
-        palettes: &archive,
-        part: args.edit_part.unwrap_or(PartArg::Body),
-        variants: if args.palette_variants {
-            PaletteVariants::EachRow
-        } else {
-            PaletteVariants::Off
-        },
-        layout: args.layout,
-    };
-    read_edit(&bytes, &read).map(Some)
-}
-
-/// The archive in a client's `rom` folder that holds the edit palettes.
-pub(crate) fn palette_archive(rom: &Path) -> PathBuf {
-    rom.join(PALETTE_ARCHIVE)
-}
-
 /// How an edit file is read: its name in refusals, the archive of its palettes, the model it
 /// colours, whether each palette row is a variant, and its layout.
-pub(crate) struct EditRead<'a> {
-    pub(crate) shown: &'a str,
-    pub(crate) palettes: &'a Path,
-    pub(crate) part: PartArg,
-    pub(crate) variants: PaletteVariants,
-    pub(crate) layout: Layout,
+pub struct EditRead<'a> {
+    /// The edit file's name in refusals.
+    pub shown: &'a str,
+    /// The source that holds the palettes' archive.
+    pub palettes: &'a dyn ByteSource,
+    /// The palettes' archive in it ([`PALETTE_ARCHIVE`] in a client's `rom`).
+    pub archive: &'a SourceName,
+    /// The model the edit colours.
+    pub part: EditPart,
+    /// Which palette rows the export writes.
+    pub variants: PaletteVariants,
+    /// The layout the files are in.
+    pub layout: Layout,
 }
 
 /// The edit file `bytes` with its palettes, as `read` says.
-pub(crate) fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, Failure> {
-    let refused = |what: String| Failure::Refused(format!("{}: {what}", read.shown));
+///
+/// # Errors
+///
+/// Why the edit or its palettes do not read, by the file's name.
+pub fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, String> {
+    let refused = |what: String| format!("{}: {what}", read.shown);
     let param = match CharacterEdit::read(bytes, read.layout) {
         Ok(CharacterEdit::V23(param)) => param,
         Ok(CharacterEdit::Unknown { version, .. }) => {
@@ -690,16 +643,9 @@ pub(crate) fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, F
         }
         Err(error) => return Err(refused(error.to_string())),
     };
-    let archive = read.palettes;
     let set = PaletteSet::of(param.unit_type());
-    let (palettes, textures) = palettes(archive, read.layout, set)
-        .map_err(|why| Failure::Refused(format!("{}: {why}", archive.display())))?;
-    let part = match read.part {
-        PartArg::Body => EditPart::Body,
-        PartArg::Hair => EditPart::Hair,
-        PartArg::Beard => EditPart::Beard,
-        PartArg::Makeup => EditPart::Makeup,
-    };
+    let (palettes, textures) = palettes(read, set)
+        .map_err(|why| format!("{}: {why}", read.palettes.shown(read.archive)))?;
     let textures = set.zip(textures).map(|(set, palettes)| ReadTextures {
         textures: edit_textures(&param, &palettes),
         set,
@@ -707,32 +653,25 @@ pub(crate) fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, F
     Ok(ReadEdit {
         param,
         palettes,
-        part,
+        part: read.part,
         textures,
         variants: read.variants,
     })
 }
 
-/// The three colour palettes of the archive at `path` and, with a `set`, the eyebrow palette
-/// and that set's makeup and scar palettes, read through an index of that archive.
+/// The three colour palettes of `read`'s archive and, with a `set`, the eyebrow palette and
+/// that set's makeup and scar palettes, read through an index of that archive.
 fn palettes(
-    path: &Path,
-    layout: Layout,
+    read: &EditRead<'_>,
     set: Option<PaletteSet>,
 ) -> Result<(EditPalettes, Option<TexturePalettes>), String> {
-    let folder = path.parent().unwrap_or_else(|| Path::new(""));
-    let file = path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let source = FsSource::archives(folder);
+    let (source, layout) = (read.palettes, read.layout);
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
     let build = ddon_client::ClientBuild {
         platform: ddon_client::Platform::of(layout),
         number: None,
     };
-    let index = ArchiveIndex::build(&source, &[SourceName::Archive(file)], &cipher, build);
+    let index = ArchiveIndex::build(source, std::slice::from_ref(read.archive), &cipher, build);
     if let Some(unindexed) = index.unindexed().first() {
         return Err(unindexed.why.clone());
     }
@@ -743,7 +682,7 @@ fn palettes(
             .first()
             .ok_or_else(|| format!("no {class} entry {name}"))?;
         index
-            .read_entry(holder, &source, &cipher)
+            .read_entry(holder, source, &cipher)
             .map_err(|error| error.to_string())
     };
     let color = |name: &str| {

@@ -18,6 +18,9 @@ include = ["src/**", "LICENSE", "README.md"]
 [dependencies]
 ddon-client = { workspace = true, optional = true }
 base16ct = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+glam = { workspace = true, optional = true }
+gltf = { workspace = true, optional = true }
 bmfont_rs = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
@@ -48,6 +51,16 @@ sound = [
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with
 # their glyphs' rectangles.
 font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]
+# A model as a glTF document with its materials' textures and a sidecar, and back; motion
+# lists, camera lists and collision files as glTF; the parts of a character assembled into
+# one scene. A model's files are found through the client's routes one reference at a time.
+model = [
+    "texture",
+    "dep:base64",
+    "dep:glam",
+    "dep:gltf",
+    "dep:serde_json",
+]
 # An rTexture's pixels as DDS, RGBA images or PNG files, and back.
 texture = [
     "dep:ddon-client",
@@ -75,6 +88,10 @@ required-features = ["font"]
 [[test]]
 name = "texture"
 required-features = ["texture"]
+
+[[test]]
+name = "model"
+required-features = ["model"]
 
 [[test]]
 name = "sound"

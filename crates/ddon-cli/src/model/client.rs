@@ -5,17 +5,16 @@
 //! export`) opens the client folder once ([`open`]) and fetches each file it reads through the
 //! archives ([`fetch`]).
 
-use super::edit_colors::{self, EditRead, PartArg};
-use super::lookup::{self, Client, Entry};
-use super::materials::Applied;
-use super::{Colors, Container, Exported, PaletteVariants, Source, edit_textures};
+use super::edit_read::{self, PartArg};
+use super::lookup::{self, Client};
+use super::resolved::{self, Dependencies, Lookups};
+use super::{Applied, Colors, Container, Exported, PaletteVariants, path_of};
 use crate::{Context, Failure};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::index::ByteSource;
-use ddon_client::material::{Material, Materials};
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::{ItemColor, MaterialColor};
@@ -77,44 +76,32 @@ pub(crate) fn export(
     name: &str,
 ) -> Result<(Exported, Option<Node>), Failure> {
     let resolver = resolver(files, Some(part.archive));
-    let entry = Entry {
-        path: part.path.to_owned(),
-        archive: Some(part.archive.to_owned()),
-    };
-    let materials: Option<Materials> = lookup::at_model_path(&resolver, &entry, Material::CLASS)
-        .and_then(|found| found.bytes.ok())
-        .and_then(|bytes| match Material::read(&bytes, files.layout) {
-            Ok(Material::V34(materials)) => Some(materials),
-            _ => None,
-        });
-    let texture = |path: &str| lookup::texture(&resolver, path);
-    let source = Source {
-        model: part.model,
+    let lookups = Lookups {
+        resolver: &resolver,
+        path: part.path,
         layout: files.layout,
         effect: files.effect,
-        materials: materials.as_ref(),
-        texture: &texture,
     };
     let colors = part.montage.map(|montage| Colors {
         montage,
         item: part.item,
     });
     let read_edit = part.edit.as_ref().map(|edit| {
-        let read = EditRead {
-            shown: edit.shown,
-            palettes: &edit_colors::palette_archive(&files.client.dirs.rom),
-            part: edit.part,
-            variants: PaletteVariants::Off,
-            layout: files.layout,
-        };
-        edit_colors::read_edit(edit.bytes, &read)
+        edit_read::read_with_palettes(
+            edit.bytes,
+            edit.shown,
+            &edit_read::palette_archive(&files.client.dirs.rom),
+            edit.part,
+            PaletteVariants::Off,
+            files.layout,
+        )
     });
     let (edit, edit_refused) = match read_edit {
         Some(Ok(edit)) => (Some(edit), None),
         Some(Err(why)) => (None, Some(why.to_string())),
         None => (None, None),
     };
-    let texture_path = |id| edit_textures::path_of(Some(files.client), id);
+    let texture_path = |id| path_of(Some(&files.client.index), id);
     let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
     let edit = edit.as_ref().map(|edit| edit.edit(edit_textures.as_ref()));
     let applied = Applied {
@@ -122,16 +109,17 @@ pub(crate) fn export(
         edit: edit.as_ref(),
         set: part.set,
     };
-    let exported = super::export::export(&source, &applied, Container::Gltf, name);
+    let exported = resolved::export(
+        &lookups,
+        part.model,
+        &applied,
+        Container::Gltf,
+        name,
+        Dependencies::Tree,
+    );
     let mut exported =
         exported.map_err(|error| Failure::Refused(format!("{name}: {}", error.0)))?;
-    let mut tree = lookup::tree(
-        &resolver,
-        &entry,
-        files.layout,
-        files.effect,
-        &exported.sidecar,
-    );
+    let mut tree = exported.sidecar.dependencies.take();
     if let (Some(tree), Some(why)) = (&mut tree, edit_refused) {
         tree.not_applied
             .push(format!("the character edit's colours: {why}"));

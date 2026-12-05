@@ -6,7 +6,7 @@
 //! for that is read again with each such scene given an empty `nodes`.
 
 /// The glTF document or GLB container `bytes`.
-pub(crate) fn from_slice(bytes: &[u8]) -> Result<gltf::Gltf, gltf::Error> {
+pub fn from_slice(bytes: &[u8]) -> Result<gltf::Gltf, gltf::Error> {
     let error = match gltf::Gltf::from_slice(bytes) {
         Ok(gltf) => return Ok(gltf),
         Err(error) => error,

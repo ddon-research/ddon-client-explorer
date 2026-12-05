@@ -195,7 +195,10 @@ fn every_collision_file_exports_as_gltf() {
     };
     let files: Vec<(&PathBuf, Kind)> = paths
         .iter()
-        .filter_map(|path| Some((path, Kind::of(path)?)))
+        .filter_map(|path| {
+            let extension = path.extension()?.to_string_lossy();
+            Some((path, Kind::of_extension(&extension)?))
+        })
         .collect();
     let outcomes: Vec<(&PathBuf, Kind, Result<Outcome, String>)> = files
         .par_iter()

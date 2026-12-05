@@ -219,9 +219,15 @@ impl Edited {
             Self::Document(imported) => Ok(Measured::Document {
                 identical: imported.bytes == built,
             }),
-            Self::Model(files) => model::distance(files, built).map(Measured::Model),
+            Self::Model(files) => files.distance(built).map(Measured::Model),
             Self::Motion(files) => {
-                motion::distance(files, &stem_of(&file.entry), built).map(Measured::Motion)
+                let buffer = |uri: &str| files.buffer(uri);
+                let source = motion::ImportSource {
+                    document: &files.document,
+                    buffer: &buffer,
+                    sidecar: &files.sidecar,
+                };
+                motion::distance(&source, &stem_of(&file.entry), built).map(Measured::Motion)
             }
             Self::Camera(files) => {
                 camera::distance(files, &stem_of(&file.entry), built).map(Measured::Camera)

@@ -531,10 +531,15 @@ pub(super) fn uses(root: &mut gltf::json::Root, extension: &str) {
 
 /// What an export applies over the materials' own states: the montage's colour sets, the
 /// character edit and an enemy montage's colour set.
-pub(super) struct Applied<'s, 'a> {
-    pub(super) colors: Option<&'s Colors<'a>>,
-    pub(super) edit: Option<&'s Edit<'a>>,
-    pub(super) set: &'s [MaterialColor],
+#[derive(Clone, Copy, Default)]
+pub struct Applied<'s, 'a> {
+    /// The montage's colour sets, each a variant, and the set the document's own materials
+    /// hold.
+    pub colors: Option<&'s Colors<'a>>,
+    /// The character edit whose constants the materials take before any bake.
+    pub edit: Option<&'s Edit<'a>>,
+    /// An enemy montage's colour set, written into the materials' constants; empty for none.
+    pub set: &'s [MaterialColor],
 }
 
 /// The materials [`build`] made beside the model's own, each list by the slot of the material

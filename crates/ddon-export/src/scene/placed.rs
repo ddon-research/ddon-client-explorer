@@ -11,20 +11,20 @@ use std::ops::Range;
 
 /// One place a placed part is drawn at.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Instance {
+pub struct Instance {
     /// The instance's node's name.
-    pub(crate) name: String,
+    pub name: String,
     /// Its matrix in the layer (column-major).
-    pub(crate) matrix: [f32; 16],
+    pub matrix: [f32; 16],
     /// Its node's `extras`.
-    pub(crate) extras: Option<Value>,
+    pub extras: Option<Value>,
 }
 
 /// The root node every layer is drawn under: its name and its matrix (column-major).
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Frame {
-    pub(crate) name: String,
-    pub(crate) matrix: [f32; 16],
+pub struct Frame {
+    pub name: String,
+    pub matrix: [f32; 16],
 }
 
 /// Where a part's nodes and skins start in the scene's arrays.

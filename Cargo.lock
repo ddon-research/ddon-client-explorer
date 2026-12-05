@@ -621,9 +621,12 @@ name = "ddon-export"
 version = "0.1.0"
 dependencies = [
  "base16ct",
+ "base64",
  "bmfont_rs",
  "ddon-client",
  "encoding_rs",
+ "glam",
+ "gltf",
  "image",
  "image_dds",
  "rstest",

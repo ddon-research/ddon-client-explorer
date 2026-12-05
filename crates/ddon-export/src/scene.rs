@@ -11,14 +11,14 @@
 //! loses its node, so no viewer draws it; the mesh stays for the part's own import. The scene's
 //! `extras` name each part, its folder and its sidecar.
 //!
-//! A placed part is drawn once per instance ([`placed`]): its meshes are written once and each
+//! A placed part is drawn once per instance ([`Instance`]): its meshes are written once and each
 //! instance is a node of its own, with the instance's matrix, over a copy of the part's nodes.
 //! Each layer the placed parts name is a glTF scene of its own, whose one root node is the
 //! scene's frame.
 
 mod placed;
 
-pub(crate) use placed::{Frame, Instance};
+pub use placed::{Frame, Instance};
 
 use ddon_client::character_edit::pose::SkeletonJoint;
 use glam::Mat4;
@@ -26,27 +26,27 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How far a joined part's joint matrix may lie from the skeleton's, per element.
-pub(crate) const JOINT_TOLERANCE: f64 = 1e-3;
+pub const JOINT_TOLERANCE: f64 = 1e-3;
 
 /// The extension whose variants a mesh's primitives map to materials.
 const VARIANTS: &str = "KHR_materials_variants";
 
 /// One document of a scene.
-pub(crate) struct Part<'a> {
+pub struct Part<'a> {
     /// The part's name: its nodes are named `<name>/<node>`.
-    pub(crate) name: &'a str,
+    pub name: &'a str,
     /// The folder of the part's files, from the scene's document, with `/` between folders.
-    pub(crate) folder: &'a str,
+    pub folder: &'a str,
     /// The part's `.gltf` document.
-    pub(crate) document: &'a [u8],
-    pub(crate) placement: Placement<'a>,
+    pub document: &'a [u8],
+    pub placement: Placement<'a>,
     /// The part numbers the part draws; `None` draws every one.
-    pub(crate) drawn: Option<&'a BTreeSet<u16>>,
+    pub drawn: Option<&'a BTreeSet<u16>>,
 }
 
 /// Where a part goes in the scene.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Placement<'a> {
+pub enum Placement<'a> {
     /// The part whose joints are the scene's skeleton.
     Skeleton,
     /// Each joint is the skeleton's joint of the same number.
@@ -65,7 +65,7 @@ pub(crate) enum Placement<'a> {
 /// Why a scene could not be built.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub(crate) struct SceneError(pub(crate) String);
+pub struct SceneError(pub String);
 
 /// The arrays of the scene's document, each part's appended in turn.
 #[derive(Default)]
@@ -116,16 +116,16 @@ struct Offsets {
 
 /// The skeleton's joints' local matrices posed, in the order of the joints given (each parent
 /// before its children).
-pub(crate) type Pose<'a> = &'a dyn Fn(&[SkeletonJoint]) -> Vec<Mat4>;
+pub type Pose<'a> = &'a dyn Fn(&[SkeletonJoint]) -> Vec<Mat4>;
 
 /// The scene of `parts` as a `.gltf` document, the skeleton's joints posed by `pose` after every
 /// part is joined on them.
-pub(crate) fn assemble(parts: &[Part<'_>], pose: Pose<'_>) -> Result<Vec<u8>, SceneError> {
+pub fn assemble(parts: &[Part<'_>], pose: Pose<'_>) -> Result<Vec<u8>, SceneError> {
     assemble_in(parts, pose, None)
 }
 
 /// As [`assemble`], each layer's root node in `frame`.
-pub(crate) fn assemble_in(
+pub fn assemble_in(
     parts: &[Part<'_>],
     pose: Pose<'_>,
     frame: Option<Frame>,

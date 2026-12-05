@@ -60,7 +60,13 @@ pub(crate) fn run(
             .input
             .file_stem()
             .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-        let exported = model::exported(&export, context, Container::Glb, &name)?;
+        let exported = model::exported(
+            &export,
+            context,
+            Container::Glb,
+            &name,
+            model::resolved::Dependencies::Direct,
+        )?;
         exported_scene(&exported)?
     } else {
         document_scene(&args.input)?

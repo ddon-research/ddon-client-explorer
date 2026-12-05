@@ -26,40 +26,12 @@
 //! counts each missing resource but one drawn at run time as a finding, `--strict-applied` each
 //! resource not applied as well.
 
-mod attributes;
 pub(crate) mod client;
-mod colors;
-mod detail_normal;
-mod distance;
-mod document;
-mod edit_colors;
-mod edit_textures;
-mod edit_variants;
-mod export;
-mod import;
-mod invert;
+mod edit_read;
 pub(crate) mod lookup;
-mod materials;
-mod sidecar;
-mod textures;
 
-pub use colors::{MaskConstants, color_mask};
-pub use detail_normal::detail_normal;
-pub(crate) use distance::{Distance, distance};
-pub(crate) use edit_colors::PartArg;
-pub use edit_colors::{
-    BurnConstants, Edit, MakeupConstants, PaletteVariants, SkinConstants, albedo_color, burn,
-    edit_makeup, edit_skin,
-};
-pub use edit_textures::{
-    EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap,
-};
-pub(crate) use import::buffers;
-pub use materials::roughness;
-pub use sidecar::{
-    ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
-    Replaced, Sidecar, StoredBytes, TextureLookup, TextureMap, TextureOrigin,
-};
+pub use ddon_export::model::*;
+pub(crate) use edit_read::PartArg;
 
 use crate::Failure;
 use crate::inputs;
@@ -67,12 +39,11 @@ use clap::{Args, Subcommand};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials};
-use ddon_client::model::{Model, ModelFile};
-use ddon_client::montage::Montage;
-use ddon_client::montage::color::{ItemColor, MaterialColor};
+use ddon_client::model::ModelFile;
+use ddon_client::montage::color::ItemColor;
 use ddon_client::shader::{Effect, Shader};
 use ddon_client_fs::{ClientDirs, ClientFolder, Strictness};
-use materials::Applied;
+use ddon_export::sink::{File, Part, Sink};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -156,7 +127,7 @@ pub(crate) struct ExportArgs {
     edit: Option<PathBuf>,
     /// The model the edit colours; `body` without it.
     #[arg(long, value_enum, requires = "edit")]
-    edit_part: Option<edit_colors::PartArg>,
+    edit_part: Option<PartArg>,
     /// The archive that holds the edit palettes; without it, the client folder's
     /// `rom/character_edit_common.arc`.
     #[arg(long, requires = "edit")]
@@ -233,145 +204,6 @@ impl ExportArgs {
             Strictness::Lenient
         }
     }
-}
-
-/// The colour sets an export applies: the model's montage and the item's numbers that pick the
-/// document's own set.
-pub struct Colors<'a> {
-    pub montage: &'a Montage,
-    pub item: ItemColor,
-}
-
-/// The file a glTF document is written as.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Container {
-    /// A `.gltf` JSON document with its buffer in a `.bin` file beside it.
-    Gltf,
-    /// A `.glb` file holding the document and its buffer.
-    Glb,
-}
-
-/// What an export reads: the model, the effect file its layouts are in, its materials, and its
-/// textures by the paths the materials name.
-pub struct Source<'a> {
-    pub model: &'a Model,
-    pub layout: Layout,
-    pub effect: &'a Effect,
-    pub materials: Option<&'a Materials>,
-    /// A texture's `.tex` file by the path a material names, or why there is none, and where
-    /// the lookup went ([`ddon_client_fs::Resolver::lookup`]).
-    pub texture: &'a dyn Fn(&str) -> TextureLookup,
-}
-
-/// An exported model: the document, the `.bin` buffer of a `.gltf` file, the PNG images by
-/// file name and the sidecar.
-#[derive(Debug)]
-pub struct Exported {
-    pub document: Vec<u8>,
-    pub buffer: Option<Vec<u8>>,
-    pub images: Vec<(String, Vec<u8>)>,
-    pub sidecar: Sidecar,
-}
-
-/// Why a model could not be exported at all.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct ExportError(pub String);
-
-/// The model of `source` as a glTF document named `name` (the file name without its
-/// extension), which the buffer, images and sidecar are named after.
-pub fn export(
-    source: &Source<'_>,
-    container: Container,
-    name: &str,
-) -> Result<Exported, ExportError> {
-    export::export(
-        source,
-        &Applied {
-            colors: None,
-            edit: None,
-            set: &[],
-        },
-        container,
-        name,
-    )
-}
-
-/// [`export`]'s document with an enemy montage's colour set `set` written into each
-/// material's constants at the slot its records name, before any bake.
-pub fn export_with_set(
-    source: &Source<'_>,
-    set: &[MaterialColor],
-    container: Container,
-    name: &str,
-) -> Result<Exported, ExportError> {
-    let applied = Applied {
-        colors: None,
-        edit: None,
-        set,
-    };
-    export::export(source, &applied, container, name)
-}
-
-/// [`export`]'s document, each material's colour mask baked by the montage's colour sets, each
-/// set a `KHR_materials_variants` variant.
-pub fn export_colored(
-    source: &Source<'_>,
-    colors: &Colors<'_>,
-    container: Container,
-    name: &str,
-) -> Result<Exported, ExportError> {
-    let applied = Applied {
-        colors: Some(colors),
-        edit: None,
-        set: &[],
-    };
-    export::export(source, &applied, container, name)
-}
-
-/// [`export_colored`]'s document, or [`export`]'s without `colors`, with the character edit's
-/// constants written into each material's before any bake.
-pub fn export_edited(
-    source: &Source<'_>,
-    colors: Option<&Colors<'_>>,
-    edit: &Edit<'_>,
-    container: Container,
-    name: &str,
-) -> Result<Exported, ExportError> {
-    let applied = Applied {
-        colors,
-        edit: Some(edit),
-        set: &[],
-    };
-    export::export(source, &applied, container, name)
-}
-
-/// What an import reads: the glTF document, its sidecar, the effect file its layouts are in,
-/// and the files its buffers' URIs name.
-pub struct ImportSource<'a> {
-    /// The `.gltf` or `.glb` file's bytes.
-    pub document: &'a [u8],
-    pub sidecar: &'a Sidecar,
-    pub effect: &'a Effect,
-    /// A buffer's bytes by the URI the document names, or why there are none.
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
-}
-
-/// An imported model and what the import changed beyond the values the document gives.
-#[derive(Debug)]
-pub struct Imported {
-    pub model: Model,
-    pub notes: Vec<String>,
-}
-
-/// Why a model could not be imported.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct ImportError(pub String);
-
-/// The model of `source`'s document and sidecar.
-pub fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError> {
-    import::import(source)
 }
 
 pub(crate) fn run(
@@ -469,6 +301,18 @@ impl ImportFiles {
         })
     }
 
+    /// How far the model file `built` lies from the document it was imported from.
+    pub(crate) fn distance(&self, built: &[u8]) -> Result<Distance, String> {
+        let (document, buffer) = self.document();
+        let source = ImportSource {
+            document,
+            sidecar: &self.sidecar,
+            effect: self.effect().map_err(|failure| failure.to_string())?,
+            buffer: &buffer,
+        };
+        distance(&source, built)
+    }
+
     /// The model file the document and its sidecar build, and what the import changed beyond
     /// the document's values.
     pub(crate) fn import(&self) -> Result<(Vec<u8>, Vec<String>), Failure> {
@@ -520,7 +364,13 @@ fn run_export(
         .out
         .file_stem()
         .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    let exported = exported(args, context, container, &name)?;
+    let exported = exported(
+        args,
+        context,
+        container,
+        &name,
+        resolved::Dependencies::Tree,
+    )?;
     let findings = write_files(&args.out, &name, &exported, out)?;
     let judged = match &exported.sidecar.dependencies {
         Some(tree) => lookup::report(tree, "model", args.strictness(), out)?,
@@ -533,12 +383,14 @@ fn run_export(
 }
 
 /// The model `args` names, exported in memory as a document of `container` named `name`;
-/// with a client folder, its sidecar holds the model's dependency tree.
+/// with a client folder and [`resolved::Dependencies::Tree`], its sidecar holds the model's
+/// dependency tree.
 pub(crate) fn exported(
     args: &ExportArgs,
     context: &crate::Context,
     container: Container,
     name: &str,
+    dependencies: resolved::Dependencies,
 ) -> Result<Exported, Failure> {
     let refused = |what: String| Failure::Refused(what);
     let model = match ModelFile::read(&read(&args.model)?, args.layout) {
@@ -568,8 +420,19 @@ pub(crate) fn exported(
         arc: arc.as_deref(),
     };
     let resolver = lookup::resolver(args, &entry, &effect_path, &archives);
-    let materials = lookup::materials(args, &resolver, &entry, client.is_some())?;
-    let texture = |path: &str| lookup::texture(&resolver, path);
+    let lookups = resolved::Lookups {
+        resolver: &resolver,
+        path: &entry.path,
+        layout: args.layout,
+        effect,
+    };
+    let references = if client.is_some() {
+        lookups.references()
+    } else {
+        Vec::new()
+    };
+    let materials = lookup::materials(args, &lookups, &references)?;
+    let texture = |path: &str| lookups.texture(path);
     let source = Source {
         model: &model,
         layout: args.layout,
@@ -577,7 +440,7 @@ pub(crate) fn exported(
         materials: materials.as_ref(),
         texture: &texture,
     };
-    let montage = lookup::montage(args, &resolver, &entry, client.is_some())?;
+    let montage = lookup::montage(args, &lookups, &references, client.is_some())?;
     let colors = montage.as_ref().map(|montage| Colors {
         montage,
         item: ItemColor {
@@ -585,8 +448,8 @@ pub(crate) fn exported(
             color_no: args.color,
         },
     });
-    let edit = edit_colors::read(args, context)?;
-    let texture_path = |id| edit_textures::path_of(client.as_ref(), id);
+    let edit = edit_read::read(args, context)?;
+    let texture_path = |id| path_of(client.as_ref().map(|client| &client.index), id);
     let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
     let exported = match (&edit, &colors) {
         (Some(edit), colors) => {
@@ -597,11 +460,29 @@ pub(crate) fn exported(
         (None, None) => export(&source, container, name),
     };
     let mut exported = exported.map_err(|error| refused(error.0))?;
-    if client.is_some() {
-        exported.sidecar.dependencies =
-            lookup::tree(&resolver, &entry, args.layout, effect, &exported.sidecar);
+    if client.is_some() && dependencies == resolved::Dependencies::Tree {
+        exported.sidecar.dependencies = lookups.tree(&exported.sidecar);
     }
     Ok(exported)
+}
+
+/// The folder sink: each file of an export written beside the document's path (the document
+/// at that path), and a `wrote` line for each.
+struct Beside<'a, W> {
+    document: &'a Path,
+    folder: &'a Path,
+    out: &'a mut W,
+}
+
+impl<W: Write> Sink for Beside<'_, W> {
+    fn put(&mut self, file: &File<'_>) -> std::io::Result<()> {
+        let path = match file.part {
+            Part::Document => self.document.to_path_buf(),
+            Part::Buffer | Part::Image | Part::Sidecar => self.folder.join(file.name),
+        };
+        inputs::write(&path, file.bytes)?;
+        writeln!(self.out, "wrote\t{}", path.display())
+    }
 }
 
 /// The exported files beside `out`, then a line for each, for each primitive not exported and
@@ -612,21 +493,19 @@ pub(crate) fn write_files(
     exported: &Exported,
     out: &mut impl Write,
 ) -> Result<usize, Failure> {
-    let folder = out_path.parent().unwrap_or_else(|| Path::new(""));
-    let sidecar = serde_json::to_vec_pretty(&exported.sidecar)
-        .map_err(|error| Failure::Refused(format!("the sidecar does not write: {error}")))?;
-    let mut files = vec![(out_path.to_path_buf(), exported.document.as_slice())];
-    if let Some(buffer) = &exported.buffer {
-        files.push((folder.join(format!("{name}.bin")), buffer.as_slice()));
-    }
-    for (file, bytes) in &exported.images {
-        files.push((folder.join(file), bytes.as_slice()));
-    }
-    files.push((folder.join(format!("{name}.ddon.json")), sidecar.as_slice()));
-    for (path, bytes) in files {
-        inputs::write(&path, bytes).map_err(Failure::Output)?;
-        writeln!(out, "wrote\t{}", path.display())?;
-    }
+    let container = if inputs::has_extension(out_path, "glb") {
+        Container::Glb
+    } else {
+        Container::Gltf
+    };
+    let mut beside = Beside {
+        document: out_path,
+        folder: out_path.parent().unwrap_or_else(|| Path::new("")),
+        out,
+    };
+    exported
+        .write_to(name, container, &mut beside)
+        .map_err(Failure::Output)?;
     let mut refused = 0;
     for (index, primitive) in exported.sidecar.primitives.iter().enumerate() {
         if let Some(why) = &primitive.refused {
