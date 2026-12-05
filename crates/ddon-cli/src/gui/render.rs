@@ -1,0 +1,116 @@
+//! `gui render <path> [--archive] [--client] [--loaded]... [--language] --sequence <name>
+//! --frame <n> [--size WxH] [--hide <instance>]... [--background RRGGBBAA] --out <png>`: the
+//! screen drawn ([`ddon_export::gui_raster::render`]) into a PNG, and its report beside it as
+//! `<out>.report.json`: each node drawn, each skipped with its reason, each feature not read
+//! with its count, and the instances `--hide` set invisible, as given.
+//!
+//! The blend states are the effect file's (`usershader/DDOShaderPackage.mfx` in the client's
+//! native folder). The output is one line: `rendered`, the PNG's path, and the counts drawn,
+//! skipped and not read.
+
+use super::{ScreenArgs, locate};
+use crate::{Context, Failure};
+use clap::Args;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::gui_scene::Request;
+use ddon_client::shader::Shader;
+use ddon_export::gui_raster;
+use ddon_export::texture::encode_png;
+use std::io::Write;
+use std::path::PathBuf;
+
+/// `gui render`'s arguments.
+#[derive(Args, Debug)]
+pub(crate) struct RenderArgs {
+    #[command(flatten)]
+    screen: ScreenArgs,
+    /// The sequence each animation plays, by name; one without it plays its first.
+    #[arg(long, default_value = "DEFAULT")]
+    sequence: String,
+    /// The frame of the sequence.
+    #[arg(long, default_value_t = 0.0)]
+    frame: f32,
+    /// The target's size, `<width>x<height>`; without it, the screen's `viewSize`.
+    #[arg(long, value_parser = parse_size)]
+    size: Option<[u32; 2]>,
+    /// An instance set invisible at run time, by name; repeatable.
+    #[arg(long)]
+    hide: Vec<String>,
+    /// The colour under the screen, eight hex digits `RRGGBBAA`.
+    #[arg(long, value_parser = parse_colour, default_value = "00000000")]
+    background: [u8; 4],
+    /// The PNG to write; the report goes beside it as `<out>.report.json`.
+    #[arg(long)]
+    out: PathBuf,
+}
+
+/// `<width>x<height>`, each at least 1.
+fn parse_size(text: &str) -> Result<[u32; 2], String> {
+    let (width, height) = text
+        .split_once('x')
+        .ok_or_else(|| format!("{text}: not <width>x<height>"))?;
+    let side = |side: &str| {
+        side.parse::<u32>()
+            .ok()
+            .filter(|side| *side > 0)
+            .ok_or_else(|| format!("{text}: a side is not a whole number from 1"))
+    };
+    Ok([side(width)?, side(height)?])
+}
+
+/// `RRGGBBAA`.
+fn parse_colour(text: &str) -> Result<[u8; 4], String> {
+    let value = (text.len() == 8)
+        .then(|| u32::from_str_radix(text, 16).ok())
+        .flatten()
+        .ok_or_else(|| format!("{text}: not eight hex digits RRGGBBAA"))?;
+    Ok(value.to_be_bytes())
+}
+
+/// `gui render`.
+pub(super) fn run(
+    args: &RenderArgs,
+    context: &Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let located = locate(&args.screen, context)?;
+    let resolver = located.resolver(&args.screen);
+    let effect = located.client.dirs.effect_file();
+    let shader = std::fs::read(&effect)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", effect.display())))
+        .and_then(|bytes| {
+            Shader::read(&bytes, Layout::Pc)
+                .map_err(|error| Failure::Refused(format!("{}: {error}", effect.display())))
+        })?;
+    let request = Request {
+        sequence: args.sequence.clone(),
+        frame: args.frame,
+        size: args.size,
+        hidden: args.hide.clone(),
+    };
+    let rendered = gui_raster::render(
+        &resolver,
+        &located.key,
+        Some(&shader),
+        &request,
+        args.background,
+    )
+    .map_err(Failure::Refused)?;
+    let png = encode_png(&rendered.image).map_err(Failure::Refused)?;
+    std::fs::write(&args.out, png).map_err(Failure::Output)?;
+    let mut report_path = args.out.clone().into_os_string();
+    report_path.push(".report.json");
+    let report = serde_json::to_vec_pretty(&rendered.report)
+        .map_err(|error| Failure::Refused(error.to_string()))?;
+    std::fs::write(report_path, report).map_err(Failure::Output)?;
+    writeln!(
+        out,
+        "rendered\t{}\tdrawn {}\tskipped {}\tunread {}",
+        args.out.display(),
+        rendered.report.drawn.len(),
+        rendered.report.skipped.len(),
+        rendered.report.unread.values().sum::<usize>()
+    )?;
+    Ok(())
+}

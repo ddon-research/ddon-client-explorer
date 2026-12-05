@@ -21,6 +21,8 @@ allow = [
     "BSL-1.0",
     # encoding_rs's generated index data: permissive, with notice.
     "BSD-3-Clause",
+    # tiny-skia's fixed-size array views (arrayref), for the screen raster: permissive, with notice.
+    "BSD-2-Clause",
     # wgpu's Vulkan loader (ash through libloading): permissive, with notice.
     "ISC",
     "MIT",
@@ -50,12 +52,12 @@ allow-wildcard-paths = true
 # `xtask/tests/architecture.rs`'s, over `xtask/architecture/externals.tsv`; this is its
 # backstop over the whole graph.
 deny = [
-    { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs", "ddon-client-test"] },
+    { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs", "ddon-client-test", "image-compare"] },
     { crate = "walkdir", wrappers = ["ddon-cli", "ddon-client-fs", "xtask"] },
     { crate = "clap", wrappers = ["ddon-cli", "xtask"] },
     { crate = "globset", wrappers = ["ddon-cli", "ddon-gui"] },
     { crate = "which", wrappers = ["ddon-cli", "ddon-export"] },
-    { crate = "image", wrappers = ["arboard", "ddon-cli", "ddon-client-test", "ddon-export", "eframe", "image_dds", "xtask"] },
+    { crate = "image", wrappers = ["arboard", "ddon-cli", "ddon-client-test", "ddon-export", "eframe", "image-compare", "image_dds", "xtask"] },
     { crate = "image_dds", wrappers = ["ddon-export"] },
     { crate = "ddsfile", wrappers = ["image_dds"] },
     { crate = "texpresso", wrappers = ["ddon-export"] },

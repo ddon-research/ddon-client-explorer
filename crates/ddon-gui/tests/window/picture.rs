@@ -12,6 +12,7 @@ use ddon_client::{BuildNumber, Layout, Text};
 use ddon_client_fs::VersionList;
 use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::fixture::archive::{ArchiveEntry, material_file};
+use ddon_client_test::fixture::gui_screen::{K, P, ScreenBuilder, blend_alpha_effect};
 use ddon_gui::picture::{Channels, GlyphBox, Picture, Rgba, View, ZOOM};
 use ddon_gui::state::State;
 use ddon_gui::ui::Explorer;
@@ -179,6 +180,15 @@ fn client() -> SyntheticClient {
     SyntheticClient::pc(BuildNumber::new(BUILD))
         .archive("pic/a.arc", &entries)
         .archive(
+            "pic/c.arc",
+            &[ArchiveEntry {
+                path: r"ui\01_hud\gauge",
+                class: "rGUI",
+                bytes: screen(),
+            }],
+        )
+        .loose("usershader/DDOShaderPackage.mfx", blend_alpha_effect())
+        .archive(
             "pic/b.arc",
             &[
                 ArchiveEntry {
@@ -241,6 +251,56 @@ fn sizes(images: &[Rgba]) -> Vec<(u32, u32)> {
         .iter()
         .map(|image| (image.width, image.height))
         .collect()
+}
+
+/// A 16×16 screen whose `DEFAULT` sequence of 10 frames moves a white 4×4 polygon from x 0 to
+/// x 10.
+fn screen() -> Vec<u8> {
+    let mut builder = ScreenBuilder::new().view_size([16, 16]);
+    builder.instance("Null", "cGUIInstNull", &[], None);
+    let root = builder.animation(3, "anim", &[("DEFAULT", 10)]);
+    builder.instance(
+        "inst",
+        "cGUIInstAnimation",
+        &[("AnimationId", P::Int(3))],
+        Some(0),
+    );
+    let polygon = builder.object(
+        root,
+        "white",
+        "cGUIObjPolygon",
+        &[
+            ("Size", P::Vector([4.0, 4.0, 0.0, 0.0])),
+            ("VertexColor", P::Vector([255.0; 4])),
+            ("BlendState", P::InitInt(1)),
+        ],
+    );
+    builder.keyed(
+        polygon,
+        0,
+        "PosX",
+        &[K(0, 3, P::Float(0.0)), K(10, 3, P::Float(10.0))],
+    );
+    builder.bytes()
+}
+
+/// The screen at frame 0 and 10: the polygon's left edge drawn white, the pixel left of it
+/// clear.
+#[rstest]
+#[case::first(0, 0)]
+#[case::last(10, 10)]
+fn a_screen_shows_each_frame_of_its_sequence(#[case] frame: u32, #[case] left: usize) {
+    let (mut state, picture) = pictured("ui/01_hud/gauge.gui");
+    let picture = picture.expect("a screen").expect("it draws");
+    assert_eq!(picture.summary(), "DEFAULT 16×16, frames 0 to 10");
+    state.show_level(frame);
+    state.receive();
+    let image = &images(&state)[0];
+    let pixel = |x: usize| image.pixels[(16 * 2 + x) * 4..(16 * 2 + x) * 4 + 4].to_vec();
+    assert_eq!(pixel(left), [255; 4]);
+    if let Some(before) = left.checked_sub(1) {
+        assert_eq!(pixel(before), [0; 4]);
+    }
 }
 
 #[test]
@@ -431,13 +491,14 @@ fn the_2d_tab_uploads_once_until_what_it_shows_changes() {
 #[rstest]
 #[case::a_cube("tex/cube.tex", "Layer")]
 #[case::a_font("ui/00_font/test_font.gfd", "Glyph boxes")]
+#[case::a_screen_with_its_frame_slider("ui/01_hud/gauge.gui", "frames 0 to 10")]
 #[case::a_refusal(
     "tex/kept.tex",
     "Refused: version 0x20ee has no layout here and is kept as bytes"
 )]
 #[case::no_image(
     "obj/m01.mrl",
-    "No 2D view of rMaterial: it shows rTexture and rGUIFont"
+    "No 2D view of rMaterial: it shows rTexture, rGUIFont, rGUI"
 )]
 fn the_2d_tab_shows_what_each_record_has(#[case] path: &str, #[case] shown: &str) {
     let mut harness = window();

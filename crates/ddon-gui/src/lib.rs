@@ -23,6 +23,7 @@ pub mod content;
 pub mod model3d;
 pub mod palette;
 pub mod picture;
+pub mod screen2d;
 pub mod sound;
 pub mod state;
 pub mod tree;

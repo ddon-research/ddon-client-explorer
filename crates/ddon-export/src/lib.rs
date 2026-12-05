@@ -11,6 +11,7 @@
 //!   files as glTF; the parts of a character assembled into one scene. A model's files are
 //!   found through the client's routes one reference at a time, its whole dependency tree only
 //!   on request.
+//! - `gui` (`gui`): a screen's draw list drawn into an RGBA image.
 //! - `sound` (`sound`): a sound's samples as 16-bit PCM, whole or block by block from a
 //!   reader.
 //! - `texture` (`texture`): an rTexture's pixels as a DDS file, RGBA images per mip level and
@@ -35,6 +36,8 @@ pub mod font;
 pub mod gltf_builder;
 #[cfg(feature = "model")]
 pub mod gltf_read;
+#[cfg(feature = "gui")]
+pub mod gui_raster;
 #[cfg(feature = "document")]
 pub mod mod_manifest;
 #[cfg(feature = "model")]

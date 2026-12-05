@@ -1,4 +1,4 @@
-//! The 2D tab drawn: the picture's pickers and toggles, then its image over an alpha
+//! The 2D tab drawn: the picture's pickers and toggles (a screen's frame slider), then its image over an alpha
 //! checkerboard, zoomed with the wheel and panned by dragging, a font's glyph boxes over it.
 //! The image is uploaded once and again only when what it shows changes.
 
@@ -68,7 +68,7 @@ pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
     if !picture::shows(class) {
         ui.label(format!(
             "No 2D view of {class}: it shows {}",
-            picture::CLASSES.join(" and ")
+            picture::CLASSES.join(", ")
         ));
         return;
     }
@@ -127,7 +127,10 @@ fn controls(
     let mut level = state.view.level;
     let mut fit = false;
     ui.horizontal(|ui| {
-        if picture.levels() > 1 {
+        if matches!(picture, Picture::Screen(_)) {
+            let last = picture.levels().saturating_sub(1);
+            ui.add(egui::Slider::new(&mut level, 0..=last).text("Frame"));
+        } else if picture.levels() > 1 {
             egui::ComboBox::from_label("Level")
                 .selected_text(level.to_string())
                 .show_ui(ui, |ui| {

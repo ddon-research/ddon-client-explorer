@@ -1,6 +1,7 @@
 //! What the 2D tab shows of a record: a texture's mip levels and array layers (a cube map's
-//! faces), or a GUI font's pages with the boxes of their glyphs, each decoded to RGBA through
-//! the library; and how it is viewed: the level, the layer or page, zoom and pan, the
+//! faces), a GUI font's pages with the boxes of their glyphs, or a screen drawn at a frame of
+//! its `DEFAULT` sequence (`crate::screen2d`, through the library entry `gui render` draws
+//! with), each decoded to RGBA through the library; and how it is viewed: the level, the layer or page, zoom and pan, the
 //! filtering and the channels shown.
 
 use crate::content::{Records, Selected};
@@ -14,7 +15,7 @@ use ddon_export::texture::Pixels;
 use std::sync::Arc;
 
 /// The classes the 2D tab shows.
-pub const CLASSES: [&str; 2] = ["rTexture", "rGUIFont"];
+pub const CLASSES: [&str; 3] = ["rTexture", "rGUIFont", "rGUI"];
 
 /// Whether the 2D tab shows records of `class`.
 pub fn shows(class: &str) -> bool {
@@ -97,13 +98,15 @@ pub enum Picture {
     Texture(Layered),
     /// A font's pages.
     Font(Vec<Page>),
+    /// A screen, drawn a frame (a level) at a time.
+    Screen(Layered),
 }
 
 impl Picture {
     /// The levels the level picker offers.
     pub fn levels(&self) -> u32 {
         match self {
-            Self::Texture(layered) => layered.levels,
+            Self::Texture(layered) | Self::Screen(layered) => layered.levels,
             Self::Font(_) => 1,
         }
     }
@@ -115,6 +118,7 @@ impl Picture {
                 .get(at)
                 .map_or_else(|| format!("face {at}"), |face| (*face).to_owned()),
             Self::Texture(_) => format!("layer {at}"),
+            Self::Screen(_) => format!("frame {at}"),
             Self::Font(pages) => pages.get(at).map_or_else(
                 || format!("page {at}"),
                 |page| format!("page {at}: {}", page.name),
@@ -129,7 +133,7 @@ impl Picture {
     /// Why the level does not decode.
     pub fn images(&self, level: u32) -> Result<Vec<Rgba>, String> {
         match self {
-            Self::Texture(layered) => (layered.decode)(level),
+            Self::Texture(layered) | Self::Screen(layered) => (layered.decode)(level),
             Self::Font(pages) => Ok(pages.iter().map(|page| page.image.clone()).collect()),
         }
     }
@@ -137,7 +141,7 @@ impl Picture {
     /// The glyph boxes of page `at`; none for a texture.
     pub fn glyphs(&self, at: usize) -> &[GlyphBox] {
         match self {
-            Self::Texture(_) => &[],
+            Self::Texture(_) | Self::Screen(_) => &[],
             Self::Font(pages) => pages.get(at).map_or(&[], |page| page.glyphs.as_slice()),
         }
     }
@@ -153,6 +157,13 @@ impl Picture {
                 layered.levels,
                 layered.layers,
                 if layered.cube { "faces" } else { "layers" }
+            ),
+            Self::Screen(layered) => format!(
+                "{} {}×{}, frames 0 to {}",
+                layered.format,
+                layered.size.0,
+                layered.size.1,
+                layered.levels.saturating_sub(1)
             ),
             Self::Font(pages) => format!(
                 "{} pages, {} glyphs",
@@ -180,6 +191,7 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Picture, Stri
     match selected.entry.class {
         "rTexture" => Some(texture(bytes)),
         "rGUIFont" => Some(gui_font(bytes, records, &selected.archive)),
+        "rGUI" => Some(crate::screen2d::screen(selected, bytes, records)),
         _ => None,
     }
 }

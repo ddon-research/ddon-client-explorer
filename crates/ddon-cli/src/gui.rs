@@ -1,6 +1,8 @@
-//! `gui deps <path> [--archive <arc>] [--client <dir>] [--loaded <arc>]... [--language <xxx>]
-//! [--json] [--strict | --strict-applied]`: a screen's whole dependency tree, through the
-//! client's archive index.
+//! The screen commands, each on a screen found through the client's archive index:
+//!
+//! - `gui deps <path> [--archive <arc>] [--client <dir>] [--loaded <arc>]... [--language <xxx>]
+//!   [--json] [--strict | --strict-applied]`: a screen's whole dependency tree.
+//! - `gui render <path> …` ([`render`]): the screen drawn into a PNG at a sequence and frame.
 //!
 //! The screen is the rGUI entry at `path` (its folders separated by `\` or `/`, with or without
 //! `.gui`) in `--archive`, else in the first archive that holds it in sorted order; that archive
@@ -9,13 +11,15 @@
 //! `--language` names the language short name a path's language token is replaced by in the
 //! loaded variant the game looks for first; without it the token stays as written.
 //!
-//! The output is a `gui` line (the screen and its own archive), then the tree as JSON with
+//! `deps`' output is a `gui` line (the screen and its own archive), then the tree as JSON with
 //! `--json`; a `differing` line for each node whose path other archives hold with other content
 //! (the node, the archive taken and the others); a line for each node missing or not applied;
 //! and the `completeness` line. `--strict` counts each missing node but one drawn at run time as
 //! a finding, `--strict-applied` each node not applied too; a finding exits 1.
 
-use crate::model::lookup;
+mod render;
+
+use crate::model::lookup::{self, Client};
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
@@ -37,11 +41,15 @@ pub(crate) enum GuiCommand {
     /// included screens and general resources, each node whose holders differ, missing or not
     /// applied, and the completeness line.
     Deps(DepsArgs),
+    /// Draw a screen into a PNG at a sequence and frame, by the game's draw order, anchoring,
+    /// stencil masks and blend states, with a report beside it (`<out>.report.json`) of what
+    /// was drawn, skipped and not read.
+    Render(render::RenderArgs),
 }
 
-/// `gui deps`'s arguments.
+/// The screen a command reads and the archives it is looked up through.
 #[derive(Args, Debug)]
-pub(crate) struct DepsArgs {
+pub(crate) struct ScreenArgs {
     /// The screen's path in the archives, with or without `.gui`.
     path: String,
     /// The archive that holds the screen, under `rom`; without it, the first that does.
@@ -58,6 +66,13 @@ pub(crate) struct DepsArgs {
     /// The language short name (`jpn`, `eng`…) a path's language token is replaced by.
     #[arg(long)]
     language: Option<String>,
+}
+
+/// `gui deps`'s arguments.
+#[derive(Args, Debug)]
+pub(crate) struct DepsArgs {
+    #[command(flatten)]
+    screen: ScreenArgs,
     /// Print the tree as JSON.
     #[arg(long)]
     json: bool,
@@ -81,6 +96,33 @@ impl DepsArgs {
     }
 }
 
+/// A screen found in the client: its key and its own archive, and what reads them.
+pub(crate) struct Located {
+    client: Client,
+    cipher: Cipher,
+    own: String,
+    key: ResourceKey,
+}
+
+impl Located {
+    /// The resolver the screen's resources are found through: its own archive first, then
+    /// `--loaded`'s, then the rest.
+    fn resolver<'a>(&'a self, args: &ScreenArgs) -> Resolver<'a> {
+        Resolver {
+            native: Some(&self.client.source as &dyn ByteSource),
+            archives: Some(ClientArchives {
+                index: &self.client.index,
+                source: &self.client.source,
+                cipher: &self.cipher,
+                own: Some(&self.own),
+            }),
+            loaded: args.loaded.clone(),
+            language: args.language.clone(),
+            ..Resolver::default()
+        }
+    }
+}
+
 /// Runs a screen command.
 pub(crate) fn run(
     command: &GuiCommand,
@@ -89,11 +131,13 @@ pub(crate) fn run(
 ) -> Result<(), Failure> {
     match command {
         GuiCommand::Deps(args) => deps(args, context, out),
+        GuiCommand::Render(args) => render::run(args, context, out),
     }
 }
 
-/// `gui deps`.
-fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
+/// The screen `args` names, refused where the language is no short name, there is no client
+/// folder or no archive holds it.
+fn locate(args: &ScreenArgs, context: &Context) -> Result<Located, Failure> {
     if let Some(language) = &args.language
         && !LANGUAGE_SHORT_NAMES.contains(&language.as_str())
     {
@@ -133,6 +177,7 @@ fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), 
             .first()
             .map(|holder| client.index.archive_of(holder)),
     }
+    .map(str::to_owned)
     .ok_or_else(|| {
         let place = args
             .archive
@@ -140,25 +185,30 @@ fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), 
             .map_or_else(|| "the client's archives".to_owned(), Clone::clone);
         Failure::Refused(format!("no screen {key} in {place}"))
     })?;
-    let resolver = Resolver {
-        native: Some(&client.source as &dyn ByteSource),
-        archives: Some(ClientArchives {
-            index: &client.index,
-            source: &client.source,
-            cipher: &cipher,
-            own: Some(own),
-        }),
-        loaded: args.loaded.clone(),
-        language: args.language.clone(),
-        ..Resolver::default()
-    };
+    Ok(Located {
+        client,
+        cipher,
+        own,
+        key,
+    })
+}
+
+/// `gui deps`.
+fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
+    let located = locate(&args.screen, context)?;
+    let resolver = located.resolver(&args.screen);
     let reading = Reading {
         layout: Layout::Pc,
         effect: None,
         objects: None,
     };
-    let tree = resolver.tree(&key, &reading);
-    writeln!(out, "gui\t{key}\t{}", own.replace('\\', "/"))?;
+    let tree = resolver.tree(&located.key, &reading);
+    writeln!(
+        out,
+        "gui\t{}\t{}",
+        located.key,
+        located.own.replace('\\', "/")
+    )?;
     if args.json {
         serde_json::to_writer_pretty(&mut *out, &tree)
             .map_err(|error| Failure::Refused(error.to_string()))?;
