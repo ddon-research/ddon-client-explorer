@@ -11,6 +11,7 @@ use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{Effect, ObjectBody, Shader};
 use ddon_client::shader_package::ShaderPackage;
+use ddon_client_fs::{ClientDirs, ClientFolder};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -334,4 +335,33 @@ fn resolved_in(effect: &Effect, bytes: &[u8]) -> (usize, usize) {
         layout.is_some_and(|layout| layout.stride == u16::from(primitive.vertex_stride))
     });
     (resolved.count(), model.primitives.len())
+}
+
+/// Every function of the PC effect file writes as HLSL from its statement tree through
+/// `shader source`, none refused and none naming what the tree does not resolve.
+#[test]
+fn every_function_of_the_effect_file_writes_as_hlsl() {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: shader source unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let effect = rom
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf)
+        .join(EFFECT);
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let out = folder.path().join("functions.hlsl");
+    let (result, output) = run_cli(&[
+        "shader",
+        "source",
+        &effect.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+    ]);
+    assert!(result.is_ok(), "{result:?}: {output}");
+    eprintln!("conformance: shader source: {output}");
+    assert_eq!(
+        output,
+        "1815 functions: 1815 written (0 naming what the tree does not resolve), 0 refused\n"
+    );
 }

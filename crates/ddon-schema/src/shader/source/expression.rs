@@ -1,0 +1,484 @@
+//! An expression's postfix sequence turned into HLSL text, each operator's operands
+//! parenthesized by `nDraw::OP_INFO`'s priority and direction.
+
+use super::{Names, Unresolved, value_type_name};
+use crate::Error;
+use crate::shader::{Expression, Sequence};
+use std::fmt::Write as _;
+
+/// The priority of a name, a literal or a call: nothing binds tighter.
+const ATOM: u8 = 17;
+/// The priority of a member, a swizzle or an index (`.`, `[]`, `()`).
+const POSTFIX: u8 = 16;
+/// The priority of a prefix operator and a cast.
+const PREFIX: u8 = 15;
+
+/// One operator of `nDraw::OPERATOR_TYPE`: its spelling, `OP_INFO`'s priority and whether it
+/// groups right to left.
+struct OpInfo {
+    spelling: &'static str,
+    priority: u8,
+    right_to_left: bool,
+}
+
+/// `nDraw::OP_INFO`'s row for `optype`.
+const fn op_info(optype: u16) -> Option<OpInfo> {
+    let (spelling, priority, right_to_left) = match optype {
+        143 | 145 => ("++", 15, true),
+        142 | 144 => ("--", 15, true),
+        126 => ("~", 15, true),
+        33 => ("!", 15, true),
+        151 => ("+", 15, true),
+        152 => ("-", 15, true),
+        42 => ("*", 14, false),
+        47 => ("/", 14, false),
+        37 => ("%", 14, false),
+        43 => ("+", 13, false),
+        45 => ("-", 13, false),
+        146 => ("<<", 12, false),
+        147 => (">>", 12, false),
+        60 => ("<", 11, false),
+        62 => (">", 11, false),
+        139 => ("<=", 11, false),
+        138 => (">=", 11, false),
+        136 => ("==", 10, false),
+        137 => ("!=", 10, false),
+        38 => ("&", 9, false),
+        94 => ("^", 8, false),
+        124 => ("|", 7, false),
+        140 => ("&&", 6, false),
+        141 => ("||", 5, false),
+        63 => ("?", 4, false),
+        58 => (":", 4, false),
+        61 => ("=", 3, true),
+        129 => ("*=", 3, true),
+        128 => ("/=", 3, true),
+        133 => ("%=", 3, true),
+        131 => ("+=", 3, true),
+        130 => ("-=", 3, true),
+        148 => ("<<=", 3, true),
+        149 => (">>=", 3, true),
+        132 => ("&=", 3, true),
+        135 => ("^=", 3, true),
+        134 => ("|=", 3, true),
+        44 => (",", 2, false),
+        91 => ("[", 16, false),
+        123 => ("{", 16, false),
+        _ => return None,
+    };
+    Some(OpInfo {
+        spelling,
+        priority,
+        right_to_left,
+    })
+}
+
+/// How many operands an operator takes: its `argument_num` where the sequence gives one,
+/// otherwise one for a prefix or postfix operator, three for `?:` and two for the rest.
+const fn operator_arity(optype: u16, arguments: u16) -> u16 {
+    if arguments != 0 {
+        return arguments;
+    }
+    match optype {
+        143 | 142 | 145 | 144 | 126 | 33 | 151 | 152 => 1,
+        _ => 2,
+    }
+}
+
+/// `OP_INC` and `OP_DEC`, written after their operand.
+const POSTFIX_OPERATORS: [u16; 2] = [143, 142];
+
+/// `nDraw::FUNCTION_INFO`'s names, by `nDraw::FUNCTION_TYPE` from 1.
+const FUNCTION_NAMES: [&str; 109] = [
+    "",
+    "abs",
+    "acos",
+    "all",
+    "any",
+    "asfloat",
+    "asin",
+    "asint",
+    "asuint",
+    "atan",
+    "atan2",
+    "ceil",
+    "clamp",
+    "clip",
+    "cos",
+    "cosh",
+    "cross",
+    "D3DCOLORtoUBYTE4",
+    "ddx",
+    "ddy",
+    "degrees",
+    "determinant",
+    "distance",
+    "dot",
+    "exp",
+    "exp2",
+    "faceforward",
+    "floor",
+    "fmod",
+    "frac",
+    "frexp",
+    "fwidth",
+    "GetRenderTargetSampleCount",
+    "GetRenderTargetSamplePosition",
+    "isfinite",
+    "isinf",
+    "isnan",
+    "ldexp",
+    "length",
+    "lerp",
+    "lit",
+    "log",
+    "log10",
+    "log2",
+    "max",
+    "min",
+    "modf",
+    "mul",
+    "noise",
+    "normalize",
+    "pow",
+    "radians",
+    "reflect",
+    "refract",
+    "round",
+    "rsqrt",
+    "saturate",
+    "sign",
+    "sin",
+    "sincos",
+    "sinh",
+    "smoothstep",
+    "sqrt",
+    "step",
+    "tan",
+    "tanh",
+    "mix",
+    "mod",
+    "fract",
+    "dFdx",
+    "dFdy",
+    "inversesqrt",
+    "tex1D",
+    "tex1Dbias",
+    "tex1Dgrad",
+    "tex1Dlod",
+    "tex1Dproj",
+    "tex2D",
+    "tex2Dbias",
+    "tex2Dgrad",
+    "tex2Dlod",
+    "tex2Dproj",
+    "tex3D",
+    "tex3Dbias",
+    "tex3Dgrad",
+    "tex3Dlod",
+    "tex3Dproj",
+    "texCUBE",
+    "texCUBEbias",
+    "texCUBEgrad",
+    "texCUBElod",
+    "texCUBEproj",
+    "transpose",
+    "trunc",
+    "texDepth2D_precise",
+    "Sample",
+    "SampleBias",
+    "SampleCmp",
+    "SampleCmpLevelZero",
+    "SampleGrad",
+    "SampleLevel",
+    "Load",
+    "GetSamplePosition",
+    "GetDimensions",
+    "Gather",
+    "CalculateLevelOfDetail",
+    "CalculateLevelOfDetailUnclamped",
+    "Append",
+    "RestartStrip",
+];
+
+/// The name of intrinsic `id` (`nDraw::FUNCTION_INFO`), `None` past the table.
+pub fn intrinsic_name(id: u16) -> Option<&'static str> {
+    FUNCTION_NAMES
+        .get(usize::from(id).checked_sub(1)?)
+        .copied()
+        .filter(|name| !name.is_empty())
+}
+
+/// A value on the stack: its text and the priority of its outermost operator.
+struct Operand {
+    text: String,
+    priority: u8,
+}
+
+impl Operand {
+    const fn atom(text: String) -> Self {
+        Self {
+            text,
+            priority: ATOM,
+        }
+    }
+
+    /// The text, parenthesized when its operator binds looser than `priority`, or as loose
+    /// and `tie` says so.
+    fn at(&self, priority: u8, tie: bool) -> String {
+        if self.priority < priority || (tie && self.priority == priority) {
+            format!("({})", self.text)
+        } else {
+            self.text.clone()
+        }
+    }
+}
+
+/// The values `expression` leaves, its sequence read in postfix order.
+fn evaluate(expression: &Expression, names: &Names<'_>) -> Result<Vec<Operand>, Error> {
+    let mut stack: Vec<Operand> = Vec::new();
+    for sequence in &expression.sequences {
+        let operand = step(*sequence, &mut stack, names)?;
+        stack.push(operand);
+    }
+    Ok(stack)
+}
+
+/// `expression` as HLSL text: it leaves one value.
+pub(super) fn write(expression: &Expression, names: &Names<'_>) -> Result<String, Error> {
+    match <[Operand; 1]>::try_from(evaluate(expression, names)?) {
+        Ok([operand]) => Ok(operand.text),
+        Err(stack) => Err(names.refused(format!(
+            "an expression leaves {} values, not one: {:?}",
+            stack.len(),
+            expression.sequences
+        ))),
+    }
+}
+
+/// A declaration's initializer: one value, or an array's elements in braces.
+pub(super) fn write_initializer(
+    expression: &Expression,
+    names: &Names<'_>,
+) -> Result<String, Error> {
+    let values = evaluate(expression, names)?;
+    match values.as_slice() {
+        [] => Err(names.refused("an initializer leaves no value".to_owned())),
+        [value] => Ok(value.text.clone()),
+        values => Ok(format!("{{{}}}", joined(values))),
+    }
+}
+
+/// The `count` operands on top of the stack, in order.
+fn pop(stack: &mut Vec<Operand>, count: u16, names: &Names<'_>) -> Result<Vec<Operand>, Error> {
+    let count = usize::from(count);
+    let from = stack.len().checked_sub(count).ok_or_else(|| {
+        names.refused(format!(
+            "a sequence takes {count} operands and the stack holds fewer"
+        ))
+    })?;
+    Ok(stack.split_off(from))
+}
+
+fn joined(operands: &[Operand]) -> String {
+    operands
+        .iter()
+        .map(|operand| operand.at(3, false))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The value one sequence word leaves on the stack, its operands taken off it.
+fn step(sequence: Sequence, stack: &mut Vec<Operand>, names: &Names<'_>) -> Result<Operand, Error> {
+    Ok(match sequence {
+        Sequence::Variable { cbuffer, variable } => {
+            Operand::atom(names.variable(cbuffer, variable)?)
+        }
+        Sequence::Immediate { value, offset } => {
+            let text = names.immediate(value, offset)?;
+            let priority = if text.starts_with('-') { PREFIX } else { ATOM };
+            Operand { text, priority }
+        }
+        Sequence::Operator {
+            arguments,
+            operator,
+        } => {
+            let operands = pop(stack, operator_arity(operator, arguments), names)?;
+            operator_text(operator, &operands, names)?
+        }
+        Sequence::Subscript {
+            count, components, ..
+        } => {
+            let [object] = single(pop(stack, 1, names)?, names)?;
+            let swizzle = swizzle(count, components, sequence);
+            Operand {
+                text: format!("{}.{swizzle}", object.at(POSTFIX, false)),
+                priority: POSTFIX,
+            }
+        }
+        Sequence::Function { .. } | Sequence::Intrinsic { .. } | Sequence::Method { .. } => {
+            call(sequence, stack, names)?
+        }
+        Sequence::Cast(value) => {
+            let [operand] = single(pop(stack, 1, names)?, names)?;
+            cast(&value_type_name(value), &operand)
+        }
+        Sequence::StructCast { hstruct, .. } => {
+            let [operand] = single(pop(stack, 1, names)?, names)?;
+            cast(&names.object_name(hstruct), &operand)
+        }
+        Sequence::Construct { arguments, value } => {
+            let operands = pop(stack, arguments, names)?;
+            Operand::atom(format!("{}({})", value_type_name(value), joined(&operands)))
+        }
+        Sequence::Member { member, hstruct } => {
+            let [object] = single(pop(stack, 1, names)?, names)?;
+            Operand {
+                text: format!(
+                    "{}.{}",
+                    object.at(POSTFIX, false),
+                    names.member(hstruct, member)?
+                ),
+                priority: POSTFIX,
+            }
+        }
+        Sequence::System {
+            kind,
+            object,
+            texture,
+        } => Operand::atom(names.system(kind, object, texture)),
+        Sequence::DefaultArgument { function, argument } => {
+            Operand::atom(names.unresolved(Unresolved::DefaultArgument { function, argument }))
+        }
+        Sequence::ImmediateConstruct { arguments, .. } => {
+            let operands = pop(stack, u16::from(arguments), names)?;
+            Operand::atom(format!("{{{}}}", joined(&operands)))
+        }
+    })
+}
+
+/// A call: of the effect's function, of an intrinsic, or of an object's method, whose object
+/// is the operand before its arguments.
+fn call(sequence: Sequence, stack: &mut Vec<Operand>, names: &Names<'_>) -> Result<Operand, Error> {
+    let unnamed =
+        |what: &str, id: u16| names.refused(format!("{what} {id} is not in FUNCTION_INFO"));
+    Ok(match sequence {
+        Sequence::Function {
+            arguments,
+            function,
+        } => {
+            let operands = pop(stack, arguments, names)?;
+            Operand::atom(format!(
+                "{}({})",
+                names.callee(function)?,
+                joined(&operands)
+            ))
+        }
+        Sequence::Intrinsic {
+            arguments,
+            intrinsic,
+        } => {
+            let operands = pop(stack, arguments, names)?;
+            let name = intrinsic_name(intrinsic).ok_or_else(|| unnamed("intrinsic", intrinsic))?;
+            Operand::atom(format!("{name}({})", joined(&operands)))
+        }
+        Sequence::Method {
+            arguments,
+            function,
+        } => {
+            let mut operands = pop(stack, arguments.saturating_add(1), names)?;
+            let object = operands.remove(0);
+            let name = intrinsic_name(function).ok_or_else(|| unnamed("method", function))?;
+            Operand {
+                text: format!(
+                    "{}.{name}({})",
+                    object.at(POSTFIX, false),
+                    joined(&operands)
+                ),
+                priority: POSTFIX,
+            }
+        }
+        _ => return Err(names.refused(format!("{sequence:?} is not a call"))),
+    })
+}
+
+fn single(operands: Vec<Operand>, names: &Names<'_>) -> Result<[Operand; 1], Error> {
+    <[Operand; 1]>::try_from(operands)
+        .map_err(|_| names.refused("a sequence takes one operand".to_owned()))
+}
+
+fn cast(type_name: &str, operand: &Operand) -> Operand {
+    Operand {
+        text: format!("({type_name}){}", operand.at(PREFIX, false)),
+        priority: PREFIX,
+    }
+}
+
+/// A subscript's components: `xyzw` of a vector, `_mRC` of a matrix (row and column from 0).
+fn swizzle(count: u8, components: [u8; 4], sequence: Sequence) -> String {
+    let Sequence::Subscript { cols, rows, .. } = sequence else {
+        return String::new();
+    };
+    let take = usize::from(count.min(4));
+    if rows <= 1 {
+        components[..take]
+            .iter()
+            .map(|component| {
+                ["x", "y", "z", "w"]
+                    .get(usize::from(*component))
+                    .copied()
+                    .unwrap_or("?")
+            })
+            .collect()
+    } else {
+        let cols = cols.max(1);
+        components[..take]
+            .iter()
+            .fold(String::new(), |mut text, component| {
+                let _ = write!(text, "_m{}{}", component / cols, component % cols);
+                text
+            })
+    }
+}
+
+/// An operator applied to its operands.
+fn operator_text(optype: u16, operands: &[Operand], names: &Names<'_>) -> Result<Operand, Error> {
+    let info = op_info(optype)
+        .ok_or_else(|| names.refused(format!("operator {optype} is not in OP_INFO")))?;
+    let p = info.priority;
+    Ok(match (optype, operands) {
+        (91, [array, index]) => Operand {
+            text: format!("{}[{}]", array.at(POSTFIX, false), index.text),
+            priority: POSTFIX,
+        },
+        (123, operands) => Operand::atom(format!("{{{}}}", joined(operands))),
+        (63, [condition, choices]) => Operand {
+            text: format!("{} ? {}", condition.at(p, true), choices.at(p, false)),
+            priority: p,
+        },
+        (_, [operand]) if POSTFIX_OPERATORS.contains(&optype) => Operand {
+            text: format!("{}{}", operand.at(POSTFIX, false), info.spelling),
+            priority: p,
+        },
+        (_, [operand]) => Operand {
+            text: format!("{}{}", info.spelling, operand.at(p, false)),
+            priority: p,
+        },
+        (_, [left, right]) => Operand {
+            text: format!(
+                "{} {} {}",
+                left.at(p, info.right_to_left),
+                info.spelling,
+                right.at(p, !info.right_to_left)
+            ),
+            priority: p,
+        },
+        _ => {
+            return Err(names.refused(format!(
+                "operator {} takes {} operands",
+                info.spelling,
+                operands.len()
+            )));
+        }
+    })
+}
