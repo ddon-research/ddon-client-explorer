@@ -1,5 +1,7 @@
-//! A sound's samples as 16-bit PCM: a wave's Microsoft ADPCM decoded by symphonia's codec, its
-//! 16-bit PCM as stored, every other encoding refused with its reason; a stream's Ogg Vorbis
+//! A sound's samples as 16-bit PCM, whole ([`decode`], [`decode_stream`]) or block by block
+//! from a reader ([`WaveBlocks`], [`StreamBlocks`], a `.sngw` file's bytes through
+//! [`SngwReader`]): a wave's Microsoft ADPCM decoded by symphonia's codec, its 16-bit PCM as
+//! stored, every other encoding refused with its reason; a stream's Ogg Vorbis
 //! ([`ddon_client::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
 //! codec, its first audio track's packets with the encoder's delay and padding trimmed.
 //!
@@ -9,6 +11,10 @@
 //! Interface and Data Specifications 1.0*, 1991) and for tag 2 `ADPCMWAVEFORMAT`'s
 //! `wSamplesPerBlock`, `wNumCoef` and the coefficient pairs (`mmreg.h`; *Multimedia Standards
 //! Update*, 1994).
+
+mod blocks;
+
+pub use blocks::{SngwReader, StreamBlocks, WaveBlocks};
 
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::wave::Wave;
@@ -43,30 +49,41 @@ const PREAMBLE: usize = 7;
 
 /// A wave's samples: interleaved 16-bit PCM.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Pcm {
-    /// The encoding's name in the report.
-    pub(crate) encoding: &'static str,
-    pub(crate) channels: u16,
-    pub(crate) sample_rate: u32,
-    pub(crate) samples: Vec<i16>,
+pub struct Pcm {
+    /// The encoding's name: `MS_ADPCM`, `PCM16` or `OGG_VORBIS`.
+    pub encoding: &'static str,
+    /// The channels, whose samples alternate.
+    pub channels: u16,
+    /// The frames per second.
+    pub sample_rate: u32,
+    /// The samples, interleaved.
+    pub samples: Vec<i16>,
 }
 
 /// Why a wave does not decode.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum DecodeError {
+pub enum DecodeError {
+    /// The wave has no chunk of this name.
     #[error("the wave has no `{0}` chunk")]
     Missing(&'static str),
+    /// The wave's format tag is not one decoded here.
     #[error("format tag {0} is not one `sound` decodes (Microsoft ADPCM, 16-bit PCM)")]
     Tag(u16),
+    /// The wave's format or data is not of the shape its tag gives.
     #[error("{0}")]
     Shape(&'static str),
+    /// symphonia's Microsoft ADPCM decoder refused a block.
     #[error("Microsoft ADPCM: {0}")]
     Codec(String),
+    /// symphonia's Ogg reader or Vorbis decoder refused the stream.
     #[error("Ogg Vorbis: {0}")]
     Vorbis(String),
+    /// The reader the sound is decoded from failed.
+    #[error("reading the sound: {0}")]
+    Read(String),
 }
 
-/// The `fmt ` chunk's fields `sound` uses.
+/// The `fmt ` chunk's fields the decoders use.
 struct Format {
     tag: u16,
     channels: u16,
@@ -133,7 +150,11 @@ impl Format {
 }
 
 /// The wave's samples.
-pub(crate) fn decode(wave: &Wave) -> Result<Pcm, DecodeError> {
+///
+/// # Errors
+///
+/// [`DecodeError`] where the wave has no format or data chunk, or they do not decode.
+pub fn decode(wave: &Wave) -> Result<Pcm, DecodeError> {
     let format = wave.chunk(*b"fmt ").ok_or(DecodeError::Missing("fmt "))?;
     let format = Format::read(&format.data)?;
     let data = &wave
@@ -142,16 +163,7 @@ pub(crate) fn decode(wave: &Wave) -> Result<Pcm, DecodeError> {
         .data;
     let (encoding, samples) = match format.tag {
         FORMAT_ADPCM => ("MS_ADPCM", adpcm(&format, data)?),
-        FORMAT_PCM if format.bits_per_sample == 16 => {
-            if data.len() % (2 * usize::from(format.channels).max(1)) != 0 {
-                return Err(DecodeError::Shape(
-                    "16-bit PCM data that is not whole frames",
-                ));
-            }
-            let (pairs, _) = data.as_chunks::<2>();
-            let samples = pairs.iter().map(|pair| i16::from_le_bytes(*pair)).collect();
-            ("PCM16", samples)
-        }
+        FORMAT_PCM if format.bits_per_sample == 16 => ("PCM16", pcm16(format.channels, data)?),
         FORMAT_PCM => return Err(DecodeError::Shape("PCM of another width than 16 bits")),
         tag => return Err(DecodeError::Tag(tag)),
     };
@@ -163,56 +175,98 @@ pub(crate) fn decode(wave: &Wave) -> Result<Pcm, DecodeError> {
     })
 }
 
+/// 16-bit PCM's samples as stored, refused where `data` is not whole frames of `channels`.
+fn pcm16(channels: u16, data: &[u8]) -> Result<Vec<i16>, DecodeError> {
+    if !data.len().is_multiple_of(2 * usize::from(channels).max(1)) {
+        return Err(DecodeError::Shape(
+            "16-bit PCM data that is not whole frames",
+        ));
+    }
+    let (pairs, _) = data.as_chunks::<2>();
+    Ok(pairs.iter().map(|pair| i16::from_le_bytes(*pair)).collect())
+}
+
+/// A Microsoft ADPCM wave's blocks: their channels, bytes and frames.
+#[derive(Debug, Clone, Copy)]
+struct AdpcmShape {
+    sample_rate: u32,
+    channels: usize,
+    align: usize,
+    frames: usize,
+}
+
+impl AdpcmShape {
+    /// The shape `format` gives, refused where symphonia's decoder does not take it.
+    fn of(format: &Format) -> Result<Self, DecodeError> {
+        let Some((samples_per_block, coefficients)) = &format.adpcm else {
+            return Err(DecodeError::Shape(
+                "Microsoft ADPCM without ADPCMWAVEFORMAT's fields",
+            ));
+        };
+        if coefficients[..] != STANDARD_COEFFICIENTS[..] {
+            return Err(DecodeError::Shape(
+                "Microsoft ADPCM with its own coefficients, which symphonia's decoder does not take",
+            ));
+        }
+        if format.bits_per_sample != 4 {
+            return Err(DecodeError::Shape(
+                "Microsoft ADPCM of another width than 4 bits",
+            ));
+        }
+        let channels = usize::from(format.channels);
+        if !(1..=2).contains(&channels) {
+            return Err(DecodeError::Shape(
+                "Microsoft ADPCM of more than two channels",
+            ));
+        }
+        let align = usize::from(format.block_align);
+        let frames = usize::from(*samples_per_block);
+        if align <= PREAMBLE * channels || frames != frames_in(align, channels) {
+            return Err(DecodeError::Shape(
+                "wSamplesPerBlock is not the frames of nBlockAlign's bytes",
+            ));
+        }
+        Ok(Self {
+            sample_rate: format.sample_rate,
+            channels,
+            align,
+            frames,
+        })
+    }
+
+    /// The bytes of a block's preambles.
+    const fn preamble(self) -> usize {
+        PREAMBLE * self.channels
+    }
+
+    /// The samples of `data`, whole blocks but for a shorter last one, which is padded to a
+    /// whole one and its frames past the stored nibbles dropped.
+    fn decode(self, data: &[u8]) -> Result<Vec<i16>, DecodeError> {
+        if data.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rest = data.len() % self.align;
+        if rest != 0 && rest < self.preamble() {
+            return Err(DecodeError::Shape("a last block shorter than its preamble"));
+        }
+        let blocks = data.len().div_ceil(self.align);
+        let mut padded = data.to_vec();
+        padded.resize(blocks * self.align, 0);
+        let kept = if rest == 0 {
+            blocks * self.frames
+        } else {
+            (blocks - 1) * self.frames + frames_in(rest, self.channels)
+        };
+        let mut decoded = run_decoder(self, blocks, padded)?;
+        decoded.truncate(kept * self.channels);
+        Ok(decoded)
+    }
+}
+
 /// Microsoft ADPCM: whole blocks through symphonia's decoder; a shorter last block is padded
 /// to a whole one and its frames past the stored nibbles dropped.
 fn adpcm(format: &Format, data: &[u8]) -> Result<Vec<i16>, DecodeError> {
-    let Some((samples_per_block, coefficients)) = &format.adpcm else {
-        return Err(DecodeError::Shape(
-            "Microsoft ADPCM without ADPCMWAVEFORMAT's fields",
-        ));
-    };
-    if coefficients[..] != STANDARD_COEFFICIENTS[..] {
-        return Err(DecodeError::Shape(
-            "Microsoft ADPCM with its own coefficients, which symphonia's decoder does not take",
-        ));
-    }
-    if format.bits_per_sample != 4 {
-        return Err(DecodeError::Shape(
-            "Microsoft ADPCM of another width than 4 bits",
-        ));
-    }
-    let channels = usize::from(format.channels);
-    if !(1..=2).contains(&channels) {
-        return Err(DecodeError::Shape(
-            "Microsoft ADPCM of more than two channels",
-        ));
-    }
-    let align = usize::from(format.block_align);
-    let frames = usize::from(*samples_per_block);
-    let preamble = PREAMBLE * channels;
-    if align <= preamble || frames != frames_in(align, channels) {
-        return Err(DecodeError::Shape(
-            "wSamplesPerBlock is not the frames of nBlockAlign's bytes",
-        ));
-    }
-    if data.is_empty() {
-        return Ok(Vec::new());
-    }
-    let rest = data.len() % align;
-    if rest != 0 && rest < preamble {
-        return Err(DecodeError::Shape("a last block shorter than its preamble"));
-    }
-    let blocks = data.len().div_ceil(align);
-    let mut padded = data.to_vec();
-    padded.resize(blocks * align, 0);
-    let kept = if rest == 0 {
-        blocks * frames
-    } else {
-        (blocks - 1) * frames + frames_in(rest, channels)
-    };
-    let mut decoded = run_decoder(format.sample_rate, channels, frames, blocks, padded)?;
-    decoded.truncate(kept * channels);
-    Ok(decoded)
+    AdpcmShape::of(format)?.decode(data)
 }
 
 /// The frames a block of `bytes` holds: two from the preamble, then two a byte per channel.
@@ -220,25 +274,23 @@ fn frames_in(bytes: usize, channels: usize) -> usize {
     (bytes - PREAMBLE * channels) * 2 / channels + 2
 }
 
-/// Decodes `blocks`, `block_count` whole blocks of `frames_per_block` frames, in one packet.
+/// Decodes `blocks`, `block_count` whole blocks of `shape`, in one packet.
 fn run_decoder(
-    sample_rate: u32,
-    channels: usize,
-    frames_per_block: usize,
+    shape: AdpcmShape,
     block_count: usize,
     blocks: Vec<u8>,
 ) -> Result<Vec<i16>, DecodeError> {
     let codec = |error: symphonia_core::errors::Error| DecodeError::Codec(error.to_string());
     let wide = |value: usize| u64::try_from(value).unwrap_or(u64::MAX);
-    let frames = block_count * frames_per_block;
-    let count = u16::try_from(channels).unwrap_or(u16::MAX);
+    let frames = block_count * shape.frames;
+    let count = u16::try_from(shape.channels).unwrap_or(u16::MAX);
     let mut params = AudioCodecParameters::new();
     params
         .for_codec(CODEC_ID_ADPCM_MS)
-        .with_sample_rate(sample_rate)
+        .with_sample_rate(shape.sample_rate)
         .with_channels(Channels::Discrete(count))
-        .with_frames_per_block(wide(frames_per_block))
-        .with_max_frames_per_packet(wide(frames.max(frames_per_block)));
+        .with_frames_per_block(wide(shape.frames))
+        .with_max_frames_per_packet(wide(frames.max(shape.frames)));
     let mut decoder =
         AdpcmDecoder::try_new(&params, &AudioDecoderOptions::default()).map_err(codec)?;
     let packet = Packet::new(0, Timestamp::new(0), Duration::new(wide(frames)), blocks);
@@ -250,7 +302,12 @@ fn run_decoder(
 
 /// The stream's samples: its first audio track's packets through the Vorbis decoder, in order,
 /// interleaved; a packet of another track is skipped.
-pub(crate) fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
+///
+/// # Errors
+///
+/// [`DecodeError::Vorbis`] where the Ogg reader or the Vorbis decoder refuses the stream, and
+/// [`DecodeError::Missing`] or [`DecodeError::Shape`] where it has no audio.
+pub fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
     let vorbis = |error: symphonia_core::errors::Error| DecodeError::Vorbis(error.to_string());
     let source = MediaSourceStream::new(
         Box::new(std::io::Cursor::new(stream.ogg())),

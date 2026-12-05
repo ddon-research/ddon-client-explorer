@@ -15,9 +15,9 @@ gltf	ddon-cli ddon-render
 wgpu	ddon-render
 hound	ddon-cli
 flacenc	ddon-cli
-symphonia-core	ddon-cli
-symphonia-codec-adpcm	ddon-cli
-symphonia-format-ogg	ddon-cli
-symphonia-codec-vorbis	ddon-cli
+symphonia-core	ddon-export
+symphonia-codec-adpcm	ddon-export
+symphonia-format-ogg	ddon-export
+symphonia-codec-vorbis	ddon-export
 bmfont_rs	ddon-cli
 serde-saphyr	ddon-schema ddon-cli

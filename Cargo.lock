@@ -568,10 +568,6 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2",
- "symphonia-codec-adpcm",
- "symphonia-codec-vorbis",
- "symphonia-core",
- "symphonia-format-ogg",
  "tempfile",
  "texpresso",
  "thiserror 2.0.21",
@@ -631,6 +627,11 @@ dependencies = [
  "ddon-client",
  "rstest",
  "serde_json",
+ "symphonia-codec-adpcm",
+ "symphonia-codec-vorbis",
+ "symphonia-core",
+ "symphonia-format-ogg",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

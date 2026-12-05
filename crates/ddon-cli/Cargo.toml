@@ -35,10 +35,6 @@ texpresso.workspace = true
 rayon.workspace = true
 hound.workspace = true
 flacenc.workspace = true
-symphonia-core.workspace = true
-symphonia-codec-adpcm.workspace = true
-symphonia-format-ogg.workspace = true
-symphonia-codec-vorbis.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde-saphyr.workspace = true
@@ -49,7 +45,7 @@ base16ct.workspace = true
 thiserror.workspace = true
 ddon-client-fs.workspace = true
 ddon-client.workspace = true
-ddon-export = { workspace = true, features = ["document"] }
+ddon-export = { workspace = true, features = ["document", "sound"] }
 ddon-render.workspace = true
 walkdir.workspace = true
 which.workspace = true
