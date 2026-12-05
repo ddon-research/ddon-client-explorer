@@ -867,10 +867,12 @@ pub fn ddon_schema::catalog::ClassInfo::convert(&self, &[u8], ddon_schema_api::L
 pub fn ddon_schema::catalog::ClassInfo::field_table(&self, ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub fn ddon_schema::catalog::ClassInfo::findings(&self, &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, ddon_schema_api::Error>
 pub fn ddon_schema::catalog::ClassInfo::round_trip(&self, &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
+pub struct ddon_schema::catalog::UnknownClass(pub alloc::string::String)
 pub fn ddon_schema::catalog::all() -> &'static [ddon_schema::catalog::ClassInfo]
 pub fn ddon_schema::catalog::by_class(&str) -> core::option::Option<&'static ddon_schema::catalog::ClassInfo>
 pub fn ddon_schema::catalog::by_extension(&str) -> core::option::Option<&'static ddon_schema::catalog::ClassInfo>
 pub fn ddon_schema::catalog::by_file_extension(&str) -> core::option::Option<&'static ddon_schema::catalog::ClassInfo>
+pub fn ddon_schema::catalog::select(&[alloc::string::String]) -> core::result::Result<alloc::vec::Vec<&'static ddon_schema::catalog::ClassInfo>, ddon_schema::catalog::UnknownClass>
 pub mod ddon_schema::char_param_enemy
 pub enum ddon_schema::char_param_enemy::CharParamEnemy
 pub ddon_schema::char_param_enemy::CharParamEnemy::Unknown

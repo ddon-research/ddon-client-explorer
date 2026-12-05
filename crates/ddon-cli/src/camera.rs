@@ -13,7 +13,7 @@
 //! `1 / FRAMES_PER_SECOND` seconds. The camera node's rotation is the look-at orientation: its
 //! −z toward the target, its +y the up vector made square to that direction.
 
-pub use ddon_export::camera::*;
+pub(crate) use ddon_export::camera::*;
 
 use crate::motion::{ImportFiles, read, stem};
 use crate::{Failure, inputs};

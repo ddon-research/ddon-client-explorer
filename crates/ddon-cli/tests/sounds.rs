@@ -6,11 +6,11 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::wave::{Chunk, Wave};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::Path;
@@ -21,7 +21,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

@@ -34,7 +34,7 @@ pub(crate) fn plan(inputs: &[PathBuf], out: &Path, naming: &Naming) -> io::Resul
     let mut jobs = Vec::new();
     for input in inputs {
         if input.is_dir() {
-            for path in crate::verify::walk(input)? {
+            for path in ddon_client_fs::walk(input)? {
                 if !(naming.wanted)(&path) {
                     continue;
                 }

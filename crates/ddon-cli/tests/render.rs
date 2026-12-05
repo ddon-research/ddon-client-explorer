@@ -7,12 +7,12 @@
 
 use ddon_client_test::fixture::model as model_fixture;
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use model_fixture::{effect, extra, model};
 use rstest::rstest;
@@ -24,7 +24,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

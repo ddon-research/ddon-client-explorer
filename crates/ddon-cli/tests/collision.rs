@@ -11,15 +11,15 @@
 use ddon_client_test::fixture::collision as collision_fixture;
 
 use collision_fixture::{PartSpec, sbc};
-use ddon_cli::collision::{self, Container, ExportSource, Kind, Layer, Summary};
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::obj_collision::{CollNode, CollNodes, CollisionTables, ObjCollision};
 use ddon_client::tbl2::types::{Array, Bool, F32};
 use ddon_client::tbl2::{AttackParam, CCollGeom, CollGeom, CollIndex, Tbl2Body};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::collision::{self, Container, ExportSource, Kind, Layer, Summary};
 use gltf::mesh::Semantic;
 use rstest::rstest;
 use std::path::Path;
@@ -298,7 +298,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

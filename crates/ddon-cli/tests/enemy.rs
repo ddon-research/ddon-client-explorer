@@ -16,7 +16,6 @@ mod montage_builder;
 )]
 mod npc_client;
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::Text;
@@ -31,6 +30,7 @@ use ddon_client::montage_em::{ColorInfo, ModelMontageEm, MontageEm};
 use ddon_client::tbl2::types::{Array, Bool, F32};
 use ddon_client::tbl2::{BitTable, CBitTable, CEnemyStatusChange, EnemyStatusChange, Tbl2Body};
 use ddon_client_fs::ClientFolder;
+use ddon_client_fs::verify::Files;
 use npc_client::{archive, effect_file, model_file};
 use rstest::rstest;
 use serde_json::Value;
@@ -296,7 +296,7 @@ fn run_export(root: &Path, id: &str, montage: Option<u32>, fake: Fake) -> Result
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

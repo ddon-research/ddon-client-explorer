@@ -4,7 +4,7 @@
 
 use crate::support::{context, format_of, shown, walked};
 use ddon_cli::run;
-use ddon_cli::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs};
+use ddon_export::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs};
 use ddon_client::Layout;
 use ddon_client::catalog::{Kind, ResourceId};
 use ddon_client::core::{FieldTable, Resource};

@@ -7,7 +7,7 @@
 //! both layouts.
 
 use crate::support::{cross, format_of, rom, shown, walked};
-use ddon_cli::document::{self, TextForm};
+use ddon_export::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog;
 use ddon_client::core::Resource;
@@ -88,7 +88,7 @@ fn census(native: &Path, rom: &Path, paths: &[PathBuf], names: &EffectNames<'_>)
     for entry in std::fs::read_dir(native).expect("the native folder lists").flatten() {
         let path = entry.path();
         if path.is_dir() && path != rom {
-            let walked = ddon_cli::verify::walk(&path).expect("the folder lists");
+            let walked = ddon_client_fs::walk(&path).expect("the folder lists");
             models.extend(walked.into_iter().filter(|path| is(path, "mod")));
         }
     }

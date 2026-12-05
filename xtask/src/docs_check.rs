@@ -13,10 +13,9 @@ pub mod sources;
 
 use anyhow::{Result, anyhow, bail};
 use clap::Args;
-use ddon_cli::fields;
-use ddon_cli::verify::Files;
-use ddon_client::catalog::ClassInfo;
+use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::{FieldRow, Layout};
+use ddon_client_fs::verify::Files;
 pub use diff::{Agreement, agree};
 use diff::{ReadHeader, Tally};
 use pages::{Member, Page, TypeTable};
@@ -361,7 +360,7 @@ pub fn compare(classes: &[SchemaClass], docs: &Docs, header: ReadHeader<'_>) -> 
 /// fails naming the count of disagreements and unparsed pages when there is one.
 pub fn run(args: &DocsCheckArgs, files: &Files, out: &mut impl Write) -> Result<()> {
     // An XFS class's field table is the container's: each file carries its own classes.
-    let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = fields::select(&args.classes)
+    let (xfs, formats): (Vec<&ClassInfo>, Vec<&ClassInfo>) = catalog::select(&args.classes)
         .map_err(|failure| anyhow!("{failure}"))?
         .into_iter()
         .partition(|format| format.family == ddon_client::core::Family::Xfs);

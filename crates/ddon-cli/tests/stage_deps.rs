@@ -13,9 +13,9 @@ use ddon_client_test::fixture::model as model_fixture;
 #[expect(dead_code, reason = "the deps rows read no place of a record")]
 mod stage_client;
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::dti::ResPathId;
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Node};
 use rstest::rstest;
 use stage_client::{Collision, MODEL, OBJECT_MODEL, SCENERY, STAGE, client};
@@ -29,7 +29,7 @@ fn deps(flags: &[&str]) -> (Result<(), Failure>, Vec<String>) {
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };
@@ -137,7 +137,7 @@ fn a_stage_the_list_does_not_hold_is_refused(#[case] number: &str, #[case] why: 
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

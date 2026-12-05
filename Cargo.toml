@@ -34,7 +34,6 @@ ddon-client-api = { path = "crates/ddon-client-api" }
 ddon-client-fs = { path = "crates/ddon-client-fs" }
 ddon-export = { path = "crates/ddon-export" }
 ddon-client-test = { path = "crates/ddon-client-test" }
-ddon-cli = { path = "crates/ddon-cli" }
 ddon-render = { path = "crates/ddon-render" }
 
 # The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR

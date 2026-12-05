@@ -2,11 +2,11 @@
 //! folders beside it, so a class file beside `rom` counts in its class's line and a file there
 //! no class reads is listed as unread; a folder under `rom` walks that folder alone.
 
-use ddon_cli::verify::Files;
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::io;

@@ -5,7 +5,6 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::core::Resource;
 use ddon_client::sound_bank::SoundBank;
@@ -14,6 +13,7 @@ use ddon_client::tbl2::{AdjustParam, CAdjustParam, CTbl2ChatMacro, Tbl2Body, Tbl
 use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
 use ddon_client::xfs::{Class, QuestList, Xfs, XfsFile};
 use ddon_client::{Layout, Text};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };
@@ -314,11 +314,11 @@ fn a_file_that_does_not_export_is_a_finding(
 
 /// The JSON document of [`cube`], edited by `edit`.
 fn texture_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
-    let exported = ddon_cli::document::export(
+    let exported = ddon_export::document::export(
         &ddon_client::catalog::ResourceId::Texture.info(),
         &cube(),
         Layout::Pc,
-        ddon_cli::document::TextForm::Json,
+        ddon_export::document::TextForm::Json,
         "t.tex.pixels",
     )
     .expect("the cube exports");

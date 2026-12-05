@@ -13,10 +13,12 @@ readme = "README.md"
 publish = false
 
 [dependencies]
+crc.workspace = true
 ddon-client.workspace = true
 ddon-client-api.workspace = true
 ddon-client-fs.workspace = true
 ddon-export = { workspace = true, optional = true }
+glam = { workspace = true, optional = true }
 gltf = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 rayon.workspace = true
@@ -26,7 +28,7 @@ serde_json.workspace = true
 [features]
 # The model fixtures: a model exported to glTF and imported back, and the colour mask's
 # effect and material file.
-model = ["dep:ddon-export", "ddon-export/model", "dep:gltf", "dep:image"]
+model = ["dep:ddon-export", "ddon-export/model", "dep:glam", "dep:gltf", "dep:image"]
 
 [dev-dependencies]
 rstest.workspace = true

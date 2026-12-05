@@ -30,7 +30,7 @@ pub(crate) mod client;
 mod edit_read;
 pub(crate) mod lookup;
 
-pub use ddon_export::model::*;
+pub(crate) use ddon_export::model::*;
 pub(crate) use edit_read::PartArg;
 
 use crate::Failure;

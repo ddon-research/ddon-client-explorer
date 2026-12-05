@@ -11,8 +11,6 @@ use ddon_client_test::fixture::archive as archive_fixture;
 use ddon_client_test::fixture::model as model_fixture;
 
 use archive_fixture::{archive, material_file, texture};
-use ddon_cli::model::Sidecar;
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
@@ -24,7 +22,9 @@ use ddon_client::resolve::{ClientArchives, Origin, Resolver};
 use ddon_client::shader::Shader;
 use ddon_client::source::MemorySource;
 use ddon_client::{ClientBuild, Layout, Platform};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Completeness, Status, Strictness, Unavailable};
+use ddon_export::model::Sidecar;
 use model_fixture::{MATERIAL, effect, element, extra, model};
 use rstest::rstest;
 use std::path::Path;
@@ -146,7 +146,7 @@ fn export(folder: Folder, flags: &[&str]) -> (Result<(), Failure>, Vec<String>, 
         },
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

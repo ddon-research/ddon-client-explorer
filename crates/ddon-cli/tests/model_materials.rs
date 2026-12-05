@@ -13,11 +13,6 @@ use colour_fixture::{
     ALBEDO, Applied, MASK, base_red, buffer, effect_with, exported, kept, materials_of, object,
     state, texture, variable,
 };
-use ddon_cli::model::{
-    Colors, Container, Edit, MaskConstants, PaletteVariants, SkinConstants, Source, albedo_color,
-    color_mask, detail_normal, edit_skin, export, export_edited, roughness,
-};
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::character_edit::colors::{EditPalettes, EditPart};
 use ddon_client::character_edit::{EditParam, EditValues};
@@ -31,7 +26,12 @@ use ddon_client::tbl2::types::{Bool, F32};
 use ddon_client::tbl2::{CCharacterEditColorDef, CharacterEditColorDef, Tbl2Body};
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::model::{
+    Colors, Container, Edit, MaskConstants, PaletteVariants, SkinConstants, Source, albedo_color,
+    color_mask, detail_normal, edit_skin, export, export_edited, roughness,
+};
 use model_fixture::{element, extra, model};
 use rstest::rstest;
 use std::path::Path;
@@ -350,9 +350,9 @@ fn the_skin_is_baked_with_the_edit_s_constants(
     let materials = materials_of(&[0.0, 0.0], &[1.0; 4], 4);
     let textures = |path: &str| match (path, blend) {
         (ALBEDO, _) | (MASK, BlendMap::Reads) => {
-            ddon_cli::model::TextureLookup::from(Ok(texture()))
+            ddon_export::model::TextureLookup::from(Ok(texture()))
         }
-        _ => ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex"))),
+        _ => ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex"))),
     };
     let source = Source {
         model: &model,
@@ -402,7 +402,7 @@ fn an_edit_part_without_an_edit_is_refused() {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };
@@ -485,9 +485,9 @@ fn detail_normal_texel(power: f32) -> ([u8; 4], String) {
     materials.textures[0].data = path(NORMAL);
     materials.textures[1].data = path(DETAIL);
     let textures = |path: &str| match path {
-        NORMAL => ddon_cli::model::TextureLookup::from(Ok(rgba_texture([127, 127, 255, 255]))),
-        DETAIL => ddon_cli::model::TextureLookup::from(Ok(rgba_texture([255, 127, 255, 255]))),
-        _ => ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex"))),
+        NORMAL => ddon_export::model::TextureLookup::from(Ok(rgba_texture([127, 127, 255, 255]))),
+        DETAIL => ddon_export::model::TextureLookup::from(Ok(rgba_texture([255, 127, 255, 255]))),
+        _ => ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex"))),
     };
     let source = Source {
         model: &model,

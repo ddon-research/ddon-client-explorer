@@ -25,6 +25,7 @@ bmfont_rs = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 image_dds = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
@@ -37,8 +38,15 @@ thiserror = { workspace = true, optional = true }
 
 # Each format is a feature of its own, and none is on by default.
 [features]
-# A resource's values as a JSON or YAML document, named from the client's files.
-document = ["dep:ddon-client", "ddon-client/document", "dep:serde_json"]
+# A resource's values as a JSON or YAML document, named from the client's files; a mod's
+# manifest.
+document = [
+    "dep:ddon-client",
+    "ddon-client/document",
+    "dep:schemars",
+    "dep:serde",
+    "dep:serde_json",
+]
 # A sound's samples as 16-bit PCM, whole or block by block from a reader.
 sound = [
     "dep:ddon-client",
@@ -75,8 +83,18 @@ texture = [
 
 [dev-dependencies]
 ddon-client-test = { workspace = true, features = ["model"] }
+glam.workspace = true
+gltf.workspace = true
+image.workspace = true
+jsonschema.workspace = true
 rstest.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
+which.workspace = true
+
+[[test]]
+name = "conformance"
+required-features = ["document", "font", "model"]
 
 [[test]]
 name = "document"
@@ -97,6 +115,54 @@ required-features = ["model"]
 [[test]]
 name = "sound"
 required-features = ["sound"]
+
+[[test]]
+name = "enrich"
+required-features = ["document"]
+
+[[test]]
+name = "material_view"
+required-features = ["document"]
+
+[[test]]
+name = "camera"
+required-features = ["model"]
+
+[[test]]
+name = "model_blender"
+required-features = ["model"]
+
+[[test]]
+name = "model_edit"
+required-features = ["model"]
+
+[[test]]
+name = "model_enemy_colours"
+required-features = ["model"]
+
+[[test]]
+name = "model_import"
+required-features = ["model"]
+
+[[test]]
+name = "model_import_bounds"
+required-features = ["model"]
+
+[[test]]
+name = "model_skin"
+required-features = ["model"]
+
+[[test]]
+name = "models"
+required-features = ["model"]
+
+[[test]]
+name = "motion"
+required-features = ["model"]
+
+[[test]]
+name = "texture_lookup"
+required-features = ["model"]
 
 [lints]
 workspace = true

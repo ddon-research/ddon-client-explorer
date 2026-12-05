@@ -227,7 +227,7 @@ fn entries(
     folder: &Path,
     manifest_entries: &[ManifestEntry],
 ) -> Result<Result<Vec<Entry>, Vec<Finding>>, Failure> {
-    let mut unclaimed: BTreeSet<PathBuf> = crate::verify::walk(folder)
+    let mut unclaimed: BTreeSet<PathBuf> = ddon_client_fs::walk(folder)
         .map_err(Failure::Input)?
         .into_iter()
         .filter_map(|path| path.strip_prefix(folder).ok().map(Path::to_path_buf))

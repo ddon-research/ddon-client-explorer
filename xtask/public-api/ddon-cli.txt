@@ -1,0 +1,20 @@
+pub mod ddon_cli
+pub enum ddon_cli::Failure
+pub ddon_cli::Failure::Container(ddon_client::container::ContainerError)
+pub ddon_cli::Failure::Findings(usize)
+pub ddon_cli::Failure::Input(core::io::error::Error)
+pub ddon_cli::Failure::Output(core::io::error::Error)
+pub ddon_cli::Failure::Refused(alloc::string::String)
+pub ddon_cli::Failure::UnknownClass(alloc::string::String)
+pub ddon_cli::Failure::Usage(clap_builder::Error)
+impl core::convert::From<core::io::error::Error> for ddon_cli::Failure
+pub fn ddon_cli::Failure::from(core::io::error::Error) -> Self
+impl core::convert::From<ddon_client_fs::verify::VerifyError> for ddon_cli::Failure
+pub fn ddon_cli::Failure::from(ddon_client_fs::verify::VerifyError) -> Self
+impl core::fmt::Display for ddon_cli::Failure
+pub fn ddon_cli::Failure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_cli::Context
+pub ddon_cli::Context::client_from_env: ddon_client_fs::ClientFolder
+pub ddon_cli::Context::files: ddon_client_fs::verify::Files
+pub ddon_cli::Context::is_dir: fn(&std::path::Path) -> bool
+pub fn ddon_cli::run<I, T>(I, &ddon_cli::Context, &mut impl core::io::write::Write) -> core::result::Result<(), ddon_cli::Failure> where I: core::iter::traits::collect::IntoIterator<Item = T>, T: core::convert::Into<std::ffi::os_str::OsString> + core::clone::Clone

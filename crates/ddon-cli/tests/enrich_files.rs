@@ -5,12 +5,12 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, run};
 use ddon_client::core::Resource;
 use ddon_client::gui_message::{GuiMessage, Package};
 use ddon_client::quest_text::{QuestText, TextData, Texts};
 use ddon_client::{Layout, Text};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use serde_json::Value;
@@ -75,7 +75,7 @@ fn a_quest_s_texts_are_named_by_its_own_message_file(
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

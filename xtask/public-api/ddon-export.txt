@@ -273,6 +273,17 @@ pub fn ddon_export::gltf_builder::vector(usize) -> gltf_json::accessor::Type
 pub fn ddon_export::gltf_builder::write(gltf_json::root::Root, alloc::vec::Vec<u8>, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::gltf_builder::Written, alloc::string::String>
 pub mod ddon_export::gltf_read
 pub fn ddon_export::gltf_read::from_slice(&[u8]) -> core::result::Result<gltf::Gltf, gltf::Error>
+pub mod ddon_export::mod_manifest
+pub struct ddon_export::mod_manifest::ModFile
+pub ddon_export::mod_manifest::ModFile::archive: alloc::string::String
+pub ddon_export::mod_manifest::ModFile::base_sha256: alloc::string::String
+pub ddon_export::mod_manifest::ModFile::document: alloc::string::String
+pub ddon_export::mod_manifest::ModFile::entry: alloc::string::String
+pub ddon_export::mod_manifest::ModFile::sidecar: core::option::Option<alloc::string::String>
+pub struct ddon_export::mod_manifest::ModManifest
+pub ddon_export::mod_manifest::ModManifest::client: alloc::string::String
+pub ddon_export::mod_manifest::ModManifest::files: alloc::vec::Vec<ddon_export::mod_manifest::ModFile>
+pub fn ddon_export::mod_manifest::manifest_schema() -> serde_json::value::Value
 pub mod ddon_export::model
 pub use ddon_export::model::TextureLookup
 pub use ddon_export::model::TextureOrigin

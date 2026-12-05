@@ -46,7 +46,7 @@ deny = [
     { crate = "walkdir", wrappers = ["ddon-cli", "ddon-client-fs", "xtask"] },
     { crate = "clap", wrappers = ["ddon-cli", "xtask"] },
     { crate = "globset", wrappers = ["ddon-cli"] },
-    { crate = "which", wrappers = ["ddon-cli"] },
+    { crate = "which", wrappers = ["ddon-cli", "ddon-export"] },
     { crate = "image", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "image_dds", "xtask"] },
     { crate = "image_dds", wrappers = ["ddon-export"] },
     { crate = "ddsfile", wrappers = ["image_dds"] },

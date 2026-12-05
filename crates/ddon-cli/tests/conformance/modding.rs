@@ -5,13 +5,13 @@
 //! and the mod `mod diff` writes from the built archive builds the same bytes again.
 
 use crate::support::{run_cli, shown, walked};
-use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::{Archive, Cipher, Entry};
 use ddon_client::core::Family;
 use ddon_client::dti::{class_of, extension_of};
 use ddon_client_fs::entry_file;
+use ddon_export::document::{self, TextForm};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

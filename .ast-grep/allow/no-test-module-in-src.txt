@@ -1,6 +1,5 @@
 # The files whose tests still sit in `src/`: each leaves this list when its tests move to the
 # crate's `tests/` directory and drive the public API.
-crates/ddon-cli/src/lib.rs
 crates/ddon-schema/src/dti.rs
 crates/ddon-schema-api/src/bytes.rs
 crates/ddon-schema-api/src/float.rs

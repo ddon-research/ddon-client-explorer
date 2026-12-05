@@ -20,9 +20,8 @@ use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
-pub use ddon_export::texture::{
-    ConvertError, Coverage, Extent, Fidelity, Imported, Picture, PixelHash, Pixels, Pngs,
-    decode_png, encode_png, image_of, import, to_dds, to_png,
+pub(crate) use ddon_export::texture::{
+    Coverage, Imported, Picture, PixelHash, Pixels, Pngs, decode_png, encode_png, image_of, import,
 };
 pub(crate) use distance::{Distance, distance};
 use rayon::prelude::*;
