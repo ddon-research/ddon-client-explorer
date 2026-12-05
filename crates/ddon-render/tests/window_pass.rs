@@ -22,8 +22,14 @@ struct Opened {
     renderer: Renderer,
 }
 
-/// The caller's device opened, and the renderer on it; `None` without an adapter.
-fn opened() -> Option<Opened> {
+/// The caller's device and the renderer on it, opened once for every test: a process's
+/// devices on one adapter are one device; `None` without an adapter.
+fn opened() -> Option<&'static Opened> {
+    static OPENED: std::sync::OnceLock<Option<Opened>> = std::sync::OnceLock::new();
+    OPENED.get_or_init(open).as_ref()
+}
+
+fn open() -> Option<Opened> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::DX12 | wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(descriptor);
@@ -65,7 +71,7 @@ fn centre_in(
         device,
         queue,
         renderer,
-    }: Opened,
+    }: &Opened,
     format: wgpu::TextureFormat,
 ) -> [u8; 4] {
     let scene = support::read(&Quad::default().document()).expect("the document reads");
@@ -77,8 +83,8 @@ fn centre_in(
         look: Look::default(),
         background: View::BACKGROUND,
     };
-    let blit = Blit::new(&renderer, format);
-    let source = blit.source(&renderer, &target);
+    let blit = Blit::new(renderer, format);
+    let source = blit.source(renderer, &target);
     let window = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("window"),
         size: wgpu::Extent3d {
