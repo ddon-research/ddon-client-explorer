@@ -6,7 +6,9 @@
 use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
-use xtask::check::{ConformanceStep, Selection, Step, Suite, check_plan, conformance_step};
+use xtask::check::{
+    ConformanceStep, Selection, Step, Suite, check_plan, conformance_packages, conformance_step,
+};
 
 /// The folder `named` resolves to when `c/nativePC` and its `rom` are the only directories.
 fn resolved(named: &str) -> ClientFolder {
@@ -73,12 +75,14 @@ const MILESTONE: &str = "texture::every_texture_decodes: test\r\n\
 /// line, and the run's arguments. A refusal is its message.
 fn conformance(folder: &ClientFolder, filters: &[&str]) -> Result<Vec<String>, String> {
     let filters: Vec<String> = filters.iter().map(|&filter| filter.to_owned()).collect();
-    let listing = match conformance_step(folder, &filters) {
+    let packages = ["ddon-cli".to_owned(), "ddon-schema".to_owned()];
+    let listing = match conformance_step(folder, &filters, &packages) {
         ConformanceStep::List(listing) => listing,
         ConformanceStep::Unavailable(line) => return Err(line),
     };
     let suite = Suite::listed(EVERY, MILESTONE);
-    let selection = Selection::of(&filters, &suite).map_err(|error| error.to_string())?;
+    let selection =
+        Selection::of(&filters, &suite, &packages).map_err(|error| error.to_string())?;
     Ok(vec![
         listing.every.join(" "),
         listing.milestone.join(" "),
@@ -91,50 +95,50 @@ fn conformance(folder: &ClientFolder, filters: &[&str]) -> Result<Vec<String>, S
 #[case::no_filter_is_every_test_in_release(
     &[],
     [
-        "test --release --locked -p ddon-cli --test conformance -- --list",
-        "test --release --locked -p ddon-cli --test conformance -- --list --ignored",
+        "test --release --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --release --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: every test, the milestone run: 6 tests in release, 3 of them milestone rows",
-        "test --release --locked -p ddon-cli --test conformance -- --nocapture --include-ignored",
+        "test --release --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture --include-ignored",
     ]
 )]
 #[case::one_family_is_its_module_alone_in_debug(
     &["texture"],
     [
-        "test --locked -p ddon-cli --test conformance -- --list",
-        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: texture; 1 milestone rows of theirs wait for the \
          run with no filter",
-        "test --locked -p ddon-cli --test conformance -- --nocapture texture::",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture texture::",
     ]
 )]
 #[case::two_families_in_the_order_named(
     &["stage", "texture_paths"],
     [
-        "test --locked -p ddon-cli --test conformance -- --list",
-        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: stage texture_paths; 2 milestone rows of theirs \
          wait for the run with no filter",
-        "test --locked -p ddon-cli --test conformance -- --nocapture stage:: texture_paths::",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture stage:: texture_paths::",
     ]
 )]
 #[case::a_part_of_a_test_s_name(
     &["no_reader"],
     [
-        "test --locked -p ddon-cli --test conformance -- --list",
-        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: no_reader; 0 milestone rows of theirs wait for the \
          run with no filter",
-        "test --locked -p ddon-cli --test conformance -- --nocapture no_reader",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture no_reader",
     ]
 )]
 #[case::a_family_and_a_part_of_a_name(
     &["texture_paths", "200"],
     [
-        "test --locked -p ddon-cli --test conformance -- --list",
-        "test --locked -p ddon-cli --test conformance -- --list --ignored",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: texture_paths 200; 1 milestone rows of theirs wait \
          for the run with no filter",
-        "test --locked -p ddon-cli --test conformance -- --nocapture texture_paths:: 200",
+        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture texture_paths:: 200",
     ]
 )]
 fn conformance_lists_the_suite_and_runs_what_the_filters_name(
@@ -179,4 +183,33 @@ fn an_unavailable_folder_says_why_and_lists_nothing(
     assert!(line.starts_with("conformance: unavailable ("), "{line}");
     assert!(line.contains(why), "{line}");
     assert!(line.contains("did not run"), "{line}");
+}
+
+/// The crates whose tests hold a conformance suite, among the workspace's: none, one, many.
+#[rstest]
+#[case::none(&[], &[])]
+#[case::one(&["b"], &["b"])]
+#[case::many_sorted(&["c", "a"], &["a", "c"])]
+fn the_suites_are_the_crates_with_a_conformance_main(
+    #[case] with_suite: &[&str],
+    #[case] expected: &[&str],
+) {
+    let packages: Vec<(String, PathBuf)> = ["c", "b", "a"]
+        .iter()
+        .map(|name| ((*name).to_owned(), PathBuf::from("crates").join(name)))
+        .collect();
+    let suites: Vec<PathBuf> = with_suite
+        .iter()
+        .map(|name| {
+            PathBuf::from("crates")
+                .join(name)
+                .join("tests/conformance/main.rs")
+        })
+        .collect();
+    let found = conformance_packages(&packages, |path| {
+        suites
+            .iter()
+            .any(|suite| path.components().eq(suite.components()))
+    });
+    assert_eq!(found, expected);
 }

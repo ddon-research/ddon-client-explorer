@@ -1,4 +1,4 @@
-//! What the sound classes' tests share: the round trip through both layouts and JSON, a
+//! What the class tests share: the round trip through both layouts and JSON, a
 //! file's words, a field table's rows and a file of another version.
 
 use ddon_client::core::{Ps4Route, Resource};
@@ -10,7 +10,7 @@ use std::fmt::Debug;
 /// The model written in each layout reads back as itself and writes the same bytes again; its
 /// PC file crosses to the PS4 layout and back; it reads back through JSON. A class whose PS4
 /// route is refused stays in the PC layout. The PC bytes.
-pub(crate) fn round_trip<T>(model: &T) -> Vec<u8>
+pub fn round_trip<T>(model: &T) -> Vec<u8>
 where
     T: Resource + PartialEq + Debug + Serialize + DeserializeOwned,
 {
@@ -37,24 +37,26 @@ where
     pc
 }
 
-pub(crate) fn word(bytes: &[u8], at: usize) -> u32 {
+/// The little-endian word at `at` of `bytes`.
+pub fn word(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }
 
-pub(crate) fn set_word(mut bytes: Vec<u8>, at: usize, value: u32) -> Vec<u8> {
+/// `bytes` with the little-endian word at `at` replaced by `value`.
+pub fn set_word(mut bytes: Vec<u8>, at: usize, value: u32) -> Vec<u8> {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
     bytes
 }
 
 /// The row of `record`'s `name` in `rows`.
-pub(crate) fn row<'a>(rows: &'a [FieldRow], record: &str, name: &str) -> &'a FieldRow {
+pub fn row<'a>(rows: &'a [FieldRow], record: &str, name: &str) -> &'a FieldRow {
     rows.iter()
         .find(|row| (row.record, row.name) == (record, name))
         .expect("the member's row")
 }
 
 /// Each class's file with its version word replaced by `version`, as read, with its bytes.
-pub(crate) fn with_version<T: Resource>(model: &T, version: u32) -> (Result<T, Error>, Vec<u8>) {
+pub fn with_version<T: Resource>(model: &T, version: u32) -> (Result<T, Error>, Vec<u8>) {
     let bytes = set_word(model.write(Layout::Pc).expect("writes"), 4, version);
     (T::read(&bytes, Layout::Pc), bytes)
 }

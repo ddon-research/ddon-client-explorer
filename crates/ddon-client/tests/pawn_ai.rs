@@ -7,11 +7,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-#[expect(
-    dead_code,
-    reason = "with_version sets the word after a magic, and these classes start with their version"
-)]
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::dti::class_id;

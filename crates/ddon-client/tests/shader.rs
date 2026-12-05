@@ -6,11 +6,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-#[expect(
-    dead_code,
-    reason = "the support module serves every class's tests; these use a part"
-)]
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{Resource, VersionStatus};
 use ddon_client::shader::{

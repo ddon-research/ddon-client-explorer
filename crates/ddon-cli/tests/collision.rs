@@ -8,7 +8,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod collision_fixture;
+use ddon_client_test::fixture::collision as collision_fixture;
 
 use collision_fixture::{PartSpec, sbc};
 use ddon_cli::collision::{self, Container, ExportSource, Kind, Layer, Summary};

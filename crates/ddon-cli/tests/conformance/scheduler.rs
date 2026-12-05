@@ -4,7 +4,7 @@
 //! event's timeline edited in one key changes that key's bytes alone.
 
 use crate::stage::dti_id;
-use crate::support::{FamilyInfo, cross, format_of, rom, shown, walked};
+use crate::support::{cross, format_of, rom, shown, walked};
 use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -12,8 +12,6 @@ use ddon_client::dti::class_of;
 use ddon_client::scheduler::{Schedule, Scheduler, Track, TrackType, Unit, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 fn schedule(bytes: &[u8]) -> Schedule {
     match Scheduler::read(bytes, Layout::Pc).expect("reads") {

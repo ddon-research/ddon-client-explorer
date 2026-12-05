@@ -1,11 +1,7 @@
 //! rNpcEditData: the equipment round-trips with the count it holds, each slot reads by its
 //! name, another version is kept as bytes, and a short or foreign file is refused.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource};
 use ddon_client::npc_edit::{EQUIP_SLOTS, EquipSlot, NpcEdit, NpcEditData};

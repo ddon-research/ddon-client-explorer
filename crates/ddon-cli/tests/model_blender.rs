@@ -8,7 +8,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod model_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 mod model_two_primitives;
 
 use ddon_cli::model::{Container, ImportSource, Source, export, import};

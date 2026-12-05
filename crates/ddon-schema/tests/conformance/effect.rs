@@ -3,9 +3,9 @@
 //! sets.
 
 use crate::support::{FamilyInfo, rom};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::grass_wind::GrassWind;
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::grass_wind::GrassWind;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &["rEffectAnim", "rEffectList", "rEffectProvider", "rGrassWind"],
@@ -18,7 +18,7 @@ fn a_grass_wind_names_its_parameter_sets() {
     let Some(rom) = rom() else {
         return;
     };
-    let bytes = std::fs::read(rom.join("job01_cs04/effect/grw/g_cm00_00.grw")).expect("reads");
+    let bytes = crate::support::read(rom.join("job01_cs04/effect/grw/g_cm00_00.grw")).expect("reads");
     let model = GrassWind::read(&bytes, Layout::Pc).expect("reads");
     let sets = match &model {
         GrassWind::V3396(wind) => wind.param_sets.0.as_slice(),
@@ -40,13 +40,13 @@ fn a_grass_wind_names_its_parameter_sets() {
 
 #[test]
 fn a_2d_effect_a_strip_and_a_vibration_give_their_headers_and_write_back() {
-    use ddon_client::effect_2d::Effect2D;
-    use ddon_client::effect_strip::EffectStrip;
-    use ddon_client::vibration::Vibration;
+    use ddon_schema::effect_2d::Effect2D;
+    use ddon_schema::effect_strip::EffectStrip;
+    use ddon_schema::vibration::Vibration;
     let Some(rom) = rom() else {
         return;
     };
-    let read = |file: &str| std::fs::read(rom.join(file)).expect("reads");
+    let read = |file: &str| crate::support::read(rom.join(file)).expect("reads");
     let bytes = read("em_common/effect/rtt/cm/e_cm001_00.e2d");
     let model = Effect2D::read(&bytes, Layout::Pc).expect("reads");
     let header = match &model {

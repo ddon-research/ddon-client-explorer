@@ -2,11 +2,8 @@
 //! `base/event/event_list.evp` by type, each with or without its archive under `rom/event`,
 //! and the event archives no record names.
 
-use crate::support::{FamilyInfo, run_cli};
+use crate::support::run_cli;
 use ddon_client_fs::{ClientDirs, ClientFolder};
-
-// The register is one rTbl2 file, already read with the tables.
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The totals `event list` prints for the client.
 const TOTALS: [&str; 7] = [

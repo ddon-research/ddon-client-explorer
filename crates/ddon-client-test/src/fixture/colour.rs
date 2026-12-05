@@ -1,10 +1,7 @@
 //! The colour mask's effect and material file over the fixture's model, and its export,
 //! for the material tests.
 
-use crate::model_fixture::{MATERIAL, effect, element, extra, model};
-use ddon_cli::model::{
-    Colors, Container, Exported, Source, export, export_colored, export_with_set,
-};
+use crate::fixture::model::{MATERIAL, effect, element, extra, model};
 use ddon_client::core::Resource;
 use ddon_client::material::{self, MaterialInfo, Materials, TextureData, TextureInfo, name_hash};
 use ddon_client::model::vertex::Format;
@@ -12,13 +9,17 @@ use ddon_client::montage::color::MaterialColor;
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
+use ddon_export::model::{
+    Colors, Container, Exported, Source, export, export_colored, export_with_set,
+};
 
-/// The paths the material names.
-pub(crate) const ALBEDO: &str = "obj\\test\\body_NUKI";
-pub(crate) const MASK: &str = "obj\\test\\body_CMM";
+/// The albedo texture's path, which the material names.
+pub const ALBEDO: &str = "obj\\test\\body_NUKI";
+/// The colour mask texture's path, which the material names.
+pub const MASK: &str = "obj\\test\\body_CMM";
 
 /// An object kept as bytes: a function or a texture slot.
-pub(crate) fn kept() -> ObjectBody {
+pub fn kept() -> ObjectBody {
     ObjectBody::Kept(Kept {
         layout: Layout::Pc,
         at: 0,
@@ -29,7 +30,7 @@ pub(crate) fn kept() -> ObjectBody {
 }
 
 /// A constant buffer's member `name`, `size` words at word `offset`.
-pub(crate) fn variable(name: &str, offset: u16, size: u16) -> Variable {
+pub fn variable(name: &str, offset: u16, size: u16) -> Variable {
     Variable {
         name: Some(Text::from(name)),
         attr: 0,
@@ -46,7 +47,7 @@ pub(crate) fn variable(name: &str, offset: u16, size: u16) -> Variable {
 }
 
 /// A constant buffer of `words` words.
-pub(crate) fn buffer(variables: Vec<Variable>, words: usize) -> ObjectBody {
+pub fn buffer(variables: Vec<Variable>, words: usize) -> ObjectBody {
     ObjectBody::ConstantBuffer(ConstantBuffer {
         id: 0,
         variables,
@@ -55,7 +56,7 @@ pub(crate) fn buffer(variables: Vec<Variable>, words: usize) -> ObjectBody {
 }
 
 /// An effect-file object `name` of `kind`.
-pub(crate) fn object(name: &str, kind: u8, body: ObjectBody) -> Object {
+pub fn object(name: &str, kind: u8, body: ObjectBody) -> Object {
     Object {
         name: Some(Text::from(name)),
         sname: None,
@@ -69,7 +70,7 @@ pub(crate) fn object(name: &str, kind: u8, body: ObjectBody) -> Object {
 }
 
 /// The fixture's effect file with `objects` from object 3.
-pub(crate) fn effect_with(objects: [Object; 5]) -> Effect {
+pub fn effect_with(objects: [Object; 5]) -> Effect {
     let layout = extra(
         vec![element("TexCoord", 0, Format::F16, 2, 12)],
         &[0, 0x38, 0, 0x3c],
@@ -81,7 +82,7 @@ pub(crate) fn effect_with(objects: [Object; 5]) -> Effect {
 
 /// The fixture's effect file with the colour mask's objects: 3 `FAlbedo`, 4
 /// `FAlbedoMapAddColorMask`, 5 `tColorMaskMap`, 6 `CBColorMask`, 7 `$Globals`.
-pub(crate) fn colour_effect() -> Effect {
+pub fn colour_effect() -> Effect {
     effect_with([
         object("FAlbedo", 2, kept()),
         object("FAlbedoMapAddColorMask", 2, kept()),
@@ -116,7 +117,7 @@ pub(crate) fn colour_effect() -> Effect {
 }
 
 /// One STATE: its type, value and handle.
-pub(crate) fn state(kind: u8, value: u32, handle: u32) -> material::State {
+pub fn state(kind: u8, value: u32, handle: u32) -> material::State {
     material::State {
         kind: kind.into(),
         group: 0,
@@ -129,7 +130,7 @@ pub(crate) fn state(kind: u8, value: u32, handle: u32) -> material::State {
 /// A material file whose material [`MATERIAL`] chooses the colour mask, samples [`ALBEDO`] and
 /// [`MASK`], and holds `CBColorMask` (rate and thresholds 1, colours white) and `$Globals`
 /// (specular 0.5, shininess 30, albedo colour white).
-pub(crate) fn colour_materials() -> Materials {
+pub fn colour_materials() -> Materials {
     let mask: [f32; 20] = [
         1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
         1.0, 1.0,
@@ -140,7 +141,7 @@ pub(crate) fn colour_materials() -> Materials {
 /// A material file whose material [`MATERIAL`], of `MATERIAL_INFO.id` `id`, chooses object 4
 /// for `FAlbedo` (object 3), samples [`ALBEDO`] (object 2) and [`MASK`] (object 5), and holds the
 /// words `first` for the buffer of object 6 and `second` for that of object 7.
-pub(crate) fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
+pub fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
     let first_at = 64;
     let second_at = first_at + 4 * u32::try_from(first.len()).expect("a few words");
     let states = [
@@ -195,7 +196,7 @@ pub(crate) fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials 
 
 /// A 4×4 BC1 texture of one colour: red for the albedo, and for the mask (whose red channel
 /// marks no region and whose green and blue mark the second and third in full).
-pub(crate) fn texture() -> Vec<u8> {
+pub fn texture() -> Vec<u8> {
     let header = Header {
         attr: 0,
         prebias: 0,
@@ -221,7 +222,7 @@ pub(crate) fn texture() -> Vec<u8> {
 }
 
 /// What an export of the colour mask's material applies over its own states.
-pub(crate) enum Applied<'a> {
+pub enum Applied<'a> {
     /// Nothing.
     Own,
     /// A montage's colour sets.
@@ -232,18 +233,14 @@ pub(crate) enum Applied<'a> {
 
 /// The fixture's model, with texture coordinates, exported with the colour mask's material
 /// file and what `applied` names.
-pub(crate) fn exported(applied: &Applied<'_>) -> Exported {
+pub fn exported(applied: &Applied<'_>) -> Exported {
     exported_with(&colour_effect(), &colour_materials(), applied)
 }
 
 /// The fixture's model, with texture coordinates, exported with the effect file `effect`, the
 /// material file `materials` (whose textures are [`ALBEDO`] and [`MASK`]) and what `applied`
 /// names.
-pub(crate) fn exported_with(
-    effect: &Effect,
-    materials: &Materials,
-    applied: &Applied<'_>,
-) -> Exported {
+pub fn exported_with(effect: &Effect, materials: &Materials, applied: &Applied<'_>) -> Exported {
     let layout = extra(
         vec![element("TexCoord", 0, Format::F16, 2, 12)],
         &[0, 0x38, 0, 0x3c],
@@ -251,9 +248,9 @@ pub(crate) fn exported_with(
     let model = model(&layout, 0);
     let textures = |path: &str| {
         if path == ALBEDO || path == MASK {
-            ddon_cli::model::TextureLookup::from(Ok(texture()))
+            ddon_export::model::TextureLookup::from(Ok(texture()))
         } else {
-            ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")))
+            ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")))
         }
     };
     let source = Source {
@@ -272,7 +269,7 @@ pub(crate) fn exported_with(
 }
 
 /// The red channel of the first texel of material `material`'s base colour image.
-pub(crate) fn base_red(exported: &Exported, gltf: &gltf::Gltf, material: usize) -> u8 {
+pub fn base_red(exported: &Exported, gltf: &gltf::Gltf, material: usize) -> u8 {
     let material = gltf.materials().nth(material).expect("the material");
     let info = material
         .pbr_metallic_roughness()

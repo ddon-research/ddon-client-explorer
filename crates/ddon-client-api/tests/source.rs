@@ -6,7 +6,8 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client_api::{ByteSource, Counted, RangeStream, SourceName, Stamp};
+use ddon_client_api::{ByteSource, RangeStream, SourceName, Stamp};
+use ddon_client_test::count::Counted;
 use rstest::rstest;
 use std::io::{self, Read};
 use std::sync::Arc;

@@ -7,6 +7,7 @@ members = [
     "crates/ddon-client",
     "crates/ddon-client-fs",
     "crates/ddon-export",
+    "crates/ddon-client-test",
     "crates/ddon-cli",
     "crates/ddon-render",
     "xtask",
@@ -32,6 +33,7 @@ ddon-schema = { path = "crates/ddon-schema" }
 ddon-client-api = { path = "crates/ddon-client-api" }
 ddon-client-fs = { path = "crates/ddon-client-fs" }
 ddon-export = { path = "crates/ddon-export" }
+ddon-client-test = { path = "crates/ddon-client-test" }
 ddon-cli = { path = "crates/ddon-cli" }
 ddon-render = { path = "crates/ddon-render" }
 

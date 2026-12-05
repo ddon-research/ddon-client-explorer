@@ -6,21 +6,20 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-#[path = "../../ddon-cli/tests/archive_fixture/mod.rs"]
-mod archive_fixture;
-#[path = "../../ddon-cli/tests/model_fixture/mod.rs"]
-mod model_fixture;
+use ddon_client_test::fixture::archive as archive_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 
 use archive_fixture::{archive, material_file, texture};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::ResourceKey;
 use ddon_client::dti::type_id_of_class;
-use ddon_client::index::{ArchiveIndex, ByteSource, Counted, SourceName};
+use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::model::ModelFile;
 use ddon_client::resolve::{ClientArchives, Origin, Resolver};
 use ddon_client::source::MemorySource;
 use ddon_client::{ClientBuild, Layout, Platform};
+use ddon_client_test::count::Counted;
 use ddon_export::model::resolved::{self, Dependencies, Lookups};
 use ddon_export::model::{Applied, Container, Exported, Sidecar};
 use ddon_export::sink::{MemorySink, Part};

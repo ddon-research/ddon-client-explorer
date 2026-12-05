@@ -4,7 +4,7 @@
 //! JSON and YAML with their trees whole and import back byte for byte. The button font's icons
 //! are read from their named file and written back.
 
-use crate::support::{FamilyInfo, format_of, rom, walked};
+use crate::support::{format_of, rom, walked};
 use ddon_cli::document::TextForm;
 use ddon_client::Layout;
 use ddon_client::browser_font::{
@@ -12,20 +12,8 @@ use ddon_client::browser_font::{
 };
 use ddon_client::core::Resource;
 use ddon_client::gui::Gui;
-use ddon_client::gui_font::GuiFont;
 use ddon_client::gui_icon_info::{GuiIconInfo, IconInfo};
 use std::path::PathBuf;
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &[
-        GuiFont::CLASS,
-        BrowserFont::CLASS,
-        Gui::CLASS,
-        GuiIconInfo::CLASS,
-    ],
-    same_crossed: &[GuiFont::CLASS, BrowserFont::CLASS, GuiIconInfo::CLASS],
-    ..FamilyInfo::NONE
-};
 
 #[test]
 fn the_button_fonts_icons_give_their_names_and_codes_and_write_back() {

@@ -74,6 +74,7 @@ texture = [
 ]
 
 [dev-dependencies]
+ddon-client-test = { workspace = true, features = ["model"] }
 rstest.workspace = true
 serde_json.workspace = true
 

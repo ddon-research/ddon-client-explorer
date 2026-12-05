@@ -8,16 +8,10 @@ use ddon_client::model::{Joint, MaterialName, Model, ModelInfo, Primitive};
 use ddon_client::shader::{ConstantBuffer, Effect, InputElement, InputLayout, Object, ObjectBody};
 
 /// The material name of every primitive.
-pub(crate) const MATERIAL: &str = "body";
+pub const MATERIAL: &str = "body";
 
 /// An input element of `count` units of `format` at `offset`, its `start` 0.
-pub(crate) fn element(
-    sname: &str,
-    sindex: u8,
-    format: Format,
-    count: u8,
-    offset: u16,
-) -> InputElement {
+pub fn element(sname: &str, sindex: u8, format: Format, count: u8, offset: u16) -> InputElement {
     InputElement {
         sname: Some(Text::from(sname)),
         sindex,
@@ -30,12 +24,15 @@ pub(crate) fn element(
 }
 
 /// An element after the F32 position at offset 0, and the bytes of one vertex of it.
-pub(crate) struct Extra {
-    pub(crate) elements: Vec<InputElement>,
-    pub(crate) bytes: Vec<u8>,
+pub struct Extra {
+    /// The elements after the position.
+    pub elements: Vec<InputElement>,
+    /// The bytes of one vertex of them.
+    pub bytes: Vec<u8>,
 }
 
-pub(crate) fn extra(elements: Vec<InputElement>, bytes: &[u8]) -> Extra {
+/// The elements `elements` after the position, with `bytes` for one vertex of them.
+pub fn extra(elements: Vec<InputElement>, bytes: &[u8]) -> Extra {
     Extra {
         elements,
         bytes: bytes.to_vec(),
@@ -44,7 +41,7 @@ pub(crate) fn extra(elements: Vec<InputElement>, bytes: &[u8]) -> Extra {
 
 /// An effect file whose object 1 is a layout of a position of three floats then `extra`, and
 /// object 2 the texture `tAlbedoMap`.
-pub(crate) fn effect(extra: &Extra) -> Effect {
+pub fn effect(extra: &Extra) -> Effect {
     let mut elements = vec![element("Position", 0, Format::F32, 3, 0)];
     elements.extend(extra.elements.iter().cloned());
     let layout = InputLayout {
@@ -79,7 +76,7 @@ pub(crate) fn effect(extra: &Extra) -> Effect {
 }
 
 /// A model of one triangle, its vertices a position and `extra` each, with `joints` joints.
-pub(crate) fn model(extra: &Extra, joints: u8) -> Model {
+pub fn model(extra: &Extra, joints: u8) -> Model {
     let stride = 12 + extra.bytes.len();
     let mut vertices = Vec::new();
     for vertex in 0..3u8 {

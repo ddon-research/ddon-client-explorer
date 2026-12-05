@@ -2,12 +2,8 @@
 //! field lands in its word at 0 and at its maximum, a value past its width, a malformed file
 //! and an unannounced dynamic part are refused, another version is kept as bytes, and the
 //! pages' texture paths follow the suffix.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::gui_font::{ATTR_DYNAMIC, DynamicTextures, Font, FontChar, GuiFont, SourceChar};

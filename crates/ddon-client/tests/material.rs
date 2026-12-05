@@ -1,12 +1,8 @@
 //! rMaterial: its tables, its texture union chosen by `dti`, its bit fields, each material's state
 //! block and animation list placed by its offsets, its versions, its field table, and the
 //! crossing to the PS4 layout through the PC image.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::material::{

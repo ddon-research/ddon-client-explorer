@@ -1,12 +1,8 @@
 //! rGrassWind: a wind reads and writes back with the counts and name lengths the writer
 //! computes, the header's `dummy` comes back as read, a count or a length past the end, a
 //! name without its NUL and a trailing byte are refused, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::grass_wind::{CountedName, GrassWind, ParamSet, Wind};

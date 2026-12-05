@@ -8,8 +8,8 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod collision_fixture;
-mod model_fixture;
+use ddon_client_test::fixture::collision as collision_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 #[expect(dead_code, reason = "the deps rows read no place of a record")]
 mod stage_client;
 

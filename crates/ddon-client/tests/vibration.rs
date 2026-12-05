@@ -2,12 +2,8 @@
 //! computing the count, the types, the offsets and the size; a count or a size past the end,
 //! another type, an offset that names another place and a trailing byte are refused; another
 //! version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::tbl2::types::{Array, F32};

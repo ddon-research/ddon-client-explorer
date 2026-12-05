@@ -3,7 +3,7 @@
 //! joint keeps its segment's rest length, the feet of the standing motions keep their rest
 //! height, and the solve gives the reference rows of `uModel::calcIk`.
 
-use crate::support::{FamilyInfo, run_cli};
+use crate::support::run_cli;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::{Joint, ModelFile};
@@ -13,9 +13,6 @@ use ddon_client_fs::{ClientDirs, ClientFolder};
 use rstest::rstest;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-
-/// Poses add no class to the whole folder's checks.
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The player body's model under `rom`.
 const BODY: &str = "Human/obj/pl/pl000000/model/pl000000_00.mod";

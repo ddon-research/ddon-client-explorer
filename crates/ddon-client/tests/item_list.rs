@@ -1,12 +1,8 @@
 //! rItemList: the catalogue round-trips with its pool sizes derived from the items, an item's
 //! equipment record follows its category, an id finds its item the way the index table does,
 //! another version is kept as bytes, and a short or inconsistent file is refused.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource};
 use ddon_client::item_list::{

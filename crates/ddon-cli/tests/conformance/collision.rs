@@ -3,7 +3,7 @@
 //! triangle count the file's; the White Dragon Temple's (stage 200's) four stage meshes export
 //! with their vertices, triangles and extent.
 
-use crate::support::{FamilyInfo, rom, shown, walked};
+use crate::support::{rom, shown, walked};
 use ddon_cli::collision::{self, Container, ExportSource, Kind, Layer, Summary};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
@@ -13,8 +13,6 @@ use gltf::mesh::Semantic;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// A file exported, its summary and its document's triangles and positions.
 struct Outcome {

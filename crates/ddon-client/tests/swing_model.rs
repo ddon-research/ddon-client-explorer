@@ -2,12 +2,8 @@
 //! bytes and the buffer's size computed, the header's `dummy` comes back as read, records or a
 //! buffer past the end and a trailing byte are refused, records of another length than the
 //! primitive count gives are not written, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Payload, Resource, Rest, SizedPayload, VersionStatus};
 use ddon_client::swing_model::{Swing, SwingModel};

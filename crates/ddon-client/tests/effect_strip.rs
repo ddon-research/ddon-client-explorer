@@ -1,12 +1,8 @@
 //! rEffectStrip and rEffect2D: a file reads and writes back with an empty, a one-byte and a
 //! longer parameter buffer, the writer computing its size; a size past the end and a trailing
 //! byte are refused; another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::effect_2d::{self, Effect2D};

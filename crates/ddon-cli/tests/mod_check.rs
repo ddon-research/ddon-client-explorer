@@ -10,7 +10,7 @@
 )]
 
 mod camera_lists;
-mod model_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 #[expect(dead_code, reason = "these tests edit a channel and walk no skeleton")]
 mod motion_gltf;
 #[expect(dead_code, reason = "these tests export one list of two tracks")]

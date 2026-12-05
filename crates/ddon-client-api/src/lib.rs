@@ -47,10 +47,8 @@
 //! # Ok::<(), io::Error>(())
 //! ```
 
-mod count;
 mod stream;
 
-pub use count::Counted;
 pub use ddon_schema_api::{BuildNumber, ClientBuild, Platform};
 pub use stream::RangeStream;
 

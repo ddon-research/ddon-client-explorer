@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, SignedWord, VersionStatus, Word};
 use ddon_client::sound_request::{

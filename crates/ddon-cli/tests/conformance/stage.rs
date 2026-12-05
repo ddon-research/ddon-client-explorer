@@ -7,7 +7,7 @@
 //! models, its name's message and its schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
 //! scheduler's and navigation mesh's data is checked.
 
-use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, rom, shown, walked};
+use crate::support::{Stripped, every_file_writes_back_stripped, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::container::{Archive, Cipher};
@@ -25,63 +25,6 @@ use ddon_client::stage_list::StageList;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &[
-        "rCollision",
-        "rEditStageParam",
-        "rFieldAreaAdjoinList",
-        "rFieldAreaList",
-        "rFieldMapData",
-        "rGrass",
-        "rGUIMapSetting",
-        "rLayout",
-        "rLayoutGroupParamList",
-        "rLocationData",
-        "rMapSpotData",
-        "rMapSpotStageList",
-        "rNavigationMesh",
-        "rObjCollision",
-        "rOmParam",
-        "rSky",
-        "rStageAdjoinList",
-        "rStageConnect",
-        "rStageCustom",
-        "rStageCustomParts",
-        "rStageCustomPartsEx",
-        "rStageInfo",
-        "rStageJoint",
-        "rStageList",
-        "rStarCatalog",
-        "rZone",
-    ],
-    same_crossed: &[
-        "rEditStageParam",
-        "rFieldAreaAdjoinList",
-        "rFieldAreaList",
-        "rFieldMapData",
-        "rGrass",
-        "rGUIMapSetting",
-        "rLayout",
-        "rLayoutGroupParamList",
-        "rLocationData",
-        "rMapSpotData",
-        "rMapSpotStageList",
-        "rNavigationMesh",
-        "rOmParam",
-        "rSky",
-        "rStageAdjoinList",
-        "rStageConnect",
-        "rStageCustom",
-        "rStageCustomParts",
-        "rStageCustomPartsEx",
-        "rStageInfo",
-        "rStageJoint",
-        "rStageList",
-        "rStarCatalog",
-    ],
-    ..FamilyInfo::NONE
-};
 
 /// Each class whose ranges derive from the rest of the model, with its file's model written
 /// with those left out.

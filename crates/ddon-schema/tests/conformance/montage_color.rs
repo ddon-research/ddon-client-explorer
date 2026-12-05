@@ -1,14 +1,15 @@
 //! The montages' colour sets: their counts, the data checks the sets rely on (reported as
 //! warnings with their counts), and the set each of Leo's pieces applies.
 
-use crate::parts::{LEO, has_extension, listed, montage_of, piece_file};
+use crate::parts::{LEO, montage_of, piece_file};
+use crate::support::{has_extension, listed};
 use crate::support::{FamilyInfo, rom, shown, walked};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::material::{Material, Materials, name_hash};
-use ddon_client::model::{Model, ModelFile};
-use ddon_client::montage::Montage;
-use ddon_client::montage::color::{ColorChoice, ItemColor, MaterialColor};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::material::{Material, Materials, name_hash};
+use ddon_schema::model::{Model, ModelFile};
+use ddon_schema::montage::Montage;
+use ddon_schema::montage::color::{ColorChoice, ItemColor, MaterialColor};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -117,7 +118,7 @@ impl Colors {
 
 /// A version 210 model, `None` without the file or for another version.
 fn read_model(path: &Path) -> Option<Model> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = crate::support::read(path).ok()?;
     match ModelFile::read(&bytes, Layout::Pc).ok()? {
         ModelFile::V210(model) => Some(model),
         ModelFile::Unknown { .. } => None,
@@ -126,7 +127,7 @@ fn read_model(path: &Path) -> Option<Model> {
 
 /// A version 34 material file, `None` without the file or for another version.
 fn read_materials(path: &Path) -> Option<Materials> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = crate::support::read(path).ok()?;
     match Material::read(&bytes, Layout::Pc).ok()? {
         Material::V34(materials) => Some(materials),
         Material::Unknown { .. } => None,
@@ -150,7 +151,7 @@ fn every_montage_s_colour_sets_are_counted() {
     };
     let mut colors = Colors::default();
     for path in paths.iter().filter(|path| has_extension(path, "dmt")) {
-        let bytes = std::fs::read(path).expect("the montage reads");
+        let bytes = crate::support::read(path).expect("the montage reads");
         if let Some(montage) = montage_of(&bytes) {
             colors.add(&montage, path, &rom);
         }
@@ -227,7 +228,7 @@ fn leo_s_pieces_resolve_their_colour_sets() {
         return;
     };
     for piece in &LEO {
-        let bytes = std::fs::read(piece_file(&rom, piece.name, "dmt")).expect("reads");
+        let bytes = crate::support::read(piece_file(&rom, piece.name, "dmt")).expect("reads");
         let montage = montage_of(&bytes).expect("a version 10 montage");
         let model = read_model(&piece_file(&rom, piece.name, "mod")).expect("a model");
         let item = ItemColor {

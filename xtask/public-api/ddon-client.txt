@@ -390,7 +390,6 @@ pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::func
 pub mod ddon_client::index
 pub use ddon_client::index::ByteSource
 pub use ddon_client::index::ClientBuild
-pub use ddon_client::index::Counted
 pub use ddon_client::index::ResourceIndex
 pub use ddon_client::index::SourceName
 pub use ddon_client::index::Stamp

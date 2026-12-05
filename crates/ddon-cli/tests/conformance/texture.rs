@@ -2,7 +2,7 @@
 //! converts to DDS and PNG, every texture comes back from its DDS byte for byte, and a sample
 //! of each format comes back from its PNG within the format's tolerance.
 
-use crate::support::{FamilyInfo, context, format_of, shown, walked};
+use crate::support::{context, format_of, shown, walked};
 use ddon_cli::run;
 use ddon_cli::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs};
 use ddon_client::Layout;
@@ -13,11 +13,6 @@ use ddon_client::texture::Texture;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rRenderTargetTexture", "rTexture"],
-    ..FamilyInfo::NONE
-};
 
 /// One texture in this many is converted, each file name once: 1,366 of the 81,927.
 const TEXTURE_SAMPLE: usize = 40;

@@ -7,8 +7,8 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod archive_fixture;
-mod model_fixture;
+use ddon_client_test::fixture::archive as archive_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 
 use archive_fixture::{archive, material_file, texture};
 use ddon_cli::model::Sidecar;

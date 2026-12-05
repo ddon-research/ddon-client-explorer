@@ -2,12 +2,8 @@
 //! path lengths the writer computes, the header's `dummy` comes back as read, a buffer, count
 //! or path past the end and a trailing byte are refused, a buffer of another length than its
 //! fields give is not written, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Payload, Resource, Rest, VersionStatus};
 use ddon_client::grass::{Cluster, Field, Grass, Setting, TextureName, TextureSlot};

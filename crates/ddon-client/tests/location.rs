@@ -1,12 +1,8 @@
 //! rLocationData: version 16 reads and writes back with the count the writer computes, a
 //! count past the end, a bool that is not 0 or 1 and a trailing byte are refused, and another
 //! version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::location::{Data, LocationData, Locations};

@@ -2,42 +2,11 @@
 //! by version status and cross to the PS4 and back, and one file of four classes exports to
 //! JSON with the records its arrays hold.
 
-use crate::support::{FamilyInfo, rom};
+use crate::support::rom;
 use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog;
 use serde_json::Value;
-
-/// The framed classes the generator reads, by name.
-const CLASSES: &[&str] = &[
-    "rAIPawnAutoMotionTbl",
-    "rAISensor",
-    "rAreaInfo",
-    "rAreaInfoJointArea",
-    "rAreaInfoStage",
-    "rCycleQuestInfo",
-    "rDungeonMarker",
-    "rFieldAreaMarkerInfo",
-    "rJobTutorialQuestList",
-    "rLandInfo",
-    "rPawnQuestTalk",
-    "rQuestMarkerInfo",
-    "rSituationMsgCtrl",
-    "rSoundAreaInfo",
-    "rTutorialDialogMessage",
-    "rTutorialList",
-    "rTutorialQuestGroup",
-    "rWaypoint",
-    "rWaypoint2",
-    "rWeatherEffectParam",
-    "rWeatherStageInfo",
-];
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: CLASSES,
-    same_crossed: CLASSES,
-    ..FamilyInfo::NONE
-};
 
 /// One file of each of four classes, under `rom`, and the arrays its records fill.
 const CANARIES: [(&str, &[(&str, usize)]); 4] = [

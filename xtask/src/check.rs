@@ -6,8 +6,35 @@ use anyhow::{Result, bail};
 use ddon_client_fs::{CLIENT_DIR_VAR, ClientFolder};
 use std::collections::BTreeSet;
 
-/// The package whose `conformance` test target reads the client folder.
-pub const CONFORMANCE_PACKAGE: &str = "ddon-cli";
+/// The test target, in each crate that has one, that reads the client folder.
+pub const CONFORMANCE_TARGET: &str = "conformance";
+
+/// The crates of `packages` (each a name and its folder) whose tests hold a conformance suite
+/// (`tests/conformance/main.rs`), by name: `exists` says whether a file is there.
+pub fn conformance_packages(
+    packages: &[(String, std::path::PathBuf)],
+    exists: impl Fn(&std::path::Path) -> bool,
+) -> Vec<String> {
+    let mut found: Vec<String> = packages
+        .iter()
+        .filter(|(_, dir)| exists(&dir.join("tests").join(CONFORMANCE_TARGET).join("main.rs")))
+        .map(|(name, _)| name.clone())
+        .collect();
+    found.sort();
+    found
+}
+
+/// `-p <crate>` for each of `packages`, then the conformance target.
+fn targets(packages: &[String]) -> Vec<String> {
+    let mut args = Vec::new();
+    for package in packages {
+        args.push("-p".to_owned());
+        args.push(package.clone());
+    }
+    args.push("--test".to_owned());
+    args.push(CONFORMANCE_TARGET.to_owned());
+    args
+}
 
 /// What marks a test that walks the client folder: its `#[ignore]` reason starts with this, a
 /// filtered run leaves it out, and the run with no filter includes it.
@@ -154,23 +181,18 @@ pub struct Listing {
     pub milestone: Vec<String>,
 }
 
-/// The conformance step for `folder`: the suite listed in the `filters`' profile when the
-/// folder is available, or the `unavailable` line that names why not.
-pub fn conformance_step(folder: &ClientFolder, filters: &[String]) -> ConformanceStep {
+/// The conformance step for `folder`: the suites of `packages` listed in the `filters'`
+/// profile when the folder is available, or the `unavailable` line that names why not.
+pub fn conformance_step(
+    folder: &ClientFolder,
+    filters: &[String],
+    packages: &[String],
+) -> ConformanceStep {
     match folder {
         ClientFolder::Available(_) => {
             let mut every = Profile::of(filters).cargo_test();
-            every.extend(
-                [
-                    "-p",
-                    CONFORMANCE_PACKAGE,
-                    "--test",
-                    "conformance",
-                    "--",
-                    "--list",
-                ]
-                .map(str::to_owned),
-            );
+            every.extend(targets(packages));
+            every.extend(["--", "--list"].map(str::to_owned));
             let mut milestone = every.clone();
             milestone.push("--ignored".to_owned());
             ConformanceStep::List(Listing { every, milestone })
@@ -192,11 +214,12 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// The tests `filters` name in the `suite`. A filter is a family (a module of the suite,
-    /// which selects the module's tests alone) or a part of a test's path, and a filtered run
-    /// leaves the milestone rows out. No filter selects every test, the milestone rows
-    /// included. A filter that names no test is refused with the list of the families.
-    pub fn of(filters: &[String], suite: &Suite) -> Result<Self> {
+    /// The tests `filters` name in the `suite` of `packages`' conformance targets. A filter is
+    /// a family (a module of a suite, which selects the module's tests alone, in every crate
+    /// whose suite has it) or a part of a test's path, and a filtered run leaves the milestone
+    /// rows out. No filter selects every test, the milestone rows included. A filter that
+    /// names no test is refused with the list of the families.
+    pub fn of(filters: &[String], suite: &Suite, packages: &[String]) -> Result<Self> {
         let profile = Profile::of(filters);
         let families: BTreeSet<&str> = suite
             .tests
@@ -222,17 +245,8 @@ impl Selection {
         }
         let exist = suite.tests.len();
         let mut cargo = profile.cargo_test();
-        cargo.extend(
-            [
-                "-p",
-                CONFORMANCE_PACKAGE,
-                "--test",
-                "conformance",
-                "--",
-                "--nocapture",
-            ]
-            .map(str::to_owned),
-        );
+        cargo.extend(targets(packages));
+        cargo.extend(["--", "--nocapture"].map(str::to_owned));
         let line = if given.is_empty() {
             cargo.push("--include-ignored".to_owned());
             format!(

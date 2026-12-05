@@ -34,6 +34,7 @@ thiserror.workspace = true
 document = ["dep:serde_json", "dep:serde-saphyr", "dep:serde_path_to_error"]
 
 [dev-dependencies]
+ddon-client-test.workspace = true
 rstest.workspace = true
 serde_json.workspace = true
 

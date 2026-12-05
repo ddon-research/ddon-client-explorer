@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod model_fixture;
+use ddon_client_test::fixture::model as model_fixture;
 
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};

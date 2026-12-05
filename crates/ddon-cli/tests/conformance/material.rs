@@ -6,7 +6,7 @@
 //! byte for byte; and one armour's state blocks and animation list as fields, written back in
 //! both layouts.
 
-use crate::support::{FamilyInfo, cross, format_of, rom, shown, walked};
+use crate::support::{cross, format_of, rom, shown, walked};
 use ddon_cli::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog;
@@ -19,8 +19,6 @@ use ddon_client::shader::{Effect, Shader};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The effect file's path under a client's native folder.
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";

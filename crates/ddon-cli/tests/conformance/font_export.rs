@@ -4,7 +4,7 @@
 //! on a new page writes a font and a page that read back. The browser font's two files go
 //! through one BMFont and back byte for byte.
 
-use crate::support::{FamilyInfo, format_of, rom, shown, walked};
+use crate::support::{format_of, rom, shown, walked};
 use ddon_cli::font::browser::{self, BrowserFile, PageChange};
 use ddon_cli::font::{self, Exported, Imported, PageFiles};
 use ddon_cli::texture::{self, Coverage, Fidelity};
@@ -18,8 +18,6 @@ use ddon_client::texture::Texture;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// A font file read, with its pages from its folder by the names the font gives them.
 struct Loaded {

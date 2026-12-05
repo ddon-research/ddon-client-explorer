@@ -2,9 +2,9 @@
 //! writes with its derived fields left out.
 
 use crate::support::{FamilyInfo, format_of, shown, walked};
-use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::gui_message::{GuiMessage, Package};
+use ddon_schema::Layout;
+use ddon_schema::core::Resource;
+use ddon_schema::gui_message::{GuiMessage, Package};
 use std::path::PathBuf;
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
@@ -18,7 +18,7 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 #[test]
 #[ignore = "milestone: every message package"]
 fn every_message_package_writes_without_its_derived_fields() {
-    use rayon::prelude::*;
+    use ddon_client_test::conformance::rayon::prelude::*;
     let Some((rom, paths)) = walked() else {
         return;
     };
@@ -38,7 +38,7 @@ fn every_message_package_writes_without_its_derived_fields() {
     let outcomes: Vec<Result<bool, String>> = gmd
         .par_iter()
         .map(|path| {
-            let bytes = std::fs::read(path).expect("the file reads");
+            let bytes = crate::support::read(path).expect("the file reads");
             let GuiMessage::V10302(mut package) =
                 GuiMessage::read(&bytes, Layout::Pc).expect("the file read once already")
             else {

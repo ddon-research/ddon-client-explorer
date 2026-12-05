@@ -1,12 +1,8 @@
 //! rOccluder: a file reads and writes back with no, one and many quads, 65 bytes a quad; a
 //! count past the end, a byte no field holds that is not zero and a trailing byte are refused;
 //! another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::occluder::{Occluder, Quad, Quads, Vector3};

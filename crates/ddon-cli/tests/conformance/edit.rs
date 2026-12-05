@@ -4,7 +4,7 @@
 //! counts), and two NPCs' files read by name. The texture palettes' rows resolved through the
 //! archive index, and every edit's eyebrow, makeup and scar looked up in them.
 
-use crate::support::{FamilyInfo, PC, archive_names, shown, walked};
+use crate::support::{PC, archive_names, shown, walked};
 use ddon_client::Layout;
 use ddon_client::character_edit::textures::{
     EYEBROW_PALETTE, PaletteSet, TexturePalettes, TextureRow, edit_textures,
@@ -19,13 +19,6 @@ use ddon_client::index::ArchiveIndex;
 use ddon_client_fs::FsSource;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-// The edit classes, counted by version status and crossed to the PS4 layout and back.
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
-    versioned: &["rNpcEditData", "rCharacterEdit"],
-    same_crossed: &["rNpcEditData", "rCharacterEdit"],
-    ..FamilyInfo::NONE
-};
 
 /// How many files hold each value.
 type Histogram<K> = BTreeMap<K, usize>;

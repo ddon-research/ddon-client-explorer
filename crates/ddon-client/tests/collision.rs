@@ -6,7 +6,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::collision::{
     self, Bvh, Collision, CollisionVersion, Id, Leaf, MaterialInfo, Mesh, NodeBinaryOptimize,

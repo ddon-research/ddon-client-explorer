@@ -3,15 +3,13 @@
 //! timeline names, its 15 cuts switching where the timeline's `mCut` keys do.
 
 use crate::stage::dti_id;
-use crate::support::{FamilyInfo, rom, shown, walked};
+use crate::support::{rom, shown, walked};
 use ddon_cli::camera::{self, Container, ExportOptions, ImportSource, ListSource, Outcome};
 use ddon_client::Layout;
 use ddon_client::camera_list::{CameraList, Cameras};
 use ddon_client::core::Resource;
 use ddon_client::scheduler::{Scheduler, Value};
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 fn cameras(bytes: &[u8]) -> Cameras {
     match CameraList::read(bytes, Layout::Pc).expect("reads") {

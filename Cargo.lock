@@ -546,6 +546,7 @@ dependencies = [
  "crc",
  "ddon-client",
  "ddon-client-fs",
+ "ddon-client-test",
  "ddon-export",
  "ddon-render",
  "flacenc",
@@ -582,6 +583,7 @@ dependencies = [
  "crc",
  "csv",
  "ddon-client-api",
+ "ddon-client-test",
  "ddon-schema",
  "flate2",
  "glam",
@@ -599,6 +601,7 @@ dependencies = [
 name = "ddon-client-api"
 version = "0.1.0"
 dependencies = [
+ "ddon-client-test",
  "ddon-schema-api",
  "rstest",
  "serde",
@@ -609,11 +612,29 @@ name = "ddon-client-fs"
 version = "0.1.0"
 dependencies = [
  "ddon-client",
+ "ddon-client-test",
  "rayon",
  "rstest",
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",
+]
+
+[[package]]
+name = "ddon-client-test"
+version = "0.1.0"
+dependencies = [
+ "ddon-client",
+ "ddon-client-api",
+ "ddon-client-fs",
+ "ddon-export",
+ "gltf",
+ "image",
+ "rayon",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -624,6 +645,7 @@ dependencies = [
  "base64",
  "bmfont_rs",
  "ddon-client",
+ "ddon-client-test",
  "encoding_rs",
  "glam",
  "gltf",
@@ -658,6 +680,7 @@ version = "0.1.0"
 dependencies = [
  "binrw",
  "crc",
+ "ddon-client-test",
  "ddon-schema-api",
  "glam",
  "half",

@@ -1,12 +1,8 @@
 //! rScheduler: its versions, its header's and tracks' bit fields and offsets into the data
 //! after the track table, its field table, and the crossing to the PS4 layout through the PC
 //! image.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::Text;
 use ddon_client::core::{FieldTable, RelOffset, Resource as _, Rest, VersionStatus};

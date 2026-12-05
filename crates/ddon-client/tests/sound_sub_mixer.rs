@@ -1,12 +1,8 @@
 //! rSoundSubMixer: a sub-mixer reads and writes back with the fader count the writer computes
 //! and its padding as zeros, a count past the end, a padding byte that is not zero and a
 //! trailing byte are refused, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::sound_sub_mixer::{Fader, SoundSubMixer, SubMixer};

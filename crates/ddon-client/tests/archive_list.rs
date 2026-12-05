@@ -1,12 +1,8 @@
 //! rArchiveListArray: its tags round-trip in both layouts with the paths and node arrays they
 //! point to, the paths and nodes read through the tags, data the tags' blocks do not cover
 //! exactly is refused, and a malformed file is refused in each layout.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::Text;
 use ddon_client::archive_list::{

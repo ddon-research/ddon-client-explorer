@@ -8,13 +8,15 @@ use ddon_client::core::{Resource, Word};
 
 /// A part's vertices and its triangles: the corners relative to the part, the material index
 /// and the attribute word.
-pub(crate) struct PartSpec {
-    pub(crate) vertices: u16,
-    pub(crate) triangles: &'static [([u16; 3], u16, u32)],
+pub struct PartSpec {
+    /// The part's vertex count.
+    pub vertices: u16,
+    /// Its triangles: each one's three vertices, its material and its attribute word.
+    pub triangles: &'static [([u16; 3], u16, u32)],
 }
 
 /// An `.sbc` file of `parts`, vertex `i` at (`i`, 2, −3), and two collision materials.
-pub(crate) fn sbc(parts: &[PartSpec]) -> Vec<u8> {
+pub fn sbc(parts: &[PartSpec]) -> Vec<u8> {
     let tree = || Bvh {
         padding: 0,
         aabb: [0.0; 8],

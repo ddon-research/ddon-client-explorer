@@ -4,17 +4,17 @@
 //! enemy's think data and a flying enemy's parameters, each read from its named file and
 //! written back; each enemy linkage file, read and written back.
 
-use crate::parts::{has_extension, listed};
+use crate::support::{has_extension, listed};
 use crate::support::{FamilyInfo, rom, shown, walked};
-use ddon_client::Layout;
-use ddon_client::char_param_enemy::CharParamEnemy;
-use ddon_client::core::Resource;
-use ddon_client::linkage_enemy::LinkageEnemy;
-use ddon_client::model::ModelFile;
-use ddon_client::montage::parts::Part;
-use ddon_client::montage_em::{ModelMontageEm, MontageBits, MontageEm};
-use ddon_client::tbl2::BitTable;
-use ddon_client::think_data::{ThinkData, ThinkTable};
+use ddon_schema::Layout;
+use ddon_schema::char_param_enemy::CharParamEnemy;
+use ddon_schema::core::Resource;
+use ddon_schema::linkage_enemy::LinkageEnemy;
+use ddon_schema::model::ModelFile;
+use ddon_schema::montage::parts::Part;
+use ddon_schema::montage_em::{ModelMontageEm, MontageBits, MontageEm};
+use ddon_schema::tbl2::BitTable;
+use ddon_schema::think_data::{ThinkData, ThinkTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -125,7 +125,7 @@ fn draws(parts: &[Part], part_type: u16, byte: u8) -> bool {
 
 /// The material count of the version 210 model at `path`, `None` without one.
 fn material_count(path: &Path) -> Option<usize> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = crate::support::read(path).ok()?;
     match ModelFile::read(&bytes, Layout::Pc).ok()? {
         ModelFile::V210(model) => Some(model.materials.len()),
         ModelFile::Unknown { .. } => None,
@@ -156,7 +156,7 @@ fn every_enemy_montage_is_counted() {
     };
     let mut census = Census::default();
     for path in paths.iter().filter(|path| has_extension(path, "dme")) {
-        let bytes = std::fs::read(path).expect("the montage reads");
+        let bytes = crate::support::read(path).expect("the montage reads");
         census.files += 1;
         census.bytes += bytes.len();
         let version = bytes.get(4..8).map_or(0, |word| {
@@ -267,11 +267,11 @@ const EM010161: Enemy = Enemy {
 
 /// The parts each montage alone draws, and the parts the set draws.
 fn drawn_parts(rom: &Path, enemy: &Enemy) -> (Vec<(u32, BTreeSet<u16>)>, BTreeSet<u16>) {
-    let bytes = std::fs::read(rom.join(enemy.montage)).expect("the montage reads");
+    let bytes = crate::support::read(rom.join(enemy.montage)).expect("the montage reads");
     let montage = montage_em(&bytes).expect("version 2");
     let written = ModelMontageEm::V2(montage.clone()).write(Layout::Pc);
     assert_eq!(written.as_ref(), Ok(&bytes), "{} writes back", enemy.montage);
-    let table = std::fs::read(rom.join(enemy.bits)).expect("the bit table reads");
+    let table = crate::support::read(rom.join(enemy.bits)).expect("the bit table reads");
     let table = BitTable::read(&table, Layout::Pc).expect("the bit table reads");
     let bits = MontageBits(1 << enemy.spawn)
         .command(&table, enemy.record, enemy.command)
@@ -343,7 +343,7 @@ fn an_enemys_think_data_gives_its_tables_and_writes_back() {
         return;
     };
     let file = "EM/EM010206/obj/em/emParams/think010200.pen";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = ThinkData::read(&bytes, Layout::Pc).expect("reads");
     let tables = match &model {
         ThinkData::V20(think) => Some(&think.tables.0),
@@ -364,7 +364,7 @@ fn a_flying_enemys_parameters_give_its_values_and_write_back() {
         return;
     };
     let file = "EM/EM100105/obj/em/em015300/params/em015300.cpe";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = CharParamEnemy::read(&bytes, Layout::Pc).expect("reads");
     let values = match &model {
         CharParamEnemy::V10(param) => Some((
@@ -391,7 +391,7 @@ fn an_enemys_linkage_gives_its_lists_and_writes_back(
     let Some(rom) = rom() else {
         return;
     };
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = LinkageEnemy::read(&bytes, Layout::Pc).expect("reads");
     let lists = match &model {
         LinkageEnemy::V1(lists) => Some((

@@ -1,12 +1,8 @@
 //! rOmParam: a table reads and writes back with no, one and many records, a record is found
 //! by its unit id, a `cResPath` splits into its class and its path's hash (0 naming none), a
 //! malformed file is refused, and another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod support;
+use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::dti::ResPathId;

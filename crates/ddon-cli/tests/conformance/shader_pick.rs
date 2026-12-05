@@ -5,7 +5,6 @@
 //! every function's lists and technique's passes written back in place.
 
 use crate::shader::packages;
-use crate::support::FamilyInfo;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::StateKind;
@@ -18,8 +17,6 @@ use ddon_client_fs::{ClientDirs, ClientFolder};
 use rstest::rstest;
 use std::path::PathBuf;
 use std::sync::OnceLock;
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// The effect file's path under a client's native folder.
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";

@@ -4,7 +4,7 @@
 //! its collision meshes, its model-less objects, its non-player characters and its one
 //! render target.
 
-use crate::support::{FamilyInfo, PC, archive_names, walked};
+use crate::support::{PC, archive_names, walked};
 use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
@@ -20,8 +20,6 @@ use ddon_client_fs::{
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-
-pub(crate) const FAMILY: FamilyInfo = FamilyInfo::NONE;
 
 /// A node's edge kind, for the counts.
 fn kind(edge: Option<&Edge>) -> String {
