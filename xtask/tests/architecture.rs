@@ -260,7 +260,11 @@ fn the_window_depends_on_the_library_and_never_on_the_command_line(
 ) {
     let tables = tables();
     let workspace = gui_on_cli();
-    let found = [allowed_edges(&tables, &workspace), layers(&tables, &workspace)].concat();
+    let found = [
+        allowed_edges(&tables, &workspace),
+        layers(&tables, &workspace),
+    ]
+    .concat();
     assert!(
         found
             .iter()
