@@ -34,7 +34,7 @@ pub struct DiffArgs {
     #[arg(long)]
     out: PathBuf,
     /// The documents' and the manifest's text.
-    #[arg(long, default_value = "json")]
+    #[arg(long, default_value = "json", value_parser = crate::text_form::parser())]
     to: TextForm,
 }
 

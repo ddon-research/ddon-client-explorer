@@ -6,6 +6,7 @@ members = [
     "crates/ddon-client-api",
     "crates/ddon-client",
     "crates/ddon-client-fs",
+    "crates/ddon-export",
     "crates/ddon-cli",
     "crates/ddon-render",
     "xtask",
@@ -30,6 +31,7 @@ ddon-schema-api = { path = "crates/ddon-schema-api" }
 ddon-schema = { path = "crates/ddon-schema" }
 ddon-client-api = { path = "crates/ddon-client-api" }
 ddon-client-fs = { path = "crates/ddon-client-fs" }
+ddon-export = { path = "crates/ddon-export" }
 ddon-cli = { path = "crates/ddon-cli" }
 ddon-render = { path = "crates/ddon-render" }
 
@@ -69,10 +71,9 @@ tempfile = "3.27"
 # `shader extract --disasm` finds `fxc` on PATH (which, MIT).
 which = "8.0"
 
-# `texture`: DDS files through ddsfile (MIT; 0.5, the version image_dds takes), block decoding to RGBA through image_dds with
+# `texture`: DDS files through image_dds's ddsfile (MIT; 0.5), block decoding to RGBA through image_dds with
 # decoding only (MIT; bcdec_rs, MIT OR Apache-2.0) and PNG through image with only its `png`
 # feature (MIT OR Apache-2.0).
-ddsfile = "0.5"
 image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 # `texture --from png`: BC1, BC2 and BC3 blocks encoded by texpresso (MIT, pure Rust; libm,

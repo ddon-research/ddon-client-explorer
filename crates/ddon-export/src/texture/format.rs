@@ -16,7 +16,7 @@ use image_dds::{ImageFormat, Surface};
 /// the client's own files, decoded with no transform, and is a reading aid, never a fact about
 /// the file: the DDS keeps the stored blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Transform {
+pub enum Transform {
     /// The decoded colours are the image's.
     None,
     /// `BCX_GRAYSCALE`: inferred, red, green and blue within 8 of each other in every pixel of
@@ -45,15 +45,17 @@ pub(crate) enum Unit {
 
 /// An MT format code with the standard format its pixels are and the transform they need.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MtFormat {
+pub struct MtFormat {
     /// `nDraw::FORMAT_TYPE`'s value.
-    pub(crate) code: u8,
+    pub code: u8,
     /// Its name, without `FORMAT_`.
-    pub(crate) name: &'static str,
-    pub(crate) image: ImageFormat,
+    pub name: &'static str,
+    /// The standard format its pixels are.
+    pub image: ImageFormat,
     /// What one unit of its pixels takes.
     pub(crate) unit: Unit,
-    pub(crate) transform: Transform,
+    /// How its decoded channels become an image's colours.
+    pub transform: Transform,
     /// The Gnm block format the PS4 stores it as, where that is not the PC's
     /// (`nDraw::Texture::getGPUFormatType`'s table, `nDrawTexture.cpp`).
     pub(crate) ps4_block: Option<&'static str>,
@@ -187,12 +189,13 @@ impl MtFormat {
     }
 
     /// The format a header's code names, if `texture` converts it.
-    pub(crate) fn of(code: u8) -> Option<Self> {
+    #[must_use]
+    pub fn of(code: u8) -> Option<Self> {
         FORMATS.into_iter().find(|format| format.code == code)
     }
 
     /// The format a header names, if `texture` converts it in `layout`.
-    pub(crate) fn of_header(header: &Header, layout: Layout) -> Result<Self, ConvertError> {
+    pub fn of_header(header: &Header, layout: Layout) -> Result<Self, ConvertError> {
         let format = Self::of(header.format).ok_or(ConvertError::Format(header.format))?;
         if let (Layout::Ps4, Some(gnm)) = (layout, format.ps4_block) {
             return Err(ConvertError::Ps4Block {
@@ -311,7 +314,11 @@ impl Level {
     }
 }
 
-/// Why a texture does not convert.
+/// Why a texture does not convert; each variant is the message it displays.
+#[expect(
+    missing_docs,
+    reason = "each variant and field is named by its message"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConvertError {
     #[error("format {0} is not one `texture` converts")]
@@ -373,7 +380,9 @@ pub enum ConvertError {
 /// An image's width and height in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Extent {
+    /// The width.
     pub width: u32,
+    /// The height.
     pub height: u32,
 }
 
@@ -384,15 +393,16 @@ impl std::fmt::Display for Extent {
 }
 
 /// A texture's pixels as one surface, every subresource checked against its format's size.
-pub(crate) struct Pixels {
-    pub(crate) format: MtFormat,
+pub struct Pixels {
+    /// The texture's format.
+    pub format: MtFormat,
     surface: Surface<Vec<u8>>,
 }
 
 impl Pixels {
     /// The texture's pixels, read from a file in `layout`, with each uncompressed row's padding
     /// taken out.
-    pub(crate) fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
+    pub fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
         let header = &texture.header;
         let format = MtFormat::of_header(header, layout)?;
         let mut surface = Surface {
@@ -432,7 +442,7 @@ impl Pixels {
 
     /// The DDS file: a DXGI header (DX10 extension) and every subresource as stored, which is
     /// DDS's order too (each array layer's mip levels in turn).
-    pub(crate) fn dds(&self) -> Result<Vec<u8>, ConvertError> {
+    pub fn dds(&self) -> Result<Vec<u8>, ConvertError> {
         let dds = self.surface.to_dds().map_err(codec)?;
         let mut bytes = Vec::new();
         dds.write(&mut bytes).map_err(codec)?;
@@ -440,17 +450,13 @@ impl Pixels {
     }
 
     /// Mip `mip` of each array layer, decoded and transformed.
-    pub(crate) fn images(&self, mip: u32) -> Result<Vec<RgbaImage>, ConvertError> {
+    pub fn images(&self, mip: u32) -> Result<Vec<RgbaImage>, ConvertError> {
         self.images_as(mip, Coverage::Colour)
     }
 
     /// Mip `mip` of each array layer, decoded and shown with its coverage where `coverage`
     /// puts it.
-    pub(crate) fn images_as(
-        &self,
-        mip: u32,
-        coverage: Coverage,
-    ) -> Result<Vec<RgbaImage>, ConvertError> {
+    pub fn images_as(&self, mip: u32, coverage: Coverage) -> Result<Vec<RgbaImage>, ConvertError> {
         coverage.check(self.format)?;
         if mip >= self.surface.mipmaps {
             return Err(ConvertError::Mip {
@@ -476,7 +482,8 @@ impl Pixels {
     }
 }
 
-pub(crate) fn codec(error: impl std::fmt::Display) -> ConvertError {
+/// A codec's error as a [`ConvertError::Codec`].
+pub fn codec(error: impl std::fmt::Display) -> ConvertError {
     ConvertError::Codec(error.to_string())
 }
 
@@ -531,7 +538,7 @@ pub(crate) fn untransform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
 }
 
 /// Where an image holds a coverage format's coverage (a font page's glyphs).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Coverage {
     /// In the colours the format's transform gives.
     #[default]

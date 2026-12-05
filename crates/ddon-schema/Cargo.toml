@@ -23,7 +23,15 @@ glam.workspace = true
 half.workspace = true
 schemars.workspace = true
 serde.workspace = true
+serde_json = { workspace = true, optional = true }
+serde-saphyr = { workspace = true, optional = true }
+serde_path_to_error = { workspace = true, optional = true }
 thiserror.workspace = true
+
+[features]
+# A file's values as a JSON or YAML document, and the file back from one; each class's
+# document schema.
+document = ["dep:serde_json", "dep:serde-saphyr", "dep:serde_path_to_error"]
 
 [dev-dependencies]
 rstest.workspace = true

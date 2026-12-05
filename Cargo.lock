@@ -546,9 +546,8 @@ dependencies = [
  "crc",
  "ddon-client",
  "ddon-client-fs",
+ "ddon-export",
  "ddon-render",
- "ddsfile",
- "encoding_rs",
  "flacenc",
  "flate2",
  "glam",
@@ -556,7 +555,6 @@ dependencies = [
  "gltf",
  "hound",
  "image",
- "image_dds",
  "jsonschema",
  "pathdiff",
  "rayon",
@@ -567,12 +565,7 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2",
- "symphonia-codec-adpcm",
- "symphonia-codec-vorbis",
- "symphonia-core",
- "symphonia-format-ogg",
  "tempfile",
- "texpresso",
  "thiserror 2.0.21",
  "walkdir",
  "which",
@@ -624,6 +617,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ddon-export"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "bmfont_rs",
+ "ddon-client",
+ "encoding_rs",
+ "image",
+ "image_dds",
+ "rstest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia-codec-adpcm",
+ "symphonia-codec-vorbis",
+ "symphonia-core",
+ "symphonia-format-ogg",
+ "texpresso",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ddon-render"
 version = "0.1.0"
 dependencies = [
@@ -646,7 +661,9 @@ dependencies = [
  "rstest",
  "schemars",
  "serde",
+ "serde-saphyr",
  "serde_json",
+ "serde_path_to_error",
  "thiserror 2.0.21",
 ]
 

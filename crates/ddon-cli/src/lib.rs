@@ -15,7 +15,6 @@ mod enemy;
 mod event;
 mod export;
 mod extract;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod font;
 mod gltf_builder;
 mod gltf_read;
@@ -28,7 +27,7 @@ mod scene;
 mod shader;
 mod sound;
 mod stage;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+mod text_form;
 pub mod texture;
 
 use crate::verify::Entries;
@@ -44,8 +43,7 @@ use std::path::PathBuf;
 pub mod camera;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
-pub mod document;
+pub use ddon_export::document;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod fields;
 pub mod modding;

@@ -647,3 +647,20 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             .clone()
     }
 }
+
+#[cfg(feature = "document")]
+impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> crate::document::Enrich for Enricher<R> {
+    type Named = Named;
+    type Unnamed = Unnamed;
+
+    fn enrich<T: Serialize + ?Sized>(
+        &self,
+        class: &str,
+        file: Option<&str>,
+        data: &T,
+        root: &str,
+    ) -> crate::document::Enriched<Named, Unnamed> {
+        let Enrichment { named, unnamed } = self.enrich_file(class, file, data, root);
+        crate::document::Enriched { named, unnamed }
+    }
+}

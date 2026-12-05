@@ -15,8 +15,8 @@
 
 use super::FontError;
 use super::sidecar::{CoverageName, PageRecord};
-use crate::texture::format::{MtFormat, Pixels, Transform, codec};
 use crate::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs, image_of};
+use crate::texture::{MtFormat, Pixels, Transform, codec};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::{Image, Texture};
@@ -138,7 +138,9 @@ pub(super) fn record(texture: &str, shown: &Shown) -> PageRecord {
 pub struct ImportedPage {
     /// The texture's file name, as the font names it.
     pub file: String,
+    /// The texture file.
     pub bytes: Vec<u8>,
+    /// How its pixels relate to its PNG's.
     pub fidelity: Fidelity,
 }
 

@@ -16,13 +16,8 @@
 
 use super::bmfont::{self, Face, PageSet};
 use super::sidecar::{BrowserFileRecord, BrowserInferred, BrowserSidecar, UnnamedCode};
-use super::{
-    ExportArgs, Exported, FontError, ImportArgs, PagePng, pages, plain, read, read_descriptor,
-    refused, write,
-};
-use crate::Failure;
-use crate::modding::sha256;
-use crate::texture;
+use super::{Exported, FontError, PagePng, pages, read_descriptor};
+use crate::texture::{self, sha256};
 use bmfont_rs::{Char, Chnl};
 use ddon_client::Layout;
 use ddon_client::browser_font::{
@@ -30,8 +25,6 @@ use ddon_client::browser_font::{
 };
 use ddon_client::core::Resource;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
-use std::path::{Path, PathBuf};
 
 /// `rBrowserFont::DATA_VERSION`, the one version with a layout.
 const VERSION: u32 = 0x2014_0000;
@@ -53,6 +46,7 @@ pub struct BrowserFile<'a> {
     pub index: u32,
     /// Its file name without `.bft`.
     pub name: &'a str,
+    /// The file.
     pub font: &'a BrowserFont,
 }
 
@@ -255,7 +249,9 @@ const GLYPH_I16: i16 = GLYPH as i16;
 /// Whether a page's PNG has the pixels the export recorded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageChange {
+    /// The recorded pixels.
     Unchanged,
+    /// Other pixels, its coverage written as it is.
     Changed,
 }
 
@@ -273,6 +269,7 @@ impl std::fmt::Display for PageChange {
 pub struct ImportedPage {
     /// Its PNG file, as the descriptor names it.
     pub png: String,
+    /// Whether it has the recorded pixels.
     pub change: PageChange,
 }
 
@@ -283,6 +280,7 @@ pub struct ImportedFile {
     pub name: String,
     /// The `.bft` file.
     pub bft: Vec<u8>,
+    /// Its pages, in page order.
     pub pages: Vec<ImportedPage>,
 }
 
@@ -381,101 +379,29 @@ fn check_chars(descriptor: &bmfont_rs::Font, naming: &Naming) -> Result<(), Font
     Ok(())
 }
 
-/// `font export` of `.bft` files: the files written, then `font\t<name>`,
-/// `characters\t<n>`, `codes\t<n>` (the codes in the sidecar) and `pages\t<n>`; with
-/// `--pages`, the pages alone and `pages\t<n>`.
-pub(super) fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let stem = |path: &Path| {
-        path.file_stem()
-            .map_or_default(|stem| stem.to_string_lossy().into_owned())
-    };
-    let names: Vec<String> = args.inputs.iter().map(|path| stem(path)).collect();
-    let indices = match (args.file, names.as_slice()) {
-        (Some(_), [_, _]) => {
-            return Err(Failure::Refused(
-                "font export: --file names one file's place, and two files are given".to_owned(),
-            ));
-        }
-        (Some(index), _) => vec![index],
-        (None, names) => names
-            .iter()
-            .zip(&args.inputs)
-            .map(|(name, path)| {
-                file_index(name).ok_or_else(|| {
-                    Failure::Refused(format!(
-                        "{}: not fontjpn00 or fontjpn01: name its place with --file 0 or 1",
-                        path.display()
-                    ))
-                })
-            })
-            .collect::<Result<_, _>>()?,
-    };
-    let fonts = args
-        .inputs
-        .iter()
-        .map(|path| {
-            BrowserFont::read(&read(path)?, args.layout)
-                .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let files: Vec<BrowserFile<'_>> = indices
-        .iter()
-        .zip(&names)
-        .zip(&fonts)
-        .map(|((&index, name), font)| BrowserFile { index, name, font })
-        .collect();
-    let name = match names.as_slice() {
-        [one] => one.clone(),
-        _ => FONT_NAME.to_owned(),
-    };
-    let first = args.inputs.first().map_or(Path::new(""), PathBuf::as_path);
-    let exported = export(&files, &name).map_err(refused(first))?;
-    for page in &exported.pages {
-        write(&args.out.join(&page.file), &page.png)?;
-    }
-    if !args.pages {
-        write(&args.out.join(format!("{name}.fnt")), &exported.text)?;
-        write(&args.out.join(format!("{name}.xml.fnt")), &exported.xml)?;
-        write(
-            &args.out.join(format!("{name}.ddon.json")),
-            &exported.sidecar,
-        )?;
-        let font = read_descriptor(&exported.text).map_err(refused(first))?;
-        let sidecar: BrowserSidecar = serde_json::from_slice(&exported.sidecar)
-            .map_err(|error| refused(first)(FontError::Sidecar(error.to_string())))?;
-        writeln!(out, "font\t{name}")?;
-        writeln!(out, "characters\t{}", font.chars.len())?;
-        writeln!(out, "codes\t{}", sidecar.codes.len())?;
-    }
-    writeln!(out, "pages\t{}", exported.pages.len())?;
-    Ok(())
+/// What a browser font's export holds: its descriptor's characters and the codes its sidecar
+/// lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counts {
+    /// The descriptor's characters.
+    pub characters: usize,
+    /// The codes whose glyph has no `id`, which the sidecar lists.
+    pub codes: usize,
 }
 
-/// `font import` of a browser font's descriptor: the `.bft` files written into `--out`, then
-/// `page\t<png>\t<change>` for each page and `file\t<name>.bft` for each file.
-pub(super) fn run_import(
-    args: &ImportArgs,
-    descriptor: &[u8],
-    sidecar: &[u8],
-    pngs: &Path,
-    out: &mut impl Write,
-) -> Result<(), Failure> {
-    let png = |name: &str| {
-        let path = pngs.join(plain(name)?);
-        std::fs::read(&path).map_err(|error| format!("{}: not read: {error}", path.display()))
-    };
-    let files =
-        import(descriptor, sidecar, &png, args.layout).map_err(refused(&args.descriptor))?;
-    for file in &files {
-        write(&args.out.join(format!("{}.bft", file.name)), &file.bft)?;
-    }
-    for page in files.iter().flat_map(|file| &file.pages) {
-        writeln!(out, "page\t{}\t{}", page.png, page.change)?;
-    }
-    for file in &files {
-        writeln!(out, "file\t{}.bft", file.name)?;
-    }
-    Ok(())
+/// The characters and codes of `exported`, a browser font's export.
+///
+/// # Errors
+///
+/// [`FontError::Descriptor`] or [`FontError::Sidecar`] where they do not read.
+pub fn counts(exported: &Exported) -> Result<Counts, FontError> {
+    let font = read_descriptor(&exported.text)?;
+    let sidecar: BrowserSidecar = serde_json::from_slice(&exported.sidecar)
+        .map_err(|error| FontError::Sidecar(error.to_string()))?;
+    Ok(Counts {
+        characters: font.chars.len(),
+        codes: sidecar.codes.len(),
+    })
 }
 
 /// Each sidecar code refused unless it has its slot, in one of the font's files.

@@ -2,16 +2,17 @@
 //! it is written: the class's name, the layout, and the class's values under its family's
 //! name, with the definitions they use.
 
-use super::{Document, TextureData};
-use ddon_client::catalog::{AnyResource, ResourceId};
-use ddon_client::core::{Family, Resource};
-use ddon_client::material::Material;
+use super::{Document, Enrich, TextureData};
+use crate::catalog::{AnyResource, ResourceId};
+use crate::core::{Family, Resource};
+use crate::material::Material;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-/// Every class's document schema, by class name.
-pub fn json_schemas() -> BTreeMap<&'static str, Value> {
+/// Every class's document schema, by class name, its `enriched` section named by `E`.
+#[must_use]
+pub fn json_schemas<E: Enrich>() -> BTreeMap<&'static str, Value> {
     let generator = || {
         SchemaSettings::draft2020_12()
             .for_deserialize()
@@ -51,7 +52,9 @@ pub fn json_schemas() -> BTreeMap<&'static str, Value> {
                     family(name, &holding(variant, &model))
                 }
             };
-            let mut document = generator.root_schema_for::<Document<()>>().to_value();
+            let mut document = generator
+                .root_schema_for::<Document<(), E::Named>>()
+                .to_value();
             if let Some(object) = document.as_object_mut() {
                 object.remove("$defs");
             }

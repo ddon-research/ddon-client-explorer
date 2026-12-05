@@ -17,6 +17,7 @@
 use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use crate::inputs::{self, Converted, Job, Naming, Summary, with_suffix};
+use crate::text_form::form_of;
 use clap::Args;
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::Cipher;
@@ -40,7 +41,7 @@ pub(crate) struct ExportArgs {
     #[arg(required = true)]
     inputs: Vec<PathBuf>,
     /// The document's text.
-    #[arg(long)]
+    #[arg(long, value_parser = crate::text_form::parser())]
     to: TextForm,
     /// Where the documents go: `<file>.json` or `<file>.yaml`, and a texture's pixels in
     /// `<file>.pixels` beside it.
@@ -100,13 +101,13 @@ const EXPORTED: Naming = Naming {
 
 /// `import`'s files: each document, its file named without the document's extension.
 const IMPORTED: Naming = Naming {
-    wanted: |path| TextForm::of(path).is_some(),
+    wanted: |path| form_of(path).is_some(),
     output: |relative| relative.with_extension(""),
 };
 
 /// `check`'s files: each document, named as itself, since nothing is written.
 const CHECKED: Naming = Naming {
-    wanted: |path| TextForm::of(path).is_some(),
+    wanted: |path| form_of(path).is_some(),
     output: Path::to_path_buf,
 };
 
@@ -399,7 +400,7 @@ pub(crate) fn read_document(
     path: &Path,
     layout: Option<Layout>,
 ) -> Result<document::Imported, String> {
-    let form = TextForm::of(path)
+    let form = form_of(path)
         .ok_or_else(|| "a document is a `.json`, `.yaml` or `.yml` file".to_owned())?;
     let bytes = std::fs::read(path).map_err(|error| format!("not read: {error}"))?;
     let folder = path.parent().unwrap_or(Path::new(""));

@@ -63,6 +63,7 @@
 //! - [`character_edit`] (rCharacterEdit)
 //! - [`collision`] (rCollision)
 //! - [`deform_weight_map`] (rDeformWeightMap)
+//! - [`document`] (the feature `document`), a file's values as a JSON or YAML document
 //! - [`dti`], the class and extension an entry's DTI id names
 //! - [`edit_stage`] (rEditStageParam)
 //! - [`effect_2d`] (rEffect2D)
@@ -166,6 +167,8 @@ pub mod character_edit;
 pub mod collision;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod deform_weight_map;
+#[cfg(feature = "document")]
+pub mod document;
 pub mod dti;
 mod dti_table;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]

@@ -1,0 +1,262 @@
+pub mod ddon_export
+pub mod ddon_export::document
+pub use ddon_export::document::DocumentError
+pub use ddon_export::document::Imported
+pub use ddon_export::document::TextForm
+pub use ddon_export::document::import
+pub fn ddon_export::document::export(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str) -> core::result::Result<ddon_export::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_export::document::export_named(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_export::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_export::document::export_viewed(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::build::ClientBuild, ddon_schema::document::TextForm, &str, &ddon_export::document::Views<'_>) -> core::result::Result<ddon_export::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_export::document::json_schemas() -> alloc::collections::btree::map::BTreeMap<&'static str, serde_json::value::Value>
+pub type ddon_export::document::ClientEnricher = ddon_client::enrich::Enricher<ddon_export::document::ClientReader>
+pub type ddon_export::document::ClientReader = alloc::boxed::Box<(dyn core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync)>
+pub type ddon_export::document::Exported = ddon_schema::document::Exported<ddon_client::enrich::Unnamed>
+pub type ddon_export::document::Views<'a> = ddon_schema::document::Views<'a, ddon_export::document::ClientEnricher>
+pub mod ddon_export::font
+pub mod ddon_export::font::browser
+pub enum ddon_export::font::browser::PageChange
+pub ddon_export::font::browser::PageChange::Changed
+pub ddon_export::font::browser::PageChange::Unchanged
+impl core::fmt::Display for ddon_export::font::browser::PageChange
+pub fn ddon_export::font::browser::PageChange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_export::font::browser::BrowserFile<'a>
+pub ddon_export::font::browser::BrowserFile::font: &'a ddon_schema::browser_font::BrowserFont
+pub ddon_export::font::browser::BrowserFile::index: u32
+pub ddon_export::font::browser::BrowserFile::name: &'a str
+pub struct ddon_export::font::browser::Counts
+pub ddon_export::font::browser::Counts::characters: usize
+pub ddon_export::font::browser::Counts::codes: usize
+pub struct ddon_export::font::browser::ImportedFile
+pub ddon_export::font::browser::ImportedFile::bft: alloc::vec::Vec<u8>
+pub ddon_export::font::browser::ImportedFile::name: alloc::string::String
+pub ddon_export::font::browser::ImportedFile::pages: alloc::vec::Vec<ddon_export::font::browser::ImportedPage>
+pub struct ddon_export::font::browser::ImportedPage
+pub ddon_export::font::browser::ImportedPage::change: ddon_export::font::browser::PageChange
+pub ddon_export::font::browser::ImportedPage::png: alloc::string::String
+pub const ddon_export::font::browser::FONT_NAME: &str
+pub fn ddon_export::font::browser::counts(&ddon_export::font::Exported) -> core::result::Result<ddon_export::font::browser::Counts, ddon_export::font::FontError>
+pub fn ddon_export::font::browser::export(&[ddon_export::font::browser::BrowserFile<'_>], &str) -> core::result::Result<ddon_export::font::Exported, ddon_export::font::FontError>
+pub fn ddon_export::font::browser::file_index(&str) -> core::option::Option<u32>
+pub fn ddon_export::font::browser::import(&[u8], &[u8], &ddon_export::font::browser::PngReader<'_>, ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::font::browser::ImportedFile>, ddon_export::font::FontError>
+pub type ddon_export::font::browser::PngReader<'a> = (dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String> + 'a)
+pub enum ddon_export::font::FontError
+pub ddon_export::font::FontError::BrowserPages
+pub ddon_export::font::FontError::BrowserPages::files: usize
+pub ddon_export::font::FontError::BrowserPages::pages: usize
+pub ddon_export::font::FontError::CodeSlot
+pub ddon_export::font::FontError::CodeSlot::code: u16
+pub ddon_export::font::FontError::CodeSlot::slot: u32
+pub ddon_export::font::FontError::Descents
+pub ddon_export::font::FontError::Descents::code: u32
+pub ddon_export::font::FontError::Descriptor(alloc::string::String)
+pub ddon_export::font::FontError::DuplicateCode(u32)
+pub ddon_export::font::FontError::File(alloc::string::String)
+pub ddon_export::font::FontError::FileIndex(u32)
+pub ddon_export::font::FontError::FileTwice(u32)
+pub ddon_export::font::FontError::Layers
+pub ddon_export::font::FontError::Layers::file: alloc::string::String
+pub ddon_export::font::FontError::Layers::layers: usize
+pub ddon_export::font::FontError::Level
+pub ddon_export::font::FontError::Level::alpha: u8
+pub ddon_export::font::FontError::Level::file: alloc::string::String
+pub ddon_export::font::FontError::Level::x: u32
+pub ddon_export::font::FontError::Level::y: u32
+pub ddon_export::font::FontError::Misplaced
+pub ddon_export::font::FontError::Misplaced::cell: (u16, u16, u8)
+pub ddon_export::font::FontError::Misplaced::code: u16
+pub ddon_export::font::FontError::Misplaced::found: (u16, u16, u8)
+pub ddon_export::font::FontError::Misplaced::id: u32
+pub ddon_export::font::FontError::MissingTexture(alloc::string::String)
+pub ddon_export::font::FontError::NoEncoder
+pub ddon_export::font::FontError::NoEncoder::file: alloc::string::String
+pub ddon_export::font::FontError::NoEncoder::format: &'static str
+pub ddon_export::font::FontError::NoGlyph(u32)
+pub ddon_export::font::FontError::Page
+pub ddon_export::font::FontError::Page::error: ddon_export::texture::ConvertError
+pub ddon_export::font::FontError::Page::file: alloc::string::String
+pub ddon_export::font::FontError::Pages(usize)
+pub ddon_export::font::FontError::PngSize
+pub ddon_export::font::FontError::PngSize::expected: ddon_export::texture::Extent
+pub ddon_export::font::FontError::PngSize::file: alloc::string::String
+pub ddon_export::font::FontError::PngSize::found: ddon_export::texture::Extent
+pub ddon_export::font::FontError::Range
+pub ddon_export::font::FontError::Range::code: u32
+pub ddon_export::font::FontError::Range::field: &'static str
+pub ddon_export::font::FontError::Range::max: u16
+pub ddon_export::font::FontError::Range::value: i64
+pub ddon_export::font::FontError::Sidecar(alloc::string::String)
+pub ddon_export::font::FontError::Version(u32)
+pub enum ddon_export::font::Warning
+pub ddon_export::font::Warning::DescentAppended
+pub ddon_export::font::Warning::DescentAppended::code: u32
+pub ddon_export::font::Warning::DescentAppended::descent: u32
+pub ddon_export::font::Warning::KerningDropped(usize)
+pub ddon_export::font::Warning::NegativeXoffset
+pub ddon_export::font::Warning::NegativeXoffset::code: u32
+pub ddon_export::font::Warning::NegativeXoffset::xoffset: i16
+impl core::fmt::Display for ddon_export::font::Warning
+pub fn ddon_export::font::Warning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_export::font::Exported
+pub ddon_export::font::Exported::pages: alloc::vec::Vec<ddon_export::font::PagePng>
+pub ddon_export::font::Exported::sidecar: alloc::vec::Vec<u8>
+pub ddon_export::font::Exported::text: alloc::vec::Vec<u8>
+pub ddon_export::font::Exported::xml: alloc::vec::Vec<u8>
+pub struct ddon_export::font::FontPage
+pub ddon_export::font::FontPage::glyphs: alloc::vec::Vec<ddon_export::font::Glyph>
+pub ddon_export::font::FontPage::image: image::images::buffer::RgbaImage
+pub ddon_export::font::FontPage::texture: alloc::string::String
+pub struct ddon_export::font::Glyph
+pub ddon_export::font::Glyph::code: u32
+pub ddon_export::font::Glyph::height: u16
+pub ddon_export::font::Glyph::width: u16
+pub ddon_export::font::Glyph::x: u16
+pub ddon_export::font::Glyph::y: u16
+pub struct ddon_export::font::Imported
+pub ddon_export::font::Imported::gfd: alloc::vec::Vec<u8>
+pub ddon_export::font::Imported::pages: alloc::vec::Vec<ddon_export::font::ImportedPage>
+pub ddon_export::font::Imported::warnings: alloc::vec::Vec<ddon_export::font::Warning>
+pub struct ddon_export::font::ImportedPage
+pub ddon_export::font::ImportedPage::bytes: alloc::vec::Vec<u8>
+pub ddon_export::font::ImportedPage::fidelity: ddon_export::texture::Fidelity
+pub ddon_export::font::ImportedPage::file: alloc::string::String
+pub struct ddon_export::font::PageFiles<'a>
+pub ddon_export::font::PageFiles::png: &'a (dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String> + 'a)
+pub ddon_export::font::PageFiles::texture: &'a ddon_export::font::TextureReader<'a>
+pub struct ddon_export::font::PagePng
+pub ddon_export::font::PagePng::file: alloc::string::String
+pub ddon_export::font::PagePng::png: alloc::vec::Vec<u8>
+pub fn ddon_export::font::export(&ddon_schema::gui_font::GuiFont, &str, &[ddon_schema::texture::Texture], ddon_schema_api::Layout) -> core::result::Result<ddon_export::font::Exported, ddon_export::font::FontError>
+pub fn ddon_export::font::import(&[u8], &[u8], &ddon_export::font::PageFiles<'_>, ddon_schema_api::Layout) -> core::result::Result<ddon_export::font::Imported, ddon_export::font::FontError>
+pub fn ddon_export::font::page_textures(&ddon_schema::gui_font::GuiFont) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, ddon_export::font::FontError>
+pub fn ddon_export::font::pages(&ddon_schema::gui_font::GuiFont, &[ddon_schema::texture::Texture], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::font::FontPage>, ddon_export::font::FontError>
+pub fn ddon_export::font::sidecar_class(&[u8]) -> core::result::Result<core::option::Option<alloc::string::String>, ddon_export::font::FontError>
+pub type ddon_export::font::TextureReader<'a> = (dyn core::ops::function::Fn(&str) -> core::result::Result<core::option::Option<alloc::vec::Vec<u8>>, alloc::string::String> + 'a)
+pub mod ddon_export::sound
+pub enum ddon_export::sound::DecodeError
+pub ddon_export::sound::DecodeError::Codec(alloc::string::String)
+pub ddon_export::sound::DecodeError::Missing(&'static str)
+pub ddon_export::sound::DecodeError::Read(alloc::string::String)
+pub ddon_export::sound::DecodeError::Shape(&'static str)
+pub ddon_export::sound::DecodeError::Tag(u16)
+pub ddon_export::sound::DecodeError::Vorbis(alloc::string::String)
+pub struct ddon_export::sound::Pcm
+pub ddon_export::sound::Pcm::channels: u16
+pub ddon_export::sound::Pcm::encoding: &'static str
+pub ddon_export::sound::Pcm::sample_rate: u32
+pub ddon_export::sound::Pcm::samples: alloc::vec::Vec<i16>
+pub struct ddon_export::sound::SngwReader<R>
+impl<R: alloc::io::read::Read> ddon_export::sound::SngwReader<R>
+pub const fn ddon_export::sound::SngwReader<R>::new(R) -> Self
+impl<R: alloc::io::read::Read> alloc::io::read::Read for ddon_export::sound::SngwReader<R>
+pub fn ddon_export::sound::SngwReader<R>::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
+pub struct ddon_export::sound::StreamBlocks<'s>
+impl<'s> ddon_export::sound::StreamBlocks<'s>
+pub fn ddon_export::sound::StreamBlocks<'s>::new<R: alloc::io::read::Read + core::marker::Send + core::marker::Sync + 's>(R) -> core::result::Result<Self, ddon_export::sound::DecodeError>
+impl core::iter::traits::iterator::Iterator for ddon_export::sound::StreamBlocks<'_>
+pub type ddon_export::sound::StreamBlocks<'_>::Item = core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
+pub fn ddon_export::sound::StreamBlocks<'_>::next(&mut self) -> core::option::Option<Self::Item>
+pub struct ddon_export::sound::WaveBlocks<R>
+impl<'a> ddon_export::sound::WaveBlocks<&'a [u8]>
+pub fn ddon_export::sound::WaveBlocks<&'a [u8]>::of_wave(&'a ddon_schema::wave::Wave) -> core::result::Result<Self, ddon_export::sound::DecodeError>
+impl<R: alloc::io::read::Read> ddon_export::sound::WaveBlocks<R>
+pub const fn ddon_export::sound::WaveBlocks<R>::channels(&self) -> u16
+pub const fn ddon_export::sound::WaveBlocks<R>::encoding(&self) -> &'static str
+pub fn ddon_export::sound::WaveBlocks<R>::new(&[u8], R) -> core::result::Result<Self, ddon_export::sound::DecodeError>
+pub const fn ddon_export::sound::WaveBlocks<R>::sample_rate(&self) -> u32
+impl<R: alloc::io::read::Read> core::iter::traits::iterator::Iterator for ddon_export::sound::WaveBlocks<R>
+pub type ddon_export::sound::WaveBlocks<R>::Item = core::result::Result<alloc::vec::Vec<i16>, ddon_export::sound::DecodeError>
+pub fn ddon_export::sound::WaveBlocks<R>::next(&mut self) -> core::option::Option<Self::Item>
+pub fn ddon_export::sound::decode(&ddon_schema::wave::Wave) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
+pub fn ddon_export::sound::decode_stream(&ddon_schema::sound_source_ogg::OggVorbis) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
+pub mod ddon_export::texture
+pub enum ddon_export::texture::ConvertError
+pub ddon_export::texture::ConvertError::Codec(alloc::string::String)
+pub ddon_export::texture::ConvertError::Coverage(&'static str)
+pub ddon_export::texture::ConvertError::Cube
+pub ddon_export::texture::ConvertError::DdsData
+pub ddon_export::texture::ConvertError::DdsData::expected: usize
+pub ddon_export::texture::ConvertError::DdsData::found: usize
+pub ddon_export::texture::ConvertError::DdsFormat
+pub ddon_export::texture::ConvertError::DdsFormat::expected: image_dds::ImageFormat
+pub ddon_export::texture::ConvertError::DdsFormat::found: image_dds::ImageFormat
+pub ddon_export::texture::ConvertError::DdsFormat::name: &'static str
+pub ddon_export::texture::ConvertError::Empty
+pub ddon_export::texture::ConvertError::Format(u8)
+pub ddon_export::texture::ConvertError::Layers
+pub ddon_export::texture::ConvertError::Layers::expected: u8
+pub ddon_export::texture::ConvertError::Layers::found: usize
+pub ddon_export::texture::ConvertError::Layers::what: &'static str
+pub ddon_export::texture::ConvertError::Mip
+pub ddon_export::texture::ConvertError::Mip::levels: u32
+pub ddon_export::texture::ConvertError::Mip::mip: u32
+pub ddon_export::texture::ConvertError::NoEncoder(&'static str)
+pub ddon_export::texture::ConvertError::NotCube
+pub ddon_export::texture::ConvertError::PngSize
+pub ddon_export::texture::ConvertError::PngSize::expected: ddon_export::texture::Extent
+pub ddon_export::texture::ConvertError::PngSize::found: ddon_export::texture::Extent
+pub ddon_export::texture::ConvertError::PngSize::layer: usize
+pub ddon_export::texture::ConvertError::Ps4Block
+pub ddon_export::texture::ConvertError::Ps4Block::gnm: &'static str
+pub ddon_export::texture::ConvertError::Ps4Block::name: &'static str
+pub ddon_export::texture::ConvertError::Size
+pub ddon_export::texture::ConvertError::Size::expected: usize
+pub ddon_export::texture::ConvertError::Size::found: usize
+pub ddon_export::texture::ConvertError::Size::index: usize
+pub ddon_export::texture::ConvertError::Version(u16)
+pub ddon_export::texture::ConvertError::Volume(u16)
+pub enum ddon_export::texture::Coverage
+pub ddon_export::texture::Coverage::Alpha
+pub ddon_export::texture::Coverage::Colour
+pub enum ddon_export::texture::Fidelity
+pub ddon_export::texture::Fidelity::Encoded
+pub ddon_export::texture::Fidelity::Inferred
+pub ddon_export::texture::Fidelity::Stored
+pub ddon_export::texture::Fidelity::Unchanged
+impl core::fmt::Display for ddon_export::texture::Fidelity
+pub fn ddon_export::texture::Fidelity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ddon_export::texture::Picture<'a>
+pub ddon_export::texture::Picture::Dds(&'a [u8])
+pub ddon_export::texture::Picture::Png(ddon_export::texture::Pngs<'a>)
+pub enum ddon_export::texture::Transform
+pub ddon_export::texture::Transform::Grayscale
+pub ddon_export::texture::Transform::None
+pub ddon_export::texture::Transform::NormalXy
+pub ddon_export::texture::Transform::YCoCg
+pub struct ddon_export::texture::Extent
+pub ddon_export::texture::Extent::height: u32
+pub ddon_export::texture::Extent::width: u32
+impl core::fmt::Display for ddon_export::texture::Extent
+pub fn ddon_export::texture::Extent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_export::texture::Imported
+pub ddon_export::texture::Imported::fidelity: ddon_export::texture::Fidelity
+pub ddon_export::texture::Imported::format: &'static str
+pub ddon_export::texture::Imported::texture: ddon_schema::texture::Texture
+pub struct ddon_export::texture::MtFormat
+pub ddon_export::texture::MtFormat::code: u8
+pub ddon_export::texture::MtFormat::image: image_dds::ImageFormat
+pub ddon_export::texture::MtFormat::name: &'static str
+pub ddon_export::texture::MtFormat::transform: ddon_export::texture::Transform
+impl ddon_export::texture::MtFormat
+pub fn ddon_export::texture::MtFormat::of(u8) -> core::option::Option<Self>
+pub fn ddon_export::texture::MtFormat::of_header(&ddon_schema::texture::Header, ddon_schema_api::Layout) -> core::result::Result<Self, ddon_export::texture::ConvertError>
+pub struct ddon_export::texture::PixelHash(pub alloc::string::String)
+impl ddon_export::texture::PixelHash
+pub fn ddon_export::texture::PixelHash::of(&image::images::buffer::RgbaImage) -> Self
+pub struct ddon_export::texture::Pixels
+pub ddon_export::texture::Pixels::format: ddon_export::texture::MtFormat
+impl ddon_export::texture::Pixels
+pub fn ddon_export::texture::Pixels::dds(&self) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::Pixels::images(&self, u32) -> core::result::Result<alloc::vec::Vec<image::images::buffer::RgbaImage>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::Pixels::images_as(&self, u32, ddon_export::texture::Coverage) -> core::result::Result<alloc::vec::Vec<image::images::buffer::RgbaImage>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::Pixels::of(&ddon_schema::texture::Image, ddon_schema_api::Layout) -> core::result::Result<Self, ddon_export::texture::ConvertError>
+pub struct ddon_export::texture::Pngs<'a>
+pub ddon_export::texture::Pngs::coverage: ddon_export::texture::Coverage
+pub ddon_export::texture::Pngs::files: &'a [alloc::vec::Vec<u8>]
+pub ddon_export::texture::Pngs::recorded: &'a [core::option::Option<ddon_export::texture::PixelHash>]
+pub fn ddon_export::texture::codec(impl core::fmt::Display) -> ddon_export::texture::ConvertError
+pub fn ddon_export::texture::decode_png(&[u8]) -> core::result::Result<image::images::buffer::RgbaImage, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::encode_png(&image::images::buffer::RgbaImage) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub const fn ddon_export::texture::image_of(&ddon_schema::texture::Texture) -> core::result::Result<&ddon_schema::texture::Image, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::import(ddon_export::texture::Picture<'_>, &ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<ddon_export::texture::Imported, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::to_dds(&ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::to_png(&ddon_schema::texture::Texture, ddon_schema_api::Layout, u32, ddon_export::texture::Coverage) -> core::result::Result<alloc::vec::Vec<alloc::vec::Vec<u8>>, ddon_export::texture::ConvertError>

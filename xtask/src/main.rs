@@ -274,7 +274,7 @@ fn doc(root: &Path) -> Result<()> {
     )
 }
 
-/// Each library crate's public API, from `cargo public-api`, written into its snapshot or
+/// Each library crate's public API with every feature on, from `cargo public-api`, written into its snapshot or
 /// checked against it.
 fn public_api(root: &Path, mode: Mode) -> Result<()> {
     use xtask::public_api::{CRATES, SNAPSHOT_DIR, compare, report};
@@ -283,7 +283,7 @@ fn public_api(root: &Path, mode: Mode) -> Result<()> {
     for krate in CRATES {
         let current = listed(
             root,
-            &["public-api", "-p", krate, "-sss"].map(str::to_owned),
+            &["public-api", "-p", krate, "--all-features", "-sss"].map(str::to_owned),
         )
         .context("`cargo public-api` lists the API; install it with `cargo install --locked cargo-public-api`")?;
         let path = dir.join(format!("{krate}.txt"));
