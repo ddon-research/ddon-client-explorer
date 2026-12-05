@@ -1,0 +1,60 @@
+# ddon-gui
+
+`ddon-client-explorer-gui`, the window over a Dragon's Dogma Online client folder or one
+archive. It is built from this repository and not published.
+
+```sh
+cargo run --release --locked -p ddon-gui
+```
+
+## What it shows
+
+- **The resource tree** of every archive's records, read from the archives' tables alone, with
+  filters by class, archive, path glob and text. A client folder's index is kept in a cache
+  file under the user's local application data
+  (`ddon-client-explorer/index/<the folder's path>.idx`), and a later start reads it and checks
+  the archives against it in the background.
+- **Text:** the selected record as a JSON document, its values named from the client's own
+  files, and a shader package's programs as HLSL. **Copy text** puts the document on the
+  clipboard.
+- **2D:** a texture (rTexture) decoded to RGBA, with a picker for its mip level and its array
+  layer or cube face; a GUI font (rGUIFont) as its pages, each found by the path the font
+  names, with its glyphs' boxes drawn over the page. The image sits over an alpha
+  checkerboard. The wheel zooms, a drag pans, and **Fit** and **1:1** set the zoom. It is
+  filtered nearest or linear, and the R, G, B and A toggles take a channel out (alpha shows
+  as opaque). A format the library does not decode, a version kept as bytes or a page the
+  client does not hold shows its reason.
+- **Fields:** the record's class, its fields with their offsets and widths.
+- **Hex:** its decoded bytes, 4 KiB a page.
+- **Dependencies:** the resources it names, each found through the client's routes, one level
+  at a time.
+- **Notes:** free text.
+
+The command palette (Ctrl+Shift+P, or Ctrl+P for paths alone) runs a command or jumps to a
+record.
+
+## Opening
+
+- `DDON_CLIENT_DIR` names a client folder (its `nativePC` folder or the `rom` folder inside)
+  opened at start.
+- **Open client folder** and **Open archive** pick one; a folder or an `.arc` file dropped on
+  the window opens too.
+- **Open translation** picks a translation's CSV (columns `MsgJp`, `MsgEn`, `GmdPath`,
+  `ArcPath` and `ReadIndex`). Each name the Text tab takes from a message file then carries the
+  translation's Japanese and English text of that message, and the status bar names the file
+  and its message count, or why it did not read.
+
+The window reads the client and never writes to its folder.
+
+## Start
+
+The release build on the Windows client 02030004 (`DDON_CLIENT_DIR=D:/DDON_02030004/nativePC`,
+317,558 records shown), measured 2026-12-05 on a Ryzen 9 9950X3D:
+
+| Start | First frame | Tree shown | Peak working set |
+|---|---|---|---|
+| No index cache: every archive's table read, the cache written | 49 ms | 61.8 s | 1,593 MiB |
+| From the index cache, then its check of the archives | 2 ms | 4.3 to 5.1 s | 454 to 456 MiB |
+
+The first frame comes before the index: the tree's pane shows the indexing until it is ready.
+The binary writes both times to the standard error (`first frame: … ms`, `tree shown: … ms`).

@@ -1,0 +1,16 @@
+//! The window over a synthetic client: opening it from the cache or the source, the tree's
+//! filters, the reads a selection makes, and the window driven by its accessible labels.
+
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+mod common;
+mod drawn;
+mod driven;
+mod filters;
+mod opening;
+mod picture;
+mod reads;
+mod translation;

@@ -1,0 +1,25 @@
+//! The window over a Dragon's Dogma Online client: a client folder or one archive, its
+//! resource tree with filters, and tabs showing a record as text, its class's fields, its
+//! bytes and the resources it names.
+//!
+//! Everything here reads the client through the library's ports: the tree from the archive
+//! index, a record's bytes from one read of its stored bytes when it is selected. The
+//! composition root (the binary) holds the platform: the window, the file pickers, the fonts,
+//! the cache file and the environment.
+//!
+//! - [`client`]: a client to open, and its index from the cache or the source.
+//! - [`tree`]: the tree's records, filters and rows.
+//! - [`content`]: what the tabs show of a record.
+//! - [`palette`]: the command palette's matches.
+//! - [`picture`]: what the 2D tab shows of a texture or a font, and how it is viewed.
+//! - [`state`]: the window's state and its jobs.
+//! - [`ui`]: the window drawn.
+
+pub mod client;
+pub mod content;
+pub mod palette;
+pub mod picture;
+pub mod state;
+pub mod tree;
+pub mod ui;
+mod view2d;

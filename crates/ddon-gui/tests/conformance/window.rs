@@ -1,0 +1,163 @@
+//! The window over the client folder: its index from a cache, then one texture's and one
+//! message file's text, each read from its own record, and one texture and one font drawn
+//! in the 2D tab.
+
+use ddon_client::container::Cipher;
+use ddon_client_fs::{ClientFolder, FsSource};
+use ddon_client_test::conformance::rom;
+use ddon_gui::client::{self, CacheFile, CacheState, Client};
+use ddon_gui::state::{Opening, State};
+use ddon_gui::tree::{Filter, Tree};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+fn client(cache: &Path) -> Client {
+    let dirs = match ClientFolder::from_env() {
+        ClientFolder::Available(dirs) => Some(dirs),
+        ClientFolder::Unavailable(_) => None,
+    }
+    .expect("the folder resolves");
+    let read: PathBuf = cache.to_path_buf();
+    let write: PathBuf = cache.to_path_buf();
+    Client {
+        name: dirs.install().display().to_string(),
+        source: Arc::new(FsSource::client(&dirs)),
+        build: dirs
+            .build(|path| std::fs::read(path), None)
+            .expect("the build reads"),
+        version: dirs.version_list(|path| std::fs::read(path)),
+        cache: Some(CacheFile {
+            read: Box::new(move || std::fs::read(&read)),
+            write: Box::new(move |bytes| std::fs::write(&write, bytes)),
+        }),
+    }
+}
+
+/// The state with `client` open, its jobs run at once, its rescan left out.
+fn opened(client: Client) -> State {
+    let mut state = State::new(Arc::new(|job| job()), Arc::new(|| {})).expect("the cipher keys");
+    state.open(client);
+    state.receive();
+    state
+}
+
+#[test]
+fn the_tree_opens_from_the_cache_and_a_texture_and_a_message_read_as_text() {
+    if rom().is_none() {
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let cache = scratch.path().join("index.idx");
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let first = Instant::now();
+    let built = client::open(&client(&cache), &cipher).expect("the folder lists");
+    eprintln!(
+        "conformance: window: index built and cached in {:.1} s: {}",
+        first.elapsed().as_secs_f64(),
+        built.state
+    );
+    drop(built);
+    let cached = Instant::now();
+    let from_cache = client::open(&client(&cache), &cipher).expect("the cache's archives stat");
+    let tree = Tree::of(&from_cache.index);
+    eprintln!(
+        "conformance: window: tree from the cache in {:.1} s: {}, {} records kept",
+        cached.elapsed().as_secs_f64(),
+        from_cache.state,
+        tree.entries.len()
+    );
+    assert!(matches!(from_cache.state, CacheState::Cached { .. }));
+    drop((from_cache, tree));
+    let start = Instant::now();
+    let mut state = opened(client(&cache));
+    eprintln!(
+        "conformance: window: tree from the cache and its rescan in {:.1} s: {:?}",
+        start.elapsed().as_secs_f64(),
+        state.cache
+    );
+    assert!(matches!(state.opening, Opening::Open(_)));
+    assert!(matches!(state.cache, Some(CacheState::Rescanned { .. })));
+    for (class, text) in [("rTexture", ""), ("rGUIMessage", "")] {
+        let filter = Filter {
+            class: Some(class.to_owned()),
+            text: text.to_owned(),
+            ..Filter::default()
+        };
+        let pass = Instant::now();
+        let matching = state.tree.matching(&filter).expect("the filter applies");
+        eprintln!(
+            "conformance: window: {class} filter over {} records: {} kept in {} ms",
+            state.tree.entries.len(),
+            matching.len(),
+            pass.elapsed().as_millis()
+        );
+        let at = *matching.first().expect("the class has a record");
+        state.select(at);
+        state.receive();
+        state.want_text();
+        state.receive();
+        let entry = &state.tree.entries[at];
+        let shown = state.text.clone().expect("the text is read");
+        eprintln!(
+            "conformance: window: {} ({} stored bytes): text {}",
+            entry.slashed(),
+            entry.holder.info.datasize,
+            shown.as_ref().map_or_else(
+                |why| format!("refused: {why}"),
+                |text| format!("{} bytes", text.len())
+            )
+        );
+        assert!(shown.is_ok(), "{shown:?}");
+    }
+    let everything = Filter {
+        text: "a".to_owned(),
+        glob: "**/*.tex".to_owned(),
+        ..Filter::default()
+    };
+    let pass = Instant::now();
+    let kept = state
+        .tree
+        .matching(&everything)
+        .expect("the filter applies");
+    eprintln!(
+        "conformance: window: glob and text filter: {} kept in {} ms",
+        kept.len(),
+        pass.elapsed().as_millis()
+    );
+    for (class, glob) in [("rTexture", "ui/**/*.tex"), ("rGUIFont", "**/*.gfd")] {
+        let filter = Filter {
+            class: Some(class.to_owned()),
+            glob: glob.to_owned(),
+            ..Filter::default()
+        };
+        let matching = state.tree.matching(&filter).expect("the filter applies");
+        let at = *matching.first().expect("the class has a record");
+        let pass = Instant::now();
+        state.select(at);
+        state.receive();
+        state.want_picture();
+        state.receive();
+        let entry = state.tree.entries[at].slashed();
+        let picture = state
+            .picture
+            .clone()
+            .expect("the picture is read")
+            .expect("the 2D tab shows the class")
+            .map_err(|why| format!("{entry}: {why}"))
+            .expect("the picture decodes");
+        let (_, images) = state.images.clone().expect("the level is decoded");
+        let images = images
+            .map_err(|why| format!("{entry}: {why}"))
+            .expect("the level decodes");
+        eprintln!(
+            "conformance: window: 2D {entry}: {}, {} images, the first {}x{}, in {} ms",
+            picture.summary(),
+            images.len(),
+            images[0].width,
+            images[0].height,
+            pass.elapsed().as_millis()
+        );
+        assert!(images.iter().all(|image| !image.pixels.is_empty()));
+    }
+}

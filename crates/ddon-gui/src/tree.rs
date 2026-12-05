@@ -1,0 +1,280 @@
+//! The resource tree: the index's records whose extension names a class, sorted by path, with
+//! the records of every other extension counted; the filters over them; and the rows a
+//! window draws, folders collapsed or open.
+
+use ddon_client::catalog;
+use ddon_client::dti;
+use ddon_client::index::{ArchiveIndex, Holder};
+use globset::{Glob, GlobMatcher};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One record of the tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// The record's path in its archive, `\` between folders, without the extension.
+    pub path: String,
+    /// The extension its type names.
+    pub extension: String,
+    /// The class of that extension.
+    pub class: &'static str,
+    /// The archive that holds it, by its place in [`Tree::archives`].
+    pub archive: usize,
+    /// The record in the index.
+    pub holder: Holder,
+}
+
+impl Entry {
+    /// The record's file name: the last part of its path with its extension.
+    pub fn name(&self) -> String {
+        let last = self.path.rsplit('\\').next().unwrap_or(&self.path);
+        format!("{last}.{}", self.extension)
+    }
+
+    /// The path with `/` between folders and the extension, as a glob matches it.
+    pub fn slashed(&self) -> String {
+        format!("{}.{}", self.path.replace('\\', "/"), self.extension)
+    }
+}
+
+/// The records a tree shows, and those it leaves out.
+#[derive(Debug, Clone, Default)]
+pub struct Tree {
+    /// The records whose extension names a class, sorted by path, extension and archive.
+    pub entries: Vec<Entry>,
+    /// Every archive of the index, by name.
+    pub archives: Vec<String>,
+    /// The records left out, counted by extension.
+    pub skipped: BTreeMap<String, usize>,
+}
+
+impl Tree {
+    /// The tree of `index`.
+    pub fn of(index: &ArchiveIndex) -> Self {
+        let archives: Vec<String> = index.archives().into_iter().map(str::to_owned).collect();
+        let place: BTreeMap<&str, usize> = archives
+            .iter()
+            .enumerate()
+            .map(|(at, name)| (name.as_str(), at))
+            .collect();
+        let tree = index.tree_entries();
+        let mut entries: Vec<Entry> = tree
+            .kept
+            .iter()
+            .filter_map(|holder| {
+                let extension = dti::extension_of(holder.info.type_id);
+                let class = catalog::by_extension(&extension)?.class;
+                Some(Entry {
+                    path: holder.info.path_text(),
+                    extension,
+                    class,
+                    archive: place.get(index.archive_of(holder)).copied().unwrap_or(0),
+                    holder: **holder,
+                })
+            })
+            .collect();
+        entries.sort_by(|a, b| {
+            (&a.path, &a.extension, a.archive).cmp(&(&b.path, &b.extension, b.archive))
+        });
+        Self {
+            entries,
+            archives,
+            skipped: tree.skipped,
+        }
+    }
+
+    /// The classes of the tree's records, sorted.
+    pub fn classes(&self) -> Vec<&'static str> {
+        let classes: BTreeSet<&'static str> =
+            self.entries.iter().map(|entry| entry.class).collect();
+        classes.into_iter().collect()
+    }
+
+    /// The records `filter` keeps, by their place in [`Tree::entries`].
+    ///
+    /// # Errors
+    ///
+    /// The filter's glob does not parse.
+    pub fn matching(&self, filter: &Filter) -> Result<Vec<usize>, globset::Error> {
+        let matcher = Matcher::of(filter, &self.archives)?;
+        Ok(self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| matcher.keeps(entry))
+            .map(|(at, _)| at)
+            .collect())
+    }
+
+    /// The rows of the records `matching` keeps: each folder once, before its contents, and a
+    /// record only where every folder above it is open. Every folder is open where `open` is
+    /// [`Folders::AllOpen`].
+    pub fn rows(&self, matching: &[usize], open: &Folders) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let mut stack: Vec<&str> = Vec::new();
+        for &at in matching {
+            let Some(entry) = self.entries.get(at) else {
+                continue;
+            };
+            let parts: Vec<&str> = entry.path.split('\\').collect();
+            let folders = &parts[..parts.len().saturating_sub(1)];
+            let common = stack
+                .iter()
+                .zip(folders)
+                .take_while(|(a, b)| a == b)
+                .count();
+            stack.truncate(common);
+            for (depth, folder) in folders.iter().enumerate().skip(common) {
+                stack.push(folder);
+                let path = stack.join("\\");
+                if open.shown(&stack[..depth]) {
+                    let is_open = open.is_open(&path);
+                    rows.push(Row::Folder {
+                        path,
+                        depth,
+                        open: is_open,
+                    });
+                }
+            }
+            if open.shown(folders) {
+                rows.push(Row::Entry {
+                    entry: at,
+                    depth: folders.len(),
+                });
+            }
+        }
+        rows
+    }
+}
+
+/// Which folders are open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Folders {
+    /// Every folder, as a filter shows its matches.
+    AllOpen,
+    /// Only these, by path.
+    Open(BTreeSet<String>),
+}
+
+impl Folders {
+    fn is_open(&self, path: &str) -> bool {
+        match self {
+            Self::AllOpen => true,
+            Self::Open(open) => open.contains(path),
+        }
+    }
+
+    /// Whether every folder of `folders` (a path's first parts) is open.
+    fn shown(&self, folders: &[&str]) -> bool {
+        match self {
+            Self::AllOpen => true,
+            Self::Open(open) => {
+                (1..=folders.len()).all(|depth| open.contains(&folders[..depth].join("\\")))
+            }
+        }
+    }
+}
+
+/// One row of the tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Row {
+    /// A folder: its path, how deep it is and whether it is open.
+    Folder {
+        /// The folder's path, `\` between folders.
+        path: String,
+        /// The folders above it.
+        depth: usize,
+        /// Whether its contents are shown.
+        open: bool,
+    },
+    /// A record, by its place in [`Tree::entries`].
+    Entry {
+        /// The record's place.
+        entry: usize,
+        /// The folders above it.
+        depth: usize,
+    },
+}
+
+/// What the tree keeps: every part that is set must match.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Filter {
+    /// The class, by name.
+    pub class: Option<String>,
+    /// The archive, by name.
+    pub archive: Option<String>,
+    /// A glob over the path with `/` between folders and the extension (`obj/**/*.tex`).
+    pub glob: String,
+    /// A part of the path, in any case.
+    pub text: String,
+}
+
+impl Filter {
+    /// Whether the filter keeps every record.
+    pub fn is_empty(&self) -> bool {
+        self.class.is_none()
+            && self.archive.is_none()
+            && self.glob.is_empty()
+            && self.text.is_empty()
+    }
+}
+
+/// A filter made ready to test records.
+struct Matcher {
+    class: Option<String>,
+    archive: Wanted,
+    glob: Option<GlobMatcher>,
+    text: Vec<u8>,
+}
+
+/// The archive a filter keeps.
+#[derive(Clone, Copy)]
+enum Wanted {
+    /// Every archive.
+    Any,
+    /// The archive at this place.
+    Only(usize),
+    /// None: the filter names an archive the tree does not hold.
+    Nothing,
+}
+
+impl Matcher {
+    fn of(filter: &Filter, archives: &[String]) -> Result<Self, globset::Error> {
+        let glob = if filter.glob.is_empty() {
+            None
+        } else {
+            Some(Glob::new(&filter.glob)?.compile_matcher())
+        };
+        Ok(Self {
+            class: filter.class.clone(),
+            archive: filter.archive.as_ref().map_or(Wanted::Any, |name| {
+                archives
+                    .iter()
+                    .position(|archive| archive == name)
+                    .map_or(Wanted::Nothing, Wanted::Only)
+            }),
+            glob,
+            text: filter.text.as_bytes().to_vec(),
+        })
+    }
+
+    fn keeps(&self, entry: &Entry) -> bool {
+        self.class.as_ref().is_none_or(|class| class == entry.class)
+            && match self.archive {
+                Wanted::Any => true,
+                Wanted::Only(archive) => archive == entry.archive,
+                Wanted::Nothing => false,
+            }
+            && self
+                .glob
+                .as_ref()
+                .is_none_or(|glob| glob.is_match(entry.slashed()))
+            && (self.text.is_empty() || contains_ignoring_case(&entry.path, &self.text))
+    }
+}
+
+/// Whether `text` holds `part`, ASCII letters in either case.
+fn contains_ignoring_case(text: &str, part: &[u8]) -> bool {
+    text.as_bytes()
+        .windows(part.len())
+        .any(|window| window.eq_ignore_ascii_case(part))
+}

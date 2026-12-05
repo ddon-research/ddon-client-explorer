@@ -1,0 +1,256 @@
+//! The 2D tab drawn: the picture's pickers and toggles, then its image over an alpha
+//! checkerboard, zoomed with the wheel and panned by dragging, a font's glyph boxes over it.
+//! The image is uploaded once and again only when what it shows changes.
+
+use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
+use crate::state::State;
+use eframe::egui::accesskit::Role;
+use eframe::egui::{
+    self, Color32, ColorImage, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Ui, Vec2, WidgetInfo,
+};
+use std::sync::Arc;
+
+/// What the uploaded texture shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Shown {
+    /// The decoded level's images, by their allocation.
+    images: usize,
+    layer: usize,
+    channels: Channels,
+    filtering: Filtering,
+}
+
+/// The texture the tab draws, and how many times one was uploaded.
+#[derive(Default)]
+pub(crate) struct Upload {
+    shown: Option<Shown>,
+    handle: Option<TextureHandle>,
+    count: usize,
+}
+
+impl Upload {
+    /// How many images were uploaded.
+    pub(crate) const fn count(&self) -> usize {
+        self.count
+    }
+
+    /// The texture of `image` as `shown` asks, uploaded where it is not yet.
+    fn texture(&mut self, ui: &Ui, shown: Shown, image: &Rgba) -> TextureHandle {
+        if let (Some(handle), true) = (&self.handle, self.shown == Some(shown)) {
+            return handle.clone();
+        }
+        let shown_image = shown.channels.apply(image);
+        let size = [
+            usize::try_from(shown_image.width).unwrap_or(0),
+            usize::try_from(shown_image.height).unwrap_or(0),
+        ];
+        let colour = ColorImage::from_rgba_unmultiplied(size, &shown_image.pixels);
+        let options = match shown.filtering {
+            Filtering::Nearest => TextureOptions::NEAREST,
+            Filtering::Linear => TextureOptions::LINEAR,
+        };
+        let handle = ui.ctx().load_texture("2d", colour, options);
+        self.count += 1;
+        self.shown = Some(shown);
+        self.handle = Some(handle.clone());
+        handle
+    }
+}
+
+/// The 2D tab.
+pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
+    let Some(selected) = &state.selected else {
+        ui.label("No record selected");
+        return;
+    };
+    let class = selected.entry.class;
+    if !picture::shows(class) {
+        ui.label(format!(
+            "No 2D view of {class}: it shows {}",
+            picture::CLASSES.join(" and ")
+        ));
+        return;
+    }
+    state.want_picture();
+    let picture: Arc<Picture> = match &state.picture {
+        None | Some(None) => {
+            ui.spinner();
+            return;
+        }
+        Some(Some(Err(why))) => {
+            ui.label(format!("Refused: {why}"));
+            return;
+        }
+        Some(Some(Ok(picture))) => Arc::clone(picture),
+    };
+    ui.label(picture.summary());
+    let images = match &state.images {
+        Some((_, Ok(images))) => Some(Arc::clone(images)),
+        Some((_, Err(why))) => {
+            let why = why.clone();
+            let _ = controls(state, &picture, 0, None, ui);
+            ui.label(format!("Refused: {why}"));
+            return;
+        }
+        None => None,
+    };
+    let count = images.as_ref().map_or(0, |images| images.len());
+    let fit = controls(state, &picture, count, images.as_deref(), ui);
+    let Some(images) = images else {
+        ui.spinner();
+        return;
+    };
+    let Some(image) = images.get(state.view.layer) else {
+        ui.label("No such layer");
+        return;
+    };
+    let shown = Shown {
+        images: Arc::as_ptr(&images).addr(),
+        layer: state.view.layer,
+        channels: state.view.channels,
+        filtering: state.view.filtering,
+    };
+    let texture = upload.texture(ui, shown, image);
+    canvas(&mut state.view, &picture, image, &texture, fit, ui);
+}
+
+/// The level and layer pickers, filtering, channels, glyph boxes, and the zoom's buttons;
+/// whether the image is to fit the canvas.
+fn controls(
+    state: &mut State,
+    picture: &Picture,
+    layers: usize,
+    images: Option<&Vec<Rgba>>,
+    ui: &mut Ui,
+) -> bool {
+    let mut level = state.view.level;
+    let mut fit = false;
+    ui.horizontal(|ui| {
+        if picture.levels() > 1 {
+            egui::ComboBox::from_label("Level")
+                .selected_text(level.to_string())
+                .show_ui(ui, |ui| {
+                    for at in 0..picture.levels() {
+                        ui.selectable_value(&mut level, at, at.to_string());
+                    }
+                });
+        }
+        if layers > 1 {
+            let view = &mut state.view;
+            egui::ComboBox::from_label("Layer")
+                .selected_text(picture.layer_name(view.layer))
+                .show_ui(ui, |ui| {
+                    for at in 0..layers {
+                        ui.selectable_value(&mut view.layer, at, picture.layer_name(at));
+                    }
+                });
+        }
+        let view = &mut state.view;
+        ui.selectable_value(&mut view.filtering, Filtering::Nearest, "Nearest");
+        ui.selectable_value(&mut view.filtering, Filtering::Linear, "Linear");
+        ui.separator();
+        ui.checkbox(&mut view.channels.red, "R");
+        ui.checkbox(&mut view.channels.green, "G");
+        ui.checkbox(&mut view.channels.blue, "B");
+        ui.checkbox(&mut view.channels.alpha, "A");
+        if matches!(picture, Picture::Font(_)) {
+            ui.checkbox(&mut view.glyph_boxes, "Glyph boxes");
+        }
+        ui.separator();
+        if ui.button("1:1").clicked() {
+            view.zoom = 1.0;
+            view.pan = [0.0; 2];
+        }
+        fit = images.is_some() && ui.button("Fit").clicked();
+        ui.label(format!("{:.0}%", view.zoom * 100.0));
+    });
+    if level != state.view.level {
+        state.show_level(level);
+    }
+    fit
+}
+
+/// The checkerboard's square, in screen pixels.
+const CHECKER: f32 = 8.0;
+
+/// The image over its checkerboard, zoomed and panned, with the glyph boxes of a font's page.
+fn canvas(
+    view: &mut View,
+    picture: &Picture,
+    image: &Rgba,
+    texture: &TextureHandle,
+    fit: bool,
+    ui: &mut Ui,
+) {
+    let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+    if fit {
+        view.fit((image.width, image.height), [rect.width(), rect.height()]);
+    }
+    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Image"));
+    if response.dragged() {
+        let delta = response.drag_delta();
+        view.pan = [view.pan[0] + delta.x, view.pan[1] + delta.y];
+    }
+    if response.hovered() {
+        let scroll = ui.input(|input| input.smooth_scroll_delta.y);
+        if scroll != 0.0 {
+            view.zoom_by((scroll / 200.0).exp());
+        }
+    }
+    let size = Vec2::new(texels(image.width), texels(image.height)) * view.zoom;
+    let centre = rect.center() + Vec2::new(view.pan[0], view.pan[1]);
+    let placed = Rect::from_center_size(centre, size);
+    let painter = ui.painter_at(rect);
+    let visible = placed.intersect(rect);
+    if visible.is_positive() {
+        checkerboard(&painter, visible, placed.min);
+    }
+    painter.image(
+        texture.id(),
+        placed,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    if view.glyph_boxes {
+        let stroke = Stroke::new(1.0, Color32::from_rgb(255, 64, 160));
+        for glyph in picture.glyphs(view.layer) {
+            let min = placed.min + Vec2::new(texels(glyph.x), texels(glyph.y)) * view.zoom;
+            let size = Vec2::new(texels(glyph.width), texels(glyph.height)) * view.zoom;
+            painter.rect_stroke(
+                Rect::from_min_size(min, size),
+                0.0,
+                stroke,
+                StrokeKind::Inside,
+            );
+        }
+    }
+}
+
+/// Grey squares under `visible`, aligned to the image's corner `origin`.
+fn checkerboard(painter: &egui::Painter, visible: Rect, origin: Pos2) {
+    let (light, dark) = (Color32::from_gray(200), Color32::from_gray(150));
+    painter.rect_filled(visible, 0.0, light);
+    let first = |from: f32, to: f32| ((to - from) / CHECKER).floor();
+    let (column, row) = (
+        first(origin.x, visible.min.x),
+        first(origin.y, visible.min.y),
+    );
+    let odd = |at: f32| at.rem_euclid(2.0) != 0.0;
+    let mut y = origin.y + row * CHECKER;
+    let mut odd_row = odd(row);
+    while y < visible.max.y {
+        let mut x = origin.x + column * CHECKER;
+        let mut dark_square = odd_row != odd(column);
+        while x < visible.max.x {
+            if dark_square {
+                let square = Rect::from_min_size(Pos2::new(x, y), Vec2::splat(CHECKER));
+                painter.rect_filled(square.intersect(visible), 0.0, dark);
+            }
+            x += CHECKER;
+            dark_square = !dark_square;
+        }
+        y += CHECKER;
+        odd_row = !odd_row;
+    }
+}

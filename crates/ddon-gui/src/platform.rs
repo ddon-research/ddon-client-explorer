@@ -1,0 +1,154 @@
+//! The platform: the window's renderer and fonts, the pickers, the client folder's files, the
+//! index cache's place and the environment. Nothing below the composition root touches them.
+
+use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
+use ddon_gui::client::{CacheFile, Client};
+use ddon_gui::state::{Opener, Translating};
+use ddon_gui::ui::Request;
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// The window: wgpu on Direct3D 12 on Windows, the system's fonts behind egui's own so a
+/// message's Japanese text shows.
+pub(crate) fn options() -> eframe::NativeOptions {
+    let mut wgpu_setup = WgpuSetup::without_display_handle();
+    #[cfg(windows)]
+    if let WgpuSetup::CreateNew(create_new) = &mut wgpu_setup {
+        create_new.instance_descriptor.backends = wgpu::Backends::DX12;
+    }
+    eframe::NativeOptions {
+        renderer: eframe::Renderer::Wgpu,
+        wgpu_options: WgpuConfiguration {
+            wgpu_setup,
+            ..WgpuConfiguration::default()
+        },
+        system_font_fallback: true,
+        ..eframe::NativeOptions::default()
+    }
+}
+
+/// The client folder `DDON_CLIENT_DIR` names, opened at start; `None` without one.
+pub(crate) fn client_from_env() -> Option<Client> {
+    match ClientFolder::from_env() {
+        ClientFolder::Available(dirs) => Some(folder(&dirs)),
+        ClientFolder::Unavailable(_) => None,
+    }
+}
+
+/// Picks what `request` asks for and opens it, the picker and the reads on a thread of
+/// their own.
+pub(crate) fn pick(request: Request, opener: Opener) {
+    std::thread::spawn(move || {
+        let picked = match request {
+            Request::OpenFolder => rfd::FileDialog::new()
+                .set_title("Open a client folder")
+                .pick_folder(),
+            Request::OpenArchive => rfd::FileDialog::new()
+                .set_title("Open an archive")
+                .add_filter("Archive", &["arc"])
+                .pick_file(),
+            Request::OpenTranslation => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_title("Open a translation")
+                    .add_filter("Translation CSV", &["csv"])
+                    .pick_file()
+                {
+                    translate(&path, &opener);
+                }
+                return;
+            }
+        };
+        if let Some(path) = picked {
+            open(&path, &opener);
+        }
+    });
+}
+
+/// Opens the folder or archive dropped at `path`, on a thread of its own.
+pub(crate) fn open_path(path: PathBuf, opener: Opener) {
+    std::thread::spawn(move || open(&path, &opener));
+}
+
+/// Names the window's messages with the translation CSV at `path`.
+fn translate(path: &Path, opener: &Opener) {
+    let name = path.display().to_string();
+    let translating = match std::fs::read(path) {
+        Ok(bytes) => Translating::read(&name, &bytes),
+        Err(error) => Translating::Refused {
+            name,
+            why: error.to_string(),
+        },
+    };
+    opener.translate(translating);
+}
+
+fn open(path: &Path, opener: &Opener) {
+    if path.is_dir() {
+        let resolved = ClientFolder::resolve(Some(path.as_os_str().to_owned()), Path::is_dir);
+        if let ClientFolder::Available(dirs) = resolved {
+            opener.open(folder(&dirs));
+        }
+        return;
+    }
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    if let Ok(bytes) = std::fs::read(path) {
+        opener.open(Client::archive(&name, bytes));
+    }
+}
+
+/// The client folder `dirs`, its index cache under the user's local application data.
+fn folder(dirs: &ClientDirs) -> Client {
+    let version = dirs.version_list(|path| std::fs::read(path));
+    let build = dirs
+        .build(|path| std::fs::read(path), None)
+        .unwrap_or(ddon_client::ClientBuild {
+            platform: dirs.platform(),
+            number: None,
+        });
+    let cache = cache_path(&dirs.rom).map(|path| {
+        let read_path = path.clone();
+        CacheFile {
+            read: Box::new(move || std::fs::read(&read_path)),
+            write: Box::new(move |bytes| {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(&path, bytes)
+            }),
+        }
+    });
+    Client {
+        name: dirs.install().display().to_string(),
+        source: Arc::new(FsSource::client(dirs)),
+        build,
+        version,
+        cache,
+    }
+}
+
+/// The cache file of the folder `rom`: `ddon-client-explorer/index/<the folder's path, its
+/// separators and colon as `_`>.idx` under the local application data.
+fn cache_path(rom: &Path) -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_CACHE_HOME"))
+        .map(PathBuf::from)?;
+    let name: String = rom
+        .to_string_lossy()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Some(
+        base.join("ddon-client-explorer")
+            .join("index")
+            .join(format!("{name}.idx")),
+    )
+}
