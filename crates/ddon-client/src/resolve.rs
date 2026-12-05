@@ -161,6 +161,9 @@ pub struct Referenced {
 enum Mode {
     /// The file is read, and an indexed entry compared with the other holders.
     Compared,
+    /// The file is read, and the entry compared with the other holders wherever it is: a
+    /// screen's resource, which the game takes from what is loaded.
+    ComparedEverywhere,
     /// The file is read.
     Content,
     /// Only where the file is.
@@ -331,7 +334,7 @@ impl Resolver<'_> {
         }
         let walks = key.type_id().is_some_and(deps::names_references);
         let mode = if edge.as_ref().is_some_and(Edge::is_gui) {
-            Mode::Compared
+            Mode::ComparedEverywhere
         } else if walks {
             Mode::Content
         } else {
@@ -519,7 +522,7 @@ fn loose_file(source: &dyn ByteSource, file: &SourceName, reading: Mode) -> Look
     let shown = source.shown(file);
     Lookup {
         bytes: match reading {
-            Mode::Compared | Mode::Content => source
+            Mode::Compared | Mode::ComparedEverywhere | Mode::Content => source
                 .read(file)
                 .map_err(|error| format!("{shown}: {error}")),
             Mode::LocationOnly => not_read(),
@@ -617,7 +620,7 @@ impl ClientArchives<'_> {
     fn found(&self, holder: &Holder, reading: Mode) -> Lookup {
         let archive = self.index.archive_of(holder);
         let bytes = match reading {
-            Mode::Compared | Mode::Content => self
+            Mode::Compared | Mode::ComparedEverywhere | Mode::Content => self
                 .index
                 .read_entry(holder, self.source, self.cipher)
                 .map_err(|error| error.to_string()),
@@ -625,7 +628,8 @@ impl ClientArchives<'_> {
         };
         let is_own = self.own.is_some_and(|own| same_archive(own, archive));
         let differing = match (&bytes, reading) {
-            (Ok(content), Mode::Compared) => self.differing(holder, content),
+            (Ok(content), Mode::ComparedEverywhere) => self.differing(holder, content),
+            (Ok(content), Mode::Compared) if !is_own => self.differing(holder, content),
             _ => Vec::new(),
         };
         let origin = if is_own {
