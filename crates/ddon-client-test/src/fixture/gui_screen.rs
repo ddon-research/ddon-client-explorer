@@ -3,6 +3,7 @@
 //! the texture records its quads name.
 
 use ddon_client::Layout;
+use ddon_client::Text;
 use ddon_client::core::Resource;
 use ddon_client::dti::class_id;
 use ddon_client::gui::records::{
@@ -12,6 +13,7 @@ use ddon_client::gui::resources::Texture;
 use ddon_client::gui::sections::Sections;
 use ddon_client::gui::values::Value;
 use ddon_client::gui::{Gui, Screen};
+use ddon_client::shader::{BlendDesc, Effect, Object as StateObject, ObjectBody, Shader};
 
 const NONE: u32 = u32::MAX;
 
@@ -352,6 +354,40 @@ impl ScreenBuilder {
             .write(Layout::Pc)
             .expect("the screen writes")
     }
+}
+
+/// A PC effect file whose one object is `BSBlendAlpha` as `DDOShaderPackage.mfx` defines it
+/// (SrcAlpha, InvSrcAlpha, Add): the blend of a screen's `BlendState` 1, and of every mode
+/// drawn in a mode's place.
+pub fn blend_alpha_effect() -> Vec<u8> {
+    let desc = BlendDesc {
+        atc_enable: false,
+        blend_enable: 1,
+        blend_src: 4,
+        blend_dest: 5,
+        blend_op: 0,
+        blend_asrc: 1,
+        blend_adest: 0,
+        blend_aop: 0,
+        wmask: [15; 8],
+    };
+    Shader::V33(Effect {
+        shader_version: 0,
+        objects: vec![Some(StateObject {
+            name: Some(Text::from("BSBlendAlpha")),
+            sname: None,
+            kind: ddon_client::shader::BLEND,
+            attr: 0,
+            sindex: 0,
+            index: 0,
+            hash: u32::MAX,
+            body: ObjectBody::Blend(desc),
+        })],
+        string_pool: b"\0BSBlendAlpha\0".to_vec(),
+        fill: 0,
+    })
+    .write(Layout::Pc)
+    .expect("the effect file writes")
 }
 
 /// The last node of the list from `first`, each node's next through `next`; `None` for an

@@ -1,0 +1,95 @@
+//! A screen (`rGUI`) in the 2D tab: drawn at each frame of its `DEFAULT` sequence through
+//! `ddon_export::gui_raster::render`, the entry `gui render` draws with, so the tab shows what
+//! the command writes. Its resources are found as `gui deps` finds them with the screen's own
+//! archive first; its blend states are the effect file's (`usershader/DDOShaderPackage.mfx`).
+
+use crate::content::{Records, Selected, key_of};
+use crate::picture::{Layered, Picture, Rgba};
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::gui::Gui;
+use ddon_client::gui_scene::Request;
+use ddon_client::index::SourceName;
+use ddon_client::resolve::{ClientArchives, Resolver};
+use ddon_client::shader::Shader;
+use ddon_export::gui_raster;
+use std::sync::Arc;
+
+/// The effect file, under the native folder.
+const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
+/// The sequence the tab plays.
+const SEQUENCE: &str = "DEFAULT";
+
+/// The screen `selected` holds in `bytes`, its frames decoded on demand.
+///
+/// # Errors
+///
+/// Why it does not draw: a version with no layout here, an effect file that does not read.
+pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Picture, String> {
+    let gui = Gui::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
+    let Gui::V21f13(screen) = gui else {
+        return Err("a version with no layout here, kept as bytes".to_owned());
+    };
+    let sections = &screen.sections;
+    let frames = sections
+        .sequences
+        .iter()
+        .filter(|sequence| sections.string(sequence.name_offset) == Some(SEQUENCE.as_bytes()))
+        .map(|sequence| sequence.frame_count)
+        .max()
+        .unwrap_or(0);
+    let effect = records
+        .source
+        .read(&SourceName::Loose(EFFECT_FILE.to_owned()))
+        .map_err(|error| format!("{EFFECT_FILE}: {error}"))?;
+    let shader = Arc::new(
+        Shader::read(&effect, Layout::Pc).map_err(|error| format!("{EFFECT_FILE}: {error}"))?,
+    );
+    let size = screen
+        .view_size
+        .map(|side| u32::try_from(side).unwrap_or_default());
+    let records = records.clone();
+    let key = key_of(&selected.entry);
+    let own = selected.archive.clone();
+    Ok(Picture::Screen(Layered {
+        format: SEQUENCE.to_owned(),
+        size: (size[0], size[1]),
+        levels: frames + 1,
+        layers: 1,
+        cube: false,
+        decode: Arc::new(move |frame| {
+            let resolver = Resolver {
+                native: Some(records.source.as_ref()),
+                archives: Some(ClientArchives {
+                    index: &records.index,
+                    source: records.source.as_ref(),
+                    cipher: &records.cipher,
+                    own: Some(&own),
+                }),
+                ..Resolver::default()
+            };
+            let request = Request {
+                sequence: SEQUENCE.to_owned(),
+                frame: frame_number(frame),
+                size: None,
+                hidden: Vec::new(),
+            };
+            let rendered =
+                gui_raster::render(&resolver, &key, Some(&shader), &request, [0, 0, 0, 0])?;
+            let image = rendered.image;
+            Ok(vec![Rgba {
+                width: image.width(),
+                height: image.height(),
+                pixels: image.into_raw(),
+            }])
+        }),
+    }))
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a frame number is 24 bits, exact in a float"
+)]
+const fn frame_number(frame: u32) -> f32 {
+    frame as f32
+}

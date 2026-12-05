@@ -2,6 +2,9 @@
 //! anchoring by `Alignment`, `ResolutionAdjust` and `ReferencePosition`, the masks, the keyed
 //! parameters at a frame, a mirrored texture rectangle and the blend modes not read.
 
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::gui::Gui;
 use ddon_client::gui_scene::blend::BlendStates;
 use ddon_client::gui_scene::{Request, Scene, Step, scene};
 use ddon_client::shader::BlendDesc;
@@ -423,4 +426,29 @@ fn a_child_animation_root_draws_its_animation_in_its_frame() {
     let scene = scene(&builder.build(), &request(0.0, None), &blends());
     assert_eq!(drawn(&scene), ["bar"]);
     assert_eq!(bounds(&scene, 0), [11.0, 22.0, 15.0, 26.0]);
+}
+
+#[test]
+fn a_screen_written_and_read_back_draws_the_same() {
+    let built = || {
+        screen_with(&[], |builder, root| {
+            let object = builder.object(root, "a", "cGUIObjPolygon", &polygon(1.0, 2.0, 4.0, 0));
+            builder.keyed(
+                object,
+                0,
+                "PosX",
+                &[K(0, 3, P::Float(0.0)), K(100, 3, P::Float(100.0))],
+            );
+        })
+    };
+    let read = Gui::read(&built().bytes(), Layout::Pc).expect("the screen reads");
+    let read = match read {
+        Gui::V21f13(screen) => Some(screen),
+        Gui::Unknown { .. } => None,
+    }
+    .expect("a version 0x21f13 screen");
+    let request = request(50.0, None);
+    let expected = scene(&built().build(), &request, &blends()).report;
+    assert_eq!(drawn(&scene(&built().build(), &request, &blends())), ["a"]);
+    assert_eq!(scene(&read, &request, &blends()).report, expected);
 }
