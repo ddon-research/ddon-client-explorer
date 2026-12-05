@@ -97,6 +97,22 @@ pub enum Owner {
     Texture,
 }
 
+/// `<owner> <object> <offset> <declaration>`, the owner as `buffer` or `texture`: the line a
+/// consumer that merges several functions' globals sorts by.
+impl std::fmt::Display for Global {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let owner = match self.owner {
+            Owner::ConstantBuffer => "buffer",
+            Owner::Texture => "texture",
+        };
+        write!(
+            f,
+            "{owner} {} {} {}",
+            self.object, self.offset, self.declaration
+        )
+    }
+}
+
 /// `globals`, in the order first read, in the order the writer declares them: the constant
 /// buffers' then the textures', by the object first read, then by offset.
 pub(super) fn in_declaration_order(mut globals: Vec<Global>) -> Vec<Global> {

@@ -43,6 +43,19 @@ pub struct FunctionSource {
     pub globals: Vec<Global>,
 }
 
+/// An effect written as HLSL ([`Effect::effect_source`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectSource {
+    /// The structures and the functions that write, in the effect's order.
+    pub text: String,
+    /// How many functions the effect holds.
+    pub functions: usize,
+    /// How many of the written functions name what the tree does not resolve.
+    pub unresolved: usize,
+    /// Each function refused: `object <index>: <why>`.
+    pub refusals: Vec<String>,
+}
+
 /// A sequence the writer names without resolving it.
 #[derive(Clone, Copy)]
 enum Unresolved {
@@ -401,6 +414,38 @@ impl Effect {
     ) -> Result<FunctionSource, Error> {
         let structs = self.structures();
         self.function_source_with(slot, body, &structs, dialect)
+    }
+
+    /// The whole effect written as HLSL in `dialect`, in one text: each structure after a
+    /// `// structure <index>` line, then each function after a `// object <index>` line and
+    /// its globals' `// global <global>` lines; with the counts and each refusal.
+    pub fn effect_source(&self, dialect: Dialect) -> EffectSource {
+        let mut text = String::new();
+        for (slot, structure) in self.struct_sources(dialect) {
+            let _ = writeln!(text, "// structure {slot}\n{structure}");
+        }
+        let sources = self.function_sources(dialect);
+        let mut refusals = Vec::new();
+        let mut unresolved = 0;
+        for (slot, source) in &sources {
+            match source {
+                Ok(source) => {
+                    unresolved += usize::from(!source.unresolved.is_empty());
+                    let _ = writeln!(text, "// object {slot}");
+                    for global in &source.globals {
+                        let _ = writeln!(text, "// global {global}");
+                    }
+                    let _ = writeln!(text, "{}", source.text);
+                }
+                Err(error) => refusals.push(format!("object {slot}: {error}")),
+            }
+        }
+        EffectSource {
+            text,
+            functions: sources.len(),
+            unresolved,
+            refusals,
+        }
     }
 
     /// Every function written as HLSL in `dialect`, by its index in the object table.

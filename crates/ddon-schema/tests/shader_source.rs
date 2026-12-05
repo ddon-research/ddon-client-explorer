@@ -496,3 +496,53 @@ fn a_texture_method_without_a_direct3d9_form_is_refused() {
         "{refusal}"
     );
 }
+
+#[test]
+fn a_global_prints_as_its_owner_object_offset_and_declaration() {
+    let sequences = [
+        SAMPLE[0],
+        SAMPLE[1],
+        SAMPLE[2],
+        method(96, 2),
+        global(4, 0),
+        op(42),
+    ];
+    let sources = effect(Layout::Pc, &sequences, &[]).function_sources(Dialect::Direct3D9);
+    let source = sources[&1].as_ref().expect("the function writes");
+    let lines: Vec<String> = source.globals.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        lines,
+        [
+            "buffer 4 0 float4 CBFog__packed0;",
+            "texture 6 0 sampler2D SSPoint__tBase;"
+        ]
+    );
+}
+
+#[rstest]
+#[case::tree(Dialect::Tree, 0, "// object 1\nfloat f(")]
+#[case::direct3d9(
+    Dialect::Direct3D9,
+    1,
+    "// object 2\n// global buffer 4 0 float4 CBFog__packed0;\nfloat g("
+)]
+fn the_effect_is_written_whole_with_its_counts(
+    #[case] dialect: Dialect,
+    #[case] refused: usize,
+    #[case] holds: &str,
+) {
+    // `f` loads from a texture, which Direct3D 9 refuses; `g` returns its argument.
+    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], method(102, 2)];
+    let mut effect = effect(Layout::Pc, &sequences, &[]);
+    effect.objects[2] = Some(function(Layout::Pc, "g", 0x2000, &[global(4, 0)], &[]));
+    let source = effect.effect_source(dialect);
+    assert_eq!(source.functions, 2);
+    assert_eq!(source.unresolved, 0);
+    assert_eq!(source.refusals.len(), refused);
+    assert!(
+        source.text.starts_with("// structure 3\nstruct s\n"),
+        "{}",
+        source.text
+    );
+    assert!(source.text.contains(holds), "{}", source.text);
+}

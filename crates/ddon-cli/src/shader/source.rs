@@ -7,8 +7,7 @@ use crate::inputs;
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader::{Dialect, Owner, Shader};
-use std::fmt::Write as _;
+use ddon_client::shader::{Dialect, Shader};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -55,46 +54,19 @@ pub(super) fn run(args: &SourceArgs, out: &mut impl Write) -> Result<(), Failure
     let effect = shader
         .effect()
         .ok_or_else(|| refused("an effect file of this version is kept as bytes".to_owned()))?;
-    let sources = effect.function_sources(args.dialect.into());
-    let mut text = String::new();
-    for (slot, structure) in effect.struct_sources(args.dialect.into()) {
-        let _ = writeln!(text, "// structure {slot}\n{structure}");
-    }
-    let mut refusals = Vec::new();
-    let mut unresolved = 0;
-    for (slot, source) in &sources {
-        match source {
-            Ok(source) => {
-                unresolved += usize::from(!source.unresolved.is_empty());
-                let _ = writeln!(text, "// object {slot}");
-                for global in &source.globals {
-                    let owner = match global.owner {
-                        Owner::ConstantBuffer => "buffer",
-                        Owner::Texture => "texture",
-                    };
-                    let _ = writeln!(
-                        text,
-                        "// global {owner} {} {} {}",
-                        global.object, global.offset, global.declaration
-                    );
-                }
-                let _ = writeln!(text, "{}", source.text);
-            }
-            Err(error) => refusals.push(format!("object {slot}: {error}")),
-        }
-    }
-    inputs::write(&args.out, text.as_bytes())
+    let source = effect.effect_source(args.dialect.into());
+    inputs::write(&args.out, source.text.as_bytes())
         .map_err(|error| refused(format!("{}: {error}", args.out.display())))?;
-    let written = sources.len() - refusals.len();
     writeln!(
         out,
-        "{} functions: {written} written ({unresolved} naming what the tree does not resolve), \
-         {} refused",
-        sources.len(),
-        refusals.len()
+        "{} functions: {} written ({} naming what the tree does not resolve), {} refused",
+        source.functions,
+        source.functions - source.refusals.len(),
+        source.unresolved,
+        source.refusals.len()
     )
     .map_err(Failure::Output)?;
-    for refusal in refusals {
+    for refusal in source.refusals {
         writeln!(out, "refused: {refusal}").map_err(Failure::Output)?;
     }
     Ok(())
