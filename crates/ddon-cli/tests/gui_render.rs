@@ -28,7 +28,7 @@ fn render(flags: &[&str]) -> Option<String> {
     let root = tempfile::tempdir().expect("a temporary folder");
     for file in client.install_files() {
         let path = root.path().join(&file.path);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("the folder is made");
+        std::fs::create_dir_all(path.parent()?).expect("the folder is made");
         std::fs::write(path, file.bytes).expect("it writes");
     }
     let context = Context {
