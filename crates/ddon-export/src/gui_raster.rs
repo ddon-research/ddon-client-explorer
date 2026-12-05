@@ -4,7 +4,7 @@
 //! multisampling: tiny-skia fills the quad's path into a coverage mask without anti-aliasing.
 //! Each covered pixel then takes its colour from the quad's corners (bilinear in the quad's
 //! two edges), times its texel (the nearest to the pixel's texture coordinate), and is blended
-//! into the image by the quad's `BLEND_DESC` ([`blend`]): its source and destination factors
+//! into the image by the quad's `BLEND_DESC` (`blend`): its source and destination factors
 //! and operation as the effect file defines them, in a loop over the pixels, since tiny-skia's
 //! blend modes are Porter-Duff and separable modes and not a factor pair. A blend whose entry has
 //! the alpha test on drops a pixel whose alpha is 0 (inferred: the reference value is not read).
