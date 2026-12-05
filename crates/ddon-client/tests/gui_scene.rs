@@ -1,15 +1,19 @@
 //! A screen's draw list (`gui_scene::scene`) over synthetic screens: the sibling order, the
 //! anchoring by `Alignment`, `ResolutionAdjust` and `ReferencePosition`, the masks, the keyed
-//! parameters at a frame, a mirrored texture rectangle and the blend modes not read.
+//! parameters at a frame in each key mode, a mirrored texture rectangle, the blend modes not
+//! read, texture sets and text.
 
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::gui::Gui;
 use ddon_client::gui_scene::blend::BlendStates;
-use ddon_client::gui_scene::{Request, Scene, Step, scene};
+use ddon_client::gui_font::{Font, FontChar};
+use ddon_client::gui_scene::{FontFace, Request, Scene, Step, TextureSource, scene};
+use ddon_client::tbl2::types::F32;
 use ddon_client::shader::BlendDesc;
 use ddon_client_test::fixture::gui_screen::{K, P, ScreenBuilder};
 use rstest::rstest;
+use std::collections::BTreeMap;
 
 /// `BSBlendAlpha`'s desc as `DDOShaderPackage.mfx` holds it: SrcAlpha, InvSrcAlpha, Add.
 const BLEND_ALPHA: BlendDesc = BlendDesc {
@@ -39,6 +43,7 @@ fn request(frame: f32, size: Option<[u32; 2]>) -> Request {
         frame,
         size,
         hidden: Vec::new(),
+        texts: BTreeMap::new(),
     }
 }
 
@@ -106,7 +111,7 @@ fn siblings_draw_by_priority_ascending_and_stable(
     })
     .build();
     assert_eq!(
-        drawn(&scene(&screen, &request(0.0, None), &blends())),
+        drawn(&scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new())),
         order
     );
 }
@@ -136,7 +141,7 @@ fn a_parent_draws_before_its_sorted_children_and_after_its_lower_siblings() {
     })
     .build();
     assert_eq!(
-        drawn(&scene(&screen, &request(0.0, None), &blends())),
+        drawn(&scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new())),
         ["low", "parent", "child1", "child2"]
     );
 }
@@ -164,7 +169,7 @@ fn an_alignment_takes_its_point_of_the_view(#[case] alignment: i32, #[case] orig
         },
     )
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
     assert_eq!(
         bounds(&scene, 0),
         [origin[0], origin[1], origin[0] + 4.0, origin[1] + 4.0]
@@ -199,7 +204,7 @@ fn a_resolution_adjust_scales_the_translation_and_the_size(
         },
     )
     .build();
-    let scene = scene(&screen, &request(0.0, Some([640, 1440])), &blends());
+    let scene = scene(&screen, &request(0.0, Some([640, 1440])), &blends(), &BTreeMap::new());
     let [x, y] = [100.0 * scale[0], 100.0 * scale[1]];
     assert_eq!(
         bounds(&scene, 0),
@@ -231,7 +236,7 @@ fn reference_position_takes_the_parent_s_origin(#[case] reference: i32, #[case] 
         Some(top),
     );
     builder.object(0, "a", "cGUIObjPolygon", &polygon(0.0, 0.0, 2.0, 0));
-    let scene = scene(&builder.build(), &request(0.0, None), &blends());
+    let scene = scene(&builder.build(), &request(0.0, None), &blends(), &BTreeMap::new());
     assert_eq!(bounds(&scene, 0), [at[0], at[1], at[0] + 2.0, at[1] + 2.0]);
 }
 
@@ -256,6 +261,12 @@ fn masks(scene: &Scene) -> Vec<String> {
 #[case::reverse_nested(2, Some(1), &["On", "Reverse", "c", "end", "end"])]
 #[case::on_add_nested(4, Some(1), &["On", "OnAdd", "c", "end", "end"])]
 #[case::reverse_add_nested(5, Some(2), &["Reverse", "ReverseAdd", "c", "end", "end"])]
+#[case::alpha(3, None, &["Alpha", "c", "end"])]
+#[case::alpha_add_at_the_top_is_alpha(6, None, &["Alpha", "c", "end"])]
+#[case::alpha_nested(3, Some(3), &["Alpha", "Alpha", "c", "end", "end"])]
+#[case::alpha_add_nested(6, Some(3), &["Alpha", "AlphaAdd", "c", "end", "end"])]
+#[case::alpha_add_under_a_stencil_is_alpha(6, Some(1), &["On", "Alpha", "c", "end", "end"])]
+#[case::on_add_under_an_alpha_is_on(4, Some(3), &["Alpha", "On", "c", "end", "end"])]
 fn a_mask_encloses_its_children(
     #[case] mask: i32,
     #[case] outer: Option<i32>,
@@ -274,61 +285,114 @@ fn a_mask_encloses_its_children(
         builder.object(masking, "c", "cGUIObjPolygon", &polygon(0.0, 0.0, 4.0, 0));
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
     assert_eq!(masks(&scene), steps);
 }
 
+/// `MtHermiteCurve::Linear`: x 0 then 1, y 0 then 1.
+const LINEAR_CURVE: [f32; 16] = [
+    0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+];
+/// A curve through (0, 0), (0.5, 0.8) and (1, 1).
+const BENT_CURVE: [f32; 16] = [
+    0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.8, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+];
+
+/// `PosX` keyed 0 at frame 0 and 100 at frame 100 (and 300 at frame 200), its first key in
+/// `mode`, read as a float or an integer, at `frame`.
 #[rstest]
-#[case::alpha_map(3)]
-#[case::alpha_map_reverse(6)]
-fn an_alpha_mask_is_listed_unread_and_its_children_draw(#[case] mask: i32) {
+#[case::linear_first(3, 0.0, 0.0)]
+#[case::linear_mid(3, 40.0, 40.0)]
+#[case::linear_between_frames(3, 40.5, 40.5)]
+#[case::linear_last(3, 100.0, 100.0)]
+#[case::linear_past_the_last(3, 250.0, 300.0)]
+#[case::constant_mid(0, 40.0, 0.0)]
+#[case::constant_last(0, 100.0, 100.0)]
+#[case::trigger_mid(2, 40.0, 0.0)]
+#[case::offset_adds_the_frames(1, 40.0, 40.0)]
+#[case::offset_f_adds_the_frames(4, 40.5, 40.5)]
+#[case::hermite_first(5, 0.0, 0.0)]
+#[case::hermite_mid(5, 40.0, 28.0)]
+#[case::hermite_last(5, 100.0, 100.0)]
+#[case::ease_in_mid(6, 40.0, 19.098_3)]
+#[case::ease_out_mid(7, 40.0, 58.778_5)]
+#[case::hermite2_linear_curve(8, 40.0, 40.0)]
+#[case::unknown_mode_held(9, 40.0, 0.0)]
+fn a_float_keyed_parameter_at_a_frame(#[case] mode: u8, #[case] frame: f32, #[case] x: f32) {
     let screen = screen_with(&[], |builder, root| {
-        let mut props = polygon(0.0, 0.0, 8.0, 0);
-        props.push(("Mask", P::InitInt(mask)));
-        let masking = builder.object(root, "m", "cGUIObjPolygon", &props);
-        builder.object(masking, "c", "cGUIObjPolygon", &polygon(0.0, 0.0, 4.0, 0));
+        let object = builder.object(root, "a", "cGUIObjPolygon", &polygon(0.0, 0.0, 4.0, 0));
+        let curve = builder.curve(LINEAR_CURVE);
+        builder.keyed_on_curve(
+            object,
+            0,
+            "PosX",
+            &[
+                K(0, mode, P::Float(0.0)),
+                K(100, 3, P::Float(100.0)),
+                K(200, 3, P::Float(300.0)),
+            ],
+            curve,
+        );
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends());
-    assert_eq!(masks(&scene), ["c"]);
-    assert_eq!(
-        scene.report.unread.get(&format!("alpha mask type {mask}")),
-        Some(&1)
-    );
+    let scene = scene(&screen, &request(frame, None), &blends(), &BTreeMap::new());
+    let at = bounds(&scene, 0)[0];
+    assert!((at - x).abs() < 1e-3, "{at} is not {x}");
+    let unread: Vec<&str> = scene.report.unread.keys().map(String::as_str).collect();
+    assert_eq!(unread, if mode > 8 { vec!["key mode 9"] } else { Vec::new() });
 }
 
-/// `PosX` keyed 0 at frame 0 and 100 at frame 100, its first key in `mode`.
 #[rstest]
-#[case::linear_first(3, 0.0, 0.0, None)]
-#[case::linear_mid(3, 40.0, 40.0, None)]
-#[case::linear_last(3, 100.0, 100.0, None)]
-#[case::linear_past_the_last(3, 150.0, 100.0, None)]
-#[case::constant_mid(0, 40.0, 0.0, None)]
-#[case::constant_last(0, 100.0, 100.0, None)]
-#[case::trigger_mid(2, 40.0, 0.0, None)]
-#[case::hermite_mid_drawn_linear(5, 40.0, 40.0, Some("key mode HERMITE"))]
-#[case::ease_in_mid_drawn_linear(6, 40.0, 40.0, Some("key mode EASEIN"))]
-#[case::offset_held(1, 40.0, 0.0, Some("key mode OFFSET"))]
-fn a_keyed_parameter_at_a_frame(
-    #[case] mode: u8,
+#[case::bent_curve_first_half(BENT_CURVE, 25.0, 43.75)]
+#[case::bent_curve_point(BENT_CURVE, 50.0, 80.0)]
+#[case::bent_curve_end(BENT_CURVE, 99.0, 99.612)]
+#[case::linear_curve(LINEAR_CURVE, 75.0, 75.0)]
+fn a_hermite2_key_follows_its_curve(
+    #[case] curve: [f32; 16],
     #[case] frame: f32,
     #[case] x: f32,
-    #[case] unread: Option<&str>,
 ) {
     let screen = screen_with(&[], |builder, root| {
         let object = builder.object(root, "a", "cGUIObjPolygon", &polygon(0.0, 0.0, 4.0, 0));
+        let curve = builder.curve(curve);
+        builder.keyed_on_curve(
+            object,
+            0,
+            "PosX",
+            &[K(0, 8, P::Float(0.0)), K(100, 3, P::Float(100.0))],
+            curve,
+        );
+    })
+    .build();
+    let scene = scene(&screen, &request(frame, None), &blends(), &BTreeMap::new());
+    let at = bounds(&scene, 0)[0];
+    assert!((at - x).abs() < 1e-2, "{at} is not {x}");
+}
+
+/// `PosX` keyed as an integer 0 at frame 0 and 100 at frame 100, its first key in `mode`, at
+/// frame 40.5: interpolated and truncated, or left at its init value 7 for `HERMITE2`.
+#[rstest]
+#[case::linear(3, 40.0)]
+#[case::hermite_is_linear(5, 40.0)]
+#[case::ease_out(7, 59.0)]
+#[case::offset_whole_frames(1, 40.0)]
+#[case::hermite2_left_unset(8, 7.0)]
+#[case::constant(0, 0.0)]
+fn an_integer_keyed_parameter_at_a_frame(#[case] mode: u8, #[case] x: f32) {
+    let screen = screen_with(&[], |builder, root| {
+        let mut props = polygon(0.0, 0.0, 4.0, 0);
+        props[0] = ("PosX", P::Int(7));
+        let object = builder.object(root, "a", "cGUIObjPolygon", &props);
         builder.keyed(
             object,
             0,
             "PosX",
-            &[K(0, mode, P::Float(0.0)), K(100, 3, P::Float(100.0))],
+            &[K(0, mode, P::Int(0)), K(100, 3, P::Int(100))],
         );
     })
     .build();
-    let scene = scene(&screen, &request(frame, None), &blends());
+    let scene = scene(&screen, &request(40.5, None), &blends(), &BTreeMap::new());
     assert_eq!(bounds(&scene, 0)[0], x);
-    let listed: Vec<&str> = scene.report.unread.keys().map(String::as_str).collect();
-    assert_eq!(listed, unread.into_iter().collect::<Vec<_>>());
 }
 
 #[rstest]
@@ -343,7 +407,7 @@ fn a_texture_rectangle_maps_to_the_corners(#[case] rect: [f32; 4], #[case] uv: [
         builder.object(root, "t", "cGUIObjTexture", &props);
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
     let drawn = match &scene.steps[0] {
         Step::Draw(quad) => quad.texture.as_ref().map(|texture| texture.uv),
         Step::BeginMask { .. } | Step::EndMask => None,
@@ -375,7 +439,7 @@ fn a_blend_mode_names_its_state(
         builder.object(root, "a", "cGUIObjPolygon", &props);
     })
     .build();
-    let scene = scene(&screen, &request(0.0, None), &blends());
+    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
     assert_eq!(scene.report.drawn[0].state, state);
     assert_eq!(
         scene.report.unread.keys().next().map(String::as_str),
@@ -393,7 +457,7 @@ fn an_instance_the_caller_hides_is_skipped(#[case] hidden: Vec<String>, #[case] 
     .build();
     let mut request = request(0.0, None);
     request.hidden = hidden.clone();
-    let scene = scene(&screen, &request, &blends());
+    let scene = scene(&screen, &request, &blends(), &BTreeMap::new());
     assert_eq!(scene.report.hidden, hidden);
     let reasons: Vec<&str> = scene
         .report
@@ -423,7 +487,7 @@ fn a_child_animation_root_draws_its_animation_in_its_frame() {
         4,
         &[("PosX", P::Float(10.0)), ("PosY", P::Float(20.0))],
     );
-    let scene = scene(&builder.build(), &request(0.0, None), &blends());
+    let scene = scene(&builder.build(), &request(0.0, None), &blends(), &BTreeMap::new());
     assert_eq!(drawn(&scene), ["bar"]);
     assert_eq!(bounds(&scene, 0), [11.0, 22.0, 15.0, 26.0]);
 }
@@ -448,7 +512,218 @@ fn a_screen_written_and_read_back_draws_the_same() {
     }
     .expect("a version 0x21f13 screen");
     let request = request(50.0, None);
-    let expected = scene(&built().build(), &request, &blends()).report;
-    assert_eq!(drawn(&scene(&built().build(), &request, &blends())), ["a"]);
-    assert_eq!(scene(&read, &request, &blends()).report, expected);
+    let expected = scene(&built().build(), &request, &blends(), &BTreeMap::new()).report;
+    assert_eq!(drawn(&scene(&built().build(), &request, &blends(), &BTreeMap::new())), ["a"]);
+    assert_eq!(scene(&read, &request, &blends(), &BTreeMap::new()).report, expected);
+}
+
+fn quads(scene: &Scene) -> Vec<&ddon_client::gui_scene::Quad> {
+    scene
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Draw(quad) => Some(quad),
+            Step::BeginMask { .. } | Step::EndMask => None,
+        })
+        .collect()
+}
+
+#[rstest]
+#[case::none(&[], 0)]
+#[case::one(&[[[0.0, 0.0, 8.0, 16.0], [4.0, 0.0, 16.0, 16.0], [0.0, 2.0, 8.0, 32.0], [4.0, 2.0, 16.0, 32.0]]], 1)]
+#[case::many(&[
+    [[0.0, 0.0, 8.0, 16.0], [4.0, 0.0, 16.0, 16.0], [0.0, 2.0, 8.0, 32.0], [4.0, 2.0, 16.0, 32.0]],
+    [[-6.0, -4.0, 0.0, 0.0], [-2.0, -4.0, 32.0, 0.0], [-6.0, 0.0, 0.0, 64.0], [-2.0, 0.0, 32.0, 64.0]],
+], 2)]
+fn a_texture_set_draws_its_quads_from_the_vertices(
+    #[case] set: &[[[f32; 4]; 4]],
+    #[case] count: usize,
+) {
+    let screen = screen_with(&[], |builder, root| {
+        builder.texture(7, 64.0, 64.0);
+        builder.object(root, "before", "cGUIObjPolygon", &polygon(0.0, 0.0, 1.0, 0));
+        builder.texture_set(
+            root,
+            "set",
+            &[
+                ("PosX", P::Float(10.0)),
+                ("PosY", P::Float(20.0)),
+                ("Priority", P::Int(1)),
+                ("Texture", P::Int(7)),
+                ("VertexColor", P::Vector([255.0, 0.0, 0.0, 255.0])),
+                ("BlendState", P::InitInt(1)),
+            ],
+            set,
+        );
+    })
+    .build();
+    let scene = scene(&screen, &request(0.0, None), &blends(), &BTreeMap::new());
+    let drawn = quads(&scene);
+    assert_eq!(drawn.len(), count + 1);
+    for (quad, expected) in drawn[1..].iter().zip(set) {
+        assert_eq!(quad.corners, expected.map(|[x, y, _, _]| [x + 10.0, y + 20.0]));
+        let texture = quad.texture.as_ref().expect("a texture");
+        assert_eq!(texture.source, TextureSource::Screen { id: 7 });
+        assert_eq!(texture.uv, expected.map(|[_, _, u, v]| [u / 64.0, v / 64.0]));
+        assert_eq!(quad.colors, [[1.0, 0.0, 0.0, 1.0]; 4]);
+    }
+}
+
+/// A font of size 10, ascent 8 and descent 2: `A` 6 wide on page 0 (64 by 32), `B` 4 wide on
+/// page 1 (16 by 16), a space 3 wide and invisible.
+fn face() -> FontFace {
+    let glyph = |code: u32, texture_index: u8, u: u16, width: u16, invisible: bool| FontChar {
+        code,
+        texture_index,
+        u,
+        v: 0,
+        offset: 0,
+        tw: width,
+        th: 10,
+        w: width,
+        descent_index: 0,
+        invisible,
+        ..FontChar::default()
+    };
+    FontFace {
+        font: Font {
+            attr: 0,
+            suffix: 0,
+            font_type: 1,
+            font_size: 10,
+            texture_num: 2,
+            max_ascent: 8.0,
+            max_descent: 2.0,
+            descents: vec![F32(0.0)],
+            texture_path: ddon_client::Text::from("font"),
+            chars: vec![
+                glyph(0x20, 0, 0, 3, true),
+                glyph(0x41, 0, 0, 6, false),
+                glyph(0x42, 1, 8, 4, false),
+            ],
+            dynamic: None,
+        },
+        page_sizes: vec![[64, 32], [16, 16]],
+    }
+}
+
+/// A text object with `FontSize` 20 (twice the font's), `LetterSpace` 1, in a 100 by 40 box at
+/// the instance's origin, laid out by `layout`, showing `text` given for `key`.
+#[rstest]
+#[case::centre_centre(0x11, "m", "AB", &[[39.5, 6.0, 51.5, 26.0], [52.5, 6.0, 60.5, 26.0]], 0)]
+#[case::left_top(0x00, "m", "AB", &[[0.0, -4.0, 12.0, 16.0], [13.0, -4.0, 21.0, 16.0]], 0)]
+#[case::right_bottom(0x22, "m", "AB", &[[79.0, 16.0, 91.0, 36.0], [92.0, 16.0, 100.0, 36.0]], 0)]
+#[case::by_node_path(0x00, "Null/inst/m", "A", &[[0.0, -4.0, 12.0, 16.0]], 0)]
+#[case::a_space_advances(0x00, "m", "A B", &[[0.0, -4.0, 12.0, 16.0], [20.0, -4.0, 28.0, 16.0]], 0)]
+#[case::two_lines(0x00, "m", "A\nB", &[[0.0, -4.0, 12.0, 16.0], [0.0, 16.0, 8.0, 36.0]], 0)]
+#[case::a_character_not_in_the_font(0x00, "m", "ZA", &[[0.0, -4.0, 12.0, 16.0]], 1)]
+#[case::empty(0x00, "m", "", &[], 0)]
+fn a_text_object_draws_its_given_string(
+    #[case] layout: i32,
+    #[case] key: &str,
+    #[case] text: &str,
+    #[case] glyphs: &[[f32; 4]],
+    #[case] missing: usize,
+) {
+    let screen = screen_with(&[], |builder, root| {
+        builder.object(
+            root,
+            "m",
+            "cGUIObjMessage",
+            &[
+                ("Font", P::Int(4)),
+                ("FontSize", P::Vector([20.0, 20.0, 0.0, 0.0])),
+                ("Size", P::Vector([100.0, 40.0, 0.0, 0.0])),
+                ("Layout", P::InitInt(layout)),
+                ("LetterSpace", P::Int(1)),
+                ("Color", P::Vector([255.0, 255.0, 0.0, 255.0])),
+                ("FontFilter0", P::Int(-1)),
+            ],
+        );
+    })
+    .build();
+    let mut request = request(0.0, None);
+    request.texts.insert(key.to_owned(), text.to_owned());
+    let fonts = BTreeMap::from([(4, face())]);
+    let scene = scene(&screen, &request, &blends(), &fonts);
+    let bounds: Vec<[f32; 4]> = scene.report.drawn.iter().map(|drawn| drawn.bounds).collect();
+    assert_eq!(bounds, glyphs);
+    assert_eq!(
+        scene.report.texts,
+        BTreeMap::from([("Null/inst/m".to_owned(), text.to_owned())])
+    );
+    let lacking = scene
+        .report
+        .unread
+        .iter()
+        .find(|(feature, _)| feature.ends_with("characters not in its font"))
+        .map_or(0, |(feature, _)| {
+            feature
+                .rsplit(": ")
+                .next()
+                .and_then(|rest| rest.split(' ').next())
+                .and_then(|count| count.parse().ok())
+                .unwrap_or(0)
+        });
+    assert_eq!(lacking, missing);
+    if let Some(first) = quads(&scene).first() {
+        assert_eq!(first.colors, [[1.0, 1.0, 0.0, 1.0]; 4]);
+        let texture = first.texture.as_ref().expect("a page");
+        assert_eq!(texture.source, TextureSource::FontPage { font: 4, page: 0 });
+        assert_eq!(texture.uv[3], [6.0 / 64.0, 10.0 / 32.0]);
+    }
+}
+
+#[rstest]
+#[case::no_string_given(4, None, "its text is set at run time; none given")]
+#[case::no_font_read(5, Some("A"), "its Font 5 has no font read")]
+fn a_text_object_without_its_string_or_font_is_skipped(
+    #[case] font: i32,
+    #[case] text: Option<&str>,
+    #[case] why: &str,
+) {
+    let screen = screen_with(&[], |builder, root| {
+        builder.object(
+            root,
+            "m",
+            "cGUIObjText",
+            &[
+                ("Font", P::Int(font)),
+                ("Size", P::Vector([100.0, 40.0, 0.0, 0.0])),
+                ("FontFilter0", P::Int(3)),
+            ],
+        );
+    })
+    .build();
+    let mut request = request(0.0, None);
+    if let Some(text) = text {
+        request.texts.insert("m".to_owned(), text.to_owned());
+    }
+    let fonts = BTreeMap::from([(4, face())]);
+    let scene = scene(&screen, &request, &blends(), &fonts);
+    assert!(scene.report.drawn.is_empty());
+    assert_eq!(scene.report.skipped[0].why, why);
+}
+
+#[test]
+fn a_font_filter_is_listed_unread() {
+    let screen = screen_with(&[], |builder, root| {
+        builder.object(
+            root,
+            "m",
+            "cGUIObjMessage",
+            &[
+                ("Font", P::Int(4)),
+                ("Size", P::Vector([100.0, 40.0, 0.0, 0.0])),
+                ("FontFilter0", P::Int(3)),
+            ],
+        );
+    })
+    .build();
+    let mut request = request(0.0, None);
+    request.texts.insert("m".to_owned(), "A".to_owned());
+    let fonts = BTreeMap::from([(4, face())]);
+    let scene = scene(&screen, &request, &blends(), &fonts);
+    assert_eq!(scene.report.unread.get("font filter (FontFilter0 3)"), Some(&1));
+    assert_eq!(scene.report.drawn.len(), 1);
 }

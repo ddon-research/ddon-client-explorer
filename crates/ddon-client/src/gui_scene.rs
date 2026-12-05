@@ -1,7 +1,7 @@
 //! A screen (`rGUI`) as the draw list the game submits for one state: each drawn quad's
 //! corners on the screen, its colours, its texture rectangle and its blend, and the stencil
 //! masks around the nodes they clip, in the order `cGUIInstance::msgDraw` and
-//! `cGUIObjRoot::msgDraw` draw them (GUI-ELF-EVIDENCE-1's corrected rules).
+//! `cGUIObjRoot::msgDraw` draw them.
 //!
 //! - **Order:** each sibling list, instances and objects alike, sorted by `Priority` ascending
 //!   and stable (`cGUIInstance::setPriority`, `cGUIObjRoot::msgPlay`'s bubble sort swaps only
@@ -11,19 +11,27 @@
 //! - **Place:** [`place`]'s frames, the quad's corners from `Size` and `ControlPoint`.
 //! - **Masks:** a polygon or texture whose `Mask` is 1, 2, 4 or 5 writes the stencil and is not
 //!   drawn visibly; its children draw inside (1, 4) or outside (2, 5) it. At the top level 4
-//!   is 1 and 5 is 2. Types 3 and 6 (alpha-map masks) are listed as unread.
+//!   is 1 and 5 is 2. Types 3 and 6 are alpha-map masks: the children's alpha is multiplied by
+//!   the mask's (3), and 6 adds to the enclosing one (inferred: `applyAlphaMask`'s blend
+//!   states are not read).
+//! - **Texture sets:** `cGUIObjTextureSet`'s quads, the screen's vertices its extend data names
+//!   (`cGUIObjTextureSet::setExtendData`, `draw`).
+//! - **Text:** a `cGUIObjMessage`'s or `cGUIObjText`'s string, which code sets at run time, as
+//!   the caller gives it, laid out in its font's glyphs (inferred, the rules on [`FontFace`]).
 //! - **Blend:** [`blend`]'s states, by `BlendState`.
 //!
 //! What the draw list leaves out is in the [`Report`]: each node skipped with its reason, and
-//! each feature not read (text, texture sets, alpha masks, key curves, a blend drawn in
-//! another's place) with its count.
+//! each feature not read (font filters, included screens, a blend drawn in another's place, the
+//! inferred rules) with its count.
 
 pub mod blend;
+mod curve;
 pub mod place;
 pub mod state;
 mod walk;
 
 use crate::gui::Screen;
+use crate::gui_font::Font;
 use blend::{Blend, BlendStates};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -39,6 +47,25 @@ pub struct Request {
     pub size: Option<[u32; 2]>,
     /// The instances set invisible at run time, by name, as the caller gives them.
     pub hidden: Vec<String>,
+    /// The strings code sets on text objects, by the object's name or node path, as the caller
+    /// gives them.
+    pub texts: BTreeMap<String, String>,
+}
+
+/// A font a screen's `FONT` record names, with its pages' sizes in texels.
+///
+/// Text is laid out by these rules, each inferred from the font's records (the message draw is
+/// not read): the glyphs scaled by `FontSize` over the font's `fontSize`; each line's glyphs
+/// side by side, a glyph's `offset` in and its advance `w`, plus `LetterSpace`; lines
+/// `maxAscent + maxDescent` apart plus `LineSpace`; a glyph's cell top at the line's ascent less
+/// its height above its descent; and the block placed in the object's `Size` by its `Layout`,
+/// `H | V << 4` (0 left or top, 1 centre, 2 right or bottom), each line placed on its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FontFace {
+    /// The font.
+    pub font: Font,
+    /// Each page's width and height, by its index.
+    pub page_sizes: Vec<[u32; 2]>,
 }
 
 /// A screen's draw list in one state, and what it leaves out.
@@ -84,6 +111,13 @@ pub enum MaskKind {
     /// `MASK_TYPE_REVERSE_ADD` (5) under another mask: its shape added to the enclosing mask's,
     /// and outside the sum.
     ReverseAdd,
+    /// `MASK_TYPE_ALPHA` (3): the alpha of the nodes under it multiplied by the mask's alpha
+    /// there, and by the enclosing alpha masks'.
+    Alpha,
+    /// `MASK_TYPE_ALPHA_ADD` (6) under another alpha mask: its alpha added to the enclosing
+    /// mask's, clamped to 1 (inferred: the write's blend state is not read); at the top level
+    /// it is `Alpha`.
+    AlphaAdd,
 }
 
 /// A quad: four corners, each with its colour and texture coordinate.
@@ -101,14 +135,33 @@ pub struct Quad {
     pub blend: Blend,
 }
 
-/// A quad's texture: the screen's `TEXTURE` record by id, and each corner's coordinate from 0
-/// to 1 (`mTextureRect` in the texture's pixels times the record's `invSize`).
+/// A quad's texture and each corner's coordinate in it from 0 to 1 (`mTextureRect` in the
+/// texture's pixels times the record's `invSize`; a glyph's cell over its page's size).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TextureUv {
-    /// The `TEXTURE` record's id.
-    pub id: u32,
+    /// The texture.
+    pub source: TextureSource,
     /// Each corner's coordinate, in the corners' order.
     pub uv: [[f32; 2]; 4],
+}
+
+/// The image a quad samples.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextureSource {
+    /// The screen's `TEXTURE` record of this id.
+    Screen {
+        /// The record's id.
+        id: u32,
+    },
+    /// A page of the font the screen's `FONT` record of this id names, its glyphs' coverage
+    /// in its alpha over white.
+    FontPage {
+        /// The `FONT` record's id.
+        font: u32,
+        /// The page's index.
+        page: u32,
+    },
 }
 
 /// What a scene drew, skipped and did not read.
@@ -120,6 +173,8 @@ pub struct Report {
     pub frame: f32,
     /// The instances the caller set invisible, as given.
     pub hidden: Vec<String>,
+    /// The strings drawn on text objects, by node, as the caller gave them.
+    pub texts: BTreeMap<String, String>,
     /// Each node drawn or masking, in submission order.
     pub drawn: Vec<Drawn>,
     /// Each node not drawn, with its reason.
@@ -133,7 +188,7 @@ pub struct Report {
 pub struct Drawn {
     /// The node's path.
     pub node: String,
-    /// `polygon`, `texture`, or `mask` for an invisible stencil quad.
+    /// `polygon`, `texture`, `texture set`, `text`, or `mask` for an invisible mask quad.
     pub kind: String,
     /// The blend state drawn with.
     pub state: String,
@@ -157,7 +212,13 @@ impl Report {
     }
 }
 
-/// `screen`'s draw list in the state `request` names, blended by `blends`.
-pub fn scene(screen: &Screen, request: &Request, blends: &BlendStates) -> Scene {
-    walk::Walk::run(screen, request, blends)
+/// `screen`'s draw list in the state `request` names, blended by `blends`, its text in `fonts`
+/// by `FONT` record id.
+pub fn scene(
+    screen: &Screen,
+    request: &Request,
+    blends: &BlendStates,
+    fonts: &BTreeMap<u32, FontFace>,
+) -> Scene {
+    walk::Walk::run(screen, request, blends, fonts)
 }

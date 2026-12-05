@@ -1,15 +1,22 @@
 //! The walk over a screen's instances and the objects of the animations they play, in draw
 //! order, emitting the draw list.
 
+mod text;
+mod texture_set;
+
 use super::blend::BlendStates;
 use super::place::{Frame, InstanceAnchor, Local, View, child};
 use super::state::{Props, Unread, apply_init, apply_keyed};
-use super::{Drawn, MaskKind, Quad, Report, Request, Scene, Skipped, Step, TextureUv};
+use super::{
+    Drawn, FontFace, MaskKind, Quad, Report, Request, Scene, Skipped, Step, TextureSource,
+    TextureUv,
+};
 use crate::dti::class_id;
 use crate::gui::Screen;
 use crate::gui::records::{Animation, Object};
 use crate::gui::sections::Sections;
 use crate::shader::BlendFactor;
+use std::collections::BTreeMap;
 
 /// A list's end: `nextIndex`, `childIndex` and `extendDataOffset`'s none.
 const NONE: u32 = u32::MAX;
@@ -26,6 +33,9 @@ const OBJ_NULL: &str = "cGUIObjNull";
 const OBJ_POLYGON: &str = "cGUIObjPolygon";
 const OBJ_TEXTURE: &str = "cGUIObjTexture";
 const OBJ_CHILD_ROOT: &str = "cGUIObjChildAnimationRoot";
+const OBJ_TEXTURE_SET: &str = "cGUIObjTextureSet";
+const OBJ_MESSAGE: &str = "cGUIObjMessage";
+const OBJ_TEXT: &str = "cGUIObjText";
 /// Classes named in the report when they are met and not drawn.
 const KNOWN: [&str; 16] = [
     INST_NULL,
@@ -35,9 +45,9 @@ const KNOWN: [&str; 16] = [
     OBJ_POLYGON,
     OBJ_TEXTURE,
     OBJ_CHILD_ROOT,
-    "cGUIObjTextureSet",
-    "cGUIObjMessage",
-    "cGUIObjText",
+    OBJ_TEXTURE_SET,
+    OBJ_MESSAGE,
+    OBJ_TEXT,
     "cGUIObjScissorMask",
     "cGUIObjColorAdjust",
     "cGUIObjTextureRef",
@@ -72,15 +82,23 @@ pub(super) struct Walk<'a> {
     sections: &'a Sections,
     request: &'a Request,
     blends: &'a BlendStates,
+    fonts: &'a BTreeMap<u32, FontFace>,
     view: View,
     steps: Vec<Step>,
     report: Report,
     /// How many stencil masks enclose the current node.
     masks: usize,
+    /// How many alpha masks enclose the current node.
+    alpha_masks: usize,
 }
 
 impl<'a> Walk<'a> {
-    pub(super) fn run(screen: &'a Screen, request: &'a Request, blends: &'a BlendStates) -> Scene {
+    pub(super) fn run(
+        screen: &'a Screen,
+        request: &'a Request,
+        blends: &'a BlendStates,
+        fonts: &'a BTreeMap<u32, FontFace>,
+    ) -> Scene {
         let reference = screen.view_size.map(to_f32);
         let size = request.size.unwrap_or_else(|| {
             screen
@@ -92,6 +110,7 @@ impl<'a> Walk<'a> {
             sections: &screen.sections,
             request,
             blends,
+            fonts,
             view: View {
                 size: size.map(u32_to_f32),
                 reference,
@@ -103,6 +122,7 @@ impl<'a> Walk<'a> {
                 ..Report::default()
             },
             masks: 0,
+            alpha_masks: 0,
         };
         let roots = walk.instance_roots();
         for root in roots {
@@ -416,7 +436,7 @@ impl<'a> Walk<'a> {
         let dti = object.dti_id;
         if is(dti, OBJ_POLYGON) || is(dti, OBJ_TEXTURE) {
             match self.quad(props, frame, is(dti, OBJ_TEXTURE), node) {
-                Ok(quad) => self.drawable(quad, props.int("Mask", 0), node, children),
+                Ok(quad) => self.drawable(quad, props.int("Mask", 0), children),
                 Err(why) => {
                     self.skip(node, &why);
                     children(self);
@@ -424,7 +444,11 @@ impl<'a> Walk<'a> {
             }
             return;
         }
-        if is(dti, OBJ_CHILD_ROOT) {
+        if is(dti, OBJ_TEXTURE_SET) {
+            self.texture_set(object, props, frame, node);
+        } else if is(dti, OBJ_MESSAGE) || is(dti, OBJ_TEXT) {
+            self.text(props, frame, node);
+        } else if is(dti, OBJ_CHILD_ROOT) {
             self.child_animation(object, props, frame, node, depth);
         } else if !is(dti, OBJ_NULL) && !is(dti, OBJ_ROOT) {
             let class = class_name(dti);
@@ -435,20 +459,16 @@ impl<'a> Walk<'a> {
     }
 
     /// A polygon or texture: drawn, or a stencil mask around its children.
-    fn drawable(&mut self, quad: Quad, mask: i64, node: &str, children: impl FnOnce(&mut Self)) {
-        let kind = match (mask, self.masks) {
-            (1, _) | (4, 0) => Some(MaskKind::On),
-            (2, _) | (5, 0) => Some(MaskKind::Reverse),
-            (4, _) => Some(MaskKind::OnAdd),
-            (5, _) => Some(MaskKind::ReverseAdd),
+    fn drawable(&mut self, quad: Quad, mask: i64, children: impl FnOnce(&mut Self)) {
+        let kind = match (mask, self.masks, self.alpha_masks) {
+            (1, _, _) | (4, 0, _) => Some(MaskKind::On),
+            (2, _, _) | (5, 0, _) => Some(MaskKind::Reverse),
+            (4, _, _) => Some(MaskKind::OnAdd),
+            (5, _, _) => Some(MaskKind::ReverseAdd),
+            (3, _, _) | (6, _, 0) => Some(MaskKind::Alpha),
+            (6, _, _) => Some(MaskKind::AlphaAdd),
             _ => None,
         };
-        if mask == 3 || mask == 6 {
-            self.report.unread(format!("alpha mask type {mask}"));
-            self.skip(node, &format!("an alpha mask (type {mask}), not read"));
-            children(self);
-            return;
-        }
         let Some(kind) = kind else {
             self.drawn(
                 &quad,
@@ -464,9 +484,20 @@ impl<'a> Walk<'a> {
         };
         self.drawn(&quad, "mask");
         self.steps.push(Step::BeginMask { kind, quad });
-        self.masks += 1;
+        let alpha = matches!(kind, MaskKind::Alpha | MaskKind::AlphaAdd);
+        if alpha {
+            self.report
+                .unread("alpha mask modulation (inferred: the alpha multiplied)");
+            self.alpha_masks += 1;
+        } else {
+            self.masks += 1;
+        }
         children(self);
-        self.masks -= 1;
+        if alpha {
+            self.alpha_masks -= 1;
+        } else {
+            self.masks -= 1;
+        }
         self.steps.push(Step::EndMask);
     }
 
@@ -527,28 +558,7 @@ impl<'a> Walk<'a> {
         let y0 = -h * control_fraction((point >> 2) & 3);
         let local = [[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h]];
         let corners = local.map(|corner| frame.point(corner));
-        let blend = self
-            .blends
-            .blend(props.int("BlendState", 0))
-            .ok_or("the effect file's BSBlendAlpha is not read")?;
-        if let Some(why) = &blend.substituted {
-            self.report.unread(why.clone());
-        }
-        let (color, alpha) = (blend.desc.color(), blend.desc.alpha());
-        let constant = [color.src, color.dest, alpha.src, alpha.dest]
-            .into_iter()
-            .any(|factor| {
-                matches!(
-                    factor,
-                    BlendFactor::ConstantColor | BlendFactor::OneMinusConstantColor
-                )
-            });
-        if constant {
-            self.report.unread(format!(
-                "{}: the draw's constant blend factor, taken as 1",
-                blend.state
-            ));
-        }
+        let blend = self.blend(props.int("BlendState", 0))?;
         for (name, what) in [("Reverse", "Reverse"), ("Tiling", "Tiling")] {
             if props.int(name, 0) != 0 {
                 self.report.unread(format!("{what} {}", props.int(name, 0)));
@@ -568,14 +578,47 @@ impl<'a> Walk<'a> {
         })
     }
 
-    fn texture(&mut self, props: &Props, node: &str) -> Result<TextureUv, String> {
+    /// The blend of `BlendState` `mode`, noting a state drawn in another's place and a constant
+    /// factor taken as 1.
+    fn blend(&mut self, mode: i64) -> Result<super::blend::Blend, String> {
+        let blend = self
+            .blends
+            .blend(mode)
+            .ok_or("the effect file's BSBlendAlpha is not read")?;
+        if let Some(why) = &blend.substituted {
+            self.report.unread(why.clone());
+        }
+        let (color, alpha) = (blend.desc.color(), blend.desc.alpha());
+        let constant = [color.src, color.dest, alpha.src, alpha.dest]
+            .into_iter()
+            .any(|factor| {
+                matches!(
+                    factor,
+                    BlendFactor::ConstantColor | BlendFactor::OneMinusConstantColor
+                )
+            });
+        if constant {
+            self.report.unread(format!(
+                "{}: the draw's constant blend factor, taken as 1",
+                blend.state
+            ));
+        }
+        Ok(blend)
+    }
+
+    /// The `TEXTURE` record the property `Texture` names.
+    fn texture_record(&self, props: &Props) -> Result<&'a crate::gui::resources::Texture, String> {
         let id = props.int("Texture", -1);
-        let record = self
-            .sections
+        let sections = self.sections;
+        sections
             .textures
             .iter()
             .find(|texture| i64::from(texture.id) == id)
-            .ok_or_else(|| format!("its Texture {id} names no TEXTURE record"))?;
+            .ok_or_else(|| format!("its Texture {id} names no TEXTURE record"))
+    }
+
+    fn texture(&mut self, props: &Props, node: &str) -> Result<TextureUv, String> {
+        let record = self.texture_record(props)?;
         let rect = props
             .get("mTextureRect")
             .and_then(super::state::Prop::vector)
@@ -592,7 +635,10 @@ impl<'a> Walk<'a> {
             [l * iu, b * iv],
             [r * iu, b * iv],
         ];
-        Ok(TextureUv { id: record.id, uv })
+        Ok(TextureUv {
+            source: TextureSource::Screen { id: record.id },
+            uv,
+        })
     }
 
     fn drawn(&mut self, quad: &Quad, kind: &str) {

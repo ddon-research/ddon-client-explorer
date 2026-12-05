@@ -1,8 +1,10 @@
 //! `gui render <path> [--archive] [--client] [--loaded]... [--language] --sequence <name>
-//! --frame <n> [--size WxH] [--hide <instance>]... [--background RRGGBBAA] --out <png>`: the
+//! --frame <n> [--size WxH] [--hide <instance>]... [--text <object>=<string>]...
+//! [--background RRGGBBAA] --out <png>`: the
 //! screen drawn ([`ddon_export::gui_raster::render`]) into a PNG, and its report beside it as
 //! `<out>.report.json`: each node drawn, each skipped with its reason, each feature not read
-//! with its count, and the instances `--hide` set invisible, as given.
+//! with its count, and the instances `--hide` set invisible and the strings `--text` set, as
+//! given.
 //!
 //! The blend states are the effect file's (`usershader/DDOShaderPackage.mfx` in the client's
 //! native folder). The output is one line: `rendered`, the PNG's path, and the counts drawn,
@@ -37,6 +39,10 @@ pub(crate) struct RenderArgs {
     /// An instance set invisible at run time, by name; repeatable.
     #[arg(long)]
     hide: Vec<String>,
+    /// The string a text object shows, `<object>=<string>`, the object by its name or node
+    /// path (its text is set by code at run time); repeatable.
+    #[arg(long, value_parser = parse_text)]
+    text: Vec<(String, String)>,
     /// The colour under the screen, eight hex digits `RRGGBBAA`.
     #[arg(long, value_parser = parse_colour, default_value = "00000000")]
     background: [u8; 4],
@@ -57,6 +63,14 @@ fn parse_size(text: &str) -> Result<[u32; 2], String> {
             .ok_or_else(|| format!("{text}: a side is not a whole number from 1"))
     };
     Ok([side(width)?, side(height)?])
+}
+
+/// `<object>=<string>`, the object's name not empty.
+fn parse_text(text: &str) -> Result<(String, String), String> {
+    text.split_once('=')
+        .filter(|(object, _)| !object.is_empty())
+        .map(|(object, string)| (object.to_owned(), string.to_owned()))
+        .ok_or_else(|| format!("{text}: not <object>=<string>"))
 }
 
 /// `RRGGBBAA`.
@@ -88,6 +102,7 @@ pub(super) fn run(
         frame: args.frame,
         size: args.size,
         hidden: args.hide.clone(),
+        texts: args.text.iter().cloned().collect(),
     };
     let rendered = gui_raster::render(
         &resolver,

@@ -73,8 +73,9 @@ fn draw(objects: impl FnOnce(&mut ScreenBuilder, usize), background: [u8; 4]) ->
         frame: 0.0,
         size: None,
         hidden: Vec::new(),
+        texts: BTreeMap::new(),
     };
-    let scene = scene(&builder.build(), &request, &blends());
+    let scene = scene(&builder.build(), &request, &blends(), &BTreeMap::new());
     rasterise(&scene, &BTreeMap::new(), background).image
 }
 
@@ -194,4 +195,47 @@ fn a_mask_clips_its_children(
     );
     let at = [2, 6, 10, 14].map(|place| image.get_pixel(place, place).0 == [255, 0, 0, 255]);
     assert_eq!(at, red);
+}
+
+/// An alpha mask of `mask` over (0, 0)-(8, 8), half opaque, under an outer one of `outer` over
+/// (4, 4)-(12, 12) where there is one, its child opaque red over the whole screen blended by
+/// `BSBlendAlpha` over clear black (whose alpha equation is its colour's: the alpha squared);
+/// the pixels (2, 2), (6, 6), (10, 10) and (14, 14).
+#[rstest]
+#[case::alpha(3, None, [[128, 0, 0, 64], [128, 0, 0, 64], [0; 4], [0; 4]])]
+#[case::alpha_add_at_the_top(6, None, [[128, 0, 0, 64], [128, 0, 0, 64], [0; 4], [0; 4]])]
+#[case::alpha_inside_alpha_multiplies(3, Some(3), [[0; 4], [64, 0, 0, 16], [0; 4], [0; 4]])]
+#[case::alpha_add_inside_alpha_adds(
+    6,
+    Some(3),
+    [[128, 0, 0, 64], [255, 0, 0, 255], [128, 0, 0, 64], [0; 4]]
+)]
+fn an_alpha_mask_multiplies_its_childrens_alpha(
+    #[case] mask: i32,
+    #[case] outer: Option<i32>,
+    #[case] pixels: [[u8; 4]; 4],
+) {
+    let half = [255.0, 255.0, 255.0, 128.0];
+    let image = draw(
+        |builder, root| {
+            let mut parent = root;
+            if let Some(outer) = outer {
+                parent = builder.object(
+                    root,
+                    "outer",
+                    "cGUIObjPolygon",
+                    &polygon(4.0, 4.0, 8.0, half, 1, outer),
+                );
+            }
+            let mut shape = polygon(0.0, 0.0, 8.0, half, 1, mask);
+            shape.push(("ReferencePosition", P::InitInt(0)));
+            let masking = builder.object(parent, "m", "cGUIObjPolygon", &shape);
+            let mut child = polygon(0.0, 0.0, 16.0, RED, 1, 0);
+            child.push(("ReferencePosition", P::InitInt(0)));
+            builder.object(masking, "c", "cGUIObjPolygon", &child);
+        },
+        [0, 0, 0, 0],
+    );
+    let at = [2, 6, 10, 14].map(|place| image.get_pixel(place, place).0);
+    assert_eq!(at, pixels);
 }
