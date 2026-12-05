@@ -113,7 +113,7 @@ fn the_launcher_title_resolves_from_its_own_archive() {
         kinds,
         BTreeMap::from([
             ("font".to_owned(), 2),
-            ("page".to_owned(), 0),
+            ("page".to_owned(), 11),
             ("texture".to_owned(), 8),
         ])
     );
@@ -239,8 +239,20 @@ fn every_screen_s_dependencies_resolve_through_the_index() {
 }
 
 /// The screens the archives hold.
-const SCREENS: usize = 0;
+const SCREENS: usize = 484;
 /// The nodes whose path other archives hold with other content.
-const DIFFERING: usize = 0;
-/// The nodes by edge kind and where they were taken from.
-const COUNTS: &[(&str, &str, usize)] = &[];
+const DIFFERING: usize = 491;
+/// The nodes by edge kind and where they were taken from: every one found, none loose, none
+/// absent or unreadable, and no screen names a message file.
+const COUNTS: &[(&str, &str, usize)] = &[
+    ("font", "another archive", 1172),
+    ("font", "own archive", 107),
+    ("general", "own archive", 1),
+    ("page", "another archive", 7573),
+    ("page", "own archive", 377),
+    ("screen", "another archive", 847),
+    ("screen", "own archive", 253),
+    ("texture", "another archive", 2239),
+    ("texture", "own archive", 913),
+    ("texture", "render target", 14),
+];
