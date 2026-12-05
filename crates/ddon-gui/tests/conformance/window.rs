@@ -1,13 +1,15 @@
 //! The window over the client folder: its index from a cache, then one texture's and one
 //! message file's text, each read from its own record, and one texture and one font drawn
-//! in the 2D tab.
+//! in the 2D tab, and one model and one collision mesh built for the 3D tab and drawn.
 
 use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientFolder, FsSource};
 use ddon_client_test::conformance::rom;
 use ddon_gui::client::{self, CacheFile, CacheState, Client};
+use ddon_gui::model3d::Asked;
 use ddon_gui::state::{Opening, State};
 use ddon_gui::tree::{Filter, Tree};
+use ddon_render::{Renderer, View};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -159,5 +161,58 @@ fn the_tree_opens_from_the_cache_and_a_texture_and_a_message_read_as_text() {
             pass.elapsed().as_millis()
         );
         assert!(images.iter().all(|image| !image.pixels.is_empty()));
+    }
+    three_d(&mut state);
+}
+
+/// One model and one collision mesh built for the 3D tab, each drawn where there is a
+/// graphics device.
+fn three_d(state: &mut State) {
+    let renderer = Renderer::new();
+    for (class, glob) in [
+        ("rModel", "**/pl000000_00.mod"),
+        ("rCollision", "**/lb000_00_h00.sbc"),
+    ] {
+        let filter = Filter {
+            class: Some(class.to_owned()),
+            glob: glob.to_owned(),
+            ..Filter::default()
+        };
+        let matching = state.tree.matching(&filter).expect("the filter applies");
+        let at = *matching.first().expect("the client holds the record");
+        let pass = Instant::now();
+        state.select(at);
+        state.receive();
+        state.want_mesh();
+        state.receive();
+        let entry = state.tree.entries[at].slashed();
+        let mesh = match state.mesh.clone() {
+            Asked::Built(mesh) => mesh,
+            Asked::No | Asked::Building => None,
+        }
+        .expect("the 3D tab builds the class")
+        .map_err(|why| format!("{entry}: {why}"))
+        .expect("the mesh builds");
+        let built = pass.elapsed().as_millis();
+        let drawn = match &renderer {
+            Ok(renderer) => {
+                let image = renderer
+                    .draw(&mesh.scene, &View::square(256))
+                    .expect("the mesh draws");
+                let background = image.pixel(0, 0).expect("a corner");
+                let covered = image
+                    .pixels
+                    .chunks(4)
+                    .filter(|pixel| *pixel != background)
+                    .count();
+                assert!(covered > 0, "{entry}: nothing drawn");
+                format!("{covered} of 65536 pixels drawn on {}", renderer.adapter())
+            }
+            Err(why) => format!("drawing unavailable ({why})"),
+        };
+        eprintln!(
+            "conformance: window: 3D {entry}: {}, built in {built} ms; {drawn}",
+            mesh.summary
+        );
     }
 }

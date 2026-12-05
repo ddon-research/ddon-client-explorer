@@ -96,7 +96,7 @@ impl Builder<'_> {
             };
             for primitive in mesh.primitives() {
                 let place = format!("mesh {} primitive {}", mesh.index(), primitive.index());
-                match self.primitive(&primitive, transform) {
+                match self.primitive(&primitive, mesh.index(), transform) {
                     Ok(Some(draw)) => self.scene.draws.push(draw),
                     Ok(None) => {}
                     Err(why) => self.scene.notes.push(format!("{place}: {why}")),
@@ -112,6 +112,7 @@ impl Builder<'_> {
     fn primitive(
         &mut self,
         primitive: &gltf::Primitive<'_>,
+        mesh: usize,
         transform: Mat4,
     ) -> Result<Option<Draw>, String> {
         let buffers = self.buffers;
@@ -174,6 +175,7 @@ impl Builder<'_> {
             vertices,
             indices,
             material,
+            mesh,
         }))
     }
 

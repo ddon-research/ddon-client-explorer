@@ -3,7 +3,7 @@
 
 mod support;
 
-use ddon_render::{Image, RenderError, Renderer, Scene, View};
+use ddon_render::{Fill, Image, Look, RenderError, Renderer, Scene, Shading, View};
 use rstest::rstest;
 use std::sync::OnceLock;
 use support::Quad;
@@ -77,6 +77,45 @@ fn a_quad_is_drawn_in_the_middle(#[case] quad: Quad<'_>, #[case] matches: fn([u8
     assert!(matches(pixel), "the centre is {pixel:?}");
     // A corner is outside the circle the quad is fitted in.
     assert_eq!(image.pixel(0, 0), Some(BLUE));
+}
+
+/// The quad faces +Z: its normal (0, 0, 1) as a colour is (0.5, 0.5, 1), sRGB (188, 188, 255).
+fn normal_coloured([r, g, b, _]: [u8; 4]) -> bool {
+    (180..=196).contains(&r) && (180..=196).contains(&g) && b > 250
+}
+
+#[rstest]
+#[case::normals_as_colours(Look { shading: Shading::Normals, fill: Fill::Faces })]
+fn a_quad_is_drawn_with_its_normals_as_colours(#[case] look: Look) {
+    let Some(renderer) = renderer() else { return };
+    let scene = support::read(&Quad::default().document()).expect("the document reads");
+    let image = renderer
+        .draw(&scene, &View { look, ..view() })
+        .expect("the scene draws");
+    let pixel = center(&image).expect("the centre is inside");
+    assert!(normal_coloured(pixel), "the centre is {pixel:?}");
+}
+
+#[test]
+fn a_quad_drawn_by_its_edges_shows_the_edges_over_the_background() {
+    let Some(renderer) = renderer() else { return };
+    let scene = support::read(&Quad::default().document()).expect("the document reads");
+    let look = Look {
+        shading: Shading::Lit,
+        fill: Fill::Edges,
+    };
+    let image = renderer
+        .draw(&scene, &View { look, ..view() })
+        .expect("the scene draws");
+    // Inside the quad, away from its edges and its diagonal, the background shows.
+    let inside = image.pixel(SIZE / 2 + SIZE / 8, SIZE / 2 + SIZE / 16);
+    assert_eq!(inside, Some(BLUE));
+    let edges = image
+        .pixels
+        .chunks(4)
+        .filter(|pixel| pixel[0] > 200 && pixel[1] > 200)
+        .count();
+    assert!(edges > 0, "no pixel has the edges' colour");
 }
 
 #[test]

@@ -10,6 +10,7 @@ mod common;
 mod drawn;
 mod driven;
 mod filters;
+mod model3d;
 mod opening;
 mod picture;
 mod reads;

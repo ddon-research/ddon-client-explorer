@@ -1211,6 +1211,7 @@ dependencies = [
  "ddon-client-fs",
  "ddon-client-test",
  "ddon-export",
+ "ddon-render",
  "eframe",
  "egui_dock",
  "egui_kittest",
