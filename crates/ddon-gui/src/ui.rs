@@ -8,6 +8,7 @@ use crate::state::{Opening, Repaint, Spawn, State, Translating};
 use crate::tree::Row;
 use crate::view2d::{self, Upload};
 use crate::view3d::{self, Drawing};
+use crate::viewsound;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 
@@ -22,6 +23,8 @@ pub enum Pane {
     Picture,
     /// Its mesh: a model's or a collision's, seen through an orbit camera.
     Model,
+    /// Its sounds: a wave's, a stream's or a bank's waves, played.
+    Sound,
     /// Its class's fields.
     Fields,
     /// Its bytes.
@@ -39,6 +42,7 @@ impl Pane {
             Self::Text => "Text",
             Self::Picture => "2D",
             Self::Model => "3D",
+            Self::Sound => "Sound",
             Self::Fields => "Fields",
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
@@ -86,6 +90,7 @@ impl Explorer {
             Pane::Text,
             Pane::Picture,
             Pane::Model,
+            Pane::Sound,
             Pane::Fields,
             Pane::Hex,
             Pane::Dependencies,
@@ -337,6 +342,7 @@ impl TabViewer for Viewer<'_> {
             Pane::Text => text(self.state, ui),
             Pane::Picture => view2d::tab(self.state, self.upload, ui),
             Pane::Model => view3d::tab(self.state, self.drawing, ui),
+            Pane::Sound => viewsound::tab(self.state, ui),
             Pane::Fields => fields(self.state, ui),
             Pane::Hex => hex(self.state, ui),
             Pane::Dependencies => dependencies(self.state, ui),
@@ -380,7 +386,7 @@ fn tree(state: &mut State, ui: &mut Ui) {
     let selected = state
         .selected
         .as_ref()
-        .map(|selected| selected.entry.holder);
+        .map(|selected| selected.entry.held.clone());
     ScrollArea::vertical().auto_shrink(false).show_rows(
         ui,
         height,
@@ -401,7 +407,7 @@ fn tree(state: &mut State, ui: &mut Ui) {
                             continue;
                         };
                         let label = format!("{}{}", "  ".repeat(*depth), found.name());
-                        let is_selected = selected == Some(found.holder);
+                        let is_selected = selected.as_ref() == Some(&found.held);
                         if ui.selectable_label(is_selected, label).clicked() {
                             chosen = Some(*entry);
                         }

@@ -15,7 +15,6 @@ use ddon_export::model::{Applied, Container};
 use ddon_render::glam::{Vec3, Vec4};
 use ddon_render::{Alpha, Bounds, Camera, Image, Input, Material, Scene};
 use std::fmt::Write as _;
-use std::sync::Arc;
 
 /// The classes the 3D tab shows.
 pub const CLASSES: [&str; 2] = ["rModel", "rCollision"];
@@ -75,17 +74,6 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
     Some(built.and_then(|built| mesh(kind, built)))
 }
 
-/// Where the selected record's mesh stands.
-#[derive(Debug, Clone, Default)]
-pub enum Asked {
-    /// The 3D tab has not asked for it.
-    #[default]
-    No,
-    /// A worker builds it.
-    Building,
-    /// Built: `None` for a class the tab does not show, else the mesh or why it is refused.
-    Built(Option<Result<Arc<Mesh>, String>>),
-}
 
 /// The record's file name without its extension, which names a collision's layer.
 fn stem(selected: &Selected) -> String {

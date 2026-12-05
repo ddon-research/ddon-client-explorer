@@ -6,8 +6,8 @@ use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientFolder, FsSource};
 use ddon_client_test::conformance::rom;
 use ddon_gui::client::{self, CacheFile, CacheState, Client};
-use ddon_gui::model3d::Asked;
-use ddon_gui::state::{Opening, State};
+use ddon_gui::content::Selected;
+use ddon_gui::state::{Asked, Opening, State};
 use ddon_gui::tree::{Filter, Tree};
 use ddon_render::{Renderer, View};
 use std::path::{Path, PathBuf};
@@ -104,7 +104,7 @@ fn the_tree_opens_from_the_cache_and_a_texture_and_a_message_read_as_text() {
         eprintln!(
             "conformance: window: {} ({} stored bytes): text {}",
             entry.slashed(),
-            entry.holder.info.datasize,
+            state.selected.as_ref().map_or(0, Selected::stored),
             shown.as_ref().map_or_else(
                 |why| format!("refused: {why}"),
                 |text| format!("{} bytes", text.len())

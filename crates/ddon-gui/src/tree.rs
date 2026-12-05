@@ -1,26 +1,30 @@
-//! The resource tree: the index's records whose extension names a class, sorted by path, with
-//! the records of every other extension counted; the filters over them; and the rows a
-//! window draws, folders collapsed or open.
+//! The resource tree: the index's records and loose files whose extension names a class,
+//! sorted by path, with the records of every other extension counted; the filters over them;
+//! and the rows a window draws, folders collapsed or open.
 
 use ddon_client::catalog;
 use ddon_client::dti;
-use ddon_client::index::{ArchiveIndex, Holder};
+use ddon_client::index::{ArchiveIndex, Held};
 use globset::{Glob, GlobMatcher};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One record of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The record's path in its archive, `\` between folders, without the extension.
+    /// The record's path in its archive (a loose file's under the native folder), `\`
+    /// between folders, without the extension.
     pub path: String,
     /// The extension its type names.
     pub extension: String,
     /// The class of that extension.
     pub class: &'static str,
-    /// The archive that holds it, by its place in [`Tree::archives`].
-    pub archive: usize,
-    /// The record in the index.
-    pub holder: Holder,
+    /// The class's type id.
+    pub type_id: u32,
+    /// The archive that holds it, by its place in [`Tree::archives`]; `None` for a loose
+    /// file beside the archives.
+    pub archive: Option<usize>,
+    /// The record in the index, or the loose file by its name.
+    pub held: Held,
 }
 
 impl Entry {
@@ -39,7 +43,8 @@ impl Entry {
 /// The records a tree shows, and those it leaves out.
 #[derive(Debug, Clone, Default)]
 pub struct Tree {
-    /// The records whose extension names a class, sorted by path, extension and archive.
+    /// The records and loose files whose extension names a class, sorted by path, extension
+    /// and archive, the loose files first.
     pub entries: Vec<Entry>,
     /// Every archive of the index, by name.
     pub archives: Vec<String>,
@@ -67,11 +72,13 @@ impl Tree {
                     path: holder.info.path_text(),
                     extension,
                     class,
-                    archive: place.get(index.archive_of(holder)).copied().unwrap_or(0),
-                    holder: **holder,
+                    type_id: holder.info.type_id,
+                    archive: place.get(index.archive_of(holder)).copied(),
+                    held: Held::Record(**holder),
                 })
             })
             .collect();
+        entries.extend(index.loose().iter().filter_map(|name| loose(name)));
         entries.sort_by(|a, b| {
             (&a.path, &a.extension, a.archive).cmp(&(&b.path, &b.extension, b.archive))
         });
@@ -144,6 +151,22 @@ impl Tree {
         }
         rows
     }
+}
+
+/// The tree's entry of the loose file `name` (`/` between folders), where its extension
+/// names a class.
+fn loose(name: &str) -> Option<Entry> {
+    let (stem, extension) = name.rsplit_once('.')?;
+    let class = catalog::by_extension(extension)?.class;
+    let type_id = dti::type_id_of(extension)?;
+    Some(Entry {
+        path: stem.replace('/', "\\"),
+        extension: extension.to_owned(),
+        class,
+        type_id,
+        archive: None,
+        held: Held::Loose(name.to_owned()),
+    })
 }
 
 /// Which folders are open.
@@ -261,7 +284,7 @@ impl Matcher {
         self.class.as_ref().is_none_or(|class| class == entry.class)
             && match self.archive {
                 Wanted::Any => true,
-                Wanted::Only(archive) => archive == entry.archive,
+                Wanted::Only(archive) => Some(archive) == entry.archive,
                 Wanted::Nothing => false,
             }
             && self

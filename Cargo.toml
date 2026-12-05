@@ -114,6 +114,9 @@ eframe = { version = "0.38", default-features = false, features = ["accesskit", 
 egui_dock = "0.23"
 rfd = "0.18"
 egui_kittest = { version = "0.38", default-features = false }
+# The sound tab played on the default audio device through rodio (MIT OR Apache-2.0) and its
+# cpal (Apache-2.0), with none of its decoders: the library decodes, rodio only plays PCM.
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }

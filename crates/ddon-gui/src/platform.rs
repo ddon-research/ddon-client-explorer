@@ -1,11 +1,14 @@
 //! The platform: the window's renderer and fonts, the pickers, the client folder's files, the
-//! index cache's place and the environment. Nothing below the composition root touches them.
+//! index cache's place, the audio device and the environment. Nothing below the composition root touches them.
 
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
+use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
+use rodio::buffer::SamplesBuffer;
+use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -151,4 +154,76 @@ fn cache_path(rom: &Path) -> Option<PathBuf> {
             .join("index")
             .join(format!("{name}.idx")),
     )
+}
+
+/// The default audio device the sound tab plays through, or why there is none.
+pub(crate) fn audio() -> Audio {
+    match rodio::DeviceSinkBuilder::open_default_sink() {
+        Ok(mut sink) => {
+            sink.log_on_drop(false);
+            Audio::Device(Box::new(DeviceSpeaker {
+                sink,
+                player: None,
+                rate: 0,
+            }))
+        }
+        Err(error) => Audio::Unavailable(error.to_string()),
+    }
+}
+
+/// The audio device through rodio: each play a player of its own on the device's mixer, so
+/// its position counts from the frame it started at.
+struct DeviceSpeaker {
+    sink: rodio::MixerDeviceSink,
+    player: Option<rodio::Player>,
+    /// The frames per second of what plays.
+    rate: u32,
+}
+
+impl Speaker for DeviceSpeaker {
+    fn play(&mut self, sound: &Sound, from: usize) -> Result<(), String> {
+        let channels = NonZero::new(sound.pcm.channels).ok_or("a sound without channels")?;
+        let rate = NonZero::new(sound.pcm.sample_rate).ok_or("a sound of no frames a second")?;
+        let start = from.saturating_mul(usize::from(channels.get()));
+        let samples: Vec<f32> = sound
+            .pcm
+            .samples
+            .get(start..)
+            .unwrap_or_default()
+            .iter()
+            .map(|sample| f32::from(*sample) / 32768.0)
+            .collect();
+        self.stop();
+        let player = rodio::Player::connect_new(self.sink.mixer());
+        player.append(SamplesBuffer::new(channels, rate, samples));
+        self.rate = rate.get();
+        self.player = Some(player);
+        Ok(())
+    }
+
+    fn pause(&mut self) {
+        if let Some(player) = &self.player {
+            player.pause();
+        }
+    }
+
+    fn resume(&mut self) {
+        if let Some(player) = &self.player {
+            player.play();
+        }
+    }
+
+    fn stop(&mut self) {
+        if let Some(player) = self.player.take() {
+            player.stop();
+        }
+    }
+
+    fn played(&self) -> usize {
+        let Some(player) = &self.player else {
+            return 0;
+        };
+        let frames = player.get_pos().as_micros() * u128::from(self.rate) / 1_000_000;
+        usize::try_from(frames).unwrap_or(usize::MAX)
+    }
 }

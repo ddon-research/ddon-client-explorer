@@ -11,7 +11,7 @@ use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, Need, Reading, Reference, ResourceKey};
 use ddon_client::dti;
 use ddon_client::enrich::{Enricher, Translation};
-use ddon_client::index::{ArchiveIndex, ByteSource, ClientBuild, Holder, SourceName};
+use ddon_client::index::{ArchiveIndex, ByteSource, ClientBuild, Held, Holder, SourceName};
 use ddon_client::resolve::{ClientArchives, Completeness, Node, Origin, Resolver, Status};
 use ddon_client::shader_package::ShaderPackage;
 use ddon_client::shader_package::{hlsl, program};
@@ -35,6 +35,22 @@ pub struct Records {
 }
 
 impl Records {
+    /// The bytes of what `held` names: a record's decoded bytes, read from its stored bytes
+    /// alone through a stream of them, or a loose file's.
+    ///
+    /// # Errors
+    ///
+    /// Why the record or the file does not read.
+    pub fn read_held(&self, held: &Held) -> Result<Vec<u8>, String> {
+        match held {
+            Held::Record(holder) => self.read(holder),
+            Held::Loose(name) => self
+                .source
+                .read(&SourceName::Loose(name.clone()))
+                .map_err(|error| error.to_string()),
+        }
+    }
+
     /// The decoded bytes of `holder`'s record, read from its stored bytes alone, through a
     /// stream of them.
     ///
@@ -97,9 +113,15 @@ pub struct Selected {
 }
 
 impl Selected {
-    /// The bytes the archive stores the record in.
+    /// The bytes the archive stores the record in; a loose file's, the bytes read.
     pub fn stored(&self) -> u64 {
-        u64::from(self.entry.holder.info.datasize)
+        match &self.entry.held {
+            Held::Record(holder) => u64::from(holder.info.datasize),
+            Held::Loose(_) => self
+                .bytes
+                .as_ref()
+                .map_or(0, |bytes| u64::try_from(bytes.len()).unwrap_or(u64::MAX)),
+        }
     }
 
     /// The record's class.
@@ -251,7 +273,7 @@ impl Dependency {
 pub fn key_of(entry: &Entry) -> ResourceKey {
     ResourceKey::Path {
         path: entry.path.clone(),
-        type_id: entry.holder.info.type_id,
+        type_id: entry.type_id,
     }
 }
 
