@@ -56,6 +56,8 @@ pub struct Draw {
     pub indices: Vec<u32>,
     /// The index of its material in [`Scene::materials`].
     pub material: usize,
+    /// The index in the document of the mesh it is a primitive of.
+    pub mesh: usize,
 }
 
 /// How a material's alpha is used.

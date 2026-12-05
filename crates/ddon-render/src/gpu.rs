@@ -1,7 +1,11 @@
-//! The device and its pipelines, and a scene drawn into an image.
+//! The device and its pipelines, and a scene drawn into an image or into a window's pass.
 
+mod blit;
 mod frame;
 mod upload;
+
+pub use blit::Blit;
+pub use frame::{Shot, Target, Uploaded};
 
 use crate::RenderError;
 use crate::scene::{Image, Scene};
@@ -16,22 +20,55 @@ use wgpu::{
     ShaderStages, TextureFormat, VertexBufferLayout, VertexState, VertexStepMode,
 };
 
-/// The image drawn: its size in pixels and what shows where nothing is drawn.
+/// How a surface is coloured.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shading {
+    /// Its material and vertex colours under the key light.
+    #[default]
+    Lit,
+    /// Its normal's direction as a colour: x red, y green, z blue, each from -1 at 0 to 1 at
+    /// full.
+    Normals,
+}
+
+/// What of each triangle is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Fill {
+    /// The faces.
+    #[default]
+    Faces,
+    /// The edges alone, in one light colour.
+    Edges,
+}
+
+/// How a scene is drawn: its shading and its fill.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub shading: Shading,
+    pub fill: Fill,
+}
+
+/// The image drawn: its size in pixels, what shows where nothing is drawn, and how.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub width: u32,
     pub height: u32,
     /// Linear RGBA.
     pub background: [f64; 4],
+    pub look: Look,
 }
 
 impl View {
-    /// A square image of `size` pixels on a mid grey.
+    /// The background a view has unless it names one: a mid grey.
+    pub const BACKGROUND: [f64; 4] = [0.18, 0.18, 0.2, 1.0];
+
+    /// A square image of `size` pixels on a mid grey, lit, its faces drawn.
     pub fn square(size: u32) -> Self {
         Self {
             width: size,
             height: size,
-            background: [0.18, 0.18, 0.2, 1.0],
+            background: Self::BACKGROUND,
+            look: Look::default(),
         }
     }
 }
@@ -61,9 +98,11 @@ pub struct Renderer {
     /// By [`Pipeline::index`]: opaque or blended, one-sided or double-sided, each made when
     /// first drawn with.
     pipelines: [OnceLock<RenderPipeline>; 4],
+    /// The pipeline of triangles' edges, made when first drawn with.
+    edges: OnceLock<RenderPipeline>,
 }
 
-/// Which pipeline draws a primitive.
+/// Which pipeline draws a primitive's faces.
 #[derive(Clone, Copy)]
 struct Pipeline {
     blend: bool,
@@ -74,6 +113,15 @@ impl Pipeline {
     fn index(self) -> usize {
         usize::from(self.blend) * 2 + usize::from(self.double_sided)
     }
+}
+
+/// What a pipeline draws.
+#[derive(Clone, Copy)]
+enum Primitives {
+    /// Triangles, with a face pipeline's choices.
+    Faces(Pipeline),
+    /// Lines: each triangle's three edges.
+    Edges,
 }
 
 impl Renderer {
@@ -105,6 +153,16 @@ impl Renderer {
         }))
         .ok_or_else(|| Unavailable(format!("{}: the device did not open at once", info.name)))?
         .map_err(|error| Unavailable(format!("{}: {error}", info.name)))?;
+        Self::on_device(device, queue, &info)
+    }
+
+    /// A renderer on a device opened elsewhere, such as a window's, its adapter described by
+    /// `info`; [`Unavailable`] when the device refuses the pipelines' layouts.
+    pub fn on_device(
+        device: Device,
+        queue: Queue,
+        info: &wgpu::AdapterInfo,
+    ) -> Result<Self, Unavailable> {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let frame_layout = layout(&device, &[uniform(0)]);
         let surface_layout = layout(
@@ -150,13 +208,23 @@ impl Renderer {
             module,
             pipeline_layout,
             pipelines: Default::default(),
+            edges: OnceLock::new(),
         })
     }
 
-    /// The pipeline that draws with `pipeline`'s choices, made on first use.
-    fn pipeline(&self, pipeline: Pipeline) -> &RenderPipeline {
-        self.pipelines[pipeline.index()].get_or_init(|| {
-            create_pipeline(&self.device, &self.module, &self.pipeline_layout, pipeline)
+    /// The pipeline that draws `primitives`, made on first use.
+    fn pipeline(&self, primitives: Primitives) -> &RenderPipeline {
+        let slot = match primitives {
+            Primitives::Faces(pipeline) => &self.pipelines[pipeline.index()],
+            Primitives::Edges => &self.edges,
+        };
+        slot.get_or_init(|| {
+            create_pipeline(
+                &self.device,
+                &self.module,
+                &self.pipeline_layout,
+                primitives,
+            )
         })
     }
 
@@ -207,11 +275,24 @@ fn create_pipeline(
     device: &Device,
     module: &ShaderModule,
     layout: &PipelineLayout,
-    pipeline: Pipeline,
+    primitives: Primitives,
 ) -> RenderPipeline {
     let attributes = wgpu::vertex_attr_array![
         0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4
     ];
+    let (topology, cull_mode, blend, fragment) = match primitives {
+        Primitives::Faces(pipeline) => (
+            PrimitiveTopology::TriangleList,
+            if pipeline.double_sided {
+                None
+            } else {
+                Some(Face::Back)
+            },
+            pipeline.blend,
+            "fs_main",
+        ),
+        Primitives::Edges => (PrimitiveTopology::LineList, None, false, "fs_edge"),
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("ddon-render"),
         layout: Some(layout),
@@ -226,18 +307,14 @@ fn create_pipeline(
             })],
         },
         primitive: PrimitiveState {
-            topology: PrimitiveTopology::TriangleList,
+            topology,
             front_face: FrontFace::Ccw,
-            cull_mode: if pipeline.double_sided {
-                None
-            } else {
-                Some(Face::Back)
-            },
+            cull_mode,
             ..PrimitiveState::default()
         },
         depth_stencil: Some(DepthStencilState {
             format: DEPTH,
-            depth_write_enabled: Some(!pipeline.blend),
+            depth_write_enabled: Some(!blend),
             depth_compare: Some(CompareFunction::Less),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
@@ -249,11 +326,11 @@ fn create_pipeline(
         },
         fragment: Some(FragmentState {
             module,
-            entry_point: Some("fs_main"),
+            entry_point: Some(fragment),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(ColorTargetState {
                 format: COLOR,
-                blend: Some(if pipeline.blend {
+                blend: Some(if blend {
                     BlendState::ALPHA_BLENDING
                 } else {
                     BlendState::REPLACE

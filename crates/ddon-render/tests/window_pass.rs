@@ -1,0 +1,175 @@
+//! A scene drawn on a device opened by its caller, as a window opens its own: put on the
+//! device once, a frame encoded into a target through an orbiting camera, then drawn into the
+//! caller's own pass of one sample with no depth. Without a device each test prints
+//! `unavailable` with the reason and checks nothing.
+#![expect(
+    clippy::expect_used,
+    reason = "the helpers outside the test functions fail the test through expect"
+)]
+
+mod support;
+
+use ddon_render::{Blit, Camera, Look, Renderer, Shot, View};
+use rstest::rstest;
+use support::Quad;
+
+const SIZE: u32 = 32;
+
+/// A device of the caller's, and the renderer on it.
+struct Opened {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: Renderer,
+}
+
+/// The caller's device and the renderer on it, opened once for every test: a process's
+/// devices on one adapter are one device; `None` without an adapter.
+fn opened() -> Option<&'static Opened> {
+    static OPENED: std::sync::OnceLock<Option<Opened>> = std::sync::OnceLock::new();
+    OPENED.get_or_init(open).as_ref()
+}
+
+fn open() -> Option<Opened> {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = wgpu::Backends::DX12 | wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(descriptor);
+    let adapter = pollster(instance.request_adapter(&wgpu::RequestAdapterOptions::default()));
+    let Some(Ok(adapter)) = adapter else {
+        eprintln!("window pass: unavailable (no adapter)");
+        return None;
+    };
+    let Some(Ok((device, queue))) =
+        pollster(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+    else {
+        eprintln!("window pass: unavailable (the device did not open)");
+        return None;
+    };
+    let renderer = Renderer::on_device(device.clone(), queue.clone(), &adapter.get_info())
+        .expect("the renderer opens on the device");
+    Some(Opened {
+        device,
+        queue,
+        renderer,
+    })
+}
+
+/// wgpu's native futures are ready when first polled.
+fn pollster<F: std::future::Future>(future: F) -> Option<F::Output> {
+    let mut future = std::pin::pin!(future);
+    match future
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+    {
+        std::task::Poll::Ready(output) => Some(output),
+        std::task::Poll::Pending => None,
+    }
+}
+
+/// The centre pixel of the quad drawn into a window's texture of `format`.
+fn centre_in(
+    Opened {
+        device,
+        queue,
+        renderer,
+    }: &Opened,
+    format: wgpu::TextureFormat,
+) -> [u8; 4] {
+    let scene = support::read(&Quad::default().document()).expect("the document reads");
+    let uploaded = renderer.upload(&scene).expect("the scene uploads");
+    let target = renderer.target(SIZE, SIZE).expect("a target");
+    let bounds = scene.bounds().expect("the quad has bounds");
+    let shot = Shot {
+        camera: Camera::fit(bounds, 1.0),
+        look: Look::default(),
+        background: View::BACKGROUND,
+    };
+    let blit = Blit::new(renderer, format);
+    let source = blit.source(renderer, &target);
+    let window = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("window"),
+        size: wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = window.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    renderer.encode(&uploaded, &shot, &target, &mut encoder);
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("window"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        blit.paint(&mut pass, &source);
+    }
+    let row = (SIZE * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("readback"),
+        size: u64::from(row * SIZE),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        window.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &readback,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(SIZE),
+            },
+        },
+        wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    readback.map_async(wgpu::MapMode::Read, .., |_| {});
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("the device finishes");
+    let mapped = readback.get_mapped_range(..).expect("the buffer maps");
+    let at = usize::try_from(row * (SIZE / 2) + (SIZE / 2) * 4).expect("small");
+    let mut pixel: [u8; 4] = mapped[at..at + 4].try_into().expect("four bytes");
+    if format == wgpu::TextureFormat::Bgra8Unorm {
+        pixel.swap(0, 2);
+    }
+    pixel
+}
+
+/// The quad's vertex colour (1, 0.5, 0.25), lit and stored as sRGB.
+fn vertex_coloured([r, g, b, _]: [u8; 4]) -> bool {
+    r > 180 && g > 100 && g < r && b < g
+}
+
+#[rstest]
+#[case::an_srgb_window(wgpu::TextureFormat::Rgba8UnormSrgb)]
+#[case::a_window_that_stores_values_as_they_come(wgpu::TextureFormat::Bgra8Unorm)]
+fn a_frame_is_drawn_into_the_window_s_own_pass(#[case] format: wgpu::TextureFormat) {
+    let Some(opened) = opened() else {
+        return;
+    };
+    let pixel = centre_in(opened, format);
+    assert!(vertex_coloured(pixel), "the centre is {pixel:?}");
+}

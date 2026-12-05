@@ -24,6 +24,14 @@ cargo run --release --locked -p ddon-gui
   filtered nearest or linear, and the R, G, B and A toggles take a channel out (alpha shows
   as opaque). A format the library does not decode, a version kept as bytes or a page the
   client does not hold shows its reason.
+- **3D:** a model (rModel) exported to glTF in memory, its material file and textures found
+  through the client's routes and its vertices read through the client's effect file
+  (`usershader/DDOShaderPackage.mfx`); or a collision mesh (rCollision), each part in a colour
+  of its own. The window's graphics device draws it under a fixed key light. A drag turns the
+  camera about the mesh, the wheel zooms, **Frame all** frames it again, **Wireframe** draws
+  its triangles' edges alone and **Normal shading** colours each surface by its normal. A
+  model the library does not read, a client with no effect file or a mesh with nothing to
+  draw shows its reason.
 - **Fields:** the record's class, its fields with their offsets and widths.
 - **Hex:** its decoded bytes, 4 KiB a page.
 - **Dependencies:** the resources it names, each found through the client's routes, one level

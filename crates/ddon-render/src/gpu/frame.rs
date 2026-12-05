@@ -1,7 +1,10 @@
-//! One scene drawn and read back.
+//! A scene's resources on the device, a frame of it encoded into a target, and one frame drawn
+//! and read back.
 
 use super::upload::extent;
-use super::{COLOR, DEPTH, Pipeline, Renderer, SAMPLES, View, now};
+use super::{
+    COLOR, DEPTH, Fill, Look, Pipeline, Primitives, Renderer, SAMPLES, Shading, View, now,
+};
 use crate::RenderError;
 use crate::camera::{Bounds, Camera};
 use crate::scene::{Alpha, Image, Scene};
@@ -17,38 +20,230 @@ const EMPTY: Bounds = Bounds {
     max: Vec3::splat(0.5),
 };
 
-/// A scene's resources on the device: the camera and light, each material's bind group by
-/// its index, and each draw's vertex and index buffers.
-struct Resources {
-    frame: BindGroup,
+/// A scene's resources on the device, made once and drawn in any number of frames: each
+/// material's bind group by its index, and each draw's buffers.
+pub struct Uploaded {
     surfaces: Vec<BindGroup>,
-    meshes: Vec<(Buffer, Buffer)>,
+    meshes: Vec<Mesh>,
+}
+
+/// One draw on the device: its vertices, its triangles' indices and their edges' (two
+/// indices an edge), its material and the pipeline its faces take.
+struct Mesh {
+    vertices: Buffer,
+    triangles: Buffer,
+    triangle_indices: u32,
+    edges: Buffer,
+    edge_indices: u32,
+    material: usize,
+    pipeline: Pipeline,
 }
 
 /// What a frame is drawn into: the multisampled colour and depth, and the colour resolved to
-/// one sample per pixel, which is read back.
-struct Targets {
+/// one sample per pixel, which is read back or sampled into a window ([`super::Blit`]).
+pub struct Target {
+    width: u32,
+    height: u32,
     color: TextureView,
     depth: TextureView,
     resolved: Texture,
     resolved_view: TextureView,
 }
 
+impl Target {
+    /// The width and height in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// The resolved colour, as a texture view to sample.
+    pub(super) fn resolved_view(&self) -> &TextureView {
+        &self.resolved_view
+    }
+}
+
+/// What one frame shows: the camera, how the scene is drawn and what shows behind it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub camera: Camera,
+    pub look: Look,
+    /// Linear RGBA.
+    pub background: [f64; 4],
+}
+
+impl Renderer {
+    /// `scene`'s materials, images and triangles as device resources.
+    ///
+    /// # Errors
+    ///
+    /// The device refused the one-pixel texture a material without one reads.
+    pub fn upload(&self, scene: &Scene) -> Result<Uploaded, RenderError> {
+        let white = self
+            .white()
+            .ok_or_else(|| RenderError::Device("a one-pixel texture was refused".to_owned()))?;
+        let textures: Vec<_> = scene
+            .images
+            .iter()
+            .map(|image| self.texture(image))
+            .collect();
+        let meshes = scene
+            .draws
+            .iter()
+            .filter_map(|draw| {
+                let material = scene.materials.get(draw.material)?;
+                let (vertices, triangles) = self.mesh(draw);
+                let edges: Vec<u32> = draw
+                    .indices
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .flat_map(|&[a, b, c]| [a, b, b, c, c, a])
+                    .collect();
+                Some(Mesh {
+                    vertices,
+                    triangles,
+                    triangle_indices: u32::try_from(draw.indices.len()).ok()?,
+                    edge_indices: u32::try_from(edges.len()).ok()?,
+                    edges: self.indices(&edges),
+                    material: draw.material,
+                    pipeline: Pipeline {
+                        blend: material.alpha == Alpha::Blend,
+                        double_sided: material.double_sided,
+                    },
+                })
+            })
+            .collect();
+        Ok(Uploaded {
+            surfaces: scene
+                .materials
+                .iter()
+                .map(|material| self.surface(material, &textures, &white))
+                .collect(),
+            meshes,
+        })
+    }
+
+    /// A target of `width` by `height` pixels.
+    ///
+    /// # Errors
+    ///
+    /// The size is zero or past the device's largest texture.
+    pub fn target(&self, width: u32, height: u32) -> Result<Target, RenderError> {
+        check_size(self, width, height)?;
+        let default = wgpu::TextureViewDescriptor::default();
+        let resolved = self.texture_target(width, height, COLOR, 1);
+        Ok(Target {
+            width,
+            height,
+            color: self
+                .texture_target(width, height, COLOR, SAMPLES)
+                .create_view(&default),
+            depth: self
+                .texture_target(width, height, DEPTH, SAMPLES)
+                .create_view(&default),
+            resolved_view: resolved.create_view(&default),
+            resolved,
+        })
+    }
+
+    /// One frame of `uploaded` as `shot` shows it, encoded into `encoder` to draw into
+    /// `target`: the opaque and masked primitives first, then the blended ones over them; or
+    /// every triangle's edges.
+    pub fn encode(
+        &self,
+        uploaded: &Uploaded,
+        shot: &Shot,
+        target: &Target,
+        encoder: &mut CommandEncoder,
+    ) {
+        let shading = match shot.look.shading {
+            Shading::Lit => 0.0,
+            Shading::Normals => 1.0,
+        };
+        let frame = self.frame(
+            shot.camera.view_projection(),
+            LIGHT.normalize().extend(shading),
+        );
+        let [r, g, b, a] = shot.background;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("ddon-render"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.color,
+                depth_slice: None,
+                resolve_target: Some(&target.resolved_view),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
+                    store: wgpu::StoreOp::Discard,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &target.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_bind_group(0, &frame, &[]);
+        // `Some(blended)` draws the faces of the opaque or the blended primitives, `None` the
+        // edges of every primitive.
+        let passes: &[Option<bool>] = match shot.look.fill {
+            Fill::Faces => &[Some(false), Some(true)],
+            Fill::Edges => &[None],
+        };
+        for &blended in passes {
+            for mesh in &uploaded.meshes {
+                let Some(surface) = uploaded.surfaces.get(mesh.material) else {
+                    continue;
+                };
+                let (primitives, indices, count) = match blended {
+                    Some(blended) if mesh.pipeline.blend != blended => continue,
+                    Some(_) => (
+                        Primitives::Faces(mesh.pipeline),
+                        &mesh.triangles,
+                        mesh.triangle_indices,
+                    ),
+                    None => (Primitives::Edges, &mesh.edges, mesh.edge_indices),
+                };
+                pass.set_pipeline(self.pipeline(primitives));
+                pass.set_bind_group(1, surface, &[]);
+                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..count, 0, 0..1);
+            }
+        }
+    }
+}
+
 pub(super) fn draw(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Image, RenderError> {
-    check_size(renderer, view)?;
+    check_size(renderer, view.width, view.height)?;
     let scope = renderer
         .device
         .push_error_scope(wgpu::ErrorFilter::Validation);
-    let resources = resources(renderer, scene, view)?;
-    let targets = targets(renderer, view);
+    let uploaded = renderer.upload(scene)?;
+    let target = renderer.target(view.width, view.height)?;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "an image side is at most the device's largest texture, far below 2^24"
+    )]
+    let aspect = view.width as f32 / view.height as f32;
+    let shot = Shot {
+        camera: Camera::fit(scene.bounds().unwrap_or(EMPTY), aspect),
+        look: view.look,
+        background: view.background,
+    };
     let mut encoder = renderer
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ddon-render"),
         });
-    encode(renderer, scene, &resources, &targets, view, &mut encoder);
+    renderer.encode(&uploaded, &shot, &target, &mut encoder);
     let row = (view.width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let readback = copy(renderer, &targets.resolved, row, view, &mut encoder);
+    let readback = copy(renderer, &target.resolved, row, view, &mut encoder);
     renderer.queue.submit([encoder.finish()]);
     if let Some(error) = now(scope.pop()).flatten() {
         return Err(RenderError::Device(error.to_string()));
@@ -56,126 +251,22 @@ pub(super) fn draw(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Im
     read_back(renderer, &readback, row, view)
 }
 
-fn check_size(renderer: &Renderer, view: &View) -> Result<(), RenderError> {
+fn check_size(renderer: &Renderer, width: u32, height: u32) -> Result<(), RenderError> {
     let largest = renderer.device.limits().max_texture_dimension_2d;
     let refused = |reason: String| RenderError::Size {
-        width: view.width,
-        height: view.height,
+        width,
+        height,
         reason,
     };
-    if view.width == 0 || view.height == 0 {
+    if width == 0 || height == 0 {
         return Err(refused("an image needs a pixel".to_owned()));
     }
-    if view.width > largest || view.height > largest {
+    if width > largest || height > largest {
         return Err(refused(format!(
             "the device's largest image is {largest} pixels a side"
         )));
     }
     Ok(())
-}
-
-fn resources(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Resources, RenderError> {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "an image side is at most the device's largest texture, far below 2^24"
-    )]
-    let aspect = view.width as f32 / view.height as f32;
-    let camera = Camera::fit(scene.bounds().unwrap_or(EMPTY), aspect);
-    let white = renderer
-        .white()
-        .ok_or_else(|| RenderError::Device("a one-pixel texture was refused".to_owned()))?;
-    let textures: Vec<_> = scene
-        .images
-        .iter()
-        .map(|image| renderer.texture(image))
-        .collect();
-    Ok(Resources {
-        frame: renderer.frame(camera.view_projection(), LIGHT.normalize()),
-        surfaces: scene
-            .materials
-            .iter()
-            .map(|material| renderer.surface(material, &textures, &white))
-            .collect(),
-        meshes: scene.draws.iter().map(|draw| renderer.mesh(draw)).collect(),
-    })
-}
-
-fn targets(renderer: &Renderer, view: &View) -> Targets {
-    let (width, height) = (view.width, view.height);
-    let default = wgpu::TextureViewDescriptor::default();
-    let resolved = renderer.target(width, height, COLOR, 1);
-    Targets {
-        color: renderer
-            .target(width, height, COLOR, SAMPLES)
-            .create_view(&default),
-        depth: renderer
-            .target(width, height, DEPTH, SAMPLES)
-            .create_view(&default),
-        resolved_view: resolved.create_view(&default),
-        resolved,
-    }
-}
-
-/// The render pass: the opaque and masked primitives first, then the blended ones over them.
-fn encode(
-    renderer: &Renderer,
-    scene: &Scene,
-    resources: &Resources,
-    targets: &Targets,
-    view: &View,
-    encoder: &mut CommandEncoder,
-) {
-    let [r, g, b, a] = view.background;
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("ddon-render"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &targets.color,
-            depth_slice: None,
-            resolve_target: Some(&targets.resolved_view),
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                store: wgpu::StoreOp::Discard,
-            },
-        })],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &targets.depth,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Clear(1.0),
-                store: wgpu::StoreOp::Discard,
-            }),
-            stencil_ops: None,
-        }),
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    pass.set_bind_group(0, &resources.frame, &[]);
-    for blended in [false, true] {
-        for (draw, (vertices, indices)) in scene.draws.iter().zip(&resources.meshes) {
-            let (Some(material), Some(surface)) = (
-                scene.materials.get(draw.material),
-                resources.surfaces.get(draw.material),
-            ) else {
-                continue;
-            };
-            if (material.alpha == Alpha::Blend) != blended {
-                continue;
-            }
-            let pipeline = Pipeline {
-                blend: blended,
-                double_sided: material.double_sided,
-            };
-            let Ok(count) = u32::try_from(draw.indices.len()) else {
-                continue;
-            };
-            let pipeline = renderer.pipeline(pipeline);
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(1, surface, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
-            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..count, 0, 0..1);
-        }
-    }
 }
 
 /// A buffer the resolved image is copied into, rows `row` bytes apart.
