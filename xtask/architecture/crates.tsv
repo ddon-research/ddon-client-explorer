@@ -6,7 +6,8 @@ ddon-schema-derive	pure	-	ddon-schema-api
 ddon-schema-api	pure	ddon-schema-derive	-
 ddon-schema	pure	ddon-schema-api	ddon-client-fs ddon-client-test
 ddon-client-api	pure	ddon-schema-api	ddon-client-test
-ddon-client	pure	ddon-schema ddon-client-api	ddon-client-test
+ddon-deflate	pure	-	-
+ddon-client	pure	ddon-schema ddon-client-api ddon-deflate	ddon-client-test
 ddon-client-fs	adapter	ddon-client	ddon-client-test
 ddon-export	pure	ddon-client ddon-client-api	ddon-client-test
 ddon-cli	app	ddon-client ddon-client-fs ddon-export ddon-render	ddon-client-test

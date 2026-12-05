@@ -1054,6 +1054,7 @@ dependencies = [
  "csv",
  "ddon-client-api",
  "ddon-client-test",
+ "ddon-deflate",
  "ddon-schema",
  "flate2",
  "glam",
@@ -1064,7 +1065,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "zlib-bitexact-rs",
 ]
 
 [[package]]
@@ -1107,6 +1107,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ddon-deflate"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "rstest",
+ "sha2",
 ]
 
 [[package]]
@@ -5445,11 +5454,6 @@ dependencies = [
  "syn 3.0.10",
  "synstructure",
 ]
-
-[[package]]
-name = "zlib-bitexact-rs"
-version = "0.131.1+ddon-level6"
-source = "git+https://github.com/ddon-research/zlib-bitexact-rs?tag=v0.131.1-level6#fb00b8705f4b4cdcf8b2c6945578666a93fba913"
 
 [[package]]
 name = "zlib-rs"
