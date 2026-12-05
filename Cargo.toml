@@ -10,6 +10,7 @@ members = [
     "crates/ddon-client-test",
     "crates/ddon-cli",
     "crates/ddon-render",
+    "crates/ddon-gui",
     "xtask",
 ]
 resolver = "3"
@@ -105,6 +106,15 @@ symphonia-codec-vorbis = "0.6"
 # `render`: a glTF document drawn offscreen through wgpu (MIT OR Apache-2.0) on Direct3D 12 or
 # Vulkan, its shaders in WGSL.
 wgpu = { version = "30.0", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
+
+# The window: eframe and egui (MIT OR Apache-2.0) drawing through wgpu on Direct3D 12, with
+# the AccessKit tree and the system's fonts; its docking through egui_dock (MIT); a folder or
+# an archive picked through rfd (MIT); the window driven in its tests through egui_kittest
+# (MIT OR Apache-2.0), with no GPU.
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "system_fonts", "wgpu"] }
+egui_dock = "0.23"
+rfd = "0.18"
+egui_kittest = { version = "0.38", default-features = false }
 
 # The CLI's subcommands (MIT OR Apache-2.0).
 clap = { version = "4.6", features = ["derive"] }

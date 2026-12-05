@@ -236,6 +236,39 @@ fn schema_planted(from: &str, to: &str) -> Vec<Package> {
     packages(&format!(r#"{{ "packages": [{}] }}"#, all.join(","))).expect("the metadata parses")
 }
 
+/// The window and the command line, the window declaring a dependency on the command line.
+fn gui_on_cli() -> Vec<Package> {
+    let package = |name: &str, dependencies: &str| {
+        format!(
+            r#"{{ "name": "{name}", "manifest_path": "/w/{name}/Cargo.toml",
+                 "dependencies": {dependencies} }}"#
+        )
+    };
+    let all = [
+        package("ddon-gui", r#"[{ "name": "ddon-cli", "kind": null }]"#),
+        package("ddon-cli", "[]"),
+    ];
+    packages(&format!(r#"{{ "packages": [{}] }}"#, all.join(","))).expect("the metadata parses")
+}
+
+#[rstest]
+#[case::its_row_leaves_the_cli_out(ALLOWED_EDGES, "ddon-gui -> ddon-cli (dependency)")]
+#[case::an_app_on_an_app(LAYERS, "ddon-gui (app) -> ddon-cli (app)")]
+fn the_window_depends_on_the_library_and_never_on_the_command_line(
+    #[case] rule: &str,
+    #[case] edge: &str,
+) {
+    let tables = tables();
+    let workspace = gui_on_cli();
+    let found = [allowed_edges(&tables, &workspace), layers(&tables, &workspace)].concat();
+    assert!(
+        found
+            .iter()
+            .any(|violation| violation.rule == rule && violation.what.contains(edge)),
+        "{found:?}"
+    );
+}
+
 #[rstest]
 #[case::the_api_on_the_schema("ddon-schema-api", "ddon-schema")]
 #[case::the_api_on_the_client("ddon-schema-api", "ddon-client")]

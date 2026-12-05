@@ -1,0 +1,130 @@
+//! What the window's tests share: a synthetic client of two archives, read through a counting
+//! source, a cache file held in memory, and jobs run at once.
+
+use ddon_client::index::ByteSource;
+use ddon_client::source::MemorySource;
+use ddon_client::{BuildNumber, ClientBuild, Platform};
+use ddon_client_fs::VersionList;
+use ddon_client_test::client::SyntheticClient;
+use ddon_client_test::count::Counted;
+use ddon_client_test::fixture::archive::{ArchiveEntry, material_file, texture};
+use ddon_gui::client::{CacheFile, Client};
+use ddon_gui::state::{Repaint, Spawn};
+use std::sync::{Arc, Mutex};
+
+/// The build the synthetic client records.
+pub(crate) const BUILD: u32 = 2_030_004;
+
+/// Jobs run at once, on the test's thread.
+pub(crate) fn at_once() -> Spawn {
+    Arc::new(|job| job())
+}
+
+/// No frame to ask for.
+pub(crate) fn no_repaint() -> Repaint {
+    Arc::new(|| {})
+}
+
+/// The texture class's type id.
+pub(crate) fn texture_id() -> u32 {
+    ddon_client::dti::type_id_of_class("rTexture").expect("rTexture has an id")
+}
+
+/// The archive of the model's files: a material naming two textures, both held, and a
+/// nested archive, which the tree leaves out.
+pub(crate) fn model_archive() -> Vec<ArchiveEntry<'static>> {
+    let textures = [
+        (texture_id(), "obj\\m01\\m01_BM"),
+        (texture_id(), "obj\\m01\\m01_NM"),
+    ];
+    vec![
+        ArchiveEntry {
+            path: "obj\\m01\\m01",
+            class: "rMaterial",
+            bytes: material_file(&textures),
+        },
+        ArchiveEntry {
+            path: "obj\\m01\\m01_BM",
+            class: "rTexture",
+            bytes: texture(),
+        },
+        ArchiveEntry {
+            path: "obj\\m01\\m01_NM",
+            class: "rTexture",
+            bytes: texture(),
+        },
+        ArchiveEntry {
+            path: "obj\\m01\\inner",
+            class: "rArchive",
+            bytes: vec![0; 16],
+        },
+    ]
+}
+
+/// The archive of a stage's texture.
+pub(crate) fn stage_archive() -> Vec<ArchiveEntry<'static>> {
+    vec![ArchiveEntry {
+        path: "stage\\st01\\sky",
+        class: "rTexture",
+        bytes: texture(),
+    }]
+}
+
+/// The synthetic client: `obj/m01.arc` and `stage/st01.arc`.
+pub(crate) fn synthetic() -> SyntheticClient {
+    SyntheticClient::pc(BuildNumber::new(BUILD))
+        .archive("obj/m01.arc", &model_archive())
+        .archive("stage/st01.arc", &stage_archive())
+}
+
+/// A cache file held in memory: its bytes, `None` before the first write.
+#[derive(Clone, Default)]
+pub(crate) struct MemoryCache(pub(crate) Arc<Mutex<Option<Vec<u8>>>>);
+
+impl MemoryCache {
+    /// The cache file reading and writing these bytes.
+    pub(crate) fn file(&self) -> CacheFile {
+        let read = Arc::clone(&self.0);
+        let write = Arc::clone(&self.0);
+        CacheFile {
+            read: Box::new(move || {
+                read.lock()
+                    .expect("the cache locks")
+                    .clone()
+                    .ok_or_else(|| std::io::ErrorKind::NotFound.into())
+            }),
+            write: Box::new(move |bytes| {
+                *write.lock().expect("the cache locks") = Some(bytes.to_vec());
+                Ok(())
+            }),
+        }
+    }
+
+    /// The bytes last written.
+    pub(crate) fn bytes(&self) -> Option<Vec<u8>> {
+        self.0.lock().expect("the cache locks").clone()
+    }
+}
+
+/// `source` as a client folder of the synthetic build, its cache `cache`.
+pub(crate) fn client_of(
+    source: Arc<dyn ByteSource>,
+    version: VersionList,
+    cache: Option<&MemoryCache>,
+) -> Client {
+    Client {
+        name: "client".to_owned(),
+        source,
+        build: ClientBuild {
+            platform: Platform::Pc,
+            number: BuildNumber::new(BUILD),
+        },
+        version,
+        cache: cache.map(MemoryCache::file),
+    }
+}
+
+/// The synthetic client read through a counting source, and the source.
+pub(crate) fn counted(client: &SyntheticClient) -> Arc<Counted<MemorySource>> {
+    Arc::new(Counted::new(client.source()))
+}
