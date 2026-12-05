@@ -11,12 +11,15 @@
 //! - [`tree`]: the tree's records, filters and rows.
 //! - [`content`]: what the tabs show of a record.
 //! - [`palette`]: the command palette's matches.
+//! - [`picture`]: what the 2D tab shows of a texture or a font, and how it is viewed.
 //! - [`state`]: the window's state and its jobs.
 //! - [`ui`]: the window drawn.
 
 pub mod client;
 pub mod content;
 pub mod palette;
+pub mod picture;
 pub mod state;
 pub mod tree;
 pub mod ui;
+mod view2d;

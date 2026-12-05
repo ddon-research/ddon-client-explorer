@@ -17,6 +17,13 @@ cargo run --release --locked -p ddon-gui
 - **Text:** the selected record as a JSON document, its values named from the client's own
   files, and a shader package's programs as HLSL. **Copy text** puts the document on the
   clipboard.
+- **2D:** a texture (rTexture) decoded to RGBA, with a picker for its mip level and its array
+  layer or cube face; a GUI font (rGUIFont) as its pages, each found by the path the font
+  names, with its glyphs' boxes drawn over the page. The image sits over an alpha
+  checkerboard. The wheel zooms, a drag pans, and **Fit** and **1:1** set the zoom. It is
+  filtered nearest or linear, and the R, G, B and A toggles take a channel out (alpha shows
+  as opaque). A format the library does not decode, a version kept as bytes or a page the
+  client does not hold shows its reason.
 - **Fields:** the record's class, its fields with their offsets and widths.
 - **Hex:** its decoded bytes, 4 KiB a page.
 - **Dependencies:** the resources it names, each found through the client's routes, one level

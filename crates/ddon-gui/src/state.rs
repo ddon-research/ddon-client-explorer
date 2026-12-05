@@ -4,6 +4,7 @@
 
 use crate::client::{self, BuildShown, CacheState, Client, Indexed};
 use crate::content::{self, Dependency, Records, Selected};
+use crate::picture::{self, Decoded, Picture, View};
 use crate::tree::{Filter, Folders, Row, Tree};
 use ddon_client::container::Cipher;
 use ddon_client::deps::{self, Named, Reading};
@@ -39,6 +40,10 @@ pub enum Message {
     Children(u64, Vec<usize>, Result<Vec<Dependency>, String>),
     /// A translation to name messages with, from the composition root.
     Translation(Translating),
+    /// The selected record's picture; `None` for a class the 2D tab does not show.
+    Picture(u64, Option<Result<Arc<Picture>, String>>),
+    /// The images of one level of the selected record's picture.
+    Level(u64, u32, Decoded),
 }
 
 /// The translation the Text tab names messages with.
@@ -164,6 +169,14 @@ pub struct State {
     pub hex_page: usize,
     /// The selected record's dependencies.
     pub dependencies: Option<Dependency>,
+    /// The selected record's picture for the 2D tab, once read; `None` inside for a class
+    /// the tab does not show.
+    pub picture: Option<Option<Result<Arc<Picture>, String>>>,
+    picture_asked: bool,
+    /// The images of the level shown, by level, once decoded.
+    pub images: Option<(u32, Decoded)>,
+    /// How the 2D tab views the picture.
+    pub view: View,
     /// The notes pane's text.
     pub notes: String,
     /// The translation the Text tab names messages with.
@@ -210,6 +223,10 @@ impl State {
             text_ask: 0,
             hex_page: 0,
             dependencies: None,
+            picture: None,
+            picture_asked: false,
+            images: None,
+            view: View::default(),
             notes: String::new(),
             translating: Translating::None,
         })
@@ -334,6 +351,14 @@ impl State {
                 // The text is asked again, named with the translation now loaded.
                 self.forget_text();
             }
+            Message::Picture(selection, picture) if selection == self.selection => {
+                self.picture = Some(picture);
+            }
+            Message::Level(selection, level, images)
+                if selection == self.selection && level == self.view.level =>
+            {
+                self.images = Some((level, images));
+            }
             _ => {}
         }
     }
@@ -415,6 +440,10 @@ impl State {
         self.forget_text();
         self.hex_page = 0;
         self.dependencies = None;
+        self.picture = None;
+        self.picture_asked = false;
+        self.images = None;
+        self.view = View::default();
     }
 
     /// Drops the text shown and any text a worker still makes, so it is asked again.
@@ -465,6 +494,48 @@ impl State {
         self.run(move |sender| {
             let text = content::text(&selected, &records, build, translating.translation());
             let _ = sender.send(Message::Text(ask, text));
+        });
+    }
+
+    /// Reads the selected record's picture for the 2D tab, where it is not asked yet, and
+    /// decodes the level its view shows.
+    pub fn want_picture(&mut self) {
+        if self.picture_asked {
+            return;
+        }
+        let (Some(selected), Some(records)) = (self.selected.clone(), self.records.clone()) else {
+            return;
+        };
+        self.picture_asked = true;
+        let selection = self.selection;
+        let level = self.view.level;
+        self.run(move |sender| {
+            let picture = picture::of(&selected, &records).map(|read| read.map(Arc::new));
+            let images = match &picture {
+                Some(Ok(picture)) => Some(picture.images(level).map(Arc::new)),
+                Some(Err(_)) | None => None,
+            };
+            let _ = sender.send(Message::Picture(selection, picture));
+            if let Some(images) = images {
+                let _ = sender.send(Message::Level(selection, level, images));
+            }
+        });
+    }
+
+    /// Shows level `level` of the picture, decoded on a worker.
+    pub fn show_level(&mut self, level: u32) {
+        let Some(Some(Ok(picture))) = self.picture.clone() else {
+            return;
+        };
+        if level >= picture.levels() || (level == self.view.level && self.images.is_some()) {
+            return;
+        }
+        self.view.level = level;
+        self.images = None;
+        let selection = self.selection;
+        self.run(move |sender| {
+            let images = picture.images(level).map(Arc::new);
+            let _ = sender.send(Message::Level(selection, level, images));
         });
     }
 

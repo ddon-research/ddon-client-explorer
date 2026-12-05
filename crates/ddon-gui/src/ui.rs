@@ -6,6 +6,7 @@ use crate::content::{self, Dependency};
 use crate::palette::{self, Command, Match, Scope};
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
 use crate::tree::Row;
+use crate::view2d::{self, Upload};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 
@@ -16,6 +17,8 @@ pub enum Pane {
     Tree,
     /// The selected record as text.
     Text,
+    /// Its image: a texture's levels and layers, a font's pages.
+    Picture,
     /// Its class's fields.
     Fields,
     /// Its bytes.
@@ -31,6 +34,7 @@ impl Pane {
         match self {
             Self::Tree => "Tree",
             Self::Text => "Text",
+            Self::Picture => "2D",
             Self::Fields => "Fields",
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
@@ -63,6 +67,7 @@ pub struct Explorer {
     pub state: State,
     palette: Option<PaletteShown>,
     request: Option<Request>,
+    upload: Upload,
 }
 
 impl Explorer {
@@ -74,6 +79,7 @@ impl Explorer {
     pub fn new(spawn: Spawn, repaint: Repaint) -> Result<Self, String> {
         let mut dock = DockState::new(vec![
             Pane::Text,
+            Pane::Picture,
             Pane::Fields,
             Pane::Hex,
             Pane::Dependencies,
@@ -86,7 +92,14 @@ impl Explorer {
             state: State::new(spawn, repaint)?,
             palette: None,
             request: None,
+            upload: Upload::default(),
         })
+    }
+
+    /// How many images the 2D tab uploaded: one a picture shown, and one more each time its
+    /// level, layer, channels or filtering change.
+    pub const fn uploads(&self) -> usize {
+        self.upload.count()
     }
 
     /// What the window asks of the composition root since the last call.
@@ -103,6 +116,7 @@ impl Explorer {
         self.palette_window(ui);
         let mut viewer = Viewer {
             state: &mut self.state,
+            upload: &mut self.upload,
         };
         DockArea::new(&mut self.dock)
             .show_close_buttons(false)
@@ -282,6 +296,7 @@ fn status(state: &mut State, ui: &mut Ui) {
 /// Draws the panes over the state.
 struct Viewer<'a> {
     state: &'a mut State,
+    upload: &'a mut Upload,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -299,6 +314,7 @@ impl TabViewer for Viewer<'_> {
         match tab {
             Pane::Tree => tree(self.state, ui),
             Pane::Text => text(self.state, ui),
+            Pane::Picture => view2d::tab(self.state, self.upload, ui),
             Pane::Fields => fields(self.state, ui),
             Pane::Hex => hex(self.state, ui),
             Pane::Dependencies => dependencies(self.state, ui),

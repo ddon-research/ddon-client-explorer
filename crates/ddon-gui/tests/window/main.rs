@@ -11,5 +11,6 @@ mod drawn;
 mod driven;
 mod filters;
 mod opening;
+mod picture;
 mod reads;
 mod translation;
