@@ -118,9 +118,7 @@ fn expanding_a_dependency_reads_its_record_once() {
     let expanded = source.tally(&SourceName::Archive(MODEL.to_owned()));
     let textures: u64 = ["obj/m01/m01_BM.tex", "obj/m01/m01_NM.tex"]
         .iter()
-        .map(|path| {
-            datasize(&state.tree.entries[entry_at(&state, path)])
-        })
+        .map(|path| datasize(&state.tree.entries[entry_at(&state, path)]))
         .sum();
     assert_eq!(
         (
@@ -216,7 +214,12 @@ fn a_folder_s_client_is_never_written_and_one_archive_reads_as_in_the_folder() {
         .tree
         .entries
         .iter()
-        .filter(|entry| entry.archive.map(|archive| state.tree.archives[archive].as_str()) == Some(MODEL))
+        .filter(|entry| {
+            entry
+                .archive
+                .map(|archive| state.tree.archives[archive].as_str())
+                == Some(MODEL)
+        })
         .map(|entry| (entry.slashed(), entry.class))
         .collect();
     let in_memory: Vec<(String, &str)> = one

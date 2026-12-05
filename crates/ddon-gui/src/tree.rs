@@ -158,12 +158,13 @@ impl Tree {
 fn loose(name: &str) -> Option<Entry> {
     let (stem, extension) = name.rsplit_once('.')?;
     let class = catalog::by_extension(extension)?.class;
-    let type_id = dti::type_id_of(extension)?;
     Some(Entry {
         path: stem.replace('/', "\\"),
         extension: extension.to_owned(),
         class,
-        type_id,
+        // A class the build's table leaves out (rSoundSourceOggVorbis is the PC's alone) has
+        // the id every class has of its name.
+        type_id: dti::class_id(class),
         archive: None,
         held: Held::Loose(name.to_owned()),
     })

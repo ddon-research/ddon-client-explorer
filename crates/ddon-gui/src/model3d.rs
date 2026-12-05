@@ -74,7 +74,6 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
     Some(built.and_then(|built| mesh(kind, built)))
 }
 
-
 /// The record's file name without its extension, which names a collision's layer.
 fn stem(selected: &Selected) -> String {
     let path = &selected.entry.path;

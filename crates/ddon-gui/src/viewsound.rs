@@ -66,9 +66,7 @@ fn list(state: &mut State, clips: &[Clip], ui: &mut Ui) {
                     Ok(sound) => format!("{}: {}", clip.name, sound.summary()),
                     Err(why) => format!("{}: refused: {why}", clip.name),
                 };
-                if ui
-                    .selectable_label(state.player.clip == at, line)
-                    .clicked()
+                if ui.selectable_label(state.player.clip == at, line).clicked()
                     && state.player.clip != at
                 {
                     state.player.choose(at);
@@ -122,7 +120,10 @@ fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
 /// The waveform's overview across the tab, the position `at` as a line; the frame a click
 /// asks to move to.
 fn waveform(sound: &Sound, at: usize, ui: &mut Ui) -> Option<usize> {
-    let size = Vec2::new(ui.available_width(), ui.available_height().clamp(48.0, 160.0));
+    let size = Vec2::new(
+        ui.available_width(),
+        ui.available_height().clamp(48.0, 160.0),
+    );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Waveform"));
     let painter = ui.painter_at(rect);
@@ -150,7 +151,9 @@ fn waveform(sound: &Sound, at: usize, ui: &mut Ui) -> Option<usize> {
         [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
         Stroke::new(1.5, Color32::WHITE),
     );
-    let pointer = response.interact_pointer_pos().filter(|_| response.clicked())?;
+    let pointer = response
+        .interact_pointer_pos()
+        .filter(|_| response.clicked())?;
     let along = f64::from((pointer.x - rect.left()) / rect.width());
     Some(sound.frame_at(along.clamp(0.0, 1.0) * length))
 }

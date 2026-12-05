@@ -521,13 +521,7 @@ impl State {
         let selection = self.selection;
         let archive = found.archive.map_or_else(
             || LOOSE.to_owned(),
-            |archive| {
-                self.tree
-                    .archives
-                    .get(archive)
-                    .cloned()
-                    .unwrap_or_default()
-            },
+            |archive| self.tree.archives.get(archive).cloned().unwrap_or_default(),
         );
         self.run(move |sender| {
             let bytes = records.read_held(&found.held).map(Arc::new);

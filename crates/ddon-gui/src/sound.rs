@@ -238,6 +238,9 @@ pub trait Speaker {
     fn stop(&mut self);
     /// The frames played since the last [`Speaker::play`], pauses left out.
     fn played(&self) -> usize;
+    /// Whether the output played what it was given to its end (a device may report its
+    /// position a buffer short of it).
+    fn ended(&self) -> bool;
 }
 
 /// Whether there is an audio output to play through.
@@ -309,7 +312,11 @@ impl Player {
             Status::Playing => return,
             Status::Paused => speaker.resume(),
             Status::Stopped => {
-                let from = if self.at >= sound.frames() { 0 } else { self.at };
+                let from = if self.at >= sound.frames() {
+                    0
+                } else {
+                    self.at
+                };
                 if let Err(why) = speaker.play(sound, from) {
                     self.refused = Some(why);
                     return;
@@ -373,16 +380,21 @@ impl Player {
     /// The frame of `sound` the player stands at.
     pub fn position(&self, sound: &Sound) -> usize {
         match (&self.status, &self.audio) {
-            (Status::Playing, Audio::Device(speaker)) => {
-                self.from.saturating_add(speaker.played()).min(sound.frames())
-            }
+            (Status::Playing, Audio::Device(speaker)) => self
+                .from
+                .saturating_add(speaker.played())
+                .min(sound.frames()),
             (Status::Playing | Status::Paused | Status::Stopped, _) => self.at,
         }
     }
 
     /// Takes in where the output stands: a sound played to its end stops there.
     pub fn tick(&mut self, sound: &Sound) {
-        if self.status == Status::Playing && self.position(sound) >= sound.frames() {
+        let ended = match &self.audio {
+            Audio::Device(speaker) => speaker.ended(),
+            Audio::Unavailable(_) => false,
+        };
+        if self.status == Status::Playing && (ended || self.position(sound) >= sound.frames()) {
             self.stop();
             self.at = sound.frames();
         }

@@ -1,5 +1,6 @@
 //! The window over a synthetic client: opening it from the cache or the source, the tree's
-//! filters, the reads a selection makes, and the window driven by its accessible labels.
+//! filters, the reads a selection makes, the tabs' views and player, and the window driven by
+//! its accessible labels.
 
 #![expect(
     clippy::expect_used,
@@ -14,4 +15,5 @@ mod model3d;
 mod opening;
 mod picture;
 mod reads;
+mod sound;
 mod translation;

@@ -226,4 +226,8 @@ impl Speaker for DeviceSpeaker {
         let frames = player.get_pos().as_micros() * u128::from(self.rate) / 1_000_000;
         usize::try_from(frames).unwrap_or(usize::MAX)
     }
+
+    fn ended(&self) -> bool {
+        self.player.as_ref().is_some_and(rodio::Player::empty)
+    }
 }
