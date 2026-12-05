@@ -13,6 +13,7 @@ use ddon_client::shader::{Effect, ObjectBody, Shader};
 use ddon_client::shader_package::ShaderPackage;
 use ddon_client_fs::{ClientDirs, ClientFolder};
 use rayon::prelude::*;
+use rstest::rstest;
 use std::path::{Path, PathBuf};
 
 /// The effect file's path under a client's native folder.
@@ -338,9 +339,13 @@ fn resolved_in(effect: &Effect, bytes: &[u8]) -> (usize, usize) {
 }
 
 /// Every function of the PC effect file writes as HLSL from its statement tree through
-/// `shader source`, none refused and none naming what the tree does not resolve.
-#[test]
-fn every_function_of_the_effect_file_writes_as_hlsl() {
+/// `shader source`, none naming what the tree does not resolve: every one in the tree's
+/// dialect, and in Direct3D 9's all but the 5 that read a texture through `Load` or
+/// `SampleCmpLevelZero`.
+#[rstest]
+#[case::tree("tree", "1815 written (0 naming what the tree does not resolve), 0 refused\n")]
+#[case::direct3d9("d3d9", "1810 written (0 naming what the tree does not resolve), 5 refused\n")]
+fn every_function_of_the_effect_file_writes_as_hlsl(#[case] dialect: &str, #[case] counts: &str) {
     let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
         eprintln!("conformance: shader source unavailable (DDON_CLIENT_DIR names no folder)");
         return;
@@ -357,11 +362,16 @@ fn every_function_of_the_effect_file_writes_as_hlsl() {
         &effect.display().to_string(),
         "--out",
         &out.display().to_string(),
+        "--dialect",
+        dialect,
     ]);
     assert!(result.is_ok(), "{result:?}: {output}");
-    eprintln!("conformance: shader source: {output}");
-    assert_eq!(
-        output,
-        "1815 functions: 1815 written (0 naming what the tree does not resolve), 0 refused\n"
+    eprintln!("conformance: shader source ({dialect}): {output}");
+    let first = output.lines().next().unwrap_or_default();
+    assert_eq!(format!("{first}\n"), format!("1815 functions: {counts}"));
+    let refused = output.lines().skip(1);
+    assert!(
+        refused.clone().all(|line| line.contains("has no Direct3D 9 form")),
+        "{output}"
     );
 }
