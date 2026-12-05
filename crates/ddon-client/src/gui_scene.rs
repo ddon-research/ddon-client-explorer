@@ -18,6 +18,8 @@
 //!   (`cGUIObjTextureSet::setExtendData`, `draw`).
 //! - **Text:** a `cGUIObjMessage`'s or `cGUIObjText`'s string, which code sets at run time, as
 //!   the caller gives it, laid out in its font's glyphs (inferred, the rules on [`FontFace`]).
+//! - **Colour adjusts:** a `cGUIObjColorAdjust` changes the colour of every quad under it, as
+//!   [`ColorAdjust`] says.
 //! - **Blend:** [`blend`]'s states, by `BlendState`.
 //!
 //! What the draw list leaves out is in the [`Report`]: each node skipped with its reason, and
@@ -32,6 +34,7 @@ mod walk;
 
 use crate::gui::Screen;
 use crate::gui_font::Font;
+use crate::gui_message::Package;
 use blend::{Blend, BlendStates};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -48,18 +51,72 @@ pub struct Request {
     /// The instances set invisible at run time, by name, as the caller gives them.
     pub hidden: Vec<String>,
     /// The strings code sets on text objects, by the object's name or node path, as the caller
-    /// gives them.
+    /// gives them. A string given here is drawn in place of the object's message.
     pub texts: BTreeMap<String, String>,
+    /// The messages code names on text objects (`cGUIObjMessage::setMessageId` and
+    /// `setMessageIndexName`), by the object's name or node path, as the caller gives them; in
+    /// place of the object's own `MessageId` and `MessageIndex`.
+    pub messages: BTreeMap<String, MessageRef>,
+}
+
+/// A message of a screen's message package: the `MESSAGE` record's id (`MessageId`) and the
+/// key in its rGUIMessage (`MessageIndex`).
+///
+/// `cGUIObjMessage::setMessageIndexName` (0x108B530) finds the record by id
+/// (`rGUI::getMessageFromId`), the key in its package by name (`rGUIMessage::getIndex_0`, the
+/// hash table's search by the name's hashes), and shows the message the key's `index` names
+/// (`rGUIMessage::getMessage`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MessageRef {
+    /// The `MESSAGE` record's id.
+    pub id: u32,
+    /// The key's name.
+    pub key: String,
+}
+
+/// The message the key `key` names in `package`, as `cGUIObjMessage::setMessageIndexName` finds
+/// it: the key by its name, then the message at its `index`.
+///
+/// # Errors
+///
+/// Why there is none: no key of that name, an index past the messages, a message not UTF-8.
+pub fn message_of<'p>(package: &'p Package, key: &str) -> Result<&'p str, String> {
+    let index = package
+        .indices
+        .iter()
+        .find(|index| index.name.as_bytes() == key.as_bytes())
+        .ok_or_else(|| format!("no key {key}"))?;
+    let text = usize::try_from(index.index)
+        .ok()
+        .and_then(|at| package.messages.get(at))
+        .ok_or_else(|| {
+            format!(
+                "key {key} names message {}, past the package's",
+                index.index
+            )
+        })?;
+    std::str::from_utf8(text.as_bytes()).map_err(|_| format!("key {key}'s message is not UTF-8"))
+}
+
+/// What a screen's records load that its scene reads, by record id.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Assets {
+    /// Each `FONT` record's font.
+    pub fonts: BTreeMap<u32, FontFace>,
+    /// Each `MESSAGE` record's message package.
+    pub messages: BTreeMap<u32, Package>,
 }
 
 /// A font a screen's `FONT` record names, with its pages' sizes in texels.
 ///
-/// Text is laid out by these rules, each inferred from the font's records (the message draw is
-/// not read): the glyphs scaled by `FontSize` over the font's `fontSize`; each line's glyphs
-/// side by side, a glyph's `offset` in and its advance `w`, plus `LetterSpace`; lines
-/// `maxAscent + maxDescent` apart plus `LineSpace`; a glyph's cell top at the line's ascent less
-/// its height above its descent; and the block placed in the object's `Size` by its `Layout`,
-/// `H | V << 4` (0 left or top, 1 centre, 2 right or bottom), each line placed on its own.
+/// Text is laid out by these rules. Along a line they are `cGUIMessageAnalyzer::calcSize`'s
+/// (0x107C520): the glyphs scaled by `FontSize`'s width over the font's `mFontSize` across and
+/// by its height over it down; each glyph `offset` in and its cell `tw` by `th` wide, both
+/// scaled; the next at its advance `w`, scaled, plus `LetterSpace`, the line's last letter space
+/// taken off. The rest is inferred (`calcPosition` is not read): lines `maxAscent + maxDescent`
+/// apart plus `LineSpace`; a glyph's cell top at the line's ascent less its height above its
+/// descent; and the block placed in the object's `Size` by its `Layout`, `H | V << 4` (0 left or
+/// top, 1 centre, 2 right or bottom), each line placed on its own.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontFace {
     /// The font.
@@ -133,6 +190,63 @@ pub struct Quad {
     pub texture: Option<TextureUv>,
     /// The blend.
     pub blend: Blend,
+    /// The colour adjusts of the `cGUIObjColorAdjust` objects above the quad.
+    pub adjust: ColorAdjust,
+}
+
+/// The colour change the GUI pixel shader applies to each quad's colour, the texel times the
+/// vertex colour (`FGUICalcColor`, objects 2357 to 2360 of `DDOShaderPackage.mfx`): first
+/// `col * fGUIColorScale + fGUIAmbientColor` (`FGUICalcColorScalingOn`), then, where a
+/// saturation is set, `lerp(col, dot(col, (0.2989, 0.5866, 0.1145, 0)), fGUISaturationParam)`
+/// (`FGUICalcColorAttributeOn`).
+///
+/// `cGUIObjColorAdjust::beginDraw` (0x1081E60) sets it for its children by its `ColorControl`,
+/// and `endDraw` (0x1081F50) undoes it after them:
+///
+/// - **0:** `nGUI::Draw::pushColorConstantBuffer` (0x11BE5E0) with `ColorScale` and the
+///   `AmbientColor` bytes over 255. Under another, the scale is the enclosing one's times its
+///   own, and the ambient the enclosing ambient plus its own times the enclosing scale; at most
+///   16 levels. `endDraw` pops it (0x11BE890).
+/// - **1:** `nGUI::Draw::setColorAttribute` (0x11BEAF0) with `ColorScale`'s w, which `Saturation`
+///   also sets (`setSaturation` writes `mColorScale.w`); the buffer is `(s, s, s, 0)`, so the
+///   alpha keeps its value. `endDraw` turns the saturation off, whatever encloses it.
+/// - **Others:** nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct ColorAdjust {
+    /// `fGUIColorScale`: red, green, blue and alpha multiplied.
+    pub scale: [f32; 4],
+    /// `fGUIAmbientColor`: red, green, blue and alpha added, from 0 to 1.
+    pub ambient: [f32; 4],
+    /// `fGUISaturationParam`'s value where the saturation is on: how far toward the luma.
+    pub saturation: Option<f32>,
+}
+
+impl ColorAdjust {
+    /// No change: `nGUI::Draw`'s state outside every colour adjust.
+    pub const NONE: Self = Self {
+        scale: [1.0; 4],
+        ambient: [0.0; 4],
+        saturation: None,
+    };
+
+    /// `color` as the pixel shader changes it.
+    #[must_use]
+    pub fn apply(&self, color: [f32; 4]) -> [f32; 4] {
+        let scaled: [f32; 4] =
+            std::array::from_fn(|at| color[at].mul_add(self.scale[at], self.ambient[at]));
+        let Some(saturation) = self.saturation else {
+            return scaled;
+        };
+        let luma = scaled[2].mul_add(0.1145, scaled[0].mul_add(0.2989, scaled[1] * 0.5866));
+        let param = [saturation, saturation, saturation, 0.0];
+        std::array::from_fn(|at| (luma - scaled[at]).mul_add(param[at], scaled[at]))
+    }
+}
+
+impl Default for ColorAdjust {
+    fn default() -> Self {
+        Self::NONE
+    }
 }
 
 /// A quad's texture and each corner's coordinate in it from 0 to 1 (`mTextureRect` in the
@@ -212,13 +326,8 @@ impl Report {
     }
 }
 
-/// `screen`'s draw list in the state `request` names, blended by `blends`, its text in `fonts`
-/// by `FONT` record id.
-pub fn scene(
-    screen: &Screen,
-    request: &Request,
-    blends: &BlendStates,
-    fonts: &BTreeMap<u32, FontFace>,
-) -> Scene {
-    walk::Walk::run(screen, request, blends, fonts)
+/// `screen`'s draw list in the state `request` names, blended by `blends`, its text in the
+/// fonts and message packages of `assets`.
+pub fn scene(screen: &Screen, request: &Request, blends: &BlendStates, assets: &Assets) -> Scene {
+    walk::Walk::run(screen, request, blends, assets)
 }

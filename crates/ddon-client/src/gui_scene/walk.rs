@@ -1,6 +1,7 @@
 //! The walk over a screen's instances and the objects of the animations they play, in draw
 //! order, emitting the draw list.
 
+mod color_adjust;
 mod text;
 mod texture_set;
 
@@ -8,15 +9,14 @@ use super::blend::BlendStates;
 use super::place::{Frame, InstanceAnchor, Local, View, child};
 use super::state::{Props, Unread, apply_init, apply_keyed};
 use super::{
-    Drawn, FontFace, MaskKind, Quad, Report, Request, Scene, Skipped, Step, TextureSource,
-    TextureUv,
+    Assets, ColorAdjust, Drawn, MaskKind, Quad, Report, Request, Scene, Skipped, Step,
+    TextureSource, TextureUv,
 };
 use crate::dti::class_id;
 use crate::gui::Screen;
 use crate::gui::records::{Animation, Object};
 use crate::gui::sections::Sections;
 use crate::shader::BlendFactor;
-use std::collections::BTreeMap;
 
 /// A list's end: `nextIndex`, `childIndex` and `extendDataOffset`'s none.
 const NONE: u32 = u32::MAX;
@@ -36,6 +36,7 @@ const OBJ_CHILD_ROOT: &str = "cGUIObjChildAnimationRoot";
 const OBJ_TEXTURE_SET: &str = "cGUIObjTextureSet";
 const OBJ_MESSAGE: &str = "cGUIObjMessage";
 const OBJ_TEXT: &str = "cGUIObjText";
+const OBJ_COLOR_ADJUST: &str = "cGUIObjColorAdjust";
 /// Classes named in the report when they are met and not drawn.
 const KNOWN: [&str; 16] = [
     INST_NULL,
@@ -49,7 +50,7 @@ const KNOWN: [&str; 16] = [
     OBJ_MESSAGE,
     OBJ_TEXT,
     "cGUIObjScissorMask",
-    "cGUIObjColorAdjust",
+    OBJ_COLOR_ADJUST,
     "cGUIObjTextureRef",
     "cGUIInstScissorMask",
     "cGUIInstGroup",
@@ -82,7 +83,7 @@ pub(super) struct Walk<'a> {
     sections: &'a Sections,
     request: &'a Request,
     blends: &'a BlendStates,
-    fonts: &'a BTreeMap<u32, FontFace>,
+    assets: &'a Assets,
     view: View,
     steps: Vec<Step>,
     report: Report,
@@ -90,6 +91,10 @@ pub(super) struct Walk<'a> {
     masks: usize,
     /// How many alpha masks enclose the current node.
     alpha_masks: usize,
+    /// The colour adjust the current node is drawn with.
+    color: ColorAdjust,
+    /// How many colour levels `pushColorConstantBuffer` holds.
+    color_levels: usize,
 }
 
 impl<'a> Walk<'a> {
@@ -97,7 +102,7 @@ impl<'a> Walk<'a> {
         screen: &'a Screen,
         request: &'a Request,
         blends: &'a BlendStates,
-        fonts: &'a BTreeMap<u32, FontFace>,
+        assets: &'a Assets,
     ) -> Scene {
         let reference = screen.view_size.map(to_f32);
         let size = request.size.unwrap_or_else(|| {
@@ -110,7 +115,7 @@ impl<'a> Walk<'a> {
             sections: &screen.sections,
             request,
             blends,
-            fonts,
+            assets,
             view: View {
                 size: size.map(u32_to_f32),
                 reference,
@@ -123,6 +128,8 @@ impl<'a> Walk<'a> {
             },
             masks: 0,
             alpha_masks: 0,
+            color: ColorAdjust::NONE,
+            color_levels: 0,
         };
         let roots = walk.instance_roots();
         for root in roots {
@@ -444,6 +451,10 @@ impl<'a> Walk<'a> {
             }
             return;
         }
+        if is(dti, OBJ_COLOR_ADJUST) {
+            self.color_adjust(props, children);
+            return;
+        }
         if is(dti, OBJ_TEXTURE_SET) {
             self.texture_set(object, props, frame, node);
         } else if is(dti, OBJ_MESSAGE) || is(dti, OBJ_TEXT) {
@@ -575,6 +586,7 @@ impl<'a> Walk<'a> {
             colors: vertex_colors(props),
             texture,
             blend,
+            adjust: self.color,
         })
     }
 

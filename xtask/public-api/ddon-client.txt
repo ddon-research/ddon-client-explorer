@@ -493,6 +493,18 @@ pub ddon_client::gui_scene::TextureSource::FontPage::font: u32
 pub ddon_client::gui_scene::TextureSource::FontPage::page: u32
 pub ddon_client::gui_scene::TextureSource::Screen
 pub ddon_client::gui_scene::TextureSource::Screen::id: u32
+pub struct ddon_client::gui_scene::Assets
+pub ddon_client::gui_scene::Assets::fonts: alloc::collections::btree::map::BTreeMap<u32, ddon_client::gui_scene::FontFace>
+pub ddon_client::gui_scene::Assets::messages: alloc::collections::btree::map::BTreeMap<u32, ddon_schema::gui_message::Package>
+pub struct ddon_client::gui_scene::ColorAdjust
+pub ddon_client::gui_scene::ColorAdjust::ambient: [f32; 4]
+pub ddon_client::gui_scene::ColorAdjust::saturation: core::option::Option<f32>
+pub ddon_client::gui_scene::ColorAdjust::scale: [f32; 4]
+impl ddon_client::gui_scene::ColorAdjust
+pub const ddon_client::gui_scene::ColorAdjust::NONE: Self
+pub fn ddon_client::gui_scene::ColorAdjust::apply(&self, [f32; 4]) -> [f32; 4]
+impl core::default::Default for ddon_client::gui_scene::ColorAdjust
+pub fn ddon_client::gui_scene::ColorAdjust::default() -> Self
 pub struct ddon_client::gui_scene::Drawn
 pub ddon_client::gui_scene::Drawn::bounds: [f32; 4]
 pub ddon_client::gui_scene::Drawn::kind: alloc::string::String
@@ -501,7 +513,11 @@ pub ddon_client::gui_scene::Drawn::state: alloc::string::String
 pub struct ddon_client::gui_scene::FontFace
 pub ddon_client::gui_scene::FontFace::font: ddon_schema::gui_font::Font
 pub ddon_client::gui_scene::FontFace::page_sizes: alloc::vec::Vec<[u32; 2]>
+pub struct ddon_client::gui_scene::MessageRef
+pub ddon_client::gui_scene::MessageRef::id: u32
+pub ddon_client::gui_scene::MessageRef::key: alloc::string::String
 pub struct ddon_client::gui_scene::Quad
+pub ddon_client::gui_scene::Quad::adjust: ddon_client::gui_scene::ColorAdjust
 pub ddon_client::gui_scene::Quad::blend: ddon_client::gui_scene::blend::Blend
 pub ddon_client::gui_scene::Quad::colors: [[f32; 4]; 4]
 pub ddon_client::gui_scene::Quad::corners: [[f32; 2]; 4]
@@ -520,6 +536,7 @@ pub fn ddon_client::gui_scene::Report::unread(&mut self, impl core::convert::Int
 pub struct ddon_client::gui_scene::Request
 pub ddon_client::gui_scene::Request::frame: f32
 pub ddon_client::gui_scene::Request::hidden: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::gui_scene::Request::messages: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::gui_scene::MessageRef>
 pub ddon_client::gui_scene::Request::sequence: alloc::string::String
 pub ddon_client::gui_scene::Request::size: core::option::Option<[u32; 2]>
 pub ddon_client::gui_scene::Request::texts: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
@@ -533,7 +550,8 @@ pub ddon_client::gui_scene::Skipped::why: alloc::string::String
 pub struct ddon_client::gui_scene::TextureUv
 pub ddon_client::gui_scene::TextureUv::source: ddon_client::gui_scene::TextureSource
 pub ddon_client::gui_scene::TextureUv::uv: [[f32; 2]; 4]
-pub fn ddon_client::gui_scene::scene(&ddon_schema::gui::Screen, &ddon_client::gui_scene::Request, &ddon_client::gui_scene::blend::BlendStates, &alloc::collections::btree::map::BTreeMap<u32, ddon_client::gui_scene::FontFace>) -> ddon_client::gui_scene::Scene
+pub fn ddon_client::gui_scene::message_of<'p>(&'p ddon_schema::gui_message::Package, &str) -> core::result::Result<&'p str, alloc::string::String>
+pub fn ddon_client::gui_scene::scene(&ddon_schema::gui::Screen, &ddon_client::gui_scene::Request, &ddon_client::gui_scene::blend::BlendStates, &ddon_client::gui_scene::Assets) -> ddon_client::gui_scene::Scene
 pub mod ddon_client::index
 pub use ddon_client::index::ByteSource
 pub use ddon_client::index::ClientBuild

@@ -77,8 +77,8 @@ fn kinds(report: &serde_json::Value) -> std::collections::BTreeMap<String, usize
     kinds
 }
 
-/// `gui render` with `flags` into a temporary folder: its report.
-fn rendered(flags: &[&str]) -> serde_json::Value {
+/// `gui render` with `flags` into a temporary folder: its report and its image.
+fn rendered(flags: &[&str]) -> (serde_json::Value, image::RgbaImage) {
     let folder = tempfile::tempdir().expect("a temporary folder");
     let out = folder.path().join("out.png");
     let out_text = out.to_str().expect("a UTF-8 path");
@@ -87,35 +87,46 @@ fn rendered(flags: &[&str]) -> serde_json::Value {
     args.extend(["--out", out_text]);
     let (result, output) = run_cli(&args);
     assert!(result.is_ok(), "{result:?}\n{output}");
-    serde_json::from_slice(&std::fs::read(format!("{out_text}.report.json")).expect("the report"))
-        .expect("the report reads")
+    let report = serde_json::from_slice(
+        &std::fs::read(format!("{out_text}.report.json")).expect("the report"),
+    )
+    .expect("the report reads");
+    (report, image::open(&out).expect("the PNG reads").to_rgba8())
 }
 
 /// The launcher's title screen (`ui\05_title\title_00` in `launcher/ui/l_uGUITitle.arc`) at
-/// 1280x720, sequence `DEFAULT`, its black backgrounds `bg00` and `bg01` hidden and the
-/// copyright line given: its 18 textures and the line's 35 visible glyphs in `ddo_font_vivi`,
-/// the version line skipped for want of its string, its font filter and colour adjusts listed.
+/// 1280x720, sequence `DEFAULT`, its black backgrounds `bg00` and `bg01` hidden, over opaque
+/// black, the copyright line the title's message package's `title_copyright` (`--message`,
+/// `ui/uGUITitle.arc` loaded): its 18 textures and the line's 37 visible glyphs in
+/// `ddo_font_vivi`, the version line skipped for want of its string, its font filter listed and
+/// its colour adjusts drawn; every pixel opaque, as the display shows it.
 #[test]
-fn the_title_draws_its_logo_menu_and_given_copyright_line() {
+fn the_title_draws_its_logo_menu_and_copyright_message() {
     let Some(rom) = rom() else {
         return;
     };
     let rom = rom.to_str().expect("a UTF-8 path");
-    let report = rendered(&[
+    let (report, image) = rendered(&[
         "ui/05_title/title_00", "--client", rom, "--archive", "launcher/ui/l_uGUITitle.arc",
-        "--sequence", "DEFAULT", "--frame", "0", "--hide", "bg00", "--hide", "bg01", "--text",
-        "m_copyright=(C) CAPCOM CO., LTD. ALL RIGHTS RESERVED.",
+        "--loaded", "ui/uGUITitle.arc", "--sequence", "DEFAULT", "--frame", "0", "--hide",
+        "bg00", "--hide", "bg01", "--background", "000000ff", "--message",
+        "m_copyright=ui\\00_message\\ui\\title_menu_win:title_copyright",
     ]);
     assert_eq!(
         kinds(&report),
-        [("polygon".to_owned(), 1), ("text".to_owned(), 35), ("texture".to_owned(), 18)]
+        [("polygon".to_owned(), 1), ("text".to_owned(), 37), ("texture".to_owned(), 18)]
             .into_iter()
             .collect()
     );
     assert_eq!(report["hidden"], serde_json::json!(["bg01", "bg00"]));
+    assert_eq!(
+        report["texts"]["Null/Null_all/msg_copyright/m_copyright"],
+        serde_json::json!("#CAPCOM CO., LTD. 2015 ALL RIGHTS RESERVED.")
+    );
     assert_eq!(report["unread"]["font filter (FontFilter0 3)"], serde_json::json!(1));
-    assert_eq!(report["unread"]["object cGUIObjColorAdjust"], serde_json::json!(8));
+    assert!(report["unread"]["object cGUIObjColorAdjust"].is_null());
     assert_eq!(report["unread"]["text set at run time, none given"], serde_json::json!(1));
+    assert!(image.pixels().all(|pixel| pixel.0[3] == u8::MAX));
 }
 
 /// The EXP gauge at frame 60 with its three shown messages given: twelve glyphs in
@@ -126,7 +137,7 @@ fn the_exp_gauge_draws_its_given_messages() {
         return;
     };
     let rom = rom.to_str().expect("a UTF-8 path");
-    let report = rendered(&[
+    let (report, _) = rendered(&[
         "ui/01_hud/gauge_exp", "--client", rom, "--archive", "ui/uGUIGaugeExp.arc", "--loaded",
         "ui/gui_cmn.arc", "--sequence", "DEFAULT", "--frame", "60", "--size", "1280x720",
         "--text", "m_lv=Lv.42", "--text", "m_num01=12345", "--text", "m_xp=XP",

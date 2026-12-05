@@ -3,7 +3,7 @@
 //! outside its shape.
 
 use ddon_client::gui_scene::blend::BlendStates;
-use ddon_client::gui_scene::{Request, scene};
+use ddon_client::gui_scene::{Assets, Request, scene};
 use ddon_client::shader::BlendDesc;
 use ddon_client_test::fixture::gui_screen::{P, ScreenBuilder};
 use ddon_export::gui_raster::rasterise;
@@ -74,8 +74,9 @@ fn draw(objects: impl FnOnce(&mut ScreenBuilder, usize), background: [u8; 4]) ->
         size: None,
         hidden: Vec::new(),
         texts: BTreeMap::new(),
+        messages: BTreeMap::new(),
     };
-    let scene = scene(&builder.build(), &request, &blends(), &BTreeMap::new());
+    let scene = scene(&builder.build(), &request, &blends(), &Assets::default());
     rasterise(&scene, &BTreeMap::new(), background).image
 }
 

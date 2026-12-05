@@ -98,6 +98,7 @@ impl Walk<'_> {
                             .map(|vertex| [vertex.texel[0] * iu, vertex.texel[1] * iv]),
                     }),
                     blend: blend.clone(),
+                    adjust: self.color,
                 })
             })
             .collect()
