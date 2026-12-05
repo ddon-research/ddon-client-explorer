@@ -1,0 +1,479 @@
+//! The window's state, apart from drawing it: the client open, its tree and filters, the record
+//! selected and what each tab shows of it. Every read runs as a job on a worker, which sends
+//! its result back; [`State::receive`] takes the results in at the start of each frame.
+
+use crate::client::{self, BuildShown, CacheState, Client, Indexed};
+use crate::content::{self, Dependency, Records, Selected};
+use crate::tree::{Filter, Folders, Row, Tree};
+use ddon_client::container::Cipher;
+use ddon_client::deps::{self, Named, Reading};
+use ddon_client::index::ClientBuild;
+use ddon_client::{Layout, Platform};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// A job a worker runs.
+pub type Job = Box<dyn FnOnce() + Send>;
+/// Runs a job: on a thread of its own in the window, at once in a test.
+pub type Spawn = Arc<dyn Fn(Job) + Send + Sync>;
+/// Asks for another frame once a job's result is sent.
+pub type Repaint = Arc<dyn Fn() + Send + Sync>;
+
+/// A job's result.
+pub enum Message {
+    /// A client to open, from the composition root.
+    Open(Box<Client>),
+    /// The client's index.
+    Indexed(u64, std::io::Result<Indexed>),
+    /// The client's index after a rescan.
+    Rescanned(u64, std::io::Result<Indexed>),
+    /// The records a filter keeps, and the rows they make.
+    Filtered(u64, Result<Laid, String>),
+    /// The record selected, read.
+    Read(u64, Box<Selected>),
+    /// The selected record's text.
+    Text(u64, Result<String, String>),
+    /// A dependency's references, by its path of child places from the root.
+    Children(u64, Vec<usize>, Result<Vec<Dependency>, String>),
+}
+
+/// The records a filter keeps and the rows they make.
+pub struct Laid {
+    /// The records, by their place in the tree's entries.
+    pub matching: Vec<usize>,
+    /// The rows.
+    pub rows: Vec<Row>,
+}
+
+/// Where opening a client stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Opening {
+    /// No client is open.
+    Nothing,
+    /// The index is being built.
+    Indexing(String),
+    /// The client is open.
+    Open(String),
+    /// The client did not open, and why.
+    Failed(String),
+}
+
+/// What the window holds, apart from its docking.
+pub struct State {
+    spawn: Spawn,
+    repaint: Repaint,
+    cipher: Arc<Cipher>,
+    sender: Sender<Message>,
+    receiver: Receiver<Message>,
+    generation: u64,
+    client: Option<Arc<Client>>,
+    /// Where opening stands.
+    pub opening: Opening,
+    /// The open client's records.
+    pub records: Option<Records>,
+    /// The tree.
+    pub tree: Arc<Tree>,
+    /// Where the index's tables came from.
+    pub cache: Option<CacheState>,
+    /// Whether a rescan runs.
+    pub rescanning: bool,
+    /// The client's build as the status bar names it.
+    pub build: BuildShown,
+    client_build: ClientBuild,
+    /// The tree's filter.
+    pub filter: Filter,
+    /// The folders open while no filter is set.
+    pub open_folders: BTreeSet<String>,
+    /// The records the filter keeps.
+    pub matching: Vec<usize>,
+    /// The tree's rows.
+    pub rows: Vec<Row>,
+    /// Why the filter does not apply, where it does not.
+    pub filter_error: Option<String>,
+    laid: u64,
+    /// The record selected.
+    pub selected: Option<Selected>,
+    selection: u64,
+    /// The selected record's text, once read.
+    pub text: Option<Result<String, String>>,
+    text_asked: bool,
+    /// The hex tab's page.
+    pub hex_page: usize,
+    /// The selected record's dependencies.
+    pub dependencies: Option<Dependency>,
+    /// The notes pane's text.
+    pub notes: String,
+}
+
+impl State {
+    /// An empty window whose jobs `spawn` runs and whose results ask `repaint` for a frame.
+    ///
+    /// # Errors
+    ///
+    /// The archives' cipher does not key.
+    pub fn new(spawn: Spawn, repaint: Repaint) -> Result<Self, String> {
+        let cipher = Cipher::pc().map_err(|error| error.to_string())?;
+        let (sender, receiver) = channel();
+        Ok(Self {
+            spawn,
+            repaint,
+            cipher: Arc::new(cipher),
+            sender,
+            receiver,
+            generation: 0,
+            client: None,
+            opening: Opening::Nothing,
+            records: None,
+            tree: Arc::new(Tree::default()),
+            cache: None,
+            rescanning: false,
+            build: BuildShown::Absent(String::new()),
+            client_build: ClientBuild {
+                platform: Platform::Pc,
+                number: None,
+            },
+            filter: Filter::default(),
+            open_folders: BTreeSet::new(),
+            matching: Vec::new(),
+            rows: Vec::new(),
+            filter_error: None,
+            laid: 0,
+            selected: None,
+            selection: 0,
+            text: None,
+            text_asked: false,
+            hex_page: 0,
+            dependencies: None,
+            notes: String::new(),
+        })
+    }
+
+    /// Where a client to open is sent from, a thread of the composition root's included.
+    pub fn opener(&self) -> Opener {
+        Opener {
+            sender: self.sender.clone(),
+            repaint: Arc::clone(&self.repaint),
+        }
+    }
+
+    /// Replaces the repaint, once the window's context is known.
+    pub fn set_repaint(&mut self, repaint: Repaint) {
+        self.repaint = repaint;
+    }
+
+    fn run(&self, job: impl FnOnce(&Sender<Message>) + Send + 'static) {
+        let sender = self.sender.clone();
+        let repaint = Arc::clone(&self.repaint);
+        (self.spawn)(Box::new(move || {
+            job(&sender);
+            repaint();
+        }));
+    }
+
+    /// Opens `client`: its index is built on a worker.
+    pub fn open(&mut self, client: Client) {
+        self.generation += 1;
+        let generation = self.generation;
+        self.opening = Opening::Indexing(client.name.clone());
+        self.build = BuildShown::of(&client.version);
+        self.client_build = client.build;
+        self.records = None;
+        self.tree = Arc::new(Tree::default());
+        self.cache = None;
+        self.rescanning = false;
+        self.matching.clear();
+        self.rows.clear();
+        self.clear_selection();
+        let client = Arc::new(client);
+        self.client = Some(Arc::clone(&client));
+        let cipher = Arc::clone(&self.cipher);
+        self.run(move |sender| {
+            let _ = sender.send(Message::Indexed(generation, client::open(&client, &cipher)));
+        });
+    }
+
+    /// Lists the client's archives again on a worker, the cache's tables taken where their
+    /// archives did not change.
+    pub fn rescan(&mut self) {
+        let Some(client) = self.client.clone() else {
+            return;
+        };
+        if self.records.is_none() || client.cache.is_none() || self.rescanning {
+            return;
+        }
+        self.start_rescan(client, None);
+    }
+
+    fn start_rescan(&mut self, client: Arc<Client>, cache: Option<ddon_client::index::TableCache>) {
+        self.rescanning = true;
+        let generation = self.generation;
+        let cipher = Arc::clone(&self.cipher);
+        self.run(move |sender| {
+            let _ = sender.send(Message::Rescanned(
+                generation,
+                client::rescan(&client, &cipher, cache),
+            ));
+        });
+    }
+
+    /// Takes in every result sent since the last frame.
+    pub fn receive(&mut self) {
+        while let Ok(message) = self.receiver.try_recv() {
+            self.take(message);
+        }
+    }
+
+    fn take(&mut self, message: Message) {
+        match message {
+            Message::Open(client) => self.open(*client),
+            Message::Indexed(generation, indexed) if generation == self.generation => {
+                self.indexed(indexed, false);
+            }
+            Message::Rescanned(generation, indexed) if generation == self.generation => {
+                self.rescanning = false;
+                self.indexed(indexed, true);
+            }
+            Message::Filtered(laid, result) if laid == self.laid => match result {
+                Ok(laid) => {
+                    self.matching = laid.matching;
+                    self.rows = laid.rows;
+                    self.filter_error = None;
+                }
+                Err(why) => self.filter_error = Some(why),
+            },
+            Message::Read(selection, selected) if selection == self.selection => {
+                let key = content::key_of(&selected.entry);
+                self.dependencies = self
+                    .records
+                    .as_ref()
+                    .map(|records| Dependency::root(records, key));
+                self.selected = Some(*selected);
+                self.expand(&[]);
+            }
+            Message::Text(selection, text) if selection == self.selection => {
+                self.text = Some(text);
+            }
+            Message::Children(selection, path, children) if selection == self.selection => {
+                if let Some(dependency) = self
+                    .dependencies
+                    .as_mut()
+                    .and_then(|root| at_path(root, &path))
+                {
+                    content::expanded(dependency, children);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn indexed(&mut self, indexed: std::io::Result<Indexed>, rescanned: bool) {
+        // A result of the current generation belongs to the client opened with it.
+        let Some(client) = self.client.clone() else {
+            return;
+        };
+        let indexed = match indexed {
+            Ok(indexed) => indexed,
+            Err(error) => {
+                if !rescanned {
+                    self.opening = Opening::Failed(format!("{}: {error}", client.name));
+                }
+                return;
+            }
+        };
+        self.opening = Opening::Open(client.name.clone());
+        self.tree = Arc::new(Tree::of(&indexed.index));
+        self.records = Some(Records {
+            index: Arc::clone(&indexed.index),
+            source: Arc::clone(&client.source),
+            cipher: Arc::clone(&self.cipher),
+        });
+        self.cache = Some(indexed.state);
+        self.lay_out();
+        if let Some(cache) = indexed.rescan_from {
+            self.start_rescan(client, Some(cache));
+        }
+    }
+
+    /// Applies the filter and the open folders on a worker.
+    pub fn lay_out(&mut self) {
+        self.laid += 1;
+        let laid = self.laid;
+        let tree = Arc::clone(&self.tree);
+        let filter = self.filter.clone();
+        let folders = if filter.is_empty() {
+            Folders::Open(self.open_folders.clone())
+        } else {
+            Folders::AllOpen
+        };
+        self.run(move |sender| {
+            let result = tree
+                .matching(&filter)
+                .map(|matching| Laid {
+                    rows: tree.rows(&matching, &folders),
+                    matching,
+                })
+                .map_err(|error| error.to_string());
+            let _ = sender.send(Message::Filtered(laid, result));
+        });
+    }
+
+    /// Opens the folder `path` where it is closed, and closes it where it is open.
+    pub fn toggle(&mut self, path: &str) {
+        if !self.open_folders.remove(path) {
+            self.open_folders.insert(path.to_owned());
+        }
+        self.lay_out();
+    }
+
+    /// Opens every folder above the record `entry`, so its row shows.
+    pub fn reveal(&mut self, entry: usize) {
+        let Some(found) = self.tree.entries.get(entry) else {
+            return;
+        };
+        let parts: Vec<&str> = found.path.split('\\').collect();
+        for depth in 1..parts.len() {
+            self.open_folders.insert(parts[..depth].join("\\"));
+        }
+        self.lay_out();
+    }
+
+    fn clear_selection(&mut self) {
+        self.selection += 1;
+        self.selected = None;
+        self.text = None;
+        self.text_asked = false;
+        self.hex_page = 0;
+        self.dependencies = None;
+    }
+
+    /// Selects the record `entry`: its bytes are read once, on a worker.
+    pub fn select(&mut self, entry: usize) {
+        let (Some(records), Some(found)) =
+            (self.records.clone(), self.tree.entries.get(entry).cloned())
+        else {
+            return;
+        };
+        self.clear_selection();
+        let selection = self.selection;
+        let archive = self
+            .tree
+            .archives
+            .get(found.archive)
+            .cloned()
+            .unwrap_or_default();
+        self.run(move |sender| {
+            let bytes = records.read(&found.holder).map(Arc::new);
+            let selected = Selected {
+                entry: found,
+                archive,
+                bytes,
+            };
+            let _ = sender.send(Message::Read(selection, Box::new(selected)));
+        });
+    }
+
+    /// Asks for the selected record's text, where it is not asked yet.
+    pub fn want_text(&mut self) {
+        if self.text_asked {
+            return;
+        }
+        let (Some(selected), Some(records)) = (self.selected.clone(), self.records.clone()) else {
+            return;
+        };
+        self.text_asked = true;
+        let selection = self.selection;
+        let build = self.client_build;
+        self.run(move |sender| {
+            let text = content::text(&selected, &records, build);
+            let _ = sender.send(Message::Text(selection, text));
+        });
+    }
+
+    /// Reads the references of the dependency at `path` (child places from the root) on a
+    /// worker. The root's come from the selected record's bytes; any other's from one read
+    /// of its file.
+    pub fn expand(&mut self, path: &[usize]) {
+        let (Some(records), Some(root)) = (self.records.clone(), self.dependencies.as_ref()) else {
+            return;
+        };
+        let Some(dependency) = at_path_ref(root, path) else {
+            return;
+        };
+        if dependency.children.is_some() {
+            return;
+        }
+        let key = dependency.node.key.clone();
+        let selection = self.selection;
+        let path = path.to_vec();
+        let bytes = if path.is_empty() {
+            self.selected
+                .as_ref()
+                .and_then(|selected| selected.bytes.clone().ok())
+        } else {
+            None
+        };
+        self.run(move |sender| {
+            let children = match bytes {
+                Some(bytes) => root_references(&records, &key, &bytes),
+                None => content::references(&records, &key),
+            };
+            let _ = sender.send(Message::Children(selection, path, children));
+        });
+    }
+}
+
+/// The references of the root `key`, from its bytes already read, each looked up.
+fn root_references(
+    records: &Records,
+    key: &ddon_client::deps::ResourceKey,
+    bytes: &[u8],
+) -> Result<Vec<Dependency>, String> {
+    let (Some(type_id), ddon_client::deps::ResourceKey::Path { path, .. }) = (key.type_id(), key)
+    else {
+        return Ok(Vec::new());
+    };
+    let named = Named {
+        type_id,
+        path,
+        bytes,
+    };
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect: None,
+        objects: None,
+    };
+    let references = deps::references(&named, &reading).map_err(|error| error.to_string())?;
+    Ok(content::located(records, references))
+}
+
+fn at_path<'a>(root: &'a mut Dependency, path: &[usize]) -> Option<&'a mut Dependency> {
+    let mut at = root;
+    for &child in path {
+        at = at.children.as_mut()?.as_mut().ok()?.get_mut(child)?;
+    }
+    Some(at)
+}
+
+fn at_path_ref<'a>(root: &'a Dependency, path: &[usize]) -> Option<&'a Dependency> {
+    let mut at = root;
+    for &child in path {
+        at = at.children.as_ref()?.as_ref().ok()?.get(child)?;
+    }
+    Some(at)
+}
+
+/// Sends a client to open into the window, from any thread.
+#[derive(Clone)]
+pub struct Opener {
+    sender: Sender<Message>,
+    repaint: Repaint,
+}
+
+impl Opener {
+    /// Opens `client` in the window.
+    pub fn open(&self, client: Client) {
+        let _ = self.sender.send(Message::Open(Box::new(client)));
+        (self.repaint)();
+    }
+}

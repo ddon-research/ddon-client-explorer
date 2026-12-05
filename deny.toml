@@ -24,6 +24,11 @@ allow = [
     # symphonia's Microsoft ADPCM codec (symphonia-codec-adpcm, symphonia-core): file-level
     # copyleft on its own sources, which this project uses unchanged.
     "MPL-2.0",
+    # egui's default fonts (Hack, Noto Emoji, emoji-icon-font): the font licence, which lets
+    # a program bundle the fonts unchanged.
+    "OFL-1.1",
+    # egui's default Ubuntu-Light font: bundled unchanged, as its licence allows.
+    "Ubuntu-font-1.0",
     "Unicode-3.0",
     "Unlicense",
     # wgpu's and naga's hash maps (hashbrown through foldhash): permissive, with notice.
@@ -45,14 +50,18 @@ deny = [
     { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs", "ddon-client-test"] },
     { crate = "walkdir", wrappers = ["ddon-cli", "ddon-client-fs", "xtask"] },
     { crate = "clap", wrappers = ["ddon-cli", "xtask"] },
-    { crate = "globset", wrappers = ["ddon-cli"] },
+    { crate = "globset", wrappers = ["ddon-cli", "ddon-gui"] },
     { crate = "which", wrappers = ["ddon-cli", "ddon-export"] },
-    { crate = "image", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "image_dds", "xtask"] },
+    { crate = "image", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "eframe", "image_dds", "xtask"] },
     { crate = "image_dds", wrappers = ["ddon-export"] },
     { crate = "ddsfile", wrappers = ["image_dds"] },
     { crate = "texpresso", wrappers = ["ddon-export"] },
     { crate = "gltf", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "ddon-render"] },
-    { crate = "wgpu", wrappers = ["ddon-render"] },
+    # The window takes wgpu through eframe's renderer, never directly.
+    { crate = "wgpu", wrappers = ["ddon-render", "egui-wgpu"] },
+    { crate = "eframe", wrappers = ["ddon-gui"] },
+    { crate = "egui_dock", wrappers = ["ddon-gui"] },
+    { crate = "rfd", wrappers = ["ddon-gui"] },
     { crate = "hound", wrappers = ["ddon-cli"] },
     { crate = "flacenc", wrappers = ["ddon-cli"] },
     { crate = "symphonia-core", wrappers = [

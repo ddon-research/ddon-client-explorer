@@ -1,0 +1,35 @@
+[package]
+name = "ddon-gui"
+description = "ddon-client-explorer-gui, the window over a Dragon's Dogma Online client folder or one archive"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories = ["gui", "game-development"]
+# The window is built from this repository and never published.
+publish = false
+
+[[bin]]
+name = "ddon-client-explorer-gui"
+path = "src/main.rs"
+
+[dependencies]
+ddon-client = { workspace = true, features = ["document"] }
+ddon-client-api.workspace = true
+ddon-client-fs.workspace = true
+ddon-export = { workspace = true, features = ["document"] }
+eframe.workspace = true
+egui_dock.workspace = true
+globset.workspace = true
+rfd.workspace = true
+
+[dev-dependencies]
+ddon-client-test.workspace = true
+egui_kittest.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
