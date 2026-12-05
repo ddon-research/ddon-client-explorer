@@ -411,6 +411,116 @@ pub const ddon_client::enrich::STAGE_NAMES: &str
 pub const ddon_client::enrich::TUTORIAL_GUIDE: &str
 pub fn ddon_client::enrich::quest_names(u32) -> alloc::string::String
 pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::option::Option<ddon_client::enrich::ResourceFile> + core::marker::Send + core::marker::Sync)>
+pub mod ddon_client::gui_scene
+pub mod ddon_client::gui_scene::blend
+pub struct ddon_client::gui_scene::blend::Blend
+pub ddon_client::gui_scene::blend::Blend::alpha_test: bool
+pub ddon_client::gui_scene::blend::Blend::desc: ddon_schema::shader::states::BlendDesc
+pub ddon_client::gui_scene::blend::Blend::mode: i64
+pub ddon_client::gui_scene::blend::Blend::state: alloc::string::String
+pub ddon_client::gui_scene::blend::Blend::substituted: core::option::Option<alloc::string::String>
+pub struct ddon_client::gui_scene::blend::BlendStates
+impl ddon_client::gui_scene::blend::BlendStates
+pub fn ddon_client::gui_scene::blend::BlendStates::blend(&self, i64) -> core::option::Option<ddon_client::gui_scene::blend::Blend>
+pub fn ddon_client::gui_scene::blend::BlendStates::from_descs(alloc::vec::Vec<core::option::Option<ddon_schema::shader::states::BlendDesc>>) -> Self
+pub fn ddon_client::gui_scene::blend::BlendStates::of(&ddon_schema::shader::Shader) -> Self
+pub fn ddon_client::gui_scene::blend::BlendStates::of_effect(&ddon_schema::shader::Effect) -> Self
+pub const ddon_client::gui_scene::blend::BLEND_ALPHA: usize
+pub const ddon_client::gui_scene::blend::MODE_NAMES: [core::option::Option<&str>; 21]
+pub const ddon_client::gui_scene::blend::NO_ALPHA_TEST: usize
+pub mod ddon_client::gui_scene::place
+pub struct ddon_client::gui_scene::place::Frame
+pub ddon_client::gui_scene::place::Frame::adjust: i64
+pub ddon_client::gui_scene::place::Frame::origin: [f32; 2]
+pub ddon_client::gui_scene::place::Frame::rotation: f32
+pub ddon_client::gui_scene::place::Frame::scale: [f32; 2]
+impl ddon_client::gui_scene::place::Frame
+pub const ddon_client::gui_scene::place::Frame::SCREEN: Self
+pub fn ddon_client::gui_scene::place::Frame::point(&self, [f32; 2]) -> [f32; 2]
+pub struct ddon_client::gui_scene::place::InstanceAnchor
+pub ddon_client::gui_scene::place::InstanceAnchor::alignment: i64
+pub ddon_client::gui_scene::place::InstanceAnchor::resolution_adjust: i64
+pub struct ddon_client::gui_scene::place::Local
+pub ddon_client::gui_scene::place::Local::instance: core::option::Option<ddon_client::gui_scene::place::InstanceAnchor>
+pub ddon_client::gui_scene::place::Local::position: [f32; 2]
+pub ddon_client::gui_scene::place::Local::reference_position: bool
+pub ddon_client::gui_scene::place::Local::reference_rotation: bool
+pub ddon_client::gui_scene::place::Local::reference_scale: [i64; 2]
+pub ddon_client::gui_scene::place::Local::rotation: f32
+pub ddon_client::gui_scene::place::Local::scale: [f32; 2]
+pub struct ddon_client::gui_scene::place::View
+pub ddon_client::gui_scene::place::View::reference: [f32; 2]
+pub ddon_client::gui_scene::place::View::size: [f32; 2]
+impl ddon_client::gui_scene::place::View
+pub fn ddon_client::gui_scene::place::View::adjust_scale(&self, i64) -> [f32; 2]
+pub fn ddon_client::gui_scene::place::View::alignment_point(&self, i64) -> core::option::Option<[f32; 2]>
+pub fn ddon_client::gui_scene::place::child(&ddon_client::gui_scene::place::Frame, &ddon_client::gui_scene::place::Local, &ddon_client::gui_scene::place::View) -> ddon_client::gui_scene::place::Frame
+pub mod ddon_client::gui_scene::state
+pub enum ddon_client::gui_scene::state::Prop
+pub ddon_client::gui_scene::state::Prop::Float(f32)
+pub ddon_client::gui_scene::state::Prop::Int(i64)
+pub ddon_client::gui_scene::state::Prop::Vector([f32; 4])
+impl ddon_client::gui_scene::state::Prop
+pub const fn ddon_client::gui_scene::state::Prop::float(self) -> core::option::Option<f32>
+pub const fn ddon_client::gui_scene::state::Prop::int(self) -> core::option::Option<i64>
+pub const fn ddon_client::gui_scene::state::Prop::vector(self) -> core::option::Option<[f32; 4]>
+pub struct ddon_client::gui_scene::state::Props
+impl ddon_client::gui_scene::state::Props
+pub fn ddon_client::gui_scene::state::Props::float(&self, &str, f32) -> f32
+pub fn ddon_client::gui_scene::state::Props::get(&self, &str) -> core::option::Option<ddon_client::gui_scene::state::Prop>
+pub fn ddon_client::gui_scene::state::Props::in_set_order(&self, &str) -> alloc::vec::Vec<(&str, ddon_client::gui_scene::state::Prop)>
+pub fn ddon_client::gui_scene::state::Props::int(&self, &str, i64) -> i64
+pub fn ddon_client::gui_scene::state::Props::set(&mut self, &str, ddon_client::gui_scene::state::Prop)
+pub struct ddon_client::gui_scene::state::Unread(pub alloc::vec::Vec<alloc::string::String>)
+pub fn ddon_client::gui_scene::state::apply_init(&ddon_schema::gui::sections::Sections, &[ddon_schema::gui::records::InitParam], &mut ddon_client::gui_scene::state::Props)
+pub fn ddon_client::gui_scene::state::apply_keyed(&ddon_schema::gui::sections::Sections, &[ddon_schema::gui::records::Param], f32, &mut ddon_client::gui_scene::state::Props, &mut ddon_client::gui_scene::state::Unread)
+pub enum ddon_client::gui_scene::MaskKind
+pub ddon_client::gui_scene::MaskKind::On
+pub ddon_client::gui_scene::MaskKind::OnAdd
+pub ddon_client::gui_scene::MaskKind::Reverse
+pub ddon_client::gui_scene::MaskKind::ReverseAdd
+pub enum ddon_client::gui_scene::Step
+pub ddon_client::gui_scene::Step::BeginMask
+pub ddon_client::gui_scene::Step::BeginMask::kind: ddon_client::gui_scene::MaskKind
+pub ddon_client::gui_scene::Step::BeginMask::quad: ddon_client::gui_scene::Quad
+pub ddon_client::gui_scene::Step::Draw(ddon_client::gui_scene::Quad)
+pub ddon_client::gui_scene::Step::EndMask
+pub struct ddon_client::gui_scene::Drawn
+pub ddon_client::gui_scene::Drawn::bounds: [f32; 4]
+pub ddon_client::gui_scene::Drawn::kind: alloc::string::String
+pub ddon_client::gui_scene::Drawn::node: alloc::string::String
+pub ddon_client::gui_scene::Drawn::state: alloc::string::String
+pub struct ddon_client::gui_scene::Quad
+pub ddon_client::gui_scene::Quad::blend: ddon_client::gui_scene::blend::Blend
+pub ddon_client::gui_scene::Quad::colors: [[f32; 4]; 4]
+pub ddon_client::gui_scene::Quad::corners: [[f32; 2]; 4]
+pub ddon_client::gui_scene::Quad::node: alloc::string::String
+pub ddon_client::gui_scene::Quad::texture: core::option::Option<ddon_client::gui_scene::TextureUv>
+pub struct ddon_client::gui_scene::Report
+pub ddon_client::gui_scene::Report::drawn: alloc::vec::Vec<ddon_client::gui_scene::Drawn>
+pub ddon_client::gui_scene::Report::frame: f32
+pub ddon_client::gui_scene::Report::hidden: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::gui_scene::Report::sequence: alloc::string::String
+pub ddon_client::gui_scene::Report::skipped: alloc::vec::Vec<ddon_client::gui_scene::Skipped>
+pub ddon_client::gui_scene::Report::unread: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+impl ddon_client::gui_scene::Report
+pub fn ddon_client::gui_scene::Report::unread(&mut self, impl core::convert::Into<alloc::string::String>)
+pub struct ddon_client::gui_scene::Request
+pub ddon_client::gui_scene::Request::frame: f32
+pub ddon_client::gui_scene::Request::hidden: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::gui_scene::Request::sequence: alloc::string::String
+pub ddon_client::gui_scene::Request::size: core::option::Option<[u32; 2]>
+pub struct ddon_client::gui_scene::Scene
+pub ddon_client::gui_scene::Scene::report: ddon_client::gui_scene::Report
+pub ddon_client::gui_scene::Scene::size: [u32; 2]
+pub ddon_client::gui_scene::Scene::steps: alloc::vec::Vec<ddon_client::gui_scene::Step>
+pub struct ddon_client::gui_scene::Skipped
+pub ddon_client::gui_scene::Skipped::node: alloc::string::String
+pub ddon_client::gui_scene::Skipped::why: alloc::string::String
+pub struct ddon_client::gui_scene::TextureUv
+pub ddon_client::gui_scene::TextureUv::id: u32
+pub ddon_client::gui_scene::TextureUv::uv: [[f32; 2]; 4]
+pub fn ddon_client::gui_scene::scene(&ddon_schema::gui::Screen, &ddon_client::gui_scene::Request, &ddon_client::gui_scene::blend::BlendStates) -> ddon_client::gui_scene::Scene
 pub mod ddon_client::index
 pub use ddon_client::index::ByteSource
 pub use ddon_client::index::ClientBuild

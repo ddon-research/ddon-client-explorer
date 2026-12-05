@@ -7091,12 +7091,63 @@ pub ddon_schema::shader::ComparisonFunc::NotEqual
 pub ddon_schema::shader::ComparisonFunc::Other(u8)
 impl ddon_schema::shader::ComparisonFunc
 pub const fn ddon_schema::shader::ComparisonFunc::of(u8) -> Self
+pub enum ddon_schema::shader::Dialect
+pub ddon_schema::shader::Dialect::Direct3D9
+pub ddon_schema::shader::Dialect::Tree
 pub enum ddon_schema::shader::ObjectBody
 pub ddon_schema::shader::ObjectBody::Blend(ddon_schema::shader::BlendDesc)
 pub ddon_schema::shader::ObjectBody::ConstantBuffer(ddon_schema::shader::ConstantBuffer)
 pub ddon_schema::shader::ObjectBody::DepthStencil(ddon_schema::shader::DepthStencilDesc)
 pub ddon_schema::shader::ObjectBody::InputLayout(ddon_schema::shader::InputLayout)
 pub ddon_schema::shader::ObjectBody::Kept(ddon_schema::shader::Kept)
+pub enum ddon_schema::shader::Owner
+pub ddon_schema::shader::Owner::ConstantBuffer
+pub ddon_schema::shader::Owner::Texture
+pub enum ddon_schema::shader::Sequence
+pub ddon_schema::shader::Sequence::Cast(ddon_schema::shader::ValueType)
+pub ddon_schema::shader::Sequence::Construct
+pub ddon_schema::shader::Sequence::Construct::arguments: u16
+pub ddon_schema::shader::Sequence::Construct::value: ddon_schema::shader::ValueType
+pub ddon_schema::shader::Sequence::DefaultArgument
+pub ddon_schema::shader::Sequence::DefaultArgument::argument: u16
+pub ddon_schema::shader::Sequence::DefaultArgument::function: u16
+pub ddon_schema::shader::Sequence::Function
+pub ddon_schema::shader::Sequence::Function::arguments: u16
+pub ddon_schema::shader::Sequence::Function::function: u16
+pub ddon_schema::shader::Sequence::Immediate
+pub ddon_schema::shader::Sequence::Immediate::offset: u16
+pub ddon_schema::shader::Sequence::Immediate::value: ddon_schema::shader::ValueType
+pub ddon_schema::shader::Sequence::ImmediateConstruct
+pub ddon_schema::shader::Sequence::ImmediateConstruct::arguments: u8
+pub ddon_schema::shader::Sequence::ImmediateConstruct::array: u8
+pub ddon_schema::shader::Sequence::ImmediateConstruct::value: ddon_schema::shader::ValueType
+pub ddon_schema::shader::Sequence::Intrinsic
+pub ddon_schema::shader::Sequence::Intrinsic::arguments: u16
+pub ddon_schema::shader::Sequence::Intrinsic::intrinsic: u16
+pub ddon_schema::shader::Sequence::Member
+pub ddon_schema::shader::Sequence::Member::hstruct: u16
+pub ddon_schema::shader::Sequence::Member::member: u16
+pub ddon_schema::shader::Sequence::Method
+pub ddon_schema::shader::Sequence::Method::arguments: u16
+pub ddon_schema::shader::Sequence::Method::function: u16
+pub ddon_schema::shader::Sequence::Operator
+pub ddon_schema::shader::Sequence::Operator::arguments: u16
+pub ddon_schema::shader::Sequence::Operator::operator: u16
+pub ddon_schema::shader::Sequence::StructCast
+pub ddon_schema::shader::Sequence::StructCast::class: u8
+pub ddon_schema::shader::Sequence::StructCast::hstruct: u16
+pub ddon_schema::shader::Sequence::Subscript
+pub ddon_schema::shader::Sequence::Subscript::cols: u8
+pub ddon_schema::shader::Sequence::Subscript::components: [u8; 4]
+pub ddon_schema::shader::Sequence::Subscript::count: u8
+pub ddon_schema::shader::Sequence::Subscript::rows: u8
+pub ddon_schema::shader::Sequence::System
+pub ddon_schema::shader::Sequence::System::kind: u8
+pub ddon_schema::shader::Sequence::System::object: u16
+pub ddon_schema::shader::Sequence::System::texture: u16
+pub ddon_schema::shader::Sequence::Variable
+pub ddon_schema::shader::Sequence::Variable::cbuffer: u16
+pub ddon_schema::shader::Sequence::Variable::variable: u16
 pub enum ddon_schema::shader::Shader
 pub ddon_schema::shader::Shader::Unknown
 pub ddon_schema::shader::Shader::Unknown::bytes: ddon_schema_api::core::binary::Rest
@@ -7126,6 +7177,46 @@ pub const ddon_schema::shader::Shader::VERSIONS: &'static [ddon_schema_api::buil
 pub fn ddon_schema::shader::Shader::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Shader::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Shader::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::shader::Statement
+pub ddon_schema::shader::Statement::Block
+pub ddon_schema::shader::Statement::Block::attribute: ddon_schema::shader::Attribute
+pub ddon_schema::shader::Statement::Block::statements: alloc::vec::Vec<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::Break
+pub ddon_schema::shader::Statement::Case(core::option::Option<i32>)
+pub ddon_schema::shader::Statement::Continue
+pub ddon_schema::shader::Statement::Declaration
+pub ddon_schema::shader::Statement::Declaration::initializer: core::option::Option<ddon_schema::shader::Expression>
+pub ddon_schema::shader::Statement::Declaration::variable: u16
+pub ddon_schema::shader::Statement::Discard
+pub ddon_schema::shader::Statement::Do
+pub ddon_schema::shader::Statement::Do::attribute: ddon_schema::shader::Attribute
+pub ddon_schema::shader::Statement::Do::body: alloc::boxed::Box<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::Do::condition: ddon_schema::shader::Expression
+pub ddon_schema::shader::Statement::Empty
+pub ddon_schema::shader::Statement::Expression(ddon_schema::shader::Expression)
+pub ddon_schema::shader::Statement::For
+pub ddon_schema::shader::Statement::For::attribute: ddon_schema::shader::Attribute
+pub ddon_schema::shader::Statement::For::body: alloc::boxed::Box<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::For::condition: core::option::Option<ddon_schema::shader::Expression>
+pub ddon_schema::shader::Statement::For::initializers: alloc::vec::Vec<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::For::iterators: alloc::vec::Vec<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::If
+pub ddon_schema::shader::Statement::If::attribute: ddon_schema::shader::Attribute
+pub ddon_schema::shader::Statement::If::condition: ddon_schema::shader::Expression
+pub ddon_schema::shader::Statement::If::otherwise: core::option::Option<alloc::boxed::Box<ddon_schema::shader::Statement>>
+pub ddon_schema::shader::Statement::If::then: alloc::boxed::Box<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::Return(core::option::Option<ddon_schema::shader::Expression>)
+pub ddon_schema::shader::Statement::Switch
+pub ddon_schema::shader::Statement::Switch::attribute: ddon_schema::shader::Attribute
+pub ddon_schema::shader::Statement::Switch::body: alloc::boxed::Box<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::Switch::selector: ddon_schema::shader::Expression
+pub ddon_schema::shader::Statement::While
+pub ddon_schema::shader::Statement::While::attribute: ddon_schema::shader::Attribute
+pub ddon_schema::shader::Statement::While::body: alloc::boxed::Box<ddon_schema::shader::Statement>
+pub ddon_schema::shader::Statement::While::condition: ddon_schema::shader::Expression
+pub struct ddon_schema::shader::Attribute
+pub ddon_schema::shader::Attribute::count: u8
+pub ddon_schema::shader::Attribute::kind: u8
 pub struct ddon_schema::shader::BlendDesc
 pub ddon_schema::shader::BlendDesc::atc_enable: bool
 pub ddon_schema::shader::BlendDesc::blend_adest: u8
@@ -7177,21 +7268,53 @@ pub ddon_schema::shader::Effect::objects: alloc::vec::Vec<core::option::Option<d
 pub ddon_schema::shader::Effect::shader_version: u32
 pub ddon_schema::shader::Effect::string_pool: alloc::vec::Vec<u8>
 impl ddon_schema::shader::Effect
+pub fn ddon_schema::shader::Effect::effect_source(&self, ddon_schema::shader::Dialect) -> ddon_schema::shader::EffectSource
+pub fn ddon_schema::shader::Effect::function_source(&self, usize, &ddon_schema::shader::FunctionBody, ddon_schema::shader::Dialect) -> core::result::Result<ddon_schema::shader::FunctionSource, ddon_schema_api::Error>
+pub fn ddon_schema::shader::Effect::function_sources(&self, ddon_schema::shader::Dialect) -> alloc::collections::btree::map::BTreeMap<usize, core::result::Result<ddon_schema::shader::FunctionSource, ddon_schema_api::Error>>
+impl ddon_schema::shader::Effect
+pub fn ddon_schema::shader::Effect::function_bodies(&self) -> alloc::collections::btree::map::BTreeMap<usize, core::result::Result<ddon_schema::shader::FunctionBody, ddon_schema_api::Error>>
+impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::input_layouts(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&ddon_schema::shader::Object, &ddon_schema::shader::InputLayout)>
 pub fn ddon_schema::shader::Effect::kinds(&self) -> alloc::collections::btree::map::BTreeMap<&'static str, usize>
 pub fn ddon_schema::shader::Effect::object(&self, usize) -> core::option::Option<&ddon_schema::shader::Object>
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::object_by_handle(&self, u32) -> core::result::Result<&ddon_schema::shader::Object, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Effect::object_index_by_handle(&self, u32) -> core::result::Result<usize, ddon_schema_api::Error>
+impl ddon_schema::shader::Effect
+pub fn ddon_schema::shader::Effect::struct_sources(&self, ddon_schema::shader::Dialect) -> alloc::collections::btree::map::BTreeMap<usize, alloc::string::String>
 impl binrw::binread::BinRead for ddon_schema::shader::Effect
 pub type ddon_schema::shader::Effect::Args<'a> = ddon_schema_api::core::binary::ReadContext
 pub fn ddon_schema::shader::Effect::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::binary::ReadContext) -> binrw::BinResult<Self>
 impl binrw::binwrite::BinWrite for ddon_schema::shader::Effect
 pub type ddon_schema::shader::Effect::Args<'a> = ddon_schema_api::core::binary::ReadContext
 pub fn ddon_schema::shader::Effect::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema_api::core::binary::ReadContext) -> binrw::BinResult<()>
+pub struct ddon_schema::shader::EffectSource
+pub ddon_schema::shader::EffectSource::functions: usize
+pub ddon_schema::shader::EffectSource::refusals: alloc::vec::Vec<alloc::string::String>
+pub ddon_schema::shader::EffectSource::text: alloc::string::String
+pub ddon_schema::shader::EffectSource::unresolved: usize
+pub struct ddon_schema::shader::Expression
+pub ddon_schema::shader::Expression::sequences: alloc::vec::Vec<ddon_schema::shader::Sequence>
 pub struct ddon_schema::shader::Function
 pub ddon_schema::shader::Function::depends: alloc::vec::Vec<u16>
 pub ddon_schema::shader::Function::objects: alloc::vec::Vec<u16>
+pub struct ddon_schema::shader::FunctionBody
+pub ddon_schema::shader::FunctionBody::arguments: u8
+pub ddon_schema::shader::FunctionBody::immediates: alloc::vec::Vec<u32>
+pub ddon_schema::shader::FunctionBody::locals: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::FunctionBody::ret: ddon_schema::shader::Variable
+pub ddon_schema::shader::FunctionBody::statement: core::option::Option<ddon_schema::shader::Statement>
+pub struct ddon_schema::shader::FunctionSource
+pub ddon_schema::shader::FunctionSource::globals: alloc::vec::Vec<ddon_schema::shader::Global>
+pub ddon_schema::shader::FunctionSource::text: alloc::string::String
+pub ddon_schema::shader::FunctionSource::unresolved: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_schema::shader::Global
+pub ddon_schema::shader::Global::declaration: alloc::string::String
+pub ddon_schema::shader::Global::object: u16
+pub ddon_schema::shader::Global::offset: u16
+pub ddon_schema::shader::Global::owner: ddon_schema::shader::Owner
+impl core::fmt::Display for ddon_schema::shader::Global
+pub fn ddon_schema::shader::Global::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_schema::shader::InputElement
 pub ddon_schema::shader::InputElement::count: u8
 pub ddon_schema::shader::InputElement::format: u8
@@ -7249,6 +7372,11 @@ impl binrw::meta::ReadEndian for ddon_schema::shader::Pass
 pub const ddon_schema::shader::Pass::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::shader::Pass
 pub const ddon_schema::shader::Pass::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::shader::ValueType
+pub ddon_schema::shader::ValueType::class: u8
+pub ddon_schema::shader::ValueType::cols: u8
+pub ddon_schema::shader::ValueType::data: u8
+pub ddon_schema::shader::ValueType::rows: u8
 pub struct ddon_schema::shader::Variable
 pub ddon_schema::shader::Variable::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
 pub ddon_schema::shader::Variable::attr: u32
@@ -7282,9 +7410,11 @@ pub const ddon_schema::shader::PASSES_PAST_THE_OBJECT: ddon_schema_api::Error
 pub const ddon_schema::shader::PASS_COUNT: ddon_schema_api::Error
 pub const ddon_schema::shader::PASS_TYPES: [&str; 25]
 pub const ddon_schema::shader::SAMPLER: u8
+pub const ddon_schema::shader::STRUCT: u8
 pub const ddon_schema::shader::TECHNIQUE: u8
 pub const ddon_schema::shader::TEXTURE: u8
 pub const ddon_schema::shader::UNRESOLVED_HANDLE: ddon_schema_api::Error
+pub fn ddon_schema::shader::intrinsic_name(u16) -> core::option::Option<&'static str>
 pub fn ddon_schema::shader::object_id(&[u8]) -> u32
 pub mod ddon_schema::shader_package
 pub mod ddon_schema::shader_package::hlsl

@@ -273,6 +273,16 @@ pub fn ddon_export::gltf_builder::vector(usize) -> gltf_json::accessor::Type
 pub fn ddon_export::gltf_builder::write(gltf_json::root::Root, alloc::vec::Vec<u8>, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::gltf_builder::Written, alloc::string::String>
 pub mod ddon_export::gltf_read
 pub fn ddon_export::gltf_read::from_slice(&[u8]) -> core::result::Result<gltf::Gltf, gltf::Error>
+pub mod ddon_export::gui_raster
+pub struct ddon_export::gui_raster::Raster
+pub ddon_export::gui_raster::Raster::image: image::images::buffer::RgbaImage
+pub ddon_export::gui_raster::Raster::untextured: alloc::vec::Vec<(alloc::string::String, u32)>
+pub struct ddon_export::gui_raster::Rendered
+pub ddon_export::gui_raster::Rendered::image: image::images::buffer::RgbaImage
+pub ddon_export::gui_raster::Rendered::report: ddon_client::gui_scene::Report
+pub fn ddon_export::gui_raster::rasterise(&ddon_client::gui_scene::Scene, &alloc::collections::btree::map::BTreeMap<u32, image::images::buffer::RgbaImage>, [u8; 4]) -> ddon_export::gui_raster::Raster
+pub fn ddon_export::gui_raster::render(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey, core::option::Option<&ddon_schema::shader::Shader>, &ddon_client::gui_scene::Request, [u8; 4]) -> core::result::Result<ddon_export::gui_raster::Rendered, alloc::string::String>
+pub fn ddon_export::gui_raster::textures(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey) -> (alloc::collections::btree::map::BTreeMap<u32, image::images::buffer::RgbaImage>, alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>)
 pub mod ddon_export::mod_manifest
 pub struct ddon_export::mod_manifest::ModFile
 pub ddon_export::mod_manifest::ModFile::archive: alloc::string::String
