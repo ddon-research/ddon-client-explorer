@@ -1,5 +1,6 @@
 //! The window over the client folder: its index from a cache, then one texture's and one
-//! message file's text, each read from its own record.
+//! message file's text, each read from its own record, and one texture and one font drawn
+//! in the 2D tab.
 
 use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientFolder, FsSource};
@@ -124,4 +125,39 @@ fn the_tree_opens_from_the_cache_and_a_texture_and_a_message_read_as_text() {
         kept.len(),
         pass.elapsed().as_millis()
     );
+    for (class, glob) in [("rTexture", "ui/**/*.tex"), ("rGUIFont", "**/*.gfd")] {
+        let filter = Filter {
+            class: Some(class.to_owned()),
+            glob: glob.to_owned(),
+            ..Filter::default()
+        };
+        let matching = state.tree.matching(&filter).expect("the filter applies");
+        let at = *matching.first().expect("the class has a record");
+        let pass = Instant::now();
+        state.select(at);
+        state.receive();
+        state.want_picture();
+        state.receive();
+        let entry = state.tree.entries[at].slashed();
+        let picture = state
+            .picture
+            .clone()
+            .expect("the picture is read")
+            .expect("the 2D tab shows the class")
+            .map_err(|why| format!("{entry}: {why}"))
+            .expect("the picture decodes");
+        let (_, images) = state.images.clone().expect("the level is decoded");
+        let images = images
+            .map_err(|why| format!("{entry}: {why}"))
+            .expect("the level decodes");
+        eprintln!(
+            "conformance: window: 2D {entry}: {}, {} images, the first {}x{}, in {} ms",
+            picture.summary(),
+            images.len(),
+            images[0].width,
+            images[0].height,
+            pass.elapsed().as_millis()
+        );
+        assert!(images.iter().all(|image| !image.pixels.is_empty()));
+    }
 }
