@@ -104,6 +104,38 @@ fn client(with_effect: bool) -> SyntheticClient {
     }
 }
 
+/// The client of the meshes with an effect file of `bytes`.
+fn client_with_effect(bytes: Vec<u8>) -> SyntheticClient {
+    SyntheticClient::pc(BuildNumber::new(BUILD))
+        .archive("obj/m02.arc", &entries())
+        .loose(EFFECT_FILE, bytes)
+}
+
+#[rstest]
+#[case::an_effect_file_that_does_not_read(vec![1, 2, 3], EFFECT_FILE)]
+fn a_model_whose_effect_file_does_not_read_is_refused(
+    #[case] effect: Vec<u8>,
+    #[case] reason: &str,
+) {
+    let mut state = State::new(at_once(), no_repaint()).expect("the cipher keys");
+    state.open(client_of(
+        Arc::new(client_with_effect(effect).source()),
+        VersionList::Absent,
+        None,
+    ));
+    state.receive();
+    state.select(at(&state, "obj/m02/m02.mod"));
+    state.receive();
+    state.want_mesh();
+    state.receive();
+    let why = match state.mesh.clone() {
+        Asked::Built(Some(Err(why))) => Some(why),
+        _ => None,
+    }
+    .expect("refused");
+    assert!(why.contains(reason), "{why}");
+}
+
 fn opened(with_effect: bool) -> State {
     let mut state = State::new(at_once(), no_repaint()).expect("the cipher keys");
     state.open(client_of(
@@ -330,6 +362,40 @@ fn the_3d_tab_is_driven_by_its_labels() {
     harness.get_by_label("Frame all").click();
     harness.run();
     assert_eq!(harness.state().state.orbit, Some(framed));
+}
+
+#[test]
+fn a_drag_turns_and_the_wheel_zooms_the_3d_view() {
+    let mut harness = window();
+    shown_in_3d(&mut harness, "obj/m02/m02.mod");
+    let framed = harness.state().state.orbit.expect("framed");
+    let centre = harness
+        .get_by_role_and_label(Role::Image, "3D view")
+        .rect()
+        .center();
+    harness.hover_at(centre);
+    harness.drag_at(centre);
+    harness.run();
+    harness.hover_at(centre + eframe::egui::vec2(40.0, 0.0));
+    harness.run();
+    harness.drop_at(centre + eframe::egui::vec2(40.0, 0.0));
+    harness.run();
+    let turned = harness.state().state.orbit.expect("framed");
+    assert!(turned.yaw < framed.yaw, "{} {}", turned.yaw, framed.yaw);
+    harness.hover_at(centre);
+    harness.event(eframe::egui::Event::MouseWheel {
+        unit: eframe::egui::MouseWheelUnit::Point,
+        delta: eframe::egui::vec2(0.0, 120.0),
+        phase: eframe::egui::TouchPhase::Move,
+        source: eframe::egui::MouseWheelSource::Unknown,
+        modifiers: eframe::egui::Modifiers::NONE,
+    });
+    harness.run();
+    let zoomed = harness.state().state.orbit.expect("framed");
+    assert!(
+        zoomed.distance < framed.distance,
+        "the wheel up comes closer"
+    );
 }
 
 #[rstest]
