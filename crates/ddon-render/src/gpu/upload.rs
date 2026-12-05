@@ -155,10 +155,11 @@ impl Renderer {
         })
     }
 
-    /// The bind group of the camera's transform and the key light's direction.
-    pub(super) fn frame(&self, view_projection: glam::Mat4, light: glam::Vec3) -> BindGroup {
+    /// The bind group of the camera's transform, the key light's direction and the shading
+    /// (`light.w`: 0 lit, 1 the normals as colours).
+    pub(super) fn frame(&self, view_projection: glam::Mat4, light: glam::Vec4) -> BindGroup {
         let mut constants = view_projection.to_cols_array().to_vec();
-        constants.extend([light.x, light.y, light.z, 0.0]);
+        constants.extend(light.to_array());
         let buffer = self.uniform(&constants);
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ddon-render frame"),
@@ -184,15 +185,19 @@ impl Renderer {
                 vertices.extend(value.to_le_bytes());
             }
         }
-        let indices: Vec<u8> = draw
-            .indices
+        (
+            self.buffer(&vertices, BufferUsages::VERTEX),
+            self.indices(&draw.indices),
+        )
+    }
+
+    /// An index buffer of `indices`.
+    pub(super) fn indices(&self, indices: &[u32]) -> Buffer {
+        let bytes: Vec<u8> = indices
             .iter()
             .flat_map(|index| index.to_le_bytes())
             .collect();
-        (
-            self.buffer(&vertices, BufferUsages::VERTEX),
-            self.buffer(&indices, BufferUsages::INDEX),
-        )
+        self.buffer(&bytes, BufferUsages::INDEX)
     }
 
     fn uniform(&self, floats: &[f32]) -> Buffer {
@@ -229,8 +234,9 @@ impl Renderer {
         })
     }
 
-    /// A render target of `format` and `samples` per pixel.
-    pub(super) fn target(
+    /// A render target of `format` and `samples` per pixel; one of a sample is also copied
+    /// from and sampled.
+    pub(super) fn texture_target(
         &self,
         width: u32,
         height: u32,
@@ -245,7 +251,9 @@ impl Renderer {
             dimension: wgpu::TextureDimension::D2,
             format,
             usage: if samples == 1 {
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::TEXTURE_BINDING
             } else {
                 wgpu::TextureUsages::RENDER_ATTACHMENT
             },

@@ -2,7 +2,8 @@
 
 struct Frame {
     view_projection: mat4x4<f32>,
-    // The direction towards the key light, unit length; w unused.
+    // The direction towards the key light, unit length; w the shading, 0 lit and 1 the
+    // normals as colours.
     light: vec4<f32>,
 }
 
@@ -61,6 +62,17 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     if !front {
         normal = -normal;
     }
+    if frame.light.w > 0.5 {
+        return vec4<f32>(normal * 0.5 + 0.5, 1.0);
+    }
     let light = AMBIENT + KEY * max(dot(normal, frame.light.xyz), 0.0);
     return vec4<f32>(color.rgb * light, color.a);
+}
+
+// The colour every edge is drawn in.
+const EDGE: vec4<f32> = vec4<f32>(0.85, 0.87, 0.9, 1.0);
+
+@fragment
+fn fs_edge(in: VertexOut) -> @location(0) vec4<f32> {
+    return EDGE;
 }

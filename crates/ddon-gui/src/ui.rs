@@ -7,6 +7,7 @@ use crate::palette::{self, Command, Match, Scope};
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
 use crate::tree::Row;
 use crate::view2d::{self, Upload};
+use crate::view3d::{self, Drawing};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 
@@ -19,6 +20,8 @@ pub enum Pane {
     Text,
     /// Its image: a texture's levels and layers, a font's pages.
     Picture,
+    /// Its mesh: a model's or a collision's, seen through an orbit camera.
+    Model,
     /// Its class's fields.
     Fields,
     /// Its bytes.
@@ -35,6 +38,7 @@ impl Pane {
             Self::Tree => "Tree",
             Self::Text => "Text",
             Self::Picture => "2D",
+            Self::Model => "3D",
             Self::Fields => "Fields",
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
@@ -68,6 +72,7 @@ pub struct Explorer {
     palette: Option<PaletteShown>,
     request: Option<Request>,
     upload: Upload,
+    drawing: Drawing,
 }
 
 impl Explorer {
@@ -80,6 +85,7 @@ impl Explorer {
         let mut dock = DockState::new(vec![
             Pane::Text,
             Pane::Picture,
+            Pane::Model,
             Pane::Fields,
             Pane::Hex,
             Pane::Dependencies,
@@ -93,7 +99,20 @@ impl Explorer {
             palette: None,
             request: None,
             upload: Upload::default(),
+            drawing: Drawing::default(),
         })
+    }
+
+    /// Draws the 3D tab with the window's graphics device, where it has one.
+    pub fn attach_device(&mut self, render_state: Option<&eframe::egui_wgpu::RenderState>) {
+        if let Some(render_state) = render_state {
+            self.drawing = view3d::attach(render_state);
+        }
+    }
+
+    /// Whether the 3D tab draws, on which adapter, or why not.
+    pub const fn drawing(&self) -> &Drawing {
+        &self.drawing
     }
 
     /// How many images the 2D tab uploaded: one a picture shown, and one more each time its
@@ -117,6 +136,7 @@ impl Explorer {
         let mut viewer = Viewer {
             state: &mut self.state,
             upload: &mut self.upload,
+            drawing: &self.drawing,
         };
         DockArea::new(&mut self.dock)
             .show_close_buttons(false)
@@ -297,6 +317,7 @@ fn status(state: &mut State, ui: &mut Ui) {
 struct Viewer<'a> {
     state: &'a mut State,
     upload: &'a mut Upload,
+    drawing: &'a Drawing,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -315,6 +336,7 @@ impl TabViewer for Viewer<'_> {
             Pane::Tree => tree(self.state, ui),
             Pane::Text => text(self.state, ui),
             Pane::Picture => view2d::tab(self.state, self.upload, ui),
+            Pane::Model => view3d::tab(self.state, self.drawing, ui),
             Pane::Fields => fields(self.state, ui),
             Pane::Hex => hex(self.state, ui),
             Pane::Dependencies => dependencies(self.state, ui),

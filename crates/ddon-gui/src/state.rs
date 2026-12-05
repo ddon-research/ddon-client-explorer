@@ -4,6 +4,7 @@
 
 use crate::client::{self, BuildShown, CacheState, Client, Indexed};
 use crate::content::{self, Dependency, Records, Selected};
+use crate::model3d::{self, Asked, Mesh, Orbit};
 use crate::picture::{self, Decoded, Picture, View};
 use crate::tree::{Filter, Folders, Row, Tree};
 use ddon_client::container::Cipher;
@@ -11,6 +12,7 @@ use ddon_client::deps::{self, Named, Reading};
 use ddon_client::enrich::Translation;
 use ddon_client::index::ClientBuild;
 use ddon_client::{Layout, Platform};
+use ddon_render::Look;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -44,6 +46,8 @@ pub enum Message {
     Picture(u64, Option<Result<Arc<Picture>, String>>),
     /// The images of one level of the selected record's picture.
     Level(u64, u32, Decoded),
+    /// The selected record's mesh; `None` for a class the 3D tab does not show.
+    Mesh(u64, Option<Result<Arc<Mesh>, String>>),
 }
 
 /// The translation the Text tab names messages with.
@@ -177,6 +181,12 @@ pub struct State {
     pub images: Option<(u32, Decoded)>,
     /// How the 2D tab views the picture.
     pub view: View,
+    /// The selected record's mesh for the 3D tab.
+    pub mesh: Asked,
+    /// The camera the 3D tab looks through, once a mesh is read.
+    pub orbit: Option<Orbit>,
+    /// How the 3D tab draws the mesh.
+    pub look: Look,
     /// The notes pane's text.
     pub notes: String,
     /// The translation the Text tab names messages with.
@@ -227,6 +237,9 @@ impl State {
             picture_asked: false,
             images: None,
             view: View::default(),
+            mesh: Asked::No,
+            orbit: None,
+            look: Look::default(),
             notes: String::new(),
             translating: Translating::None,
         })
@@ -359,6 +372,13 @@ impl State {
             {
                 self.images = Some((level, images));
             }
+            Message::Mesh(selection, mesh) if selection == self.selection => {
+                self.orbit = match &mesh {
+                    Some(Ok(mesh)) => Some(Orbit::framing(mesh.bounds)),
+                    Some(Err(_)) | None => None,
+                };
+                self.mesh = Asked::Built(mesh);
+            }
             _ => {}
         }
     }
@@ -444,6 +464,8 @@ impl State {
         self.picture_asked = false;
         self.images = None;
         self.view = View::default();
+        self.mesh = Asked::No;
+        self.orbit = None;
     }
 
     /// Drops the text shown and any text a worker still makes, so it is asked again.
@@ -519,6 +541,23 @@ impl State {
             if let Some(images) = images {
                 let _ = sender.send(Message::Level(selection, level, images));
             }
+        });
+    }
+
+    /// Builds the selected record's mesh for the 3D tab on a worker, where it is not asked
+    /// yet.
+    pub fn want_mesh(&mut self) {
+        if !matches!(self.mesh, Asked::No) {
+            return;
+        }
+        let (Some(selected), Some(records)) = (self.selected.clone(), self.records.clone()) else {
+            return;
+        };
+        self.mesh = Asked::Building;
+        let selection = self.selection;
+        self.run(move |sender| {
+            let mesh = model3d::of(&selected, &records).map(|built| built.map(Arc::new));
+            let _ = sender.send(Message::Mesh(selection, mesh));
         });
     }
 

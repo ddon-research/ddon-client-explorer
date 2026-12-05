@@ -7,6 +7,11 @@
 //! image), [`Camera::fit`] frames its bounds, and [`Renderer::draw`] draws it through wgpu
 //! into an sRGB image under a fixed key light.
 //!
+//! A window draws a scene on its own device: [`Renderer::on_device`] opens the renderer there,
+//! [`Renderer::upload`] puts the scene on the device once, [`Renderer::encode`] encodes each
+//! frame into a [`Target`] through any camera, lit or with its normals as colours, its faces
+//! or its edges ([`Look`]), and [`Blit`] draws the target into the window's own pass.
+//!
 //! What is drawn: each material's base colour factor, its base colour texture (with its
 //! sampler's wrapping and `KHR_texture_transform`), the vertex colours `COLOR_0`, the alpha
 //! modes (opaque, masked at the cutoff, blended after the rest) and double-sided faces. A
@@ -21,7 +26,7 @@ mod scene;
 
 pub use camera::{Bounds, Camera};
 pub use glam;
-pub use gpu::{Renderer, Unavailable, View};
+pub use gpu::{Blit, Fill, Look, Renderer, Shading, Shot, Target, Unavailable, Uploaded, View};
 pub use scene::{
     Alpha, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex,
     Wrap,
