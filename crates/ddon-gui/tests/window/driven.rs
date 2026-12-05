@@ -99,6 +99,7 @@ fn a_folder_that_does_not_list_is_not_opened_and_says_why() {
 #[rstest]
 #[case::a_folder("Open client folder", Request::OpenFolder)]
 #[case::an_archive("Open archive", Request::OpenArchive)]
+#[case::a_translation("Open translation", Request::OpenTranslation)]
 fn the_menu_asks_the_composition_root_to_pick(#[case] button: &str, #[case] asked: Request) {
     let mut harness = window(VersionList::Absent);
     harness.get_by_label(button).click();

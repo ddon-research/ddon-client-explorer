@@ -16,6 +16,9 @@ ignore = []
 # added with the crate that brings it, its reason beside it.
 allow = [
     "Apache-2.0",
+    # The window's clipboard (eframe's clipboard feature, arboard through clipboard-win and
+    # error-code): the Boost licence, permissive, with notice for source copies only.
+    "BSL-1.0",
     # encoding_rs's generated index data: permissive, with notice.
     "BSD-3-Clause",
     # wgpu's Vulkan loader (ash through libloading): permissive, with notice.
@@ -52,7 +55,7 @@ deny = [
     { crate = "clap", wrappers = ["ddon-cli", "xtask"] },
     { crate = "globset", wrappers = ["ddon-cli", "ddon-gui"] },
     { crate = "which", wrappers = ["ddon-cli", "ddon-export"] },
-    { crate = "image", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "eframe", "image_dds", "xtask"] },
+    { crate = "image", wrappers = ["arboard", "ddon-cli", "ddon-client-test", "ddon-export", "eframe", "image_dds", "xtask"] },
     { crate = "image_dds", wrappers = ["ddon-export"] },
     { crate = "ddsfile", wrappers = ["image_dds"] },
     { crate = "texpresso", wrappers = ["ddon-export"] },
