@@ -15,6 +15,7 @@ ddon-client.workspace = true
 ddon-client-fs.workspace = true
 clap.workspace = true
 image.workspace = true
+image-compare.workspace = true
 pulldown-cmark.workspace = true
 serde.workspace = true
 serde_json.workspace = true

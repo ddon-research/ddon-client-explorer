@@ -108,6 +108,10 @@ name = "font"
 required-features = ["font"]
 
 [[test]]
+name = "gui_raster"
+required-features = ["gui"]
+
+[[test]]
 name = "texture"
 required-features = ["texture"]
 
