@@ -15,9 +15,9 @@ use ddon_client::shader::{
     Object, ObjectBody, PASS_COUNT, Pass, TECHNIQUE, TEXTURE, UNRESOLVED_HANDLE, object_id,
 };
 use ddon_client::shader_package::key::{
-    BRIDGE_LAYOUT, ColorSpace, DEPENDENCY_CYCLE, DrawState, Lambert, PASS_OVERLAP,
-    PASS_TRANSPARENT, RequestHead, States, TextureUsage, ps4_texture_crc, request_words, shader_id,
-    texture_crc,
+    AlphaTest, AmbientMask, BRIDGE_LAYOUT, ColorSpace, DEPENDENCY_CYCLE, DeferredLight, DrawState,
+    Fog, Instancing, Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, RequestHead, States,
+    TextureUsage, ps4_texture_crc, request_words, shader_id, texture_crc,
 };
 use ddon_client::shader_package::{Package, Shader, ShaderTable, TABLE_SIZE};
 use ddon_client::{Error, Layout, Text};
@@ -346,29 +346,91 @@ fn a_ps4_texture_s_crc_is_its_format_s_decode_mode(#[case] format: u8, #[case] c
     assert_eq!(ps4_texture_crc(format), crc);
 }
 
+/// The slots a draw sets and their functions, at the indexes the client's effect file has
+/// them, the dynamic lights aside.
+const DRAW_SLOTS: [(usize, &str); 57] = [
+    (1024, "FLinearColor"),
+    (1025, "FLinearColorSRGB"),
+    (1290, "FSkinning"),
+    (1292, "FSkinning1Weight"),
+    (1293, "FSkinning2Weight"),
+    (1295, "FSkinning4WeightBranch"),
+    (1297, "FSkinning8WeightBranch"),
+    (1298, "FSkinningPF"),
+    (1300, "FSkinningPF1Weight"),
+    (1301, "FSkinningPF2Weight"),
+    (1303, "FSkinningPF4WeightBranch"),
+    (1305, "FSkinningPF8WeightBranch"),
+    (1784, "FDeferredLightingEncodeParameter"),
+    (1785, "FDeferredLightingEncodeParameterHalfLambert"),
+    (1786, "FDeferredLightingEncodeParameterOverlap"),
+    (1075, "FAlphaTest"),
+    (1077, "FAlphaTestNever"),
+    (1078, "FAlphaTestGreater"),
+    (1079, "FAlphaTestGreaterEqual"),
+    (1080, "FAlphaTestLess"),
+    (1081, "FAlphaTestLessEqual"),
+    (1082, "FAlphaTestEqual"),
+    (1083, "FAlphaTestNotEqual"),
+    (1085, "FAlphaToCoverage"),
+    (1243, "FBlendFog"),
+    (1263, "FFogUber"),
+    (1264, "FBlendFogUber"),
+    (1265, "FFog"),
+    (1273, "FFogVTF"),
+    (1370, "FBRDF"),
+    (1371, "FBRDFHalfLambert"),
+    (1372, "FLighting"),
+    (1374, "FDeferredLightingSamplingLight"),
+    (1378, "FLightingDeferredLighting"),
+    (1379, "FLightingDeferredLightingApproximateSpecular"),
+    (1380, "FLightingDeferredLightingSeparateSpecular"),
+    (1392, "FAlbedo"),
+    (1402, "FOcclusion"),
+    (1410, "FBump"),
+    (1420, "FLightMask"),
+    (1433, "FDiffuse"),
+    (1473, "FSpecular"),
+    (1479, "FShininess"),
+    (1483, "FEmission"),
+    (1493, "FDistortion"),
+    (1499, "FDissolve"),
+    (1501, "FDissolveTexture"),
+    (1505, "FColorModifier"),
+    (1508, "FDefaultTransparency"),
+    (1509, "FUseGlobalTransparency"),
+    (1545, "FInstancingMultiply"),
+    (1546, "FInstancingMultiplyEnable"),
+    (1547, "FInstancing"),
+    (1548, "FInstancingEnable"),
+    (1826, "FAmbientMask"),
+    (1827, "FAmbientMaskEnable"),
+    (2193, "FTangentModifier"),
+];
+
 /// An effect file holding the slots a draw sets and their functions at the indexes the client's
 /// effect file has them.
 fn draw_effect() -> Effect {
-    let named = [
-        (1024, "FLinearColor"),
-        (1025, "FLinearColorSRGB"),
-        (1290, "FSkinning"),
-        (1292, "FSkinning1Weight"),
-        (1293, "FSkinning2Weight"),
-        (1295, "FSkinning4WeightBranch"),
-        (1297, "FSkinning8WeightBranch"),
-        (1298, "FSkinningPF"),
-        (1300, "FSkinningPF1Weight"),
-        (1301, "FSkinningPF2Weight"),
-        (1303, "FSkinningPF4WeightBranch"),
-        (1305, "FSkinningPF8WeightBranch"),
-        (1784, "FDeferredLightingEncodeParameter"),
-        (1785, "FDeferredLightingEncodeParameterHalfLambert"),
-        (1786, "FDeferredLightingEncodeParameterOverlap"),
-    ];
-    let mut objects = vec![None; 1787];
-    for (index, name) in named {
-        objects[index] = Some(function(name, index, &[]));
+    let lights = (0..8).flat_map(|n| {
+        [
+            (1329 + n, format!("FDynamicLight{n}")),
+            (1337 + n, format!("FDynamicLightDL{n}")),
+        ]
+    });
+    let mut objects = vec![None; 2194];
+    for (index, name) in DRAW_SLOTS
+        .into_iter()
+        .map(|(index, name)| (index, name.to_owned()))
+        .chain(lights)
+    {
+        objects[index] = Some(function(&name, index, &[]));
+    }
+    for (index, name) in [
+        (872, "tLightAccumulationTexture0"),
+        (873, "tLightAccumulationTexture1"),
+        (923, "tAmbientMaskMap"),
+    ] {
+        objects[index] = Some(object(name, TEXTURE, kept(Layout::Pc, 0, vec![0; 4])));
     }
     Effect {
         shader_version: 0,
@@ -385,8 +447,18 @@ fn draw(weights: u8, inputlayout: u32, scene_pass: u32, lambert: Lambert) -> Dra
         scene_pass,
         lambert,
         color: ColorSpace::Srgb,
+        lighting: Lighting::Forward,
+        alpha_test: AlphaTest::Off,
+        fog: Fog::Default,
+        ambient_mask: AmbientMask::Off,
+        instancing: Instancing::Off,
         encode_targets: 13,
     }
+}
+
+/// The solid G-buffer pass with no skinning, under Lambert's lighting.
+fn solid() -> DrawState {
+    draw(0, SKIN_8, 12, Lambert::Full)
 }
 
 /// The skinned layout with eight weights.
@@ -450,4 +522,134 @@ fn a_draw_in_an_effect_file_without_its_slots_is_refused() {
     let mut states = States::defaults(&effect);
     let draw = draw(8, SKIN_8, 4, Lambert::Full);
     assert_eq!(draw.apply(&effect, &mut states), Err(UNRESOLVED_HANDLE));
+}
+
+/// The tangent pass's resets: `FLightMask`, `FOcclusion`, `FAlbedo`, `FDiffuse`, `FSpecular`,
+/// `FEmission`, `FDistortion` and `FShininess`.
+const TANGENT_RESETS: [usize; 8] = [1420, 1402, 1392, 1433, 1473, 1483, 1493, 1479];
+
+/// What a material sets `FBRDF` to before the draw: its own function, or another function
+/// (`FLinearColor`'s index).
+const BRDF: u32 = 1370;
+const OTHER_BRDF: u32 = 1024;
+
+/// Each row's crcs are the literals the PS4 draw code writes (`nDraw::MaterialStd`,
+/// `nDraw::Material`, `sScene`, `cDraw::setupDraw` and `cInstancingCulling`), each equal to
+/// `((jamcrc(slot) ^ jamcrc(function)) & 0xFFFFF) << 12 | function's index`; a slot the draw
+/// sets to its own function holds its index, and a texture slot with no target 0.
+#[rstest]
+#[case::forward_lighting(solid(), BRDF, &[(1372, 1372), (1374, 1374), (872, 0), (873, 0)])]
+#[case::deferred_separate_specular(
+    DrawState { lighting: Lighting::Deferred(DeferredLight::SeparateSpecular), ..solid() },
+    BRDF,
+    &[(1372, 0x6820_d564), (1374, 1374), (872, 0x225b_6000), (873, 0x5152_0000)]
+)]
+#[case::deferred_approximate_specular(
+    DrawState { lighting: Lighting::Deferred(DeferredLight::ApproximateSpecular), ..solid() },
+    BRDF,
+    &[(1372, 0xfa80_b563), (872, 0x225b_6000), (873, 0)]
+)]
+#[case::deferred_monochrome(
+    DrawState { lighting: Lighting::Deferred(DeferredLight::Monochrome), ..solid() },
+    BRDF,
+    &[(1372, 0x3dcf_8562), (872, 0x225b_6000), (873, 0)]
+)]
+#[case::deferred_under_half_lambert(
+    DrawState {
+        lighting: Lighting::Deferred(DeferredLight::Monochrome),
+        lambert: Lambert::Half,
+        ..solid()
+    },
+    BRDF,
+    &[(1370, 0x602f_655b), (1372, 0x3dcf_8562), (1784, 0x86c2_76f9)]
+)]
+#[case::deferred_past_another_brdf(
+    DrawState { lighting: Lighting::Deferred(DeferredLight::Monochrome), ..solid() },
+    OTHER_BRDF,
+    &[(1372, 1372), (872, 0)]
+)]
+#[case::deferred_on_the_transparent_pass(
+    DrawState {
+        lighting: Lighting::Deferred(DeferredLight::Monochrome),
+        ..draw(0, SKIN_8, PASS_TRANSPARENT, Lambert::Full)
+    },
+    BRDF,
+    &[(1372, 1372), (872, 0)]
+)]
+#[case::the_tangent_pass(
+    DrawState { lighting: Lighting::Tangent, ..solid() },
+    BRDF,
+    &[(1372, 0xdc24_0582), (1505, 0x88f8_1891)]
+)]
+#[case::alpha_test_off(solid(), BRDF, &[(1075, 1075)])]
+#[case::alpha_test_never(DrawState { alpha_test: AlphaTest::Compare(0), ..solid() }, BRDF, &[(1075, 0x2b1a_e435)])]
+#[case::alpha_test_less(DrawState { alpha_test: AlphaTest::Compare(1), ..solid() }, BRDF, &[(1075, 0x8dcb_a438)])]
+#[case::alpha_test_equal(DrawState { alpha_test: AlphaTest::Compare(2), ..solid() }, BRDF, &[(1075, 0xc064_943a)])]
+#[case::alpha_test_less_equal(DrawState { alpha_test: AlphaTest::Compare(3), ..solid() }, BRDF, &[(1075, 0x9425_2439)])]
+#[case::alpha_test_greater(DrawState { alpha_test: AlphaTest::Compare(4), ..solid() }, BRDF, &[(1075, 0x5432_2436)])]
+#[case::alpha_test_not_equal(DrawState { alpha_test: AlphaTest::Compare(5), ..solid() }, BRDF, &[(1075, 0xe927_743b)])]
+#[case::alpha_test_greater_equal(DrawState { alpha_test: AlphaTest::Compare(6), ..solid() }, BRDF, &[(1075, 0x8ad6_2437)])]
+#[case::alpha_test_always(DrawState { alpha_test: AlphaTest::Compare(7), ..solid() }, BRDF, &[(1075, 1075)])]
+#[case::alpha_test_past_the_table(DrawState { alpha_test: AlphaTest::Compare(u8::MAX), ..solid() }, BRDF, &[(1075, 1075)])]
+#[case::alpha_to_coverage(DrawState { alpha_test: AlphaTest::Coverage, ..solid() }, BRDF, &[(1075, 0xcd3a_d43d)])]
+#[case::fog_default(solid(), BRDF, &[(1265, 1265), (1243, 1243), (1273, 1273)])]
+#[case::fog_uber(DrawState { fog: Fog::Uber, ..solid() }, BRDF, &[(1265, 0x587a_24ef), (1243, 0xaefc_84f0)])]
+#[case::ambient_mask_off(solid(), BRDF, &[(1826, 1826), (923, 0)])]
+#[case::ambient_mask_on_pass_12(
+    DrawState { ambient_mask: AmbientMask::On, ..solid() },
+    BRDF,
+    &[(1826, 0x49d9_b723), (923, 0x0a82_0000)]
+)]
+#[case::ambient_mask_on_pass_13(
+    DrawState { ambient_mask: AmbientMask::On, ..draw(0, SKIN_8, 13, Lambert::Full) },
+    BRDF,
+    &[(1826, 0x49d9_b723), (923, 0x0a82_0000)]
+)]
+#[case::ambient_mask_on_another_pass(
+    DrawState { ambient_mask: AmbientMask::On, ..draw(0, SKIN_8, 14, Lambert::Full) },
+    BRDF,
+    &[(1826, 1826), (923, 0)]
+)]
+#[case::instancing_off(solid(), BRDF, &[(1547, 1547), (1545, 1545), (1508, 1508), (1499, 1499)])]
+#[case::instancing_on(
+    DrawState { instancing: Instancing::On, ..solid() },
+    BRDF,
+    &[(1547, 0x6c6f_b60c), (1545, 0xab5f_c60a), (1508, 0x2399_75e5), (1499, 0x950a_65dd)]
+)]
+fn a_draw_s_choices_set_the_crcs_the_game_writes(
+    #[case] draw: DrawState,
+    #[case] brdf: u32,
+    #[case] crcs: &[(usize, u32)],
+) {
+    let effect = draw_effect();
+    let mut states = States::defaults(&effect);
+    states.set(1370, brdf).expect("a state");
+    draw.apply(&effect, &mut states)
+        .expect("every slot resolves");
+    for &(slot, crc) in crcs {
+        assert_eq!(states.crc(slot), Ok(crc), "state {slot}");
+    }
+}
+
+#[test]
+fn the_tangent_pass_and_no_dynamic_light_set_their_slots_to_their_own_functions() {
+    let effect = draw_effect();
+    let mut states = States::defaults(&effect);
+    let lit: Vec<usize> = TANGENT_RESETS.into_iter().chain(1329..1345).collect();
+    for &slot in &lit {
+        states.set(slot, 0x1234_5000 | 1024).expect("a state");
+    }
+    DrawState {
+        lighting: Lighting::Tangent,
+        ..solid()
+    }
+    .apply(&effect, &mut states)
+    .expect("every slot resolves");
+    for slot in lit {
+        assert_eq!(
+            states.crc(slot),
+            Ok(u32::try_from(slot).expect("small")),
+            "state {slot}"
+        );
+    }
 }
