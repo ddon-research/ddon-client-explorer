@@ -10,14 +10,16 @@
 //! the alpha test on drops a pixel whose alpha is 0 (inferred: the reference value is not read).
 //!
 //! A stencil mask's quad writes no colour: its pixels that pass the alpha test are its shape,
-//! and the steps until its end draw only inside or outside it ([`MaskKind`]).
+//! and the steps until its end draw only inside or outside it ([`MaskKind`]). An alpha mask's
+//! quad writes no colour either: its alpha at each pixel multiplies the alpha of the steps
+//! until its end.
 
 mod blend;
 mod screen;
 
-pub use screen::{Rendered, render, textures};
+pub use screen::{Rendered, Sources, render, textures};
 
-use ddon_client::gui_scene::{MaskKind, Quad, Scene, Step};
+use ddon_client::gui_scene::{MaskKind, Quad, Scene, Step, TextureSource};
 use image::RgbaImage;
 use std::collections::BTreeMap;
 use tiny_skia::{FillRule, Mask, PathBuilder, Transform};
@@ -27,14 +29,16 @@ use tiny_skia::{FillRule, Mask, PathBuilder, Transform};
 pub struct Raster {
     /// The image, the scene's size.
     pub image: RgbaImage,
-    /// Each quad not drawn for want of its texture's image: the node and the texture id.
-    pub untextured: Vec<(String, u32)>,
+    /// Each quad not drawn for want of its texture's image: the node and the texture.
+    pub untextured: Vec<(String, TextureSource)>,
 }
 
-/// One stencil level: the mask's shape and where the steps under it draw.
+/// One mask level: the mask's shape, where the steps under it draw, and what their alpha is
+/// multiplied by (`None` for 1).
 struct Level {
     area: Vec<bool>,
     allowed: Vec<bool>,
+    alpha: Option<Vec<f32>>,
 }
 
 /// The image being drawn: straight RGBA from 0 to 1 per pixel, and the stencil levels.
@@ -43,14 +47,14 @@ struct Canvas<'a> {
     height: u32,
     pixels: Vec<[f32; 4]>,
     levels: Vec<Level>,
-    textures: &'a BTreeMap<u32, RgbaImage>,
-    untextured: Vec<(String, u32)>,
+    textures: &'a BTreeMap<TextureSource, RgbaImage>,
+    untextured: Vec<(String, TextureSource)>,
 }
 
-/// `scene` drawn over `background`, each quad's texture from `textures` by its `TEXTURE` id.
+/// `scene` drawn over `background`, each quad's texture from `textures`.
 pub fn rasterise(
     scene: &Scene,
-    textures: &BTreeMap<u32, RgbaImage>,
+    textures: &BTreeMap<TextureSource, RgbaImage>,
     background: [u8; 4],
 ) -> Raster {
     let [width, height] = scene.size;
@@ -126,7 +130,7 @@ impl Canvas<'_> {
         let Some(texture) = &quad.texture else {
             return Some(color);
         };
-        let image = self.textures.get(&texture.id)?;
+        let image = self.textures.get(&texture.source)?;
         let uv = bilinear(&texture.uv.map(|[u, v]| [u, v, 0.0, 0.0]), st);
         let x = texel(uv[0], image.width());
         let y = texel(uv[1], image.height());
@@ -139,12 +143,13 @@ impl Canvas<'_> {
 
     fn draw(&mut self, quad: &Quad) {
         if let Some(texture) = &quad.texture
-            && !self.textures.contains_key(&texture.id)
+            && !self.textures.contains_key(&texture.source)
         {
-            self.untextured.push((quad.node.clone(), texture.id));
+            self.untextured.push((quad.node.clone(), texture.source));
             return;
         }
         let allowed = self.levels.last().map(|level| &level.allowed);
+        let alpha = self.levels.last().and_then(|level| level.alpha.as_ref());
         let mut writes = Vec::new();
         for (index, st) in self.covered(quad) {
             if allowed.is_some_and(|allowed| !allowed.get(index).copied().unwrap_or(false)) {
@@ -155,6 +160,10 @@ impl Canvas<'_> {
             };
             if quad.blend.alpha_test && source[3] <= 0.0 {
                 continue;
+            }
+            let mut source = source;
+            if let Some(alpha) = alpha {
+                source[3] *= alpha.get(index).copied().unwrap_or(0.0);
             }
             writes.push((index, source));
         }
@@ -168,6 +177,11 @@ impl Canvas<'_> {
     /// A mask's level: its shape, the pixels of `quad` that pass the alpha test, and where the
     /// steps under it draw.
     fn begin_mask(&mut self, kind: MaskKind, quad: &Quad) {
+        if matches!(kind, MaskKind::Alpha | MaskKind::AlphaAdd) {
+            let level = self.alpha_level(kind, quad);
+            self.levels.push(level);
+            return;
+        }
         let count = self.pixels.len();
         let mut shape = vec![false; count];
         for (index, st) in self.covered(quad) {
@@ -192,9 +206,43 @@ impl Canvas<'_> {
             Level {
                 area: shape,
                 allowed,
+                alpha: self.levels.last().and_then(|level| level.alpha.clone()),
             }
         };
         self.levels.push(level);
+    }
+
+    /// An alpha mask's level: the steps under it draw where the enclosing level lets them,
+    /// their alpha multiplied by the mask's alpha there and the enclosing alpha masks' (`Alpha`),
+    /// or by the enclosing alpha plus the mask's, at most 1 (`AlphaAdd`).
+    fn alpha_level(&self, kind: MaskKind, quad: &Quad) -> Level {
+        let count = self.pixels.len();
+        let mut map = vec![0.0; count];
+        for (index, st) in self.covered(quad) {
+            if let (Some(slot), Some(color)) = (map.get_mut(index), self.shade(quad, st)) {
+                *slot = color[3].clamp(0.0, 1.0);
+            }
+        }
+        let outer = self.levels.last();
+        let enclosing = outer.and_then(|level| level.alpha.as_ref());
+        let alpha = map
+            .iter()
+            .enumerate()
+            .map(|(index, own)| {
+                let around =
+                    enclosing.map_or(1.0, |alpha| alpha.get(index).copied().unwrap_or(0.0));
+                if kind == MaskKind::AlphaAdd {
+                    (around + own).min(1.0)
+                } else {
+                    around * own
+                }
+            })
+            .collect();
+        Level {
+            area: outer.map_or_else(|| vec![false; count], |level| level.area.clone()),
+            allowed: outer.map_or_else(|| vec![true; count], |level| level.allowed.clone()),
+            alpha: Some(alpha),
+        }
     }
 
     /// An `_ADD` mask's level: its shape added to the enclosing mask's, the steps under it drawn
@@ -209,6 +257,7 @@ impl Canvas<'_> {
             return Level {
                 allowed: shape.clone(),
                 area: shape,
+                alpha: None,
             };
         };
         for (area, added) in enclosing.area.iter_mut().zip(&shape) {
@@ -228,6 +277,7 @@ impl Canvas<'_> {
         Level {
             area: shape,
             allowed,
+            alpha: enclosing.alpha.clone(),
         }
     }
 }

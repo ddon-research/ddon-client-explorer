@@ -2,14 +2,15 @@
 //! 2D tab both draw through, so the window shows what the command writes.
 
 use super::{Raster, rasterise};
-use crate::texture::{Pixels, image_of};
+use crate::texture::{Coverage, Pixels, image_of};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, Reading, ResourceKey};
 use ddon_client::gui::Gui;
+use ddon_client::gui_font::GuiFont;
 use ddon_client::gui_scene::blend::BlendStates;
-use ddon_client::gui_scene::{Report, Request, Skipped, scene};
-use ddon_client::resolve::Resolver;
+use ddon_client::gui_scene::{FontFace, Report, Request, Skipped, TextureSource, scene};
+use ddon_client::resolve::{Node, Resolver};
 use ddon_client::shader::Shader;
 use ddon_client::texture::Texture;
 use image::RgbaImage;
@@ -23,6 +24,20 @@ pub struct Rendered {
     pub image: RgbaImage,
     /// What was drawn, skipped and not read.
     pub report: Report,
+}
+
+/// The images and fonts a screen's tree resolves: each `TEXTURE` record's image, and each
+/// `FONT` record's font with its pages' images (a page whose format holds its coverage in luma
+/// as white with that coverage in alpha); and why each other did not resolve or read.
+#[derive(Clone, Debug, Default)]
+pub struct Sources {
+    /// The images, by the texture they are.
+    pub images: BTreeMap<TextureSource, RgbaImage>,
+    /// The fonts, by `FONT` record id.
+    pub fonts: BTreeMap<u32, FontFace>,
+    /// Why each texture, font or page that did not resolve or read did not; a font's under its
+    /// page 0.
+    pub problems: BTreeMap<TextureSource, String>,
 }
 
 /// The screen `key` names, read through `resolver`, drawn in the state `request` names over
@@ -45,59 +60,120 @@ pub fn render(
         return Err(format!("{key}: a version with no layout here"));
     };
     let blends = shader.map_or_default(BlendStates::of);
-    let scene = scene(&screen, request, &blends);
-    let (textures, problems) = textures(resolver, key);
-    let Raster { image, untextured } = rasterise(&scene, &textures, background);
+    let sources = textures(resolver, key);
+    let scene = scene(&screen, request, &blends, &sources.fonts);
+    let Raster { image, untextured } = rasterise(&scene, &sources.images, background);
     let mut report = scene.report;
     report
         .skipped
-        .extend(untextured.into_iter().map(|(node, id)| Skipped {
-            why: problems.get(&id).map_or_else(
-                || format!("texture {id} has no image"),
-                |why| format!("texture {id}: {why}"),
+        .extend(untextured.into_iter().map(|(node, source)| Skipped {
+            why: sources.problems.get(&source).map_or_else(
+                || format!("{} has no image", name(source)),
+                |why| format!("{}: {why}", name(source)),
             ),
             node,
         }));
     Ok(Rendered { image, report })
 }
 
-/// Each `TEXTURE` record's image, by id, through `resolver` as the screen's tree finds it; and
-/// why each other did not resolve or decode.
-pub fn textures(
-    resolver: &Resolver<'_>,
-    key: &ResourceKey,
-) -> (BTreeMap<u32, RgbaImage>, BTreeMap<u32, String>) {
+fn name(source: TextureSource) -> String {
+    match source {
+        TextureSource::Screen { id } => format!("texture {id}"),
+        TextureSource::FontPage { font, page } => format!("font {font} page {page}"),
+    }
+}
+
+/// The images and fonts of the screen `key` names, through `resolver` as the screen's tree
+/// finds them.
+pub fn textures(resolver: &Resolver<'_>, key: &ResourceKey) -> Sources {
     let reading = Reading {
         layout: Layout::Pc,
         effect: None,
         objects: None,
     };
     let tree = resolver.tree(key, &reading);
-    let mut images = BTreeMap::new();
-    let mut problems = BTreeMap::new();
+    let mut sources = Sources::default();
     for node in &tree.children {
-        let Some(Edge::GuiTexture { id }) = node.edge else {
+        match node.edge {
+            Some(Edge::GuiTexture { id }) => {
+                let source = TextureSource::Screen { id };
+                match texture_image(resolver, &node.key, Coverage::Colour) {
+                    Ok(image) => {
+                        sources.images.insert(source, image);
+                    }
+                    Err(why) => {
+                        sources.problems.insert(source, why);
+                    }
+                }
+            }
+            Some(Edge::GuiFont { id }) => font(resolver, node, id, &mut sources),
+            _ => {}
+        }
+    }
+    sources
+}
+
+/// The font `node` names as `FONT` record `id`, and its pages.
+fn font(resolver: &Resolver<'_>, node: &Node, id: u32, sources: &mut Sources) {
+    let first = TextureSource::FontPage { font: id, page: 0 };
+    let read = resolver
+        .lookup(&node.key)
+        .bytes
+        .and_then(|bytes| GuiFont::read(&bytes, Layout::Pc).map_err(|error| error.to_string()));
+    let font = match read {
+        Ok(GuiFont::V10C06(font)) => font,
+        Ok(GuiFont::Unknown { version, .. }) => {
+            sources
+                .problems
+                .insert(first, format!("a font of version {version:#x}"));
+            return;
+        }
+        Err(why) => {
+            sources.problems.insert(first, why);
+            return;
+        }
+    };
+    let mut page_sizes = Vec::new();
+    for child in &node.children {
+        let Some(Edge::FontPage { index }) = child.edge else {
             continue;
         };
-        match texture_image(resolver, &node.key) {
+        let source = TextureSource::FontPage {
+            font: id,
+            page: index,
+        };
+        let image = texture_image(resolver, &child.key, Coverage::Alpha)
+            .or_else(|_| texture_image(resolver, &child.key, Coverage::Colour));
+        match image {
             Ok(image) => {
-                images.insert(id, image);
+                let slot = usize::try_from(index).unwrap_or(usize::MAX);
+                if page_sizes.len() <= slot {
+                    page_sizes.resize(slot.saturating_add(1), [1, 1]);
+                }
+                if let Some(size) = page_sizes.get_mut(slot) {
+                    *size = [image.width(), image.height()];
+                }
+                sources.images.insert(source, image);
             }
             Err(why) => {
-                problems.insert(id, why);
+                sources.problems.insert(source, why);
             }
         }
     }
-    (images, problems)
+    sources.fonts.insert(id, FontFace { font, page_sizes });
 }
 
-/// The first level and layer of the texture `key` names.
-fn texture_image(resolver: &Resolver<'_>, key: &ResourceKey) -> Result<RgbaImage, String> {
+/// The first level and layer of the texture `key` names, its coverage shown as `coverage`.
+fn texture_image(
+    resolver: &Resolver<'_>,
+    key: &ResourceKey,
+    coverage: Coverage,
+) -> Result<RgbaImage, String> {
     let bytes = resolver.lookup(key).bytes?;
     let texture = Texture::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
     let image = image_of(&texture).map_err(|error| error.to_string())?;
     Pixels::of(image, Layout::Pc)
-        .and_then(|pixels| pixels.images(0))
+        .and_then(|pixels| pixels.images_as(0, coverage))
         .map_err(|error| error.to_string())?
         .into_iter()
         .next()

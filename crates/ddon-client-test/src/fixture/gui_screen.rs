@@ -41,6 +41,8 @@ pub struct K(pub u32, pub u8, pub P);
 struct Keyed {
     name: String,
     keys: Vec<K>,
+    /// Each key's `curveOffset`.
+    curve: u32,
 }
 
 /// A screen built node by node.
@@ -248,6 +250,67 @@ impl ScreenBuilder {
         index
     }
 
+    /// A `cGUIObjTextureSet` under `parent` whose quads are `quads`, each four vertices
+    /// (left-top, right-top, left-bottom, right-bottom) of x, y, u and v, laid out as the
+    /// screen's strip with two repeated vertices between quads; its index.
+    pub fn texture_set(
+        &mut self,
+        parent: usize,
+        name: &str,
+        props: &[(&str, P)],
+        quads: &[[[f32; 4]; 4]],
+    ) -> usize {
+        let animation = self.owner[parent];
+        let first = self.sections.vertices.len() / 24;
+        let mut strip: Vec<[f32; 4]> = Vec::new();
+        for (at, quad) in quads.iter().enumerate() {
+            if at > 0 {
+                strip.push(*strip.last().expect("a quad before"));
+                strip.push(quad[0]);
+            }
+            strip.extend_from_slice(quad);
+        }
+        for [x, y, u, v] in strip {
+            for value in [x, y, 0.0] {
+                self.sections
+                    .vertices
+                    .extend_from_slice(&value.to_le_bytes());
+            }
+            self.sections
+                .vertices
+                .extend_from_slice(&0_u32.to_le_bytes());
+            for value in [u, v] {
+                self.sections
+                    .vertices
+                    .extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        let extend = u32::try_from(self.sections.extend_data.len()).expect("small");
+        let data = &mut self.sections.extend_data;
+        data.extend_from_slice(&u32::try_from(quads.len()).expect("few").to_le_bytes());
+        data.extend_from_slice(&u32::try_from(first).expect("few").to_le_bytes());
+        for quad in quads {
+            for value in [quad[0][0], quad[0][1], quad[3][0], quad[3][1]] {
+                data.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        let index = self.push_object(animation, name, "cGUIObjTextureSet", props, extend);
+        self.adopt(parent, index);
+        index
+    }
+
+    /// An `MtHermiteCurve` (eight `x`, then eight `y`) in the extend data, for the keys
+    /// [`Self::keyed_on_curve`] gives it: its offset.
+    pub fn curve(&mut self, points: [f32; 16]) -> u32 {
+        let at = u32::try_from(self.sections.extend_data.len()).expect("small");
+        for point in points {
+            self.sections
+                .extend_data
+                .extend_from_slice(&point.to_le_bytes());
+        }
+        at
+    }
+
     /// Makes the object `index` the last child of `parent`.
     fn adopt(&mut self, parent: usize, index: usize) {
         let objects = &mut self.sections.objects;
@@ -259,9 +322,22 @@ impl ScreenBuilder {
 
     /// A keyed parameter `name` of `object` in its animation's sequence `sequence` (its place).
     pub fn keyed(&mut self, object: usize, sequence: usize, name: &str, keys: &[K]) {
+        self.keyed_on_curve(object, sequence, name, keys, 0);
+    }
+
+    /// [`Self::keyed`] with each key's `curveOffset` at `curve` ([`Self::curve`]).
+    pub fn keyed_on_curve(
+        &mut self,
+        object: usize,
+        sequence: usize,
+        name: &str,
+        keys: &[K],
+        curve: u32,
+    ) {
         self.keyed[object][sequence].push(Keyed {
             name: name.to_owned(),
             keys: keys.to_vec(),
+            curve,
         });
     }
 
@@ -290,8 +366,8 @@ impl ScreenBuilder {
             for sequence in std::mem::take(&mut self.keyed[object]) {
                 let param_index = u32::try_from(self.sections.params.len()).expect("few");
                 let param_num = u8::try_from(sequence.len()).expect("few");
-                for Keyed { name, keys } in sequence {
-                    self.param(&name, &keys);
+                for Keyed { name, keys, curve } in sequence {
+                    self.param(&name, &keys, curve);
                 }
                 self.sections.obj_sequences.push(ObjSequence {
                     attr: 0,
@@ -324,7 +400,7 @@ impl ScreenBuilder {
         }
     }
 
-    fn param(&mut self, name: &str, keys: &[K]) {
+    fn param(&mut self, name: &str, keys: &[K], curve: u32) {
         let prop_name_offset = self.string(name);
         let frame_offset = u32::try_from(self.sections.keys.len()).expect("few");
         let mut first = None;
@@ -334,7 +410,7 @@ impl ScreenBuilder {
             self.sections.keys.push(Key {
                 frame: key.0,
                 mode: key.1,
-                curve_offset: 0,
+                curve_offset: curve,
             });
         }
         let (param_type, value) = first.expect("a keyed parameter has a key");

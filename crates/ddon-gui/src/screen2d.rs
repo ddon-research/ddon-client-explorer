@@ -73,6 +73,7 @@ pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Pi
                 frame: frame_number(frame),
                 size: None,
                 hidden: Vec::new(),
+                texts: std::collections::BTreeMap::new(),
             };
             let rendered =
                 gui_raster::render(&resolver, &key, Some(&shader), &request, [0, 0, 0, 0])?;

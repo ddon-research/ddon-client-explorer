@@ -8,6 +8,7 @@
 //! keyed parameter's values are its keys' run in the pool from its `valueOffset`, one value
 //! each.
 
+use super::curve::{HermiteCurve, ease_in, ease_out, hermite};
 use crate::gui::records::{InitParam, Key, Param};
 use crate::gui::sections::Sections;
 use crate::gui::values::{ControlPoint, Horizontal, Value, Vertical};
@@ -15,20 +16,23 @@ use std::collections::BTreeMap;
 
 /// `nGUI::PARAM_TYPE_FLOAT`.
 const FLOAT: u8 = 2;
-/// `nGUI::KEY::MODE_CONSTANT`.
-const MODE_CONSTANT: u8 = 0;
-/// `nGUI::KEY::MODE_TRIGGER`.
-const MODE_TRIGGER: u8 = 2;
-/// `nGUI::KEY::MODE_LINEAR`.
-const MODE_LINEAR: u8 = 3;
-/// `nGUI::KEY::MODE`'s names, by value.
-const MODE_NAMES: [&str; 9] = [
-    "CONSTANT", "OFFSET", "TRIGGER", "LINEAR", "OFFSET_F", "HERMITE", "EASEIN", "EASEOUT",
-    "HERMITE2",
-];
-/// The modes interpolated between their keys: `MODE_HERMITE`, `MODE_EASEIN`, `MODE_EASEOUT` and
-/// `MODE_HERMITE2` are drawn at their linear value and listed as unread.
-const CURVED: [u8; 4] = [5, 6, 7, 8];
+/// `nGUI::PARAM_TYPE_BOOL`.
+const BOOL: u8 = 3;
+/// `nGUI::KEY::MODE_OFFSET`.
+const MODE_OFFSET: u8 = 1;
+/// `nGUI::KEY::MODE_OFFSET_F`.
+const MODE_OFFSET_F: u8 = 4;
+/// `nGUI::KEY::MODE_HERMITE`.
+const MODE_HERMITE: u8 = 5;
+/// `nGUI::KEY::MODE_EASEIN`.
+const MODE_EASEIN: u8 = 6;
+/// `nGUI::KEY::MODE_EASEOUT`.
+const MODE_EASEOUT: u8 = 7;
+/// `nGUI::KEY::MODE_HERMITE2`.
+const MODE_HERMITE2: u8 = 8;
+/// The modes interpolated toward the next key: `LINEAR`, `HERMITE`, `EASEIN`, `EASEOUT` and
+/// `HERMITE2`; `CONSTANT` and `TRIGGER` hold.
+const INTERPOLATED: [u8; 5] = [3, MODE_HERMITE, MODE_EASEIN, MODE_EASEOUT, MODE_HERMITE2];
 
 /// A property's value.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,7 +121,8 @@ impl Props {
     }
 }
 
-/// What reading a node's state met that the drawing does not read: a key mode, by name.
+/// What reading a node's state met that the drawing does not read: a key mode past
+/// `nGUI::KEY::MODE`'s, a curve outside the extend data.
 #[derive(Clone, Debug, Default)]
 pub struct Unread(pub Vec<String>);
 
@@ -157,8 +162,14 @@ pub fn apply_keyed(
     }
 }
 
-/// A keyed parameter's value at `frame`: held before its first key and after its last; between
-/// two keys interpolated by the earlier key's mode.
+/// A keyed parameter's value at `frame`, as `nGUI::playProperty` sets it.
+///
+/// The current key is the last whose frame is at most the frame's whole part, the first where
+/// none is; past the last key, or in a mode that holds, its value. Between it and the next, by
+/// its mode: `LINEAR` interpolates; `HERMITE` is a cubic through the keys around it (linear for
+/// an integer); `EASEIN` and `EASEOUT` weigh by a quarter sine; `HERMITE2` by the key's
+/// [`HermiteCurve`] (an integer is left unset); `OFFSET` and `OFFSET_F` add the frames past the
+/// key to its value. A `BOOL` is held.
 fn keyed(
     sections: &Sections,
     param: &Param,
@@ -167,34 +178,61 @@ fn keyed(
     unread: &mut Unread,
 ) -> Option<Prop> {
     let value = |at: usize| value_at(sections, param.param_type, param.value, at);
-    let Some(last) = keys.iter().rposition(|key| key_frame(key) <= frame) else {
-        return value(0);
-    };
-    let key = keys.get(last)?;
-    let Some(next) = keys.get(last + 1) else {
-        return value(last);
-    };
+    let whole = frame.max(0.0).floor();
+    let current = keys
+        .iter()
+        .rposition(|key| key_frame(key) <= whole)
+        .unwrap_or(0);
+    let key = keys.get(current)?;
     let mode = key.mode;
-    if mode == MODE_CONSTANT || mode == MODE_TRIGGER {
-        return value(last);
+    let since = frame - key_frame(key);
+    if mode == MODE_OFFSET || mode == MODE_OFFSET_F {
+        return value(current).map(|value| offset(value, since));
     }
-    if mode != MODE_LINEAR {
-        let name = MODE_NAMES.get(usize::from(mode)).map_or_else(
-            || format!("key mode {mode}"),
-            |name| format!("key mode {name}"),
-        );
-        unread.0.push(name);
-        if !CURVED.contains(&mode) {
-            return value(last);
+    let Some(next) = keys.get(current + 1) else {
+        return value(current);
+    };
+    if param.param_type == BOOL || !INTERPOLATED.contains(&mode) {
+        if mode > MODE_HERMITE2 {
+            unread.0.push(format!("key mode {mode}"));
         }
+        return value(current);
     }
     let span = key_frame(next) - key_frame(key);
-    let t = if span > 0.0 {
-        (frame - key_frame(key)) / span
-    } else {
-        0.0
+    let t = if span == 0.0 { 0.0 } else { since / span };
+    let (from, to) = (value(current)?, value(current + 1)?);
+    let integer = matches!(from, Prop::Int(_));
+    let weight = match mode {
+        MODE_EASEIN => ease_in(t),
+        MODE_EASEOUT => ease_out(t),
+        MODE_HERMITE2 if integer => return None,
+        MODE_HERMITE2 => {
+            let curve = usize::try_from(key.curve_offset)
+                .ok()
+                .and_then(|at| sections.extend_data.get(at..))
+                .and_then(HermiteCurve::read);
+            let Some(curve) = curve else {
+                unread
+                    .0
+                    .push("a HERMITE2 key's curve outside the extend data".to_owned());
+                return Some(from);
+            };
+            curve.value(t)
+        }
+        MODE_HERMITE if !integer => {
+            let before = value(current.saturating_sub(1))?;
+            let after = if current + 2 < keys.len() {
+                value(current + 2)?
+            } else {
+                to
+            };
+            return Some(lanes([before, from, to, after], |[b, f, x, a]| {
+                hermite(b, f, x, a, t)
+            }));
+        }
+        _ => t,
     };
-    Some(lerp(value(last)?, value(last + 1)?, t))
+    Some(lerp(from, to, weight))
 }
 
 #[expect(
@@ -205,14 +243,57 @@ fn key_frame(key: &Key) -> f32 {
     key.frame as f32
 }
 
-/// `a` to `b` at `t`: floats and vectors interpolated, an integer held at `a`.
+/// `value` plus the `frames` past its key: an integer by the whole frames, a float and each
+/// lane of a vector by the frames.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a frame count is far inside an i64"
+)]
+fn offset(value: Prop, frames: f32) -> Prop {
+    match value {
+        Prop::Int(value) => Prop::Int(value + frames.floor() as i64),
+        Prop::Float(value) => Prop::Float(value + frames),
+        Prop::Vector(value) => Prop::Vector(value.map(|lane| lane + frames)),
+    }
+}
+
+/// `a` to `b` at weight `t`, `(1 - t)·a + t·b`: floats and vectors, and an integer truncated
+/// toward zero.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "a property's integer is a small count or id"
+)]
 fn lerp(a: Prop, b: Prop, t: f32) -> Prop {
     match (a, b) {
-        (Prop::Float(a), Prop::Float(b)) => Prop::Float((b - a).mul_add(t, a)),
-        (Prop::Vector(a), Prop::Vector(b)) => {
-            Prop::Vector(std::array::from_fn(|at| (b[at] - a[at]).mul_add(t, a[at])))
-        }
+        (Prop::Float(a), Prop::Float(b)) => Prop::Float((1.0 - t).mul_add(a, t * b)),
+        (Prop::Vector(a), Prop::Vector(b)) => Prop::Vector(std::array::from_fn(|at| {
+            (1.0 - t).mul_add(a[at], t * b[at])
+        })),
+        (Prop::Int(a), Prop::Int(b)) => Prop::Int((1.0 - t).mul_add(a as f32, t * b as f32) as i64),
         _ => a,
+    }
+}
+
+/// `curve` over four values lane by lane: floats as one lane, vectors as four; the second
+/// value where they differ in kind.
+fn lanes(values: [Prop; 4], curve: impl Fn([f32; 4]) -> f32) -> Prop {
+    match values {
+        [
+            Prop::Float(a),
+            Prop::Float(b),
+            Prop::Float(c),
+            Prop::Float(d),
+        ] => Prop::Float(curve([a, b, c, d])),
+        [
+            Prop::Vector(a),
+            Prop::Vector(b),
+            Prop::Vector(c),
+            Prop::Vector(d),
+        ] => Prop::Vector(std::array::from_fn(|at| {
+            curve([a[at], b[at], c[at], d[at]])
+        })),
+        [_, from, ..] => from,
     }
 }
 
