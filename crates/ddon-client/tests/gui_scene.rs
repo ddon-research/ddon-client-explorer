@@ -751,7 +751,7 @@ fn a_text_object_without_its_string_or_font_is_skipped(
     }
     let fonts = BTreeMap::from([(4, face())]);
     let scene = scene(&screen, &request, &blends(), &fonts);
-    assert!(scene.report.drawn.is_empty());
+    assert_eq!(scene.report.drawn.len(), 0);
     assert_eq!(scene.report.skipped[0].why, why);
 }
 
