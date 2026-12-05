@@ -10,7 +10,7 @@ use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, Need, Reading, Reference, ResourceKey};
 use ddon_client::dti;
-use ddon_client::enrich::Enricher;
+use ddon_client::enrich::{Enricher, Translation};
 use ddon_client::index::{ArchiveIndex, ByteSource, ClientBuild, Holder, SourceName};
 use ddon_client::resolve::{ClientArchives, Completeness, Node, Origin, Resolver, Status};
 use ddon_client::shader_package::ShaderPackage;
@@ -54,20 +54,19 @@ impl Records {
     }
 
     /// The file at `path` (`/` between folders, with its extension), as an enricher names
-    /// it: a loose file, or else the first record of that path and extension.
+    /// it: a loose file, or else the record its path names as an unpacked client folder
+    /// lays it out (`ui/gui_cmn/ui/00_message/common/stage_list.gmd` is
+    /// `ui\00_message\common\stage_list` in `ui/gui_cmn.arc`), or else the first record of
+    /// that path and extension.
     pub fn file(&self, path: &str) -> Option<Vec<u8>> {
         if let Some(loose) = self.index.loose_file(path)
             && let Ok(bytes) = self.source.read(&SourceName::Loose(loose.to_owned()))
         {
             return Some(bytes);
         }
-        let (stem, extension) = path.rsplit_once('.')?;
-        let stem = stem.replace('/', "\\");
-        let holder = self
-            .index
-            .holders_of_path(&stem)
-            .into_iter()
-            .find(|holder| dti::extension_of(holder.info.type_id) == extension)?;
+        let (_, extension) = path.rsplit_once('.')?;
+        let type_id = dti::type_id_of(extension)?;
+        let holder = self.index.find_file(path, type_id)?;
         self.read(holder).ok()
     }
 
@@ -110,19 +109,25 @@ impl Selected {
 }
 
 /// The text tab: the record as a JSON document, named from the client's files, with each
-/// shader program of a shader package after it as HLSL.
+/// shader program of a shader package after it as HLSL. A name from a message file carries
+/// `translation`'s Japanese and English text where it has the message.
 ///
 /// # Errors
 ///
 /// The library's refusal: a class it does not read, or a file of a version it does not know.
-pub fn text(selected: &Selected, records: &Records, build: ClientBuild) -> Result<String, String> {
+pub fn text(
+    selected: &Selected,
+    records: &Records,
+    build: ClientBuild,
+    translation: Option<&Translation>,
+) -> Result<String, String> {
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let class = selected
         .class()
         .ok_or_else(|| format!("no class {}", selected.entry.class))?;
     let file_records = records.clone();
     let reader: ClientReader = Box::new(move |path| file_records.file(path));
-    let enricher: ClientEnricher = Enricher::new(reader, None);
+    let enricher: ClientEnricher = Enricher::new(reader, translation.cloned());
     let views = Views {
         effect: None,
         enricher: Some(&enricher),

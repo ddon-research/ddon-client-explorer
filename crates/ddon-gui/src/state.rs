@@ -7,6 +7,7 @@ use crate::content::{self, Dependency, Records, Selected};
 use crate::tree::{Filter, Folders, Row, Tree};
 use ddon_client::container::Cipher;
 use ddon_client::deps::{self, Named, Reading};
+use ddon_client::enrich::Translation;
 use ddon_client::index::ClientBuild;
 use ddon_client::{Layout, Platform};
 use std::collections::BTreeSet;
@@ -32,10 +33,70 @@ pub enum Message {
     Filtered(u64, Result<Laid, String>),
     /// The record selected, read.
     Read(u64, Box<Selected>),
-    /// The selected record's text.
+    /// The selected record's text, by the ask it answers.
     Text(u64, Result<String, String>),
     /// A dependency's references, by its path of child places from the root.
     Children(u64, Vec<usize>, Result<Vec<Dependency>, String>),
+    /// A translation to name messages with, from the composition root.
+    Translation(Translating),
+}
+
+/// The translation the Text tab names messages with.
+#[derive(Debug, Clone, Default)]
+pub enum Translating {
+    /// None is loaded.
+    #[default]
+    None,
+    /// The translation in the file `name`.
+    Loaded {
+        /// The file's name.
+        name: String,
+        /// Its messages.
+        translation: Arc<Translation>,
+    },
+    /// The file `name` did not read as a translation, and why.
+    Refused {
+        /// The file's name.
+        name: String,
+        /// Why.
+        why: String,
+    },
+}
+
+impl Translating {
+    /// The translation loaded, if any.
+    pub fn translation(&self) -> Option<&Translation> {
+        match self {
+            Self::Loaded { translation, .. } => Some(translation),
+            Self::None | Self::Refused { .. } => None,
+        }
+    }
+
+    /// The translation `bytes` hold, read from the file `name`.
+    pub fn read(name: &str, bytes: &[u8]) -> Self {
+        match Translation::read(bytes) {
+            Ok(translation) => Self::Loaded {
+                name: name.to_owned(),
+                translation: Arc::new(translation),
+            },
+            Err(error) => Self::Refused {
+                name: name.to_owned(),
+                why: error.to_string(),
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for Translating {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::None => f.write_str("no translation"),
+            Self::Loaded { name, translation } => {
+                write!(f, "translation {name}: {} messages", translation.len())
+            }
+            Self::Refused { name, why } => write!(f, "translation {name} refused: {why}"),
+        }
+    }
 }
 
 /// The records a filter keeps and the rows they make.
@@ -98,12 +159,15 @@ pub struct State {
     /// The selected record's text, once read.
     pub text: Option<Result<String, String>>,
     text_asked: bool,
+    text_ask: u64,
     /// The hex tab's page.
     pub hex_page: usize,
     /// The selected record's dependencies.
     pub dependencies: Option<Dependency>,
     /// The notes pane's text.
     pub notes: String,
+    /// The translation the Text tab names messages with.
+    pub translating: Translating,
 }
 
 impl State {
@@ -143,9 +207,11 @@ impl State {
             selection: 0,
             text: None,
             text_asked: false,
+            text_ask: 0,
             hex_page: 0,
             dependencies: None,
             notes: String::new(),
+            translating: Translating::None,
         })
     }
 
@@ -251,7 +317,7 @@ impl State {
                 self.selected = Some(*selected);
                 self.expand(&[]);
             }
-            Message::Text(selection, text) if selection == self.selection => {
+            Message::Text(ask, text) if ask == self.text_ask => {
                 self.text = Some(text);
             }
             Message::Children(selection, path, children) if selection == self.selection => {
@@ -262,6 +328,11 @@ impl State {
                 {
                     content::expanded(dependency, children);
                 }
+            }
+            Message::Translation(translating) => {
+                self.translating = translating;
+                // The text is asked again, named with the translation now loaded.
+                self.forget_text();
             }
             _ => {}
         }
@@ -341,10 +412,16 @@ impl State {
     fn clear_selection(&mut self) {
         self.selection += 1;
         self.selected = None;
-        self.text = None;
-        self.text_asked = false;
+        self.forget_text();
         self.hex_page = 0;
         self.dependencies = None;
+    }
+
+    /// Drops the text shown and any text a worker still makes, so it is asked again.
+    fn forget_text(&mut self) {
+        self.text_ask += 1;
+        self.text = None;
+        self.text_asked = false;
     }
 
     /// Selects the record `entry`: its bytes are read once, on a worker.
@@ -382,11 +459,12 @@ impl State {
             return;
         };
         self.text_asked = true;
-        let selection = self.selection;
+        let ask = self.text_ask;
         let build = self.client_build;
+        let translating = self.translating.clone();
         self.run(move |sender| {
-            let text = content::text(&selected, &records, build);
-            let _ = sender.send(Message::Text(selection, text));
+            let text = content::text(&selected, &records, build, translating.translation());
+            let _ = sender.send(Message::Text(ask, text));
         });
     }
 
@@ -474,6 +552,12 @@ impl Opener {
     /// Opens `client` in the window.
     pub fn open(&self, client: Client) {
         let _ = self.sender.send(Message::Open(Box::new(client)));
+        (self.repaint)();
+    }
+
+    /// Names the Text tab's messages with `translating`.
+    pub fn translate(&self, translating: Translating) {
+        let _ = self.sender.send(Message::Translation(translating));
         (self.repaint)();
     }
 }

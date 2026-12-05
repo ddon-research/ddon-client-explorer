@@ -110,7 +110,7 @@ wgpu = { version = "30.0", default-features = false, features = ["std", "parking
 # the AccessKit tree and the system's fonts; its docking through egui_dock (MIT); a folder or
 # an archive picked through rfd (MIT); the window driven in its tests through egui_kittest
 # (MIT OR Apache-2.0), with no GPU.
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "system_fonts", "wgpu"] }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu"] }
 egui_dock = "0.23"
 rfd = "0.18"
 egui_kittest = { version = "0.38", default-features = false }

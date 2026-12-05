@@ -4,7 +4,7 @@
 use crate::client::BuildShown;
 use crate::content::{self, Dependency};
 use crate::palette::{self, Command, Match, Scope};
-use crate::state::{Opening, Repaint, Spawn, State};
+use crate::state::{Opening, Repaint, Spawn, State, Translating};
 use crate::tree::Row;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
@@ -46,6 +46,8 @@ pub enum Request {
     OpenFolder,
     /// Pick one archive and open it.
     OpenArchive,
+    /// Pick a translation's CSV and name the Text tab's messages with it.
+    OpenTranslation,
 }
 
 /// The palette's state while it is shown.
@@ -140,6 +142,9 @@ impl Explorer {
             }
             if ui.button("Open archive").clicked() {
                 self.request = Some(Request::OpenArchive);
+            }
+            if ui.button("Open translation").clicked() {
+                self.request = Some(Request::OpenTranslation);
             }
             if ui.button("Command palette").clicked() {
                 self.show_palette(Scope::Everything);
@@ -266,6 +271,10 @@ fn status(state: &mut State, ui: &mut Ui) {
         if state.rescanning {
             ui.separator();
             ui.label("rescanning");
+        }
+        if !matches!(state.translating, Translating::None) {
+            ui.separator();
+            ui.label(state.translating.to_string());
         }
     });
 }
@@ -446,6 +455,9 @@ fn text(state: &mut State, ui: &mut Ui) {
             ui.spinner();
         }
         Some(Ok(text)) => {
+            if ui.button("Copy text").clicked() {
+                ui.ctx().copy_text(text.clone());
+            }
             ScrollArea::both().auto_shrink(false).show(ui, |ui| {
                 ui.monospace(text.as_str());
             });

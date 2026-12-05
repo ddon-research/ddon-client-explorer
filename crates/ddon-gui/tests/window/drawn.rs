@@ -4,7 +4,9 @@
 use crate::common::{BUILD, at_once, client_of, no_repaint, synthetic};
 use ddon_client::BuildNumber;
 use ddon_client_fs::VersionList;
+use ddon_gui::state::Translating;
 use ddon_gui::ui::Explorer;
+use eframe::egui::OutputCommand;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -122,4 +124,42 @@ fn a_build_without_a_version_list_is_named_in_the_status_bar() {
     type_into(&mut harness, "Build name", "pc-benchmark");
     harness.run();
     harness.get_by_label("build absent, named pc-benchmark");
+}
+
+#[test]
+fn the_text_tab_copies_its_text() {
+    let mut harness = window(VersionList::Absent);
+    type_into(&mut harness, "Search", "sky");
+    harness.get_by_label_contains("sky.tex").click();
+    harness.run();
+    harness.get_by_label("Text").click();
+    harness.run();
+    let shown = harness
+        .state()
+        .state
+        .text
+        .clone()
+        .expect("the text is shown")
+        .expect("the texture exports");
+    harness.get_by_label("Copy text").click();
+    harness.step();
+    let copied: Vec<&OutputCommand> = harness
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .filter(|command| matches!(command, OutputCommand::CopyText(_)))
+        .collect();
+    assert_eq!(copied, [&OutputCommand::CopyText(shown)]);
+}
+
+#[test]
+fn the_status_bar_names_the_translation() {
+    let mut harness = window(VersionList::Absent);
+    let opener = harness.state().state.opener();
+    opener.translate(Translating::read("stages.csv", b"Index,Key\n0,A\n"));
+    harness.run();
+    harness.get_by_label(
+        "translation stages.csv refused: the translation's CSV has no column `MsgJp`",
+    );
 }

@@ -3,7 +3,7 @@
 
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
-use ddon_gui::state::Opener;
+use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
 use std::path::{Path, PathBuf};
@@ -48,6 +48,16 @@ pub(crate) fn pick(request: Request, opener: Opener) {
                 .set_title("Open an archive")
                 .add_filter("Archive", &["arc"])
                 .pick_file(),
+            Request::OpenTranslation => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_title("Open a translation")
+                    .add_filter("Translation CSV", &["csv"])
+                    .pick_file()
+                {
+                    translate(&path, &opener);
+                }
+                return;
+            }
         };
         if let Some(path) = picked {
             open(&path, &opener);
@@ -58,6 +68,19 @@ pub(crate) fn pick(request: Request, opener: Opener) {
 /// Opens the folder or archive dropped at `path`, on a thread of its own.
 pub(crate) fn open_path(path: PathBuf, opener: Opener) {
     std::thread::spawn(move || open(&path, &opener));
+}
+
+/// Names the window's messages with the translation CSV at `path`.
+fn translate(path: &Path, opener: &Opener) {
+    let name = path.display().to_string();
+    let translating = match std::fs::read(path) {
+        Ok(bytes) => Translating::read(&name, &bytes),
+        Err(error) => Translating::Refused {
+            name,
+            why: error.to_string(),
+        },
+    };
+    opener.translate(translating);
 }
 
 fn open(path: &Path, opener: &Opener) {
