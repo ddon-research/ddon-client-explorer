@@ -5,8 +5,8 @@
 use ddon_schema::Layout;
 use ddon_schema::Text;
 use ddon_schema::shader::{
-    Attribute, Effect, Expression, FUNCTION, Kept, Object, ObjectBody, STRUCT, Sequence, Statement,
-    intrinsic_name,
+    Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, Kept, Object,
+    ObjectBody, SAMPLER, STRUCT, Sequence, Statement, TEXTURE, Variable, intrinsic_name,
 };
 use rstest::rstest;
 
@@ -217,8 +217,80 @@ fn structure(layout: Layout, at: u64) -> Object {
     }
 }
 
-/// An effect whose object 1 is `f` returning `sequences`, object 2 the function `g` and
-/// object 3 the structure `s`.
+/// A float variable of `cols` components at word `offset` of its buffer, packed
+/// (`VARIABLE_ATTRIBUTE` 0x8000).
+fn packed(name: &str, offset: u16, cols: u32) -> Variable {
+    Variable {
+        name: Some(Text::Utf8(name.to_owned())),
+        attr: 0x8000,
+        ctype: if cols == 1 { 2 } else { 3 },
+        size: u16::try_from(cols).unwrap_or(1),
+        type_info: 1 | (cols << 4) | (1 << 8) | (1 << 20),
+        sname: None,
+        sindex: 0,
+        offset,
+        svalue: 0,
+        annotations: Vec::new(),
+        initial_values: None,
+    }
+}
+
+/// A `float4x4` at word 0 of its buffer, not packed.
+fn matrix(name: &str) -> Variable {
+    Variable {
+        attr: 0,
+        ctype: 4,
+        size: 16,
+        type_info: 1 | (4 << 4) | (4 << 8) | (1 << 20),
+        ..packed(name, 0, 1)
+    }
+}
+
+/// A constant buffer of `variables`.
+fn buffer(name: &str, variables: &[Variable]) -> Object {
+    Object {
+        body: ObjectBody::ConstantBuffer(ConstantBuffer {
+            id: 0,
+            variables: variables.to_vec(),
+            initial_values: vec![0; 16],
+        }),
+        ..kept_object(name, CBUFFER, Layout::Pc, &[])
+    }
+}
+
+/// An object of `kind` kept as `bytes`.
+fn kept_object(name: &str, kind: u8, layout: Layout, bytes: &[u8]) -> Object {
+    Object {
+        name: Some(Text::Utf8(name.to_owned())),
+        sname: None,
+        kind,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Kept(Kept {
+            layout,
+            at: 0x4000,
+            annotation_num: 0,
+            annotations: 0,
+            bytes: bytes.to_vec(),
+        }),
+    }
+}
+
+/// An effect object's variable: `cbuffer` the object, `variable` its variable.
+const fn global(object: u32, variable: u32) -> u32 {
+    1 | (object << 4) | (variable << 20)
+}
+
+/// A method call of `arguments` operands after its object.
+const fn method(id: u32, arguments: u32) -> u32 {
+    6 | (arguments << 4) | (id << 16)
+}
+
+/// An effect whose object 1 is `f` returning `sequences`, object 2 the function `g`, object 3
+/// the structure `s`, objects 4, 5 and 8 the constant buffers `CBFog`, `$Globals` and
+/// `CBView`, object 6 the 2D texture `tBase` and object 7 the sampler `SSPoint`.
 fn effect(layout: Layout, sequences: &[u32], immediates: &[u32]) -> Effect {
     Effect {
         shader_version: 0,
@@ -227,6 +299,14 @@ fn effect(layout: Layout, sequences: &[u32], immediates: &[u32]) -> Effect {
             Some(function(layout, "f", 0x1000, sequences, immediates)),
             Some(function(layout, "g", 0x2000, &[local(0)], &[])),
             Some(structure(layout, 0x3000)),
+            Some(buffer(
+                "CBFog",
+                &[packed("fFogDensity", 3, 1), packed("fFogHUV", 5, 2)],
+            )),
+            Some(buffer("$Globals", &[packed("fScale", 0, 1)])),
+            Some(kept_object("tBase", TEXTURE, layout, &[2, 0, 0, 0])),
+            Some(kept_object("SSPoint", SAMPLER, layout, &[0, 0, 0, 0])),
+            Some(buffer("CBView", &[matrix("fViewProj")])),
         ],
         string_pool: pool(),
         fill: 0,
@@ -263,7 +343,7 @@ fn a_return_expression_is_written_as_hlsl(
     #[case] immediates: &[u32],
     #[case] text: &str,
 ) {
-    let sources = effect(layout, sequences, immediates).function_sources();
+    let sources = effect(layout, sequences, immediates).function_sources(Dialect::Tree);
     let source = sources[&1].as_ref().expect("the function writes");
     assert_eq!(source.text, returned(text));
     assert_eq!(source.unresolved, Vec::<String>::new());
@@ -279,7 +359,7 @@ fn an_expression_that_does_not_write_is_refused_naming_its_node(
     #[case] sequences: &[u32],
     #[case] why: &str,
 ) {
-    let sources = effect(Layout::Pc, sequences, &[]).function_sources();
+    let sources = effect(Layout::Pc, sequences, &[]).function_sources(Dialect::Tree);
     let refusal = sources[&1].as_ref().expect_err("the function is refused");
     assert!(refusal.to_string().contains(why), "{refusal}");
 }
@@ -318,7 +398,7 @@ fn the_tree_reads_as_a_block_returning_the_sequences_in_postfix_order() {
 
 #[rstest]
 fn a_structure_is_declared_with_its_members(#[values(Layout::Pc, Layout::Ps4)] layout: Layout) {
-    let structures = effect(layout, &[local(0)], &[]).struct_sources();
+    let structures = effect(layout, &[local(0)], &[]).struct_sources(Dialect::Tree);
     assert_eq!(
         structures.get(&3).map(String::as_str),
         Some("struct s\n{\n    float a;\n    float b;\n};\n")
@@ -335,4 +415,84 @@ fn a_structure_is_declared_with_its_members(#[values(Layout::Pc, Layout::Ps4)] l
 #[case::past_the_table(110, None)]
 fn intrinsics_are_named_from_function_info(#[case] id: u16, #[case] name: Option<&str>) {
     assert_eq!(intrinsic_name(id), name);
+}
+
+/// `tBase.Sample(SSPoint, a)`, its sequences before the method.
+const SAMPLE: [u32; 3] = [global(6, 0), global(7, 0), local(0)];
+
+#[rstest]
+#[case::packed_scalar(&[global(4, 0)], "CBFog__packed0.w", &["float4 CBFog__packed0;"])]
+#[case::packed_vector(&[global(4, 1)], "CBFog__packed1.yz", &["float4 CBFog__packed1;"])]
+#[case::globals_without_its_dollar(&[global(5, 0)], "Globals__packed0.x", &["float4 Globals__packed0;"])]
+#[case::not_packed(&[global(8, 0)], "fViewProj", &["float4x4 fViewProj;"])]
+#[case::sample(
+    &[SAMPLE[0], SAMPLE[1], SAMPLE[2], method(96, 2)],
+    "tex2D(SSPoint__tBase, a)",
+    &["sampler2D SSPoint__tBase;"]
+)]
+#[case::sample_with_an_offset(
+    &[SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(96, 3)],
+    "tex2D(SSPoint__tBase, a + b * __tBase__invsize.xy)",
+    &["sampler2D SSPoint__tBase;", "float4 __tBase__invsize;"]
+)]
+#[case::sample_level(
+    &[SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(101, 3)],
+    "tex2Dlod(SSPoint__tBase, float4(a, 0, b))",
+    &["sampler2D SSPoint__tBase;"]
+)]
+#[case::buffers_before_textures_each_in_first_read_order_by_offset(
+    &[
+        SAMPLE[0], SAMPLE[1], SAMPLE[2], method(96, 2),
+        global(8, 0), op(42), global(4, 1), op(42), global(4, 0), op(42),
+    ],
+    "tex2D(SSPoint__tBase, a) * fViewProj * CBFog__packed1.yz * CBFog__packed0.w",
+    &[
+        "float4x4 fViewProj;",
+        "float4 CBFog__packed0;",
+        "float4 CBFog__packed1;",
+        "sampler2D SSPoint__tBase;",
+    ]
+)]
+fn globals_are_written_and_declared_for_direct3d9(
+    #[case] sequences: &[u32],
+    #[case] text: &str,
+    #[case] declarations: &[&str],
+) {
+    let sources = effect(Layout::Pc, sequences, &[]).function_sources(Dialect::Direct3D9);
+    let source = sources[&1].as_ref().expect("the function writes");
+    assert_eq!(source.text, returned(text));
+    let declared: Vec<&str> = source
+        .globals
+        .iter()
+        .map(|global| global.declaration.as_str())
+        .collect();
+    assert_eq!(declared, declarations);
+}
+
+#[rstest]
+#[case::tree(Dialect::Tree, "tBase.Sample(SSPoint, a)", 0)]
+#[case::direct3d9(Dialect::Direct3D9, "tex2D(SSPoint__tBase, a)", 1)]
+fn a_texture_is_sampled_in_each_dialect(
+    #[case] dialect: Dialect,
+    #[case] text: &str,
+    #[case] globals: usize,
+) {
+    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], method(96, 2)];
+    let sources = effect(Layout::Pc, &sequences, &[]).function_sources(dialect);
+    let source = sources[&1].as_ref().expect("the function writes");
+    assert_eq!(source.text, returned(text));
+    assert_eq!(source.globals.len(), globals);
+}
+
+#[test]
+fn a_texture_method_without_a_direct3d9_form_is_refused() {
+    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], method(102, 2)];
+    let sources = effect(Layout::Pc, &sequences, &[]).function_sources(Dialect::Direct3D9);
+    let refusal = sources[&1].as_ref().expect_err("the function is refused");
+    assert!(
+        refusal
+            .to_string()
+            .contains("method Load of tBase has no Direct3D 9 form"),
+        "{refusal}"
+    );
 }

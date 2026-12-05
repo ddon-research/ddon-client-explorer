@@ -6,15 +6,30 @@
 //! reads a texture's system value or a default argument is written as an identifier that says
 //! so ([`FunctionSource::unresolved`]), so the text shows where the tree stops.
 
+mod direct3d9;
 mod expression;
 
-use super::{Effect, Expression, FUNCTION, FunctionBody, Statement, ValueType, Variable};
+use super::{CBUFFER, Effect, Expression, FUNCTION, FunctionBody, Statement, ValueType, Variable};
 use crate::{Error, Text};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+pub use direct3d9::{Global, Owner};
 pub use expression::intrinsic_name;
+
+/// The HLSL a function is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dialect {
+    /// The tree as it reads: constant buffers' variables by their names, a texture sampled
+    /// through its methods (`tBaseMap.Sample(SSPoint, uv)`).
+    Tree,
+    /// Shader model 3 for Direct3D 9: a packed variable (`VARIABLE_ATTRIBUTE` 0x8000) read
+    /// from its buffer's `<buffer>__packed<register>` vector, a texture sampled through the
+    /// sampler `<sampler>__<texture>` with the `tex*` intrinsics, and each global the
+    /// function reads declared in [`FunctionSource::globals`].
+    Direct3D9,
+}
 
 /// A function written as HLSL.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +38,9 @@ pub struct FunctionSource {
     pub text: String,
     /// What the text names without resolving it, in the order met.
     pub unresolved: Vec<String>,
+    /// In [`Dialect::Direct3D9`], the globals the function reads, in the order the writer
+    /// declares them ([`Global`]); empty in [`Dialect::Tree`].
+    pub globals: Vec<Global>,
 }
 
 /// A sequence the writer names without resolving it.
@@ -40,6 +58,11 @@ pub(super) struct Names<'n> {
 
     structs: &'n BTreeMap<usize, Vec<Variable>>,
     unresolved: RefCell<Vec<String>>,
+    dialect: Dialect,
+    /// The globals the function reads.
+    globals: RefCell<Vec<Global>>,
+    /// The effect objects the expressions name (textures, samplers), by the text written.
+    objects: RefCell<BTreeMap<String, u16>>,
 }
 
 impl Names<'_> {
@@ -74,13 +97,22 @@ impl Names<'_> {
             .object(usize::from(cbuffer))
             .ok_or_else(absent)?;
         match object.constant_buffer() {
-            Some(buffer) => buffer
-                .variables
-                .get(usize::from(variable))
-                .and_then(|variable| variable.name.as_ref())
-                .map(text_of)
-                .ok_or_else(absent),
-            None => object.name.as_ref().map(text_of).ok_or_else(absent),
+            Some(buffer) if object.kind == CBUFFER => {
+                let member = buffer
+                    .variables
+                    .get(usize::from(variable))
+                    .ok_or_else(absent)?;
+                let name = member.name.as_ref().map(text_of).ok_or_else(absent)?;
+                Ok(match self.dialect {
+                    Dialect::Tree => name,
+                    Dialect::Direct3D9 => self.buffer_variable(cbuffer, member, name),
+                })
+            }
+            _ => {
+                let name = object.name.as_ref().map(text_of).ok_or_else(absent)?;
+                self.objects.borrow_mut().insert(name.clone(), cbuffer);
+                Ok(name)
+            }
         }
     }
 
@@ -234,9 +266,9 @@ impl Effect {
             .map_or_else(|| format!("object{index}"), text_of)
     }
 
-    /// Every structure written as an HLSL declaration, its members with their semantics, by
-    /// the structure's index in the object table.
-    pub fn struct_sources(&self) -> BTreeMap<usize, String> {
+    /// Every structure written as an HLSL declaration in `dialect`, its members with their
+    /// semantics, by the structure's index in the object table.
+    pub fn struct_sources(&self, dialect: Dialect) -> BTreeMap<usize, String> {
         self.struct_members()
             .into_iter()
             .map(|(slot, members)| {
@@ -248,7 +280,7 @@ impl Effect {
                         text,
                         "    {}{};",
                         self.declaration(member),
-                        semantic(member)
+                        semantic(member, dialect)
                     );
                 }
                 text.push_str("};\n");
@@ -300,10 +332,15 @@ impl Effect {
     }
 }
 
-/// A semantic as HLSL writes it: the name and the index after it when not 0.
-fn semantic(variable: &Variable) -> String {
+/// A semantic as HLSL writes it: the name, in Direct3D 9 its shader model 3 name, and the
+/// index after it when not 0.
+fn semantic(variable: &Variable, dialect: Dialect) -> String {
     variable.sname.as_ref().map_or_else(String::new, |sname| {
         let sname = text_of(sname);
+        let sname = match dialect {
+            Dialect::Tree => sname,
+            Dialect::Direct3D9 => direct3d9::semantic(&sname).to_owned(),
+        };
         if variable.sindex == 0 {
             format!(" : {sname}")
         } else {
@@ -360,18 +397,23 @@ impl Effect {
         &self,
         slot: usize,
         body: &FunctionBody,
+        dialect: Dialect,
     ) -> Result<FunctionSource, Error> {
         let structs = self.structures();
-        self.function_source_with(slot, body, &structs)
+        self.function_source_with(slot, body, &structs, dialect)
     }
 
-    /// Every function written as HLSL, by its index in the object table.
-    pub fn function_sources(&self) -> BTreeMap<usize, Result<FunctionSource, Error>> {
+    /// Every function written as HLSL in `dialect`, by its index in the object table.
+    pub fn function_sources(
+        &self,
+        dialect: Dialect,
+    ) -> BTreeMap<usize, Result<FunctionSource, Error>> {
         let structs = self.structures();
         self.function_bodies()
             .into_iter()
             .map(|(slot, body)| {
-                let source = body.and_then(|body| self.function_source_with(slot, &body, &structs));
+                let source =
+                    body.and_then(|body| self.function_source_with(slot, &body, &structs, dialect));
                 (slot, source)
             })
             .collect()
@@ -382,6 +424,7 @@ impl Effect {
         slot: usize,
         body: &FunctionBody,
         structs: &BTreeMap<usize, Vec<Variable>>,
+        dialect: Dialect,
     ) -> Result<FunctionSource, Error> {
         let object = self.object(slot).ok_or(super::NOT_A_FUNCTION)?;
         let name = object.name.as_ref().map_or_else(String::new, text_of);
@@ -391,6 +434,9 @@ impl Effect {
             body,
             structs,
             unresolved: RefCell::new(Vec::new()),
+            dialect,
+            globals: RefCell::new(Vec::new()),
+            objects: RefCell::new(BTreeMap::new()),
         };
         let arguments: Vec<String> = body
             .locals
@@ -400,7 +446,7 @@ impl Effect {
                 format!(
                     "{}{}",
                     names.effect.declaration(argument),
-                    semantic(argument)
+                    semantic(argument, dialect)
                 )
             })
             .collect();
@@ -408,7 +454,7 @@ impl Effect {
             "{} {name}({}){}\n",
             names.effect.variable_type(&body.ret),
             arguments.join(", "),
-            semantic(&body.ret)
+            semantic(&body.ret, dialect)
         );
         match &body.statement {
             Some(Statement::Block { statements, .. }) => {
@@ -428,6 +474,7 @@ impl Effect {
         Ok(FunctionSource {
             text,
             unresolved: names.unresolved.into_inner(),
+            globals: direct3d9::in_declaration_order(names.globals.into_inner()),
         })
     }
 }

@@ -70,7 +70,7 @@ pub use function::{
 };
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
-pub use source::{FunctionSource, intrinsic_name};
+pub use source::{Dialect, FunctionSource, Global, Owner, intrinsic_name};
 pub use statement::{Attribute, Expression, Sequence, Statement, ValueType};
 pub use states::{
     BLEND_DESC_SIZE, BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc,
