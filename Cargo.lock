@@ -548,7 +548,6 @@ dependencies = [
  "ddon-client-fs",
  "ddon-export",
  "ddon-render",
- "encoding_rs",
  "flacenc",
  "flate2",
  "glam",
@@ -622,7 +621,9 @@ name = "ddon-export"
 version = "0.1.0"
 dependencies = [
  "base16ct",
+ "bmfont_rs",
  "ddon-client",
+ "encoding_rs",
  "image",
  "image_dds",
  "rstest",

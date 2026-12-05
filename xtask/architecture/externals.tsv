@@ -18,5 +18,5 @@ symphonia-core	ddon-export
 symphonia-codec-adpcm	ddon-export
 symphonia-format-ogg	ddon-export
 symphonia-codec-vorbis	ddon-export
-bmfont_rs	ddon-cli
+bmfont_rs	ddon-export
 serde-saphyr	ddon-schema ddon-cli

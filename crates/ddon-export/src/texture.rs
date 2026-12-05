@@ -93,8 +93,13 @@ impl PixelHash {
         bytes.extend(image.width().to_le_bytes());
         bytes.extend(image.height().to_le_bytes());
         bytes.extend(image.as_raw());
-        Self(base16ct::lower::encode_string(&Sha256::digest(&bytes)))
+        Self(sha256(&bytes))
     }
+}
+
+/// The SHA-256 of `data`, in lowercase hex.
+pub(crate) fn sha256(data: &[u8]) -> String {
+    base16ct::lower::encode_string(&Sha256::digest(data))
 }
 
 /// `like` with its pixels from `picture`: a DDS's levels as they are, with its size and level

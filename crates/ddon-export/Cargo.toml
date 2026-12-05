@@ -18,6 +18,8 @@ include = ["src/**", "LICENSE", "README.md"]
 [dependencies]
 ddon-client = { workspace = true, optional = true }
 base16ct = { workspace = true, optional = true }
+bmfont_rs = { workspace = true, optional = true }
+encoding_rs = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 image_dds = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
@@ -43,6 +45,9 @@ sound = [
     "dep:symphonia-codec-vorbis",
     "dep:thiserror",
 ]
+# An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with
+# their glyphs' rectangles.
+font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]
 # An rTexture's pixels as DDS, RGBA images or PNG files, and back.
 texture = [
     "dep:ddon-client",
@@ -62,6 +67,10 @@ serde_json.workspace = true
 [[test]]
 name = "document"
 required-features = ["document"]
+
+[[test]]
+name = "font"
+required-features = ["font"]
 
 [[test]]
 name = "texture"

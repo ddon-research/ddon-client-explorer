@@ -5,6 +5,8 @@ default:
 
 - `document`: a resource's values as a JSON or YAML document, and the file back from one, with
   the values' names from the client's files (`enriched`) beside them.
+- `font`: a GUI or browser font as an AngelCode BMFont with PNG pages, and back; its pages as
+  RGBA with their glyphs' rectangles.
 - `sound`: a sound's samples as 16-bit PCM, whole or block by block from a reader, a `.sngw`
   file's Ogg stream read through its transform as it is read.
 - `texture`: an rTexture's pixels as a DDS file, RGBA images per mip level and array layer, or
