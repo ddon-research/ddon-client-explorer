@@ -16,14 +16,11 @@ mod event;
 mod export;
 mod extract;
 pub mod font;
-mod gltf_builder;
-mod gltf_read;
 mod index;
 mod inputs;
 mod npc;
 mod pack;
 mod render;
-mod scene;
 mod shader;
 mod sound;
 mod stage;
@@ -35,21 +32,18 @@ use clap::{Parser, Subcommand};
 use ddon_client::container::Recompression;
 use ddon_client::{BuildNumber, ClientBuild, Layout};
 use ddon_client_fs::ClientFolder;
+use ddon_export::{gltf_read, scene};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod camera;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
 pub use ddon_export::document;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod fields;
 pub mod modding;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod model;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod motion;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod verify;

@@ -164,7 +164,7 @@ fn check_digest(document: &gltf::Document, sidecar: &Sidecar) -> Result<(), Impo
 }
 
 /// Each buffer's bytes: the `.glb` file's own, a `data:` URI's or the file a URI names.
-pub(crate) fn buffers(
+pub fn buffers(
     gltf: &gltf::Gltf,
     file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<Vec<u8>>, ImportError> {

@@ -6,18 +6,45 @@
 //!   names from the client's files beside them.
 //! - `font` (`font`): a GUI or browser font as an AngelCode BMFont with PNG pages, and back;
 //!   its pages as RGBA with their glyphs' rectangles.
+//! - `model` (`model`): a model as a glTF document with its textures as PNG images and a
+//!   sidecar of what glTF has no place for, and back; motion lists, camera lists and collision
+//!   files as glTF; the parts of a character assembled into one scene. A model's files are
+//!   found through the client's routes one reference at a time, its whole dependency tree only
+//!   on request.
 //! - `sound` (`sound`): a sound's samples as 16-bit PCM, whole or block by block from a
 //!   reader.
 //! - `texture` (`texture`): an rTexture's pixels as a DDS file, RGBA images per mip level and
 //!   array layer, or PNG files, and a texture with its pixels from them.
 //!
 //! The crate reads the client through `ddon-client`, never the file system: a caller gives
-//! the bytes and takes the output.
+//! the bytes and takes the output, whole or through a [`sink::Sink`] that puts each file in a
+//! folder the caller writes or in memory ([`sink::MemorySink`]).
 
+#[cfg(feature = "model")]
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod camera;
+#[cfg(feature = "model")]
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod collision;
 #[cfg(feature = "document")]
 pub mod document;
 #[cfg(feature = "font")]
 pub mod font;
+#[cfg(feature = "model")]
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod gltf_builder;
+#[cfg(feature = "model")]
+pub mod gltf_read;
+#[cfg(feature = "model")]
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod model;
+#[cfg(feature = "model")]
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod motion;
+#[cfg(feature = "model")]
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod scene;
+pub mod sink;
 #[cfg(feature = "sound")]
 pub mod sound;
 #[cfg(feature = "texture")]

@@ -232,7 +232,7 @@ fn seed(tracks: &[Track<'_>]) -> Result<Seed, String> {
 }
 
 /// A frame number as the evaluator takes it.
-pub(crate) fn frame_value(frame: u32) -> f32 {
+pub fn frame_value(frame: u32) -> f32 {
     #[expect(
         clippy::cast_precision_loss,
         reason = "a frame number is far below 2^24, which f32 holds exactly"

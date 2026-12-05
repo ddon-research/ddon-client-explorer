@@ -7,21 +7,21 @@
 //! neither.
 
 use super::import::{absent, buffers, primitive_meshes};
-use super::{Container, ImportFiles, Sidecar, Source, TextureLookup};
+use super::{Container, ImportSource, Sidecar, Source, TextureLookup};
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use glam::Vec3;
 
 /// A model beside the document it was built from.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Distance {
+pub struct Distance {
     /// The primitives the document has a mesh for.
-    pub(crate) primitives: usize,
+    pub primitives: usize,
     /// Their vertices.
-    pub(crate) vertices: usize,
+    pub vertices: usize,
     /// The largest distance between a vertex's position in the document and in the model, in
     /// the model's unit, a centimetre.
-    pub(crate) largest: f32,
+    pub largest: f32,
 }
 
 /// Each sidecar primitive's positions in a document, `None` where it has no mesh of it.
@@ -45,8 +45,12 @@ fn positions(
 }
 
 /// The model file `built` beside the document of `files`, which it was imported from.
-pub(crate) fn distance(files: &ImportFiles, built: &[u8]) -> Result<Distance, String> {
-    let sidecar = &files.sidecar;
+///
+/// # Errors
+///
+/// Why the model or the document does not read, or a primitive is missing from either.
+pub fn distance(files: &ImportSource<'_>, built: &[u8]) -> Result<Distance, String> {
+    let sidecar = files.sidecar;
     let model = match ModelFile::read(built, sidecar.layout).map_err(|error| error.to_string())? {
         ModelFile::V210(model) => model,
         ModelFile::Unknown { version, .. } => {
@@ -57,13 +61,12 @@ pub(crate) fn distance(files: &ImportFiles, built: &[u8]) -> Result<Distance, St
     let source = Source {
         model: &model,
         layout: sidecar.layout,
-        effect: files.effect().map_err(|failure| failure.to_string())?,
+        effect: files.effect,
         materials: None,
         texture: &no_texture,
     };
     let exported = super::export(&source, Container::Glb, "built").map_err(|error| error.0)?;
-    let (document, buffer) = files.document();
-    let edited = positions(document, &buffer, sidecar)?;
+    let edited = positions(files.document, files.buffer, sidecar)?;
     let no_file = |uri: &str| Err(format!("no {uri}"));
     let again = positions(&exported.document, &no_file, &exported.sidecar)?;
     let mut distance = Distance {

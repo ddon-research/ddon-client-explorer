@@ -9,14 +9,15 @@
 //! hold, or whose resource id no archive entry has, leaves the material's own texture and is
 //! listed in what the document does not apply.
 
+use super::Source;
 use super::edit_colors::{Edit, part_name};
 use super::sidecar::MaterialMap;
 use super::textures::{self, Images};
-use super::{Source, lookup};
 use ddon_client::Text;
 use ddon_client::character_edit::colors::EditPart;
 use ddon_client::character_edit::textures::{EditTexture, EditTextures, PaletteSet, PartsDisp};
 use ddon_client::dti::ResPathId;
+use ddon_client::index::ArchiveIndex;
 use ddon_client::material::{NamedMaterial, TextureRef};
 use serde::{Deserialize, Serialize};
 
@@ -30,17 +31,21 @@ pub struct EditTextureSource<'a> {
     pub path: &'a dyn Fn(ResPathId) -> Result<String, String>,
 }
 
-/// The path of the archive entry whose resource id is `id`, as `client`'s index holds it.
-pub(crate) fn path_of(client: Option<&lookup::Client>, id: ResPathId) -> Result<String, String> {
-    let client = client.ok_or_else(|| {
+/// The path of the archive entry whose resource id is `id`, as the client's archive index
+/// `index` holds it.
+///
+/// # Errors
+///
+/// Without an index, or where no entry has the id.
+pub fn path_of(index: Option<&ArchiveIndex>, id: ResPathId) -> Result<String, String> {
+    let index = index.ok_or_else(|| {
         format!(
             "resource id 0x{:016x} is looked up in the client's archives: name the client \
              folder with --client",
             id.0
         )
     })?;
-    client
-        .index
+    index
         .holders_of_key(id)
         .first()
         .map(|holder| holder.info.path_text())

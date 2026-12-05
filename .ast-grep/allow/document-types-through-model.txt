@@ -1,6 +1,9 @@
 # Files whose `Deserialize` types are no resource document: the archive index's cache, a
 # postcard file of the archives' tables under their stamps, and a lookup's route and tree,
-# which a model's sidecar records (`Origin` refuses an unknown key itself).
+# which a model's sidecar records (`Origin` refuses an unknown key itself); and the document's
+# own envelope around a resource's values (its class, layout, build and views), each with
+# `deny_unknown_fields` and its JSON Schema derived beside it.
 crates/ddon-client/src/index/cache.rs
 crates/ddon-client/src/resolve.rs
 crates/ddon-client/src/resolve/node.rs
+crates/ddon-schema/src/document.rs

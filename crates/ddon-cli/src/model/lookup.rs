@@ -2,26 +2,21 @@
 //! under the folders above them, and with a client folder its archives through their index,
 //! as [`Resolver`] looks them up. The model's own path in the archives is the longest tail of
 //! its file's path the index holds as a model; without one, the file's name.
-//!
-//! The model's dependency tree is walked the same way, and then marked with what the export
-//! found: a texture whose file did not convert is unreadable, and each material's state the
-//! document does not apply is not applied.
 
-use super::sidecar::{Sidecar, TextureOrigin};
+use super::resolved::{Found, Lookups};
 use super::{ExportArgs, material_file, read};
 use crate::Failure;
-use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
-use ddon_client::deps::{EFFECT_FILE, Edge, Reading, ResourceKey};
+use ddon_client::deps::{EFFECT_FILE, Edge, ResourceKey};
 use ddon_client::index::{ByteSource, SourceName};
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::ModelFile;
 use ddon_client::montage::{ModelMontage, Montage};
-use ddon_client::shader::Effect;
+use ddon_client::resolve::Referenced;
 use ddon_client_fs::{
-    ArchiveIndex, ClientArchives, ClientDirs, ClientFolder, Completeness, FsSource, Lookup, Node,
-    Pinned, Resolver, Status, Strictness,
+    ArchiveIndex, ClientArchives, ClientDirs, ClientFolder, Completeness, FsSource, Node, Pinned,
+    Resolver, Status, Strictness,
 };
 use std::io::Write;
 use std::path::Path;
@@ -191,42 +186,17 @@ pub(super) fn resolver<'a>(
     }
 }
 
-/// The file of the resource of class `class` at the model's path, as `resolver` finds it:
-/// `None` where no route finds one.
-pub(super) fn at_model_path(resolver: &Resolver<'_>, entry: &Entry, class: &str) -> Option<Found> {
-    let lookup = resolver.lookup(&entry.key(class)?);
-    let shown = match &lookup.origin {
-        Some(TextureOrigin::Loose { file }) => file.clone(),
-        Some(
-            TextureOrigin::OwnArchive { archive, .. } | TextureOrigin::Indexed { archive, .. },
-        ) => {
-            format!("{archive}: {}", entry.path)
-        }
-        _ => return None,
-    };
-    Some(Found {
-        shown,
-        bytes: lookup.bytes,
-    })
-}
-
-/// A file found for the model: how it is shown, and its bytes or why there are none.
-pub(super) struct Found {
-    pub(super) shown: String,
-    pub(super) bytes: Result<Vec<u8>, String>,
-}
-
-/// The montage whose colour sets the export applies: with a client folder, the one at the
-/// model's path as `resolver` finds it (`--montage` first); without, `--montage` or the `.dmt`
-/// of the model's path beside it.
+/// The montage whose colour sets the export applies: with a client folder, the one the model's
+/// file names (`--montage` first); without, `--montage` or the `.dmt` of the model's path
+/// beside it.
 pub(super) fn montage(
     args: &ExportArgs,
-    resolver: &Resolver<'_>,
-    entry: &Entry,
+    lookups: &Lookups<'_>,
+    references: &[Referenced],
     client: bool,
 ) -> Result<Option<Montage>, Failure> {
     let found = if client {
-        at_model_path(resolver, entry, ModelMontage::CLASS)
+        lookups.found(references, &Edge::Montage)
     } else {
         args.montage
             .clone()
@@ -252,81 +222,17 @@ pub(super) fn montage(
     }
 }
 
-/// The materials the export finds the model's names in: `--mrl`, or with a client folder the
-/// material file at the model's path as `resolver` finds it, where it reads.
+/// The materials the export finds the model's names in: `--mrl`, or the material file the
+/// model's file names (`references`, empty without a client folder), where it reads.
 pub(super) fn materials(
     args: &ExportArgs,
-    resolver: &Resolver<'_>,
-    entry: &Entry,
-    client: bool,
+    lookups: &Lookups<'_>,
+    references: &[Referenced],
 ) -> Result<Option<Materials>, Failure> {
     if let Some(path) = &args.mrl {
         return material_file(path, args.layout).map(Some);
     }
-    if !client {
-        return Ok(None);
-    }
-    let found = at_model_path(resolver, entry, Material::CLASS);
-    Ok(found.and_then(|found| found.bytes.ok()).and_then(|bytes| {
-        match Material::read(&bytes, args.layout) {
-            Ok(Material::V34(materials)) => Some(materials),
-            _ => None,
-        }
-    }))
-}
-
-/// The `.tex` file of `path` as `resolver` finds it.
-pub(super) fn texture(resolver: &Resolver<'_>, path: &str) -> Lookup {
-    match ResourceKey::of_class("rTexture", path) {
-        Some(key) => resolver.lookup(&key),
-        None => Lookup::from(Err("rTexture has no DTI id".to_owned())),
-    }
-}
-
-/// The dependency tree of the model at `entry`, marked with what the export of `sidecar`
-/// found.
-pub(super) fn tree(
-    resolver: &Resolver<'_>,
-    entry: &Entry,
-    layout: Layout,
-    effect: &Effect,
-    sidecar: &Sidecar,
-) -> Option<Node> {
-    let reading = Reading {
-        layout,
-        effect: Some(effect),
-        objects: None,
-    };
-    let mut tree = resolver.tree(&entry.key(ModelFile::CLASS)?, &reading);
-    tree.visit_mut(&mut |node| mark(node, sidecar));
-    Some(tree)
-}
-
-/// `node` marked with what the export found: a texture whose file did not convert, and the
-/// materials' states not applied.
-fn mark(node: &mut Node, sidecar: &Sidecar) {
-    match (&node.edge, &node.key) {
-        (Some(Edge::Material), _) => {
-            for material in &sidecar.materials {
-                for what in &material.not_applied {
-                    node.not_applied.push(format!("{}: {what}", material.name));
-                }
-            }
-        }
-        (Some(Edge::Texture { .. }), ResourceKey::Path { path, .. })
-            if node.origin.found() && node.unreadable.is_none() =>
-        {
-            let why = sidecar
-                .materials
-                .iter()
-                .flat_map(|material| &material.textures)
-                .filter(|texture| texture.path.eq_ignore_ascii_case(path))
-                .filter(|texture| texture.origin.as_ref().is_some_and(TextureOrigin::found))
-                .find_map(|texture| texture.missing.clone());
-            node.unreadable = why;
-        }
-        _ => {}
-    }
+    Ok(lookups.materials(references))
 }
 
 /// A line for each node of `tree` that is missing or not applied, then the completeness line;

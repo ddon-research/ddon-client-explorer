@@ -10,14 +10,14 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 
 /// A document being built and its binary buffer.
-pub(crate) struct Builder {
-    pub(crate) root: Root,
-    pub(crate) bin: Vec<u8>,
+pub struct Builder {
+    pub root: Root,
+    pub bin: Vec<u8>,
 }
 
 /// What an accessor's values are for, which picks its view's target.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Use {
+pub enum Use {
     /// Vertex attributes.
     Vertices,
     /// A primitive's indices.
@@ -27,20 +27,20 @@ pub(crate) enum Use {
 }
 
 /// An accessor's values as the buffer stores them.
-pub(crate) struct Stored<'a> {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) count: usize,
-    pub(crate) component: ComponentType,
-    pub(crate) kind: Type,
-    pub(crate) normalised: bool,
+pub struct Stored<'a> {
+    pub bytes: Vec<u8>,
+    pub count: usize,
+    pub component: ComponentType,
+    pub kind: Type,
+    pub normalised: bool,
     /// The values for `min` and `max`, and their width: `POSITION` and animation times need
     /// them.
-    pub(crate) bounds: Option<(&'a [f32], usize)>,
+    pub bounds: Option<(&'a [f32], usize)>,
 }
 
 impl Stored<'_> {
     /// `values`, `width` floats to an element.
-    pub(crate) fn floats(values: &[f32], width: usize) -> Stored<'_> {
+    pub fn floats(values: &[f32], width: usize) -> Stored<'_> {
         Stored {
             bytes: values
                 .iter()
@@ -56,21 +56,27 @@ impl Stored<'_> {
 }
 
 /// The written document: its file's bytes and, for a `.gltf` file, its `.bin` buffer's.
-pub(crate) struct Written {
-    pub(crate) document: Vec<u8>,
-    pub(crate) buffer: Option<Vec<u8>>,
+pub struct Written {
+    pub document: Vec<u8>,
+    pub buffer: Option<Vec<u8>>,
 }
 
 /// A document of no nodes.
-pub(crate) fn empty_root() -> Root {
+pub fn empty_root() -> Root {
     let mut root = Root::default();
     root.asset.generator =
         Some(concat!("ddon-client-explorer ", env!("CARGO_PKG_VERSION")).to_owned());
     root
 }
 
+impl Default for Builder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Builder {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             root: empty_root(),
             bin: Vec::new(),
@@ -78,18 +84,18 @@ impl Builder {
     }
 
     /// An accessor over `stored`, in a view of its own.
-    pub(crate) fn accessor(&mut self, stored: &Stored<'_>, usage: Use) -> Index<Accessor> {
+    pub fn accessor(&mut self, stored: &Stored<'_>, usage: Use) -> Index<Accessor> {
         append(&mut self.root, &mut self.bin, stored, usage)
     }
 
     /// The document as `.gltf`, its buffer named `<name>.bin`, or as `.glb`.
-    pub(crate) fn write(self, container: Container, name: &str) -> Result<Written, String> {
+    pub fn write(self, container: Container, name: &str) -> Result<Written, String> {
         write(self.root, self.bin, container, name)
     }
 }
 
 /// An accessor over `stored`, appended to `root` and its buffer `bin` in a view of its own.
-pub(crate) fn append(
+pub fn append(
     root: &mut Root,
     bin: &mut Vec<u8>,
     stored: &Stored<'_>,
@@ -135,7 +141,7 @@ pub(crate) fn append(
 }
 
 /// `root` and its buffer `bin` as `.gltf`, the buffer named `<name>.bin`, or as `.glb`.
-pub(crate) fn write(
+pub fn write(
     mut root: Root,
     mut bin: Vec<u8>,
     container: Container,
@@ -183,7 +189,7 @@ pub(crate) fn write(
 }
 
 /// The accessor type of `width` values.
-pub(crate) fn vector(width: usize) -> Type {
+pub fn vector(width: usize) -> Type {
     match width {
         1 => Type::Scalar,
         2 => Type::Vec2,
@@ -213,7 +219,7 @@ fn bounds(values: &[f32], width: usize) -> (Option<serde_json::Value>, Option<se
 }
 
 /// `value` as a document's `extras`.
-pub(crate) fn extras(value: &impl Serialize) -> Option<Box<RawValue>> {
+pub fn extras(value: &impl Serialize) -> Option<Box<RawValue>> {
     serde_json::to_string(value)
         .ok()
         .and_then(|text| RawValue::from_string(text).ok())

@@ -322,7 +322,8 @@ fn the_command_writes_the_document_and_prints_its_counts(
 ) {
     let folder = TempDir::new().expect("a temporary folder");
     let file = folder.path().join(input);
-    let bytes = match Kind::of(&file) {
+    let extension = file.extension().unwrap_or_default().to_string_lossy();
+    let bytes = match Kind::of_extension(&extension) {
         Some(Kind::Mesh) => sbc(&[ONE]),
         _ => col(&[0, 1]),
     };

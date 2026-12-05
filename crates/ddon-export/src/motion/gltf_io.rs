@@ -14,7 +14,7 @@ fn refused(why: impl std::fmt::Display) -> MotionError {
 }
 
 /// The model document and its one buffer's bytes.
-pub(crate) fn open(model: &ModelDocument<'_>) -> Result<(Root, Vec<u8>), MotionError> {
+pub fn open(model: &ModelDocument<'_>) -> Result<(Root, Vec<u8>), MotionError> {
     let (json, blob) = if model.document.starts_with(b"glTF") {
         let glb = gltf::binary::Glb::from_slice(model.document).map_err(refused)?;
         (
@@ -38,7 +38,7 @@ pub(crate) fn open(model: &ModelDocument<'_>) -> Result<(Root, Vec<u8>), MotionE
 }
 
 /// Every image URI that is a relative path, with `prefix` before it.
-pub(crate) fn prefix_images(root: &mut Root, prefix: &str) {
+pub fn prefix_images(root: &mut Root, prefix: &str) {
     if prefix.is_empty() {
         return;
     }
@@ -53,10 +53,10 @@ pub(crate) fn prefix_images(root: &mut Root, prefix: &str) {
 }
 
 /// The name of the node that carries the placement.
-pub(crate) const ROOT_MOTION: &str = "root_motion";
+pub const ROOT_MOTION: &str = "root_motion";
 
 /// A node [`ROOT_MOTION`] whose children are `nodes`, which take its place in the scene.
-pub(crate) fn root_motion(root: &mut Root, nodes: &[usize]) -> usize {
+pub fn root_motion(root: &mut Root, nodes: &[usize]) -> usize {
     let index = |node: usize| Index::<Node>::new(u32::try_from(node).unwrap_or(u32::MAX));
     let motion = root.push(Node {
         name: Some(ROOT_MOTION.to_owned()),
@@ -86,7 +86,7 @@ pub(crate) fn root_motion(root: &mut Root, nodes: &[usize]) -> usize {
 }
 
 /// The accessors appended to a document's buffer.
-pub(crate) struct Accessors<'a> {
+pub struct Accessors<'a> {
     root: &'a mut Root,
     bin: &'a mut Vec<u8>,
     /// The time accessors by their frames.
@@ -94,7 +94,7 @@ pub(crate) struct Accessors<'a> {
 }
 
 impl<'a> Accessors<'a> {
-    pub(crate) fn new(root: &'a mut Root, bin: &'a mut Vec<u8>) -> Self {
+    pub fn new(root: &'a mut Root, bin: &'a mut Vec<u8>) -> Self {
         Self {
             root,
             bin,
@@ -102,7 +102,7 @@ impl<'a> Accessors<'a> {
         }
     }
 
-    pub(crate) fn root(&mut self) -> &mut Root {
+    pub fn root(&mut self) -> &mut Root {
         self.root
     }
 
@@ -116,12 +116,12 @@ impl<'a> Accessors<'a> {
     }
 
     /// An accessor of `values`, `width` floats to an element.
-    pub(crate) fn floats(&mut self, values: &[f32], width: usize) -> Index<Accessor> {
+    pub fn floats(&mut self, values: &[f32], width: usize) -> Index<Accessor> {
         self.push(values, width, false)
     }
 
     /// The times of the frames `frames`, shared by every sampler keyed at them.
-    pub(crate) fn times(&mut self, frames: &[u32]) -> Index<Accessor> {
+    pub fn times(&mut self, frames: &[u32]) -> Index<Accessor> {
         if let Some(index) = self.times.get(frames) {
             return *index;
         }
@@ -132,19 +132,19 @@ impl<'a> Accessors<'a> {
     }
 
     /// The times of the frames 0 to `count − 1`.
-    pub(crate) fn frame_times(&mut self, count: usize) -> Index<Accessor> {
+    pub fn frame_times(&mut self, count: usize) -> Index<Accessor> {
         let frames: Vec<u32> = (0..u32::try_from(count).unwrap_or(u32::MAX)).collect();
         self.times(&frames)
     }
 
     /// `animation`, and its index.
-    pub(crate) fn push_animation(&mut self, animation: Animation) -> usize {
+    pub fn push_animation(&mut self, animation: Animation) -> usize {
         self.root.push(animation).value()
     }
 
     /// A channel of `keyed`'s node's `path` over `values`, keyed at its times, added to
     /// `animation`.
-    pub(crate) fn channel(
+    pub fn channel(
         &mut self,
         animation: &mut Animation,
         keyed: Keyed,
@@ -178,18 +178,18 @@ impl<'a> Accessors<'a> {
 
 /// The node a channel drives and the times of its keys.
 #[derive(Clone, Copy)]
-pub(crate) struct Keyed {
-    pub(crate) times: Index<Accessor>,
-    pub(crate) node: usize,
+pub struct Keyed {
+    pub times: Index<Accessor>,
+    pub node: usize,
 }
 
 /// The time of `frame`, at [`ddon_client::pose::FRAMES_PER_SECOND`].
-pub(crate) fn seconds(frame: u32) -> f32 {
+pub fn seconds(frame: u32) -> f32 {
     super::frames::frame_value(frame) / ddon_client::pose::FRAMES_PER_SECOND
 }
 
 /// The document as `.gltf` (and its `.bin` buffer, named after `name`) or `.glb`.
-pub(crate) fn finish(
+pub fn finish(
     root: Root,
     bin: Vec<u8>,
     container: Container,
@@ -202,15 +202,15 @@ pub(crate) fn finish(
 
 /// One channel's keys: each key's time and value.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Keys {
-    pub(crate) times: Vec<f32>,
-    pub(crate) values: Vec<[f32; 4]>,
+pub struct Keys {
+    pub times: Vec<f32>,
+    pub values: Vec<[f32; 4]>,
 }
 
 impl Keys {
     /// The value at `time`: the key at that time, or the two around it interpolated (a rotation
     /// normalised); before the first key the first, after the last the last.
-    pub(crate) fn at(&self, time: f32, rotation: bool) -> Option<[f32; 4]> {
+    pub fn at(&self, time: f32, rotation: bool) -> Option<[f32; 4]> {
         let after = self.times.iter().position(|&t| t >= time);
         match after {
             None => self.values.last().copied(),
@@ -244,18 +244,18 @@ impl Keys {
 }
 
 /// A document's animations by name, each its channels' keys by node and path.
-pub(crate) type Channels = BTreeMap<String, BTreeMap<(usize, PathKey), Keys>>;
+pub type Channels = BTreeMap<String, BTreeMap<(usize, PathKey), Keys>>;
 
 /// A channel's path, ordered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum PathKey {
+pub enum PathKey {
     Translation,
     Rotation,
     Scale,
 }
 
 impl PathKey {
-    pub(crate) const fn of(property: Property) -> Option<Self> {
+    pub const fn of(property: Property) -> Option<Self> {
         match property {
             Property::Translation => Some(Self::Translation),
             Property::Rotation => Some(Self::Rotation),
@@ -266,7 +266,7 @@ impl PathKey {
 }
 
 /// The animations of the document `bytes`, its buffers by URI from `buffer`.
-pub(crate) fn channels(
+pub fn channels(
     bytes: &[u8],
     buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Channels, MotionError> {
@@ -274,13 +274,13 @@ pub(crate) fn channels(
 }
 
 /// A document read back: each node's name, by its index, and the animations' channels.
-pub(crate) struct Read {
-    pub(crate) names: Vec<Option<String>>,
-    pub(crate) animations: Channels,
+pub struct Read {
+    pub names: Vec<Option<String>>,
+    pub animations: Channels,
 }
 
 /// The node names and animations of the document `bytes`, its buffers by URI from `buffer`.
-pub(crate) fn read(
+pub fn read(
     bytes: &[u8],
     buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Read, MotionError> {
