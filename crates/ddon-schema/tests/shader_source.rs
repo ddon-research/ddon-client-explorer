@@ -1,0 +1,290 @@
+//! A function's statement tree read from the bytes its object is kept as and written as HLSL:
+//! each row builds one synthetic function `f(float a, float b, float c)` whose body returns
+//! one postfix expression, in the PC and the PS4 layouts, and checks the text.
+
+use ddon_schema::Layout;
+use ddon_schema::Text;
+use ddon_schema::shader::{
+    Attribute, Effect, Expression, FUNCTION, Kept, Object, ObjectBody, Sequence, Statement,
+    intrinsic_name,
+};
+use rstest::rstest;
+
+/// A local: `cbuffer` 0, `variable` at bit 20.
+const fn local(index: u32) -> u32 {
+    1 | (index << 20)
+}
+
+/// An operator with its `argument_num` left 0.
+const fn op(optype: u32) -> u32 {
+    2 | (optype << 16)
+}
+
+/// An intrinsic call of `arguments` operands.
+const fn intrinsic(id: u32, arguments: u32) -> u32 {
+    7 | (arguments << 4) | (id << 16)
+}
+
+/// A float scalar immediate at `offset`: `SEQUENCE_TYPE` 4, scalar, float, one column, one row.
+const fn float_immediate(offset: u32) -> u32 {
+    0x0001_1124 | (offset << 20)
+}
+
+/// A system sequence of `kind`.
+const fn system(kind: u32) -> u32 {
+    0xc | (kind << 4)
+}
+
+/// A subscript of `components` (each 0..16) of a value of `cols` and `rows`.
+fn subscript(components: &[u32], cols: u32, rows: u32) -> u32 {
+    let mut word = 3 | (u32::try_from(components.len()).unwrap_or(0) << 4);
+    for (slot, component) in (0u32..).zip(components) {
+        word |= component << (8 + 4 * slot);
+    }
+    word | (cols << 24) | (rows << 28)
+}
+
+/// A call of the effect's function object `object`.
+const fn call(object: u32, arguments: u32) -> u32 {
+    5 | (arguments << 4) | (object << 16)
+}
+
+/// The string pool: a NUL at 0, then each name once.
+const NAMES: [&str; 5] = ["f", "a", "b", "c", "g"];
+
+fn pool() -> Vec<u8> {
+    let mut pool = vec![0];
+    for name in NAMES {
+        pool.extend_from_slice(name.as_bytes());
+        pool.push(0);
+    }
+    pool
+}
+
+fn name_offset(name: &str) -> u32 {
+    let mut at = 1;
+    for each in NAMES {
+        if each == name {
+            return at;
+        }
+        at += u32::try_from(each.len()).unwrap_or(0) + 1;
+    }
+    0
+}
+
+/// Writes words and pointers in `layout`.
+struct Bytes {
+    layout: Layout,
+    bytes: Vec<u8>,
+}
+
+impl Bytes {
+    fn word(&mut self, word: u32) {
+        self.bytes.extend_from_slice(&word.to_le_bytes());
+    }
+
+    fn pointer(&mut self, pointer: u32) {
+        self.word(pointer);
+        if self.layout == Layout::Ps4 {
+            self.word(0);
+        }
+    }
+
+    /// A statement's first word and, in the PS4 layout, its padding.
+    fn head(&mut self, word: u32) {
+        self.word(word);
+        if self.layout == Layout::Ps4 {
+            self.word(0);
+        }
+    }
+
+    /// `nDraw::VARIABLE`: a float scalar named `name`.
+    fn float_variable(&mut self, name: &str) {
+        self.pointer(name_offset(name));
+        self.word((2 << 19) | (1 << 22));
+        self.word(1 | (1 << 4) | (1 << 8) | (1 << 20));
+        self.pointer(0);
+        self.word(0);
+        if self.layout == Layout::Ps4 {
+            self.word(0);
+        }
+        self.pointer(0);
+        self.pointer(0);
+    }
+}
+
+/// `nDraw::OBJECT`'s width: where the kept bytes start.
+const fn object_width(layout: Layout) -> u32 {
+    match layout {
+        Layout::Pc => 0x18,
+        Layout::Ps4 => 0x28,
+    }
+}
+
+/// The function `name`: three float arguments, `immediates`, and a block returning the
+/// expression of `sequences`; its kept bytes start at file offset `at`.
+fn function(layout: Layout, name: &str, at: u64, sequences: &[u32], immediates: &[u32]) -> Object {
+    let base = u32::try_from(at).unwrap_or(0) + object_width(layout);
+    let (pointer, variable, head) = match layout {
+        Layout::Pc => (4, 0x1c, 4),
+        Layout::Ps4 => (8, 0x30, 8),
+    };
+    let header = if layout == Layout::Ps4 { 0x10 } else { 0xc };
+    let ret = header + 5 * pointer;
+    let locals = ret + variable;
+    let immediates_at = locals + 3 * variable;
+    let block = immediates_at + 4 * u32::try_from(immediates.len()).unwrap_or(0);
+    let ret_statement = block + head + pointer;
+    let expression = ret_statement + head + pointer;
+    let mut bytes = Bytes {
+        layout,
+        bytes: Vec::new(),
+    };
+    bytes.word(3 | (3 << 8) | (u32::try_from(immediates.len()).unwrap_or(0) << 20));
+    bytes.word(0);
+    bytes.word(0);
+    if layout == Layout::Ps4 {
+        bytes.word(0);
+    }
+    for pointer in [locals, immediates_at, block, 0, 0] {
+        bytes.pointer(if pointer == 0 { 0 } else { base + pointer });
+    }
+    bytes.float_variable("");
+    for argument in ["a", "b", "c"] {
+        bytes.float_variable(argument);
+    }
+    for immediate in immediates {
+        bytes.word(*immediate);
+    }
+    bytes.head(1 | (1 << 16));
+    bytes.pointer(base + ret_statement);
+    bytes.head(11);
+    bytes.pointer(base + expression);
+    bytes.head(3 | (u32::try_from(sequences.len()).unwrap_or(0) << 4));
+    for sequence in sequences {
+        bytes.word(*sequence);
+    }
+    Object {
+        name: Some(Text::Utf8(name.to_owned())),
+        sname: None,
+        kind: FUNCTION,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Kept(Kept {
+            layout,
+            at,
+            annotation_num: 0,
+            annotations: 0,
+            bytes: bytes.bytes,
+        }),
+    }
+}
+
+/// An effect whose object 1 is `f` returning `sequences`, and object 2 the function `g`.
+fn effect(layout: Layout, sequences: &[u32], immediates: &[u32]) -> Effect {
+    Effect {
+        shader_version: 0,
+        objects: vec![
+            None,
+            Some(function(layout, "f", 0x1000, sequences, immediates)),
+            Some(function(layout, "g", 0x2000, &[local(0)], &[])),
+        ],
+        string_pool: pool(),
+        fill: 0,
+    }
+}
+
+fn returned(text: &str) -> String {
+    format!("float f(float a, float b, float c)\n{{\n    return {text};\n}}\n")
+}
+
+#[rstest]
+#[case::looser_operand_parenthesized(&[local(0), local(1), op(43), local(2), op(42)], &[], "(a + b) * c")]
+#[case::tighter_operand_bare(&[local(0), local(1), local(2), op(42), op(43)], &[], "a + b * c")]
+#[case::left_to_left_bare(&[local(0), local(1), op(45), local(2), op(45)], &[], "a - b - c")]
+#[case::right_operand_of_a_tie(&[local(0), local(1), local(2), op(45), op(45)], &[], "a - (b - c)")]
+#[case::assignment_groups_right(&[local(0), local(1), local(2), op(61), op(61)], &[], "a = b = c")]
+#[case::prefix_minus(&[local(0), local(1), op(43), op(152)], &[], "-(a + b)")]
+#[case::postfix_increment(&[local(0), op(143)], &[], "a++")]
+#[case::conditional(&[local(0), local(1), local(2), op(58), op(63)], &[], "a ? b : c")]
+#[case::intrinsic_of_two(&[local(0), local(1), intrinsic(45, 2)], &[], "max(a, b)")]
+#[case::intrinsic_of_one(&[local(0), intrinsic(2, 1)], &[], "abs(a)")]
+#[case::float_one(&[system(11), local(0), op(43)], &[], "1.0 + a")]
+#[case::float_zero(&[system(12)], &[], "0.0")]
+#[case::immediate(&[float_immediate(0), local(0), op(42)], &[0x4000_0000], "2.0 * a")]
+#[case::negative_immediate(&[local(0), float_immediate(0), op(42)], &[0xbf80_0000], "a * -1.0")]
+#[case::vector_swizzle(&[local(0), subscript(&[0, 0, 1], 1, 1)], &[], "a.xxy")]
+#[case::matrix_element(&[local(0), subscript(&[1, 6], 4, 4)], &[], "a._m01_m12")]
+#[case::call(&[local(1), call(2, 1)], &[], "g(b)")]
+fn a_return_expression_is_written_as_hlsl(
+    #[values(Layout::Pc, Layout::Ps4)] layout: Layout,
+    #[case] sequences: &[u32],
+    #[case] immediates: &[u32],
+    #[case] text: &str,
+) {
+    let sources = effect(layout, sequences, immediates).function_sources();
+    let source = sources[&1].as_ref().expect("the function writes");
+    assert_eq!(source.text, returned(text));
+    assert_eq!(source.unresolved, Vec::<String>::new());
+}
+
+#[rstest]
+#[case::too_few_operands(&[local(0), op(43)], "takes 2 operands")]
+#[case::no_value(&[], "leaves no value")]
+#[case::unknown_operator(&[local(0), local(1), op(7)], "operator 7 is not in OP_INFO")]
+#[case::absent_local(&[local(9)], "variable 9 of object 0 is absent")]
+#[case::call_of_no_function(&[call(0, 0)], "call 0 names no function")]
+fn an_expression_that_does_not_write_is_refused_naming_its_node(
+    #[case] sequences: &[u32],
+    #[case] why: &str,
+) {
+    let sources = effect(Layout::Pc, sequences, &[]).function_sources();
+    let refusal = sources[&1].as_ref().expect_err("the function is refused");
+    assert!(refusal.to_string().contains(why), "{refusal}");
+}
+
+#[test]
+fn the_tree_reads_as_a_block_returning_the_sequences_in_postfix_order() {
+    let sequences = [local(0), local(1), op(43)];
+    let bodies = effect(Layout::Pc, &sequences, &[]).function_bodies();
+    let body = bodies[&1].as_ref().expect("the body reads");
+    assert_eq!(body.arguments, 3);
+    assert_eq!(body.locals.len(), 3);
+    let returned = Expression {
+        sequences: vec![
+            Sequence::Variable {
+                cbuffer: 0,
+                variable: 0,
+            },
+            Sequence::Variable {
+                cbuffer: 0,
+                variable: 1,
+            },
+            Sequence::Operator {
+                arguments: 0,
+                operator: 43,
+            },
+        ],
+    };
+    assert_eq!(
+        body.statement,
+        Some(Statement::Block {
+            attribute: Attribute::default(),
+            statements: vec![Statement::Return(Some(returned))],
+        })
+    );
+}
+
+#[rstest]
+#[case::first_unnamed(1, None)]
+#[case::abs(2, Some("abs"))]
+#[case::max(45, Some("max"))]
+#[case::sample(96, Some("Sample"))]
+#[case::last(109, Some("RestartStrip"))]
+#[case::zero(0, None)]
+#[case::past_the_table(110, None)]
+fn intrinsics_are_named_from_function_info(#[case] id: u16, #[case] name: Option<&str>) {
+    assert_eq!(intrinsic_name(id), name);
+}
