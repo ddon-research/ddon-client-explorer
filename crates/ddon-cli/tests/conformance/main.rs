@@ -33,4 +33,5 @@ families!(
     dependencies,
     stage_deps,
     gui_deps,
+    gui_render,
 );
