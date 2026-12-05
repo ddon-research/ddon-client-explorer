@@ -28,6 +28,7 @@ mod scene;
 mod shader;
 mod sound;
 mod stage;
+mod text_form;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod texture;
 
@@ -44,8 +45,7 @@ use std::path::PathBuf;
 pub mod camera;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
-pub mod document;
+pub use ddon_export::document;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod fields;
 pub mod modding;

@@ -32,6 +32,10 @@ serde.workspace = true
 thiserror.workspace = true
 zlib-bitexact-rs.workspace = true
 
+[features]
+# The schema's documents, with the enricher naming their values.
+document = ["ddon-schema/document"]
+
 [dev-dependencies]
 crc.workspace = true
 rstest.workspace = true

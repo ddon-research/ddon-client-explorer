@@ -20,4 +20,4 @@ symphonia-codec-adpcm	ddon-cli
 symphonia-format-ogg	ddon-cli
 symphonia-codec-vorbis	ddon-cli
 bmfont_rs	ddon-cli
-serde-saphyr	ddon-cli
+serde-saphyr	ddon-schema ddon-cli

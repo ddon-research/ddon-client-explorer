@@ -291,9 +291,14 @@ fn the_schema_touches_no_file_system_environment_or_process(
     );
 }
 
-/// The library crates whose public API names no file-system path: the schema, the client and
-/// the client's ports.
-const PATHLESS: [&str; 3] = ["ddon-schema", "ddon-client", "ddon-client-api"];
+/// The library crates whose public API names no file-system path: the schema, the client, the
+/// client's ports and the export.
+const PATHLESS: [&str; 4] = [
+    "ddon-schema",
+    "ddon-client",
+    "ddon-client-api",
+    "ddon-export",
+];
 
 /// Each `.rs` file under `package`'s `src`, with its text.
 fn sources(package: &Package) -> Vec<(String, String)> {
@@ -393,6 +398,11 @@ fn a_pathless_api_passes(#[case] source: &str) {
 #[case::the_client("ddon-client", "use std::fs;", true)]
 #[case::the_schema("ddon-schema", "fn f() { let _ = std::fs::read(\"a\"); }", true)]
 #[case::the_ports("ddon-client-api", "fn f(_: std::fs::File) {}", true)]
+#[case::the_export(
+    "ddon-export",
+    "fn f() { let _ = std::fs::write(\"a\", b\"\"); }",
+    true
+)]
 #[case::the_folder_s_adapter(FS_CRATE, "use std::fs;", false)]
 #[case::no_file_system("ddon-client", "use std::io::Read;", false)]
 fn a_planted_file_system_use_fails_outside_ddon_client_fs(
@@ -427,6 +437,8 @@ fn ports_planted(from: &str, to: &str) -> Vec<Package> {
         "ddon-client-api",
         "ddon-client",
         "ddon-client-fs",
+        "ddon-export",
+        "ddon-cli",
     ]
     .into_iter()
     .map(package)
@@ -447,6 +459,43 @@ fn the_client_api_depends_only_on_the_schema_api(#[case] to: &str, #[case] refus
             .iter()
             .any(|violation| violation.rule == ALLOWED_EDGES && violation.what.contains(&edge)),
         refused,
+        "{found:?}"
+    );
+}
+
+#[rstest]
+#[case::the_client("ddon-client", false)]
+#[case::the_ports("ddon-client-api", false)]
+#[case::the_folder("ddon-client-fs", true)]
+#[case::the_command_line("ddon-cli", true)]
+fn the_export_reads_the_client_through_its_ports_never_the_folder(
+    #[case] to: &str,
+    #[case] refused: bool,
+) {
+    let found = allowed_edges(&tables(), &ports_planted("ddon-export", to));
+    let edge = format!("ddon-export -> {to}");
+    assert_eq!(
+        found
+            .iter()
+            .any(|violation| violation.rule == ALLOWED_EDGES && violation.what.contains(&edge)),
+        refused,
+        "{found:?}"
+    );
+}
+
+#[rstest]
+#[case::the_file_system("use std::fs;", "std::fs")]
+#[case::the_environment("fn f() { let _ = std::env::var(\"A\"); }", "std::env::var")]
+#[case::a_process("fn f(_: std::process::Command) {}", "std::process::Command")]
+fn the_export_touches_no_file_system_environment_or_process(
+    #[case] source: &str,
+    #[case] path: &str,
+) {
+    assert!(crates_of(&tables(), Layer::Pure).contains(&"ddon-export"));
+    let found = pure_source("crates/ddon-export/src/lib.rs", source).expect("the source parses");
+    assert!(
+        found.iter().any(|violation| violation.rule == PURE_SOURCES
+            && violation.what.ends_with(&format!("names {path}"))),
         "{found:?}"
     );
 }

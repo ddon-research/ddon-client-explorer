@@ -326,6 +326,10 @@ pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + 
 pub fn ddon_client::enrich::Enricher<R>::enrich_file<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_client::enrich::Enrichment
 pub fn ddon_client::enrich::Enricher<R>::new(R, core::option::Option<ddon_client::enrich::Translation>) -> Self
 pub fn ddon_client::enrich::Enricher<R>::with_resources(self, ddon_client::enrich::Resources) -> Self
+impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_schema::document::Enrich for ddon_client::enrich::Enricher<R>
+pub type ddon_client::enrich::Enricher<R>::Named = ddon_client::enrich::Named
+pub type ddon_client::enrich::Enricher<R>::Unnamed = ddon_client::enrich::Unnamed
+pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<ddon_client::enrich::Named, ddon_client::enrich::Unnamed>
 pub struct ddon_client::enrich::Enrichment
 pub ddon_client::enrich::Enrichment::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::enrich::Named>
 pub ddon_client::enrich::Enrichment::unnamed: alloc::vec::Vec<ddon_client::enrich::Unnamed>

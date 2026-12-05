@@ -1575,6 +1575,68 @@ impl ddon_schema_api::core::fields::FieldTable for ddon_schema::deform_weight_ma
 pub fn ddon_schema::deform_weight_map::SoftBody::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub const ddon_schema::deform_weight_map::LEVEL_COUNT: ddon_schema_api::Error
 pub const ddon_schema::deform_weight_map::TEX_W: u32
+pub mod ddon_schema::document
+pub enum ddon_schema::document::DocumentError
+pub ddon_schema::document::DocumentError::Family
+pub ddon_schema::document::DocumentError::Family::class: alloc::string::String
+pub ddon_schema::document::DocumentError::Family::data: &'static str
+pub ddon_schema::document::DocumentError::Family::family: &'static str
+pub ddon_schema::document::DocumentError::Json(serde_json::error::Error)
+pub ddon_schema::document::DocumentError::PixelsLength
+pub ddon_schema::document::DocumentError::PixelsLength::expected: usize
+pub ddon_schema::document::DocumentError::PixelsLength::found: usize
+pub ddon_schema::document::DocumentError::PixelsName(alloc::string::String)
+pub ddon_schema::document::DocumentError::PixelsRead
+pub ddon_schema::document::DocumentError::PixelsRead::error: core::io::error::Error
+pub ddon_schema::document::DocumentError::PixelsRead::file: alloc::string::String
+pub ddon_schema::document::DocumentError::Schema(ddon_schema_api::Error)
+pub ddon_schema::document::DocumentError::UnknownClass(alloc::string::String)
+pub ddon_schema::document::DocumentError::Yaml(alloc::string::String)
+pub enum ddon_schema::document::Plain
+impl ddon_schema::document::Enrich for ddon_schema::document::Plain
+pub type ddon_schema::document::Plain::Named = ddon_schema::document::Plain
+pub type ddon_schema::document::Plain::Unnamed = ddon_schema::document::Plain
+pub fn ddon_schema::document::Plain::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<Self, Self>
+pub enum ddon_schema::document::TextForm
+pub ddon_schema::document::TextForm::Json
+pub ddon_schema::document::TextForm::Yaml
+impl ddon_schema::document::TextForm
+pub const fn ddon_schema::document::TextForm::extension(self) -> &'static str
+pub fn ddon_schema::document::TextForm::of_extension(&str) -> core::option::Option<Self>
+pub struct ddon_schema::document::Enriched<N, U>
+pub ddon_schema::document::Enriched::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, N>
+pub ddon_schema::document::Enriched::unnamed: alloc::vec::Vec<U>
+pub struct ddon_schema::document::Exported<U>
+pub ddon_schema::document::Exported::document: alloc::vec::Vec<u8>
+pub ddon_schema::document::Exported::named: usize
+pub ddon_schema::document::Exported::pixels: core::option::Option<alloc::vec::Vec<u8>>
+pub ddon_schema::document::Exported::unnamed: alloc::vec::Vec<U>
+pub struct ddon_schema::document::Imported
+pub ddon_schema::document::Imported::bytes: alloc::vec::Vec<u8>
+pub ddon_schema::document::Imported::class: &'static str
+pub ddon_schema::document::Imported::layout: ddon_schema_api::Layout
+pub struct ddon_schema::document::Views<'a, E>
+pub ddon_schema::document::Views::effect: core::option::Option<&'a ddon_schema::shader::Effect>
+pub ddon_schema::document::Views::enricher: core::option::Option<&'a E>
+pub ddon_schema::document::Views::file: core::option::Option<&'a str>
+impl<E> core::clone::Clone for ddon_schema::document::Views<'_, E>
+pub fn ddon_schema::document::Views<'_, E>::clone(&self) -> Self
+impl<E> core::default::Default for ddon_schema::document::Views<'_, E>
+pub fn ddon_schema::document::Views<'_, E>::default() -> Self
+impl<E> core::marker::Copy for ddon_schema::document::Views<'_, E>
+pub trait ddon_schema::document::Enrich
+pub type ddon_schema::document::Enrich::Named: serde_core::ser::Serialize + schemars::JsonSchema
+pub type ddon_schema::document::Enrich::Unnamed
+pub fn ddon_schema::document::Enrich::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<Self::Named, Self::Unnamed>
+impl ddon_schema::document::Enrich for ddon_schema::document::Plain
+pub type ddon_schema::document::Plain::Named = ddon_schema::document::Plain
+pub type ddon_schema::document::Plain::Unnamed = ddon_schema::document::Plain
+pub fn ddon_schema::document::Plain::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<Self, Self>
+pub fn ddon_schema::document::export(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str) -> core::result::Result<ddon_schema::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_schema::document::export_named(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_schema::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_schema::document::export_viewed<E: ddon_schema::document::Enrich>(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::build::ClientBuild, ddon_schema::document::TextForm, &str, &ddon_schema::document::Views<'_, E>) -> core::result::Result<ddon_schema::document::Exported<<E as ddon_schema::document::Enrich>::Unnamed>, ddon_schema::document::DocumentError>
+pub fn ddon_schema::document::import(&[u8], ddon_schema::document::TextForm, core::option::Option<ddon_schema_api::Layout>, impl core::ops::function::FnOnce(&str) -> core::io::error::Result<alloc::vec::Vec<u8>>) -> core::result::Result<ddon_schema::document::Imported, ddon_schema::document::DocumentError>
+pub fn ddon_schema::document::json_schemas<E: ddon_schema::document::Enrich>() -> alloc::collections::btree::map::BTreeMap<&'static str, serde_json::value::Value>
 pub mod ddon_schema::dti
 pub struct ddon_schema::dti::DtiClass
 pub ddon_schema::dti::DtiClass::extension: &'static str

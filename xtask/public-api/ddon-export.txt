@@ -1,0 +1,14 @@
+pub mod ddon_export
+pub mod ddon_export::document
+pub use ddon_export::document::DocumentError
+pub use ddon_export::document::Imported
+pub use ddon_export::document::TextForm
+pub use ddon_export::document::import
+pub fn ddon_export::document::export(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str) -> core::result::Result<ddon_export::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_export::document::export_named(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_export::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_export::document::export_viewed(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::build::ClientBuild, ddon_schema::document::TextForm, &str, &ddon_export::document::Views<'_>) -> core::result::Result<ddon_export::document::Exported, ddon_schema::document::DocumentError>
+pub fn ddon_export::document::json_schemas() -> alloc::collections::btree::map::BTreeMap<&'static str, serde_json::value::Value>
+pub type ddon_export::document::ClientEnricher = ddon_client::enrich::Enricher<ddon_export::document::ClientReader>
+pub type ddon_export::document::ClientReader = alloc::boxed::Box<(dyn core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync)>
+pub type ddon_export::document::Exported = ddon_schema::document::Exported<ddon_client::enrich::Unnamed>
+pub type ddon_export::document::Views<'a> = ddon_schema::document::Views<'a, ddon_export::document::ClientEnricher>

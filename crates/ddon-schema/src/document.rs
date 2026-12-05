@@ -18,47 +18,47 @@
 //! subresource's length, under the texture's version: a reader of the document gets the
 //! header's values without megabytes of numbers, and the pixels stay a binary file. A texture
 //! of a version with no layout keeps its bytes in the document and has no sidecar. A float
-//! keeps its bits ([`ddon_client`]'s `float` form: a finite value as a number, an infinity or a
+//! keeps its bits (the schema's `float` form: a finite value as a number, an infinity or a
 //! NaN as a string of its bits).
 //!
 //! An rMaterial's document exported with an effect file also holds `named`: each material's
-//! states named by it ([`ddon_client::material::NamedMaterial`]), or why they are not. It is a
-//! view of `data`, which the import ignores.
+//! states named by it ([`NamedMaterial`]), or why they are not. It is a view of `data`, which
+//! the import ignores.
 //!
-//! A document exported with enrichment also holds `enriched`: what each stage number and each
-//! quest, item, NPC, enemy, job, area, spot or land id among its values stands for
-//! ([`ddon_client::enrich::Named`]), keyed by the value's place as the import names a value it
-//! refuses (`data.tbl2.event_param.V18.records[0].stage`). It too is a view the import ignores.
+//! A document exported with an [`Enrich`] also holds `enriched`: what the values stand for, as
+//! the enricher names them, keyed by the value's place as the import names a value it refuses
+//! (`data.tbl2.event_param.V18.records[0].stage`). It too is a view the import ignores, and its
+//! schema is the enricher's [`Enrich::Named`].
 
 mod schema;
 
 pub use schema::json_schemas;
 
-use clap::ValueEnum;
-use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
-use ddon_client::core::ReadContext;
-use ddon_client::core::{Family, Resource, Rest};
-use ddon_client::enrich::{Enricher, Named, Unnamed};
-use ddon_client::material::{EffectNames, Material, NamedMaterial};
-use ddon_client::shader::Effect;
-use ddon_client::texture::{Header, Image, ShFactor, Texture};
-use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
+use crate::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
+use crate::core::ReadContext;
+use crate::core::{Family, Resource, Rest};
+use crate::material::{EffectNames, Material, NamedMaterial};
+use crate::shader::Effect;
+use crate::texture::{Header, Image, ShFactor, Texture};
+use crate::{BuildNumber, ClientBuild, Layout, Platform};
 use schemars::JsonSchema;
-use serde::de::Error as _;
+use serde::de::{Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::io;
-use std::path::Path;
 
 /// The text a document is written in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextForm {
+    /// JSON, written pretty with a line end after it.
     Json,
+    /// YAML.
     Yaml,
 }
 
 impl TextForm {
     /// The extension a document of this form has.
+    #[must_use]
     pub const fn extension(self) -> &'static str {
         match self {
             Self::Json => "json",
@@ -66,10 +66,11 @@ impl TextForm {
         }
     }
 
-    /// The form a document's extension names (`json`, `yaml` or `yml`, without case).
-    pub fn of(path: &Path) -> Option<Self> {
-        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-        match extension.as_str() {
+    /// The form a document's extension names (`json`, `yaml` or `yml`, without case), given
+    /// without its dot.
+    #[must_use]
+    pub fn of_extension(extension: &str) -> Option<Self> {
+        match extension.to_ascii_lowercase().as_str() {
             "json" => Some(Self::Json),
             "yaml" | "yml" => Some(Self::Yaml),
             _ => None,
@@ -77,36 +78,105 @@ impl TextForm {
     }
 }
 
+/// What names a document's values beside them: the names go to the document's `enriched`
+/// section, those it found no name for back to the caller.
+pub trait Enrich {
+    /// A value's name, as the document's `enriched` section holds it.
+    type Named: Serialize + JsonSchema;
+    /// A value it found no name for.
+    type Unnamed;
+
+    /// The names of the values of `data`, a document's values of the class `class` whose
+    /// file is `file` (its path in the client folder with `/` separators, where known), each
+    /// keyed by its place under `root`.
+    fn enrich<T: Serialize + ?Sized>(
+        &self,
+        class: &str,
+        file: Option<&str>,
+        data: &T,
+        root: &str,
+    ) -> Enriched<Self::Named, Self::Unnamed>;
+}
+
+/// What an [`Enrich`] found: each named value by its place, and those it found no name for.
+pub struct Enriched<N, U> {
+    /// Each named value, by its place in the document.
+    pub named: BTreeMap<String, N>,
+    /// The values it found no name for.
+    pub unnamed: Vec<U>,
+}
+
+/// The enrichment a plain document has: none. It names nothing, and has no value.
+#[derive(Debug, Clone, Copy, Serialize, JsonSchema)]
+pub enum Plain {}
+
+impl Enrich for Plain {
+    type Named = Self;
+    type Unnamed = Self;
+
+    fn enrich<T: Serialize + ?Sized>(
+        &self,
+        _class: &str,
+        _file: Option<&str>,
+        _data: &T,
+        _root: &str,
+    ) -> Enriched<Self, Self> {
+        match *self {}
+    }
+}
+
 /// Why a file did not export, or a document did not import.
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
+    /// The schema refused the file or the values.
     #[error(transparent)]
-    Schema(#[from] ddon_client::Error),
+    Schema(#[from] crate::Error),
+    /// The JSON did not write or read.
     #[error("the JSON: {0}")]
     Json(#[from] serde_json::Error),
+    /// The YAML did not write or read.
     #[error("the YAML: {0}")]
     Yaml(String),
+    /// The document names a class the schema does not read.
     #[error("no class `{0}` is one the schema reads")]
     UnknownClass(String),
+    /// The document's values are of another family than its class.
     #[error("class {class} is {family}, not the document's `{data}`")]
     Family {
+        /// The document's class.
         class: String,
+        /// The class's family.
         family: &'static str,
+        /// The family the document's values are under.
         data: &'static str,
     },
+    /// The pixels' file the document names is not a bare file name.
     #[error("the pixels' file `{0}` is not a file name beside the document")]
     PixelsName(String),
+    /// The pixels' file did not read.
     #[error("the pixels' file `{file}`: {error}")]
-    PixelsRead { file: String, error: io::Error },
+    PixelsRead {
+        /// The file's name.
+        file: String,
+        /// Why it did not read.
+        error: io::Error,
+    },
+    /// The pixels' file is not as long as the document's lengths add up to.
     #[error("the pixels' file holds {found} bytes, not the {expected} the lengths add up to")]
-    PixelsLength { found: usize, expected: usize },
+    PixelsLength {
+        /// The file's length.
+        found: usize,
+        /// The lengths' sum.
+        expected: usize,
+    },
 }
 
 /// A document: the class, the layout its file was read in, and the values. A class's schema
-/// describes the document around its own values, with another `D`.
+/// describes the document around its own values, with another `D`; `N` is the enrichment's
+/// name of a value, which the import reads past.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Document<D = Data> {
+struct Document<D = Data, N = IgnoredAny> {
     class: String,
     layout: Layout,
     /// The client build's number the file was read in, `null` where it is not known; a
@@ -121,7 +191,7 @@ struct Document<D = Data> {
     /// What the values' stage numbers and other ids stand for, each by its place in the
     /// document; a view of `data` the import ignores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    enriched: Option<BTreeMap<String, Named>>,
+    enriched: Option<BTreeMap<String, N>>,
 }
 
 /// A material's states named by the effect file, or why they are not.
@@ -241,34 +311,54 @@ struct PixelsFile {
 }
 
 /// An exported file: the document, a texture's pixels for the sidecar file it names, how many
-/// values enrichment named, and those it found no name for.
-pub struct Exported {
+/// values enrichment named, and those it found no name for (of the enricher's type `U`).
+pub struct Exported<U = Plain> {
+    /// The document's text.
     pub document: Vec<u8>,
+    /// A texture's pixels, for the sidecar file the document names.
     pub pixels: Option<Vec<u8>>,
+    /// How many values enrichment named.
     pub named: usize,
-    pub unnamed: Vec<Unnamed>,
+    /// The values enrichment found no name for.
+    pub unnamed: Vec<U>,
 }
 
-/// The client's files as an enricher reads them: by their path in the client folder.
-pub type ClientEnricher = Enricher<ClientReader>;
-
-/// A reader of the client's files by their path in the client folder, `None` for one it does
-/// not have.
-pub type ClientReader = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
-
 /// The views a document holds beside its values: an rMaterial's states named by an effect
-/// file, and the values' names from the client's files.
-#[derive(Clone, Copy, Default)]
-pub struct Views<'a> {
+/// file, and the values' names from the enricher `E`.
+pub struct Views<'a, E = Plain> {
+    /// The effect file an rMaterial's states are named by.
     pub effect: Option<&'a Effect>,
-    pub enricher: Option<&'a ClientEnricher>,
+    /// What names the values.
+    pub enricher: Option<&'a E>,
     /// The document's file, its path in the enricher's client folder with `/` separators: a
     /// class whose message file is named after its own file is named only with it.
     pub file: Option<&'a str>,
 }
 
+impl<E> Clone for Views<'_, E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<E> Copy for Views<'_, E> {}
+
+impl<E> Default for Views<'_, E> {
+    fn default() -> Self {
+        Self {
+            effect: None,
+            enricher: None,
+            file: None,
+        }
+    }
+}
+
 /// The document of `bytes`, a file of `format` in `layout`; a texture's pixels go to
 /// `pixels_file`, a file name beside the document.
+///
+/// # Errors
+///
+/// [`DocumentError`] where the file does not read or the document does not write.
 pub fn export(
     format: &ClassInfo,
     bytes: &[u8],
@@ -280,6 +370,10 @@ pub fn export(
 }
 
 /// [`export`]'s document, with an rMaterial's states named by `effect` when there is one.
+///
+/// # Errors
+///
+/// As [`export`].
 pub fn export_named(
     format: &ClassInfo,
     bytes: &[u8],
@@ -288,7 +382,7 @@ pub fn export_named(
     pixels_file: &str,
     effect: Option<&Effect>,
 ) -> Result<Exported, DocumentError> {
-    let views = Views {
+    let views = Views::<Plain> {
         effect,
         enricher: None,
         file: None,
@@ -302,14 +396,18 @@ pub fn export_named(
 
 /// [`export`]'s document of a file of the client build `build`, with `views` beside its
 /// values.
-pub fn export_viewed(
+///
+/// # Errors
+///
+/// As [`export`].
+pub fn export_viewed<E: Enrich>(
     format: &ClassInfo,
     bytes: &[u8],
     build: ClientBuild,
     form: TextForm,
     pixels_file: &str,
-    views: &Views<'_>,
-) -> Result<Exported, DocumentError> {
+    views: &Views<'_, E>,
+) -> Result<Exported<E::Unnamed>, DocumentError> {
     let layout = build.layout();
     let named = match views.effect {
         Some(effect) => named_view(format, bytes, layout, effect)?,
@@ -331,7 +429,7 @@ pub fn export_viewed(
     let enriched = views
         .enricher
         .map(|enricher| {
-            let enrichment = enricher.enrich_file(format.class, views.file, &data, "data");
+            let enrichment = enricher.enrich(format.class, views.file, &data, "data");
             unnamed = enrichment.unnamed;
             enrichment.named
         })
@@ -365,6 +463,11 @@ pub fn export_viewed(
 
 /// The file a document holds, written in `layout` or, without one, the document's; a
 /// texture's sidecar is read through `pixels`, given its file name.
+///
+/// # Errors
+///
+/// [`DocumentError`] where the document does not read, names a class the schema does not
+/// read, or holds values its class's writer refuses.
 pub fn import(
     document: &[u8],
     form: TextForm,
@@ -431,8 +534,11 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Located<T> {
 
 /// An imported file: its class, the layout it is written in and its bytes.
 pub struct Imported {
+    /// The class.
     pub class: &'static str,
+    /// The layout the file is written in.
     pub layout: Layout,
+    /// The file.
     pub bytes: Vec<u8>,
 }
 
@@ -457,7 +563,9 @@ impl ImageData {
         pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
     ) -> Result<Image, DocumentError> {
         let file = self.pixels.file;
-        let bare = Path::new(&file).file_name().and_then(|name| name.to_str());
+        let bare = std::path::Path::new(&file)
+            .file_name()
+            .and_then(|name| name.to_str());
         if bare != Some(file.as_str()) || file.contains(['/', '\\']) {
             return Err(DocumentError::PixelsName(file));
         }

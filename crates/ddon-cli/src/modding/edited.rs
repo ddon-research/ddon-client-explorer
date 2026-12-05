@@ -4,7 +4,7 @@
 //! `mod build`, and for `mod check` how far the content a built archive holds lies from it.
 
 use super::ModFile;
-use crate::document::{self, TextForm};
+use crate::document;
 use crate::inputs::{has_extension, with_suffix};
 use crate::model::{self, EffectFrom};
 use crate::motion::{self, ImportFiles, Outcome};
@@ -145,7 +145,7 @@ impl Edited {
                 ))
             };
         }
-        if TextForm::of(&path).is_none() {
+        if crate::text_form::form_of(&path).is_none() {
             return Err(
                 "an edited file is a `.json`, `.yaml` or `.yml` document, a `.gltf` or `.glb` \
                  document with its sidecar, or a `.png` image"

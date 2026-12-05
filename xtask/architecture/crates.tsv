@@ -8,6 +8,7 @@ ddon-schema	pure	ddon-schema-api	-
 ddon-client-api	pure	ddon-schema-api	-
 ddon-client	pure	ddon-schema ddon-client-api	-
 ddon-client-fs	adapter	ddon-client	-
-ddon-cli	app	ddon-client ddon-client-fs ddon-render	-
+ddon-export	pure	ddon-client ddon-client-api	-
+ddon-cli	app	ddon-client ddon-client-fs ddon-export ddon-render	-
 xtask	tool	ddon-cli ddon-client ddon-client-fs	-
 ddon-render	adapter	-	-
