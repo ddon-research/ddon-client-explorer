@@ -5,9 +5,9 @@
 use ddon_schema::Layout;
 use ddon_schema::Text;
 use ddon_schema::shader::{
-    Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, Kept, Object,
-    ObjectBody, RESERVED_C0, SAMPLER, STRUCT, Sequence, Statement, TEXTURE, Variable,
-    intrinsic_name,
+    Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, HANDLE_ID_SHIFT,
+    Kept, Object, ObjectBody, PassStage, RESERVED_C0, SAMPLER, STRUCT, Sequence, Stage, Statement,
+    TECHNIQUE, TEXTURE, Variable, intrinsic_name, object_id,
 };
 use ddon_schema::shader_package::key::States;
 use rstest::rstest;
@@ -606,4 +606,57 @@ fn functions_calling_each_other_are_written_once() {
         .program(1, &states)
         .expect("the program writes");
     assert_eq!(program.functions, [2, 1]);
+}
+
+/// The handle of the object named `name`.
+fn handle(name: &str) -> u32 {
+    object_id(name.as_bytes()) << HANDLE_ID_SHIFT
+}
+
+/// A PC technique of one pass whose vertex and pixel stages are `vs` and `ps`.
+fn technique(vs: u32, ps: u32) -> Object {
+    let mut bytes = vec![1, 0, 0, 0];
+    bytes.extend_from_slice(&vs.to_le_bytes());
+    bytes.extend_from_slice(&ps.to_le_bytes());
+    bytes.resize(4 + 40, 0);
+    kept_object("t", TECHNIQUE, Layout::Pc, &bytes)
+}
+
+/// A technique's pass stages: each present stage with its entry found by its handle's id, or
+/// the technique refused for a handle that names no object.
+#[rstest]
+#[case::both_stages(handle("f"), handle("g"), Some(vec![(Stage::Vertex, 1), (Stage::Pixel, 2)]))]
+#[case::vertex_only(handle("g"), 0, Some(vec![(Stage::Vertex, 2)]))]
+#[case::no_stage(0, 0, Some(vec![]))]
+#[case::unknown_handle(handle("nothing"), 0, None)]
+fn a_technique_s_pass_stages_name_their_entries(
+    #[case] vs: u32,
+    #[case] ps: u32,
+    #[case] expected: Option<Vec<(Stage, usize)>>,
+) {
+    let mut effect = effect(Layout::Pc, &[local(0)], &[]);
+    effect.objects.push(Some(technique(vs, ps)));
+    let stages = effect.pass_stages().ok().map(|stages| {
+        stages
+            .into_iter()
+            .map(
+                |PassStage {
+                     technique,
+                     pass,
+                     stage,
+                     entry,
+                 }| {
+                    assert_eq!((technique, pass), (9, 0));
+                    (stage, entry)
+                },
+            )
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(stages, expected);
+    assert_eq!(effect.name_of(9), "t");
+    assert_eq!(effect.name_of(0), "object0");
+    assert_eq!(
+        (Stage::Vertex.short(), Stage::Pixel.target()),
+        ("vs", "ps_3_0")
+    );
 }

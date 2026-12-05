@@ -9,9 +9,9 @@
 //! reserved and that order, the registers fxc gives are the programs' (SHADER-TREE-2: 60 of
 //! 60 compiles whose constants have the programs' names).
 
-use super::{Dialect, FunctionSource, Global, direct3d9};
+use super::{Dialect, FunctionSource, Global, direct3d9, text_of};
 use crate::Error;
-use crate::shader::{Effect, FUNCTION, FunctionBody, NOT_A_FUNCTION, Variable};
+use crate::shader::{Effect, FUNCTION, FunctionBody, NOT_A_FUNCTION, TECHNIQUE, Variable};
 use crate::shader_package::key::States;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -46,6 +46,43 @@ pub struct ProgramSource {
     pub unresolved: Vec<String>,
 }
 
+/// The stage a pass's program runs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    Vertex,
+    Pixel,
+}
+
+impl Stage {
+    /// The short name, `vs` or `ps`.
+    pub const fn short(self) -> &'static str {
+        match self {
+            Self::Vertex => "vs",
+            Self::Pixel => "ps",
+        }
+    }
+
+    /// The shader model 3 target, `vs_3_0` or `ps_3_0`.
+    pub const fn target(self) -> &'static str {
+        match self {
+            Self::Vertex => "vs_3_0",
+            Self::Pixel => "ps_3_0",
+        }
+    }
+}
+
+/// One stage of a technique's pass and the function it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PassStage {
+    /// The technique's index in the object table.
+    pub technique: usize,
+    /// The pass's place in the technique.
+    pub pass: usize,
+    pub stage: Stage,
+    /// The entry function's index in the object table.
+    pub entry: usize,
+}
+
 /// What writing programs reads once for all of them: every function's body and every
 /// structure.
 pub struct ProgramWriter<'e> {
@@ -66,6 +103,41 @@ impl Effect {
             Some(object) if object.kind == FUNCTION => index,
             _ => slot,
         })
+    }
+
+    /// Each technique's passes' vertex and pixel stages, in the table's order: the technique,
+    /// the pass, the stage and its entry function, each handle's object found by its id.
+    /// Refused where a technique's passes do not read or a handle names no object.
+    pub fn pass_stages(&self) -> Result<Vec<PassStage>, Error> {
+        let mut stages = Vec::new();
+        for (technique, object) in self.objects.iter().enumerate() {
+            let Some(object) = object.as_ref().filter(|object| object.kind == TECHNIQUE) else {
+                continue;
+            };
+            for (pass, read) in object.passes()?.iter().enumerate() {
+                for (stage, handle) in [
+                    (Stage::Vertex, read.vs_handle),
+                    (Stage::Pixel, read.ps_handle),
+                ] {
+                    if handle != 0 {
+                        stages.push(PassStage {
+                            technique,
+                            pass,
+                            stage,
+                            entry: self.object_index_by_handle(handle)?,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(stages)
+    }
+
+    /// The name of the object at `index`, `object<index>` where it has none.
+    pub fn name_of(&self, index: usize) -> String {
+        self.object(index)
+            .and_then(|object| object.name.as_ref())
+            .map_or_else(|| format!("object{index}"), text_of)
     }
 
     /// A writer of this effect's programs in Direct3D 9 HLSL.

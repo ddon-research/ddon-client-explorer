@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 
 pub use direct3d9::{Global, Owner};
 pub use expression::intrinsic_name;
-pub use program::{CALL_CYCLE, ProgramSource, ProgramWriter, RESERVED_C0};
+pub use program::{CALL_CYCLE, PassStage, ProgramSource, ProgramWriter, RESERVED_C0, Stage};
 
 /// The HLSL a function is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

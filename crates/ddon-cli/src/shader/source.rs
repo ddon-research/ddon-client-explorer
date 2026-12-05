@@ -7,7 +7,7 @@ use crate::inputs;
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader::{Dialect, Effect, Shader, TECHNIQUE};
+use ddon_client::shader::{Dialect, PassStage, Shader};
 use ddon_client::shader_package::key::States;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -88,20 +88,6 @@ pub(super) struct ProgramsArgs {
     layout: Layout,
 }
 
-/// Each stage a pass's program is written for, with its shader model 3 target.
-const TARGETS: [(&str, &str); 2] = [("vs", "vs_3_0"), ("ps", "ps_3_0")];
-
-/// The name of the object at `index`, `object<index>` where it has none.
-fn object_name(effect: &Effect, index: usize) -> String {
-    effect
-        .object(index)
-        .and_then(|object| object.name.as_ref())
-        .map_or_else(
-            || format!("object{index}"),
-            |name| String::from_utf8_lossy(name.as_bytes()).into_owned(),
-        )
-}
-
 pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<(), Failure> {
     let bytes = std::fs::read(&args.effect).map_err(Failure::Input)?;
     let refused = |why: String| Failure::Refused(format!("{}: {why}", args.effect.display()));
@@ -114,35 +100,31 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
     let mut listing = String::new();
     let mut files = BTreeSet::new();
     let mut refusals = Vec::new();
-    for (index, object) in effect.objects.iter().enumerate() {
-        let Some(object) = object.as_ref().filter(|object| object.kind == TECHNIQUE) else {
+    let stages = effect
+        .pass_stages()
+        .map_err(|error| refused(error.to_string()))?;
+    for PassStage {
+        technique,
+        pass,
+        stage,
+        entry,
+    } in stages
+    {
+        let name = effect.name_of(entry);
+        let file = format!("{entry:04}_{}.hlsl", stage.short());
+        let _ = writeln!(
+            listing,
+            "{file}\t{name}\t{}\t{}\t{pass}",
+            stage.target(),
+            effect.name_of(technique)
+        );
+        if !files.insert(file.clone()) {
             continue;
-        };
-        let technique = object_name(effect, index);
-        let passes = object
-            .passes()
-            .map_err(|error| refused(error.to_string()))?;
-        for (number, pass) in passes.iter().enumerate() {
-            let handles = [pass.vs_handle, pass.ps_handle];
-            for ((stage, target), handle) in TARGETS.into_iter().zip(handles) {
-                if handle == 0 {
-                    continue;
-                }
-                let entry = effect
-                    .object_index_by_handle(handle)
-                    .map_err(|error| refused(error.to_string()))?;
-                let name = object_name(effect, entry);
-                let file = format!("{entry:04}_{stage}.hlsl");
-                let _ = writeln!(listing, "{file}\t{name}\t{target}\t{technique}\t{number}");
-                if !files.insert(file.clone()) {
-                    continue;
-                }
-                match writer.program(entry, &states) {
-                    Ok(program) => inputs::write(&args.out.join(&file), program.text.as_bytes())
-                        .map_err(|error| refused(format!("{file}: {error}")))?,
-                    Err(error) => refusals.push(format!("{file} ({name}): {error}")),
-                }
-            }
+        }
+        match writer.program(entry, &states) {
+            Ok(program) => inputs::write(&args.out.join(&file), program.text.as_bytes())
+                .map_err(|error| refused(format!("{file}: {error}")))?,
+            Err(error) => refusals.push(format!("{file} ({name}): {error}")),
         }
     }
     inputs::write(&args.out.join("programs.tsv"), listing.as_bytes())

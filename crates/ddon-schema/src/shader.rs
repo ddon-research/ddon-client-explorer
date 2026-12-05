@@ -71,8 +71,8 @@ pub use function::{
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
 pub use source::{
-    CALL_CYCLE, Dialect, EffectSource, FunctionSource, Global, Owner, ProgramSource, ProgramWriter,
-    RESERVED_C0, intrinsic_name,
+    CALL_CYCLE, Dialect, EffectSource, FunctionSource, Global, Owner, PassStage, ProgramSource,
+    ProgramWriter, RESERVED_C0, Stage, intrinsic_name,
 };
 pub use statement::{Attribute, Expression, Sequence, Statement, ValueType};
 pub use states::{
