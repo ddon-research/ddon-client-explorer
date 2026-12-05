@@ -281,8 +281,9 @@ pub struct ddon_export::gui_raster::Rendered
 pub ddon_export::gui_raster::Rendered::image: image::images::buffer::RgbaImage
 pub ddon_export::gui_raster::Rendered::report: ddon_client::gui_scene::Report
 pub struct ddon_export::gui_raster::Sources
-pub ddon_export::gui_raster::Sources::fonts: alloc::collections::btree::map::BTreeMap<u32, ddon_client::gui_scene::FontFace>
+pub ddon_export::gui_raster::Sources::assets: ddon_client::gui_scene::Assets
 pub ddon_export::gui_raster::Sources::images: alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, image::images::buffer::RgbaImage>
+pub ddon_export::gui_raster::Sources::message_problems: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
 pub ddon_export::gui_raster::Sources::problems: alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, alloc::string::String>
 pub fn ddon_export::gui_raster::rasterise(&ddon_client::gui_scene::Scene, &alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, image::images::buffer::RgbaImage>, [u8; 4]) -> ddon_export::gui_raster::Raster
 pub fn ddon_export::gui_raster::render(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey, core::option::Option<&ddon_schema::shader::Shader>, &ddon_client::gui_scene::Request, [u8; 4]) -> core::result::Result<ddon_export::gui_raster::Rendered, alloc::string::String>
