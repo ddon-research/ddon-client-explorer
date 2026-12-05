@@ -21,7 +21,7 @@ fn the_button_fonts_icons_give_their_names_and_codes_and_write_back() {
         return;
     };
     let file = "ui/gui_cmn/ui/00_font/ddobtn.gii";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = GuiIconInfo::read(&bytes, Layout::Pc).expect("reads");
     let icons = match &model {
         GuiIconInfo::V10000(infos) => Some(&infos.icons),
@@ -56,7 +56,7 @@ fn every_browser_font_slot_has_its_glyph() {
     let slots = u32::try_from(slot_codes().len()).expect("fits");
     let mut glyphs = 0;
     for (file, path) in (0u32..).zip(&fonts) {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let data = match BrowserFont::read(&bytes, Layout::Pc).expect("the font reads") {
             BrowserFont::V20140000(data) => Some(data),
             BrowserFont::Unknown { .. } => None,
@@ -103,7 +103,7 @@ fn the_title_and_the_exp_gauge_export_whole_and_import_back() {
     };
     for (relative, counts) in SCREENS {
         let path = rom.join(relative);
-        let bytes = std::fs::read(&path).expect("the screen reads");
+        let bytes = crate::support::read(&path).expect("the screen reads");
         let screen = match Gui::read(&bytes, Layout::Pc).expect("it reads") {
             Gui::V21f13(screen) => Some(screen),
             Gui::Unknown { .. } => None,

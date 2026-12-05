@@ -6,10 +6,9 @@
 //! of the geometry, skins and materials.
 
 mod colors;
-pub(crate) mod scene;
 
 use crate::support::walked;
-use scene::{Census, Scene};
+use ddon_client_test::scene::{self, Census, Scene};
 use ddon_export::model::{Container, ImportSource, Sidecar, Source, export, import};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -132,12 +131,12 @@ fn differs(original: &Model, imported: &Model) -> &'static str {
 #[test]
 #[ignore = "milestone: every model"]
 fn every_model_round_trips_through_gltf_byte_for_byte() {
-    use rayon::prelude::*;
+    use crate::support::rayon::prelude::*;
     let Some((rom, paths)) = walked() else {
         return;
     };
     let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let Ok(bytes) = std::fs::read(native.join(EFFECT)) else {
+    let Ok(bytes) = crate::support::read(native.join(EFFECT)) else {
         eprintln!("conformance: glTF round trip unavailable (no {EFFECT} beside rom)");
         return;
     };
@@ -157,7 +156,7 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
                 ..Trips::default()
             };
             let shown = path.strip_prefix(&rom).unwrap_or(path).display().to_string();
-            let bytes = std::fs::read(path).expect("the model reads");
+            let bytes = crate::support::read(path).expect("the model reads");
             let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
                 trips.fail("does not read".to_owned(), shown);
                 return trips;
@@ -314,12 +313,12 @@ fn census(
 #[test]
 #[ignore = "milestone: every model"]
 fn every_model_exports_to_gltf_that_validates() {
-    use rayon::prelude::*;
+    use crate::support::rayon::prelude::*;
     let Some((rom, paths)) = walked() else {
         return;
     };
     let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let Ok(bytes) = std::fs::read(native.join(EFFECT)) else {
+    let Ok(bytes) = crate::support::read(native.join(EFFECT)) else {
         eprintln!("conformance: glTF unavailable (no {EFFECT} beside rom)");
         return;
     };
@@ -338,12 +337,12 @@ fn every_model_exports_to_gltf_that_validates() {
                 ..Tally::default()
             };
             let shown = path.strip_prefix(&rom).unwrap_or(path).display().to_string();
-            let bytes = std::fs::read(path).expect("the model reads");
+            let bytes = crate::support::read(path).expect("the model reads");
             let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
                 tally.failures.push(format!("{shown}: does not read"));
                 return tally;
             };
-            let materials = std::fs::read(path.with_extension("mrl"))
+            let materials = crate::support::read(path.with_extension("mrl"))
                 .ok()
                 .and_then(|bytes| match Material::read(&bytes, Layout::Pc) {
                     Ok(Material::V34(materials)) => Some(materials),

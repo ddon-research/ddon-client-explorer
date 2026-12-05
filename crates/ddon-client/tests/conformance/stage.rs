@@ -7,7 +7,7 @@
 //! models, its name's message and its schedulers' units; an event's timeline gives its camera, subtitles and actors; and every
 //! scheduler's and navigation mesh's data is checked.
 
-use crate::support::{Stripped, every_file_writes_back_stripped, rom, shown, walked};
+use crate::support::{Stripped, dti_id, every_file_writes_back_stripped, rom, shown, walked};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::container::{Archive, Cipher};
@@ -22,7 +22,7 @@ use ddon_client::scheduler::{Problem, Schedule, Scheduler, Unit, Value};
 use ddon_client::sky::{Sky, StarCatalog};
 use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_list::StageList;
-use rayon::prelude::*;
+use crate::support::rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -51,12 +51,7 @@ fn every_ranged_file_writes_back_without_its_derived_fields() {
 
 /// The file whose path under `rom` is `relative`.
 fn rom_file(rom: &Path, relative: &str) -> Vec<u8> {
-    std::fs::read(rom.join(relative)).expect("the file reads")
-}
-
-/// MtDTI's id of a class: jamcrc of its name, the top bit clear.
-pub(crate) fn dti_id(class: &str) -> u32 {
-    crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC).checksum(class.as_bytes()) & 0x7fff_ffff
+    crate::support::read(rom.join(relative)).expect("the file reads")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -198,7 +193,7 @@ fn stage_200_s_objects_name_their_models_by_id() {
     let model = table.by_om_id(502_612).expect("unit 502612").model;
     let r_model = type_id_of_class("rModel").expect("rModel's id");
     assert_eq!(model.type_id(), r_model);
-    let archive = std::fs::read(rom.join("om/om502612.arc")).expect("the unit's archive reads");
+    let archive = crate::support::read(rom.join("om/om502612.arc")).expect("the unit's archive reads");
     let cipher = Cipher::pc().expect("the PC key");
     let archive = match Archive::read(&archive, &cipher).expect("it opens") {
         Archive::Resources(archive) => Some(archive),
@@ -406,7 +401,7 @@ fn every_scheduler_s_data_is_checked() {
     let checked: Vec<_> = files
         .par_iter()
         .map(|path| {
-            std::fs::read(path).map(|bytes| {
+            crate::support::read(path).map(|bytes| {
                 Scheduler::read(&bytes, Layout::Pc).map(|scheduler| match scheduler {
                     Scheduler::V22(schedule) => Some(scheduler_warnings(&schedule)),
                     Scheduler::Unknown { .. } => None,
@@ -532,7 +527,7 @@ fn every_navigation_mesh_s_data_is_checked() {
     let checked: Vec<_> = files
         .par_iter()
         .map(|path| {
-            std::fs::read(path).map(|bytes| {
+            crate::support::read(path).map(|bytes| {
                 NavigationMesh::read(&bytes, Layout::Pc).map(|navigation| {
                     let mesh = navigation.mesh()?;
                     let kinds = mesh.warnings().into_iter().map(|warning| match warning {
@@ -655,7 +650,7 @@ fn an_occluder_gives_its_quads_and_writes_back() {
         return;
     };
     let file = "stage/st0940/st0940/scr/rm/rm004/etc/st940_0.occ";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = Occluder::read(&bytes, Layout::Pc).expect("reads");
     let active = match &model {
         Occluder::V3411(quads) => quads.quads.0.iter().map(|quad| quad.active.0).collect(),
@@ -672,7 +667,7 @@ fn a_plant_tree_file_gives_its_trees_and_writes_back() {
         return;
     };
     let file = "stage/st0952/st0952/scr/st0952/etc/st0952.plt";
-    let bytes = std::fs::read(rom.join(file)).expect("reads");
+    let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = PlantTree::read(&bytes, Layout::Pc).expect("reads");
     let trees: Vec<(u32, usize)> = match &model {
         PlantTree::V2(trees) => trees

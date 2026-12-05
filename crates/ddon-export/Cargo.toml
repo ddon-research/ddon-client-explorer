@@ -93,6 +93,10 @@ tempfile.workspace = true
 which.workspace = true
 
 [[test]]
+name = "conformance"
+required-features = ["document", "font", "model"]
+
+[[test]]
 name = "document"
 required-features = ["document"]
 

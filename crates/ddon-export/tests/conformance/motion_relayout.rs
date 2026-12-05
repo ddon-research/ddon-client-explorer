@@ -5,7 +5,7 @@
 //! the frame grid and refused off it.
 
 use crate::motion::LEO;
-use crate::motion_gltf::{edit_document, node_numbered, reordered, replace_channel};
+use ddon_client_test::fixture::motion_gltf::{edit_document, node_numbered, reordered, replace_channel};
 use crate::support::rom;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -23,7 +23,7 @@ const CO: &str = "npc/npc_co_full/obj/np/np400000/motion/np400000_co/np400000_co
 const GOBLIN: &str = "EM/EM010100/obj/em/em010100/motion/em010100_co/em010100_co.lmt";
 
 fn read(rom: &std::path::Path, path: &str) -> (Vec<u8>, MotionList) {
-    let bytes = std::fs::read(rom.join(path)).expect("the list reads");
+    let bytes = crate::support::read(rom.join(path)).expect("the list reads");
     let list = MotionList::read(&bytes, Layout::Pc).expect("the list parses");
     (bytes, list)
 }

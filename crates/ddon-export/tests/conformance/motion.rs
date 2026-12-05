@@ -4,7 +4,7 @@
 //! body, every list with no model. On his body, his feet keep their rest height and his limbs
 //! their lengths, and a joint turned by 10 degrees decodes back within its codec's step.
 
-use crate::motion_gltf::{edit_channel, node_numbered, walk};
+use ddon_client_test::fixture::motion_gltf::{edit_channel, node_numbered, walk};
 use crate::support::{has_extension, listed};
 use crate::support::{shown, walked};
 use ddon_export::model::{self, Container, Source};
@@ -16,7 +16,7 @@ use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
 use glam::{Mat4, Quat};
 use gltf::json::animation::Property;
-use rayon::prelude::*;
+use crate::support::rayon::prelude::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use ddon_client::Layout;
@@ -204,7 +204,7 @@ fn counted() -> Option<Counts> {
     let mut counts = Counts::default();
     for path in paths.iter().filter(|path| has_extension(path, "lmt")) {
         let shown = shown(path, &rom);
-        let bytes = std::fs::read(path).expect("the motion list reads");
+        let bytes = crate::support::read(path).expect("the motion list reads");
         match MotionList::read(&bytes, Layout::Pc) {
             Ok(MotionList::V67(motions)) => counts.add_file(&motions, &shown),
             Ok(MotionList::Unknown { version, .. }) => {
@@ -326,14 +326,14 @@ pub(crate) const LEO: [&str; 29] = [
 /// export` writes, through the effect file of the client's native folder.
 fn body(rom: &Path) -> Vec<u8> {
     let path = rom.join("Human/obj/pl/pl000000/model/pl000000_00.mod");
-    let bytes = std::fs::read(&path).expect("the body reads");
+    let bytes = crate::support::read(&path).expect("the body reads");
     let model = match ModelFile::read(&bytes, Layout::Pc).expect("the body's model reads") {
         ModelFile::V210(model) => Some(model),
         ModelFile::Unknown { .. } => None,
     }
     .expect("a version 210 model");
     let native = rom.parent().expect("rom's native folder");
-    let effect = std::fs::read(native.join("usershader/DDOShaderPackage.mfx")).expect("effect");
+    let effect = crate::support::read(native.join("usershader/DDOShaderPackage.mfx")).expect("effect");
     let shader = Shader::read(&effect, Layout::Pc).expect("the effect file reads");
     let no_texture = |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
@@ -399,7 +399,7 @@ fn leo() -> Option<(Vec<u8>, Vec<Read>)> {
     let lists = LEO
         .iter()
         .map(|path| {
-            let bytes = std::fs::read(rom.join(path)).expect("the list reads");
+            let bytes = crate::support::read(rom.join(path)).expect("the list reads");
             ((*path).to_owned(), bytes)
         })
         .collect();
@@ -598,7 +598,7 @@ fn every_motion_list_comes_back_byte_for_byte_with_no_model() {
     let failed: Vec<String> = lists
         .par_iter()
         .filter_map(|path| {
-            let bytes = std::fs::read(path).expect("the list reads");
+            let bytes = crate::support::read(path).expect("the list reads");
             let shown = shown(path, &rom);
             let pair = [(shown.clone(), bytes.clone())];
             let exported = motion_export(&pair, &RigSource::None, None);
@@ -621,7 +621,7 @@ const ATTACKS: &str = "EM/EM010100/obj/em/em010100/motion/em010100_at/em010100_a
 
 /// The attack list's bytes and fields, under the client's `rom` folder.
 fn attacks(rom: &Path) -> (Vec<u8>, Motions) {
-    let bytes = std::fs::read(rom.join(ATTACKS)).expect("the list reads");
+    let bytes = crate::support::read(rom.join(ATTACKS)).expect("the list reads");
     let motions = match MotionList::read(&bytes, Layout::Pc).expect("the list parses") {
         MotionList::V67(motions) => Some(motions),
         MotionList::Unknown { .. } => None,

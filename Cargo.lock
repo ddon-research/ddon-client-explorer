@@ -624,6 +624,7 @@ dependencies = [
 name = "ddon-client-test"
 version = "0.1.0"
 dependencies = [
+ "crc",
  "ddon-client",
  "ddon-client-api",
  "ddon-client-fs",

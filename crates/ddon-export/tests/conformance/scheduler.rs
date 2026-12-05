@@ -3,7 +3,7 @@
 //! PS4 and back, the units' class ids are counted with the names the DTI table gives, and an
 //! event's timeline edited in one key changes that key's bytes alone.
 
-use crate::stage::dti_id;
+use crate::support::dti_id;
 use crate::support::{cross, format_of, rom, shown, walked};
 use ddon_export::document::{self, TextForm};
 use ddon_client::Layout;
@@ -71,7 +71,7 @@ fn every_timeline_comes_back_from_its_typed_document() {
     let (mut bool_tracks, mut misread, mut back, mut events_back, mut crossed) = (0, 0, 0, 0, 0);
     let mut units = BTreeSet::new();
     for (path, event) in &files {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let model = schedule(&bytes);
         let (tracks, wrong) = bools(&bytes, &model);
         bool_tracks += tracks;
@@ -144,7 +144,7 @@ fn an_event_s_document_keys_its_camera_subtitles_and_actors() {
         return;
     };
     let path = rom.join("event/st0120/st0120ev045/event/st0120/ev045/st0120ev045.sdl");
-    let bytes = std::fs::read(&path).expect("the file reads");
+    let bytes = crate::support::read(&path).expect("the file reads");
     let format = format_of(&path).expect("the class");
     let exported = document::export(format, &bytes, Layout::Pc, TextForm::Json, "t.pixels")
         .expect("exports");

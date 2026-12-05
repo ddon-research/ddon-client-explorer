@@ -3,7 +3,7 @@
 //! textures, each node counted by edge and status; and Leo's models exported with the client
 //! folder alone, every missing resource drawn at run time and every document valid.
 
-use crate::model_gltf::scene;
+use ddon_client_test::scene;
 use crate::support::{PC, archive_names, walked};
 use ddon_client_fs::verify::Files;
 use ddon_cli::{Context, run};

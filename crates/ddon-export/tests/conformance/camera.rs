@@ -2,7 +2,7 @@
 //! each camera's tracks sample at every frame, and the event canary's list is the one its
 //! timeline names, its 15 cuts switching where the timeline's `mCut` keys do.
 
-use crate::stage::dti_id;
+use crate::support::dti_id;
 use crate::support::{rom, shown, walked};
 use ddon_export::camera::{self, Container, ExportOptions, ImportSource, ListSource, Outcome};
 use ddon_client::Layout;
@@ -35,7 +35,7 @@ fn every_camera_list_comes_back_through_gltf() {
     let files = lists(paths);
     let (mut cuts, mut frames, mut keys) = (0, 0u64, 0);
     for path in &files {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let model = cameras(&bytes);
         for camera in &model.cameras {
             for frame in 0..camera.frame_num {
@@ -90,7 +90,7 @@ fn the_event_canary_s_cuts_switch_where_its_timeline_keys_them() {
     };
     // The event's folder under `rom`, which its resources' paths start from.
     let event = rom.join("event/st0120/st0120ev045");
-    let sdl = std::fs::read(event.join("event/st0120/ev045/st0120ev045.sdl"))
+    let sdl = crate::support::read(event.join("event/st0120/ev045/st0120ev045.sdl"))
         .expect("the timeline reads");
     let schedule = match Scheduler::read(&sdl, Layout::Pc).expect("reads") {
         Scheduler::V22(schedule) => Some(schedule),
@@ -108,7 +108,7 @@ fn the_event_canary_s_cuts_switch_where_its_timeline_keys_them() {
         return;
     };
     let named = String::from_utf8_lossy(resource.path.as_bytes()).replace('\\', "/");
-    let lcm = std::fs::read(event.join(format!("{named}.lcm"))).expect("the camera list reads");
+    let lcm = crate::support::read(event.join(format!("{named}.lcm"))).expect("the camera list reads");
     let model = cameras(&lcm);
     let cut = camera.property("mCut").expect("mCut");
     let switches: Vec<(u32, u16)> = cut

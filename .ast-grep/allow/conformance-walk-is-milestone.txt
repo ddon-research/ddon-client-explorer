@@ -1,7 +1,7 @@
 # The conformance modules with a row that is no milestone row and still takes its files from
 # the walked folder: each leaves this list when that row reads its files by path under `rom`
-# or becomes a milestone row. `main.rs` holds the row that counts the classes with files and no
-# reader, which lists the folder's names and reads no file.
-crates/ddon-cli/tests/conformance/font_export.rs
-crates/ddon-cli/tests/conformance/main.rs
-crates/ddon-cli/tests/conformance/stage.rs
+# or becomes a milestone row. ddon-client-fs's `main.rs` holds the row that counts the classes
+# with files and no reader, which lists the folder's names and reads no file.
+crates/ddon-client/tests/conformance/stage.rs
+crates/ddon-client-fs/tests/conformance/main.rs
+crates/ddon-export/tests/conformance/font_export.rs

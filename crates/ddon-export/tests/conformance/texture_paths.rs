@@ -14,11 +14,11 @@ use ddon_client::material::Material;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
 use ddon_client::deps::ResourceKey;
-use ddon_client_fs::{
+use crate::support::ddon_client_fs::{
     ArchiveIndex, ClientArchives, EFFECT_FILE, FsSource, Resolver,
 };
 use ddon_client::index::ByteSource;
-use rayon::prelude::*;
+use crate::support::rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -94,7 +94,7 @@ fn texture_key(path: &str) -> ResourceKey {
 
 /// The texture paths a material file's table names.
 fn texture_paths(mrl: &Path) -> Option<BTreeSet<String>> {
-    let bytes = std::fs::read(mrl).ok()?;
+    let bytes = crate::support::read(mrl).ok()?;
     let Ok(Material::V34(materials)) = Material::read(&bytes, Layout::Pc) else {
         return None;
     };
@@ -341,13 +341,13 @@ fn exported_routes(
     own: Option<&str>,
 ) -> Vec<(String, TextureOrigin)> {
     let file = client.rom.join(model);
-    let bytes = std::fs::read(&file).expect("the model reads");
+    let bytes = crate::support::read(&file).expect("the model reads");
     let model = match ModelFile::read(&bytes, Layout::Pc) {
         Ok(ModelFile::V210(model)) => Some(model),
         _ => None,
     }
     .expect("a version 210 model");
-    let mrl = std::fs::read(file.with_extension("mrl")).expect("the material file reads");
+    let mrl = crate::support::read(file.with_extension("mrl")).expect("the material file reads");
     let materials = match Material::read(&mrl, Layout::Pc) {
         Ok(Material::V34(materials)) => Some(materials),
         _ => None,
@@ -358,7 +358,7 @@ fn exported_routes(
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf);
     let shader = Shader::read(
-        &std::fs::read(native.join(EFFECT_FILE)).expect("the effect file reads"),
+        &crate::support::read(native.join(EFFECT_FILE)).expect("the effect file reads"),
         Layout::Pc,
     )
     .expect("the effect file parses");

@@ -15,7 +15,7 @@ use ddon_client::browser_font::{
 use ddon_client::core::Resource;
 use ddon_client::gui_font::{Font, GuiFont};
 use ddon_client::texture::Texture;
-use rayon::prelude::*;
+use crate::support::rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -28,7 +28,7 @@ struct Loaded {
 
 impl Loaded {
     fn read(path: &Path) -> Result<Self, String> {
-        let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+        let bytes = crate::support::read(path).map_err(|error| error.to_string())?;
         let font = GuiFont::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
         let GuiFont::V10C06(model) = &font else {
             return Err("a version with no layout".to_owned());
@@ -40,7 +40,7 @@ impl Loaded {
             .map(|page| {
                 let name = String::from_utf8_lossy(page.as_bytes());
                 let name = name.rsplit('\\').next().unwrap_or_default().to_owned();
-                let bytes = std::fs::read(folder.join(&name))
+                let bytes = crate::support::read(folder.join(&name))
                     .map_err(|error| format!("{name}: {error}"))?;
                 Ok((name, bytes))
             })
@@ -147,7 +147,7 @@ fn every_font_comes_back_from_its_bmfont_byte_for_byte() {
         fonts.par_iter().map(|path| (*path, through(path))).collect();
     let distinct: BTreeSet<Vec<u8>> = fonts
         .iter()
-        .map(|path| std::fs::read(path).expect("the font reads"))
+        .map(|path| crate::support::read(path).expect("the font reads"))
         .collect();
     let failures: Vec<String> = results
         .iter()
@@ -389,7 +389,7 @@ fn the_browser_font_comes_back_from_its_bmfont_byte_for_byte() {
     let loaded: Vec<(String, Vec<u8>, BrowserFont)> = paths
         .iter()
         .map(|path| {
-            let bytes = std::fs::read(path).expect("the file reads");
+            let bytes = crate::support::read(path).expect("the file reads");
             let font = BrowserFont::read(&bytes, Layout::Pc).expect("the font reads");
             let name = path.file_stem().expect("a name").to_string_lossy().into_owned();
             (name, bytes, font)

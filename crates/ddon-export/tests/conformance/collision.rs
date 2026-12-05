@@ -10,7 +10,7 @@ use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::core::Resource;
 use ddon_client::obj_collision::ObjCollision;
 use gltf::mesh::Semantic;
-use rayon::prelude::*;
+use crate::support::rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,7 @@ struct Outcome {
 }
 
 fn exported(path: &Path, kind: Kind) -> Result<Outcome, String> {
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let bytes = crate::support::read(path).map_err(|error| error.to_string())?;
     let stem = path
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -94,7 +94,7 @@ fn every_collision_mesh_resolves_its_parts() {
     let mut vertex_attributes = BTreeSet::new();
     let mut other_versions = 0;
     for path in &files {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let collision = Collision::read(&bytes, Layout::Pc).expect("reads");
         let CollisionVersion::V2011120600(mesh) = &collision.version else {
             other_versions += 1;
@@ -157,7 +157,7 @@ fn every_object_collision_lists_its_shapes() {
     let mut kinds = BTreeMap::<u8, usize>::new();
     let mut refused = Vec::new();
     for path in &files {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let collision = ObjCollision::read(&bytes, Layout::Pc).expect("reads");
         match collision.shapes() {
             Ok(shapes) => {

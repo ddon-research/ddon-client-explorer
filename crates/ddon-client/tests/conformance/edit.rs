@@ -16,7 +16,7 @@ use ddon_client::dti::ResPathId;
 use ddon_client::npc_edit::{EQUIP_SLOTS, EquipSlot, NpcEditData};
 use ddon_client::tbl2::CharacterEditTexturePalette;
 use ddon_client::index::ArchiveIndex;
-use ddon_client_fs::FsSource;
+use crate::support::ddon_client_fs::FsSource;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -73,7 +73,7 @@ fn the_npc_equipment_files_read_with_their_counts() {
     let mut bytes_total = 0;
     let mut other_count = Vec::new();
     for path in &ned {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         bytes_total += bytes.len();
         *versions.entry(version(&bytes).unwrap_or(0)).or_default() += 1;
         *sizes.entry(bytes.len()).or_default() += 1;
@@ -95,7 +95,7 @@ fn the_npc_equipment_files_read_with_their_counts() {
     warn(&rom, "rNpcEditData files hold a count other than 16", &other_count);
     assert_eq!(ned.len(), 585);
 
-    let leo = std::fs::read(rom.join("npc/n0005/obj/np/np400000/edit/n0005_00.ned"))
+    let leo = crate::support::read(rom.join("npc/n0005/obj/np/np400000/edit/n0005_00.ned"))
         .expect("n0005_00.ned reads");
     let leo = NpcEditData::read(&leo, Layout::Pc).expect("n0005_00.ned reads");
     let worn = [
@@ -142,7 +142,7 @@ fn the_character_edit_files_read_with_their_values() {
     let mut looks = Looks::default();
     let (mut not_one_off, mut beard_unloaded) = (Vec::new(), Vec::new());
     for path in &edt {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         *looks.versions.entry(version(&bytes).unwrap_or(0)).or_default() += 1;
         *looks.sizes.entry(bytes.len()).or_default() += 1;
         let file = CharacterEdit::read(&bytes, Layout::Pc).expect("the file reads");
@@ -220,7 +220,7 @@ fn the_character_edit_files_read_with_their_values() {
 
 /// The edit of the version 23 file at `path` under `rom`.
 fn edit_of(rom: &Path, path: &str) -> EditParam {
-    let bytes = std::fs::read(rom.join(path)).expect("the file reads");
+    let bytes = crate::support::read(rom.join(path)).expect("the file reads");
     CharacterEdit::read(&bytes, Layout::Pc)
         .expect("the file reads")
         .param()
@@ -232,7 +232,7 @@ fn edit_of(rom: &Path, path: &str) -> EditParam {
 /// `character_edit_common` folder.
 fn texture_palette(rom: &Path, path: &str) -> CharacterEditTexturePalette {
     let file = format!("character_edit_common/{}.edt_tex_pal", path.replace('\\', "/"));
-    let bytes = std::fs::read(rom.join(file)).expect("the palette reads");
+    let bytes = crate::support::read(rom.join(file)).expect("the palette reads");
     CharacterEditTexturePalette::read(&bytes, Layout::Pc).expect("the palette reads")
 }
 
@@ -292,7 +292,7 @@ fn every_edit_picks_its_textures_by_uid(rom: &Path, paths: &[PathBuf], palettes:
     let (mut edits, mut by_uid, mut scars, mut scar_rows) = (0, 0, 0, 0);
     let mut unpicked = Vec::new();
     for path in files(paths, "edt") {
-        let bytes = std::fs::read(path).expect("the file reads");
+        let bytes = crate::support::read(path).expect("the file reads");
         let file = CharacterEdit::read(&bytes, Layout::Pc).expect("the file reads");
         let Some(param) = file.param() else {
             continue;

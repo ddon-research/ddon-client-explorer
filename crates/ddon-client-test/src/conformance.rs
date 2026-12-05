@@ -15,8 +15,16 @@ pub fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
     std::fs::read(path)
 }
 
+/// MtDTI's id of a class: jamcrc of its name, the top bit clear.
+pub fn dti_id(class: &str) -> u32 {
+    crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC).checksum(class.as_bytes()) & 0x7fff_ffff
+}
+
 /// The thread pool the rows read the folder's files with.
 pub use rayon;
+
+/// The client folder's adapter, for the rows of a crate that does not depend on it.
+pub use ddon_client_fs;
 
 /// What a family adds to the whole folder's checks.
 pub struct FamilyInfo {

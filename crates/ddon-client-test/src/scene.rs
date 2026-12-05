@@ -19,28 +19,28 @@ const OFF_COSINE: f32 = 0.5;
 
 /// What the documents drew.
 #[derive(Default)]
-pub(crate) struct Scene {
-    pub(super) joints: usize,
+pub struct Scene {
+    pub joints: usize,
     /// The joints whose `W · IBM` lies farther than the tolerance from the identity.
-    pub(crate) joints_off: usize,
+    pub joints_off: usize,
     /// The models with such a joint, the first few by name.
-    pub(super) models_off: (usize, Vec<String>),
-    pub(super) vertices: usize,
+    pub models_off: (usize, Vec<String>),
+    pub vertices: usize,
     /// The bind-pose positions outside the model's box.
-    pub(crate) outside: usize,
-    pub(super) models_outside: (usize, Vec<String>),
-    pub(super) normals: usize,
+    pub outside: usize,
+    pub models_outside: (usize, Vec<String>),
+    pub normals: usize,
     /// The normals not of unit length.
-    pub(super) not_unit: usize,
-    pub(super) corners: usize,
+    pub not_unit: usize,
+    pub corners: usize,
     /// The corners whose normal lies more than 60 degrees off their triangle's.
-    pub(super) corners_off: usize,
+    pub corners_off: usize,
     /// The corners and those off, by the normal's stored format.
-    pub(super) by_format: BTreeMap<String, (usize, usize)>,
+    pub by_format: BTreeMap<String, (usize, usize)>,
 }
 
 impl Scene {
-    pub(super) fn add(mut self, other: Self) -> Self {
+    pub fn add(mut self, other: Self) -> Self {
         self.joints += other.joints;
         self.joints_off += other.joints_off;
         merge(&mut self.models_off, other.models_off);
@@ -85,9 +85,7 @@ fn multiply(a: &Matrix, b: &Matrix) -> Matrix {
     let mut product = [0.0; 16];
     for column in 0..4 {
         for row in 0..4 {
-            product[column * 4 + row] = (0..4)
-                .map(|k| a[k * 4 + row] * b[column * 4 + k])
-                .sum();
+            product[column * 4 + row] = (0..4).map(|k| a[k * 4 + row] * b[column * 4 + k]).sum();
         }
     }
     product
@@ -134,7 +132,7 @@ fn bounds(model: &Model) -> ([f32; 3], [f32; 3], f32) {
 
 /// What `document` (a `.glb` of `model`) draws, `shown` naming the model.
 /// `formats` names each mesh's normal format, by the mesh's index.
-pub(crate) fn check(
+pub fn check(
     document: &[u8],
     model: &Model,
     formats: &BTreeMap<usize, String>,
@@ -334,7 +332,7 @@ where
 }
 
 /// A count as a share of a whole, in percent.
-pub(super) fn percent(part: usize, whole: usize) -> f64 {
+pub fn percent(part: usize, whole: usize) -> f64 {
     let ratio = |count: usize| u32::try_from(count).map_or(f64::MAX, f64::from);
     if whole == 0 {
         0.0
@@ -345,30 +343,30 @@ pub(super) fn percent(part: usize, whole: usize) -> f64 {
 
 /// The census of what an export decides from the model's data.
 #[derive(Default)]
-pub(super) struct Census {
+pub struct Census {
     /// Primitives by whether their `draw_mode` has `MODE_DEFAULT`, their `draw_mode` and their
     /// `lod` mask.
-    pub(super) not_default: BTreeMap<(u16, u8), usize>,
-    pub(super) default_lods: BTreeMap<u8, usize>,
+    pub not_default: BTreeMap<(u16, u8), usize>,
+    pub default_lods: BTreeMap<u8, usize>,
     /// The hidden primitives, by reason.
-    pub(super) hidden: BTreeMap<String, usize>,
-    pub(super) materials: usize,
+    pub hidden: BTreeMap<String, usize>,
+    pub materials: usize,
     /// Materials with `alphatest` set, by `alphatest_func` and `alphatest_ref`.
-    pub(super) alphatest: BTreeMap<(u8, u8), usize>,
+    pub alphatest: BTreeMap<(u8, u8), usize>,
     /// Materials whose blend state blends, and whose blend state does not, without alphatest.
-    pub(super) blending: usize,
+    pub blending: usize,
     /// The alpha modes the documents give, by name.
-    pub(super) alpha_modes: BTreeMap<String, usize>,
+    pub alpha_modes: BTreeMap<String, usize>,
     /// Materials whose alpha test has no glTF alpha mode, by `alphatest_func`.
-    pub(super) alpha_warnings: BTreeMap<u8, usize>,
+    pub alpha_warnings: BTreeMap<u8, usize>,
     /// Materials whose `tEmissionMap` names a texture.
-    pub(super) emission: usize,
+    pub emission: usize,
     /// The normal and tangent elements' formats, by semantic.
-    pub(super) direction_formats: BTreeMap<(String, String), usize>,
+    pub direction_formats: BTreeMap<(String, String), usize>,
 }
 
 impl Census {
-    pub(super) fn add(mut self, other: Self) -> Self {
+    pub fn add(mut self, other: Self) -> Self {
         fn into<K: Ord>(to: &mut BTreeMap<K, usize>, from: BTreeMap<K, usize>) {
             for (key, count) in from {
                 *to.entry(key).or_default() += count;

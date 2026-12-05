@@ -33,7 +33,7 @@ fn the_models_materials_are_counted_and_leo_s_armour_is_coloured() {
         return;
     };
     let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let Ok(bytes) = std::fs::read(native.join(EFFECT)) else {
+    let Ok(bytes) = crate::support::read(native.join(EFFECT)) else {
         eprintln!("conformance: glTF colours unavailable (no {EFFECT} beside rom)");
         return;
     };
@@ -75,7 +75,7 @@ impl Counts {
 /// Every model's materials, reached by their names in the material file beside it, counted by
 /// what they hold, and the montages beside the models by their colour sets.
 fn count(paths: &[PathBuf], effect: &Effect) {
-    use rayon::prelude::*;
+    use crate::support::rayon::prelude::*;
     let names = EffectNames::new(effect);
     let counts = paths
         .par_iter()
@@ -227,13 +227,13 @@ fn exported(
         .ancestors()
         .skip(1)
         .map(|folder| {
-            Box::new(ddon_client_fs::FsSource::folder(folder))
+            Box::new(crate::support::ddon_client_fs::FsSource::folder(folder))
                 as Box<dyn ddon_client::index::ByteSource>
         })
         .collect();
-    let routes = ddon_client_fs::Resolver {
+    let routes = crate::support::ddon_client_fs::Resolver {
         roots,
-        ..ddon_client_fs::Resolver::default()
+        ..crate::support::ddon_client_fs::Resolver::default()
     };
     let texture = |path: &str| {
         let key = ddon_client::deps::ResourceKey::of_class("rTexture", path)
@@ -278,21 +278,21 @@ fn set_20(named: &NamedMaterial, montage: &Montage) -> MaskConstants {
 }
 
 fn read_model(path: &Path) -> Option<Model> {
-    match ModelFile::read(&std::fs::read(path).ok()?, Layout::Pc).ok()? {
+    match ModelFile::read(&crate::support::read(path).ok()?, Layout::Pc).ok()? {
         ModelFile::V210(model) => Some(model),
         ModelFile::Unknown { .. } => None,
     }
 }
 
 fn read_materials(path: &Path) -> Option<Materials> {
-    match Material::read(&std::fs::read(path).ok()?, Layout::Pc).ok()? {
+    match Material::read(&crate::support::read(path).ok()?, Layout::Pc).ok()? {
         Material::V34(materials) => Some(materials),
         Material::Unknown { .. } => None,
     }
 }
 
 fn read_montage(path: &Path) -> Option<Montage> {
-    match ModelMontage::read(&std::fs::read(path).ok()?, Layout::Pc).ok()? {
+    match ModelMontage::read(&crate::support::read(path).ok()?, Layout::Pc).ok()? {
         ModelMontage::V10(montage) => Some(montage),
         ModelMontage::Unknown { .. } => None,
     }

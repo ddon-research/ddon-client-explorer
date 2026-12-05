@@ -8,7 +8,7 @@ use ddon_client::core::Resource;
 use ddon_client::material::Material;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{Effect, Shader};
-use ddon_client_fs::{ClientDirs, ClientFolder};
+use crate::support::ddon_client_fs::{ClientDirs, ClientFolder};
 use gltf::material::AlphaMode;
 use std::path::Path;
 
@@ -24,13 +24,13 @@ const ADDITIVE: &str = "EM/EM022000/obj/em/em022000/model/em022000";
 /// The model at `stem` under `rom` exported with its material file.
 fn exported(rom: &Path, stem: &str, effect: &Effect) -> Exported {
     let path = rom.join(stem);
-    let bytes = std::fs::read(path.with_extension("mod")).expect("the model reads");
+    let bytes = crate::support::read(path.with_extension("mod")).expect("the model reads");
     let model = match ModelFile::read(&bytes, Layout::Pc) {
         Ok(ModelFile::V210(model)) => Some(model),
         _ => None,
     }
     .expect("a version 210 model");
-    let bytes = std::fs::read(path.with_extension("mrl")).expect("the material file reads");
+    let bytes = crate::support::read(path.with_extension("mrl")).expect("the material file reads");
     let materials = match Material::read(&bytes, Layout::Pc) {
         Ok(Material::V34(materials)) => Some(materials),
         _ => None,
@@ -73,7 +73,7 @@ fn materials_export_as_their_blend_and_depth_states_draw_them() {
         return;
     };
     let native = rom.parent().expect("rom's parent").to_path_buf();
-    let Ok(bytes) = std::fs::read(native.join(EFFECT)) else {
+    let Ok(bytes) = crate::support::read(native.join(EFFECT)) else {
         eprintln!("conformance: material blend unavailable (no {EFFECT} beside rom)");
         return;
     };

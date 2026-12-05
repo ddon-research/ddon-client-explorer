@@ -44,7 +44,7 @@ fn a_framed_file_of_each_canary_class_exports_its_records() {
         return;
     };
     for (relative, expected) in CANARIES {
-        let bytes = std::fs::read(rom.join(relative)).expect("the file reads");
+        let bytes = crate::support::read(rom.join(relative)).expect("the file reads");
         let extension = relative.rsplit('.').next().expect("an extension");
         let format = catalog::by_extension(extension).expect("a framed class");
         let exported = document::export(format, &bytes, Layout::Pc, TextForm::Json, "t.pixels")

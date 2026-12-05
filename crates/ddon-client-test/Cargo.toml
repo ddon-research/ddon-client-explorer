@@ -13,6 +13,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
+crc.workspace = true
 ddon-client.workspace = true
 ddon-client-api.workspace = true
 ddon-client-fs.workspace = true
