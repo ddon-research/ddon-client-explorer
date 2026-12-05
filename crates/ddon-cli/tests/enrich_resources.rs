@@ -6,10 +6,10 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, run};
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::dti::ResPathId;
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use serde_json::Value;
@@ -88,7 +88,7 @@ fn an_object_s_resources_are_named_by_the_archives(
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

@@ -1,8 +1,8 @@
 //! The one global `--client-build`, checked against the client folder's `dlinfo/versionlist`
 //! before any command runs: refused by name where the two disagree.
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
 use rstest::rstest;
 use std::io;
@@ -48,7 +48,7 @@ fn run_with(
         client_from_env: folder,
         is_dir: |_| false,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read,
         },
     };

@@ -6,19 +6,19 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod motion_gltf;
-mod motion_lists;
+use ddon_client_test::fixture::motion_gltf;
+use ddon_client_test::fixture::motion_lists;
 
-use ddon_cli::motion::{
-    Container, ExportOptions, ImportSource, ListSource, ModelDocument, Outcome, RigSource,
-    RootChoice, export, import,
-};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
 use ddon_client::motion_list::region::MotionBlock;
 use ddon_client::motion_list::relayout::fit;
 use ddon_client::motion_list::{MotionList, Motions};
+use ddon_export::motion::{
+    Container, ExportOptions, ImportSource, ListSource, ModelDocument, Outcome, RigSource,
+    RootChoice, export, import,
+};
 use glam::{Mat4, Quat, Vec3};
 use gltf::json::Node;
 use gltf::json::animation::Property;

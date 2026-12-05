@@ -5,7 +5,6 @@
 //! stored bytes alone.
 
 use crate::support::{PC, rom, run_cli, shown, walked};
-use ddon_cli::document::{self, TextForm, Views};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::index::{ArchiveIndex, ByteSource, Holder, SourceName};
@@ -14,6 +13,7 @@ use ddon_client::source::MemorySource;
 use ddon_client::{catalog, dti};
 use ddon_client_fs::FsSource;
 use ddon_client_test::count::Counted;
+use ddon_export::document::{self, TextForm, Views};
 use rayon::prelude::*;
 use rstest::rstest;
 use std::path::{Path, PathBuf};

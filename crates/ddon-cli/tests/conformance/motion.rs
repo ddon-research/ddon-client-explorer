@@ -7,8 +7,8 @@
 use crate::motion_gltf::{edit_channel, node_numbered, walk};
 use crate::support::{has_extension, listed};
 use crate::support::{shown, walked};
-use ddon_cli::model::{self, Container, Source};
-use ddon_cli::motion::{
+use ddon_export::model::{self, Container, Source};
+use ddon_export::motion::{
     self, ExportOptions, Exported, ImportSource, Imported, ListSource, ModelDocument, Outcome,
     RigMap, RigSource, RootChoice,
 };
@@ -335,7 +335,7 @@ fn body(rom: &Path) -> Vec<u8> {
     let native = rom.parent().expect("rom's native folder");
     let effect = std::fs::read(native.join("usershader/DDOShaderPackage.mfx")).expect("effect");
     let shader = Shader::read(&effect, Layout::Pc).expect("the effect file reads");
-    let no_texture = |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture = |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model: &model,
         layout: Layout::Pc,

@@ -5,7 +5,7 @@
 
 use crate::stage::dti_id;
 use crate::support::{cross, format_of, rom, shown, walked};
-use ddon_cli::document::{self, TextForm};
+use ddon_export::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::dti::class_of;

@@ -4,7 +4,7 @@
 
 use crate::stage::dti_id;
 use crate::support::{rom, shown, walked};
-use ddon_cli::camera::{self, Container, ExportOptions, ImportSource, ListSource, Outcome};
+use ddon_export::camera::{self, Container, ExportOptions, ImportSource, ListSource, Outcome};
 use ddon_client::Layout;
 use ddon_client::camera_list::{CameraList, Cameras};
 use ddon_client::core::Resource;

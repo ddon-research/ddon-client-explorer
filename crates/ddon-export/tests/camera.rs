@@ -1,4 +1,4 @@
-//! `camera export` and `camera import`: a two-cut list through glTF and back byte for byte, an
+//! A camera list's export and import: a two-cut list through glTF and back byte for byte, an
 //! eye key moved in the document encoded again at the moved value, and a turned camera, whose
 //! rotation no `mot_quat` follows from, kept as it was.
 #![expect(
@@ -6,20 +6,14 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-#[expect(
-    dead_code,
-    reason = "the camera tests edit a channel and walk no skeleton"
-)]
-#[path = "motion_gltf/mod.rs"]
-mod motion_gltf;
-
-mod camera_lists;
+use ddon_client_test::fixture::camera_lists;
+use ddon_client_test::fixture::motion_gltf;
 
 use camera_lists::{EX, cut, exported, two_cuts};
-use ddon_cli::camera::{self, Exported, ImportSource, Imported, Outcome, Part};
 use ddon_client::Layout;
 use ddon_client::camera_list::CameraList;
 use ddon_client::core::Resource;
+use ddon_export::camera::{self, Exported, ImportSource, Imported, Outcome, Part};
 use gltf::json::animation::Property;
 use motion_gltf::edit_channel;
 use rstest::rstest;

@@ -1,32 +1,33 @@
-//! `verify <rom>`: reads every loose file of a class the schema knows and every archive, writes
-//! each back and compares the bytes, and reports per class and per archive format, the way the
-//! format census does: the files, how many were read, how many round-tripped byte for byte, and
-//! the first that did not; and how much of the class's files its models hold as fields (its
-//! [`Level`]), with the files kept whole as bytes. Beside them, the files no reader handles: one line per extension whose class has no
-//! reader, and the classes read against the classes with files left unread. The archives'
-//! entries follow: how many inflate to their `orgsize`, and with `--recompress` how many a
-//! level-6 rewrite reproduces. With `--entries` every archive entry is read by its class as
-//! well ([`EntryCensus`]). The last line is the [`Lead`]: the classes read of those with files
-//! or entries, the classes writing back and the files kept whole.
+//! A client folder read and written back: every loose file of a class the schema knows and
+//! every archive, each written back and compared, and a report per class and per archive
+//! format, the way the format census is: the files, how many were read, how many round-tripped
+//! byte for byte, and the first that did not; and how much of the class's files its models hold
+//! as fields (its [`Level`]), with the files kept whole as bytes. Beside them, the files no
+//! reader handles: one line per extension whose class has no reader, and the classes read
+//! against the classes with files left unread. The archives' entries follow: how many inflate
+//! to their `orgsize`, and with [`Recompression::Measure`] how many a level-6 rewrite
+//! reproduces. With [`Entries::ReadByClass`] every archive entry is read by its class as well
+//! ([`EntryCensus`]). The last line is the [`Lead`]: the classes read of those with files or
+//! entries, the classes writing back and the files kept whole.
 
 mod entries;
 
-pub use ddon_client_fs::walk;
 pub use entries::{Entries, EntryCensus, UnreadEntries};
 
-use crate::Failure;
+use crate::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo, Kind};
+use ddon_client::container::ContainerError;
 use ddon_client::container::{Cipher, Recompression};
 use ddon_client::core::VersionStatus;
 use ddon_client::dti;
-use ddon_client_fs::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// The file system `verify` reads, passed in so a test gives it files of its own.
+/// The file system a run reads, passed in so a test gives it files of its own.
+#[derive(Debug, Clone, Copy)]
 pub struct Files {
     /// Every file under a folder, at any depth.
     pub walk: fn(&Path) -> io::Result<Vec<PathBuf>>,
@@ -34,10 +35,23 @@ pub struct Files {
     pub read: fn(&Path) -> io::Result<Vec<u8>>,
 }
 
+/// Why a report was not made.
+#[derive(Debug, thiserror::Error)]
+pub enum VerifyError {
+    /// Listing the folder failed.
+    #[error("reading the input failed: {0}")]
+    Input(#[source] io::Error),
+    /// The container layer refused its own setup (the cipher key).
+    #[error(transparent)]
+    Container(ContainerError),
+}
+
 /// One class's line of the report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClassReport {
+    /// The class's name.
     pub class: &'static str,
+    /// The class's family, or the archive format of an archive's line.
     pub family: &'static str,
     /// The files with the class's extension.
     pub files: usize,
@@ -156,6 +170,7 @@ pub struct UnreadExtension {
     pub extension: String,
     /// The class the DTI table names for the extension, or `None` when it names none.
     pub class: Option<&'static str>,
+    /// The files with the extension.
     pub files: usize,
     /// Their bytes, or `None` when one of them did not read.
     pub bytes: Option<u64>,
@@ -287,8 +302,8 @@ pub fn report(
     recompression: Recompression,
     entries: Entries,
     files: &Files,
-) -> Result<Report, Failure> {
-    let paths = (files.walk)(rom).map_err(Failure::Input)?;
+) -> Result<Report, VerifyError> {
+    let paths = (files.walk)(rom).map_err(VerifyError::Input)?;
     let mut archives: Vec<PathBuf> = paths
         .iter()
         .filter(|path| {
@@ -298,7 +313,7 @@ pub fn report(
         .map(|path| path.strip_prefix(rom).unwrap_or(path).to_path_buf())
         .collect();
     archives.sort();
-    let cipher = Cipher::pc().map_err(Failure::Container)?;
+    let cipher = Cipher::pc().map_err(VerifyError::Container)?;
     let read = |archive: &Path| (files.read)(&rom.join(archive));
     Ok(Report {
         unread: unread_extensions(&paths, files),

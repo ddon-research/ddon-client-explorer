@@ -10,6 +10,6 @@ ddon-client	pure	ddon-schema ddon-client-api	ddon-client-test
 ddon-client-fs	adapter	ddon-client	ddon-client-test
 ddon-export	pure	ddon-client ddon-client-api	ddon-client-test
 ddon-cli	app	ddon-client ddon-client-fs ddon-export ddon-render	ddon-client-test
-xtask	tool	ddon-cli ddon-client ddon-client-fs	-
+xtask	tool	ddon-client ddon-client-fs ddon-export	-
 ddon-render	adapter	-	-
 ddon-client-test	test-kit	ddon-client ddon-client-api ddon-client-fs ddon-export	-

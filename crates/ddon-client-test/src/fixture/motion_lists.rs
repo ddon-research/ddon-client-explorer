@@ -1,40 +1,52 @@
 //! What the motion tests build their lists and documents from: a synthetic PC motion list of
 //! given tracks, a leg's model document, and the export and import of both.
 
-use ddon_cli::motion::{
+use ddon_client::Layout;
+use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
+use ddon_export::motion::{
     Container, ExportOptions, Exported, ImportSource, Imported, ListSource, ModelDocument,
     RigSource, RootChoice, export, import,
 };
-use ddon_client::Layout;
-use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
 use glam::Quat;
 use gltf::json::{Index, Node, Root, Scene, Skin};
 
 /// One track: its `MOTION_PARAM` header bytes, value, range and bottom, and keys.
 #[derive(Clone, Debug)]
-pub(crate) struct TrackSpec {
-    pub(crate) kind: u8,
-    pub(crate) usage: u8,
-    pub(crate) jnt_type: u8,
-    pub(crate) jnt_no: u8,
-    pub(crate) value: [f32; 4],
-    pub(crate) ex: Option<ParamEx>,
-    pub(crate) keys: Vec<u8>,
+pub struct TrackSpec {
+    /// The track's buffer type.
+    pub kind: u8,
+    /// What the track drives (rotation, translation, scale).
+    pub usage: u8,
+    /// The joint's type.
+    pub jnt_type: u8,
+    /// The joint's number.
+    pub jnt_no: u8,
+    /// The track's value with no key.
+    pub value: [f32; 4],
+    /// The range and bottom the keys are quantized in, for a quantized type.
+    pub ex: Option<ParamEx>,
+    /// The keys' bytes.
+    pub keys: Vec<u8>,
 }
 
 /// One motion: its frame count, `info` (`attr:16 kf_num:5 seq_num:3 duplicate:3`) and tracks.
 #[derive(Clone, Debug)]
-pub(crate) struct MotionSpec {
-    pub(crate) frame_num: u32,
-    pub(crate) info: u32,
-    pub(crate) tracks: Vec<TrackSpec>,
+pub struct MotionSpec {
+    /// The motion's frame count.
+    pub frame_num: u32,
+    /// The motion's `info` word.
+    pub info: u32,
+    /// The motion's tracks.
+    pub tracks: Vec<TrackSpec>,
 }
 
-pub(crate) fn small(value: usize) -> u32 {
+/// `value` as a `u32`, for a count the tests keep small.
+pub fn small(value: usize) -> u32 {
     u32::try_from(value).expect("a small value")
 }
 
-pub(crate) fn floats(values: [f32; 4]) -> impl Iterator<Item = u8> {
+/// The little-endian bytes of four floats.
+pub fn floats(values: [f32; 4]) -> impl Iterator<Item = u8> {
     values.into_iter().flat_map(f32::to_le_bytes)
 }
 
@@ -42,7 +54,7 @@ pub(crate) fn floats(values: [f32; 4]) -> impl Iterator<Item = u8> {
 /// laid out as the game's are: each motion's `MOTION_INFO` from a multiple of 16, its
 /// `MOTION_PARAM`s straight after, their `MOTION_PARAM_EX` records each from a multiple of 16 and
 /// each track's keys from a multiple of 4, every offset from the file's start.
-pub(crate) fn lmt(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
+pub fn lmt(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
     let mut file = Vec::new();
     file.extend(*b"LMT\0");
     file.extend(67u16.to_le_bytes());
@@ -110,7 +122,7 @@ pub(crate) fn lmt(specs: &[MotionSpec], table: &[Option<usize>]) -> Vec<u8> {
 }
 
 /// A keyed track of `kind` and `usage` on joint `no`, `(value, frames)` each key, with `ex`.
-pub(crate) fn keyed(
+pub fn keyed(
     kind: TrackType,
     usage: u8,
     no: u8,
@@ -134,7 +146,7 @@ pub(crate) fn keyed(
 }
 
 /// A constant track of `usage` on joint `no`.
-pub(crate) fn constant(usage: u8, jnt_type: u8, no: u8, value: [f32; 4]) -> TrackSpec {
+pub fn constant(usage: u8, jnt_type: u8, no: u8, value: [f32; 4]) -> TrackSpec {
     let kind = if usage == 0 || usage == 3 {
         TrackType::Quaternion3Const
     } else {
@@ -152,7 +164,7 @@ pub(crate) fn constant(usage: u8, jnt_type: u8, no: u8, value: [f32; 4]) -> Trac
 }
 
 /// A rotation about x by `angle` radians.
-pub(crate) fn about_x(angle: f32) -> [f32; 4] {
+pub fn about_x(angle: f32) -> [f32; 4] {
     Quat::from_rotation_x(angle).to_array()
 }
 
@@ -163,7 +175,7 @@ const TURN: ParamEx = ParamEx {
 };
 
 /// The hip (joint 0) turning about x over 5 frames, keyed at 0 and 4.
-pub(crate) fn turning() -> TrackSpec {
+pub fn turning() -> TrackSpec {
     keyed(
         TrackType::QuatKey48,
         0,
@@ -174,7 +186,7 @@ pub(crate) fn turning() -> TrackSpec {
 }
 
 /// The hip's height over 5 frames.
-pub(crate) fn bobbing() -> TrackSpec {
+pub fn bobbing() -> TrackSpec {
     keyed(
         TrackType::LinearKey,
         1,
@@ -185,7 +197,7 @@ pub(crate) fn bobbing() -> TrackSpec {
 }
 
 /// The root's travel: forward by 10 over 5 frames, and its rotation.
-pub(crate) fn travelling() -> Vec<TrackSpec> {
+pub fn travelling() -> Vec<TrackSpec> {
     vec![
         keyed(
             TrackType::LinearKey,
@@ -199,7 +211,7 @@ pub(crate) fn travelling() -> Vec<TrackSpec> {
 }
 
 /// The leg's limb: the thigh (14) naming joint type 23, the foot's (16) target and rotation.
-pub(crate) fn limb() -> Vec<TrackSpec> {
+pub fn limb() -> Vec<TrackSpec> {
     vec![
         constant(0, 23, 14, [0.0, 0.0, 0.0, 1.0]),
         keyed(
@@ -213,7 +225,8 @@ pub(crate) fn limb() -> Vec<TrackSpec> {
     ]
 }
 
-pub(crate) fn motion(tracks: Vec<TrackSpec>) -> MotionSpec {
+/// A motion of five frames over `tracks`.
+pub fn motion(tracks: Vec<TrackSpec>) -> MotionSpec {
     MotionSpec {
         frame_num: 5,
         info: 0,
@@ -223,7 +236,7 @@ pub(crate) fn motion(tracks: Vec<TrackSpec>) -> MotionSpec {
 
 /// A leg's model document as `model export` writes it: the hip (0) at 100 above the origin,
 /// the thigh (14), the knee (15) and the foot (16), each node's matrix its offset, one skin.
-pub(crate) fn leg_document(hip_matrix: Option<[f32; 16]>) -> Vec<u8> {
+pub fn leg_document(hip_matrix: Option<[f32; 16]>) -> Vec<u8> {
     let joints: [(u8, Option<u32>, [f32; 3]); 4] = [
         (0, None, [0.0, 100.0, 0.0]),
         (14, Some(0), [-9.0, -13.0, 0.0]),
@@ -283,17 +296,15 @@ pub(crate) fn leg_document(hip_matrix: Option<[f32; 16]>) -> Vec<u8> {
 
 /// The rig a test exports on.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum On {
+pub enum On {
+    /// The leg's model document ([`leg_document`]).
     Leg,
+    /// No model: the export's own rig.
     NoModel,
 }
 
 /// `lists` exported on `on`, `root` as the root choice, as a GLB file.
-pub(crate) fn exported(
-    lists: &[(&str, &[u8])],
-    on: On,
-    root: RootChoice,
-) -> Result<Exported, String> {
+pub fn exported(lists: &[(&str, &[u8])], on: On, root: RootChoice) -> Result<Exported, String> {
     let document = leg_document(None);
     let no_buffer = |uri: &str| Err(format!("no {uri}"));
     let rig = match on {
@@ -323,7 +334,7 @@ pub(crate) fn exported(
 }
 
 /// The lists of `document` and `exported`'s sidecar.
-pub(crate) fn imported(document: &[u8], exported: &Exported) -> Imported {
+pub fn imported(document: &[u8], exported: &Exported) -> Imported {
     let no_buffer = |uri: &str| Err(format!("no {uri}"));
     import(&ImportSource {
         document,

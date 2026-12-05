@@ -10,7 +10,7 @@ pub(crate) mod scene;
 
 use crate::support::walked;
 use scene::{Census, Scene};
-use ddon_cli::model::{Container, ImportSource, Sidecar, Source, export, import};
+use ddon_export::model::{Container, ImportSource, Sidecar, Source, export, import};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::Material;
@@ -147,7 +147,7 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
         .collect();
-    let no_texture = |_: &str| ddon_cli::model::TextureLookup::from(Err("not read here".to_owned()));
+    let no_texture = |_: &str| ddon_export::model::TextureLookup::from(Err("not read here".to_owned()));
     let no_buffer = |uri: &str| Err(format!("no {uri}"));
     let trips = models
         .par_iter()
@@ -242,7 +242,7 @@ fn census(
     model: &Model,
     materials: Option<&ddon_client::material::Materials>,
     effect: &ddon_client::shader::Effect,
-    exported: &ddon_cli::model::Exported,
+    exported: &ddon_export::model::Exported,
 ) -> Census {
     let mut census = Census::default();
     for primitive in &model.primitives {
@@ -329,7 +329,7 @@ fn every_model_exports_to_gltf_that_validates() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
         .collect();
-    let no_texture = |_: &str| ddon_cli::model::TextureLookup::from(Err("not read here".to_owned()));
+    let no_texture = |_: &str| ddon_export::model::TextureLookup::from(Err("not read here".to_owned()));
     let tally = models
         .par_iter()
         .map(|path| {

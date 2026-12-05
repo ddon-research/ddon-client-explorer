@@ -5,13 +5,13 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::model::TextureOrigin;
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::deps::ResourceKey;
 use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::resolve::{ClientArchives, Resolver};
 use ddon_client::source::MemorySource;
 use ddon_client::{ClientBuild, Platform};
+use ddon_export::model::TextureOrigin;
 use rstest::rstest;
 use std::collections::BTreeMap;
 
@@ -257,7 +257,7 @@ fn a_texture_s_route_is_optional_in_the_sidecar(
     #[case] json: &str,
     #[case] origin: Option<TextureOrigin>,
 ) {
-    let map: ddon_cli::model::TextureMap = serde_json::from_str(json).expect("the map reads");
+    let map: ddon_export::model::TextureMap = serde_json::from_str(json).expect("the map reads");
     assert_eq!(map.origin, origin);
     assert_eq!(serde_json::to_string(&map).expect("the map writes"), json);
 }

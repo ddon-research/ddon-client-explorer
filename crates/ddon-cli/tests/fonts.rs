@@ -9,16 +9,16 @@
 )]
 
 use bmfont_rs::Kerning;
-use ddon_cli::font::{self, Exported, FontError, Imported, PageFiles, Warning};
-use ddon_cli::texture::{self, Coverage, Fidelity};
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::core::Resource;
 use ddon_client::gui_font::{Font, FontChar, GuiFont};
 use ddon_client::tbl2::types::F32;
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::font::{self, Exported, FontError, Imported, PageFiles, Warning};
+use ddon_export::texture::{self, Coverage, Fidelity};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -524,7 +524,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

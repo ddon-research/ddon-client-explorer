@@ -246,8 +246,8 @@ fn listed(root: &Path, args: &[String]) -> Result<String> {
 
 /// `docs-check` over the real file system, its report on stdout.
 fn docs_check(args: &DocsCheckArgs) -> Result<()> {
-    let files = ddon_cli::verify::Files {
-        walk: ddon_cli::verify::walk,
+    let files = ddon_client_fs::verify::Files {
+        walk: ddon_client_fs::walk,
         read: |path| std::fs::read(path),
     };
     xtask::docs_check::run(args, &files, &mut std::io::stdout().lock())

@@ -7,8 +7,6 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::document::{self, TextForm};
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::Text;
@@ -18,7 +16,9 @@ use ddon_client::core::Resource;
 use ddon_client::gui_message::{GuiMessage, Index, Package};
 use ddon_client::tbl2::types::F32;
 use ddon_client::tbl2::{AdjustParam, CAdjustParam, Tbl2Body};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::document::{self, TextForm};
 use rstest::rstest;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -42,7 +42,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

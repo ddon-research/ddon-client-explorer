@@ -5,7 +5,7 @@
 //! are read from their named file and written back.
 
 use crate::support::{format_of, rom, walked};
-use ddon_cli::document::TextForm;
+use ddon_export::document::TextForm;
 use ddon_client::Layout;
 use ddon_client::browser_font::{
     BrowserFont, GLYPH, PAGES, SIDE, SLOTS_PER_FILE, cell_of, slot_codes,

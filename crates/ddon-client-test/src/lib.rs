@@ -4,7 +4,8 @@
 //!   table's rows and a file of another version.
 //! - [`fixture`]: files written with the schema: a texture, a material file, a resource
 //!   archive, a model with its effect file, a collision mesh; with the feature `model`, a
-//!   model's glTF export and import and the colour mask's effect and material file.
+//!   model's glTF export and import, the colour mask's effect and material file, and motion
+//!   and camera lists with their glTF documents.
 //! - [`client`]: a synthetic client held in memory: archives written by the archive writer,
 //!   loose files and a version list, as a [`MemorySource`](ddon_client::source::MemorySource)
 //!   or as the files of an install folder.

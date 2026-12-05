@@ -17,7 +17,7 @@
 //! An rObjCollision file (`.col`) is one node with no mesh per geometry record of each node,
 //! its shape's kind, radius, offsets, extent and joints in the node's `extras`.
 
-pub use ddon_export::collision::*;
+pub(crate) use ddon_export::collision::*;
 
 use crate::{Failure, inputs};
 use clap::{Args, Subcommand};

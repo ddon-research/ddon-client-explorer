@@ -5,13 +5,13 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::texture::Coverage;
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::{Resource, Rest};
 use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::texture::Coverage;
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;
@@ -80,7 +80,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };
@@ -366,12 +366,12 @@ fn import_args(
 
 /// The DDS `texture --to dds` writes for `texture`.
 fn dds(texture: &Texture) -> Vec<u8> {
-    ddon_cli::texture::to_dds(texture, Layout::Pc).expect("the texture converts to DDS")
+    ddon_export::texture::to_dds(texture, Layout::Pc).expect("the texture converts to DDS")
 }
 
 /// The mip-0 PNGs `texture --to png` writes for `texture`.
 fn pngs(texture: &Texture) -> Vec<Vec<u8>> {
-    ddon_cli::texture::to_png(texture, Layout::Pc, 0, Coverage::Colour)
+    ddon_export::texture::to_png(texture, Layout::Pc, 0, Coverage::Colour)
         .expect("the texture converts to PNG")
 }
 

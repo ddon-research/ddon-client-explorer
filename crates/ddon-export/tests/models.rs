@@ -8,7 +8,6 @@
 
 use ddon_client_test::fixture::model as model_fixture;
 
-use ddon_cli::model::{Container, Exported, Sidecar, Source, export};
 use ddon_client::core::Resource;
 use ddon_client::material::{
     MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo, name_hash,
@@ -18,6 +17,7 @@ use ddon_client::model::{Model, Primitive};
 use ddon_client::shader::Effect;
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
+use ddon_export::model::{Container, Exported, Sidecar, Source, export};
 use gltf::Semantic;
 use gltf::accessor::{DataType, Dimensions};
 use model_fixture::{Extra, MATERIAL, effect, element, extra, model};
@@ -113,9 +113,9 @@ fn exported(
 ) -> Exported {
     let texture = move |path: &str| {
         if textures && path == ALBEDO {
-            ddon_cli::model::TextureLookup::from(Ok(texture()))
+            ddon_export::model::TextureLookup::from(Ok(texture()))
         } else {
-            ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")))
+            ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")))
         }
     };
     let source = Source {

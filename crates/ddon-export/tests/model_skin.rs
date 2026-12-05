@@ -8,7 +8,6 @@
 
 use ddon_client_test::fixture::model as model_fixture;
 
-use ddon_cli::model::{Container, Exported, Hidden, ImportSource, Source, export, import};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::{MaterialInfo, Materials, State, StateBlock, StateKind, name_hash};
@@ -17,6 +16,7 @@ use ddon_client::shader::{
     self, BlendDesc, ConstantBuffer, DepthStencilDesc, Effect, HANDLE_ID_SHIFT, Object, ObjectBody,
     Variable, object_id,
 };
+use ddon_export::model::{Container, Exported, Hidden, ImportSource, Source, export, import};
 use gltf::material::AlphaMode;
 use model_fixture::{MATERIAL, effect, extra, model};
 use rstest::rstest;
@@ -78,7 +78,7 @@ fn skinned(bounding_box: [f32; 8]) -> Model {
 
 fn exported(model: &Model, effect: &Effect, materials: Option<&Materials>) -> Exported {
     let no_texture =
-        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
+        |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model,
         layout: Layout::Pc,

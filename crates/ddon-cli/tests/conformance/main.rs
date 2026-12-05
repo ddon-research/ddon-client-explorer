@@ -15,15 +15,14 @@
 
 mod archive;
 mod modding;
-#[path = "../motion_gltf/mod.rs"]
-mod motion_gltf;
+use ddon_client_test::fixture::motion_gltf;
 mod motion_relayout;
 mod support;
 
-use ddon_cli::document::{self, TextForm};
-use ddon_cli::verify::{self, Files, UnreadTally};
 use ddon_client::Layout;
 use ddon_client::catalog::ClassInfo;
+use ddon_client_fs::verify::{self, Files, UnreadTally};
+use ddon_export::document::{self, TextForm};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use support::{WALKED, format_of, shown, walked};

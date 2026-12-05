@@ -3,7 +3,7 @@
 //! Each format is a feature of its own, none on by default:
 //!
 //! - `document` (`document`): a resource's values as a JSON or YAML document, with their
-//!   names from the client's files beside them.
+//!   names from the client's files beside them; a mod's manifest and its JSON Schema.
 //! - `font` (`font`): a GUI or browser font as an AngelCode BMFont with PNG pages, and back;
 //!   its pages as RGBA with their glyphs' rectangles.
 //! - `model` (`model`): a model as a glTF document with its textures as PNG images and a
@@ -35,6 +35,8 @@ pub mod font;
 pub mod gltf_builder;
 #[cfg(feature = "model")]
 pub mod gltf_read;
+#[cfg(feature = "document")]
+pub mod mod_manifest;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod model;

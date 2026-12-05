@@ -4,7 +4,7 @@
 //! with their vertices, triangles and extent.
 
 use crate::support::{rom, shown, walked};
-use ddon_cli::collision::{self, Container, ExportSource, Kind, Layer, Summary};
+use ddon_export::collision::{self, Container, ExportSource, Kind, Layer, Summary};
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion};
 use ddon_client::core::Resource;

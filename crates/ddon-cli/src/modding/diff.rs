@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 /// The arguments of `mod diff`.
 #[derive(Args, Debug)]
-pub struct DiffArgs {
+pub(crate) struct DiffArgs {
     /// An edited archive, or a folder of them at their paths under the client folder (as
     /// `mod build` writes them).
     edited: PathBuf,

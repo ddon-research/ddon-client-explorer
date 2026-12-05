@@ -9,18 +9,11 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod camera_lists;
+use ddon_client_test::fixture::camera_lists;
 use ddon_client_test::fixture::model as model_fixture;
-#[expect(dead_code, reason = "these tests edit a channel and walk no skeleton")]
-mod motion_gltf;
-#[expect(dead_code, reason = "these tests export one list of two tracks")]
-mod motion_lists;
+use ddon_client_test::fixture::motion_gltf;
+use ddon_client_test::fixture::motion_lists;
 
-use ddon_cli::document::{self, TextForm};
-use ddon_cli::model::{self, Container, Source, TextureLookup};
-use ddon_cli::motion::RootChoice;
-use ddon_cli::texture::Coverage;
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::catalog::ResourceId;
@@ -31,7 +24,12 @@ use ddon_client::shader::Shader;
 use ddon_client::tbl2::types::F32;
 use ddon_client::tbl2::{AdjustParam, CAdjustParam, Tbl2Body};
 use ddon_client::texture::{Header, Image, Texture};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::document::{self, TextForm};
+use ddon_export::model::{self, Container, Source, TextureLookup};
+use ddon_export::motion::RootChoice;
+use ddon_export::texture::Coverage;
 use glam::Quat;
 use gltf::json::animation::Property;
 use model_fixture::{effect, extra};
@@ -65,7 +63,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };
@@ -274,7 +272,7 @@ fn cuts_document(by: f32) -> (Vec<u8>, Vec<u8>) {
 
 /// The picture's PNG, its first texel's channels `texel`.
 fn picture_png(texel: [u8; 4]) -> Vec<u8> {
-    let pngs = ddon_cli::texture::to_png(&picture(), Layout::Pc, 0, Coverage::Colour)
+    let pngs = ddon_export::texture::to_png(&picture(), Layout::Pc, 0, Coverage::Colour)
         .expect("the texture converts");
     let mut image = image::load_from_memory(&pngs[0]).expect("a PNG").to_rgba8();
     image.put_pixel(0, 0, image::Rgba(texel));

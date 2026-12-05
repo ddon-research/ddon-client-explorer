@@ -3,7 +3,7 @@
 //! JSON with the records its arrays hold.
 
 use crate::support::rom;
-use ddon_cli::document::{self, TextForm};
+use ddon_export::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog;
 use serde_json::Value;

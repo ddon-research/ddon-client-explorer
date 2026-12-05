@@ -9,10 +9,10 @@ use colour_fixture::{
     Applied, base_red, buffer, effect_with, exported, exported_with, kept, materials_of, object,
     variable,
 };
-use ddon_cli::model::{BurnConstants, MaskConstants, albedo_color, burn, color_mask};
 use ddon_client::material::Materials;
 use ddon_client::montage_em::{ColorInfo, MontageEm};
 use ddon_client::shader::Effect;
+use ddon_export::model::{BurnConstants, MaskConstants, albedo_color, burn, color_mask};
 use rstest::rstest;
 
 /// The red albedo and mask texel of the fixture's textures.

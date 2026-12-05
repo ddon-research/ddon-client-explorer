@@ -5,7 +5,6 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::document::{self, TextForm};
 use ddon_client::catalog;
 use ddon_client::core::Resource;
 use ddon_client::material::{
@@ -14,6 +13,7 @@ use ddon_client::material::{
 };
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::{Layout, Text};
+use ddon_export::document::{self, TextForm};
 use rstest::rstest;
 
 fn object(name: &str, kind: u8, body: ObjectBody) -> Object {

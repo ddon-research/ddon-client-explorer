@@ -5,7 +5,7 @@
 //! time.
 
 use crate::support::{PC, archive_names, walked};
-use ddon_cli::model::{Container, Source, TextureOrigin, export};
+use ddon_export::model::{Container, Source, TextureOrigin, export};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;

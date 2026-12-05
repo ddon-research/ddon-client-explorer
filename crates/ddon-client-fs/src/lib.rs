@@ -2,7 +2,8 @@
 //!
 //! The crate finds the client folder (the one place the CLI and the conformance tests learn
 //! where it is: its native folder and the `rom` folder in it), lists its archives, places their
-//! entries' files by path and class extension, checks every archive, indexes their tables
+//! entries' files by path and class extension, checks every archive, reads every file and
+//! writes it back ([`verify`]), indexes their tables
 //! by entry path and class and by resource key, caches the tables under the archives' sizes and
 //! times, lists the entries a resource tree shows, and resolves the resources a file names into
 //! a dependency tree; a stage's tree adds the layouts beside its archive.
@@ -32,6 +33,7 @@
 
 mod archives;
 mod source;
+pub mod verify;
 mod version;
 mod walk;
 

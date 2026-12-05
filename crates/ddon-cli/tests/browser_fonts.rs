@@ -7,14 +7,14 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::font::browser::{self, BrowserFile, ImportedFile, PageChange};
-use ddon_cli::font::{Exported, FontError};
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::browser_font::{BrowserFont, BrowserFontData, PAGES, SIDE, cell_of, slot_of};
 use ddon_client::core::{Resource, Rest};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_export::font::browser::{self, BrowserFile, ImportedFile, PageChange};
+use ddon_export::font::{Exported, FontError};
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -351,7 +351,7 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

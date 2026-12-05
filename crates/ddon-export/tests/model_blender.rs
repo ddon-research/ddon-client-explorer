@@ -7,16 +7,21 @@
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
 )]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "the test runs Blender, the real importer, over a scratch folder"
+)]
 
 use ddon_client_test::fixture::model as model_fixture;
 mod model_two_primitives;
 
-use ddon_cli::model::{Container, ImportSource, Source, export, import};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::shader::Effect;
+use ddon_export::model::{Container, ImportSource, Source, export, import};
 use model_fixture::{effect, element, extra, model};
 use model_two_primitives::two_primitives;
 use rstest::rstest;
@@ -97,7 +102,7 @@ fn a_model_written_back_by_blender_imports_whole(#[case] moved: f32) {
     }
     let layouts = effect(&vertex);
     let no_texture =
-        |path: &str| ddon_cli::model::TextureLookup::from(Err(format!("no {path}.tex")));
+        |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
     let source = Source {
         model: &original,
         layout: Layout::Pc,

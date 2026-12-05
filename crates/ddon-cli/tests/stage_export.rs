@@ -10,9 +10,9 @@ use ddon_client_test::fixture::collision as collision_fixture;
 use ddon_client_test::fixture::model as model_fixture;
 mod stage_client;
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client_fs::ClientFolder;
+use ddon_client_fs::verify::Files;
 use glam::{Mat4, Quat, Vec3};
 use rstest::rstest;
 use serde_json::Value;
@@ -45,7 +45,7 @@ fn export(collision: Collision) -> Exported {
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

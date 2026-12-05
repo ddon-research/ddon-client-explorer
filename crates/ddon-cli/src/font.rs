@@ -23,9 +23,8 @@ use ddon_client::browser_font::BrowserFont;
 use ddon_client::core::Resource;
 use ddon_client::gui_font::GuiFont;
 use ddon_client::texture::Texture;
-pub use ddon_export::font::{
-    Exported, FontError, Imported, ImportedPage, PageFiles, PagePng, TextureReader, Warning,
-    browser, export, import, page_textures, sidecar_class,
+pub(crate) use ddon_export::font::{
+    FontError, PageFiles, export, import, page_textures, sidecar_class,
 };
 use std::io::Write;
 use std::path::{Path, PathBuf};

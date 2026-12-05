@@ -7,15 +7,15 @@
 use crate::motion::LEO;
 use crate::motion_gltf::{edit_document, node_numbered, reordered, replace_channel};
 use crate::support::rom;
-use ddon_cli::motion::{
-    self, Container, ExportOptions, ImportSource, ListSource, Outcome, RigSource, RootChoice,
-};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::codec::{self, TrackType};
 use ddon_client::motion_list::relayout::{Change, FrameValue, Relaid, TrackEdit};
 use ddon_client::motion_list::track::Track;
 use ddon_client::motion_list::{MotionList, Motions};
+use ddon_export::motion::{
+    self, Container, ExportOptions, ImportSource, ListSource, Outcome, RigSource, RootChoice,
+};
 use gltf::json::animation::Property;
 use std::collections::BTreeMap;
 

@@ -261,6 +261,23 @@ pub fn all() -> &'static [ClassInfo] {
     &ALL
 }
 
+/// A class name no class this crate reads has.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("no class `{0}` is one the schema reads")]
+pub struct UnknownClass(pub String);
+
+/// The classes `names` names, in their order, or every class this crate reads when `names` is
+/// empty; a name no class has is refused.
+pub fn select(names: &[String]) -> Result<Vec<&'static ClassInfo>, UnknownClass> {
+    if names.is_empty() {
+        return Ok(all().iter().collect());
+    }
+    names
+        .iter()
+        .map(|name| by_class(name).ok_or_else(|| UnknownClass(name.clone())))
+        .collect()
+}
+
 /// The class whose files have `extension` (without the dot), if this crate reads it.
 pub fn by_extension(extension: &str) -> Option<&'static ClassInfo> {
     all().iter().find(|info| info.extension == extension)

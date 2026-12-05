@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::Files;
+use ddon_client_fs::verify::Files;
 use rstest::rstest;
 use std::io;
 use std::path::{Path, PathBuf};

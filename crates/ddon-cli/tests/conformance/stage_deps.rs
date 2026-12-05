@@ -5,7 +5,7 @@
 //! render target.
 
 use crate::support::{PC, archive_names, walked};
-use ddon_cli::verify::{self, Files};
+use ddon_client_fs::verify::Files;
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
@@ -205,7 +205,7 @@ fn stage_200(rom: &Path) -> (Node, String) {
         client_from_env: ClientFolder::resolve(Some(rom.as_os_str().to_owned()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     };

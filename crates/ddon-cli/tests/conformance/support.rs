@@ -3,8 +3,8 @@
 
 pub(crate) use ddon_client_test::conformance::*;
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use std::path::Path;
 
@@ -14,7 +14,7 @@ pub(crate) fn context() -> Context {
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     }

@@ -6,7 +6,6 @@
 
 use crate::support::{Stripped, every_file_writes_back_stripped, format_of, run_cli};
 use crate::support::{rom, shown, walked};
-use ddon_cli::verify;
 use ddon_client::Layout;
 use ddon_client::catalog::{Kind, ResourceId};
 use ddon_client::core::Resource;
@@ -109,7 +108,7 @@ fn streams(rom: &Path) -> Option<Vec<PathBuf>> {
         eprintln!("conformance: streams unavailable (no nativePC/sound beside rom)");
         return None;
     };
-    let mut streams: Vec<PathBuf> = verify::walk(&folder)
+    let mut streams: Vec<PathBuf> = ddon_client_fs::walk(&folder)
         .expect("the streams list")
         .into_iter()
         .filter(|path| {

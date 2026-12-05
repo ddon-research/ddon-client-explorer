@@ -5,9 +5,9 @@
 //! through one BMFont and back byte for byte.
 
 use crate::support::{format_of, rom, shown, walked};
-use ddon_cli::font::browser::{self, BrowserFile, PageChange};
-use ddon_cli::font::{self, Exported, Imported, PageFiles};
-use ddon_cli::texture::{self, Coverage, Fidelity};
+use ddon_export::font::browser::{self, BrowserFile, PageChange};
+use ddon_export::font::{self, Exported, Imported, PageFiles};
+use ddon_export::texture::{self, Coverage, Fidelity};
 use ddon_client::Layout;
 use ddon_client::browser_font::{
     BrowserFont, GLYPH, PAGES, SIDE, cell_of, slot_codes, slot_of,

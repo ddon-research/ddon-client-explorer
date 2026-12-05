@@ -6,13 +6,13 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::document::{self, ClientEnricher, TextForm, Views};
 use ddon_client::core::Resource;
 use ddon_client::enrich::{Enricher, NameKind, STAGE_LIST, STAGE_NAMES, Translation, Unnamed};
 use ddon_client::gui_message::{GuiMessage, Package};
 use ddon_client::stage_list::{Info, StageList, Stages};
 use ddon_client::tbl2::types::List;
 use ddon_client::{ClientBuild, Layout, Platform, Text, catalog};
+use ddon_export::document::{self, ClientEnricher, TextForm, Views};
 
 /// The build the synthetic files are of: the Windows client, no number.
 const PC: ClientBuild = ClientBuild {

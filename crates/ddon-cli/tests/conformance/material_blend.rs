@@ -2,7 +2,7 @@
 //! by material, the makeup layer drawn over the face with the depth test and no depth write, and
 //! an additive material listed as not applied.
 
-use ddon_cli::model::{Container, Exported, Source, TextureLookup, export};
+use ddon_export::model::{Container, Exported, Source, TextureLookup, export};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::Material;

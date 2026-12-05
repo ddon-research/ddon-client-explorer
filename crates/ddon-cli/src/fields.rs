@@ -28,15 +28,15 @@ pub(crate) enum TableForm {
 
 /// A value in each layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct PerLayout<T> {
-    pub pc: T,
-    pub ps4: T,
+struct PerLayout<T> {
+    pc: T,
+    ps4: T,
 }
 
 /// What a field's place is cited to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Source {
+enum Source {
     /// The member's offset in the record's class in memory, from its declaring header.
     Dwarf,
     /// The class's reader alone: a field of the file that no member holds as it is (a magic,
@@ -46,42 +46,31 @@ pub enum Source {
 
 /// One field of a class's table, in both layouts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Field {
+struct Field {
     /// Its place in the file's order of fields, from 1.
-    pub order: usize,
-    pub record: &'static str,
-    pub name: &'static str,
+    order: usize,
+    record: &'static str,
+    name: &'static str,
     /// The type in each layout, `None` in a layout that does not hold the field.
-    pub kind: PerLayout<Option<&'static str>>,
-    pub offset: PerLayout<Option<usize>>,
-    pub width: PerLayout<Option<usize>>,
+    kind: PerLayout<Option<&'static str>>,
+    offset: PerLayout<Option<usize>>,
+    width: PerLayout<Option<usize>>,
     /// The member's offset in the class in memory, where the source gives one.
-    pub member_offset: Option<usize>,
-    pub source: Source,
+    member_offset: Option<usize>,
+    source: Source,
 }
 
 /// A class's field table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ClassFields {
-    pub class: &'static str,
-    pub family: &'static str,
-    pub fields: Vec<Field>,
-}
-
-/// The classes `names` names, or every class the schema reads; a name no class has is refused.
-pub fn select(names: &[String]) -> Result<Vec<&'static ClassInfo>, Failure> {
-    if names.is_empty() {
-        return Ok(catalog::all().iter().collect());
-    }
-    names
-        .iter()
-        .map(|name| catalog::by_class(name).ok_or_else(|| Failure::UnknownClass(name.clone())))
-        .collect()
+struct ClassFields {
+    class: &'static str,
+    family: &'static str,
+    fields: Vec<Field>,
 }
 
 /// `format`'s table: its PC rows in order, each with the PS4 row of the same record, name and
 /// occurrence beside it; a row only the PS4 layout has follows the row before it there.
-pub fn class_fields(format: &ClassInfo) -> ClassFields {
+fn class_fields(format: &ClassInfo) -> ClassFields {
     ClassFields {
         class: format.class,
         family: format.family.name(),
@@ -149,7 +138,8 @@ fn field(pc: Option<&FieldRow>, ps4: Option<&FieldRow>) -> Field {
 }
 
 pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let tables: Vec<ClassFields> = select(&args.classes)?
+    let tables: Vec<ClassFields> = catalog::select(&args.classes)
+        .map_err(|catalog::UnknownClass(name)| Failure::UnknownClass(name))?
         .into_iter()
         .map(class_fields)
         .collect();

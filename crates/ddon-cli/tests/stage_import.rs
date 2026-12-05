@@ -14,13 +14,13 @@ use ddon_client_test::fixture::collision as collision_fixture;
 use ddon_client_test::fixture::model as model_fixture;
 mod stage_client;
 
-use ddon_cli::verify::{self, Files};
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Resource;
 use ddon_client::stage_layout::{SetInfo, SetInfos, StageLayout};
 use ddon_client_fs::ClientFolder;
+use ddon_client_fs::verify::Files;
 use glam::{Mat4, Quat, Vec3};
 use rstest::rstest;
 use serde_json::{Value, json};
@@ -43,7 +43,7 @@ fn context(rom: &Path) -> Context {
         client_from_env: ClientFolder::resolve(Some(rom.as_os_str().to_owned()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
-            walk: verify::walk,
+            walk: ddon_client_fs::walk,
             read: |path| std::fs::read(path),
         },
     }
@@ -334,11 +334,11 @@ fn mod_check_refuses_a_layout_the_load_would_not_take(
         .write(Layout::Pc)
         .expect("the layout writes");
     let class = ddon_client::catalog::by_class(StageLayout::CLASS).expect("a document class");
-    let document = ddon_cli::document::export(
+    let document = ddon_export::document::export(
         class,
         &bytes,
         Layout::Pc,
-        ddon_cli::document::TextForm::Json,
+        ddon_export::document::TextForm::Json,
         "layout.pixels",
     )
     .expect("the layout exports");

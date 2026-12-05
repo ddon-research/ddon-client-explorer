@@ -6,12 +6,12 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::Files;
 use ddon_cli::{Context, Failure, run};
 use ddon_client::core::{Resource, Rest};
 use ddon_client::tbl2::types::{F32, List};
 use ddon_client::tbl2::{CEventParam, EventParam, Tbl2Body};
 use ddon_client::{Layout, Text};
+use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use rstest::rstest;
 use std::io;

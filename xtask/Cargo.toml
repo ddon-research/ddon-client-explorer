@@ -10,7 +10,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-ddon-cli.workspace = true
+ddon-export = { workspace = true, features = ["document"] }
 ddon-client.workspace = true
 ddon-client-fs.workspace = true
 clap.workspace = true

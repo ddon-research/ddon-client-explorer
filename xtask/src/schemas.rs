@@ -34,11 +34,11 @@ pub const MOD_MANIFEST: &str = "mod";
 
 /// Each class's schema and the mod manifest's, as indented JSON, by file name.
 pub fn render() -> Result<BTreeMap<String, String>> {
-    ddon_cli::document::json_schemas()
+    ddon_export::document::json_schemas()
         .into_iter()
         .chain(std::iter::once((
             MOD_MANIFEST,
-            ddon_cli::modding::manifest_schema(),
+            ddon_export::mod_manifest::manifest_schema(),
         )))
         .map(|(name, schema)| {
             let mut text = serde_json::to_string_pretty(&schema)

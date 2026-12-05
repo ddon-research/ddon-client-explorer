@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// Whether `verify` reads the archives' entries by class, which inflates every entry once
+/// Whether a report reads the archives' entries by class, which inflates every entry once
 /// more and reads and writes each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entries {
@@ -32,6 +32,7 @@ pub struct UnreadEntries {
     pub type_id: u32,
     /// The class the DTI table names for the id, or `None` when it names none.
     pub class: Option<&'static str>,
+    /// The entries with the id.
     pub entries: usize,
     /// Their inflated bytes.
     pub bytes: u64,

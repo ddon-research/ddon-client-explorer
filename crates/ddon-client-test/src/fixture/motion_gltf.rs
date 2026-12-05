@@ -32,7 +32,7 @@ fn glb_of(root: &gltf::json::Root, bin: Vec<u8>) -> Vec<u8> {
 }
 
 /// The index of the node whose `extras` name joint number `no`, or named `name`.
-pub(crate) fn node_numbered(glb: &[u8], no: u8) -> usize {
+pub fn node_numbered(glb: &[u8], no: u8) -> usize {
     let (root, _) = glb_parts(glb);
     root.nodes
         .iter()
@@ -47,7 +47,7 @@ pub(crate) fn node_numbered(glb: &[u8], no: u8) -> usize {
 
 /// `glb` with the values of animation `name`'s channel on `node`'s `path` passed through
 /// `edit`, each key's index and its components.
-pub(crate) fn edit_channel(
+pub fn edit_channel(
     glb: &[u8],
     name: &str,
     node: usize,
@@ -101,7 +101,7 @@ pub(crate) fn edit_channel(
 
 /// `glb` with animation `name`'s channel on `node`'s `path` keyed again at `times` (seconds)
 /// with `values` (each key's components), as an editor writes keys added, moved or removed.
-pub(crate) fn replace_channel(
+pub fn replace_channel(
     glb: &[u8],
     name: &str,
     node: usize,
@@ -182,15 +182,15 @@ pub(crate) fn replace_channel(
 
 /// Each node's world matrix on each frame of an animation: every channel keyed at the same
 /// frames, the nodes without one at their rest.
-pub(crate) struct Walked {
+pub struct Walked {
     /// By frame, each node's world matrix.
-    pub(crate) frames: Vec<Vec<Mat4>>,
+    pub frames: Vec<Vec<Mat4>>,
     /// Each node's world matrix at its rest.
-    pub(crate) rest: Vec<Mat4>,
+    pub rest: Vec<Mat4>,
 }
 
 /// The worlds of animation `name` in `glb`, the document's own buffer.
-pub(crate) fn walk(glb: &[u8], name: &str) -> Walked {
+pub fn walk(glb: &[u8], name: &str) -> Walked {
     let gltf = gltf::Gltf::from_slice(glb).expect("the document validates");
     let blob = gltf.blob.as_deref();
     let animation = gltf
@@ -273,7 +273,7 @@ pub(crate) fn walk(glb: &[u8], name: &str) -> Walked {
 }
 
 /// `glb` with its JSON passed through `edit`.
-pub(crate) fn edit_document(glb: &[u8], edit: impl FnOnce(&mut gltf::json::Root)) -> Vec<u8> {
+pub fn edit_document(glb: &[u8], edit: impl FnOnce(&mut gltf::json::Root)) -> Vec<u8> {
     let (mut root, bin) = glb_parts(glb);
     edit(&mut root);
     glb_of(&root, bin)
@@ -281,7 +281,7 @@ pub(crate) fn edit_document(glb: &[u8], edit: impl FnOnce(&mut gltf::json::Root)
 
 /// `glb` with its nodes in another order, as an editor writes them back: the node at
 /// `order[k]` becomes node `k`, and every child, scene, skin and channel follows it.
-pub(crate) fn reordered(glb: &[u8], order: &[usize]) -> Vec<u8> {
+pub fn reordered(glb: &[u8], order: &[usize]) -> Vec<u8> {
     use gltf::json::{Index, Node};
     edit_document(glb, |root| {
         let new_of: BTreeMap<usize, u32> = order

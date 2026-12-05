@@ -4,7 +4,7 @@
 //! variant's texels checked against the colour mask over its maps and set 20's colours.
 
 use crate::support::walked;
-use ddon_cli::model::{
+use ddon_export::model::{
     Colors, Container, Exported, MaskConstants, Source, color_mask, export_colored,
 };
 use ddon_client::Layout;

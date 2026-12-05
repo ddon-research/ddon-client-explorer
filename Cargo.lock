@@ -628,6 +628,7 @@ dependencies = [
  "ddon-client-api",
  "ddon-client-fs",
  "ddon-export",
+ "glam",
  "gltf",
  "image",
  "rayon",
@@ -651,7 +652,9 @@ dependencies = [
  "gltf",
  "image",
  "image_dds",
+ "jsonschema",
  "rstest",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",
@@ -659,8 +662,10 @@ dependencies = [
  "symphonia-codec-vorbis",
  "symphonia-core",
  "symphonia-format-ogg",
+ "tempfile",
  "texpresso",
  "thiserror 2.0.21",
+ "which",
 ]
 
 [[package]]
@@ -2802,9 +2807,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "ddon-cli",
  "ddon-client",
  "ddon-client-fs",
+ "ddon-export",
  "image",
  "pulldown-cmark",
  "regex",

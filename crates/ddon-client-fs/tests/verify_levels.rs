@@ -6,12 +6,12 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_cli::verify::{self, Entries, Files, Lead, Level, Report};
 use ddon_client::Layout;
 use ddon_client::container::Recompression;
 use ddon_client::core::{Resource, Rest};
 use ddon_client::material::{Material, Materials};
 use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
+use ddon_client_fs::verify::{self, Entries, Files, Lead, Level, Report};
 use rstest::rstest;
 use std::io;
 use std::path::{Path, PathBuf};

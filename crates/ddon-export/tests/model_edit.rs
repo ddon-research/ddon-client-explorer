@@ -10,10 +10,6 @@
 
 use ddon_client_test::fixture::model as model_fixture;
 
-use ddon_cli::model::{
-    Container, Edit, EditTextureSource, Exported, MakeupConstants, PaletteVariants, Source,
-    TextureLookup, albedo_color, edit_makeup, export_edited,
-};
 use ddon_client::character_edit::colors::{EditPalettes, EditPart};
 use ddon_client::character_edit::textures::{
     PaletteSet, TexturePalettes, TextureRow, edit_textures,
@@ -29,6 +25,10 @@ use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Vari
 use ddon_client::tbl2::types::F32;
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
+use ddon_export::model::{
+    Container, Edit, EditTextureSource, Exported, MakeupConstants, PaletteVariants, Source,
+    TextureLookup, albedo_color, edit_makeup, export_edited,
+};
 use model_fixture::{MATERIAL, effect, element, extra, model};
 use rstest::rstest;
 

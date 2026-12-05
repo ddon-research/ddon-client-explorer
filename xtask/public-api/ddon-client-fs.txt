@@ -24,6 +24,68 @@ pub use ddon_client_fs::Unindexed
 pub use ddon_client_fs::layouts
 pub use ddon_client_fs::object_table
 pub use ddon_client_fs::stage_infos
+pub mod ddon_client_fs::verify
+pub enum ddon_client_fs::verify::Entries
+pub ddon_client_fs::verify::Entries::ReadByClass
+pub ddon_client_fs::verify::Entries::Skip
+pub enum ddon_client_fs::verify::Level
+pub ddon_client_fs::verify::Level::Carried
+pub ddon_client_fs::verify::Level::LoadDeep
+impl ddon_client_fs::verify::Level
+pub const fn ddon_client_fs::verify::Level::name(self) -> &'static str
+pub enum ddon_client_fs::verify::VerifyError
+pub ddon_client_fs::verify::VerifyError::Container(ddon_client::container::ContainerError)
+pub ddon_client_fs::verify::VerifyError::Input(core::io::error::Error)
+pub struct ddon_client_fs::verify::ClassReport
+pub ddon_client_fs::verify::ClassReport::carried: usize
+pub ddon_client_fs::verify::ClassReport::class: &'static str
+pub ddon_client_fs::verify::ClassReport::family: &'static str
+pub ddon_client_fs::verify::ClassReport::files: usize
+pub ddon_client_fs::verify::ClassReport::first_failure: core::option::Option<alloc::string::String>
+pub ddon_client_fs::verify::ClassReport::read: usize
+pub ddon_client_fs::verify::ClassReport::round_tripped: usize
+impl ddon_client_fs::verify::ClassReport
+pub const fn ddon_client_fs::verify::ClassReport::level(&self) -> core::option::Option<ddon_client_fs::verify::Level>
+pub struct ddon_client_fs::verify::EntryCensus
+pub ddon_client_fs::verify::EntryCensus::classes: alloc::vec::Vec<ddon_client_fs::verify::ClassReport>
+pub ddon_client_fs::verify::EntryCensus::unread: alloc::vec::Vec<ddon_client_fs::verify::UnreadEntries>
+pub struct ddon_client_fs::verify::Files
+pub ddon_client_fs::verify::Files::read: fn(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub ddon_client_fs::verify::Files::walk: fn(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>
+pub struct ddon_client_fs::verify::Lead
+pub ddon_client_fs::verify::Lead::carried: usize
+pub ddon_client_fs::verify::Lead::classes: usize
+pub ddon_client_fs::verify::Lead::read: usize
+pub ddon_client_fs::verify::Lead::writing_back: usize
+pub struct ddon_client_fs::verify::Report
+pub ddon_client_fs::verify::Report::archives: ddon_client_fs::ArchiveReport
+pub ddon_client_fs::verify::Report::classes: alloc::vec::Vec<ddon_client_fs::verify::ClassReport>
+pub ddon_client_fs::verify::Report::entries: core::option::Option<ddon_client_fs::verify::EntryCensus>
+pub ddon_client_fs::verify::Report::unread: alloc::vec::Vec<ddon_client_fs::verify::UnreadExtension>
+impl ddon_client_fs::verify::Report
+pub fn ddon_client_fs::verify::Report::failures(&self) -> usize
+pub fn ddon_client_fs::verify::Report::lead(&self) -> ddon_client_fs::verify::Lead
+pub struct ddon_client_fs::verify::UnreadEntries
+pub ddon_client_fs::verify::UnreadEntries::bytes: u64
+pub ddon_client_fs::verify::UnreadEntries::class: core::option::Option<&'static str>
+pub ddon_client_fs::verify::UnreadEntries::entries: usize
+pub ddon_client_fs::verify::UnreadEntries::type_id: u32
+pub struct ddon_client_fs::verify::UnreadExtension
+pub ddon_client_fs::verify::UnreadExtension::bytes: core::option::Option<u64>
+pub ddon_client_fs::verify::UnreadExtension::class: core::option::Option<&'static str>
+pub ddon_client_fs::verify::UnreadExtension::extension: alloc::string::String
+pub ddon_client_fs::verify::UnreadExtension::files: usize
+pub struct ddon_client_fs::verify::UnreadTally
+pub ddon_client_fs::verify::UnreadTally::class_files: usize
+pub ddon_client_fs::verify::UnreadTally::classes: usize
+pub ddon_client_fs::verify::UnreadTally::unclassed: usize
+pub ddon_client_fs::verify::UnreadTally::unclassed_files: usize
+impl ddon_client_fs::verify::UnreadTally
+pub fn ddon_client_fs::verify::UnreadTally::of(&[ddon_client_fs::verify::UnreadExtension]) -> Self
+pub fn ddon_client_fs::verify::print(&ddon_client_fs::verify::Report, &mut impl core::io::write::Write) -> core::io::error::Result<()>
+pub fn ddon_client_fs::verify::report(&std::path::Path, ddon_schema_api::Layout, ddon_client::container::verify::Recompression, ddon_client_fs::verify::Entries, &ddon_client_fs::verify::Files) -> core::result::Result<ddon_client_fs::verify::Report, ddon_client_fs::verify::VerifyError>
+pub fn ddon_client_fs::verify::unread(&std::path::Path, &ddon_client_fs::verify::Files) -> core::io::error::Result<alloc::vec::Vec<ddon_client_fs::verify::UnreadExtension>>
+pub fn ddon_client_fs::verify::verify(&std::path::Path, ddon_schema_api::Layout, &ddon_client_fs::verify::Files) -> core::io::error::Result<alloc::vec::Vec<ddon_client_fs::verify::ClassReport>>
 pub enum ddon_client_fs::BuildError
 pub ddon_client_fs::BuildError::Disagrees
 pub ddon_client_fs::BuildError::Disagrees::given: ddon_schema_api::build::BuildNumber

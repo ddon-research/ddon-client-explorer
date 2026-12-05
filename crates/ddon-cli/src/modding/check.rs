@@ -30,7 +30,7 @@ use std::path::PathBuf;
 
 /// The arguments of `mod check`.
 #[derive(Args, Debug)]
-pub struct CheckArgs {
+pub(crate) struct CheckArgs {
     /// The mod's folder: its manifest and its edited files.
     folder: PathBuf,
     /// The folder `mod build` wrote the mod's archives into.
