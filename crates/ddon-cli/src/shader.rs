@@ -51,6 +51,11 @@ enum ShaderCommand {
     /// Write each function of an effect file (`.mfx`) as HLSL from its statement tree, all in
     /// one file; then print the counts and each function refused.
     Source(source::SourceArgs),
+    /// Write the program of each pass's vertex and pixel stage of an effect file (`.mfx`) as
+    /// one Direct3D 9 HLSL file, every function slot at its default, and `programs.tsv`
+    /// listing each pass stage's file, entry, target, technique and pass; then print the
+    /// counts and each program refused.
+    Programs(source::ProgramsArgs),
 }
 
 /// The arguments of `shader extract`.
@@ -207,6 +212,7 @@ pub(crate) fn run(args: &ShaderArgs, out: &mut impl Write) -> Result<(), Failure
         ShaderCommand::Replace(args) => replace(args, out),
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
         ShaderCommand::Source(args) => source::run(args, out),
+        ShaderCommand::Programs(args) => source::run_programs(args, out),
     }
 }
 

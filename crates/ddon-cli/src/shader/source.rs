@@ -7,7 +7,10 @@ use crate::inputs;
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader::{Dialect, Shader};
+use ddon_client::shader::{Dialect, PassStage, Shader};
+use ddon_client::shader_package::key::States;
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -67,6 +70,74 @@ pub(super) fn run(args: &SourceArgs, out: &mut impl Write) -> Result<(), Failure
     )
     .map_err(Failure::Output)?;
     for refusal in source.refusals {
+        writeln!(out, "refused: {refusal}").map_err(Failure::Output)?;
+    }
+    Ok(())
+}
+
+/// The arguments of `shader programs`.
+#[derive(Args, Debug)]
+pub(super) struct ProgramsArgs {
+    /// The effect file (`.mfx`).
+    effect: PathBuf,
+    /// The folder the programs and `programs.tsv` go to.
+    #[arg(long)]
+    out: PathBuf,
+    /// The layout the effect file is in.
+    #[arg(long, default_value = "pc")]
+    layout: Layout,
+}
+
+pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<(), Failure> {
+    let bytes = std::fs::read(&args.effect).map_err(Failure::Input)?;
+    let refused = |why: String| Failure::Refused(format!("{}: {why}", args.effect.display()));
+    let shader = Shader::read(&bytes, args.layout).map_err(|error| refused(error.to_string()))?;
+    let effect = shader
+        .effect()
+        .ok_or_else(|| refused("an effect file of this version is kept as bytes".to_owned()))?;
+    let writer = effect.program_writer();
+    let states = States::defaults(effect);
+    let mut listing = String::new();
+    let mut files = BTreeSet::new();
+    let mut refusals = Vec::new();
+    let stages = effect
+        .pass_stages()
+        .map_err(|error| refused(error.to_string()))?;
+    for PassStage {
+        technique,
+        pass,
+        stage,
+        entry,
+    } in stages
+    {
+        let name = effect.name_of(entry);
+        let file = format!("{entry:04}_{}.hlsl", stage.short());
+        let _ = writeln!(
+            listing,
+            "{file}\t{name}\t{}\t{}\t{pass}",
+            stage.target(),
+            effect.name_of(technique)
+        );
+        if !files.insert(file.clone()) {
+            continue;
+        }
+        match writer.program(entry, &states) {
+            Ok(program) => inputs::write(&args.out.join(&file), program.text.as_bytes())
+                .map_err(|error| refused(format!("{file}: {error}")))?,
+            Err(error) => refusals.push(format!("{file} ({name}): {error}")),
+        }
+    }
+    inputs::write(&args.out.join("programs.tsv"), listing.as_bytes())
+        .map_err(|error| refused(format!("programs.tsv: {error}")))?;
+    writeln!(
+        out,
+        "{} pass stages: {} programs written, {} refused",
+        listing.lines().count(),
+        files.len() - refusals.len(),
+        refusals.len()
+    )
+    .map_err(Failure::Output)?;
+    for refusal in refusals {
         writeln!(out, "refused: {refusal}").map_err(Failure::Output)?;
     }
     Ok(())
