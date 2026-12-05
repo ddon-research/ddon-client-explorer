@@ -268,32 +268,29 @@ impl State {
     }
 
     fn indexed(&mut self, indexed: std::io::Result<Indexed>, rescanned: bool) {
-        let name = self
-            .client
-            .as_ref()
-            .map_or_else(String::new, |client| client.name.clone());
+        // A result of the current generation belongs to the client opened with it.
+        let Some(client) = self.client.clone() else {
+            return;
+        };
         let indexed = match indexed {
             Ok(indexed) => indexed,
             Err(error) => {
                 if !rescanned {
-                    self.opening = Opening::Failed(format!("{name}: {error}"));
+                    self.opening = Opening::Failed(format!("{}: {error}", client.name));
                 }
                 return;
             }
         };
-        self.opening = Opening::Open(name);
+        self.opening = Opening::Open(client.name.clone());
         self.tree = Arc::new(Tree::of(&indexed.index));
         self.records = Some(Records {
             index: Arc::clone(&indexed.index),
-            source: self
-                .client
-                .as_ref()
-                .map_or_else(empty_source, |client| Arc::clone(&client.source)),
+            source: Arc::clone(&client.source),
             cipher: Arc::clone(&self.cipher),
         });
         self.cache = Some(indexed.state);
         self.lay_out();
-        if let (Some(cache), Some(client)) = (indexed.rescan_from, self.client.clone()) {
+        if let Some(cache) = indexed.rescan_from {
             self.start_rescan(client, Some(cache));
         }
     }
@@ -464,16 +461,6 @@ fn at_path_ref<'a>(root: &'a Dependency, path: &[usize]) -> Option<&'a Dependenc
         at = at.children.as_ref()?.as_ref().ok()?.get(child)?;
     }
     Some(at)
-}
-
-fn empty_source() -> Arc<dyn ddon_client::index::ByteSource> {
-    Arc::new(ddon_client::source::MemorySource::new(
-        ClientBuild {
-            platform: Platform::Pc,
-            number: None,
-        },
-        [],
-    ))
 }
 
 /// Sends a client to open into the window, from any thread.

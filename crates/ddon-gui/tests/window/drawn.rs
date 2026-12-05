@@ -11,7 +11,7 @@ use egui_kittest::kittest::Queryable;
 use rstest::rstest;
 use std::sync::Arc;
 
-fn window(version: VersionList) -> Harness<'static, Explorer> {
+pub(crate) fn window(version: VersionList) -> Harness<'static, Explorer> {
     let mut explorer = Explorer::new(at_once(), no_repaint()).expect("the cipher keys");
     explorer
         .state
@@ -27,7 +27,7 @@ fn window(version: VersionList) -> Harness<'static, Explorer> {
 }
 
 /// Focuses the text input named `label` and types `text` into it.
-fn type_into(harness: &mut Harness<'_, Explorer>, label: &str, text: &str) {
+pub(crate) fn type_into(harness: &mut Harness<'_, Explorer>, label: &str, text: &str) {
     harness
         .get_by_role_and_label(Role::TextInput, label)
         .focus();
