@@ -13,9 +13,13 @@ use ddon_client::container::Cipher;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 
-/// The tree and the `differing` lines of `gui deps --json` over `args`, which exits clean.
+/// The tree and the `differing` lines of `gui deps --json` over `args`, which exits clean;
+/// `None` without the client folder.
 fn tree(args: &[&str]) -> Option<(Node, Vec<String>)> {
-    let rom = rom()?;
+    rom().map(|rom| deps(&rom, args))
+}
+
+fn deps(rom: &std::path::Path, args: &[&str]) -> (Node, Vec<String>) {
     let rom = rom.to_str().expect("a UTF-8 path");
     let mut argv = vec!["gui", "deps", "--client", rom, "--json", "--strict"];
     argv.extend_from_slice(args);
@@ -34,7 +38,7 @@ fn tree(args: &[&str]) -> Option<(Node, Vec<String>)> {
         .filter(|line| line.starts_with("differing\t"))
         .map(|line| (*line).to_owned())
         .collect();
-    Some((tree, differing))
+    (tree, differing)
 }
 
 /// Each node of `tree` but the root: its key, where it was taken from and its page count.
