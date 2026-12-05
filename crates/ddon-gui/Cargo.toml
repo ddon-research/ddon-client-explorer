@@ -19,12 +19,13 @@ path = "src/main.rs"
 ddon-client = { workspace = true, features = ["document"] }
 ddon-client-api.workspace = true
 ddon-client-fs.workspace = true
-ddon-export = { workspace = true, features = ["document", "font", "model"] }
+ddon-export = { workspace = true, features = ["document", "font", "model", "sound"] }
 ddon-render.workspace = true
 eframe.workspace = true
 egui_dock.workspace = true
 globset.workspace = true
 rfd.workspace = true
+rodio.workspace = true
 
 [dev-dependencies]
 ddon-client-test.workspace = true

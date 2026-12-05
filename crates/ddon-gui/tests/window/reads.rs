@@ -45,7 +45,7 @@ fn selecting_a_record_reads_its_stored_bytes_alone(#[case] path: &str) {
     let at = entry_at(&state, path);
     state.select(at);
     state.receive();
-    let stored = u64::from(state.tree.entries[at].holder.info.datasize);
+    let stored = datasize(&state.tree.entries[at]);
     let selected = state.selected.as_ref().expect("the record is selected");
     assert_eq!(selected.stored(), stored);
     let model = SourceName::Archive(MODEL.to_owned());
@@ -118,14 +118,7 @@ fn expanding_a_dependency_reads_its_record_once() {
     let expanded = source.tally(&SourceName::Archive(MODEL.to_owned()));
     let textures: u64 = ["obj/m01/m01_BM.tex", "obj/m01/m01_NM.tex"]
         .iter()
-        .map(|path| {
-            u64::from(
-                state.tree.entries[entry_at(&state, path)]
-                    .holder
-                    .info
-                    .datasize,
-            )
-        })
+        .map(|path| datasize(&state.tree.entries[entry_at(&state, path)]))
         .sum();
     assert_eq!(
         (
@@ -221,7 +214,12 @@ fn a_folder_s_client_is_never_written_and_one_archive_reads_as_in_the_folder() {
         .tree
         .entries
         .iter()
-        .filter(|entry| state.tree.archives[entry.archive] == MODEL)
+        .filter(|entry| {
+            entry
+                .archive
+                .map(|archive| state.tree.archives[archive].as_str())
+                == Some(MODEL)
+        })
         .map(|entry| (entry.slashed(), entry.class))
         .collect();
     let in_memory: Vec<(String, &str)> = one
@@ -279,4 +277,12 @@ fn a_record_of_an_unknown_version_names_its_class_version_and_build_and_shows_in
     let shown = selected.bytes.as_ref().expect("the bytes read");
     assert_eq!(shown.as_slice(), bytes.as_slice());
     assert!(content::hex_page(shown, 0).starts_with("00000000  54 45 58 00 ee"));
+}
+
+/// The bytes the archive stores `entry`'s record in; none for a loose file.
+fn datasize(entry: &ddon_gui::tree::Entry) -> u64 {
+    match &entry.held {
+        ddon_client::index::Held::Record(holder) => u64::from(holder.info.datasize),
+        ddon_client::index::Held::Loose(_) => 0,
+    }
 }
