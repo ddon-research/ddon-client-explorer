@@ -157,6 +157,7 @@ fn in_own(record: usize) -> TextureOrigin {
     TextureOrigin::OwnArchive {
         archive: "em/em01.arc".to_owned(),
         record,
+        differing: Vec::new(),
     }
 }
 

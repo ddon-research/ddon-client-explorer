@@ -3,7 +3,10 @@
 //! A resource is looked up, in order: as a file the caller names for its key; as a loose file
 //! under each loose folder in turn (`<folder>/<path>.<extension>`), or for a file of the native
 //! folder under that folder; then in the client's archives through their index, the own
-//! archive first, then the archives in sorted path order. A render target
+//! archive first, then the archives named as loaded in their order, then the archives in sorted
+//! path order. A screen's texture, font or message is first looked for at its loaded variant
+//! ([`deps::loaded_variant`]), then at its path as written; a screen's or a font's resource is
+//! compared with every other holder of its path. A render target
 //! (`rRenderTargetTexture`), named as one or as a texture the archives hold only as one, is drawn
 //! at run time and has no file; the class decides it, never the path.
 //!
@@ -38,9 +41,12 @@ pub enum Origin {
         archive: String,
         /// The entry's place in the archive's table.
         record: usize,
+        /// The other archives that hold the path with other content.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        differing: Vec<String>,
     },
-    /// An entry the client's archive index found in another archive: the first holder in
-    /// sorted archive order.
+    /// An entry the client's archive index found in another archive: the first of the
+    /// archives named as loaded that holds it, else the first holder in sorted archive order.
     Indexed {
         /// The archive, relative to the client's `rom` folder.
         archive: String,
@@ -132,6 +138,12 @@ pub struct Resolver<'a> {
     pub native: Option<&'a dyn ByteSource>,
     /// The client's archives.
     pub archives: Option<ClientArchives<'a>>,
+    /// The archives named as loaded, as the index names them, looked in after the own archive
+    /// and before the others, in order.
+    pub loaded: Vec<String>,
+    /// The language short name ([`deps::LANGUAGE_SHORT_NAMES`]) a screen's loaded variants
+    /// take; without it a language token stays as written.
+    pub language: Option<String>,
 }
 
 /// A resource another names, and where a lookup finds it, without reading it.
@@ -149,6 +161,9 @@ pub struct Referenced {
 enum Mode {
     /// The file is read, and an indexed entry compared with the other holders.
     Compared,
+    /// The file is read, and the entry compared with the other holders wherever it is: a
+    /// screen's resource, which the game takes from what is loaded.
+    ComparedEverywhere,
     /// The file is read.
     Content,
     /// Only where the file is.
@@ -318,12 +333,15 @@ impl Resolver<'_> {
             return node;
         }
         let walks = key.type_id().is_some_and(deps::names_references);
-        let mode = if walks {
+        let mode = if edge.as_ref().is_some_and(Edge::is_gui) {
+            Mode::ComparedEverywhere
+        } else if walks {
             Mode::Content
         } else {
             Mode::LocationOnly
         };
-        let found = self.route(key, mode);
+        let (key, found) = self.loaded_first(edge.as_ref(), key, mode, reading);
+        let key = &key;
         let mut node = Node {
             edge,
             key: key.clone(),
@@ -371,6 +389,44 @@ impl Resolver<'_> {
         self.children(&mut node, references, reading, ancestors);
         ancestors.pop();
         node
+    }
+
+    /// The lookup of `key` named by `edge`: at its loaded variant where it has one and a route
+    /// finds it there, else at `key`, whose absence names the variant tried.
+    fn loaded_first(
+        &self,
+        edge: Option<&Edge>,
+        key: &ResourceKey,
+        mode: Mode,
+        reading: &Reading<'_>,
+    ) -> (ResourceKey, Lookup) {
+        let variant = match (edge, key) {
+            (Some(edge), ResourceKey::Path { type_id, path }) => {
+                deps::loaded_variant(edge, path, self.language.as_deref(), reading.layout).map(
+                    |path| ResourceKey::Path {
+                        type_id: *type_id,
+                        path,
+                    },
+                )
+            }
+            _ => None,
+        };
+        let Some(variant) = variant else {
+            return (key.clone(), self.route(key, mode));
+        };
+        let found = self.route(&variant, mode);
+        if found
+            .origin
+            .as_ref()
+            .is_some_and(|origin| !matches!(origin, Origin::Absent { .. }))
+        {
+            return (variant, found);
+        }
+        let mut found = self.route(key, mode);
+        if let Some(Origin::Absent { tried, .. }) = &mut found.origin {
+            tried.insert(0, format!("the loaded variant {variant}"));
+        }
+        (key.clone(), found)
     }
 
     /// The path of the resource `key` names: a path key's own, or the path of the entry an id
@@ -434,7 +490,7 @@ impl Resolver<'_> {
             ResourceKey::Record { table, .. } => return self.find(table, reading),
         }
         match &self.archives {
-            Some(archives) => archives.lookup(key, tried, reading),
+            Some(archives) => archives.lookup(key, tried, reading, &self.loaded),
             None => absent(key, tried, Vec::new()),
         }
     }
@@ -466,7 +522,7 @@ fn loose_file(source: &dyn ByteSource, file: &SourceName, reading: Mode) -> Look
     let shown = source.shown(file);
     Lookup {
         bytes: match reading {
-            Mode::Compared | Mode::Content => source
+            Mode::Compared | Mode::ComparedEverywhere | Mode::Content => source
                 .read(file)
                 .map_err(|error| format!("{shown}: {error}")),
             Mode::LocationOnly => not_read(),
@@ -476,16 +532,26 @@ fn loose_file(source: &dyn ByteSource, file: &SourceName, reading: Mode) -> Look
 }
 
 impl ClientArchives<'_> {
-    fn lookup(&self, key: &ResourceKey, mut tried: Vec<String>, reading: Mode) -> Lookup {
+    fn lookup(
+        &self,
+        key: &ResourceKey,
+        mut tried: Vec<String>,
+        reading: Mode,
+        loaded: &[String],
+    ) -> Lookup {
         if let Some(own) = self.own {
             tried.push(format!("the model's archive {}", shown(own)));
+        }
+        if !loaded.is_empty() {
+            let names: Vec<String> = loaded.iter().map(|name| shown(name)).collect();
+            tried.push(format!("the loaded archives {}", names.join(", ")));
         }
         tried.push(format!(
             "the index of {} archives",
             self.index.archives().len()
         ));
         let found = match key {
-            ResourceKey::Path { type_id, path } => self.index.resolve(path, *type_id, self.own),
+            ResourceKey::Path { type_id, path } => self.holder_of_path(path, *type_id, loaded),
             ResourceKey::Id(id) => self.holder_of_id(*id),
             ResourceKey::File(_) | ResourceKey::Record { .. } => None,
         };
@@ -522,6 +588,21 @@ impl ClientArchives<'_> {
         absent(key, tried, held_as)
     }
 
+    /// The entry of `path` and `type_id`: the own archive's, or else the first archive's of
+    /// `loaded` that holds it, or else the first holder's in sorted archive order.
+    fn holder_of_path(&self, path: &str, type_id: u32, loaded: &[String]) -> Option<&Holder> {
+        let holders = self.index.holders(path, type_id);
+        let held_in = |archive: &str| {
+            holders
+                .iter()
+                .find(|holder| same_archive(self.index.archive_of(holder), archive))
+        };
+        self.own
+            .and_then(held_in)
+            .or_else(|| loaded.iter().find_map(|archive| held_in(archive)))
+            .or_else(|| holders.first())
+    }
+
     /// The entry of the resource key `id`: the own archive's, or else the first holder's.
     fn holder_of_id(&self, id: ResPathId) -> Option<&Holder> {
         let holders = self.index.holders_of_key(id);
@@ -539,23 +620,25 @@ impl ClientArchives<'_> {
     fn found(&self, holder: &Holder, reading: Mode) -> Lookup {
         let archive = self.index.archive_of(holder);
         let bytes = match reading {
-            Mode::Compared | Mode::Content => self
+            Mode::Compared | Mode::ComparedEverywhere | Mode::Content => self
                 .index
                 .read_entry(holder, self.source, self.cipher)
                 .map_err(|error| error.to_string()),
             Mode::LocationOnly => not_read(),
         };
         let is_own = self.own.is_some_and(|own| same_archive(own, archive));
+        let differing = match (&bytes, reading) {
+            (Ok(content), Mode::ComparedEverywhere) => self.differing(holder, content),
+            (Ok(content), Mode::Compared) if !is_own => self.differing(holder, content),
+            _ => Vec::new(),
+        };
         let origin = if is_own {
             Origin::OwnArchive {
                 archive: shown(archive),
                 record: holder.record,
+                differing,
             }
         } else {
-            let differing = match (&bytes, reading) {
-                (Ok(content), Mode::Compared) => self.differing(holder, content),
-                _ => Vec::new(),
-            };
             Origin::Indexed {
                 archive: shown(archive),
                 record: holder.record,
