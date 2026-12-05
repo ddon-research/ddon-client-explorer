@@ -11,6 +11,7 @@
 
 mod disasm;
 mod hlsl;
+mod source;
 
 use crate::Failure;
 use crate::inputs;
@@ -47,6 +48,9 @@ enum ShaderCommand {
     /// Decompile each program of a shader package to HLSL, and with an `fxc` compile it back
     /// and compare it with the program; then print the counts and the classes of difference.
     Hlsl(hlsl::HlslArgs),
+    /// Write each function of an effect file (`.mfx`) as HLSL from its statement tree, all in
+    /// one file; then print the counts and each function refused.
+    Source(source::SourceArgs),
 }
 
 /// The arguments of `shader extract`.
@@ -202,6 +206,7 @@ pub(crate) fn run(args: &ShaderArgs, out: &mut impl Write) -> Result<(), Failure
         ShaderCommand::Pack(args) => pack(args, out),
         ShaderCommand::Replace(args) => replace(args, out),
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
+        ShaderCommand::Source(args) => source::run(args, out),
     }
 }
 

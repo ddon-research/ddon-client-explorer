@@ -373,7 +373,7 @@ struct Record {
 
 impl Variable {
     /// `count` records, then each one's annotations and initial values in turn.
-    fn read_list<R: Read + Seek>(
+    pub(super) fn read_list<R: Read + Seek>(
         reader: &mut R,
         place: Place<'_, '_>,
         count: usize,

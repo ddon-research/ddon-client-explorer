@@ -52,6 +52,8 @@ pub(crate) mod fields;
 mod function;
 mod pool;
 mod records;
+mod source;
+mod statement;
 mod states;
 mod technique;
 
@@ -63,9 +65,13 @@ use crate::core::{
 };
 use crate::{Error, FieldRow, Layout, SEASON2, Text, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
-pub use function::{FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, NOT_A_FUNCTION};
+pub use function::{
+    FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, FunctionBody, NOT_A_FUNCTION,
+};
 use pool::Pool;
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
+pub use source::{FunctionSource, intrinsic_name};
+pub use statement::{Attribute, Expression, Sequence, Statement, ValueType};
 pub use states::{
     BLEND_DESC_SIZE, BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc,
     DEPTHSTENCIL_DESC_SIZE, DepthStencilDesc, HANDLE_ID_SHIFT, PASS_TYPES, UNRESOLVED_HANDLE,
@@ -114,6 +120,8 @@ pub const BLEND: u8 = 4;
 pub const DEPTHSTENCIL: u8 = 5;
 /// `OT_TECHNIQUE`.
 pub const TECHNIQUE: u8 = 7;
+/// `OT_STRUCT`.
+pub const STRUCT: u8 = 8;
 /// `OT_INPUTLAYOUT`.
 pub const INPUTLAYOUT: u8 = 9;
 
