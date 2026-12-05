@@ -16,7 +16,14 @@ use support::Quad;
 const SIZE: u32 = 32;
 
 /// A device of the caller's, and the renderer on it.
-fn opened() -> Option<(wgpu::Device, wgpu::Queue, Renderer)> {
+struct Opened {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: Renderer,
+}
+
+/// The caller's device opened, and the renderer on it; `None` without an adapter.
+fn opened() -> Option<Opened> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::DX12 | wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(descriptor);
@@ -33,7 +40,11 @@ fn opened() -> Option<(wgpu::Device, wgpu::Queue, Renderer)> {
     };
     let renderer = Renderer::on_device(device.clone(), queue.clone(), &adapter.get_info())
         .expect("the renderer opens on the device");
-    Some((device, queue, renderer))
+    Some(Opened {
+        device,
+        queue,
+        renderer,
+    })
 }
 
 /// wgpu's native futures are ready when first polled.
@@ -50,7 +61,11 @@ fn pollster<F: std::future::Future>(future: F) -> Option<F::Output> {
 
 /// The centre pixel of the quad drawn into a window's texture of `format`.
 fn centre_in(
-    (device, queue, renderer): (wgpu::Device, wgpu::Queue, Renderer),
+    Opened {
+        device,
+        queue,
+        renderer,
+    }: Opened,
     format: wgpu::TextureFormat,
 ) -> [u8; 4] {
     let scene = support::read(&Quad::default().document()).expect("the document reads");

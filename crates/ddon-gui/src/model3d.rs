@@ -253,7 +253,7 @@ fn colour_parts(scene: &mut Scene) {
     }
 }
 
-/// The colour of part `part`: hues a golden turn apart, so neighbouring parts differ.
+/// The colour of part `part`: hues 0.618 of a turn apart, so neighbouring parts differ.
 pub fn part_colour(part: usize) -> [f32; 4] {
     #[expect(
         clippy::cast_precision_loss,
