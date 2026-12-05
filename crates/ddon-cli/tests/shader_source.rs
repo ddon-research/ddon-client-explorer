@@ -89,3 +89,52 @@ fn an_effect_files_functions_are_written_or_the_file_refused(
         assert!(!out.exists());
     }
 }
+
+/// `shader programs`: an effect file with no technique writes no program and an empty list;
+/// a file that is not an effect file, or is absent, is refused.
+#[rstest]
+#[case::effect_without_techniques(
+    Input::Effect,
+    Some("0 pass stages: 0 programs written, 0 refused\n")
+)]
+#[case::not_an_effect_file(Input::Garbage, None)]
+#[case::absent(Input::Absent, None)]
+fn an_effect_files_programs_are_written_or_the_file_refused(
+    #[case] input: Input,
+    #[case] printed: Option<&str>,
+) {
+    let folder = TempDir::new().expect("a temporary folder");
+    let path = folder.path().join("effect.mfx");
+    match input {
+        Input::Effect => {
+            // The fixture's texture object holds a constant buffer's body: written as one.
+            let mut effect = effect(&extra(vec![], &[]));
+            if let Some(Some(object)) = effect.objects.get_mut(2) {
+                object.kind = ddon_client::shader::CBUFFER;
+            }
+            let bytes = Shader::V33(effect)
+                .write(Layout::Pc)
+                .expect("the effect file writes");
+            std::fs::write(&path, bytes).expect("a file");
+        }
+        Input::Garbage => std::fs::write(&path, b"not an effect").expect("a file"),
+        Input::Absent => {}
+    }
+    let out = folder.path().join("programs");
+    let (result, output) = run_args(&[
+        "shader",
+        "programs",
+        path.to_str().expect("UTF-8"),
+        "--out",
+        out.to_str().expect("UTF-8"),
+    ]);
+    if let Some(printed) = printed {
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(output, printed);
+        let listing = std::fs::read_to_string(out.join("programs.tsv")).expect("written");
+        assert_eq!(listing, "");
+    } else {
+        assert!(result.is_err(), "{output}");
+        assert!(!out.exists());
+    }
+}
