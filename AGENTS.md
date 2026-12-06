@@ -14,6 +14,10 @@ every agent; `CLAUDE.md` imports this file.
     `test` take the variable out of their run, so the client suite reports `unavailable`).
     It prints each step's time and names the step that fails: about 350 s with warm builds,
     520 s with doc and coverage's instrumented build cold.
+  - `coverage` runs the tests and the doc tests once, instrumented. CI's runner has no GPU, so
+    CI runs `coverage --no-gpu`: the drawing tests its software adapter crashes on
+    (`xtask::check::DRAWING_TESTS`) are skipped by name and the run prints
+    `unavailable: the drawing tests need a GPU (N skipped)`; a local `check` runs them all.
   - `conformance <filter>...` runs the conformance rows its filters name, in a debug build,
     with `DDON_CLIENT_DIR` naming the client folder. A filter is a family (a module of a
     crate's `tests/conformance`, run in every crate whose suite has it: the resource classes'
@@ -37,7 +41,7 @@ every agent; `CLAUDE.md` imports this file.
 - `lint` runs rustfmt, clippy at `-D warnings`, ast-grep's rule tests and rules
   (`.ast-grep/`, `sgconfig.yml`) and the 800-line pin.
 - `doc` builds every crate's API documentation with every feature at `-D warnings` (the
-  rustdoc lints in `[workspace.lints]`), runs the doc tests, then `public-api --check`: each
+  rustdoc lints in `[workspace.lints]`), then `public-api --check`: each
   library crate's public API, listed by `cargo public-api`, against its snapshot in
   `xtask/public-api/`. An item gone or changed fails; an item added is listed and passes.
   `cargo xtask public-api` writes the snapshots, for a deliberate break and to take in what
@@ -62,7 +66,7 @@ every agent; `CLAUDE.md` imports this file.
   a rebuild cost.
 - Third-party code is a dependency (crates.io, or a git dependency on a fork whose README
   states the patch), never a source copy in this repository.
-- **The architecture tests** (`xtask/tests/architecture.rs`) state the rules, one named test
+- **The architecture tests** (`xtask/tests/it/architecture.rs`) state the rules, one named test
   each, over `cargo metadata` and the sources (`xtask::architecture`): each crate depends only
   on the workspace crates its row of `xtask/architecture/crates.tsv` allows; a crate depends
   only on the layers its layer may use (pure, adapter, app, tool, test kit; a test kit only as
@@ -127,6 +131,11 @@ every agent; `CLAUDE.md` imports this file.
 - **Placement:** tests live in each crate's `tests/` directory and drive its public API. No
   `#[cfg(test)]` in `src/` (the ast-grep rule `no-test-module-in-src`). A private item is
   never made `pub` for a test; test the public entry that uses it.
+- **One test binary per crate:** a crate's tests are modules of `tests/it/main.rs` (each
+  executable is linked on its own, so a file per binary costs a link on every run); the
+  helpers they share are modules of it too. The client suite stays its own binary,
+  `tests/conformance/main.rs`, which `cargo xtask conformance` runs by name. ddon-render keeps
+  a binary per file: each holds its own graphics device per process.
 - **Behaviour, not structure:** a test drives a public entry (a crate's API, the CLI's `run`)
   and checks its outcome, never a private helper or a call order.
 - **Unit over integration:** the environment, the file system and processes come in through an
