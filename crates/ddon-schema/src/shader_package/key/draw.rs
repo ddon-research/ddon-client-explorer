@@ -104,6 +104,19 @@ pub enum Instancing {
     On,
 }
 
+/// Whether the model's common state dissolves through the noise texture: PC 2.3 `DDO.exe`'s
+/// `uBaseModel::setCommonState` (0x12bd520) sets `FDissolve=FDissolveTexture` on every draw
+/// (store 0x12bdce6) and binds the global noise texture to `tNoise`, whose state's `crc` is the
+/// texture's `getCRC` with the slot's id (`| 0x45FBB000`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dissolve {
+    /// A draw that does not run the model's common state: `FDissolve` keeps its own function
+    /// and `tNoise` is 0, unless the draw is instanced.
+    Own,
+    /// `uBaseModel::setCommonState`'s: `FDissolveTexture` and the noise texture.
+    Texture,
+}
+
 /// How the model places its vertices when its primitive has no weights: `uBaseModel::
 /// setCommonState` (PC 2.3 `DDO.exe` 0x12bd520, store 0x12bd695; PS4 0xe6c960) tests the model's
 /// flag word, and `setPrimState` then overrides `FSkinning` for a weighted primitive.
@@ -148,6 +161,7 @@ pub struct DrawState {
     pub fog: Fog,
     pub ambient_mask: AmbientMask,
     pub instancing: Instancing,
+    pub dissolve: Dissolve,
     /// `encode_targets`.
     pub encode_targets: u32,
 }
@@ -316,6 +330,9 @@ impl DrawState {
             choices.push(choice("FInstancing", "FInstancingEnable"));
             choices.push(choice("FInstancingMultiply", "FInstancingMultiplyEnable"));
             choices.push(choice("FDefaultTransparency", "FUseGlobalTransparency"));
+        }
+        // uBaseModel::setCommonState (PC 0x12bdce6) or cInstancingCulling: the noise dissolve.
+        if self.dissolve == Dissolve::Texture || self.instancing == Instancing::On {
             choices.push(choice("FDissolve", "FDissolveTexture"));
         }
         choices.extend(DYNAMIC_LIGHTS.map(reset));
@@ -343,10 +360,14 @@ impl DrawState {
         ]
     }
 
-    /// The texture slots the draw binds a render target to: the light accumulation on a
-    /// deferred pass (the second only for separate specular), the ambient mask where it is on.
+    /// The texture slots the draw binds a render target or a global texture to: the noise
+    /// texture where the model dissolves through it, the light accumulation on a deferred pass
+    /// (the second only for separate specular), the ambient mask where it is on.
     fn targets(&self, deferred: bool) -> Vec<&'static str> {
         let mut targets = Vec::new();
+        if self.dissolve == Dissolve::Texture {
+            targets.push("tNoise");
+        }
         if self.ambient_mask == AmbientMask::On && AMBIENT_MASK_PASSES.contains(&self.scene_pass) {
             targets.push("tAmbientMaskMap");
         }
@@ -361,8 +382,9 @@ impl DrawState {
 
     /// `states` with each of the draw's slots set to its function, each found by its name's id
     /// in `effect`. The deferred lights' slots are set only where the `FBRDF` slot then holds
-    /// `FBRDF` or `FBRDFHalfLambert`. A render target's texture state is its slot's id: a
-    /// target's `getCRC` is its format's decode mode, which no render-target format has.
+    /// `FBRDF` or `FBRDFHalfLambert`. A render target's or the noise texture's state is its
+    /// slot's id: a target's `getCRC` is its format's decode mode, which no render-target format
+    /// has, and the noise texture's is taken as 0 too.
     pub fn apply(&self, effect: &Effect, states: &mut States) -> Result<(), Error> {
         let handle = |name: &str| object_id(name.as_bytes()) << HANDLE_ID_SHIFT;
         for SlotChoice { slot, function } in self.choices() {
@@ -383,7 +405,8 @@ impl DrawState {
         }
         for target in self.targets(deferred) {
             let at = effect.object_index_by_handle(handle(target))?;
-            // inferred: a render target's format has no decode mode, so its getCRC is 0.
+            // inferred: a render target's format has no decode mode, so its getCRC is 0; the
+            // noise texture's getCRC 0 is what reaches the package's requests (SHADER-SLOTS-5).
             states.set(at, handle(target) & ID_BITS)?;
         }
         Ok(())

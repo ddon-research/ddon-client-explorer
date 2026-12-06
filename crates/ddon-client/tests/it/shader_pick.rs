@@ -15,9 +15,9 @@ use ddon_client::shader::{
     Object, ObjectBody, PASS_COUNT, Pass, TECHNIQUE, TEXTURE, UNRESOLVED_HANDLE, object_id,
 };
 use ddon_client::shader_package::key::{
-    AlphaTest, AmbientMask, BRIDGE_LAYOUT, ColorSpace, DEPENDENCY_CYCLE, DeferredLight, DrawState,
-    Fog, Instancing, Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, Placement, RequestHead,
-    States, TextureUsage, ps4_texture_crc, request_words, shader_id, texture_crc,
+    AlphaTest, AmbientMask, BRIDGE_LAYOUT, ColorSpace, DEPENDENCY_CYCLE, DeferredLight, Dissolve,
+    DrawState, Fog, Instancing, Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, Placement,
+    RequestHead, States, TextureUsage, ps4_texture_crc, request_words, shader_id, texture_crc,
 };
 use ddon_client::shader_package::{Package, Shader, ShaderTable, TABLE_SIZE};
 use ddon_client::{Error, Layout, Text};
@@ -429,6 +429,7 @@ fn draw_effect() -> Effect {
     for (index, name) in [
         (872, "tLightAccumulationTexture0"),
         (873, "tLightAccumulationTexture1"),
+        (902, "tNoise"),
         (923, "tAmbientMaskMap"),
     ] {
         objects[index] = Some(object(name, TEXTURE, kept(Layout::Pc, 0, vec![0; 4])));
@@ -454,6 +455,7 @@ fn draw(weights: u8, inputlayout: u32, scene_pass: u32, lambert: Lambert) -> Dra
         fog: Fog::Default,
         ambient_mask: AmbientMask::Off,
         instancing: Instancing::Off,
+        dissolve: Dissolve::Own,
         encode_targets: 13,
     }
 }
@@ -621,7 +623,13 @@ const OTHER_BRDF: u32 = 1024;
 #[case::instancing_on(
     DrawState { instancing: Instancing::On, ..solid() },
     BRDF,
-    &[(1547, 0x6c6f_b60c), (1545, 0xab5f_c60a), (1508, 0x2399_75e5), (1499, 0x950a_65dd)]
+    &[(1547, 0x6c6f_b60c), (1545, 0xab5f_c60a), (1508, 0x2399_75e5), (1499, 0x950a_65dd), (902, 0)]
+)]
+#[case::dissolve_own(solid(), BRDF, &[(1499, 1499), (902, 0)])]
+#[case::dissolve_texture(
+    DrawState { dissolve: Dissolve::Texture, ..solid() },
+    BRDF,
+    &[(1499, 0x950a_65dd), (902, 0x45fb_b000)]
 )]
 fn a_draw_s_choices_set_the_crcs_the_game_writes(
     #[case] draw: DrawState,
