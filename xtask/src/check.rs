@@ -40,6 +40,54 @@ fn targets(packages: &[String]) -> Vec<String> {
 /// filtered run leaves it out, and the run with no filter includes it.
 pub const MILESTONE: &str = "milestone";
 
+/// The drawing tests a machine without a GPU skips, by name: on a hosted Windows runner the
+/// system's software adapter crashes their test process (`STATUS_ACCESS_VIOLATION`) instead
+/// of drawing. The drawing tests that share one device per process (ddon-render's, ddon-gui's)
+/// draw there and still run.
+pub const DRAWING_TESTS: [&str; 2] = [
+    // ddon-cli: tests/render.rs, each test opening its own renderer.
+    "a_gltf_document_is_drawn",
+    "a_model_file_is_exported_in_memory_and_drawn",
+];
+
+/// Whether the machine a test run is on has a graphics device for the drawing tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gpu {
+    /// It has one: every test runs.
+    Present,
+    /// It has none: the [`DRAWING_TESTS`] are skipped, and `unavailable`, never passed.
+    Absent,
+}
+
+/// What the test binaries are given for a run, and the line the run prints first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestRun {
+    /// The arguments after cargo's `--`: libtest's `--skip` for each test left out.
+    pub args: Vec<String>,
+    /// The line that says which tests did not run, when some did not.
+    pub line: Option<String>,
+}
+
+/// The test run on a machine with or without a `gpu`.
+pub fn test_run(gpu: Gpu) -> TestRun {
+    match gpu {
+        Gpu::Present => TestRun {
+            args: Vec::new(),
+            line: None,
+        },
+        Gpu::Absent => TestRun {
+            args: DRAWING_TESTS
+                .iter()
+                .flat_map(|name| ["--skip".to_owned(), (*name).to_owned()])
+                .collect(),
+            line: Some(format!(
+                "unavailable: the drawing tests need a GPU ({} skipped)",
+                DRAWING_TESTS.len()
+            )),
+        },
+    }
+}
+
 /// A step of `check`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -47,7 +95,7 @@ pub enum Step {
     Schemas,
     /// The format check, clippy, the ast-grep rules and the file-size pin.
     Lint,
-    /// The API documentation at `-D warnings`, the doc tests and the public API snapshots.
+    /// The API documentation at `-D warnings` and the public API snapshots.
     Doc,
     /// cargo-deny.
     Deny,

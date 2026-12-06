@@ -22,7 +22,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 use xtask::check::{
-    ConformanceStep, Selection, Step, Suite, check_plan, conformance_packages, conformance_step,
+    ConformanceStep, Gpu, Selection, Step, Suite, check_plan, conformance_packages,
+    conformance_step,
 };
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
@@ -45,7 +46,7 @@ enum Task {
     /// run's environment, so the client suites report `unavailable`.
     Test,
     /// The API documentation of every crate with every feature, its warnings refused, then
-    /// the doc tests and `public-api --check`.
+    /// `public-api --check`. The doc tests run in `coverage`.
     Doc,
     /// The library crates' public APIs against their committed snapshots (`xtask/public-api`):
     /// an item gone or changed fails, an item added is listed. Without `--check`, writes them.
@@ -56,9 +57,15 @@ enum Task {
     },
     /// cargo-deny: licences, advisories, bans and sources.
     Deny,
-    /// The tests, instrumented, with 80% line coverage for the workspace and each crate. The
-    /// run reads no client folder: `DDON_CLIENT_DIR` is removed from its environment.
-    Coverage,
+    /// The tests and doc tests, instrumented, with 80% line coverage for the workspace and each
+    /// crate. The run reads no client folder: `DDON_CLIENT_DIR` is removed from its
+    /// environment.
+    Coverage {
+        /// The machine has no GPU: the drawing tests are skipped by name, and the run says
+        /// they are `unavailable`.
+        #[arg(long)]
+        no_gpu: bool,
+    },
     /// The client conformance tests the filters name, but for the milestone rows (the tests
     /// that walk the client folder), in a debug build, when `DDON_CLIENT_DIR` names the
     /// client folder; without it they are `unavailable`, and the command says so. With no
@@ -148,7 +155,9 @@ fn run(task: Task) -> Result<()> {
         Task::Doc => doc(&root).and_then(|()| public_api(&root, Mode::Check)),
         Task::PublicApi { check } => public_api(&root, mode(check)),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
-        Task::Coverage => coverage::run(&root),
+        Task::Coverage { no_gpu } => {
+            coverage::run(&root, if no_gpu { Gpu::Absent } else { Gpu::Present })
+        }
         Task::Conformance { filters } => conformance(&root, &filters),
         Task::Check => {
             let plan = check_plan(&ddon_client_fs::ClientFolder::from_env());
@@ -158,7 +167,7 @@ fn run(task: Task) -> Result<()> {
                     Step::Lint => Task::Lint,
                     Step::Doc => Task::Doc,
                     Step::Deny => Task::Deny,
-                    Step::Coverage => Task::Coverage,
+                    Step::Coverage => Task::Coverage { no_gpu: false },
                 };
                 step(planned.name(), task)?;
             }
@@ -264,8 +273,8 @@ fn mode(check: bool) -> Mode {
     if check { Mode::Check } else { Mode::Write }
 }
 
-/// `cargo doc` of every crate with every feature, a rustdoc warning refused, then the doc
-/// tests without the client folder.
+/// `cargo doc` of every crate with every feature, a rustdoc warning refused. The doc tests run
+/// once, instrumented, in `coverage`.
 fn doc(root: &Path) -> Result<()> {
     let args = [
         "doc",
@@ -287,12 +296,7 @@ fn doc(root: &Path) -> Result<()> {
     if !status.success() {
         bail!("`cargo {}` failed ({status})", args.join(" "));
     }
-    tool(
-        root,
-        "cargo",
-        &["test", "--doc", "--workspace", "--all-features", "--locked"],
-        ClientEnv::Remove,
-    )
+    Ok(())
 }
 
 /// Each library crate's public API with every feature on, from `cargo public-api`, written into its snapshot or

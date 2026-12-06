@@ -110,6 +110,7 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
 
 fn context(client_from_env: ClientFolder) -> Context {
     Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env,
         is_dir: |path| path.ends_with("rom"),
         files: Files {

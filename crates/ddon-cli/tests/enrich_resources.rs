@@ -85,6 +85,7 @@ fn an_object_s_resources_are_named_by_the_archives(
     );
     let out = root.path().join("out");
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {

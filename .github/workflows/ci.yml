@@ -1,7 +1,8 @@
 name: CI
 
-# Windows first: the MSVC job runs the same `cargo xtask` tasks a local `cargo xtask check`
-# runs; the GNU job proves the workspace also builds for x86_64-pc-windows-gnu.
+# One job on Windows with MSVC: the `cargo xtask` tasks a local `cargo xtask check` runs. The
+# runner has no GPU, so coverage skips the drawing tests by name and says they are
+# `unavailable`; a local `check` runs them.
 on:
   push:
     branches: [main]
@@ -17,9 +18,13 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No debug information in CI's builds: coverage reads its own instrumentation, and the many
+  # test executables link faster without a PDB each.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  msvc:
+  check:
     name: check (x86_64-pc-windows-msvc)
     runs-on: windows-latest
     timeout-minutes: 30
@@ -32,7 +37,11 @@ jobs:
       - name: Install the Rust toolchain
         run: rustup toolchain install
 
+      # The cache holds ~/.cargo/bin (ast-grep, cargo-public-api) and the dependencies' builds;
+      # it is saved after a failed run too, so the next run reuses them.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       # Prebuilt binaries, each checked against install-action's manifest; `fallback: none`
       # fails a tool it has no manifest for instead of building or fetching it unchecked.
@@ -41,44 +50,20 @@ jobs:
           tool: cargo-deny,cargo-llvm-cov
           fallback: none
 
-      # install-action has no manifest for ast-grep, so it is built from crates.io with its
-      # lockfile; rust-cache keeps ~/.cargo/bin, so later runs reuse the binary.
-      - name: Install ast-grep
-        run: cargo install --locked ast-grep
-
-      # The public API snapshots' lister, built from crates.io with its lockfile like ast-grep.
-      - name: Install cargo-public-api
-        run: cargo install --locked cargo-public-api
+      # install-action has no manifest for ast-grep and cargo-public-api, so they are built from
+      # crates.io with their lockfiles once; with the cached binary at the newest version,
+      # `cargo install` returns at once.
+      - name: Install ast-grep and cargo-public-api
+        run: cargo install --locked ast-grep cargo-public-api
 
       - name: Lint (fmt, clippy -D warnings, ast-grep, the file-size pin)
         run: cargo xtask lint
 
-      - name: API docs at -D warnings, doc tests, public API snapshots
+      - name: API docs at -D warnings, public API snapshots
         run: cargo xtask doc
 
-      - name: Tests with 80% line coverage
-        run: cargo xtask coverage
+      - name: Tests and doc tests with 80% line coverage, the drawing tests unavailable
+        run: cargo xtask coverage --no-gpu
 
       - name: cargo-deny
         run: cargo xtask deny
-
-  gnu:
-    name: build (x86_64-pc-windows-gnu)
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Install the Rust toolchain and the GNU target
-        run: |
-          rustup toolchain install
-          rustup target add x86_64-pc-windows-gnu
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: windows-gnu
-
-      - name: Build
-        run: cargo build --workspace --all-targets --locked --target x86_64-pc-windows-gnu

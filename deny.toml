@@ -1,9 +1,8 @@
 # cargo-deny (`cargo xtask deny`): the licences an MIT project may ship, advisories, bans and
-# sources. Windows first: the two targets CI builds.
+# sources. Windows first: the target CI builds.
 [graph]
 targets = [
     { triple = "x86_64-pc-windows-msvc" },
-    { triple = "x86_64-pc-windows-gnu" },
 ]
 
 [advisories]

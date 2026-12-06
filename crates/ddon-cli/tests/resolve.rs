@@ -139,6 +139,7 @@ fn export(folder: Folder, flags: &[&str]) -> (Result<(), Failure>, Vec<String>, 
     // A bare `--client` among the flags takes the folder the environment names.
     let bare = flags.contains(&"--client");
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: if bare {
             ClientFolder::resolve(Some(rom.clone().into_os_string()), Path::is_dir)
         } else {

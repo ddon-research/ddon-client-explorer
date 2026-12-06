@@ -220,6 +220,7 @@ fn leo_s_models_export_with_the_client_alone() {
         return;
     };
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::from_env(),
         is_dir: Path::is_dir,
         files: Files {

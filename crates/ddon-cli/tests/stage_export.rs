@@ -42,6 +42,7 @@ fn export(collision: Collision) -> Exported {
     let rom = client(root.path(), collision);
     let out = tempfile::tempdir().expect("a temporary folder");
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {

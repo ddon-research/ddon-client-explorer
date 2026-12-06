@@ -8,7 +8,7 @@ use crate::model::{self, Container, ExportArgs, Exported};
 use crate::{Failure, inputs};
 use clap::Args;
 use ddon_client::Layout;
-use ddon_render::{Image, Input, Renderer, Scene, View};
+use ddon_render::{Image, Input, Scene, View};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -78,7 +78,7 @@ pub(crate) fn run(
             notes_suffix(&scene)
         )));
     }
-    let renderer = Renderer::new().map_err(|why| Failure::Refused(why.to_string()))?;
+    let renderer = (context.renderer)().map_err(|why| Failure::Refused(why.to_string()))?;
     let image = renderer
         .draw(&scene, &View::square(args.size))
         .map_err(|error| Failure::Refused(error.to_string()))?;

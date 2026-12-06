@@ -24,6 +24,7 @@ const ROM: &str = "D:/rom";
 const GOOD: &str = "D:/good";
 fn context() -> Context {
     Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: |path| path == Path::new(CLIENT),
         files: Files {
@@ -149,6 +150,7 @@ fn a_command_prints_its_data(#[case] args: &[&str], #[case] expected: &str) {
 #[test]
 fn without_dir_the_environment_folder_is_used() {
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(Some(CLIENT.into()), |path| {
             path == Path::new(CLIENT)
         }),

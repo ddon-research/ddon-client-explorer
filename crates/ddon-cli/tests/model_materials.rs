@@ -399,6 +399,7 @@ fn the_skin_is_baked_with_the_edit_s_constants(
 #[test]
 fn an_edit_part_without_an_edit_is_refused() {
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {

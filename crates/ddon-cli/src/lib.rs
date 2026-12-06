@@ -213,6 +213,9 @@ pub struct Context {
     pub is_dir: fn(&std::path::Path) -> bool,
     /// The files `verify` and the commands that list a folder read.
     pub files: Files,
+    /// Opens the renderer `render` draws with (`ddon_render::Renderer::new` on the system's
+    /// adapter); its refusal is the command's.
+    pub renderer: fn() -> Result<ddon_render::Renderer, ddon_render::Unavailable>,
 }
 
 /// Runs the command `args` names (the program name first), writing its data to `out`.

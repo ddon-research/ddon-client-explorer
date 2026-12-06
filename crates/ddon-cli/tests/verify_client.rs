@@ -45,6 +45,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
 
 fn context() -> Context {
     Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: |path| {
             [NATIVE, ROM, UNDER_ROM]
