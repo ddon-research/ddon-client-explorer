@@ -1,15 +1,25 @@
 //! `shader source`: each structure and function of an effect file (`.mfx`) written as HLSL,
 //! the functions from their statement trees, all in one file in the effect's order; then the
 //! counts and each refusal.
+//!
+//! `shader programs` writes each pass stage's program; with an `fxc` it compiles each with its
+//! entry and row-major packing, and with a package matches each against the package's
+//! programs, on whole bytes and on instructions alone.
 
+use super::disasm::{Compiled, Disassembler};
+use super::{programs_of, read_package};
 use crate::Failure;
 use crate::inputs;
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::shader::{Dialect, PassStage, Shader};
+use ddon_client::shader_package::hlsl::{self, Comparison};
 use ddon_client::shader_package::key::States;
-use std::collections::BTreeSet;
+use ddon_client::shader_package::program::Listed;
+use ddon_client::shader_package::{Package, ShaderPackage};
+use rayon::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write;
 use std::path::PathBuf;
@@ -80,12 +90,54 @@ pub(super) fn run(args: &SourceArgs, out: &mut impl Write) -> Result<(), Failure
 pub(super) struct ProgramsArgs {
     /// The effect file (`.mfx`).
     effect: PathBuf,
-    /// The folder the programs and `programs.tsv` go to.
+    /// The folder the programs, `programs.tsv` and `compiled.tsv` go to.
     #[arg(long)]
     out: PathBuf,
-    /// The layout the effect file is in.
+    /// The layout the effect file and the package are in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
+    /// The `fxc` that compiles each program with row-major packing; with `--package` and
+    /// without it, the one on PATH.
+    #[arg(long)]
+    fxc: Option<PathBuf>,
+    /// The shader package (`.spkg`) each compiled program is matched against, on its whole
+    /// bytes and on its instructions alone.
+    #[arg(long)]
+    package: Option<PathBuf>,
+}
+
+/// A program written to its file, to compile.
+struct Written {
+    file: String,
+    entry: String,
+    target: &'static str,
+}
+
+/// What compiling a written program and matching it against the package gave.
+enum Outcome {
+    /// fxc's first error line.
+    Failed(String),
+    /// Compiled, and no package was named.
+    Compiled,
+    /// The bytes of the package's program at this index.
+    ByteIdentical(usize),
+    /// The instructions of the package's program at this index, with another constant table.
+    InstructionIdentical(usize),
+    /// Compiled, and no program of the package has its instructions.
+    Unmatched,
+}
+
+impl Outcome {
+    /// The `compiled.tsv` columns: the verdict and its detail.
+    fn columns(&self) -> (&'static str, String) {
+        match self {
+            Self::Failed(error) => ("compile failed", error.clone()),
+            Self::Compiled => ("compiled", String::new()),
+            Self::ByteIdentical(index) => ("byte-identical", index.to_string()),
+            Self::InstructionIdentical(index) => ("instruction-identical", index.to_string()),
+            Self::Unmatched => ("unmatched", String::new()),
+        }
+    }
 }
 
 pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<(), Failure> {
@@ -95,10 +147,16 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
     let effect = shader
         .effect()
         .ok_or_else(|| refused("an effect file of this version is kept as bytes".to_owned()))?;
+    let package = args
+        .package
+        .as_deref()
+        .map(|path| read_package(path, args.layout))
+        .transpose()?;
     let writer = effect.program_writer();
     let states = States::defaults(effect);
     let mut listing = String::new();
     let mut files = BTreeSet::new();
+    let mut written = Vec::new();
     let mut refusals = Vec::new();
     let stages = effect
         .pass_stages()
@@ -122,8 +180,15 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
             continue;
         }
         match writer.program(entry, &states) {
-            Ok(program) => inputs::write(&args.out.join(&file), program.text.as_bytes())
-                .map_err(|error| refused(format!("{file}: {error}")))?,
+            Ok(program) => {
+                inputs::write(&args.out.join(&file), program.text.as_bytes())
+                    .map_err(|error| refused(format!("{file}: {error}")))?;
+                written.push(Written {
+                    file,
+                    entry: name,
+                    target: stage.target(),
+                });
+            }
             Err(error) => refusals.push(format!("{file} ({name}): {error}")),
         }
     }
@@ -140,5 +205,133 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
     for refusal in refusals {
         writeln!(out, "refused: {refusal}").map_err(Failure::Output)?;
     }
+    if args.fxc.is_none() && package.is_none() {
+        return Ok(());
+    }
+    compile(args, &written, package.as_ref(), out)
+}
+
+/// Compiles each written program with the `fxc` `--fxc` names or the one on PATH, matches
+/// it against `package`'s programs when there is one, and reports.
+fn compile(
+    args: &ProgramsArgs,
+    written: &[Written],
+    package: Option<&ShaderPackage>,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let fxc = Disassembler::find(args.fxc.as_deref());
+    if let Disassembler::Unavailable(why) = &fxc {
+        writeln!(out, "compile unavailable: {why}")?;
+        return Ok(());
+    }
+    let programs = package.map(programs_of).transpose()?;
+    let listed = programs.map_or_default(Package::listed);
+    let outcomes: Vec<Outcome> = written
+        .par_iter()
+        .map(|program| {
+            match fxc.compile_entry(
+                &args.out.join(&program.file),
+                program.target,
+                &program.entry,
+            ) {
+                Compiled::Bytes(compiled) if programs.is_some() => matched(&listed, &compiled),
+                Compiled::Bytes(_) => Outcome::Compiled,
+                Compiled::Failed(error) | Compiled::Unavailable(error) => Outcome::Failed(error),
+            }
+        })
+        .collect();
+    report(args, written, &outcomes, listed.len(), out)
+}
+
+/// The package's program `compiled` is: the first whose bytes it is, else the first whose
+/// instructions it has.
+fn matched(listed: &[Listed<'_>], compiled: &[u8]) -> Outcome {
+    if let Some(same) = listed.iter().find(|listed| listed.program.code == compiled) {
+        return Outcome::ByteIdentical(same.index);
+    }
+    listed
+        .iter()
+        .filter(|listed| listed.program.code.first_chunk::<4>() == compiled.first_chunk::<4>())
+        .find(|listed| {
+            matches!(
+                hlsl::compare(&listed.program.code, compiled),
+                Ok(Comparison::InstructionIdentical | Comparison::ByteIdentical)
+            )
+        })
+        .map_or(Outcome::Unmatched, |same| {
+            Outcome::InstructionIdentical(same.index)
+        })
+}
+
+/// Writes `compiled.tsv` and prints the counts and the first errors grouped by cause.
+fn report(
+    args: &ProgramsArgs,
+    written: &[Written],
+    outcomes: &[Outcome],
+    package_programs: usize,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let mut table = String::new();
+    let mut compiled = 0;
+    let mut bytes = BTreeSet::new();
+    let mut instructions = BTreeSet::new();
+    let (mut byte_programs, mut instruction_programs) = (0, 0);
+    let mut causes: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    for (program, outcome) in written.iter().zip(outcomes) {
+        let (verdict, detail) = outcome.columns();
+        let _ = writeln!(table, "{}\t{verdict}\t{detail}", program.file);
+        match outcome {
+            Outcome::Failed(error) => {
+                let cause = causes.entry(cause_of(error)).or_default();
+                cause.0 += 1;
+                if cause.1.is_empty() {
+                    cause.1 = format!("{} ({}): {error}", program.file, program.entry);
+                }
+                continue;
+            }
+            Outcome::ByteIdentical(index) => {
+                byte_programs += 1;
+                bytes.insert(*index);
+            }
+            Outcome::InstructionIdentical(index) => {
+                instruction_programs += 1;
+                instructions.insert(*index);
+            }
+            Outcome::Compiled | Outcome::Unmatched => {}
+        }
+        compiled += 1;
+    }
+    let path = args.out.join("compiled.tsv");
+    inputs::write(&path, table.as_bytes()).map_err(Failure::Output)?;
+    writeln!(out, "compiled\t{compiled} of {}", written.len())?;
+    if args.package.is_some() {
+        writeln!(
+            out,
+            "byte-identical\t{byte_programs} programs, {} of {package_programs} package programs",
+            bytes.len()
+        )?;
+        writeln!(
+            out,
+            "instruction-identical\t{instruction_programs} programs, {} of {package_programs} \
+             package programs",
+            instructions.len()
+        )?;
+    }
+    let mut ranked: Vec<_> = causes.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.0.cmp(&a.1.0).then_with(|| a.0.cmp(&b.0)));
+    for (cause, (count, first)) in ranked {
+        writeln!(out, "compile failed: {cause}\t{count}\t{first}")?;
+    }
+    writeln!(out, "wrote {}", path.display())?;
     Ok(())
+}
+
+/// An error line's cause: its text with each quoted name as `'…'`.
+fn cause_of(error: &str) -> String {
+    error
+        .split('\'')
+        .enumerate()
+        .map(|(at, part)| if at % 2 == 1 { "…" } else { part })
+        .collect::<Vec<_>>()
+        .join("'")
 }

@@ -1,6 +1,6 @@
-//! `shader extract`, `shader pack`, `shader replace`, `shader hlsl` and `shader naga` through
-//! the CLI's `run`: a synthetic package of Direct3D 9 token streams the schema writes, in a
-//! temporary folder of each test's own.
+//! `shader extract`, `shader pack`, `shader replace`, `shader hlsl`, `shader naga` and
+//! `shader programs` through the CLI's `run`: a synthetic package of Direct3D 9 token streams
+//! the schema writes, in a temporary folder of each test's own.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -9,9 +9,11 @@
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
+use ddon_client::shader::{CBUFFER, Shader as EffectFile};
 use ddon_client::shader_package::{self, Package, PackageData, Program, Shader, ShaderPackage};
 use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_client_test::fixture::model::{effect, extra};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -538,4 +540,107 @@ fn naga_writes_each_validated_program_as_wgsl() {
         .expect("the pixel program's WGSL");
     assert!(wgsl.contains("@fragment"), "{wgsl}");
     assert!(!out.join("0000_vs_00000000.wgsl").exists());
+}
+
+/// An effect file with no technique: its fixture's texture object holds a constant buffer's
+/// body, written as one.
+fn effect_file(folder: &Path) -> PathBuf {
+    let mut effect = effect(&extra(vec![], &[]));
+    if let Some(Some(object)) = effect.objects.get_mut(2) {
+        object.kind = CBUFFER;
+    }
+    let path = folder.join("effect.mfx");
+    let bytes = EffectFile::V33(effect)
+        .write(Layout::Pc)
+        .expect("the effect file writes");
+    std::fs::write(&path, bytes).expect("the effect file writes");
+    path
+}
+
+/// What `--package` names.
+enum PackageInput {
+    /// A package of one vertex and one pixel program.
+    Package,
+    /// Bytes that are no package.
+    Garbage,
+    /// No file.
+    Absent,
+}
+
+/// `shader programs` with `--package`: with an fxc each program compiles and the counts match
+/// it against the package's programs; without one the compile is unavailable; a package that
+/// does not read is refused and nothing is compiled.
+#[rstest]
+#[case::with_or_without_an_fxc(PackageInput::Package, true)]
+#[case::not_a_package(PackageInput::Garbage, false)]
+#[case::no_package(PackageInput::Absent, false)]
+fn programs_compile_and_match_against_the_package(
+    #[case] input: PackageInput,
+    #[case] reads: bool,
+) {
+    let folder = TempDir::new().expect("a temporary folder");
+    let effect = effect_file(folder.path());
+    let package_path = folder.path().join("in.spkg");
+    match input {
+        PackageInput::Package => {
+            let bytes = package(vec![vertex_program()], vec![pixel_program()])
+                .write(Layout::Pc)
+                .expect("writes");
+            std::fs::write(&package_path, bytes).expect("the package writes");
+        }
+        PackageInput::Garbage => std::fs::write(&package_path, b"no package").expect("a file"),
+        PackageInput::Absent => {}
+    }
+    let out = folder.path().join("programs");
+    let fxc = std::env::var_os("DDON_FXC")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file());
+    let named = fxc
+        .clone()
+        .unwrap_or_else(|| folder.path().join("no-fxc.exe"));
+    let (result, report) = run_args(&[
+        "shader",
+        "programs",
+        text(&effect),
+        "--out",
+        text(&out),
+        "--fxc",
+        text(&named),
+        "--package",
+        text(&package_path),
+    ]);
+    if !reads {
+        assert!(result.is_err(), "{report}");
+        assert!(!out.join("compiled.tsv").exists());
+        return;
+    }
+    assert!(result.is_ok(), "{result:?}");
+    let mut lines = report.lines();
+    assert_eq!(
+        lines.next(),
+        Some("0 pass stages: 0 programs written, 0 refused")
+    );
+    if fxc.is_some() {
+        assert_eq!(lines.next(), Some("compiled\t0 of 0"));
+        assert_eq!(
+            lines.next(),
+            Some("byte-identical\t0 programs, 0 of 2 package programs")
+        );
+        assert_eq!(
+            lines.next(),
+            Some("instruction-identical\t0 programs, 0 of 2 package programs")
+        );
+        assert_eq!(
+            std::fs::read_to_string(out.join("compiled.tsv"))
+                .ok()
+                .as_deref(),
+            Some("")
+        );
+    } else {
+        let line = lines.next().unwrap_or_default();
+        assert!(
+            line.starts_with("compile unavailable: ") && line.ends_with("is not a file"),
+            "{report}"
+        );
+    }
 }
