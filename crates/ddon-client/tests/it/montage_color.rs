@@ -1,7 +1,7 @@
 //! A montage's colour sets: the records `COLOR_INFO` holds, and the set `uArmor::setColor` or a
 //! `modelType` 9 montage's `applyParts` applies.
 
-mod montage_builder;
+use crate::montage_builder;
 
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::{

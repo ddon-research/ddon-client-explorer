@@ -1,6 +1,6 @@
 # A pure crate: bytes in, bytes out. Clippy reads this file in place of the workspace's
 # `clippy.toml`, so the budgets below repeat it; the disallowed lists are what this crate
-# adds: no file system, environment, process or network (`xtask/tests/architecture.rs` holds
+# adds: no file system, environment, process or network (`xtask/tests/it/architecture.rs` holds
 # the rule; these lints name the call where it is written).
 cognitive-complexity-threshold = 15
 too-many-lines-threshold = 85

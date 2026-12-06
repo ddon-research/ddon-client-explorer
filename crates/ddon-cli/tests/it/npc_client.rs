@@ -3,7 +3,6 @@
 //! weapon offsets, the face joint presets, a body of two parts on two joints, an arm armour on
 //! the same joints with its montage, a sword and a shield.
 
-use crate::model_fixture::{Extra, effect, element, extra, model};
 use crate::montage_builder::{kind, montage};
 use ddon_client::Layout;
 use ddon_client::character_edit::{CharacterEdit, EditParam, EditValue, EditValues, VALUE_NAMES};
@@ -23,6 +22,7 @@ use ddon_client::tbl2::{
     CWeaponResTable, CharacterEditModelPalette, CharacterEditMuscle, FacialEditJointPreset,
     Tbl2Body, WeaponOffset, WeaponResTable,
 };
+use ddon_client_test::fixture::model::{Extra, effect, element, extra, model};
 use std::path::Path;
 
 /// The NPC the ledger holds.

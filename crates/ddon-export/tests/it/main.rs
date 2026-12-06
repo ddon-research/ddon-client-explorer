@@ -1,0 +1,42 @@
+//! ddon-export's integration tests in one binary: a module per family of tests, and the
+//! helpers they share.
+
+#[cfg(feature = "model")]
+mod model_two_primitives;
+
+#[cfg(feature = "model")]
+mod camera;
+#[cfg(feature = "document")]
+mod document;
+#[cfg(feature = "document")]
+mod enrich;
+#[cfg(feature = "font")]
+mod font;
+#[cfg(feature = "gui")]
+mod gui_raster;
+#[cfg(feature = "document")]
+mod material_view;
+#[cfg(feature = "model")]
+mod model;
+#[cfg(feature = "model")]
+mod model_blender;
+#[cfg(feature = "model")]
+mod model_edit;
+#[cfg(feature = "model")]
+mod model_enemy_colours;
+#[cfg(feature = "model")]
+mod model_import;
+#[cfg(feature = "model")]
+mod model_import_bounds;
+#[cfg(feature = "model")]
+mod model_skin;
+#[cfg(feature = "model")]
+mod models;
+#[cfg(feature = "model")]
+mod motion;
+#[cfg(feature = "sound")]
+mod sound;
+#[cfg(feature = "texture")]
+mod texture;
+#[cfg(feature = "model")]
+mod texture_lookup;

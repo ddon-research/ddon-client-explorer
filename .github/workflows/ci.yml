@@ -27,7 +27,9 @@ jobs:
   check:
     name: check (x86_64-pc-windows-msvc)
     runs-on: windows-latest
-    timeout-minutes: 30
+    # A guard, not a target: a run with a cold cache builds every dependency and the tool
+    # binaries before the tests.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:

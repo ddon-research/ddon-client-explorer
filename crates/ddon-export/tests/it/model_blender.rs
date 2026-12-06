@@ -13,8 +13,8 @@
     reason = "the test runs Blender, the real importer, over a scratch folder"
 )]
 
+use crate::model_two_primitives;
 use ddon_client_test::fixture::model as model_fixture;
-mod model_two_primitives;
 
 use ddon_client::Layout;
 use ddon_client::core::Resource;

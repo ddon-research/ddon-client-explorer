@@ -1,0 +1,48 @@
+//! ddon-cli's integration tests in one binary: a module per family of tests, and the
+//! helpers they share.
+
+#[path = "../../../ddon-client/tests/it/montage_builder.rs"]
+mod montage_builder;
+#[expect(
+    clippy::expect_used,
+    reason = "the helpers fail the test through expect"
+)]
+mod npc_client;
+#[expect(
+    clippy::expect_used,
+    reason = "the helpers fail the test through expect"
+)]
+mod stage_client;
+
+mod archives;
+mod binary;
+mod browser_fonts;
+mod camera;
+mod check;
+mod client_build;
+mod collision;
+mod documents;
+mod enemy;
+mod enrich_files;
+mod enrich_resources;
+mod events;
+mod export_extensions;
+mod fonts;
+mod gui_deps;
+mod gui_render;
+mod mod_check;
+mod modding;
+mod model_materials;
+mod npc;
+mod packing;
+mod render;
+mod resolve;
+mod run;
+mod shader_programs;
+mod shader_source;
+mod sounds;
+mod stage_deps;
+mod stage_export;
+mod stage_import;
+mod textures;
+mod verify_client;

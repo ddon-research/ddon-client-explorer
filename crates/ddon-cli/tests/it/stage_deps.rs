@@ -8,10 +8,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client_test::fixture::collision as collision_fixture;
-use ddon_client_test::fixture::model as model_fixture;
-#[expect(dead_code, reason = "the deps rows read no place of a record")]
-mod stage_client;
+use crate::stage_client;
 
 use ddon_cli::{Context, Failure, run};
 use ddon_client::dti::ResPathId;
