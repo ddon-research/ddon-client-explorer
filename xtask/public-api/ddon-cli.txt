@@ -17,4 +17,5 @@ pub struct ddon_cli::Context
 pub ddon_cli::Context::client_from_env: ddon_client_fs::ClientFolder
 pub ddon_cli::Context::files: ddon_client_fs::verify::Files
 pub ddon_cli::Context::is_dir: fn(&std::path::Path) -> bool
+pub ddon_cli::Context::renderer: fn() -> core::result::Result<ddon_render::gpu::Renderer, ddon_render::gpu::Unavailable>
 pub fn ddon_cli::run<I, T>(I, &ddon_cli::Context, &mut impl core::io::write::Write) -> core::result::Result<(), ddon_cli::Failure> where I: core::iter::traits::collect::IntoIterator<Item = T>, T: core::convert::Into<std::ffi::os_str::OsString> + core::clone::Clone

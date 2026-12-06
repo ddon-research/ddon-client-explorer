@@ -25,6 +25,7 @@ bmfont_rs = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 image_dds = { workspace = true, optional = true }
+naga = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
@@ -57,6 +58,9 @@ sound = [
     "dep:symphonia-codec-vorbis",
     "dep:thiserror",
 ]
+# A Direct3D 9 shader model 3 program (vs_3_0, ps_3_0) translated into a naga module, checked
+# by naga's validator and written as WGSL.
+shader = ["dep:ddon-client", "dep:naga", "dep:thiserror"]
 # A screen's draw list drawn into an RGBA image (`gui_raster`).
 gui = ["texture", "dep:tiny-skia"]
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with

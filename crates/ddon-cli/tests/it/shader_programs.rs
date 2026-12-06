@@ -1,6 +1,6 @@
-//! `shader extract`, `shader pack` and `shader replace` through the CLI's `run`: a synthetic
-//! package of Direct3D 9 token streams the schema writes, in a temporary folder of each test's
-//! own.
+//! `shader extract`, `shader pack`, `shader replace`, `shader hlsl` and `shader naga` through
+//! the CLI's `run`: a synthetic package of Direct3D 9 token streams the schema writes, in a
+//! temporary folder of each test's own.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -480,4 +480,62 @@ fn hlsl_of_a_program_the_package_does_not_have_is_refused() {
         matches!(&result, Err(Failure::Refused(why)) if why.ends_with("no program 7")),
         "{result:?}"
     );
+}
+
+/// A `vs_3_0` program that `shader naga` validates: `v0` and `o0` the positions, `mov o0, v0`.
+fn positioned_vertex_program() -> Vec<u8> {
+    tokens(&[
+        0xfffe_0300,
+        0x0200_001f,
+        0x8000_0000,
+        0x900f_0000,
+        0x0200_001f,
+        0x8000_0000,
+        0xe00f_0000,
+        MOV,
+        0xe00f_0000,
+        0x90e4_0000,
+        END,
+    ])
+}
+
+/// A `vs_3_0` program that calls the subroutine `l0`, which `shader naga` refuses.
+fn calling_vertex_program() -> Vec<u8> {
+    tokens(&[0xfffe_0300, 0x0100_0019, 0xa000_1000, END])
+}
+
+#[rstest]
+#[case::every_program_validates(positioned_vertex_program(), "naga validates 2 of 2\n")]
+#[case::a_refusal_by_its_cause(
+    calling_vertex_program(),
+    "naga validates 1 of 2\nrefused\t1\tcall: a subroutine\n"
+)]
+fn naga_prints_how_many_programs_validate_and_the_refusals_by_cause(
+    #[case] vertex: Vec<u8>,
+    #[case] printed: &str,
+) {
+    let (_folder, input) = written(&package(vec![vertex], vec![pixel_program()]), Layout::Pc);
+    let (result, out) = run_args(&["shader", "naga", text(&input)]);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(out, printed);
+}
+
+#[test]
+fn naga_writes_each_validated_program_as_wgsl() {
+    let (folder, input) = written(
+        &package(vec![calling_vertex_program()], vec![pixel_program()]),
+        Layout::Pc,
+    );
+    let out = folder.path().join("wgsl");
+    let (result, printed) = run_args(&["shader", "naga", text(&input), "--out", text(&out)]);
+    assert!(result.is_ok(), "{result:?}");
+    assert!(
+        printed.ends_with(&format!("wrote {}\n", out.display())),
+        "{printed}"
+    );
+    let offset = calling_vertex_program().len();
+    let wgsl = std::fs::read_to_string(out.join(format!("0001_ps_{offset:08x}.wgsl")))
+        .expect("the pixel program's WGSL");
+    assert!(wgsl.contains("@fragment"), "{wgsl}");
+    assert!(!out.join("0000_vs_00000000.wgsl").exists());
 }

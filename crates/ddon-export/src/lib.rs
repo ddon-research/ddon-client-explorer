@@ -12,6 +12,8 @@
 //!   found through the client's routes one reference at a time, its whole dependency tree only
 //!   on request.
 //! - `gui` (`gui`): a screen's draw list drawn into an RGBA image.
+//! - `shader` (`shader`): a Direct3D 9 shader model 3 program translated into a naga module,
+//!   checked by naga's validator and written as WGSL.
 //! - `sound` (`sound`): a sound's samples as 16-bit PCM, whole or block by block from a
 //!   reader.
 //! - `texture` (`texture`): an rTexture's pixels as a DDS file, RGBA images per mip level and
@@ -60,6 +62,8 @@ pub mod motion;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod scene;
+#[cfg(feature = "shader")]
+pub mod shader;
 pub mod sink;
 #[cfg(feature = "sound")]
 pub mod sound;

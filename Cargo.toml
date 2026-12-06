@@ -111,6 +111,9 @@ symphonia-codec-vorbis = "0.6.1"
 # `render`: a glTF document drawn offscreen through wgpu (MIT OR Apache-2.0) on Direct3D 12 or
 # Vulkan, its shaders in WGSL.
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
+# `shader`: a shader model 3 program translated into naga's IR (MIT OR Apache-2.0), checked by
+# its validator and written as WGSL; the version wgpu locks.
+naga = { version = "30.0.2", default-features = false, features = ["wgsl-out"] }
 
 # The window: eframe and egui (MIT OR Apache-2.0) drawing through wgpu on Direct3D 12, with
 # the AccessKit tree and the system's fonts; its docking through egui_dock (MIT); a folder or

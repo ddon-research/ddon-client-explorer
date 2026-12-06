@@ -7456,7 +7456,7 @@ pub ddon_schema::shader_package::hlsl::HlslError::Stream(ddon_schema::shader_pac
 pub ddon_schema::shader_package::hlsl::HlslError::Unsupported
 pub ddon_schema::shader_package::hlsl::HlslError::Unsupported::at: usize
 pub ddon_schema::shader_package::hlsl::HlslError::Unsupported::what: alloc::string::String
-pub fn ddon_schema::shader_package::hlsl::compare(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::hlsl::Comparison, ddon_schema::shader_package::program::ProgramError>
+pub fn ddon_schema::shader_package::hlsl::compare(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::Comparison, ddon_schema::shader_package::program::ProgramError>
 pub fn ddon_schema::shader_package::hlsl::decompile(&[u8]) -> core::result::Result<alloc::string::String, ddon_schema::shader_package::hlsl::HlslError>
 pub mod ddon_schema::shader_package::key
 pub enum ddon_schema::shader_package::key::AlphaTest
@@ -7473,6 +7473,9 @@ pub enum ddon_schema::shader_package::key::DeferredLight
 pub ddon_schema::shader_package::key::DeferredLight::ApproximateSpecular
 pub ddon_schema::shader_package::key::DeferredLight::Monochrome
 pub ddon_schema::shader_package::key::DeferredLight::SeparateSpecular
+pub enum ddon_schema::shader_package::key::Dissolve
+pub ddon_schema::shader_package::key::Dissolve::Own
+pub ddon_schema::shader_package::key::Dissolve::Texture
 pub enum ddon_schema::shader_package::key::Fog
 pub ddon_schema::shader_package::key::Fog::Default
 pub ddon_schema::shader_package::key::Fog::Uber
@@ -7486,16 +7489,21 @@ pub enum ddon_schema::shader_package::key::Lighting
 pub ddon_schema::shader_package::key::Lighting::Deferred(ddon_schema::shader_package::key::DeferredLight)
 pub ddon_schema::shader_package::key::Lighting::Forward
 pub ddon_schema::shader_package::key::Lighting::Tangent
+pub enum ddon_schema::shader_package::key::Placement
+pub ddon_schema::shader_package::key::Placement::Fixed
+pub ddon_schema::shader_package::key::Placement::World
 pub struct ddon_schema::shader_package::key::DrawState
 pub ddon_schema::shader_package::key::DrawState::alpha_test: ddon_schema::shader_package::key::AlphaTest
 pub ddon_schema::shader_package::key::DrawState::ambient_mask: ddon_schema::shader_package::key::AmbientMask
 pub ddon_schema::shader_package::key::DrawState::color: ddon_schema::shader_package::key::ColorSpace
+pub ddon_schema::shader_package::key::DrawState::dissolve: ddon_schema::shader_package::key::Dissolve
 pub ddon_schema::shader_package::key::DrawState::encode_targets: u32
 pub ddon_schema::shader_package::key::DrawState::fog: ddon_schema::shader_package::key::Fog
 pub ddon_schema::shader_package::key::DrawState::inputlayout: u32
 pub ddon_schema::shader_package::key::DrawState::instancing: ddon_schema::shader_package::key::Instancing
 pub ddon_schema::shader_package::key::DrawState::lambert: ddon_schema::shader_package::key::Lambert
 pub ddon_schema::shader_package::key::DrawState::lighting: ddon_schema::shader_package::key::Lighting
+pub ddon_schema::shader_package::key::DrawState::placement: ddon_schema::shader_package::key::Placement
 pub ddon_schema::shader_package::key::DrawState::scene_pass: u32
 pub ddon_schema::shader_package::key::DrawState::weights: u8
 impl ddon_schema::shader_package::key::DrawState
@@ -7607,6 +7615,120 @@ pub ddon_schema::shader_package::program::Version::stage: ddon_schema::shader_pa
 impl core::fmt::Display for ddon_schema::shader_package::program::Version
 pub fn ddon_schema::shader_package::program::Version::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn ddon_schema::shader_package::program::read_token_stream(&[u8]) -> core::result::Result<ddon_schema::shader_package::program::TokenStream, ddon_schema::shader_package::program::ProgramError>
+pub mod ddon_schema::shader_package::sm3
+pub mod ddon_schema::shader_package::sm3::opcode
+pub const ddon_schema::shader_package::sm3::opcode::ABS: u16
+pub const ddon_schema::shader_package::sm3::opcode::ADD: u16
+pub const ddon_schema::shader_package::sm3::opcode::BREAK: u16
+pub const ddon_schema::shader_package::sm3::opcode::BREAKC: u16
+pub const ddon_schema::shader_package::sm3::opcode::BREAKP: u16
+pub const ddon_schema::shader_package::sm3::opcode::CALL: u16
+pub const ddon_schema::shader_package::sm3::opcode::CALLNZ: u16
+pub const ddon_schema::shader_package::sm3::opcode::CMP: u16
+pub const ddon_schema::shader_package::sm3::opcode::CND: u16
+pub const ddon_schema::shader_package::sm3::opcode::CRS: u16
+pub const ddon_schema::shader_package::sm3::opcode::DCL: u16
+pub const ddon_schema::shader_package::sm3::opcode::DEF: u16
+pub const ddon_schema::shader_package::sm3::opcode::DEFB: u16
+pub const ddon_schema::shader_package::sm3::opcode::DEFI: u16
+pub const ddon_schema::shader_package::sm3::opcode::DP2ADD: u16
+pub const ddon_schema::shader_package::sm3::opcode::DP3: u16
+pub const ddon_schema::shader_package::sm3::opcode::DP4: u16
+pub const ddon_schema::shader_package::sm3::opcode::DST: u16
+pub const ddon_schema::shader_package::sm3::opcode::DSX: u16
+pub const ddon_schema::shader_package::sm3::opcode::DSY: u16
+pub const ddon_schema::shader_package::sm3::opcode::ELSE: u16
+pub const ddon_schema::shader_package::sm3::opcode::ENDIF: u16
+pub const ddon_schema::shader_package::sm3::opcode::ENDLOOP: u16
+pub const ddon_schema::shader_package::sm3::opcode::ENDREP: u16
+pub const ddon_schema::shader_package::sm3::opcode::EXP: u16
+pub const ddon_schema::shader_package::sm3::opcode::EXPP: u16
+pub const ddon_schema::shader_package::sm3::opcode::FRC: u16
+pub const ddon_schema::shader_package::sm3::opcode::IF: u16
+pub const ddon_schema::shader_package::sm3::opcode::IFC: u16
+pub const ddon_schema::shader_package::sm3::opcode::LABEL: u16
+pub const ddon_schema::shader_package::sm3::opcode::LIT: u16
+pub const ddon_schema::shader_package::sm3::opcode::LOG: u16
+pub const ddon_schema::shader_package::sm3::opcode::LOGP: u16
+pub const ddon_schema::shader_package::sm3::opcode::LOOP: u16
+pub const ddon_schema::shader_package::sm3::opcode::LRP: u16
+pub const ddon_schema::shader_package::sm3::opcode::M3X2: u16
+pub const ddon_schema::shader_package::sm3::opcode::M3X3: u16
+pub const ddon_schema::shader_package::sm3::opcode::M3X4: u16
+pub const ddon_schema::shader_package::sm3::opcode::M4X3: u16
+pub const ddon_schema::shader_package::sm3::opcode::M4X4: u16
+pub const ddon_schema::shader_package::sm3::opcode::MAD: u16
+pub const ddon_schema::shader_package::sm3::opcode::MAX: u16
+pub const ddon_schema::shader_package::sm3::opcode::MIN: u16
+pub const ddon_schema::shader_package::sm3::opcode::MOV: u16
+pub const ddon_schema::shader_package::sm3::opcode::MOVA: u16
+pub const ddon_schema::shader_package::sm3::opcode::MUL: u16
+pub const ddon_schema::shader_package::sm3::opcode::NOP: u16
+pub const ddon_schema::shader_package::sm3::opcode::NRM: u16
+pub const ddon_schema::shader_package::sm3::opcode::POW: u16
+pub const ddon_schema::shader_package::sm3::opcode::RCP: u16
+pub const ddon_schema::shader_package::sm3::opcode::REP: u16
+pub const ddon_schema::shader_package::sm3::opcode::RET: u16
+pub const ddon_schema::shader_package::sm3::opcode::RSQ: u16
+pub const ddon_schema::shader_package::sm3::opcode::SETP: u16
+pub const ddon_schema::shader_package::sm3::opcode::SGE: u16
+pub const ddon_schema::shader_package::sm3::opcode::SGN: u16
+pub const ddon_schema::shader_package::sm3::opcode::SINCOS: u16
+pub const ddon_schema::shader_package::sm3::opcode::SLT: u16
+pub const ddon_schema::shader_package::sm3::opcode::SUB: u16
+pub const ddon_schema::shader_package::sm3::opcode::TEXKILL: u16
+pub const ddon_schema::shader_package::sm3::opcode::TEXLD: u16
+pub const ddon_schema::shader_package::sm3::opcode::TEXLDD: u16
+pub const ddon_schema::shader_package::sm3::opcode::TEXLDL: u16
+pub mod ddon_schema::shader_package::sm3::register_type
+pub const ddon_schema::shader_package::sm3::register_type::ADDR: u32
+pub const ddon_schema::shader_package::sm3::register_type::ATTROUT: u32
+pub const ddon_schema::shader_package::sm3::register_type::COLOROUT: u32
+pub const ddon_schema::shader_package::sm3::register_type::CONST: u32
+pub const ddon_schema::shader_package::sm3::register_type::CONSTBOOL: u32
+pub const ddon_schema::shader_package::sm3::register_type::CONSTINT: u32
+pub const ddon_schema::shader_package::sm3::register_type::DEPTHOUT: u32
+pub const ddon_schema::shader_package::sm3::register_type::INPUT: u32
+pub const ddon_schema::shader_package::sm3::register_type::LABEL: u32
+pub const ddon_schema::shader_package::sm3::register_type::LOOP: u32
+pub const ddon_schema::shader_package::sm3::register_type::MISCTYPE: u32
+pub const ddon_schema::shader_package::sm3::register_type::OUTPUT: u32
+pub const ddon_schema::shader_package::sm3::register_type::PREDICATE: u32
+pub const ddon_schema::shader_package::sm3::register_type::RASTOUT: u32
+pub const ddon_schema::shader_package::sm3::register_type::SAMPLER: u32
+pub const ddon_schema::shader_package::sm3::register_type::TEMP: u32
+pub enum ddon_schema::shader_package::sm3::Comparison
+pub ddon_schema::shader_package::sm3::Comparison::ByteIdentical
+pub ddon_schema::shader_package::sm3::Comparison::Differs
+pub ddon_schema::shader_package::sm3::Comparison::Differs::class: alloc::string::String
+pub ddon_schema::shader_package::sm3::Comparison::Differs::instruction: usize
+pub ddon_schema::shader_package::sm3::Comparison::InstructionIdentical
+pub struct ddon_schema::shader_package::sm3::Instruction
+pub ddon_schema::shader_package::sm3::Instruction::at: usize
+pub ddon_schema::shader_package::sm3::Instruction::control: u32
+pub ddon_schema::shader_package::sm3::Instruction::opcode: u16
+pub ddon_schema::shader_package::sm3::Instruction::predicated: bool
+pub ddon_schema::shader_package::sm3::Instruction::tokens: alloc::vec::Vec<u32>
+impl ddon_schema::shader_package::sm3::Instruction
+pub fn ddon_schema::shader_package::sm3::Instruction::params(&self) -> alloc::vec::Vec<ddon_schema::shader_package::sm3::Param>
+pub struct ddon_schema::shader_package::sm3::Param
+pub ddon_schema::shader_package::sm3::Param::register: ddon_schema::shader_package::sm3::Register
+pub ddon_schema::shader_package::sm3::Param::relative: core::option::Option<u32>
+pub ddon_schema::shader_package::sm3::Param::token: u32
+impl ddon_schema::shader_package::sm3::Param
+pub fn ddon_schema::shader_package::sm3::Param::mask(self) -> alloc::vec::Vec<usize>
+pub const fn ddon_schema::shader_package::sm3::Param::read(u32, core::option::Option<u32>) -> Self
+pub const fn ddon_schema::shader_package::sm3::Param::result_modifier(self) -> u32
+pub const fn ddon_schema::shader_package::sm3::Param::shift(self) -> u32
+pub const fn ddon_schema::shader_package::sm3::Param::source_modifier(self) -> u32
+pub fn ddon_schema::shader_package::sm3::Param::swizzle(self) -> [usize; 4]
+pub struct ddon_schema::shader_package::sm3::Register
+pub ddon_schema::shader_package::sm3::Register::kind: u32
+pub ddon_schema::shader_package::sm3::Register::number: u32
+pub fn ddon_schema::shader_package::sm3::compare(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::Comparison, ddon_schema::shader_package::program::ProgramError>
+pub fn ddon_schema::shader_package::sm3::instructions(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema::shader_package::sm3::Instruction>, ddon_schema::shader_package::program::ProgramError>
+pub fn ddon_schema::shader_package::sm3::name(u16) -> alloc::string::String
+pub const fn ddon_schema::shader_package::sm3::register_of(u32) -> ddon_schema::shader_package::sm3::Register
 pub enum ddon_schema::shader_package::PackageData
 pub ddon_schema::shader_package::PackageData::Unknown
 pub ddon_schema::shader_package::PackageData::Unknown::bytes: ddon_schema_api::core::binary::Rest

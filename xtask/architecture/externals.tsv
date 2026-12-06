@@ -24,3 +24,4 @@ symphonia-format-ogg	ddon-export
 symphonia-codec-vorbis	ddon-export
 bmfont_rs	ddon-export
 serde-saphyr	ddon-schema ddon-cli
+naga	ddon-export

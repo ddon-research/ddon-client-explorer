@@ -34,6 +34,8 @@ mod model_skin;
 mod models;
 #[cfg(feature = "model")]
 mod motion;
+#[cfg(feature = "shader")]
+mod shader;
 #[cfg(feature = "sound")]
 mod sound;
 #[cfg(feature = "texture")]

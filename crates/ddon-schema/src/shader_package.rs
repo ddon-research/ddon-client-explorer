@@ -33,6 +33,7 @@ pub mod hlsl;
 pub mod key;
 pub mod program;
 mod shader;
+pub mod sm3;
 
 use crate::core::model;
 use crate::core::{

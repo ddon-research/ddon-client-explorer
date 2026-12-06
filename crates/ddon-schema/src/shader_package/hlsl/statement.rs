@@ -1,7 +1,7 @@
 //! Each instruction as an HLSL statement: `dst.mask = expression;`, the expression reading
 //! each source through its swizzle for the components the destination writes.
 
-use super::decode::{Instruction, Param, name};
+use super::super::sm3::{Instruction, Param, name};
 use super::{HlslError, Program, Value, kind};
 
 /// The component letters.
@@ -63,24 +63,6 @@ impl Operands<'_, '_> {
     }
 }
 
-/// The parameters of an instruction, each with its relative-address token.
-fn params(instruction: &Instruction) -> Vec<Param> {
-    let mut params = Vec::new();
-    if matches!(instruction.opcode, 31 | 81 | 48 | 47) {
-        return params;
-    }
-    let mut tokens = instruction.tokens.iter();
-    while let Some(&token) = tokens.next() {
-        let relative = if token & 0x8000_2000 == 0x8000_2000 {
-            tokens.next().copied()
-        } else {
-            None
-        };
-        params.push(Param::read(token, relative));
-    }
-    params
-}
-
 /// `ifc` or `breakc`'s comparison.
 fn comparison(instruction: &Instruction) -> Result<&'static str, HlslError> {
     usize::try_from(instruction.control & 7)
@@ -138,7 +120,7 @@ impl Program<'_> {
         }
         let operands = Operands {
             program: self,
-            params: params(instruction),
+            params: instruction.params(),
             at,
         };
         if let Some(lines) = self.flow(instruction, &operands, depth)? {

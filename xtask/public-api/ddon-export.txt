@@ -732,6 +732,30 @@ pub const ddon_export::scene::JOINT_TOLERANCE: f64
 pub fn ddon_export::scene::assemble(&[ddon_export::scene::Part<'_>], ddon_export::scene::Pose<'_>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::scene::SceneError>
 pub fn ddon_export::scene::assemble_in(&[ddon_export::scene::Part<'_>], ddon_export::scene::Pose<'_>, core::option::Option<ddon_export::scene::Frame>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::scene::SceneError>
 pub type ddon_export::scene::Pose<'a> = &'a dyn core::ops::function::Fn(&[ddon_schema::character_edit::pose::SkeletonJoint]) -> alloc::vec::Vec<glam::f32::sse2::mat4::Mat4>
+pub mod ddon_export::shader
+pub use ddon_export::shader::naga
+pub enum ddon_export::shader::ShaderError
+pub ddon_export::shader::ShaderError::Invalid
+pub ddon_export::shader::ShaderError::Invalid::at: core::option::Option<usize>
+pub ddon_export::shader::ShaderError::Invalid::instruction: alloc::string::String
+pub ddon_export::shader::ShaderError::Invalid::why: alloc::string::String
+pub ddon_export::shader::ShaderError::Stream(ddon_schema::shader_package::program::ProgramError)
+pub ddon_export::shader::ShaderError::Unsupported
+pub ddon_export::shader::ShaderError::Unsupported::at: usize
+pub ddon_export::shader::ShaderError::Unsupported::instruction: alloc::string::String
+pub ddon_export::shader::ShaderError::Unsupported::what: alloc::string::String
+pub ddon_export::shader::ShaderError::Version(alloc::string::String)
+pub ddon_export::shader::ShaderError::Wgsl(alloc::string::String)
+impl ddon_export::shader::ShaderError
+pub fn ddon_export::shader::ShaderError::cause(&self) -> alloc::string::String
+pub struct ddon_export::shader::Translation
+pub ddon_export::shader::Translation::info: naga::valid::ModuleInfo
+pub ddon_export::shader::Translation::module: naga::ir::Module
+pub ddon_export::shader::Translation::stage: ddon_schema::shader_package::program::Stage
+impl ddon_export::shader::Translation
+pub fn ddon_export::shader::Translation::wgsl(&self) -> core::result::Result<alloc::string::String, ddon_export::shader::ShaderError>
+pub const fn ddon_export::shader::location(u32, u32) -> core::option::Option<u32>
+pub fn ddon_export::shader::translate(&[u8]) -> core::result::Result<ddon_export::shader::Translation, ddon_export::shader::ShaderError>
 pub mod ddon_export::sink
 pub enum ddon_export::sink::Part
 pub ddon_export::sink::Part::Buffer
