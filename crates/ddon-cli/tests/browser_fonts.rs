@@ -348,6 +348,7 @@ fn a_font_that_does_not_export_is_refused(
 
 fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {

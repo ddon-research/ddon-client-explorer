@@ -293,6 +293,7 @@ fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> O
 fn run_export(root: &Path, id: &str, montage: Option<u32>, fake: Fake) -> Result<String, String> {
     let rom = client(root, fake);
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {

@@ -14,13 +14,28 @@ use ddon_client::model::ModelFile;
 use ddon_client::shader::Shader;
 use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
+use ddon_render::Renderer;
 use model_fixture::{effect, extra, model};
 use rstest::rstest;
 use std::path::Path;
 use tempfile::TempDir;
 
+/// The system's renderer.
 fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
+    run_on(args, Renderer::new)
+}
+
+/// A renderer whose adapter request finds none.
+fn no_adapter() -> Result<Renderer, ddon_render::Unavailable> {
+    Renderer::with_adapter(|| None)
+}
+
+fn run_on(
+    args: &[&str],
+    renderer: fn() -> Result<Renderer, ddon_render::Unavailable>,
+) -> (Result<(), Failure>, String) {
     let context = Context {
+        renderer,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {
@@ -65,7 +80,7 @@ fn quad(mode: u32) -> (String, Vec<u8>) {
 /// The run's result, or `None` after printing `unavailable` when there is no device.
 fn drawn(result: Result<(), Failure>, out: &str) -> Option<()> {
     match result {
-        Err(Failure::Refused(why)) if why.starts_with("no graphics device") => {
+        Err(Failure::Refused(why)) if why.starts_with("no usable graphics adapter") => {
             eprintln!("render: unavailable ({why})");
             None
         }
@@ -80,16 +95,67 @@ fn png(path: &Path) -> image::RgbaImage {
     image::open(path).expect("the PNG decodes").to_rgba8()
 }
 
+/// The quad's document and buffer written into `folder`: the input's arguments.
+fn gltf_input(folder: &Path) -> Vec<String> {
+    let (document, buffer) = quad(4);
+    let input = folder.join("quad.gltf");
+    std::fs::write(&input, document).expect("a file");
+    std::fs::write(folder.join("mesh.bin"), buffer).expect("a file");
+    vec![text(&input).to_owned()]
+}
+
+/// The fixture's model file and its effect file written into `folder`: the input's arguments.
+fn model_input(folder: &Path) -> Vec<String> {
+    let fixture = extra(vec![], &[]);
+    let model_file = ModelFile::V210(model(&fixture, 0))
+        .write(Layout::Pc)
+        .expect("the model writes");
+    // The fixture's texture object holds a constant buffer's body: written as one.
+    let mut effect = effect(&fixture);
+    if let Some(Some(object)) = effect.objects.get_mut(2) {
+        object.kind = ddon_client::shader::CBUFFER;
+    }
+    let effect_file = Shader::V33(effect)
+        .write(Layout::Pc)
+        .expect("the effect file writes");
+    let input = folder.join("triangle.mod");
+    let effect_path = folder.join("effect.mfx");
+    std::fs::write(&input, model_file).expect("a file");
+    std::fs::write(&effect_path, effect_file).expect("a file");
+    vec![
+        text(&input).to_owned(),
+        "--effect".to_owned(),
+        text(&effect_path).to_owned(),
+    ]
+}
+
+#[rstest]
+#[case::a_gltf_document(gltf_input)]
+#[case::a_model_file(model_input)]
+fn without_a_usable_adapter_a_render_is_refused(#[case] input: fn(&Path) -> Vec<String>) {
+    let folder = TempDir::new().expect("a temporary folder");
+    let output = folder.path().join("out.png");
+    let mut args = vec!["render".to_owned()];
+    args.extend(input(folder.path()));
+    args.extend(["--out".to_owned(), text(&output).to_owned()]);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (result, out) = run_on(&args, no_adapter);
+    assert!(
+        matches!(&result, Err(Failure::Refused(why))
+            if why == "no usable graphics adapter: none on Direct3D 12 or Vulkan"),
+        "{result:?}"
+    );
+    assert_eq!(out, "");
+    assert!(!output.exists());
+}
+
 #[rstest]
 #[case::a_size(&["--size", "40"], 40)]
 fn a_gltf_document_is_drawn(#[case] options: &[&str], #[case] size: u32) {
     let folder = TempDir::new().expect("a temporary folder");
-    let (document, buffer) = quad(4);
-    let input = folder.path().join("quad.gltf");
-    std::fs::write(&input, document).expect("a file");
-    std::fs::write(folder.path().join("mesh.bin"), buffer).expect("a file");
+    let input = gltf_input(folder.path());
     let output = folder.path().join("out/quad.png");
-    let mut args = vec!["render", text(&input), "--out", text(&output)];
+    let mut args = vec!["render", input[0].as_str(), "--out", text(&output)];
     args.extend(options);
     let (result, out) = run_args(&args);
     let Some(()) = drawn(result, &out) else {
@@ -107,33 +173,12 @@ fn a_gltf_document_is_drawn(#[case] options: &[&str], #[case] size: u32) {
 #[test]
 fn a_model_file_is_exported_in_memory_and_drawn() {
     let folder = TempDir::new().expect("a temporary folder");
-    let fixture = extra(vec![], &[]);
-    let model_file = ModelFile::V210(model(&fixture, 0))
-        .write(Layout::Pc)
-        .expect("the model writes");
-    // The fixture's texture object holds a constant buffer's body: written as one.
-    let mut effect = effect(&fixture);
-    if let Some(Some(object)) = effect.objects.get_mut(2) {
-        object.kind = ddon_client::shader::CBUFFER;
-    }
-    let effect_file = Shader::V33(effect)
-        .write(Layout::Pc)
-        .expect("the effect file writes");
-    let input = folder.path().join("triangle.mod");
-    let effect_path = folder.path().join("effect.mfx");
-    std::fs::write(&input, model_file).expect("a file");
-    std::fs::write(&effect_path, effect_file).expect("a file");
     let output = folder.path().join("triangle.png");
-    let (result, out) = run_args(&[
-        "render",
-        text(&input),
-        "--effect",
-        text(&effect_path),
-        "--out",
-        text(&output),
-        "--size",
-        "16",
-    ]);
+    let mut args = vec!["render".to_owned()];
+    args.extend(model_input(folder.path()));
+    args.extend(["--out", text(&output), "--size", "16"].map(str::to_owned));
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (result, out) = run_args(&args);
     let Some(()) = drawn(result, &out) else {
         return;
     };

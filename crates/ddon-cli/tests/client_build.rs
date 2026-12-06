@@ -45,6 +45,7 @@ fn run_with(
     args: &[&str],
 ) -> Result<(), Failure> {
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: folder,
         is_dir: |_| false,
         files: Files {

@@ -72,6 +72,7 @@ fn a_quest_s_texts_are_named_by_its_own_message_file(
     write(&exported, &texts);
     let out = root.path().join("out");
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {

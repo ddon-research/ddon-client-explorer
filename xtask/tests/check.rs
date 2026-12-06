@@ -1,14 +1,28 @@
 //! `check`'s plan, which holds no client suite with or without a client folder, and
 //! `conformance`'s: the suite listed, then every test in release or the tests the filters
 //! name in debug, a refusal for a filter that names no test, and an `unavailable` line naming
-//! why for each way the folder can be missing.
+//! why for each way the folder can be missing. The test run with and without a GPU.
 
 use ddon_client_fs::{ClientDirs, ClientFolder, Unavailable};
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use xtask::check::{
-    ConformanceStep, Selection, Step, Suite, check_plan, conformance_packages, conformance_step,
+    ConformanceStep, DRAWING_TESTS, Gpu, Selection, Step, Suite, TestRun, check_plan,
+    conformance_packages, conformance_step, test_run,
 };
+
+#[rstest]
+#[case::with_a_gpu_every_test_runs(Gpu::Present, TestRun { args: vec![], line: None })]
+#[case::without_one_each_drawing_test_is_skipped_and_unavailable(
+    Gpu::Absent,
+    TestRun {
+        args: DRAWING_TESTS.iter().flat_map(|name| ["--skip".to_owned(), (*name).to_owned()]).collect(),
+        line: Some("unavailable: the drawing tests need a GPU (2 skipped)".to_owned()),
+    }
+)]
+fn the_drawing_tests_run_only_with_a_gpu(#[case] gpu: Gpu, #[case] expected: TestRun) {
+    assert_eq!(test_run(gpu), expected);
+}
 
 /// The folder `named` resolves to when `c/nativePC` and its `rom` are the only directories.
 fn resolved(named: &str) -> ClientFolder {

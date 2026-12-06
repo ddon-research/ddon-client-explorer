@@ -151,3 +151,13 @@ fn an_empty_scene_is_the_background() {
         .expect("the scene draws");
     assert!(image.pixels.chunks(4).all(|pixel| pixel == BLUE));
 }
+
+#[rstest]
+#[case::no_adapter(|| None, "no usable graphics adapter: none on Direct3D 12 or Vulkan")]
+fn a_renderer_without_a_usable_adapter_is_refused(
+    #[case] request: fn() -> Option<wgpu::Adapter>,
+    #[case] reason: &str,
+) {
+    let refused = Renderer::with_adapter(request).err();
+    assert_eq!(refused.map(|why| why.to_string()), Some(reason.to_owned()));
+}

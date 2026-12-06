@@ -40,6 +40,7 @@ struct Stage {
 
 fn context(rom: &Path) -> Context {
     Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(Some(rom.as_os_str().to_owned()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {

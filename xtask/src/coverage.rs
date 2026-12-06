@@ -1,5 +1,6 @@
-//! Line coverage: one instrumented run of every crate's tests (cargo-llvm-cov), without the
-//! client folder, so the client conformance suites report `unavailable`; then 80% of
+//! Line coverage: one instrumented run of every crate's tests and doc tests (cargo-llvm-cov),
+//! without the client folder, so the client conformance suites report `unavailable`, and on a
+//! machine with no GPU without the drawing tests, which it names `unavailable`; then 80% of
 //! lines for the workspace and for each crate under `crates/`. xtask itself is not floored:
 //! it starts processes, and its pure parts carry their own tests.
 
@@ -7,6 +8,7 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
+use xtask::check::{Gpu, test_run};
 
 /// The share of lines each crate and the workspace must cover, in percent.
 const FLOOR: f64 = 80.0;
@@ -39,24 +41,29 @@ impl Lines {
     }
 }
 
-pub(crate) fn run(root: &Path) -> Result<()> {
+pub(crate) fn run(root: &Path, gpu: Gpu) -> Result<()> {
     std::fs::create_dir_all(root.join("target/coverage")).context("creating target/coverage")?;
-    crate::tool(
-        root,
-        "cargo",
-        &[
-            "llvm-cov",
-            "--workspace",
-            "--exclude",
-            "xtask",
-            "--locked",
-            "--json",
-            "--summary-only",
-            "--output-path",
-            SUMMARY,
-        ],
-        crate::ClientEnv::Remove,
-    )?;
+    let run = test_run(gpu);
+    if let Some(line) = &run.line {
+        eprintln!("xtask: {line}");
+    }
+    let mut args = vec![
+        "llvm-cov",
+        "--workspace",
+        "--exclude",
+        "xtask",
+        "--doctests",
+        "--locked",
+        "--json",
+        "--summary-only",
+        "--output-path",
+        SUMMARY,
+    ];
+    if !run.args.is_empty() {
+        args.push("--");
+        args.extend(run.args.iter().map(String::as_str));
+    }
+    crate::tool(root, "cargo", &args, crate::ClientEnv::Remove)?;
     let text = std::fs::read_to_string(root.join(SUMMARY)).context("reading the summary")?;
     let summary: Value = serde_json::from_str(&text).context("parsing the summary")?;
     let crates = per_crate(&summary)?;

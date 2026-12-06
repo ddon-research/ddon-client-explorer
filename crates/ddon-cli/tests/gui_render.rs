@@ -54,6 +54,7 @@ fn render(flags: &[&str], effect: Option<Vec<u8>>) -> Outcome {
         std::fs::write(path, file.bytes).expect("it writes");
     }
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(
             Some(root.path().join("nativePC/rom").into_os_string()),
             Path::is_dir,

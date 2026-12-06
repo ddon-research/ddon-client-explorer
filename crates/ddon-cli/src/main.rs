@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::from_env(),
         is_dir: std::path::Path::is_dir,
         files: Files {

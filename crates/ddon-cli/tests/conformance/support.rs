@@ -11,6 +11,7 @@ use std::path::Path;
 /// The CLI's context over the real file system.
 pub(crate) fn context() -> Context {
     Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
         is_dir: Path::is_dir,
         files: Files {

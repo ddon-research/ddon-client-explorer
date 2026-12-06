@@ -26,6 +26,7 @@ fn deps(flags: &[&str]) -> (Result<(), Failure>, Vec<String>) {
     let root = tempfile::tempdir().expect("a temporary folder");
     let rom = client(root.path(), Collision::None);
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {
@@ -134,6 +135,7 @@ fn a_stage_the_list_does_not_hold_is_refused(#[case] number: &str, #[case] why: 
     let root = tempfile::tempdir().expect("a temporary folder");
     let rom = client(root.path(), Collision::None);
     let context = Context {
+        renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::resolve(Some(rom.into_os_string()), Path::is_dir),
         is_dir: Path::is_dir,
         files: Files {

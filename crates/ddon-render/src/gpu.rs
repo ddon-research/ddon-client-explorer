@@ -73,9 +73,10 @@ impl View {
     }
 }
 
-/// No device to draw with: the reason.
+/// No usable graphics adapter to draw with: none, or one whose device did not open or
+/// refused the pipelines' layouts; the reason.
 #[derive(Debug, thiserror::Error)]
-#[error("no graphics device: {0}")]
+#[error("no usable graphics adapter: {0}")]
 pub struct Unavailable(pub String);
 
 /// The colour format drawn into, sRGB so lighting is computed in linear values.
@@ -128,24 +129,16 @@ impl Renderer {
     /// A renderer on the first hardware adapter, or else the system's software one, on
     /// Direct3D 12 before Vulkan; [`Unavailable`] when there is none.
     pub fn new() -> Result<Self, Unavailable> {
-        let adapter = [wgpu::Backends::DX12, wgpu::Backends::VULKAN]
-            .into_iter()
-            .find_map(|backends| {
-                let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-                descriptor.backends = backends;
-                descriptor.flags = wgpu::InstanceFlags::empty();
-                let instance = wgpu::Instance::new(descriptor);
-                [false, true].into_iter().find_map(|fallback| {
-                    now(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                        power_preference: wgpu::PowerPreference::HighPerformance,
-                        force_fallback_adapter: fallback,
-                        compatible_surface: None,
-                        apply_limit_buckets: false,
-                    }))
-                    .and_then(Result::ok)
-                })
-            })
-            .ok_or_else(|| Unavailable("no adapter on Direct3D 12 or Vulkan".to_owned()))?;
+        Self::with_adapter(system_adapter)
+    }
+
+    /// A renderer on the adapter `request` gives; [`Unavailable`] when it gives none, or when
+    /// its device does not open.
+    pub fn with_adapter(
+        request: impl FnOnce() -> Option<wgpu::Adapter>,
+    ) -> Result<Self, Unavailable> {
+        let adapter =
+            request().ok_or_else(|| Unavailable("none on Direct3D 12 or Vulkan".to_owned()))?;
         let info = adapter.get_info();
         let (device, queue) = now(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("ddon-render"),
@@ -237,6 +230,28 @@ impl Renderer {
     pub fn draw(&self, scene: &Scene, view: &View) -> Result<Image, RenderError> {
         frame::draw(self, scene, view)
     }
+}
+
+/// The first hardware adapter, or else the system's software one, on Direct3D 12 before
+/// Vulkan.
+fn system_adapter() -> Option<wgpu::Adapter> {
+    [wgpu::Backends::DX12, wgpu::Backends::VULKAN]
+        .into_iter()
+        .find_map(|backends| {
+            let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+            descriptor.backends = backends;
+            descriptor.flags = wgpu::InstanceFlags::empty();
+            let instance = wgpu::Instance::new(descriptor);
+            [false, true].into_iter().find_map(|fallback| {
+                now(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::HighPerformance,
+                    force_fallback_adapter: fallback,
+                    compatible_surface: None,
+                    apply_limit_buckets: false,
+                }))
+                .and_then(Result::ok)
+            })
+        })
 }
 
 /// A future that is ready when first polled, as wgpu's native ones are; `None` when it is not.
