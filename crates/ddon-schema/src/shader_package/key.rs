@@ -271,5 +271,5 @@ mod draw;
 
 pub use draw::{
     AlphaTest, AmbientMask, BRIDGE_LAYOUT, ColorSpace, DeferredLight, DrawState, Fog, Instancing,
-    Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, SlotChoice,
+    Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, Placement, SlotChoice,
 };

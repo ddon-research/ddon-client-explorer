@@ -16,8 +16,8 @@ use ddon_client::shader::{
 };
 use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, BRIDGE_LAYOUT, ColorSpace, DEPENDENCY_CYCLE, DeferredLight, DrawState,
-    Fog, Instancing, Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, RequestHead, States,
-    TextureUsage, ps4_texture_crc, request_words, shader_id, texture_crc,
+    Fog, Instancing, Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, Placement, RequestHead,
+    States, TextureUsage, ps4_texture_crc, request_words, shader_id, texture_crc,
 };
 use ddon_client::shader_package::{Package, Shader, ShaderTable, TABLE_SIZE};
 use ddon_client::{Error, Layout, Text};
@@ -348,10 +348,11 @@ fn a_ps4_texture_s_crc_is_its_format_s_decode_mode(#[case] format: u8, #[case] c
 
 /// The slots a draw sets and their functions, at the indexes the client's effect file has
 /// them, the dynamic lights aside.
-const DRAW_SLOTS: [(usize, &str); 57] = [
+const DRAW_SLOTS: [(usize, &str); 58] = [
     (1024, "FLinearColor"),
     (1025, "FLinearColorSRGB"),
     (1290, "FSkinning"),
+    (1291, "FSkinningNone"),
     (1292, "FSkinning1Weight"),
     (1293, "FSkinning2Weight"),
     (1295, "FSkinning4WeightBranch"),
@@ -444,6 +445,7 @@ fn draw(weights: u8, inputlayout: u32, scene_pass: u32, lambert: Lambert) -> Dra
     DrawState {
         weights,
         inputlayout,
+        placement: Placement::World,
         scene_pass,
         lambert,
         color: ColorSpace::Srgb,
@@ -468,7 +470,12 @@ const SKIN_8: u32 = 0xbb42_4024;
 /// `FSkinningPF` and `FDeferredLightingEncodeParameter`, with `FLinearColor` set to
 /// `FLinearColorSRGB` (0x45EF7401).
 #[rstest]
-#[case::no_weights(draw(0, SKIN_8, 4, Lambert::Full), [1290, 1298, 1784], 1)]
+#[case::no_weights(draw(0, SKIN_8, 4, Lambert::Full), [0xd3d3_750b, 1298, 1784], 1)]
+#[case::no_weights_fixed(
+    DrawState { placement: Placement::Fixed, ..draw(0, SKIN_8, 4, Lambert::Full) },
+    [1290, 1298, 1784],
+    1
+)]
 #[case::one_weight(draw(1, SKIN_8, 4, Lambert::Full), [0xf68a_c50c, 0xc2ef_c514, 1784], 1)]
 #[case::two_weights(draw(2, SKIN_8, 4, Lambert::Full), [0x7723_150d, 0x4346_1515, 1784], 1)]
 #[case::three_weights(draw(3, SKIN_8, 4, Lambert::Full), [0x21d7_b50f, 0x2177_0517, 1784], 1)]

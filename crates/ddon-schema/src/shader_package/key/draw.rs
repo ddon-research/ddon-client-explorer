@@ -104,6 +104,18 @@ pub enum Instancing {
     On,
 }
 
+/// How the model places its vertices when its primitive has no weights: `uBaseModel::
+/// setCommonState` (PC 2.3 `DDO.exe` 0x12bd520, store 0x12bd695; PS4 0xe6c960) tests the model's
+/// flag word, and `setPrimState` then overrides `FSkinning` for a weighted primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// The flag clear: `FSkinning=FSkinningNone`, with the model's world matrix in `CBWorld`.
+    World,
+    /// The flag set (inferred: `mFixPosition`, the flag word's sign bit): `FSkinning`'s own
+    /// function.
+    Fixed,
+}
+
 /// One function slot a draw sets, and the function it sets it to, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotChoice {
@@ -112,6 +124,7 @@ pub struct SlotChoice {
 }
 
 /// What a model's draw sets on top of its material's states, and its request's head:
+/// `uBaseModel::setCommonState` chooses `FSkinning` by the model's placement,
 /// `uBaseModel::setPrimState` chooses `FSkinning` and `FSkinningPF` by the primitive's weight
 /// count and input layout, `nDraw::MaterialStd::beginDraw` chooses the technique's pass and
 /// `FDeferredLightingEncodeParameter` by the scene pass, and `cDraw::beginScene` chooses
@@ -124,6 +137,8 @@ pub struct DrawState {
     pub weights: u8,
     /// The primitive's input layout handle.
     pub inputlayout: u32,
+    /// What `FSkinning` is with no weights.
+    pub placement: Placement,
     /// The scene pass the model draws in (`nDraw::PASS_TYPE`).
     pub scene_pass: u32,
     pub lambert: Lambert,
@@ -223,6 +238,13 @@ impl DrawState {
         if let Some((vertex, pf)) = skinning {
             choices.push(choice("FSkinning", vertex));
             choices.push(choice("FSkinningPF", pf));
+        } else {
+            // uBaseModel::setCommonState (PC 0x12bd695, PS4 0xe6c960): FSkinningPF is left as
+            // it is, and no code in either client stores FSkinningPFNone.
+            choices.push(match self.placement {
+                Placement::World => choice("FSkinning", "FSkinningNone"),
+                Placement::Fixed => reset("FSkinning"),
+            });
         }
         // nDraw::Material::setDrawState (0x1168a30): the ambient mask on the passes 12 and 13
         // where the scene has its target (0x1168b6e), else its own function.
