@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod motion_builder;
+use crate::motion_builder;
 
 use ddon_client::model::Joint;
 use ddon_client::motion_list::Motions;

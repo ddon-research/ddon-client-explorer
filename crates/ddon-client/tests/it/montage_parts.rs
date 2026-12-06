@@ -1,7 +1,7 @@
 //! A montage's part selection: the montage `applyParts` picks, the bits `applyCoreParts`
 //! writes, and the hide word `getHideInfo` gives.
 
-mod montage_builder;
+use crate::montage_builder;
 
 use ddon_client::Error;
 use ddon_client::montage::parts::{Part, PartBits, hide_mask};

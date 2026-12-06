@@ -5,7 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod montage_builder;
+use crate::montage_builder;
 
 use ddon_client::parts_display::{
     Display, DisplayInput, FirstWeapon, Piece, Scars, Slot, Underwear, display,

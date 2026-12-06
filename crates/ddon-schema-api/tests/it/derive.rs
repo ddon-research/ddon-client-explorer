@@ -16,7 +16,7 @@ use rstest::rstest;
 #[binrw]
 #[brw(little, import_raw(ctx: ReadContext))]
 #[derive(Debug, Clone, PartialEq)]
-pub struct Item {
+pub(crate) struct Item {
     #[field(name = "mId", member_offset = 0x10)]
     id: u32,
     #[brw(args_raw = ctx)]
@@ -42,7 +42,7 @@ pub struct Item {
 #[binrw]
 #[brw(little)]
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pair(#[field(name = "first")] u16, #[field(name = "second")] i64);
+pub(crate) struct Pair(#[field(name = "first")] u16, #[field(name = "second")] i64);
 
 const fn row(
     record: &'static str,
@@ -113,7 +113,7 @@ fn a_tuple_record_names_its_fields_and_takes_its_type_name() {
 )]
 #[derive(Debug, Clone, PartialEq, FieldTable)]
 #[field_table(record = "HEADER", version = "mVersion")]
-pub enum Synthetic {
+pub(crate) enum Synthetic {
     /// Version 1: one word.
     #[brw(magic = 1u32)]
     V1 {
@@ -194,7 +194,10 @@ fn the_class_constants_come_from_the_attribute() {
         .iter()
         .map(|version| (version.word, version.builds, version.source))
         .collect();
-    assert_eq!(words, [(1, SEASON2, "derive"), (2, SEASON2, "derive")]);
+    assert_eq!(
+        words,
+        [(1, SEASON2, "it::derive"), (2, SEASON2, "it::derive")]
+    );
 }
 
 #[rstest]

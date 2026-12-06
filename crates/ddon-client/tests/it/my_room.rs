@@ -7,7 +7,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-mod placed;
+use crate::placed;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::tbl2::types::{Bool, List};

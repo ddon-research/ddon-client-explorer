@@ -1,9 +1,9 @@
 //! `model import` through its public API: synthetic models exported to glTF and imported back,
 //! byte for byte unedited, through the reader's invariants edited, and refused by name.
 
+use crate::model_two_primitives;
 use ddon_client_test::fixture::model as model_fixture;
 use ddon_client_test::fixture::model_import as model_import_fixture;
-mod model_two_primitives;
 
 use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, Rcn};

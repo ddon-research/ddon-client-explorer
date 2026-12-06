@@ -1,5 +1,5 @@
 //! The workspace's architecture rules. Each rule is a function that returns the violations it
-//! finds, each naming the rule and the offending edge or path; `tests/architecture.rs` runs
+//! finds, each naming the rule and the offending edge or path; `tests/it/architecture.rs` runs
 //! every rule over the workspace as a named test.
 //!
 //! The rules read two tables under [`TABLE_DIR`]:

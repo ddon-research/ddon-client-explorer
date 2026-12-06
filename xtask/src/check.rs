@@ -45,7 +45,7 @@ pub const MILESTONE: &str = "milestone";
 /// of drawing. The drawing tests that share one device per process (ddon-render's, ddon-gui's)
 /// draw there and still run.
 pub const DRAWING_TESTS: [&str; 2] = [
-    // ddon-cli: tests/render.rs, each test opening its own renderer.
+    // ddon-cli: tests/it/render.rs, each test opening its own renderer.
     "a_gltf_document_is_drawn",
     "a_model_file_is_exported_in_memory_and_drawn",
 ];

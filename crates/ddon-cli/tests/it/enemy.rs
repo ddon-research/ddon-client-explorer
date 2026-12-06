@@ -6,15 +6,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client_test::fixture::model as model_fixture;
-#[path = "../../ddon-client/tests/montage_builder/mod.rs"]
-#[expect(dead_code, reason = "the enemy rows build no rDDOModelMontage")]
-mod montage_builder;
-#[expect(
-    dead_code,
-    reason = "the enemy rows take its archive, model and effect writers"
-)]
-mod npc_client;
+use crate::npc_client;
 
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;

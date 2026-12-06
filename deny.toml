@@ -48,7 +48,7 @@ allow-wildcard-paths = true
 # Each heavy crate stays in its adapter: `wrappers` names the only crates that may depend on it
 # directly, the workspace's and the third-party crates that build on it (`image_dds` on
 # `image`); any other direct dependent, a pure crate's among them, fails. The rule itself is
-# `xtask/tests/architecture.rs`'s, over `xtask/architecture/externals.tsv`; this is its
+# `xtask/tests/it/architecture.rs`'s, over `xtask/architecture/externals.tsv`; this is its
 # backstop over the whole graph.
 deny = [
     { crate = "rayon", wrappers = ["ddon-cli", "ddon-client-fs", "ddon-client-test", "image-compare"] },

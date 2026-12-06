@@ -5,10 +5,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client_test::fixture::model as model_fixture;
-#[path = "../../ddon-client/tests/montage_builder/mod.rs"]
-mod montage_builder;
-mod npc_client;
+use crate::npc_client;
 
 use ddon_cli::{Context, Failure, run};
 use ddon_client_fs::ClientFolder;

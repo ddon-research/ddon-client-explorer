@@ -10,9 +10,7 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client_test::fixture::collision as collision_fixture;
-use ddon_client_test::fixture::model as model_fixture;
-mod stage_client;
+use crate::stage_client;
 
 use ddon_cli::{Context, Failure, run};
 use ddon_client::Layout;

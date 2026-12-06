@@ -2,12 +2,8 @@
 //! many sets, the writer computing each type's counts and block size; a count past the end,
 //! another size, a flag that is neither 0 nor 1 and a trailing byte are refused, as is the PS4
 //! layout by name; another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod placed;
+use crate::placed;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::npc_motion_set::{Info, MotData, NpcMotionSet, PS4_REFUSED, Sets, Types};

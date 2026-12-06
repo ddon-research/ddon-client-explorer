@@ -4,8 +4,6 @@
 //! object with a model at two places, an object with none, an object with no record and a
 //! non-player character; and the object parameter table.
 
-use crate::collision_fixture::{PartSpec, sbc};
-use crate::model_fixture::{effect, element, extra, model};
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::core::Resource;
 use ddon_client::dti::ResPathId;
@@ -17,6 +15,8 @@ use ddon_client::stage_layout::{Info, NEED_NUMS, SetInfo, SetInfos, StageLayout}
 use ddon_client::stage_list::{self, StageList, Stages};
 use ddon_client::tbl2::types::{Array, F32, List};
 use ddon_client::{Layout, Text};
+use ddon_client_test::fixture::collision::{PartSpec, sbc};
+use ddon_client_test::fixture::model::{effect, element, extra, model};
 use std::path::Path;
 
 /// The scroll collision mesh's path.

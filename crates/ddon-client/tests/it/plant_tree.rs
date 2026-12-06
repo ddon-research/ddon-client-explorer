@@ -1,12 +1,8 @@
 //! rPlantTree: a PC file reads and writes back with no, one and many trees, the writer
 //! computing the counts and the block's size; a count past the end, another size and a
 //! trailing byte are refused, as is the PS4 layout by name; another version is kept as bytes.
-#![expect(
-    clippy::expect_used,
-    reason = "the helpers outside the test functions fail the test through expect"
-)]
 
-mod placed;
+use crate::placed;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::plant_tree::{PS4_REFUSED, PlantTree, Point, Tree, Trees};
