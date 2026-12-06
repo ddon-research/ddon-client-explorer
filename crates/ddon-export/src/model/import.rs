@@ -509,7 +509,8 @@ fn tables<'s>(
                     2,
                     reader
                         .read_tex_coords(*set)
-                        .map_or_default(|values| values.into_f32().flatten().collect()),
+                        .map(|values| values.into_f32().flatten().collect())
+                        .unwrap_or_default(),
                 ),
             ),
             Semantic::Colors(set) => (
@@ -518,7 +519,8 @@ fn tables<'s>(
                     4,
                     reader
                         .read_colors(*set)
-                        .map_or_default(|values| values.into_rgba_f32().flatten().collect()),
+                        .map(|values| values.into_rgba_f32().flatten().collect())
+                        .unwrap_or_default(),
                 ),
             ),
             Semantic::Joints(set) => (
@@ -531,7 +533,8 @@ fn tables<'s>(
                     4,
                     reader
                         .read_weights(*set)
-                        .map_or_default(|values| values.into_f32().flatten().collect()),
+                        .map(|values| values.into_f32().flatten().collect())
+                        .unwrap_or_default(),
                 ),
             ),
             Semantic::Extras(name) => (format!("_{name}"), custom(&accessor, data.clone())?),

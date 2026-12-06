@@ -9,6 +9,11 @@
 //! Gailly and Mark Adler, altered to that one configuration; zlib's licence notice is the
 //! crate's `LICENSE-ZLIB`. Where zlib's C relies on unsigned wraparound, the port wraps
 //! explicitly.
+//!
+//! ```
+//! let raw = ddon_deflate::deflate_raw_level6(b"hello hello hello");
+//! assert!(raw.len() < 17);
+//! ```
 
 mod block;
 mod huffman;

@@ -23,19 +23,20 @@ authors = ["DDON Research Team"]
 license = "MIT"
 repository = "https://github.com/ddon-research/ddon-client-explorer"
 keywords = ["dragons-dogma-online", "game-files", "mt-framework", "file-formats", "modding"]
-# Not on crates.io: the crates build from this repository, so cargo-deny accepts the
-# workspace's path dependencies, which a published crate could not have.
-publish = false
+# The oldest Rust the published library crates build with; `cargo xtask release-check` builds
+# them with it. The command line, the window, the renderer, the test kit and xtask are not
+# published (`publish = false` in their manifests).
+rust-version = "1.89"
 
 [workspace.dependencies]
-ddon-client = { path = "crates/ddon-client" }
-ddon-deflate = { path = "crates/ddon-deflate" }
-ddon-schema-derive = { path = "crates/ddon-schema-derive" }
-ddon-schema-api = { path = "crates/ddon-schema-api" }
-ddon-schema = { path = "crates/ddon-schema" }
-ddon-client-api = { path = "crates/ddon-client-api" }
-ddon-client-fs = { path = "crates/ddon-client-fs" }
-ddon-export = { path = "crates/ddon-export" }
+ddon-client = { version = "0.1.0", path = "crates/ddon-client" }
+ddon-deflate = { version = "0.1.0", path = "crates/ddon-deflate" }
+ddon-schema-derive = { version = "0.1.0", path = "crates/ddon-schema-derive" }
+ddon-schema-api = { version = "0.1.0", path = "crates/ddon-schema-api" }
+ddon-schema = { version = "0.1.0", path = "crates/ddon-schema" }
+ddon-client-api = { version = "0.1.0", path = "crates/ddon-client-api" }
+ddon-client-fs = { version = "0.1.0", path = "crates/ddon-client-fs" }
+ddon-export = { version = "0.1.0", path = "crates/ddon-export" }
 ddon-client-test = { path = "crates/ddon-client-test" }
 ddon-render = { path = "crates/ddon-render" }
 
@@ -43,125 +44,125 @@ ddon-render = { path = "crates/ddon-render" }
 # Apache-2.0), Blowfish (MIT OR Apache-2.0) with byteorder's little-endian words (Unlicense
 # OR MIT), zlib reading through flate2 and miniz_oxide (MIT OR Apache-2.0) and the Adler-32
 # of a rewritten stream (adler2, 0BSD OR MIT OR Apache-2.0).
-binrw = "0.15"
-modular-bitfield = "0.13"
-blowfish = "0.10"
-byteorder = "1.5"
-flate2 = "1.1"
-adler2 = "2.0"
+binrw = "0.15.2"
+modular-bitfield = "0.13.1"
+blowfish = "0.10.0"
+byteorder = "1.5.0"
+flate2 = "1.1.11"
+adler2 = "2.0.1"
 # IEEE half-precision vertex values (half, MIT OR Apache-2.0).
-half = "2.7"
+half = "2.7.1"
 # The Ogg page checksum of a sound stream (crc, MIT OR Apache-2.0).
-crc = "3.4"
+crc = "3.4.0"
 # A pose's joint transforms: glam's vectors, quaternions and matrices in f32 (MIT OR
 # Apache-2.0).
-glam = { version = "0.34", default-features = false, features = ["std"] }
+glam = { version = "0.34.3", default-features = false, features = ["std"] }
 # The CLI: `--filter` globs (globset, Unlicense OR MIT) and one archive per thread (rayon,
 # MIT OR Apache-2.0); its tests' scratch folders (tempfile, MIT OR Apache-2.0).
-globset = "0.4"
+globset = "0.4.22"
 # A mod's base files are named by their SHA-256 (sha2, MIT OR Apache-2.0), written in hex
 # (base16ct, Apache-2.0 OR MIT).
-sha2 = "0.11"
-base16ct = { version = "1.0", features = ["alloc"] }
+sha2 = "0.11.3"
+base16ct = { version = "1.0.0", features = ["alloc"] }
 # A relative path between two folders, for a document's URIs (MIT OR Apache-2.0).
-pathdiff = "0.2"
+pathdiff = "0.2.3"
 # A translation's CSV, its quoted fields over several lines (csv, Unlicense OR MIT).
-csv = "1.3"
-rayon = "1.12"
-tempfile = "3.27"
+csv = "1.4.0"
+rayon = "1.12.0"
+tempfile = "3.27.0"
 # `shader extract --disasm` finds `fxc` on PATH (which, MIT).
-which = "8.0"
+which = "8.0.6"
 
 # `texture`: DDS files through image_dds's ddsfile (MIT; 0.5), block decoding to RGBA through image_dds with
 # decoding only (MIT; bcdec_rs, MIT OR Apache-2.0) and PNG through image with only its `png`
 # feature (MIT OR Apache-2.0).
-image_dds = { version = "0.7", default-features = false, features = ["ddsfile", "image"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image_dds = { version = "0.7.2", default-features = false, features = ["ddsfile", "image"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 # `texture --from png`: BC1, BC2 and BC3 blocks encoded by texpresso (MIT, pure Rust; libm,
 # MIT OR Apache-2.0), which builds for every target the workspace does.
-texpresso = "2.0"
+texpresso = "2.0.2"
 # `gui render`: a screen's quads filled into coverage masks without anti-aliasing by tiny-skia
 # (BSD-3-Clause; 0.12), the pixel shading and blending by the effect file's factors in a loop.
 # `cargo xtask compare-png`: SSIM and root mean square of two pictures (image-compare, MIT; 0.5).
-image-compare = "0.5"
-tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+image-compare = "0.5.0"
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 # `font export` and `font import`: AngelCode BMFont descriptors, text and XML, written and read
 # by bmfont_rs (MIT OR Apache-2.0; XML read through roxmltree, MIT OR Apache-2.0).
-bmfont_rs = { version = "0.4", features = ["xml"] }
+bmfont_rs = { version = "0.4.0", features = ["xml"] }
 # The launcher browser font's Shift-JIS codes decoded to characters by encoding_rs
 # ((Apache-2.0 OR MIT) AND BSD-3-Clause).
-encoding_rs = "0.8"
+encoding_rs = "0.8.44"
 
 # `model export`: glTF 2.0 documents and GLB containers through gltf and its gltf-json
 # (MIT OR Apache-2.0), with names and extras and without its importer.
-gltf = { version = "1.4", default-features = false, features = ["names", "extras", "utils", "KHR_materials_specular", "KHR_materials_variants", "KHR_texture_transform"] }
+gltf = { version = "1.4.1", default-features = false, features = ["names", "extras", "utils", "KHR_materials_specular", "KHR_materials_variants", "KHR_texture_transform"] }
 
 # `sound`: WAV through hound (Apache-2.0), FLAC through flacenc's pure-Rust encoder
 # (Apache-2.0) without its threads, and Microsoft ADPCM decoded by symphonia's codec
 # (symphonia-codec-adpcm and symphonia-core, MPL-2.0); Ogg Vorbis streams read by symphonia-format-ogg
 # and decoded by symphonia-codec-vorbis (MPL-2.0).
-hound = "3.5"
-flacenc = { version = "0.5", default-features = false }
-symphonia-core = "0.6"
-symphonia-codec-adpcm = "0.6"
-symphonia-format-ogg = "0.6"
-symphonia-codec-vorbis = "0.6"
+hound = "3.5.1"
+flacenc = { version = "0.5.1", default-features = false }
+symphonia-core = "0.6.1"
+symphonia-codec-adpcm = "0.6.1"
+symphonia-format-ogg = "0.6.1"
+symphonia-codec-vorbis = "0.6.1"
 
 # `render`: a glTF document drawn offscreen through wgpu (MIT OR Apache-2.0) on Direct3D 12 or
 # Vulkan, its shaders in WGSL.
-wgpu = { version = "30.0", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
 
 # The window: eframe and egui (MIT OR Apache-2.0) drawing through wgpu on Direct3D 12, with
 # the AccessKit tree and the system's fonts; its docking through egui_dock (MIT); a folder or
 # an archive picked through rfd (MIT); the window driven in its tests through egui_kittest
 # (MIT OR Apache-2.0), with no GPU.
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu"] }
-egui_dock = "0.23"
-rfd = "0.18"
-egui_kittest = { version = "0.38", default-features = false }
+eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "wgpu"] }
+egui_dock = "0.23.0"
+rfd = "0.18.0"
+egui_kittest = { version = "0.38.0", default-features = false }
 # The sound tab played on the default audio device through rodio (MIT OR Apache-2.0) and its
 # cpal (Apache-2.0), with none of its decoders: the library decodes, rodio only plays PCM.
-rodio = { version = "0.23", default-features = false, features = ["playback"] }
+rodio = { version = "0.23.0", default-features = false, features = ["playback"] }
 
 # The CLI's subcommands (MIT OR Apache-2.0).
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 # A byte buffer's serde form in the schema's documents (base64, MIT OR Apache-2.0).
-base64 = "0.23"
+base64 = "0.23.1"
 # The schema's derives read a declaration and write its impls (syn, quote and proc-macro2,
 # MIT OR Apache-2.0; syn 2, the major binrw's derive takes).
-proc-macro2 = "1.0"
-quote = "1.0"
-syn = { version = "2.0", features = ["full"] }
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = { version = "2.0.119", features = ["full"] }
 # Typed errors in the libraries (MIT OR Apache-2.0).
-thiserror = "2.0"
+thiserror = "2.0.21"
 # The schema types' export and import (MIT OR Apache-2.0), the place in a document a value
 # was refused at (serde_path_to_error, MIT OR Apache-2.0), and the documents' JSON Schema
 # (schemars, MIT).
-serde = { version = "1.0", features = ["derive"] }
-serde_path_to_error = "0.1"
-schemars = "1.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_path_to_error = "0.1.20"
+schemars = "1.2.3"
 # The client index's cache file: the archives' tables in postcard's compact serde encoding
 # (MIT OR Apache-2.0).
-postcard = { version = "1.1", default-features = false, features = ["use-std"] }
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 # Test case tables, one named row per input class (MIT OR Apache-2.0).
-rstest = { version = "0.29", default-features = false }
+rstest = { version = "0.29.0", default-features = false }
 # Tests: a document checked against its class's JSON Schema (jsonschema, MIT), without its
 # network and file resolvers.
-jsonschema = { version = "0.64", default-features = false }
+jsonschema = { version = "0.64.0", default-features = false }
 # xtask only: its error context, the coverage report and the file walk (MIT OR Apache-2.0;
 # serde_json MIT OR Apache-2.0; walkdir Unlicense OR MIT).
-anyhow = "1.0"
-serde_json = { version = "1.0", features = ["float_roundtrip"] }
+anyhow = "1.0.105"
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 # `export --to yaml` and `import` of a YAML document: serde-saphyr (MIT OR Apache-2.0), pure
 # Rust and maintained, where serde_yaml is archived and serde_yml deprecated.
-serde-saphyr = { version = "2.2", default-features = false, features = ["serialize", "deserialize"] }
-walkdir = "2.5"
+serde-saphyr = { version = "2.2.0", default-features = false, features = ["serialize", "deserialize"] }
+walkdir = "2.5.1"
 # The rTbl2 table generator reads a C++ source tree's statements by their shapes (regex,
 # MIT OR Apache-2.0).
-regex = "1.13"
+regex = "1.13.2"
 # `cargo xtask docs-check` reads the client docs' class pages as CommonMark with GFM tables (pulldown-cmark,
 # MIT) and their headers' member declarations by their shape (regex).
-pulldown-cmark = { version = "0.13", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [workspace.lints.rust]
 # No `unsafe` anywhere; a crate that ever needs it lowers this in its own manifest with a reason.

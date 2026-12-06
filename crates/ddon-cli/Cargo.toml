@@ -6,11 +6,11 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
+# The command line is built from this repository (`cargo build --release`) and not published.
+publish = false
 keywords.workspace = true
 categories = ["command-line-utilities", "game-development"]
 readme = "README.md"
-documentation = "https://docs.rs/ddon-cli"
 # The package holds the sources, the licence and the README; the tests stay in the
 # repository.
 include = ["src/**", "LICENSE", "README.md"]

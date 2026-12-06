@@ -9,6 +9,15 @@
 //!   and the [`Error`] a read or write refuses with.
 //! - [`Text`] as a file holds it, and the field tables ([`FieldRow`], [`core::FieldTable`]).
 //! - The derives: `#[resource]`, `#[model]` and `#[derive(FieldTable)]`, under [`core`].
+//!
+//! ```
+//! use ddon_schema_api::BuildNumber;
+//!
+//! let build: BuildNumber = "02030004".parse().expect("eight digits");
+//! assert_eq!(build.get(), 2_030_004);
+//! assert_eq!(build.to_string(), "02030004");
+//! assert!("2030004".parse::<BuildNumber>().is_err());
+//! ```
 
 // The derives name this crate by its path, inside it as outside.
 extern crate self as ddon_schema_api;

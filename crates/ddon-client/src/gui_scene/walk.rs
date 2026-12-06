@@ -404,7 +404,8 @@ impl<'a> Walk<'a> {
                 sections
                     .objects
                     .get(index)
-                    .map_or_default(|object| self.object_props(object, playing, &mut unread))
+                    .map(|object| self.object_props(object, playing, &mut unread))
+                    .unwrap_or_default()
             },
             |props| props.int("Priority", 0),
         );
@@ -676,7 +677,8 @@ impl<'a> Walk<'a> {
     fn name(&self, offset: u32) -> String {
         self.sections
             .string(offset)
-            .map_or_default(|text| String::from_utf8_lossy(text).into_owned())
+            .map(|text| String::from_utf8_lossy(text).into_owned())
+            .unwrap_or_default()
     }
 }
 
