@@ -1,5 +1,5 @@
 //! `shader extract`, `shader pack` and `shader replace`: a shader package's programs as files
-//! and back.
+//! and back; `shader hlsl` and `shader naga` translate them.
 //!
 //! `extract` writes each program of an rShaderPackage (`.spkg`) as
 //! `<index>_<vs|ps|gs>_<offset>.<vso|pso|gso>`, its bytes as the package stores them (on the PC
@@ -11,6 +11,7 @@
 
 mod disasm;
 mod hlsl;
+mod naga;
 mod source;
 
 use crate::Failure;
@@ -48,6 +49,10 @@ enum ShaderCommand {
     /// Decompile each program of a shader package to HLSL, and with an `fxc` compile it back
     /// and compare it with the program; then print the counts and the classes of difference.
     Hlsl(hlsl::HlslArgs),
+    /// Translate each vertex and pixel program of a shader package into a naga module and check
+    /// it with naga's validator, writing each validated one as WGSL; then print how many
+    /// validate and the refusals by cause.
+    Naga(naga::NagaArgs),
     /// Write each function of an effect file (`.mfx`) as HLSL from its statement tree, all in
     /// one file; then print the counts and each function refused.
     Source(source::SourceArgs),
@@ -211,6 +216,7 @@ pub(crate) fn run(args: &ShaderArgs, out: &mut impl Write) -> Result<(), Failure
         ShaderCommand::Pack(args) => pack(args, out),
         ShaderCommand::Replace(args) => replace(args, out),
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
+        ShaderCommand::Naga(args) => naga::run(args, out),
         ShaderCommand::Source(args) => source::run(args, out),
         ShaderCommand::Programs(args) => source::run_programs(args, out),
     }

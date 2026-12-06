@@ -4,14 +4,13 @@
 //! statement on the registers it reads and writes. An instruction, register or modifier the
 //! decompiler does not write is refused by name, never guessed.
 
-mod decode;
 mod statement;
 
 use super::program::{
     Constant, ProgramError, RegisterSet, StructMember, TypeInfo, read_token_stream,
 };
-pub use decode::{Comparison, compare};
-use decode::{Instruction, Param, Register};
+use super::sm3::{self, Instruction, Param, Register};
+pub use super::sm3::{Comparison, compare};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use thiserror::Error;
@@ -25,20 +24,7 @@ pub enum HlslError {
     Unsupported { at: usize, what: String },
 }
 
-/// Register types (`D3DSHADER_PARAM_REGISTER_TYPE`).
-mod kind {
-    pub(super) const TEMP: u32 = 0;
-    pub(super) const ADDR: u32 = 3;
-    pub(super) const INPUT: u32 = 1;
-    pub(super) const CONST: u32 = 2;
-    pub(super) const OUTPUT: u32 = 6;
-    pub(super) const CONSTINT: u32 = 7;
-    pub(super) const COLOROUT: u32 = 8;
-    pub(super) const DEPTHOUT: u32 = 9;
-    pub(super) const SAMPLER: u32 = 10;
-    pub(super) const CONSTBOOL: u32 = 14;
-    pub(super) const MISCTYPE: u32 = 17;
-}
+use super::sm3::register_type as kind;
 
 /// `dcl`'s usages (`D3DDECLUSAGE`), by value.
 const USAGES: [&str; 14] = [
@@ -98,7 +84,7 @@ pub fn decompile(code: &[u8]) -> Result<String, HlslError> {
         .constants
         .as_ref()
         .map_or(&[][..], |table| &table.constants);
-    let instructions = decode::instructions(code)?;
+    let instructions = sm3::instructions(code)?;
     let mut program = Program {
         constants,
         literals: BTreeMap::new(),
@@ -161,7 +147,7 @@ impl Program<'_> {
                 if let Some(token) = instruction.tokens.first()
                     && token & 0x8000_0000 != 0
                 {
-                    let register = decode::register_of(*token);
+                    let register = sm3::register_of(*token);
                     match register.kind {
                         kind::TEMP => {
                             self.temps.insert(register.number);

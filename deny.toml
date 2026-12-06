@@ -63,6 +63,8 @@ deny = [
     { crate = "gltf", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "ddon-render"] },
     # The window takes wgpu through eframe's renderer, never directly.
     { crate = "wgpu", wrappers = ["ddon-render", "egui-wgpu"] },
+    # The shader translator builds naga's IR itself; wgpu takes naga through its own crates.
+    { crate = "naga", wrappers = ["ddon-export", "wgpu-core", "wgpu-hal", "wgpu-naga-bridge"] },
     { crate = "eframe", wrappers = ["ddon-gui"] },
     { crate = "egui_dock", wrappers = ["ddon-gui"] },
     { crate = "rfd", wrappers = ["ddon-gui"] },
