@@ -6,7 +6,13 @@ every agent; `CLAUDE.md` imports this file.
 ## Commands
 
 - `cargo xtask fmt | lint | test | doc | public-api [--check] | deny | coverage | conformance |
-  check`.
+  check | release-check`.
+- **Publishing:** the library crates without `publish = false` publish to crates.io.
+  `cargo xtask release-check` (minutes, not part of `check`) judges each package's files, runs
+  `cargo publish --dry-run` of them all in dependency order, and builds them with their
+  `rust-version` and with `-Z direct-minimal-versions`. A dependency on a crate that does not
+  publish, or a dev-dependency back on a crate that depends on this one, is a path alone with
+  no `version`, so the package leaves it out.
 - **A change's gate** is `cargo xtask check` and `cargo xtask conformance <the families it
   touched>`; a change is done when both pass.
   - `check` is what CI runs: `schemas --check`, `lint`, `doc`, `deny` and `coverage`. It runs
@@ -89,7 +95,9 @@ every agent; `CLAUDE.md` imports this file.
 ## Rust
 
 - A dated nightly (`rust-toolchain.toml`): the newest with clippy, rustfmt and llvm-tools on
-  Windows. Edition 2024, no `rust-version`.
+  Windows. Edition 2024. The published library crates carry the workspace's `rust-version`, the
+  oldest Rust they build with: `cargo xtask release-check` builds them with it, and clippy's
+  `incompatible_msrv` refuses a newer standard library item.
 - Clippy at `-D warnings` with the workspace's lints (`Cargo.toml`). An exception is
   `#[expect(lint, reason = "…")]` at the site, never `#[allow]`; a style lint whose fix makes
   the code worse may be allowed in `[workspace.lints.clippy]` with a one-line reason.
@@ -106,8 +114,9 @@ every agent; `CLAUDE.md` imports this file.
 - No `.rs` file over 800 lines (`cargo xtask lint`): split by concept, never by position.
 - **Use libraries:** formats, hashes, compression, ciphers and textbook algorithms come from
   maintained crates. Name the crate, its version and licence in the commit; `deny.toml` holds
-  the licences an MIT project may ship. Version requirements stay loose (no exact pins); the
-  lockfile holds the resolved versions.
+  the licences an MIT project may ship. Version requirements stay loose (caret, no exact
+  pins); a requirement's floor is the version the lockfile resolves, so the published crates
+  build at their direct dependencies' lowest allowed versions (`release-check`).
 - **Guards fail the build and list their exceptions with reasons.** A rule's allowlist
   (`.ast-grep/allow/<rule>.txt`) names the files it still finds, with the reason; `lint` counts
   them, and fails on a new finding or on a listed file that is clean, so a list only shrinks.
