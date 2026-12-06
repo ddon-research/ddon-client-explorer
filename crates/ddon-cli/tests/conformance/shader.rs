@@ -4,7 +4,7 @@
 //! input-layout handles resolve through the effect file's layouts.
 //! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
 
-use crate::support::{run_cli, walked};
+use crate::support::{rom, run_cli, walked};
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -404,4 +404,18 @@ fn every_pass_stage_writes_as_a_program() {
     assert_eq!(output.lines().count(), 1, "{output}");
     let listing = std::fs::read_to_string(folder.path().join("programs.tsv")).expect("the list");
     assert_eq!(listing.lines().count(), 496);
+}
+
+/// `shader reach` over the client: the root package's requests that its materials reach under
+/// the draw states the game sets.
+#[test]
+#[ignore = "milestone: every archive's materials and their passes under every draw"]
+fn shader_reach_counts_177() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let (result, printed) = run_cli(&["shader", "reach", native.to_str().expect("UTF-8")]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+    assert!(printed.contains("reached 177 of 7860"), "{printed}");
 }

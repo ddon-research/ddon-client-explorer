@@ -12,6 +12,7 @@
 mod disasm;
 mod hlsl;
 mod naga;
+mod reach;
 mod source;
 
 use crate::Failure;
@@ -53,6 +54,10 @@ enum ShaderCommand {
     /// it with naga's validator, writing each validated one as WGSL; then print how many
     /// validate and the refusals by cause.
     Naga(naga::NagaArgs),
+    /// Count the entries of the root shader package's request table whose ids follow from a
+    /// client material and the draw states the game sets, reading the archives in place; then
+    /// print them per technique and `reached N of M`, and with `--out` write `reached.tsv`.
+    Reach(reach::ReachArgs),
     /// Write each function of an effect file (`.mfx`) as HLSL from its statement tree, all in
     /// one file; then print the counts and each function refused.
     Source(source::SourceArgs),
@@ -217,6 +222,7 @@ pub(crate) fn run(args: &ShaderArgs, out: &mut impl Write) -> Result<(), Failure
         ShaderCommand::Replace(args) => replace(args, out),
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
         ShaderCommand::Naga(args) => naga::run(args, out),
+        ShaderCommand::Reach(args) => reach::run(args, out),
         ShaderCommand::Source(args) => source::run(args, out),
         ShaderCommand::Programs(args) => source::run_programs(args, out),
     }
@@ -368,4 +374,17 @@ fn write_package(
     let count = programs_of(package)?.listed().len();
     writeln!(out, "wrote {} ({count} programs)", path.display())?;
     Ok(())
+}
+
+/// `count` with a comma between each three digits, such as `3,104`.
+fn thousands(count: usize) -> String {
+    let digits = count.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }

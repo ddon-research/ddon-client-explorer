@@ -2,7 +2,7 @@
 //! module and checked by naga's validator; with `--out`, each validated module written as
 //! WGSL. Prints how many programs validate and the refusals by cause.
 
-use super::{file_name, programs_of, read_package};
+use super::{file_name, programs_of, read_package, thousands};
 use crate::Failure;
 use crate::inputs;
 use clap::Args;
@@ -105,17 +105,4 @@ fn cause(refusal: &ShaderError) -> String {
     }
     cause.push_str(rest);
     cause
-}
-
-/// `count` with a comma between each three digits, such as `3,104`.
-fn thousands(count: usize) -> String {
-    let digits = count.to_string();
-    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
 }
