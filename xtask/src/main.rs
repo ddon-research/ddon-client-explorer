@@ -23,7 +23,7 @@ use std::process::{Command, ExitCode};
 use std::time::Instant;
 use xtask::check::{
     ConformanceStep, Gpu, Selection, Step, Suite, check_plan, conformance_packages,
-    conformance_step,
+    conformance_step, conformance_steps, release_plan,
 };
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
@@ -46,7 +46,8 @@ enum Task {
     /// run's environment, so the client suites report `unavailable`.
     Test,
     /// The API documentation of every crate with every feature, its warnings refused, then
-    /// `public-api --check`. The doc tests run in `coverage`.
+    /// `public-api --check`. The doc tests run in `coverage`. Part of `release-check` and the
+    /// milestone run, not of `check`.
     Doc,
     /// The library crates' public APIs against their committed snapshots (`xtask/public-api`):
     /// an item gone or changed fails, an item added is listed. Without `--check`, writes them.
@@ -57,10 +58,10 @@ enum Task {
     },
     /// cargo-deny: licences, advisories, bans and sources.
     Deny,
-    /// The crates that publish, in their order: each package's files judged (sources, manifests,
-    /// licences and README only), `cargo publish --dry-run` of them all, a build with their
-    /// `rust-version`, and a build against their direct dependencies' lowest allowed versions.
-    /// Not part of `check`: it takes minutes.
+    /// `doc`, then the crates that publish, in their order: each package's files judged
+    /// (sources, manifests, licences and README only), `cargo publish --dry-run` of them all, a
+    /// build with their `rust-version`, and a build against their direct dependencies' lowest
+    /// allowed versions. Not part of `check`: it takes minutes.
     ReleaseCheck,
     /// The tests and doc tests, instrumented, with 80% line coverage for the workspace and each
     /// crate. The run reads no client folder: `DDON_CLIENT_DIR` is removed from its
@@ -74,16 +75,17 @@ enum Task {
     /// The client conformance tests the filters name, but for the milestone rows (the tests
     /// that walk the client folder), in a debug build, when `DDON_CLIENT_DIR` names the
     /// client folder; without it they are `unavailable`, and the command says so. With no
-    /// filter it runs every test in release, the milestone rows included: the milestone run.
+    /// filter it runs `doc`, then every test in release, the milestone rows included: the
+    /// milestone run.
     Conformance {
         /// A family (a module of a crate's `tests/conformance`, which selects that
         /// module's tests alone) or a part of a test's name.
         filters: Vec<String>,
     },
-    /// `schemas --check`, `lint`, `doc`, `deny` and `coverage` (which runs the tests without the
-    /// client folder): the gate. It runs no suite that reads the client folder, whatever
-    /// `DDON_CLIENT_DIR` says; its last line names `conformance` for those. Each step's time
-    /// is printed after it.
+    /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests without the client
+    /// folder): the gate. `doc` is `release-check`'s and the milestone run's. It runs no suite
+    /// that reads the client folder, whatever `DDON_CLIENT_DIR` says; its last line names
+    /// `conformance` for those. Each step's time is printed after it.
     Check,
     /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
@@ -160,7 +162,12 @@ fn run(task: Task) -> Result<()> {
         Task::Doc => doc(&root).and_then(|()| public_api(&root, Mode::Check)),
         Task::PublicApi { check } => public_api(&root, mode(check)),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
-        Task::ReleaseCheck => release_check(&root),
+        Task::ReleaseCheck => {
+            for planned in release_plan() {
+                run_step(&root, planned)?;
+            }
+            Ok(())
+        }
         Task::Coverage { no_gpu } => {
             coverage::run(&root, if no_gpu { Gpu::Absent } else { Gpu::Present })
         }
@@ -168,14 +175,7 @@ fn run(task: Task) -> Result<()> {
         Task::Check => {
             let plan = check_plan(&ddon_client_fs::ClientFolder::from_env());
             for planned in plan.steps {
-                let task = match planned {
-                    Step::Schemas => Task::Schemas { check: true },
-                    Step::Lint => Task::Lint,
-                    Step::Doc => Task::Doc,
-                    Step::Deny => Task::Deny,
-                    Step::Coverage => Task::Coverage { no_gpu: false },
-                };
-                step(planned.name(), task)?;
+                run_step(&root, planned)?;
             }
             eprintln!("xtask: {}", plan.closing);
             Ok(())
@@ -195,9 +195,17 @@ fn run(task: Task) -> Result<()> {
     }
 }
 
-/// Runs one step of `check`, then prints its time; a failure names the step.
-fn step(name: &str, task: Task) -> Result<()> {
-    timed(name, || run(task))
+/// Runs one step of `check`, `release-check` or the milestone run, then prints its time; a
+/// failure names the step.
+fn run_step(root: &Path, planned: Step) -> Result<()> {
+    timed(planned.name(), || match planned {
+        Step::Schemas => run(Task::Schemas { check: true }),
+        Step::Lint => run(Task::Lint),
+        Step::Doc => run(Task::Doc),
+        Step::Deny => run(Task::Deny),
+        Step::Coverage => run(Task::Coverage { no_gpu: false }),
+        Step::Publish => release_check(root),
+    })
 }
 
 /// Runs `work`, then prints its time under `name`; a failure names it.
@@ -218,6 +226,9 @@ fn timed(name: &str, work: impl FnOnce() -> Result<()>) -> Result<()> {
 /// lists its tests, the run's first line counts those selected, and cargo runs them. Without
 /// the client folder, the line that says they are unavailable.
 fn conformance(root: &Path, filters: &[String]) -> Result<()> {
+    for planned in conformance_steps(filters) {
+        run_step(root, planned)?;
+    }
     let metadata = listed(
         root,
         &["metadata", "--format-version", "1", "--no-deps", "--locked"].map(str::to_owned),
@@ -310,9 +321,9 @@ fn doc(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `release-check`: the published crates' packages judged, their dry-run publish, and their
-/// builds with the oldest Rust and the lowest dependency versions they allow. The tree may be
-/// dirty (`--allow-dirty`): the check answers for the files as they are.
+/// `release-check`'s [`Step::Publish`]: the published crates' packages judged, their dry-run
+/// publish, and their builds with the oldest Rust and the lowest dependency versions they
+/// allow. The tree may be dirty (`--allow-dirty`): the check answers for the files as they are.
 fn release_check(root: &Path) -> Result<()> {
     let metadata = listed(
         root,

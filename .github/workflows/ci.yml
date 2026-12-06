@@ -39,7 +39,7 @@ jobs:
       - name: Install the Rust toolchain
         run: rustup toolchain install
 
-      # The cache holds ~/.cargo/bin (ast-grep, cargo-public-api) and the dependencies' builds;
+      # The cache holds ~/.cargo/bin (ast-grep) and the dependencies' builds;
       # it is saved after a failed run too, so the next run reuses them.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -52,17 +52,14 @@ jobs:
           tool: cargo-deny,cargo-llvm-cov
           fallback: none
 
-      # install-action has no manifest for ast-grep and cargo-public-api, so they are built from
-      # crates.io with their lockfiles once; with the cached binary at the newest version,
-      # `cargo install` returns at once.
-      - name: Install ast-grep and cargo-public-api
-        run: cargo install --locked ast-grep cargo-public-api
+      # install-action has no manifest for ast-grep, so it is built from crates.io with its
+      # lockfile once; with the cached binary at the newest version, `cargo install` returns at
+      # once.
+      - name: Install ast-grep
+        run: cargo install --locked ast-grep
 
       - name: Lint (fmt, clippy -D warnings, ast-grep, the file-size pin)
         run: cargo xtask lint
-
-      - name: API docs at -D warnings, public API snapshots
-        run: cargo xtask doc
 
       - name: Tests and doc tests with 80% line coverage, the drawing tests unavailable
         run: cargo xtask coverage --no-gpu

@@ -8,18 +8,18 @@ every agent; `CLAUDE.md` imports this file.
 - `cargo xtask fmt | lint | test | doc | public-api [--check] | deny | coverage | conformance |
   check | release-check`.
 - **Publishing:** the library crates without `publish = false` publish to crates.io.
-  `cargo xtask release-check` (minutes, not part of `check`) judges each package's files, runs
-  `cargo publish --dry-run` of them all in dependency order, and builds them with their
-  `rust-version` and with `-Z direct-minimal-versions`. A dependency on a crate that does not
-  publish, or a dev-dependency back on a crate that depends on this one, is a path alone with
-  no `version`, so the package leaves it out.
+  `cargo xtask release-check` (minutes, not part of `check`) runs `doc`, judges each
+  package's files, runs `cargo publish --dry-run` of them all in dependency order, and builds
+  them with their `rust-version` and with `-Z direct-minimal-versions`. A dependency on a crate
+  that does not publish, or a dev-dependency back on a crate that depends on this one, is a
+  path alone with no `version`, so the package leaves it out.
 - **A change's gate** is `cargo xtask check` and `cargo xtask conformance <the families it
   touched>`; a change is done when both pass.
-  - `check` is what CI runs: `schemas --check`, `lint`, `doc`, `deny` and `coverage`. It runs
-    no test that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and
-    `test` take the variable out of their run, so the client suite reports `unavailable`).
-    It prints each step's time and names the step that fails: about 350 s with warm builds,
-    520 s with doc and coverage's instrumented build cold.
+  - `check` is what CI runs: `schemas --check`, `lint`, `deny` and `coverage`. It runs no test
+    that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and `test` take
+    the variable out of their run, so the client suite reports `unavailable`). It prints each
+    step's time and names the step that fails. `doc` is not part of it: the API documentation
+    and the public API snapshots are checked by `release-check` and the milestone run.
   - `coverage` runs the tests and the doc tests once, instrumented. CI's runner has no GPU, so
     CI runs `coverage --no-gpu`: the drawing tests its software adapter crashes on
     (`xtask::check::DRAWING_TESTS`) are skipped by name and the run prints
@@ -34,7 +34,7 @@ every agent; `CLAUDE.md` imports this file.
     of 15 families together take 6 s. One milestone row alone:
     `cargo test --release --locked -p ddon-cli --test conformance -- --ignored <its name>`.
 - **The milestone run**, on main and never a change's gate: `cargo xtask conformance` with no
-  filter (every row in release, the milestone rows included; about an hour) and
+  filter (`doc` first, then every row in release, the milestone rows included; about an hour) and
   `ddon-client-explorer verify <rom>` (every known file and archive read, written back and
   compared; 85 s).
 - The `cargo xtask` alias builds xtask into the checkout's own `target/xtask`, whatever

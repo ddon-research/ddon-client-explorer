@@ -1,4 +1,5 @@
-//! `check`'s plan, which holds no client suite with or without a client folder, and
+//! `check`'s plan, which holds no client suite with or without a client folder and leaves the
+//! API documentation to `release-check` and the milestone run, and
 //! `conformance`'s: the suite listed, then every test in release or the tests the filters
 //! name in debug, a refusal for a filter that names no test, and an `unavailable` line naming
 //! why for each way the folder can be missing. The test run with and without a GPU.
@@ -8,7 +9,7 @@ use rstest::rstest;
 use std::path::{Path, PathBuf};
 use xtask::check::{
     ConformanceStep, DRAWING_TESTS, Gpu, Selection, Step, Suite, TestRun, check_plan,
-    conformance_packages, conformance_step, test_run,
+    conformance_packages, conformance_step, conformance_steps, release_plan, test_run,
 };
 
 #[rstest]
@@ -49,16 +50,10 @@ fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &st
     let plan = check_plan(&folder);
     assert_eq!(
         plan.steps,
-        [
-            Step::Schemas,
-            Step::Lint,
-            Step::Doc,
-            Step::Deny,
-            Step::Coverage
-        ]
+        [Step::Schemas, Step::Lint, Step::Deny, Step::Coverage]
     );
     let names: Vec<&str> = plan.steps.iter().map(|step| step.name()).collect();
-    assert_eq!(names, ["schemas", "lint", "doc", "deny", "coverage"]);
+    assert_eq!(names, ["schemas", "lint", "deny", "coverage"]);
     assert!(
         plan.closing
             .starts_with("check ran no client suite: `cargo xtask conformance <family>...`"),
@@ -226,4 +221,23 @@ fn the_suites_are_the_crates_with_a_conformance_main(
             .any(|suite| path.components().eq(suite.components()))
     });
     assert_eq!(found, expected);
+}
+
+#[rstest]
+#[case::check(check_plan(&ClientFolder::Unavailable(Unavailable::NotNamed)).steps, false)]
+#[case::release_check(release_plan(), true)]
+#[case::the_milestone_run(conformance_steps(&[]), true)]
+#[case::a_change_s_conformance_gate(conformance_steps(&["shader".to_owned()]), false)]
+fn the_api_documentation_is_checked_before_a_publish_and_at_a_milestone(
+    #[case] steps: Vec<Step>,
+    #[case] documented: bool,
+) {
+    assert_eq!(steps.contains(&Step::Doc), documented);
+}
+
+#[test]
+fn release_check_checks_the_documentation_before_it_judges_the_packages() {
+    assert_eq!(release_plan(), [Step::Doc, Step::Publish]);
+    let names: Vec<&str> = release_plan().iter().map(|step| step.name()).collect();
+    assert_eq!(names, ["doc", "publish"]);
 }

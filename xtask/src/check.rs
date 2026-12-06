@@ -88,7 +88,7 @@ pub fn test_run(gpu: Gpu) -> TestRun {
     }
 }
 
-/// A step of `check`.
+/// A step of `check`, `release-check` or the milestone run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// The committed schemas are what the schema crate gives.
@@ -101,6 +101,9 @@ pub enum Step {
     Deny,
     /// The tests, instrumented, without the client folder.
     Coverage,
+    /// The published crates' packages judged, their dry-run publish, and their builds with
+    /// the oldest Rust and the lowest dependency versions they allow.
+    Publish,
 }
 
 impl Step {
@@ -112,6 +115,7 @@ impl Step {
             Self::Doc => "doc",
             Self::Deny => "deny",
             Self::Coverage => "coverage",
+            Self::Publish => "publish",
         }
     }
 }
@@ -126,25 +130,37 @@ pub struct CheckPlan {
 }
 
 /// `check`'s plan. The steps are the same with and without a client `folder`: the suites that
-/// read it are `cargo xtask conformance`'s, and the closing line says how to run them.
+/// read it are `cargo xtask conformance`'s, and the closing line says how to run them. The API
+/// documentation and the public API snapshots ([`Step::Doc`]) are `release-check`'s and the
+/// milestone run's, never a change's gate.
 pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
     let with_folder = match folder {
         ClientFolder::Available(_) => String::new(),
         ClientFolder::Unavailable(_) => format!(", with {CLIENT_DIR_VAR} naming the client folder"),
     };
     CheckPlan {
-        steps: vec![
-            Step::Schemas,
-            Step::Lint,
-            Step::Doc,
-            Step::Deny,
-            Step::Coverage,
-        ],
+        steps: vec![Step::Schemas, Step::Lint, Step::Deny, Step::Coverage],
         closing: format!(
             "check ran no client suite: `cargo xtask conformance <family>...` runs the families \
              a change touched, and `cargo xtask conformance` alone every row, the milestone \
              run{with_folder}"
         ),
+    }
+}
+
+/// `release-check`'s steps: the API documentation and the public API snapshots, then the
+/// published crates' packages and builds.
+pub fn release_plan() -> Vec<Step> {
+    vec![Step::Doc, Step::Publish]
+}
+
+/// The steps a conformance run takes before its tests: the milestone run (no filter) checks
+/// the API documentation and the public API snapshots; a filtered run, a change's gate, none.
+pub fn conformance_steps(filters: &[String]) -> Vec<Step> {
+    if filters.is_empty() {
+        vec![Step::Doc]
+    } else {
+        Vec::new()
     }
 }
 

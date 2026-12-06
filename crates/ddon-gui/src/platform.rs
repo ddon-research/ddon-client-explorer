@@ -6,7 +6,7 @@ use ddon_gui::client::{CacheFile, Client};
 use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
-use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
 use rodio::buffer::SamplesBuffer;
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
@@ -15,11 +15,15 @@ use std::sync::Arc;
 /// The window: wgpu on Direct3D 12 on Windows, the system's fonts behind egui's own so a
 /// message's Japanese text shows.
 pub(crate) fn options() -> eframe::NativeOptions {
-    let mut wgpu_setup = WgpuSetup::without_display_handle();
+    let wgpu_setup = WgpuSetup::without_display_handle();
     #[cfg(windows)]
-    if let WgpuSetup::CreateNew(create_new) = &mut wgpu_setup {
-        create_new.instance_descriptor.backends = wgpu::Backends::DX12;
-    }
+    let wgpu_setup = {
+        let mut wgpu_setup = wgpu_setup;
+        if let WgpuSetup::CreateNew(create_new) = &mut wgpu_setup {
+            create_new.instance_descriptor.backends = eframe::egui_wgpu::wgpu::Backends::DX12;
+        }
+        wgpu_setup
+    };
     eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: WgpuConfiguration {
