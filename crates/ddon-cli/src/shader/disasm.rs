@@ -87,6 +87,12 @@ impl Disassembler {
     /// Compiles the HLSL at `source` for `target` (`vs_3_0`, `ps_3_0`) with its entry point
     /// `main` and row-major packing, into `<source>.o`.
     pub(super) fn compile(&self, source: &Path, target: &str) -> Compiled {
+        self.compile_entry(source, target, "main")
+    }
+
+    /// Compiles the HLSL at `source` for `target` with its entry point `entry` and row-major
+    /// packing, into `<source>.o`.
+    pub(super) fn compile_entry(&self, source: &Path, target: &str, entry: &str) -> Compiled {
         let fxc = match self {
             Self::NotAsked => return Compiled::Unavailable("not asked for".into()),
             Self::Unavailable(why) => return Compiled::Unavailable(why.clone()),
@@ -102,7 +108,7 @@ impl Disassembler {
         let ran = std::fs::File::create(&errors).and_then(|log| {
             Command::new(fxc)
                 .current_dir(folder)
-                .args(["/nologo", "/T", target, "/E", "main", "/Zpr", "/Fo"])
+                .args(["/nologo", "/T", target, "/E", entry, "/Zpr", "/Fo"])
                 .arg(object_name)
                 .arg(name)
                 .stdout(Stdio::null())

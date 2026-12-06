@@ -8,11 +8,13 @@ use crate::shader::{ObjectBody, TEXTURE, Variable};
 /// `nDraw::VARIABLE_ATTRIBUTE`'s bit of a variable packed into its buffer's vectors.
 const PACKED: u32 = 0x8000;
 
-/// The system-value semantics and their shader model 3 names (`SV_Target` is `COLOR`).
-const SEMANTICS: [(&str, &str); 3] = [
+/// The system-value semantics and their shader model 3 names (`SV_Target` is `COLOR`,
+/// `SV_IsFrontFace` is `VFACE`), as the HLSL semantics reference maps them.
+const SEMANTICS: [(&str, &str); 4] = [
     ("SV_TARGET", "COLOR"),
     ("SV_POSITION", "POSITION"),
     ("SV_DEPTH", "DEPTH"),
+    ("SV_ISFRONTFACE", "VFACE"),
 ];
 
 /// A semantic's shader model 3 name: a system value's, any other as written.

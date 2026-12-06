@@ -1,7 +1,7 @@
 //! An expression's postfix sequence turned into HLSL text, each operator's operands
 //! parenthesized by `nDraw::OP_INFO`'s priority and direction.
 
-use super::direct3d9::Texture;
+use super::direct3d9::{Dimension, Texture};
 use super::{Dialect, Names, Unresolved, value_type_name};
 use crate::Error;
 use crate::shader::{Expression, Sequence};
@@ -408,10 +408,20 @@ fn call(sequence: Sequence, stack: &mut Vec<Operand>, names: &Names<'_>) -> Resu
     })
 }
 
+/// `nDraw::FUNCTION_TYPE`'s `SampleCmpLevelZero`.
+const SAMPLE_CMP_LEVEL_ZERO: u16 = 99;
+/// `nDraw::FUNCTION_TYPE`'s `Load`.
+const LOAD: u16 = 102;
+/// The sampler a `Load` reads its texture through: `Load` names none.
+// inferred: the name of the sampler a Direct3D 9 `Load` reads through.
+const LOAD_SAMPLER: &str = "__load";
+
 /// A texture's sampling method in Direct3D 9: `Sample`, `SampleBias`, `SampleGrad` and
 /// `SampleLevel` as `tex*`, `tex*bias`, `tex*grad` and `tex*lod` through the combined sampler
 /// of the method's sampler and the texture; `Sample`'s texel offset added to the coordinates
-/// in units of the texture's inverse size. Any other method is refused.
+/// in units of the texture's inverse size. A 2D texture's `SampleCmpLevelZero` is `tex2Dlod`
+/// with the reference depth in the third coordinate, and its `Load` `tex2Dlod` at the texel's
+/// centre and mip level ([`load`]). Any other method is refused.
 fn texture_call(
     method: u16,
     texture: &Texture,
@@ -425,9 +435,28 @@ fn texture_call(
             texture.name
         ))
     };
+    if method == LOAD {
+        return load(texture, operands, names).ok_or_else(refused);
+    }
     let [sampler, coordinates, rest @ ..] = operands else {
         return Err(refused());
     };
+    if method == SAMPLE_CMP_LEVEL_ZERO {
+        let [compare] = rest else {
+            return Err(refused());
+        };
+        if texture.dimension != Dimension::Two {
+            return Err(refused());
+        }
+        let sampler = names.combined_sampler(&sampler.text, texture);
+        // inferred: a depth texture's comparison in Direct3D 9 reads the reference depth from
+        // the coordinates' third component.
+        return Ok(format!(
+            "tex2Dlod({sampler}, float4({}, {}, 0)).x",
+            coordinates.at(3, false),
+            compare.at(3, false)
+        ));
+    }
     let suffix = texture.dimension.suffix();
     let sampler = names.combined_sampler(&sampler.text, texture);
     let uv = coordinates.at(3, false);
@@ -456,6 +485,27 @@ fn texture_call(
         ),
         _ => return Err(refused()),
     })
+}
+
+/// A 2D texture's `Load(location)` or `Load(location, offset)` in Direct3D 9: `tex2Dlod`
+/// through the texture's `__load` sampler at the texel's centre, `(location.xy [+ offset] +
+/// 0.5)` in units of the texture's inverse size, and the mip level `location.z`. `None` for
+/// any other dimension or count of operands.
+fn load(texture: &Texture, operands: &[Operand], names: &Names<'_>) -> Option<String> {
+    if texture.dimension != Dimension::Two {
+        return None;
+    }
+    let (location, offset) = match operands {
+        [location] => (location, String::new()),
+        [location, offset] => (location, format!(" + {}", offset.at(13, true))),
+        _ => return None,
+    };
+    let sampler = names.combined_sampler(LOAD_SAMPLER, texture);
+    let location = location.at(POSTFIX, false);
+    Some(format!(
+        "tex2Dlod({sampler}, float4(({location}.xy{offset} + 0.5) * {}.xy, 0, {location}.z))",
+        names.inverse_size(texture)
+    ))
 }
 
 fn single(operands: Vec<Operand>, names: &Names<'_>) -> Result<[Operand; 1], Error> {
