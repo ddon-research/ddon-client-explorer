@@ -5,9 +5,9 @@
 use ddon_schema::Layout;
 use ddon_schema::Text;
 use ddon_schema::shader::{
-    Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, HANDLE_ID_SHIFT,
-    Kept, Object, ObjectBody, PassStage, RESERVED_C0, SAMPLER, STRUCT, Sequence, Stage, Statement,
-    TECHNIQUE, TEXTURE, Variable, intrinsic_name, object_id,
+    Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, FunctionBody,
+    HANDLE_ID_SHIFT, Kept, Object, ObjectBody, PassStage, RESERVED_C0, SAMPLER, STRUCT, Sequence,
+    Stage, Statement, TECHNIQUE, TEXTURE, Variable, intrinsic_name, object_id,
 };
 use ddon_schema::shader_package::key::States;
 use rstest::rstest;
@@ -442,6 +442,16 @@ const SAMPLE: [u32; 3] = [global(6, 0), global(7, 0), local(0)];
     "tex2Dlod(SSPoint__tBase, float4(a, 0, b))",
     &["sampler2D SSPoint__tBase;"]
 )]
+#[case::sample_cmp_level_zero(
+    &[SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(99, 3)],
+    "tex2Dlod(SSPoint__tBase, float4(a, b, 0)).x",
+    &["sampler2D SSPoint__tBase;"]
+)]
+#[case::load(
+    &[global(6, 0), local(0), method(102, 1)],
+    "tex2Dlod(__load__tBase, float4((a.xy + 0.5) * __tBase__invsize.xy, 0, a.z))",
+    &["sampler2D __load__tBase;", "float4 __tBase__invsize;"]
+)]
 #[case::buffers_before_textures_each_in_first_read_order_by_offset(
     &[
         SAMPLE[0], SAMPLE[1], SAMPLE[2], method(96, 2),
@@ -488,13 +498,13 @@ fn a_texture_is_sampled_in_each_dialect(
 
 #[test]
 fn a_texture_method_without_a_direct3d9_form_is_refused() {
-    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], method(102, 2)];
+    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(98, 3)];
     let sources = effect(Layout::Pc, &sequences, &[]).function_sources(Dialect::Direct3D9);
     let refusal = sources[&1].as_ref().expect_err("the function is refused");
     assert!(
         refusal
             .to_string()
-            .contains("method Load of tBase has no Direct3D 9 form"),
+            .contains("method SampleCmp of tBase has no Direct3D 9 form"),
         "{refusal}"
     );
 }
@@ -533,8 +543,8 @@ fn the_effect_is_written_whole_with_its_counts(
     #[case] refused: usize,
     #[case] holds: &str,
 ) {
-    // `f` loads from a texture, which Direct3D 9 refuses; `g` returns its argument.
-    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], method(102, 2)];
+    // `f` compares with a texture, which Direct3D 9 refuses; `g` returns its argument.
+    let sequences = [SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(98, 3)];
     let mut effect = effect(Layout::Pc, &sequences, &[]);
     effect.objects[2] = Some(function(Layout::Pc, "g", 0x2000, &[global(4, 0)], &[]));
     let source = effect.effect_source(dialect);
@@ -658,5 +668,91 @@ fn a_technique_s_pass_stages_name_their_entries(
     assert_eq!(
         (Stage::Vertex.short(), Stage::Pixel.target()),
         ("vs", "ps_3_0")
+    );
+}
+
+/// `f`'s signature in Direct3D 9 with its body edited by `edit`: a return value's semantic
+/// left out of a `void` function, an argument's `pinitvalues` as its default, `SV_IsFrontFace`
+/// as `VFACE`; a structure's default left out, and a default short of its type refused.
+#[rstest]
+#[case::void_function_without_its_semantic(
+    |body: &mut FunctionBody| {
+        body.ret.ctype = 1;
+        body.ret.sname = Some(Text::Utf8("SV_Target".to_owned()));
+    },
+    Ok("void f(float a, float b, float c)")
+)]
+#[case::default_argument(
+    |body: &mut FunctionBody| body.locals[2].initial_values = Some(vec![0x3f80_0000]),
+    Ok("float f(float a, float b, float c = 1.0)")
+)]
+#[case::is_front_face(
+    |body: &mut FunctionBody| body.locals[0].sname = Some(Text::Utf8("SV_IsFrontFace".to_owned())),
+    Ok("float f(float a : VFACE, float b, float c)")
+)]
+#[case::default_of_a_structure_left_out(
+    |body: &mut FunctionBody| {
+        body.locals[2].ctype = 5;
+        body.locals[2].type_info = 3;
+        body.locals[2].initial_values = Some(vec![0, 0]);
+    },
+    Ok("float f(float a, float b, s c)")
+)]
+#[case::default_short_of_its_type(
+    |body: &mut FunctionBody| body.locals[2].initial_values = Some(Vec::new()),
+    Err("the default of argument c does not write")
+)]
+fn a_signature_is_written_for_direct3d9(
+    #[case] edit: fn(&mut FunctionBody),
+    #[case] expected: Result<&str, &str>,
+) {
+    let effect = effect(Layout::Pc, &[local(0)], &[]);
+    let mut bodies = effect.function_bodies();
+    let mut body = bodies.remove(&1).expect("f").expect("f's body reads");
+    edit(&mut body);
+    let written = effect.function_source(1, &body, Dialect::Direct3D9);
+    match expected {
+        Ok(signature) => {
+            let source = written.expect("the function writes");
+            assert_eq!(source.text.lines().next(), Some(signature));
+        }
+        Err(why) => {
+            let refusal = written.expect_err("the function is refused");
+            assert!(refusal.to_string().contains(why), "{refusal}");
+        }
+    }
+}
+
+/// A program's entry `f` whose first argument is a `bool` without a semantic (its
+/// `type_info`'s data type 3): read as the face, `VFACE`; the callee `g` keeps it bare.
+#[test]
+fn an_entry_s_bool_input_without_a_semantic_is_the_face() {
+    let mut effect = effect(Layout::Pc, &[local(0), call(2, 1)], &[]);
+    // `f`'s first argument's `type_info`, after the header, the five pointers, `ret` and its
+    // own name and first word.
+    for index in [1, 2] {
+        if let Some(Some(Object {
+            body: ObjectBody::Kept(kept),
+            ..
+        })) = effect.objects.get_mut(index)
+        {
+            kept.bytes[0x44] = 3;
+        }
+    }
+    let program = effect
+        .program_writer()
+        .program(1, &States::defaults(&effect))
+        .expect("the program writes");
+    assert!(
+        program
+            .text
+            .contains("float f(bool a : VFACE, float b, float c)"),
+        "{}",
+        program.text
+    );
+    assert!(
+        program.text.contains("float g(bool a, float b, float c)"),
+        "{}",
+        program.text
     );
 }

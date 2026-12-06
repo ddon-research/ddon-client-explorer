@@ -9,6 +9,7 @@
 mod direct3d9;
 mod expression;
 mod program;
+mod signature;
 
 use super::{CBUFFER, Effect, Expression, FUNCTION, FunctionBody, Statement, ValueType, Variable};
 use crate::shader_package::key::States;
@@ -20,6 +21,7 @@ use std::fmt::Write as _;
 pub use direct3d9::{Global, Owner};
 pub use expression::intrinsic_name;
 pub use program::{CALL_CYCLE, PassStage, ProgramSource, ProgramWriter, RESERVED_C0, Stage};
+use signature::{Role, argument_semantic, default_value};
 
 /// The HLSL a function is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -434,7 +436,7 @@ impl Effect {
         dialect: Dialect,
     ) -> Result<FunctionSource, Error> {
         let structs = self.structures();
-        self.function_source_with(slot, body, &structs, dialect, None)
+        self.function_source_with(slot, body, &structs, dialect, None, Role::Function)
     }
 
     /// The whole effect written as HLSL in `dialect`, in one text: each structure after a
@@ -479,7 +481,7 @@ impl Effect {
             .into_iter()
             .map(|(slot, body)| {
                 let source = body.and_then(|body| {
-                    self.function_source_with(slot, &body, &structs, dialect, None)
+                    self.function_source_with(slot, &body, &structs, dialect, None, Role::Function)
                 });
                 (slot, source)
             })
@@ -493,6 +495,7 @@ impl Effect {
         structs: &BTreeMap<usize, Vec<Variable>>,
         dialect: Dialect,
         slots: Option<&States>,
+        role: Role,
     ) -> Result<FunctionSource, Error> {
         let object = self.object(slot).ok_or(super::NOT_A_FUNCTION)?;
         let name = object.name.as_ref().map_or_else(String::new, text_of);
@@ -513,19 +516,23 @@ impl Effect {
             .iter()
             .take(usize::from(body.arguments))
             .map(|argument| {
-                format!(
-                    "{}{}",
+                Ok(format!(
+                    "{}{}{}",
                     names.effect.declaration(argument),
-                    semantic(argument, dialect)
-                )
+                    argument_semantic(argument, dialect, role),
+                    default_value(argument, &names)?
+                ))
             })
-            .collect();
-        let mut text = format!(
-            "{} {name}({}){}\n",
-            names.effect.variable_type(&body.ret),
-            arguments.join(", "),
+            .collect::<Result<_, Error>>()?;
+        // A function that returns nothing has no value a semantic could name, and fxc refuses
+        // one on it: its return value's semantic is left out.
+        let returns = names.effect.variable_type(&body.ret);
+        let ret_semantic = if returns == "void" {
+            String::new()
+        } else {
             semantic(&body.ret, dialect)
-        );
+        };
+        let mut text = format!("{returns} {name}({}){ret_semantic}\n", arguments.join(", "));
         match &body.statement {
             Some(Statement::Block { statements, .. }) => {
                 text.push_str("{\n");

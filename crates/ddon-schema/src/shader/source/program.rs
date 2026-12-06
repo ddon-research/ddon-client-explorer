@@ -9,7 +9,7 @@
 //! reserved and that order, the registers fxc gives are the programs' (SHADER-TREE-2: 60 of
 //! 60 compiles whose constants have the programs' names).
 
-use super::{Dialect, FunctionSource, Global, direct3d9, text_of};
+use super::{Dialect, FunctionSource, Global, Role, direct3d9, text_of};
 use crate::Error;
 use crate::shader::{Effect, FUNCTION, FunctionBody, NOT_A_FUNCTION, TECHNIQUE, Variable};
 use crate::shader_package::key::States;
@@ -216,6 +216,11 @@ impl ProgramWriter<'_> {
             &self.structs,
             Dialect::Direct3D9,
             Some(states),
+            if depth == 0 {
+                Role::Entry
+            } else {
+                Role::Function
+            },
         )?;
         for callee in &source.callees {
             self.visit(*callee, states, seen, order, depth + 1)?;
