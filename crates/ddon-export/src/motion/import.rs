@@ -254,7 +254,7 @@ fn motion_outcomes(
         } in unheld(on, motion_at, &edits, animation, image, list)?
         {
             if let Some(track) = tracks.get(index) {
-                let original = track.key_bytes().map_or_default(<[u8]>::to_vec);
+                let original = track.key_bytes().map(<[u8]>::to_vec).unwrap_or_default();
                 write_edit(image, track, &original, track.ex.as_ref());
                 outcomes[index] = Outcome::Kept;
                 asked.relays.push((index, between_keys(track, &values)));
@@ -467,7 +467,11 @@ fn relay(
             .and_then(|list| list.with_edits(std::slice::from_ref(&edit)));
         match written {
             Ok(written) => {
-                let what = written.tracks.first().map_or_default(relay::described);
+                let what = written
+                    .tracks
+                    .first()
+                    .map(relay::described)
+                    .unwrap_or_default();
                 *image = written.bytes;
                 outcomes[*index] = Outcome::Relaid(what);
                 relaid.push(*index);

@@ -10,6 +10,29 @@
 //! - [`index`], the archives' tables by path and key, read through a byte source
 //! - [`resolve`], where a resource another names is found, and the tree of what a file names
 //! - [`source`], archives and loose files held in memory
+//!
+//! An archive written with one entry and read back:
+//!
+//! ```
+//! use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
+//!
+//! # fn main() -> Result<(), ddon_client::container::ContainerError> {
+//! let mut archive = ResourceArchive::new(Ciphering::Plain);
+//! let name = EntryName { path: "ui\\font", type_id: 0x1234, quality: 2 };
+//! archive.entries.push(Entry::new(name, b"the file's bytes")?);
+//! archive.relayout()?;
+//! let cipher = Cipher::pc()?;
+//! let bytes = Archive::Resources(archive).write(&cipher)?;
+//!
+//! match Archive::read(&bytes, &cipher)? {
+//!     Archive::Resources(read) => {
+//!         assert_eq!(read.entries[0].inflate()?.data, b"the file's bytes");
+//!     }
+//!     Archive::Ids(_) => panic!("an ARC file is a resource archive"),
+//! }
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod container;
 pub mod deps;

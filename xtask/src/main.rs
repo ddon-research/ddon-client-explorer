@@ -57,6 +57,11 @@ enum Task {
     },
     /// cargo-deny: licences, advisories, bans and sources.
     Deny,
+    /// The crates that publish, in their order: each package's files judged (sources, manifests,
+    /// licences and README only), `cargo publish --dry-run` of them all, a build with their
+    /// `rust-version`, and a build against their direct dependencies' lowest allowed versions.
+    /// Not part of `check`: it takes minutes.
+    ReleaseCheck,
     /// The tests and doc tests, instrumented, with 80% line coverage for the workspace and each
     /// crate. The run reads no client folder: `DDON_CLIENT_DIR` is removed from its
     /// environment.
@@ -155,6 +160,7 @@ fn run(task: Task) -> Result<()> {
         Task::Doc => doc(&root).and_then(|()| public_api(&root, Mode::Check)),
         Task::PublicApi { check } => public_api(&root, mode(check)),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
+        Task::ReleaseCheck => release_check(&root),
         Task::Coverage { no_gpu } => {
             coverage::run(&root, if no_gpu { Gpu::Absent } else { Gpu::Present })
         }
@@ -191,8 +197,13 @@ fn run(task: Task) -> Result<()> {
 
 /// Runs one step of `check`, then prints its time; a failure names the step.
 fn step(name: &str, task: Task) -> Result<()> {
+    timed(name, || run(task))
+}
+
+/// Runs `work`, then prints its time under `name`; a failure names it.
+fn timed(name: &str, work: impl FnOnce() -> Result<()>) -> Result<()> {
     let start = Instant::now();
-    let outcome = run(task);
+    let outcome = work();
     let seconds = start.elapsed().as_secs_f64();
     match outcome {
         Ok(()) => {
@@ -297,6 +308,94 @@ fn doc(root: &Path) -> Result<()> {
         bail!("`cargo {}` failed ({status})", args.join(" "));
     }
     Ok(())
+}
+
+/// `release-check`: the published crates' packages judged, their dry-run publish, and their
+/// builds with the oldest Rust and the lowest dependency versions they allow. The tree may be
+/// dirty (`--allow-dirty`): the check answers for the files as they are.
+fn release_check(root: &Path) -> Result<()> {
+    let metadata = listed(
+        root,
+        &["metadata", "--format-version", "1", "--no-deps", "--locked"].map(str::to_owned),
+    )?;
+    let published = xtask::release::published(&metadata)?;
+    let target = serde_json::from_str::<serde_json::Value>(&metadata)?["target_directory"]
+        .as_str()
+        .map(PathBuf::from)
+        .context("cargo metadata without `target_directory`")?
+        .join("release-check");
+    eprintln!(
+        "xtask: publishes, in order: {} (rust-version {})",
+        published.crates.join(", "),
+        published.rust_version
+    );
+    let mut selected: Vec<&str> = Vec::new();
+    for krate in &published.crates {
+        selected.extend(["-p", krate.as_str()]);
+    }
+    let mut strays = Vec::new();
+    for krate in &published.crates {
+        let list = listed(
+            root,
+            &[
+                "package",
+                "--list",
+                "--locked",
+                "--allow-dirty",
+                "-p",
+                krate,
+            ]
+            .map(str::to_owned),
+        )?;
+        strays.extend(
+            xtask::release::strays(&list)
+                .into_iter()
+                .map(|path| format!("{krate}: {path}")),
+        );
+    }
+    if !strays.is_empty() {
+        bail!(
+            "files a package does not need (its manifest's `include` leaves them out): {}",
+            strays.join(", ")
+        );
+    }
+    let dry_run = [
+        &["publish", "--dry-run", "--locked", "--allow-dirty"],
+        &selected[..],
+    ]
+    .concat();
+    timed("publish --dry-run", || cargo(root, &dry_run))?;
+    let toolchain = format!("+{}", published.rust_version);
+    let msrv_dir = target.join("msrv").display().to_string();
+    let oldest = [
+        &[toolchain.as_str(), "check", "--locked", "--all-features"],
+        &["--target-dir", msrv_dir.as_str()][..],
+        &selected[..],
+    ]
+    .concat();
+    timed("rust-version", || cargo(root, &oldest))?;
+    timed("direct-minimal-versions", || {
+        minimal_versions(root, &target.join("minimal"), &selected)
+    })?;
+    eprintln!("xtask: unavailable: cargo semver-checks, no published version to compare with yet");
+    Ok(())
+}
+
+/// The selected crates built against their direct dependencies' lowest allowed versions; the
+/// lockfile is put back as it was, whatever the build's outcome.
+fn minimal_versions(root: &Path, target: &Path, selected: &[&str]) -> Result<()> {
+    let lock = root.join("Cargo.lock");
+    let saved = std::fs::read(&lock).with_context(|| format!("reading {}", lock.display()))?;
+    let target = target.display().to_string();
+    let check = [
+        &["check", "--all-features", "--target-dir", target.as_str()][..],
+        selected,
+    ]
+    .concat();
+    let outcome = cargo(root, &["update", "-Z", "direct-minimal-versions"])
+        .and_then(|()| cargo(root, &check));
+    std::fs::write(&lock, saved).with_context(|| format!("restoring {}", lock.display()))?;
+    outcome
 }
 
 /// Each library crate's public API with every feature on, from `cargo public-api`, written into its snapshot or

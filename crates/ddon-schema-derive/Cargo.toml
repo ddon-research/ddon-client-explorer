@@ -6,7 +6,7 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
+rust-version.workspace = true
 keywords.workspace = true
 categories = ["development-tools::procedural-macro-helpers"]
 readme = "README.md"
@@ -26,7 +26,9 @@ syn.workspace = true
 # The crate example expands the derives into the schema they name.
 [dev-dependencies]
 binrw.workspace = true
-ddon-schema-api.workspace = true
+# A path alone, so the published package leaves it out: the kernel depends on this crate,
+# and a versioned dev-dependency back on it is a cycle crates.io cannot publish.
+ddon-schema-api = { path = "../ddon-schema-api" }
 
 [lints]
 workspace = true

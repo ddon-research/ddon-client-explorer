@@ -68,7 +68,7 @@ pub fn render(
     let Gui::V21f13(screen) = gui else {
         return Err(format!("{key}: a version with no layout here"));
     };
-    let blends = shader.map_or_default(BlendStates::of);
+    let blends = shader.map(BlendStates::of).unwrap_or_default();
     let sources = textures(resolver, key);
     let scene = scene(&screen, request, &blends, &sources.assets);
     let Raster {

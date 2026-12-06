@@ -232,16 +232,20 @@ impl Montage {
             number
         };
         let set = number % self.color_num;
-        let values = self.colors().get(widen(set)).map_or_default(|records| {
-            records
-                .iter()
-                .filter(|record| widen(record.index) < material_count)
-                .map(|record| MaterialColor {
-                    slot: record.index,
-                    values: record.values(),
-                })
-                .collect()
-        });
+        let values = self
+            .colors()
+            .get(widen(set))
+            .map(|records| {
+                records
+                    .iter()
+                    .filter(|record| widen(record.index) < material_count)
+                    .map(|record| MaterialColor {
+                        slot: record.index,
+                        values: record.values(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         if own {
             ColorChoice::Own { set, values }
         } else {

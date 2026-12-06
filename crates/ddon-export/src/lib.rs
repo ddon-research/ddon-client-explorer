@@ -20,6 +20,17 @@
 //! The crate reads the client through `ddon-client`, never the file system: a caller gives
 //! the bytes and takes the output, whole or through a [`sink::Sink`] that puts each file in a
 //! folder the caller writes or in memory ([`sink::MemorySink`]).
+//!
+//! ```
+//! use ddon_export::sink::{File, MemorySink, Part, Sink};
+//!
+//! # fn main() -> std::io::Result<()> {
+//! let mut sink = MemorySink::new();
+//! sink.put(&File { part: Part::Image, name: "page0.png", bytes: b"png" })?;
+//! assert_eq!(sink.bytes("page0.png"), Some(&b"png"[..]));
+//! # Ok(())
+//! # }
+//! ```
 
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
