@@ -1,4 +1,5 @@
-//! `sound <in…> --to wav|flac --out <dir>`: the client's sound waves as WAV or FLAC. An input
+//! `sound <in…> --to wav|flac --out <dir>`: the client's sound waves as WAV or FLAC; `sound
+//! import` writes one back ([`import`]).|flac --out <dir>`: the client's sound waves as WAV or FLAC. An input
 //! folder is walked for its `.xsew` and `.sngw` files, which keep their relative paths under
 //! `<out>`; two inputs whose outputs would be the same file are both refused.
 //!
@@ -6,9 +7,11 @@
 //! (`ddon_export::sound`). `.sngw` (rSoundSourceOggVorbis, the PC's streams) is read by
 //! [`ddon_client::sound_source_ogg`] and its Ogg Vorbis decoded to 16-bit PCM.
 
+mod import;
+
 use crate::Failure;
 use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
-use clap::{Args, ValueEnum};
+use clap::{Args, Subcommand, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::sound_source_ogg::OggVorbis;
@@ -38,20 +41,32 @@ impl Target {
 
 /// The arguments of `sound`.
 #[derive(Args, Debug)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub(crate) struct SoundArgs {
+    #[command(subcommand)]
+    command: Option<SoundCommand>,
     /// `.xsew` or `.sngw` files, or folders to walk for them.
     #[arg(required = true)]
     inputs: Vec<PathBuf>,
     /// The output's format.
-    #[arg(long)]
-    to: Target,
+    #[arg(long, required = true)]
+    to: Option<Target>,
     /// Where the files go: `<name>.wav` or `<name>.flac`; a folder's files keep their path
     /// under it.
-    #[arg(long)]
-    out: PathBuf,
+    #[arg(long, required = true)]
+    out: Option<PathBuf>,
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
+}
+
+/// `sound`'s commands beside the conversion.
+#[derive(Subcommand, Debug)]
+enum SoundCommand {
+    /// Write a WAV, FLAC or Ogg file back into a sound's class with the original file as its
+    /// template: the original's bytes where the samples are its own, else the samples encoded
+    /// in its format (Microsoft ADPCM) or the Ogg stream under its key.
+    Import(import::ImportArgs),
 }
 
 /// `sound`'s files: the sources under a folder, each output named without its extension.
@@ -63,30 +78,38 @@ const NAMING: Naming = Naming {
 };
 
 pub(crate) fn run(args: &SoundArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let plan = inputs::plan(&args.inputs, &args.out, &NAMING).map_err(Failure::Input)?;
+    if let Some(SoundCommand::Import(import)) = &args.command {
+        return import::run(import, out);
+    }
+    let (Some(to), Some(folder)) = (args.to, &args.out) else {
+        return Err(Failure::Refused(
+            "`sound` takes `--to` and `--out`".to_owned(),
+        ));
+    };
+    let plan = inputs::plan(&args.inputs, folder, &NAMING).map_err(Failure::Input)?;
     let results: Vec<(PathBuf, Converted)> = plan
         .jobs
         .par_iter()
-        .map(|job| (job.input.clone(), convert(job, args)))
+        .map(|job| (job.input.clone(), convert(job, to, args.layout)))
         .collect();
     Summary::of(plan.refused, results).print("encoding", "converted", out)
 }
 
-fn convert(job: &Job, args: &SoundArgs) -> Converted {
+fn convert(job: &Job, to: Target, layout: Layout) -> Converted {
     let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
     let pcm = if has_extension(&job.input, OggVorbis::EXTENSION) {
-        let stream = OggVorbis::read(&bytes, args.layout).map_err(|error| error.to_string())?;
+        let stream = OggVorbis::read(&bytes, layout).map_err(|error| error.to_string())?;
         decode::decode_stream(&stream)
     } else {
-        let wave = Wave::read(&bytes, args.layout).map_err(|error| error.to_string())?;
+        let wave = Wave::read(&bytes, layout).map_err(|error| error.to_string())?;
         decode::decode(&wave)
     }
     .map_err(|error| error.to_string())?;
-    let encoded = match args.to {
+    let encoded = match to {
         Target::Wav => wav(&pcm),
         Target::Flac => flac(&pcm),
     }?;
-    let path = with_suffix(&job.output, args.to.extension());
+    let path = with_suffix(&job.output, to.extension());
     inputs::write(&path, &encoded).map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(pcm.encoding)
 }
@@ -125,7 +148,14 @@ fn flac(pcm: &Pcm) -> Result<Vec<u8>, String> {
     let rate = usize::try_from(pcm.sample_rate).map_err(|error| error.to_string())?;
     let source =
         flacenc::source::MemSource::from_samples(&samples, usize::from(pcm.channels), 16, rate);
-    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+    let mut stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+        .map_err(|error| format!("FLAC: {error:?}"))?;
+    // STREAMINFO's block sizes leave out the last block, which may be shorter (RFC 9639,
+    // section 8.2): every block but the last is the fixed size. flacenc counts the last one in
+    // the minimum, which a reader refuses when it is under 16 samples.
+    stream
+        .stream_info_mut()
+        .set_block_sizes(config.block_size, config.block_size)
         .map_err(|error| format!("FLAC: {error:?}"))?;
     let mut sink = flacenc::bitsink::ByteSink::new();
     stream

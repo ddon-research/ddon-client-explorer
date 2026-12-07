@@ -11,19 +11,17 @@
       "properties": {
         "data": {
           "contentEncoding": "base64",
-          "description": "The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd.",
-          "type": "string"
+          "description": "The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd. A `data` chunk's\nare the samples `sound import` encodes from a WAV or FLAC file; every other chunk's\n(`fmt `, `smpl`, `tIME`, `ver.`) it keeps from the file it takes as its template.",
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "sound import"
+          }
         },
         "id": {
-          "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "maxItems": 4,
-          "minItems": 4,
-          "type": "array"
+          "description": "The id, a four-character code as text.",
+          "pattern": "^[\\u0000-\\u00ff]{4}$",
+          "type": "string"
         }
       },
       "required": [

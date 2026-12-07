@@ -102,7 +102,7 @@ fn a_sample_of_the_waves_converts_to_wav_and_flac() {
 
 /// The PC client's streams, `nativePC/sound` beside `rom`, sorted; `None` (reported
 /// `unavailable`) without that folder.
-fn streams(rom: &Path) -> Option<Vec<PathBuf>> {
+pub(crate) fn streams(rom: &Path) -> Option<Vec<PathBuf>> {
     let folder = rom.parent().map(|native| native.join("sound"));
     let Some(folder) = folder.filter(|folder| folder.is_dir()) else {
         eprintln!("conformance: streams unavailable (no nativePC/sound beside rom)");

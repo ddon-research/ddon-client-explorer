@@ -333,3 +333,86 @@ fn a_folder_keeps_its_paths_and_shared_names_are_refused() {
     assert!(out.join("b/w.wav").is_file());
     assert!(!out.join("w.wav").exists());
 }
+
+/// `wave` converted to `target`, then that file imported back with `like` as the template:
+/// the run's result and output, the file the import wrote and `like`'s bytes.
+fn import_back(
+    wave: &Synthetic,
+    target: &str,
+    like: &Synthetic,
+) -> (Result<(), Failure>, String, Option<Vec<u8>>, Vec<u8>) {
+    let root = TempDir::new().expect("a temporary folder");
+    let input = root.path().join("w.xsew");
+    std::fs::write(&input, wave.write(Layout::Pc).expect("the wave writes")).expect("a file");
+    let out = root.path().join("out");
+    let (result, output) = run_args(&["sound", text(&input), "--to", target, "--out", text(&out)]);
+    assert!(result.is_ok(), "{output}");
+    let original = root.path().join("like.xsew");
+    let like = like.write(Layout::Pc).expect("the template writes");
+    std::fs::write(&original, &like).expect("a file");
+    let source = out.join(format!("w.{target}"));
+    let back = root.path().join("back.xsew");
+    let (result, output) = run_args(&[
+        "sound",
+        "import",
+        text(&source),
+        "--like",
+        text(&original),
+        "--out",
+        text(&back),
+    ]);
+    (result, output, std::fs::read(&back).ok(), like)
+}
+
+#[rstest]
+#[case::adpcm_mono_through_wav(adpcm(1, 16, mono_block(0x11, 9)), "wav")]
+#[case::adpcm_mono_through_flac(adpcm(1, 16, mono_block(0x11, 9)), "flac")]
+#[case::adpcm_a_short_last_block(adpcm(1, 16, [mono_block(0x00, 9), mono_block(0x11, 1)].concat()), "wav")]
+#[case::adpcm_stereo_through_wav(adpcm(2, 16, stereo_block(2)), "wav")]
+#[case::adpcm_stereo_through_flac(adpcm(2, 16, stereo_block(2)), "flac")]
+#[case::pcm16_through_wav(pcm16(&[1, -2, 3, i16::MIN]), "wav")]
+#[case::no_samples(adpcm(1, 16, vec![]), "wav")]
+fn an_unchanged_export_imports_back_as_the_original_s_bytes(
+    #[case] wave: Synthetic,
+    #[case] target: &str,
+) {
+    let (result, output, written, original) = import_back(&wave, target, &wave);
+    assert!(result.is_ok(), "{output} {result:?}");
+    assert!(output.starts_with("unchanged: "), "{output}");
+    assert_eq!(written, Some(original));
+}
+
+#[rstest]
+#[case::mono(adpcm(1, 16, mono_block(0x11, 9)), adpcm(1, 16, mono_block(0x00, 9)))]
+#[case::stereo(adpcm(2, 16, stereo_block(2)), adpcm(2, 16, [stereo_block(2), stereo_block(2)].concat()))]
+fn changed_samples_are_encoded_into_the_template(#[case] wave: Synthetic, #[case] like: Synthetic) {
+    let (result, output, written, original) = import_back(&wave, "wav", &like);
+    assert!(result.is_ok(), "{output}");
+    assert!(output.starts_with("encoded: "), "{output}");
+    let written = Wave::read(&written.expect("written"), Layout::Pc).expect("reads");
+    let original = Wave::read(&original, Layout::Pc).expect("reads");
+    assert_eq!(written.chunk(*b"fmt "), original.chunk(*b"fmt "));
+    assert_ne!(written.chunk(*b"data"), original.chunk(*b"data"));
+}
+
+#[rstest]
+#[case::more_channels(
+    adpcm(2, 16, stereo_block(2)),
+    adpcm(1, 16, mono_block(0, 9)),
+    "the source has 2 channels and the original 1"
+)]
+#[case::another_rate(pcm16(&[1, 2, 3]), adpcm(1, 16, mono_block(0, 9)), "the source's rate is 22050 Hz and the original's 48000 Hz")]
+fn a_source_of_another_shape_is_refused(
+    #[case] wave: Synthetic,
+    #[case] like: Synthetic,
+    #[case] why: &str,
+) {
+    let (result, output, written, _) = import_back(&wave, "wav", &like);
+    let refusal = match result {
+        Err(Failure::Refused(refusal)) => Some(refusal),
+        _ => None,
+    }
+    .expect(&output);
+    assert!(refusal.contains(why), "{refusal}");
+    assert_eq!(written, None);
+}

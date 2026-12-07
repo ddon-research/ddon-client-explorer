@@ -69,16 +69,21 @@ pub struct Wave {
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chunk {
+    /// The id, a four-character code as text.
     #[field(name = "ckID", kind = "char[4]")]
+    #[serde(with = "crate::four_cc")]
     pub id: [u8; 4],
     #[field(name = "ckSize")]
     #[br(temp)]
     #[bw(try_calc = count(data.len(), "a chunk size"))]
     size: u32,
-    /// The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd.
+    /// The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd. A `data` chunk's
+    /// are the samples `sound import` encodes from a WAV or FLAC file; every other chunk's
+    /// (`fmt `, `smpl`, `tIME`, `ver.`) it keeps from the file it takes as its template.
     #[field(name = "ckData", kind = "u8[ckSize], padded to even")]
     #[br(count = size)]
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "sound import"}))]
     pub data: Vec<u8>,
     #[field(skip)]
     #[br(temp, if(size % 2 == 1))]

@@ -29,6 +29,7 @@ families!(
     shader,
     shader_pick,
     sound,
+    sound_import,
     texture,
     dependencies,
     stage_deps,
