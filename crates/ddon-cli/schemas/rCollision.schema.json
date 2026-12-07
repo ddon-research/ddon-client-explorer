@@ -25,17 +25,19 @@
           },
           "type": "array"
         },
-        "flags": {
-          "description": "`FlgBasicAllocedMultiple` and `FlgNodeOutsideAllocateMemory` as the file holds them,\nand the six bytes after them.",
-          "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "maxItems": 8,
-          "minItems": 8,
-          "type": "array"
+        "flg_basic_alloced_multiple": {
+          "description": "`FlgBasicAllocedMultiple`, the file's value kept.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flg_node_outside_allocate_memory": {
+          "description": "`FlgNodeOutsideAllocateMemory`, the file's value kept.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         },
         "leaf_num": {
           "description": "`LeafNum`, the file's value kept.",
@@ -57,7 +59,8 @@
         "padding",
         "aabb",
         "leaf_num",
-        "flags",
+        "flg_basic_alloced_multiple",
+        "flg_node_outside_allocate_memory",
         "nodes"
       ],
       "type": "object"
@@ -152,8 +155,8 @@
       "description": "`rCollision::Leaf`.",
       "properties": {
         "common_use_vertex_index": {
+          "description": "`CommonUseVertexIndex`, two vertex numbers.",
           "items": {
-            "format": "uint8",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"
@@ -169,8 +172,8 @@
           "type": "integer"
         },
         "no_common_vertex_index": {
+          "description": "`NoCommonVertexIndex`, two vertex numbers.",
           "items": {
-            "format": "uint8",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"
@@ -533,7 +536,7 @@
     },
     "NodeCommon": {
       "additionalProperties": false,
-      "description": "`cBVHCollision::NodeBinaryCommon`'s members, and the bytes the record pads after them to\n0x50, kept as the file holds them.",
+      "description": "`cBVHCollision::NodeBinaryCommon`'s members, and the bytes the record pads after them to\n0x50: written as zeros, and a file that sets one is refused. No file of the client holds a\ntype 2 tree, so no file holds these bytes.",
       "properties": {
         "child_index": {
           "description": "`ChildIndex[2]`.",
@@ -547,17 +550,6 @@
           "minItems": 2,
           "type": "array"
         },
-        "padding": {
-          "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "maxItems": 11,
-          "minItems": 11,
-          "type": "array"
-        },
         "status": {
           "description": "`Status`.",
           "format": "uint8",
@@ -568,8 +560,7 @@
       },
       "required": [
         "child_index",
-        "status",
-        "padding"
+        "status"
       ],
       "type": "object"
     },
@@ -836,8 +827,8 @@
       "description": "`rCollision::Triangle`.",
       "properties": {
         "adjust_param": {
+          "description": "`adjustParam`, a code per edge.",
           "items": {
-            "format": "uint8",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"

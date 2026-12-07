@@ -129,9 +129,15 @@ pub struct Bvh {
     node_num: u32,
     /// `LeafNum`, the file's value kept.
     pub leaf_num: u32,
-    /// `FlgBasicAllocedMultiple` and `FlgNodeOutsideAllocateMemory` as the file holds them,
-    /// and the six bytes after them.
-    pub flags: [u8; 8],
+    /// `FlgBasicAllocedMultiple`, the file's value kept.
+    pub flg_basic_alloced_multiple: u8,
+    /// `FlgNodeOutsideAllocateMemory`, the file's value kept.
+    pub flg_node_outside_allocate_memory: u8,
+    /// The header's padding to 0x40: zero in all 6,700 files of the client (3,350 loose, 3,350
+    /// archive entries), written as zeros; a file that sets a byte is refused.
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    flags_padding: Zeros<6>,
     #[br(args(kind, node_num))]
     pub nodes: Nodes,
 }
@@ -261,7 +267,8 @@ pub struct NodeBinaryOptimize {
 }
 
 /// `cBVHCollision::NodeBinaryCommon`'s members, and the bytes the record pads after them to
-/// 0x50, kept as the file holds them.
+/// 0x50: written as zeros, and a file that sets one is refused. No file of the client holds a
+/// type 2 tree, so no file holds these bytes.
 #[binrw]
 #[brw(little)]
 #[model]
@@ -271,7 +278,9 @@ pub struct NodeCommon {
     pub child_index: [u16; 2],
     /// `Status`.
     pub status: u8,
-    pub padding: [u8; 11],
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    padding: Zeros<11>,
 }
 
 impl FieldType for NodeCommon {
@@ -302,7 +311,9 @@ pub struct Triangle {
     /// `attribute[1]`.
     #[field(kind = "u32[1]", member_offset = 0x14)]
     pub attribute: u32,
+    /// `adjustParam`, a code per edge.
     #[field(name = "adjustParam", kind = "u8[3]", member_offset = 0x18)]
+    #[serde(with = "crate::small_ints::three")]
     pub adjust_param: [u8; 3],
     #[field(member_offset = 0x1b)]
     pub reserved: u8,
@@ -357,9 +368,13 @@ pub struct MaterialInfo {
 pub struct Leaf {
     #[field(name = "TriangleIndex", kind = "u16[2]", member_offset = 0)]
     pub triangle_index: [u16; 2],
+    /// `CommonUseVertexIndex`, two vertex numbers.
     #[field(name = "CommonUseVertexIndex", kind = "u8[2]", member_offset = 4)]
+    #[serde(with = "crate::small_ints::two")]
     pub common_use_vertex_index: [u8; 2],
+    /// `NoCommonVertexIndex`, two vertex numbers.
     #[field(name = "NoCommonVertexIndex", kind = "u8[2]", member_offset = 6)]
+    #[serde(with = "crate::small_ints::two")]
     pub no_common_vertex_index: [u8; 2],
     #[field(name = "MaterialIndex", member_offset = 8)]
     pub material_index: u16,
