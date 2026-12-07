@@ -72,6 +72,7 @@ mod motion_codec;
 mod motion_list;
 mod motion_relayout;
 mod my_room;
+mod names;
 mod navigation;
 mod npc_edit;
 mod npc_ledger_list;
