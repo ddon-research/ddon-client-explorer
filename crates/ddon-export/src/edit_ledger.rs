@@ -9,13 +9,16 @@
 //!
 //! A field's kind is the `x-edit` its own schema, or a schema on its path, carries:
 //! `{"kind": "payload", "route": …}` for bytes an interchange import writes back,
-//! `{"kind": "derived"}` for bytes the writer computes whatever the document holds. Any other
-//! field, or a keyword of another shape, is opaque. A class is editable when it has no opaque
-//! field.
+//! `{"kind": "derived"}` for bytes the writer computes whatever the document holds,
+//! `{"kind": "by-files"}` for bytes a document keeps only for a value its readable form has no
+//! reading for. Any other field, or a keyword of another shape, is opaque. A class is editable
+//! when each of its fields is a payload or derived, and editable by files when it has no opaque
+//! field but some by files.
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 /// What a byte field is to someone editing a document.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -28,6 +31,10 @@ pub enum Edit {
     },
     /// Bytes the writer computes or writes from nothing; the document's value is not read.
     Derived,
+    /// Bytes a class's document keeps only for a value its readable form has no reading
+    /// for: the class is editable where no file of it needs them, which only its files tell.
+    #[serde(rename = "by-files")]
+    ByFiles,
     /// Bytes kept as the file holds them, with no field or import for them.
     Opaque,
 }
@@ -48,8 +55,11 @@ pub struct ByteField {
 pub struct ClassLedger {
     /// The class's name.
     pub class: String,
-    /// Whether none of its byte fields is opaque.
+    /// Whether each of its byte fields is a payload or derived.
     pub editable: bool,
+    /// Whether none of its byte fields is opaque but some are kept only where a file needs
+    /// them: the class is editable where its files hold none.
+    pub by_files: bool,
     /// Its byte fields, by path.
     pub fields: Vec<ByteField>,
 }
@@ -76,11 +86,17 @@ pub fn ledger(
         .collect()
 }
 
-/// `classes editable N of M` over `ledgers`.
+/// `classes editable N of M` over `ledgers`, then `; by files K` when K of them are editable
+/// only where their files hold no kept bytes.
 #[must_use]
 pub fn count_line(ledgers: &[&ClassLedger]) -> String {
     let editable = ledgers.iter().filter(|ledger| ledger.editable).count();
-    format!("classes editable {editable} of {}", ledgers.len())
+    let by_files = ledgers.iter().filter(|ledger| ledger.by_files).count();
+    let mut line = format!("classes editable {editable} of {}", ledgers.len());
+    if by_files > 0 {
+        let _ = write!(line, "; by files {by_files}");
+    }
+    line
 }
 
 fn class_ledger(class: &str, schema: &Value, served: &dyn Fn(&str) -> bool) -> ClassLedger {
@@ -105,7 +121,11 @@ fn class_ledger(class: &str, schema: &Value, served: &dyn Fn(&str) -> bool) -> C
         .collect();
     ClassLedger {
         class: class.to_owned(),
-        editable: fields.iter().all(|field| field.edit != Edit::Opaque),
+        editable: fields
+            .iter()
+            .all(|field| matches!(field.edit, Edit::Payload { .. } | Edit::Derived)),
+        by_files: fields.iter().all(|field| field.edit != Edit::Opaque)
+            && fields.iter().any(|field| field.edit == Edit::ByFiles),
         fields,
     }
 }
@@ -205,6 +225,7 @@ fn kind_of(edit: Option<&Value>, served: &dyn Fn(&str) -> bool) -> Edit {
             route: route.to_owned(),
         },
         (Some("derived"), None) => Edit::Derived,
+        (Some("by-files"), None) => Edit::ByFiles,
         _ => Edit::Opaque,
     }
 }

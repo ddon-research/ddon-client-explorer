@@ -36,4 +36,5 @@ families!(
     gui_deps,
     gui_render,
     xfs,
+    xfs_readability,
 );
