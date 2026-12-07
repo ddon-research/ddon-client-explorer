@@ -11,7 +11,9 @@ use ddon_client_test::round_trip as support;
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::montage::color::ColorInfo;
 use ddon_client::montage::parts::{MontageRecord, NO_MONTAGE, Part};
-use ddon_client::montage::{COLOR_COUNT, ModelMontage, Montage, OtherInfo, per_entry};
+use ddon_client::montage::{
+    BodyInfo, COLOR_COUNT, ExpressionInfo, ModelMontage, Montage, OtherInfo, SeInfo, per_entry,
+};
 use ddon_client::{Error, Layout};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
@@ -42,12 +44,6 @@ struct Shape<'a> {
 /// each `mindex` entry.
 fn dmt(shape: &Shape<'_>) -> ModelMontage {
     let entries = 0..small(shape.mindex.len());
-    let bytes = |base: u8| {
-        entries
-            .clone()
-            .map(|n| base.wrapping_add(u8::try_from(n).expect("small")))
-            .collect()
-    };
     ModelMontage::V10(Montage {
         model_type: 5,
         color_num: small(shape.colors.len()),
@@ -83,9 +79,20 @@ fn dmt(shape: &Shape<'_>) -> ModelMontage {
             .flat_map(|set| set.iter().copied())
             .collect(),
         hide: entries.clone().map(|n| 0x100 + n).collect(),
-        se: bytes(0x10),
-        body: bytes(1),
-        expression: bytes(0),
+        se: entries
+            .clone()
+            .map(|n| SeInfo {
+                sound_type: 0x10_u8.wrapping_add(u8::try_from(n).expect("small")),
+            })
+            .collect(),
+        body: entries
+            .clone()
+            .map(|n| BodyInfo { shake_bust: n % 2 == 0 })
+            .collect(),
+        expression: entries
+            .clone()
+            .map(|n| ExpressionInfo { play_expression: n % 2 == 1 })
+            .collect(),
     })
 }
 
@@ -222,6 +229,8 @@ const TRUNCATED: Error = Error::Truncated {
 #[case::a_montage_s_dummy(|b: Vec<u8>| set_word(b, 0x84, 0x100), Error::NonZero { what: "padding", at: 0x85 })]
 #[case::a_colour_s_specular_w(|b: Vec<u8>| set_word(b, 0x9c, 1), Error::NonZero { what: "padding", at: 0x9c })]
 #[case::a_colour_s_padding(|b: Vec<u8>| set_word(b, 0xe4, 1), Error::NonZero { what: "padding", at: 0xe4 })]
+#[case::body_s_dummy_bits(|mut b: Vec<u8>| { b[0xf5] = 2; b }, Error::NonZero { what: "BODY_INFO", at: 0xf5 })]
+#[case::expression_s_dummy_bits(|mut b: Vec<u8>| { b[0xf6] = 0x81; b }, Error::NonZero { what: "EXPRESSION_INFO", at: 0xf6 })]
 #[case::a_colour_set_more(|b: Vec<u8>| set_word(b, 0x18, 2), TRUNCATED)]
 #[case::expression_short(|b: Vec<u8>| b[..b.len() - 1].to_vec(), TRUNCATED)]
 #[case::a_byte_past_expression(|b: Vec<u8>| [b, vec![0]].concat(), Error::Trailing { at: 0xf7, count: 1 })]
@@ -235,9 +244,9 @@ fn a_malformed_montage_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case]
 #[case::a_montage_past_the_montages(|m: &mut Montage| m.mindex[0] = Some(1), NO_MONTAGE)]
 #[case::a_colour_record_more(|m: &mut Montage| m.color.push(color(1.0, 1)), COLOR_COUNT)]
 #[case::a_hide_word_short(|m: &mut Montage| { m.hide.pop(); }, per_entry("hide"))]
-#[case::an_se_byte_more(|m: &mut Montage| m.se.push(0), per_entry("se"))]
+#[case::an_se_byte_more(|m: &mut Montage| m.se.push(SeInfo { sound_type: 0 }), per_entry("se"))]
 #[case::a_body_byte_short(|m: &mut Montage| { m.body.pop(); }, per_entry("body"))]
-#[case::an_expression_byte_more(|m: &mut Montage| m.expression.push(0), per_entry("expression"))]
+#[case::an_expression_byte_more(|m: &mut Montage| m.expression.push(ExpressionInfo { play_expression: false }), per_entry("expression"))]
 fn a_table_of_another_length_than_its_count_is_not_written(
     #[case] spoil: fn(&mut Montage),
     #[case] expected: Error,
@@ -349,4 +358,46 @@ fn the_field_table_is_the_pc_header_and_its_tables_with_each_member_s_offset() {
         ("u32 : 31", Some(0), Some(4), Some(0))
     );
     assert_eq!(at("COLOR_INFO", "index").3, Some(0x50));
+}
+
+#[rstest]
+#[case::shown(false, true, 0x0c)]
+#[case::shaken(true, false, 0)]
+#[case::both(true, true, 0xff)]
+fn the_per_entry_records_are_fields_and_write_their_bits(
+    #[case] shake_bust: bool,
+    #[case] play_expression: bool,
+    #[case] sound_type: u8,
+) {
+    let mut fields = fields(&dmt(&one())).clone();
+    fields.se = vec![SeInfo { sound_type }];
+    fields.body = vec![BodyInfo { shake_bust }];
+    fields.expression = vec![ExpressionInfo { play_expression }];
+    let model = ModelMontage::V10(fields);
+    let bytes = round_trip(&model);
+    assert_eq!(
+        bytes[0xf4..],
+        [sound_type, u8::from(shake_bust), u8::from(play_expression)]
+    );
+    let document = serde_json::to_value(&model).expect("serializes");
+    let montage = &document["V10"];
+    assert_eq!(montage["body"][0]["shake_bust"], shake_bust);
+    assert_eq!(montage["se"][0]["sound_type"], sound_type);
+}
+
+#[rstest]
+#[case::thirty_two_selectors(32, true)]
+#[case::thirty_one(31, false)]
+#[case::thirty_three(33, false)]
+fn a_montage_s_kind_is_32_selectors_in_a_document(#[case] count: usize, #[case] reads: bool) {
+    let model = dmt(&one());
+    let mut document = serde_json::to_value(&model).expect("serializes");
+    let kind = &mut document["V10"]["montages"][0]["kind"];
+    assert_eq!(kind.as_array().map(Vec::len), Some(32));
+    *kind = serde_json::json!(vec![7; count]);
+    let back = serde_json::from_value::<ModelMontage>(document);
+    assert_eq!(back.is_ok(), reads);
+    if let Ok(ModelMontage::V10(back)) = back {
+        assert_eq!(back.montages[0].kind, [7; 32]);
+    }
 }

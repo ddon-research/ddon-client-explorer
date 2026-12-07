@@ -2,7 +2,7 @@
 //! as the PC files are.
 
 use ddon_client::montage::parts::{MontageRecord, Part};
-use ddon_client::montage::{Montage, OtherInfo};
+use ddon_client::montage::{BodyInfo, ExpressionInfo, Montage, OtherInfo, SeInfo};
 
 /// A montage's own parts, `(no, type, group)` each.
 pub(crate) type Parts<'a> = &'a [(u16, u16, u32)];
@@ -18,7 +18,7 @@ pub(crate) fn montage(
     mindex: &[Option<usize>],
     hide: &[u32],
 ) -> Montage {
-    let none = vec![0; mindex.len()];
+    let entries = mindex.len();
     Montage {
         model_type,
         color_num: 0,
@@ -48,9 +48,9 @@ pub(crate) fn montage(
             .collect(),
         color: Vec::new(),
         hide: hide.to_vec(),
-        se: none.clone(),
-        body: none.clone(),
-        expression: none,
+        se: vec![SeInfo { sound_type: 0 }; entries],
+        body: vec![BodyInfo { shake_bust: false }; entries],
+        expression: vec![ExpressionInfo { play_expression: false }; entries],
     }
 }
 
