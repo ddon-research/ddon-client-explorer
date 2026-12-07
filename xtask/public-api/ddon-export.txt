@@ -121,6 +121,23 @@ pub type ddon_export::document::ClientEnricher = ddon_client::enrich::Enricher<d
 pub type ddon_export::document::ClientReader = alloc::boxed::Box<(dyn core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync)>
 pub type ddon_export::document::Exported = ddon_schema::document::Exported<ddon_client::enrich::Unnamed>
 pub type ddon_export::document::Views<'a> = ddon_schema::document::Views<'a, ddon_export::document::ClientEnricher>
+pub mod ddon_export::edit_ledger
+pub enum ddon_export::edit_ledger::Edit
+pub ddon_export::edit_ledger::Edit::ByFiles
+pub ddon_export::edit_ledger::Edit::Derived
+pub ddon_export::edit_ledger::Edit::Opaque
+pub ddon_export::edit_ledger::Edit::Payload
+pub ddon_export::edit_ledger::Edit::Payload::route: alloc::string::String
+pub struct ddon_export::edit_ledger::ByteField
+pub ddon_export::edit_ledger::ByteField::edit: ddon_export::edit_ledger::Edit
+pub ddon_export::edit_ledger::ByteField::path: alloc::string::String
+pub struct ddon_export::edit_ledger::ClassLedger
+pub ddon_export::edit_ledger::ClassLedger::by_files: bool
+pub ddon_export::edit_ledger::ClassLedger::class: alloc::string::String
+pub ddon_export::edit_ledger::ClassLedger::editable: bool
+pub ddon_export::edit_ledger::ClassLedger::fields: alloc::vec::Vec<ddon_export::edit_ledger::ByteField>
+pub fn ddon_export::edit_ledger::count_line(&[&ddon_export::edit_ledger::ClassLedger]) -> alloc::string::String
+pub fn ddon_export::edit_ledger::ledger(&alloc::collections::btree::map::BTreeMap<&'static str, serde_json::value::Value>, &dyn core::ops::function::Fn(&str) -> bool) -> alloc::vec::Vec<ddon_export::edit_ledger::ClassLedger>
 pub mod ddon_export::font
 pub mod ddon_export::font::browser
 pub enum ddon_export::font::browser::PageChange
@@ -786,6 +803,22 @@ pub ddon_export::sound::DecodeError::Read(alloc::string::String)
 pub ddon_export::sound::DecodeError::Shape(&'static str)
 pub ddon_export::sound::DecodeError::Tag(u16)
 pub ddon_export::sound::DecodeError::Vorbis(alloc::string::String)
+pub enum ddon_export::sound::ImportError
+pub ddon_export::sound::ImportError::Channels
+pub ddon_export::sound::ImportError::Channels::given: u16
+pub ddon_export::sound::ImportError::Channels::original: u16
+pub ddon_export::sound::ImportError::Encoder(alloc::string::String)
+pub ddon_export::sound::ImportError::NotOgg
+pub ddon_export::sound::ImportError::Original(ddon_export::sound::DecodeError)
+pub ddon_export::sound::ImportError::Pages(alloc::string::String)
+pub ddon_export::sound::ImportError::Reencode
+pub ddon_export::sound::ImportError::SampleRate
+pub ddon_export::sound::ImportError::SampleRate::given: u32
+pub ddon_export::sound::ImportError::SampleRate::original: u32
+pub ddon_export::sound::ImportError::Source(ddon_export::sound::DecodeError)
+pub enum ddon_export::sound::Imported<T>
+pub ddon_export::sound::Imported::Changed(T)
+pub ddon_export::sound::Imported::Unchanged
 pub struct ddon_export::sound::Pcm
 pub ddon_export::sound::Pcm::channels: u16
 pub ddon_export::sound::Pcm::encoding: &'static str
@@ -815,6 +848,10 @@ pub type ddon_export::sound::WaveBlocks<R>::Item = core::result::Result<alloc::v
 pub fn ddon_export::sound::WaveBlocks<R>::next(&mut self) -> core::option::Option<Self::Item>
 pub fn ddon_export::sound::decode(&ddon_schema::wave::Wave) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
 pub fn ddon_export::sound::decode_stream(&ddon_schema::sound_source_ogg::OggVorbis) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
+pub fn ddon_export::sound::import_stream(&ddon_schema::sound_source_ogg::OggVorbis, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
+pub fn ddon_export::sound::import_wave(&ddon_schema::wave::Wave, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::wave::Wave>, ddon_export::sound::ImportError>
+pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
+pub fn ddon_export::sound::rewrap_stream(&ddon_schema::sound_source_ogg::OggVorbis, &[u8]) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
 pub mod ddon_export::texture
 pub enum ddon_export::texture::ConvertError
 pub ddon_export::texture::ConvertError::Codec(alloc::string::String)

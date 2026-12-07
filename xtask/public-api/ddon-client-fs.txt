@@ -48,6 +48,7 @@ impl ddon_client_fs::verify::ClassReport
 pub const fn ddon_client_fs::verify::ClassReport::level(&self) -> core::option::Option<ddon_client_fs::verify::Level>
 pub struct ddon_client_fs::verify::EntryCensus
 pub ddon_client_fs::verify::EntryCensus::classes: alloc::vec::Vec<ddon_client_fs::verify::ClassReport>
+pub ddon_client_fs::verify::EntryCensus::readable: alloc::vec::Vec<ddon_client_fs::verify::XfsReadable>
 pub ddon_client_fs::verify::EntryCensus::unread: alloc::vec::Vec<ddon_client_fs::verify::UnreadEntries>
 pub struct ddon_client_fs::verify::Files
 pub ddon_client_fs::verify::Files::read: fn(&std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>>
@@ -82,6 +83,14 @@ pub ddon_client_fs::verify::UnreadTally::unclassed: usize
 pub ddon_client_fs::verify::UnreadTally::unclassed_files: usize
 impl ddon_client_fs::verify::UnreadTally
 pub fn ddon_client_fs::verify::UnreadTally::of(&[ddon_client_fs::verify::UnreadExtension]) -> Self
+pub struct ddon_client_fs::verify::XfsReadable
+pub ddon_client_fs::verify::XfsReadable::class: &'static str
+pub ddon_client_fs::verify::XfsReadable::files: usize
+pub ddon_client_fs::verify::XfsReadable::raw: alloc::collections::btree::map::BTreeMap<u8, usize>
+pub ddon_client_fs::verify::XfsReadable::refused: alloc::collections::btree::map::BTreeMap<&'static str, usize>
+pub ddon_client_fs::verify::XfsReadable::unread: usize
+impl ddon_client_fs::verify::XfsReadable
+pub fn ddon_client_fs::verify::XfsReadable::editable(&self) -> bool
 pub fn ddon_client_fs::verify::print(&ddon_client_fs::verify::Report, &mut impl core::io::write::Write) -> core::io::error::Result<()>
 pub fn ddon_client_fs::verify::report(&std::path::Path, ddon_schema_api::Layout, ddon_client::container::verify::Recompression, ddon_client_fs::verify::Entries, &ddon_client_fs::verify::Files) -> core::result::Result<ddon_client_fs::verify::Report, ddon_client_fs::verify::VerifyError>
 pub fn ddon_client_fs::verify::unread(&std::path::Path, &ddon_client_fs::verify::Files) -> core::io::error::Result<alloc::vec::Vec<ddon_client_fs::verify::UnreadExtension>>
