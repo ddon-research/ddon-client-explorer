@@ -185,3 +185,33 @@ fn two_catalogues_compare_by_value(
 ) {
     assert_eq!(differences(&expected, &found), places);
 }
+
+#[test]
+fn the_start_positions_are_their_file_s_info_objects_by_place() {
+    let table = TABLES
+        .iter()
+        .find(|table| table.name == "start_position")
+        .expect("the catalogue reads rStartPos");
+    let bytes = ddon_client_test::fixture::start_pos::two_positions()
+        .write(Layout::Pc)
+        .expect("the start positions write");
+    let file = File {
+        source: Source {
+            archive: "stage.arc".to_owned(),
+            path: "scr\\st0100\\etc\\st0100.stp".to_owned(),
+            sha256: sha256(&bytes),
+        },
+        bytes,
+    };
+    let read = read_table(table, &[file]).expect("reads");
+    assert_eq!(keys(&read.value), ["0", "1"]);
+    assert_eq!(read.records, 2);
+    assert_eq!(
+        read.value["0"],
+        json!({
+            "Pos": [100.0, 5.0, -20.0, 0.0], "Ang": 1.5, "OfsPos": [1.0, 0.0, -1.0, 0.0],
+            "OfsAng": 0.25,
+        })
+    );
+    assert_eq!(read.value["1"]["Ang"], -0.5);
+}

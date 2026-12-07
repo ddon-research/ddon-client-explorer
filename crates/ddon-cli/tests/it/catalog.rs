@@ -1,5 +1,5 @@
-//! `catalog export` over a fake client folder of one warp location table: the table and the
-//! manifest written, the client's build refused by name where it is not 02030004, and
+//! `catalog export` over a fake client folder of one warp location table and one start position
+//! file: the tables and the manifest written, the client's build refused by name where it is not 02030004, and
 //! `--check` passing on the catalogue it wrote and failing on a changed value.
 #![expect(
     clippy::expect_used,
@@ -23,7 +23,8 @@ use tempfile::TempDir;
 const WARP: &str = "etc\\warp\\warp_location";
 
 /// A fake client whose `dlinfo/versionlist` records `build`, its `rom` holding an archive of
-/// one warp location table of the warps 7 and 9; its native folder.
+/// one warp location table of the warps 7 and 9 and one start position file of two positions;
+/// its native folder.
 fn client(root: &Path, build: &str) -> PathBuf {
     let rom = root.join("nativePC/rom");
     std::fs::create_dir_all(&rom).expect("the folders are made");
@@ -56,6 +57,17 @@ fn client(root: &Path, build: &str) -> PathBuf {
     archive
         .entries
         .push(Entry::new(name, &table).expect("the entry compresses"));
+    let positions = ddon_client_test::fixture::start_pos::two_positions()
+        .write(Layout::Pc)
+        .expect("the start positions write");
+    let name = EntryName {
+        path: "scr\\st0100\\etc\\st0100",
+        type_id: dti::type_id_of_class("rStartPos").expect("a class the DTI table holds"),
+        quality: 2,
+    };
+    archive
+        .entries
+        .push(Entry::new(name, &positions).expect("the entry compresses"));
     archive.relayout().expect("the archive lays out");
     let bytes = Archive::Resources(archive)
         .write(&Cipher::pc().expect("the PC key suits Blowfish"))
@@ -125,6 +137,12 @@ fn the_export_writes_the_table_keyed_by_id_and_the_manifest() {
         "{:?}",
         ran.lines
     );
+    assert!(
+        ran.lines
+            .contains(&"table\tstart_position\t2 records\t1 files".to_owned()),
+        "{:?}",
+        ran.lines
+    );
     let table = json(&out.join("warp_location.json"));
     assert_eq!(table["7"]["id"], 7);
     assert_eq!(table["9"]["stage_no"], 1);
@@ -147,6 +165,7 @@ struct Change {
 #[rstest]
 #[case::unchanged(None, &[], 0)]
 #[case::a_changed_value(Some(Change { file: "warp_location.json", place: "/9/stage_no", value: 2 }), &["differs\twarp_location.json\t/9/stage_no: 1 became 2"], 1)]
+#[case::a_changed_position(Some(Change { file: "start_position.json", place: "/1/Ang", value: 2 }), &["differs\tstart_position.json\t/1/Ang: -0.5 became 2"], 1)]
 #[case::a_changed_manifest(Some(Change { file: "manifest.json", place: "/tables/warp_location/records", value: 3 }), &["differs\tmanifest.json\t/tables/warp_location/records: 2 became 3"], 1)]
 fn the_check_compares_the_catalogue_by_value(
     #[case] change: Option<Change>,

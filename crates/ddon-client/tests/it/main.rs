@@ -112,6 +112,7 @@ mod stage_info;
 mod stage_layout;
 mod stage_list;
 mod stamina_dec_tbl;
+mod start_pos;
 mod swing_model;
 mod tbl2;
 mod text;

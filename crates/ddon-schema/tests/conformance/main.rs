@@ -58,6 +58,15 @@ families!(
     vertex,
 );
 
+/// The standalone XFS classes read with their values typed, of a family of their own: counted
+/// with the other standalone XFS classes, whose files lie in archives.
+const TYPED_XFS: &[&str] = &["rStartPos"];
+
+/// Whether `info` is a standalone XFS class.
+fn standalone_xfs(info: &ddon_schema::catalog::ClassInfo) -> bool {
+    info.family == Family::Xfs || TYPED_XFS.contains(&info.class)
+}
+
 /// Each family's classes the whole folder's checks read through `field`.
 fn classes(field: fn(&FamilyInfo) -> &'static [&'static str]) -> Vec<&'static str> {
     FAMILIES
@@ -108,7 +117,7 @@ fn every_class_has_its_files_and_every_file_that_crosses_comes_back() {
     let classes_with_files = ResourceId::ALL
         .iter()
         .map(|id| id.info())
-        .filter(|info| !matches!(info.family, Family::Tbl2 | Family::Xfs))
+        .filter(|info| info.family != Family::Tbl2 && !standalone_xfs(info))
         .filter(|info| !beside_rom.contains(&info.class));
     for info in classes_with_files {
         let count = files.get(&(info.family.name(), info.class));
@@ -196,7 +205,7 @@ fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str),
             let info = format_of(path)?;
             let group = if info.family == Family::Tbl2 {
                 "rTbl2"
-            } else if info.family == Family::Xfs || versioned.contains(&info.class) {
+            } else if standalone_xfs(info) || versioned.contains(&info.class) {
                 info.class
             } else {
                 return None;
