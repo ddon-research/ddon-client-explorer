@@ -1,12 +1,15 @@
-//! rGrass: a field reads and writes back with its vertex buffer as bytes and the counts and
-//! path lengths the writer computes, the header's `dummy` comes back as read, a buffer, count
-//! or path past the end and a trailing byte are refused, a buffer of another length than its
-//! fields give is not written, and another version is kept as bytes.
+//! rGrass: a field reads and writes back with its vertices of the layout `mUseComp` selects and
+//! the counts, stride and path lengths the writer computes, the header's `dummy` comes back as read, a buffer, count
+//! or path past the end and a trailing byte are refused, a stride other than the layout's is
+//! refused, vertices of the other layout than `mUseComp` selects are not written, and another version is kept as bytes.
 
 use ddon_client_test::round_trip as support;
 
-use ddon_client::core::{FieldTable, Payload, Resource, Rest, VersionStatus};
-use ddon_client::grass::{Cluster, Field, Grass, Setting, TextureName, TextureSlot};
+use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_client::grass::{
+    Cluster, CompressedVertex, Field, FullVertex, Grass, Setting, TextureName, TextureSlot,
+    VERTEX_LAYOUT, Vertices,
+};
 use ddon_client::tbl2::types::{Array, F32, List};
 use ddon_client::{Error, Layout, Text};
 use rstest::rstest;
@@ -55,15 +58,38 @@ fn setting(albedo_map: TextureSlot, normal_map: TextureSlot) -> Setting {
     }
 }
 
+/// An `IAGrassHicomp` vertex whose bytes are `n` to `n + 7`.
+fn compressed(n: u8) -> CompressedVertex {
+    let n = n.wrapping_mul(8);
+    CompressedVertex {
+        position: [n, n + 1, n + 2],
+        vertex_no: n + 3,
+        angle: n + 4,
+        lightmap: n + 5,
+        color_blend: n + 6,
+        ambocc: n + 7,
+    }
+}
+
+/// An `IAGrass` vertex whose bytes are 0 to 11.
+const FULL: FullVertex = FullVertex {
+    position: [0, 1, 2],
+    color_blend: 3,
+    cos_sin: [4, 5],
+    lightmap: 6,
+    vertex_no: 7,
+    width_height: [8, 9],
+    grass_power: 10,
+    ambocc: 11,
+};
+
 fn field(dummy: u16, vertices: u8, clusters: Vec<Cluster>, settings: Vec<Setting>) -> Field {
     Field {
         dummy,
         use_comp: 1,
         grass_type: 0,
-        vertex_count: u32::from(vertices),
-        vertex_stride: 8,
         max_length: F32(200.0),
-        vertices: Payload((0..vertices * 8).collect()),
+        vertices: Vertices::Compressed((0..vertices).map(compressed).collect()),
         clusters: List(clusters),
         settings: List(settings),
     }
@@ -105,7 +131,7 @@ const SETTING: usize = 12 + 3 * 256 + 16 + 48 + 4;
 fn a_grass_round_trips(#[case] field: Field, #[case] clusters: u32, #[case] settings: u32) {
     let model = Grass::V4048(Box::new(field.clone()));
     let bytes = round_trip(&model);
-    let cluster_count = VERTICES + field.vertices.0.len();
+    let cluster_count = VERTICES + 8 * field.vertices.len();
     let setting_count = cluster_count + 4 + CLUSTER * field.clusters.0.len();
     assert_eq!(word(&bytes, cluster_count), clusters, "the cluster count");
     assert_eq!(word(&bytes, setting_count), settings, "the setting count");
@@ -136,11 +162,19 @@ fn the_writer_counts_a_path_with_its_nul() {
 #[case::empty(|_: Vec<u8>| vec![], Error::Truncated { what: "rGrass", at: 0 })]
 #[case::a_vertex_buffer_past_the_end(
     |b: Vec<u8>| set_word(b, 13, 1_000_000),
-    Error::Truncated { what: "the vertex buffer", at: VERTICES }
+    Error::Truncated { what: "rGrass", at: 0 }
 )]
-#[case::a_vertex_buffer_past_what_a_count_holds(
-    |b: Vec<u8>| set_word(set_word(b, 13, u32::MAX), 17, u32::MAX),
-    Error::Truncated { what: "the vertex buffer", at: VERTICES }
+#[case::the_maximum_vertex_count(
+    |b: Vec<u8>| set_word(b, 13, u32::MAX),
+    Error::Truncated { what: "rGrass", at: 0 }
+)]
+#[case::the_other_layout_s_stride(
+    |b: Vec<u8>| set_word(b, 17, 12),
+    Error::Unexpected { what: "mVertexStride", at: 17, found: 12, expected: 8 }
+)]
+#[case::a_stride_off_by_one(
+    |b: Vec<u8>| set_word(b, 17, 9),
+    Error::Unexpected { what: "mVertexStride", at: 17, found: 9, expected: 8 }
 )]
 #[case::a_cluster_count_past_the_end(
     |b: Vec<u8>| set_word(b, VERTICES + 8, 100_000),
@@ -176,17 +210,57 @@ fn a_malformed_grass_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] e
 }
 
 #[rstest]
-#[case::a_byte_short(15)]
-#[case::a_byte_long(17)]
-#[case::empty(0)]
-fn a_vertex_buffer_of_another_length_is_not_written(#[case] length: usize) {
-    let mut field = field(0, 2, vec![], vec![]);
-    field.vertices = Payload(vec![7; length]);
+#[case::compressed_with_use_comp_clear(0, Vertices::Compressed(vec![compressed(0)]))]
+#[case::full_with_use_comp_set(1, Vertices::Full(vec![FULL]))]
+#[case::full_with_use_comp_past_one(2, Vertices::Full(vec![]))]
+fn vertices_of_the_other_layout_are_not_written(#[case] use_comp: u8, #[case] vertices: Vertices) {
+    let mut field = field(0, 0, vec![], vec![]);
+    field.use_comp = use_comp;
+    field.vertices = vertices;
     assert_eq!(
         Grass::V4048(Box::new(field)).write(Layout::Pc),
-        Err(Error::Invalid {
-            what: "the vertex buffer",
-            why: "its length is not the one the fields before it give",
+        Err(VERTEX_LAYOUT)
+    );
+}
+
+#[rstest]
+#[case::compressed_none(1, Vertices::Compressed(vec![]), 8, vec![])]
+#[case::compressed_two(
+    1,
+    Vertices::Compressed(vec![compressed(0), compressed(1)]),
+    8,
+    (0..16).collect()
+)]
+#[case::compressed_with_use_comp_past_one(7, Vertices::Compressed(vec![compressed(1)]), 8, (8..16).collect())]
+#[case::full_one(0, Vertices::Full(vec![FULL]), 12, (0..12).collect())]
+fn the_vertices_write_their_layout_s_bytes_and_stride(
+    #[case] use_comp: u8,
+    #[case] vertices: Vertices,
+    #[case] stride: u32,
+    #[case] expected: Vec<u8>,
+) {
+    let mut field = field(0, 0, vec![], vec![]);
+    field.use_comp = use_comp;
+    field.vertices = vertices;
+    let count = u32::try_from(field.vertices.len()).expect("few vertices");
+    let bytes = round_trip(&Grass::V4048(Box::new(field)));
+    assert_eq!(word(&bytes, 13), count, "mVertexCount");
+    assert_eq!(word(&bytes, 17), stride, "mVertexStride");
+    assert_eq!(bytes[VERTICES..VERTICES + expected.len()], expected);
+}
+
+#[test]
+fn a_document_holds_each_vertex_s_values_as_integers() {
+    let document = serde_json::to_value(field(0, 1, vec![], vec![])).expect("serializes");
+    assert_eq!(
+        document["vertices"]["Compressed"][0],
+        serde_json::json!({
+            "position": [0, 1, 2],
+            "vertex_no": 3,
+            "angle": 4,
+            "lightmap": 5,
+            "color_blend": 6,
+            "ambocc": 7
         })
     );
 }

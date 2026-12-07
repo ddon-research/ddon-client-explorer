@@ -16,29 +16,30 @@
 //! path. `rGrass::save` and `cSetting::save` write the same values in the same order, a path
 //! with its NUL counted in its length.
 //!
-//! The vertex buffer is kept as bytes. The writer computes the cluster and setting counts and
-//! each path's length from what it holds, and refuses a vertex buffer whose length is not
-//! `mVertexCount * mVertexStride`. No value is a pointer, so the PC and PS4 layouts are the
+//! The vertex buffer holds vertices of the input layout `mUseComp` selects ([`Vertices`]). The
+//! writer computes the vertex count and stride, the cluster and setting counts and each
+//! path's length from what it holds. No value is a pointer, so the PC and PS4 layouts are the
 //! same bytes.
 
 use crate::core::model;
 use crate::core::{
     FieldTable, FieldType, Ps4Route, ReadContext, Rest, position, refused, resource,
 };
-use crate::core::{Payload, PayloadSize, at, stream_end};
+use crate::core::{at, count, stream_end};
 use crate::tbl2::types::{Array, F32, List};
 use crate::{Error, Text};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 use std::io::{Read, Seek, Write};
+
+mod vertices;
+
+pub use vertices::{CompressedVertex, FullVertex, VERTEX_LAYOUT, Vertices};
 
 /// `MtVector4`, and `MtVector3` as memory holds it: four floats.
 pub type Vector4 = Array<F32, 4>;
 
 /// One array of `rGrass::cSetting::CBGrassChain`: a vector per chain point.
 pub type ChainVectors = Array<Vector4, 16>;
-
-/// The vertex buffer's name in a refusal.
-const VERTEX_BUFFER: &str = "the vertex buffer";
 
 /// A grass file: the magic, then the version that selects its layout.
 #[resource(
@@ -76,16 +77,20 @@ pub struct Field {
     #[field(name = "mGrassType", member_offset = 0x104)]
     pub grass_type: u32,
     #[field(name = "mVertexCount", member_offset = 0xfc)]
-    pub vertex_count: u32,
+    #[br(temp)]
+    #[bw(try_calc = count(vertices.len(), "mVertexCount"))]
+    vertex_count: u32,
     #[field(name = "mVertexStride", member_offset = 0x100)]
-    pub vertex_stride: u32,
+    #[br(temp)]
+    #[bw(calc = vertices.stride())]
+    vertex_stride: u32,
     #[field(name = "mMaxLength", member_offset = 0x108)]
     pub max_length: F32,
-    /// `mpVertexBuffer`'s content: `mVertexCount` vertices of `mVertexStride` bytes each.
+    /// `mpVertexBuffer`'s content: `mVertexCount` vertices of the layout `mUseComp` selects.
     #[field(name = "mpVertexBuffer", member_offset = 0x110)]
-    #[br(args_raw = PayloadSize::records(VERTEX_BUFFER, vertex_count, vertex_stride))]
-    #[bw(args_raw = PayloadSize::records(VERTEX_BUFFER, *vertex_count, *vertex_stride))]
-    pub vertices: Payload,
+    #[br(args(use_comp, vertex_count, vertex_stride))]
+    #[bw(assert(vertices.matches(*use_comp), VERTEX_LAYOUT))]
+    pub vertices: Vertices,
     #[field(name = "mClusters", member_offset = 0xd0, elements)]
     pub clusters: List<Cluster>,
     #[field(name = "mSettingList", member_offset = 0x120, elements)]
