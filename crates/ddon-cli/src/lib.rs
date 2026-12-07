@@ -29,6 +29,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 mod camera;
+mod catalog;
 mod collision;
 use ddon_export::document;
 mod fields;
@@ -126,6 +127,9 @@ enum Command {
     /// Print each class's field table from the schema: each field's record, name, type, offset
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
+    /// The server's catalogue of the client's static tables, read in place from the archives.
+    #[command(subcommand)]
+    Catalog(catalog::CatalogCommand),
     /// Index every archive's table under the client's `rom` folder, reading each archive's
     /// first bytes only, and print the archives, the records, the records a resource tree
     /// lists (those whose extension a class in the catalog has) and each extension it leaves
@@ -273,6 +277,7 @@ where
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Index(args) => index::run(&args, context, out)?,
+        Command::Catalog(command) => catalog::run(&command, context, out)?,
         Command::Verify {
             rom,
             layout,
