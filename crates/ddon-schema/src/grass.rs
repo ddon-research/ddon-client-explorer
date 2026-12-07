@@ -33,7 +33,7 @@ use std::io::{Read, Seek, Write};
 
 mod vertices;
 
-pub use vertices::{CompressedVertex, FullVertex, VERTEX_LAYOUT, Vertices};
+pub use vertices::{CompressedVertex, FullVertex, VERTEX_LAYOUT, VertexArgs, Vertices};
 
 /// `MtVector4`, and `MtVector3` as memory holds it: four floats.
 pub type Vector4 = Array<F32, 4>;
@@ -88,7 +88,7 @@ pub struct Field {
     pub max_length: F32,
     /// `mpVertexBuffer`'s content: `mVertexCount` vertices of the layout `mUseComp` selects.
     #[field(name = "mpVertexBuffer", member_offset = 0x110)]
-    #[br(args(use_comp, vertex_count, vertex_stride))]
+    #[br(args_raw = VertexArgs { use_comp, vertex_count, vertex_stride })]
     #[bw(assert(vertices.matches(*use_comp), VERTEX_LAYOUT))]
     pub vertices: Vertices,
     #[field(name = "mClusters", member_offset = 0xd0, elements)]
