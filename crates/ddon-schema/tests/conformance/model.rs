@@ -51,7 +51,7 @@ fn a_deform_weight_map_gives_its_levels_and_writes_back() {
         DeformWeightMap::V53(body) => body
             .lods
             .iter()
-            .map(|lod| (lod.num_particles, lod.vtx_tex_h, lod.soft_body_vb.0.len()))
+            .map(|lod| (lod.num_particles, lod.vtx_tex_h, lod.soft_body_vb.0.len() * 4))
             .collect(),
         DeformWeightMap::Unknown { .. } => vec![],
     };
