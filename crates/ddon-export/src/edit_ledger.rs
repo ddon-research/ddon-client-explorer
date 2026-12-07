@@ -9,8 +9,10 @@
 //!
 //! A field's kind is the `x-edit` its own schema, or a schema on its path, carries:
 //! `{"kind": "payload", "route": …}` for bytes an interchange import writes back,
-//! `{"kind": "derived"}` for bytes the writer computes whatever the document holds. Any other
-//! field, or a keyword of another shape, is opaque. A class is editable when it has no opaque
+//! `{"kind": "derived"}` for bytes the writer computes whatever the document holds. A payload
+//! that names, under `"only"`, the one case of a shared field its import writes (one chunk id of
+//! a list of chunks) leaves the field's other cases kept as bytes, so the field is opaque. Any
+//! other field, or a keyword of another shape, is opaque. A class is editable when it has no opaque
 //! field.
 
 use serde::Serialize;
@@ -201,6 +203,10 @@ fn kind_of(edit: Option<&Value>, served: &dyn Fn(&str) -> bool) -> Edit {
         .and_then(|edit| edit.get("route"))
         .and_then(Value::as_str);
     match (kind, route) {
+        // A payload for one case of the field leaves its other cases opaque.
+        (Some("payload"), Some(_)) if edit.is_some_and(|edit| edit.get("only").is_some()) => {
+            Edit::Opaque
+        }
         (Some("payload"), Some(route)) if served(route) => Edit::Payload {
             route: route.to_owned(),
         },
