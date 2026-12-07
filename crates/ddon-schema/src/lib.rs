@@ -191,6 +191,7 @@ pub mod enemy;
 pub mod event_list;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod field_area;
+mod four_cc;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod framed;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
@@ -209,6 +210,7 @@ pub mod gui_icon_info;
 pub mod gui_message;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod item_list;
+mod key_word;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod language_res_id;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
@@ -319,7 +321,6 @@ pub mod think_data;
 pub mod tiny_chain;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod vibration;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod wave;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod xfs;

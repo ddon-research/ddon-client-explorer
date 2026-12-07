@@ -202,21 +202,20 @@
       "description": "A sound stream: its key and its Ogg stream after the first capture pattern.",
       "properties": {
         "key": {
-          "description": "The key, in place of the first page's capture pattern.",
-          "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "maxItems": 4,
-          "minItems": 4,
-          "type": "array"
+          "description": "The key, in place of the first page's capture pattern; a document holds it as its\nlittle-endian word.",
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         },
         "stream": {
           "contentEncoding": "base64",
-          "description": "The Ogg stream from its fifth byte, decoded.",
-          "type": "string"
+          "description": "The Ogg stream from its fifth byte, decoded: what `sound import` writes from an Ogg\nfile, under the key of the file it takes as its template.",
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "sound import"
+          }
         }
       },
       "required": [

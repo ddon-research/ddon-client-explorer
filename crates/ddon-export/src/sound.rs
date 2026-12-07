@@ -3,7 +3,9 @@
 //! [`SngwReader`]): a wave's Microsoft ADPCM decoded by symphonia's codec, its 16-bit PCM as
 //! stored, every other encoding refused with its reason; a stream's Ogg Vorbis
 //! ([`ddon_client::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
-//! codec, its first audio track's packets with the encoder's delay and padding trimmed.
+//! codec, its first audio track's packets with the encoder's delay and padding trimmed. A WAV,
+//! FLAC or Ogg file goes back into a sound's class with the original as its template
+//! ([`import_wave`], [`import_stream`], [`rewrap_stream`]).
 //!
 //! The `fmt ` chunk's fields are read here from [`ddon_client::wave`]'s chunk bytes:
 //! `WAVEFORMATEX` (`wFormatTag`, `nChannels`, `nSamplesPerSec`, `nAvgBytesPerSec`,
@@ -13,8 +15,10 @@
 //! Update*, 1994).
 
 mod blocks;
+mod import;
 
 pub use blocks::{SngwReader, StreamBlocks, WaveBlocks};
+pub use import::{ImportError, Imported, import_stream, import_wave, read_source, rewrap_stream};
 
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::wave::Wave;

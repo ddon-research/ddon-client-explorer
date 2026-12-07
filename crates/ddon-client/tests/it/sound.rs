@@ -465,3 +465,29 @@ fn a_bank_without_its_first_elements_writes_the_same_bytes() {
     strip_bank(&mut read);
     assert_eq!(SoundBank::V4(read).write(Layout::Pc), Ok(bytes));
 }
+
+#[rstest]
+#[case::text(*b"fmt ", "\"fmt \"")]
+#[case::a_byte_past_ascii([b'v', b'e', b'r', 0xff], "\"ver\u{ff}\"")]
+#[case::zeros([0; 4], r#""\u0000\u0000\u0000\u0000""#)]
+fn a_chunk_id_is_four_characters_in_a_document(#[case] id: [u8; 4], #[case] json: &str) {
+    let chunk = Chunk { id, data: vec![] };
+    let document = serde_json::to_value(&chunk).expect("serializes");
+    let expected: serde_json::Value = serde_json::from_str(json).expect("JSON");
+    assert_eq!(document["id"], expected);
+    assert_eq!(
+        serde_json::from_value::<Chunk>(document).expect("and back"),
+        chunk
+    );
+}
+
+#[rstest]
+#[case::three_characters("fmt")]
+#[case::five_characters("fmt  ")]
+#[case::a_character_past_u_00ff("fm\u{100} ")]
+#[case::not_a_string("[102, 109, 116, 32]")]
+fn a_chunk_id_that_is_not_four_bytes_is_refused(#[case] id: &str) {
+    let id = serde_json::from_str::<serde_json::Value>(id).unwrap_or_else(|_| id.into());
+    let document = serde_json::json!({ "id": id, "data": "" });
+    assert!(serde_json::from_value::<Chunk>(document).is_err());
+}

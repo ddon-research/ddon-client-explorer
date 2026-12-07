@@ -100,13 +100,18 @@ gltf = { version = "1.4.1", default-features = false, features = ["names", "extr
 # `sound`: WAV through hound (Apache-2.0), FLAC through flacenc's pure-Rust encoder
 # (Apache-2.0) without its threads, and Microsoft ADPCM decoded by symphonia's codec
 # (symphonia-codec-adpcm and symphonia-core, MPL-2.0); Ogg Vorbis streams read by symphonia-format-ogg
-# and decoded by symphonia-codec-vorbis (MPL-2.0).
+# and decoded by symphonia-codec-vorbis (MPL-2.0). `sound import`: FLAC read by
+# claxon (Apache-2.0), and Microsoft ADPCM encoded by nanoaudio-adpcm and its
+# nanoaudio-core (MIT) with a file's own block size and coefficients.
 hound = "3.5.1"
 flacenc = { version = "0.5.1", default-features = false }
 symphonia-core = "0.6.1"
 symphonia-codec-adpcm = "0.6.1"
 symphonia-format-ogg = "0.6.1"
 symphonia-codec-vorbis = "0.6.1"
+claxon = "0.4.3"
+nanoaudio-adpcm = "0.1.2"
+nanoaudio-core = "0.1.1"
 
 # `render`: a glTF document drawn offscreen through wgpu (MIT OR Apache-2.0) on Direct3D 12 or
 # Vulkan, its shaders in WGSL.
