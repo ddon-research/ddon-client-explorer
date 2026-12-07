@@ -155,7 +155,6 @@ pub fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
         dti: 0x241f_5deb,
         data: TextureData::Path {
             path: Text::from(path),
-            fill: vec![0; 64 - path.len() - 1],
         },
     };
     Materials {

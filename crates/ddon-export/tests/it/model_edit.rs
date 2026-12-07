@@ -151,7 +151,6 @@ fn materials_of(id: u16, blend: BlendAt) -> Materials {
         dti: 0x241f_5deb,
         data: TextureData::Path {
             path: Text::from(path),
-            fill: vec![0; 64 - path.len() - 1],
         },
     };
     Materials {

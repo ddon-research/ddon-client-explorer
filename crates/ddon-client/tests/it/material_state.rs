@@ -49,7 +49,6 @@ fn materials(materials: Vec<MaterialInfo>) -> Materials {
             dti: 0x241f_5deb,
             data: TextureData::Path {
                 path: Text::from("obj\\a_BM"),
-                fill: vec![0xcd; 55],
             },
         }],
         materials,

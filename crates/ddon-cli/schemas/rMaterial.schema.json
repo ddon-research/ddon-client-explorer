@@ -959,24 +959,18 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "`rpath`: the texture's path.",
+          "description": "`rpath`: the texture's path to its NUL. The bytes after the NUL are the fill 0xCD in all\n194,760 paths of the client's 28,244 mrl files (14,122 loose, 14,122 archive entries):\nthe writer writes it, and a path with another byte after its NUL is refused.",
           "properties": {
             "path": {
               "additionalProperties": false,
               "properties": {
-                "fill": {
-                  "contentEncoding": "base64",
-                  "description": "The bytes of `rpath` after the NUL, as the file holds them.",
-                  "type": "string"
-                },
                 "path": {
                   "$ref": "#/$defs/Text",
                   "description": "`rpath` to its NUL."
                 }
               },
               "required": [
-                "path",
-                "fill"
+                "path"
               ],
               "type": "object"
             }
