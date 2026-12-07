@@ -881,6 +881,7 @@ pub ddon_client::server_catalog::Key::Pair(&'static str, &'static str)
 pub ddon_client::server_catalog::Key::Place
 pub enum ddon_client::server_catalog::Records
 pub ddon_client::server_catalog::Records::List(&'static str)
+pub ddon_client::server_catalog::Records::Objects(&'static str)
 pub ddon_client::server_catalog::Records::One
 pub struct ddon_client::server_catalog::File
 pub ddon_client::server_catalog::File::bytes: alloc::vec::Vec<u8>
