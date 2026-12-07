@@ -795,6 +795,58 @@ pub fn ddon_client::resolve::Resolver<'_>::lookup(&self, &ddon_client::deps::Res
 pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, alloc::string::String>
 pub fn ddon_client::resolve::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
 pub fn ddon_client::resolve::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
+pub mod ddon_client::server_catalog
+pub enum ddon_client::server_catalog::CatalogError
+pub ddon_client::server_catalog::CatalogError::Build
+pub ddon_client::server_catalog::CatalogError::Build::found: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::Entry
+pub ddon_client::server_catalog::CatalogError::Entry::path: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::Entry::why: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::NoFile
+pub ddon_client::server_catalog::CatalogError::NoFile::extension: &'static str
+pub ddon_client::server_catalog::CatalogError::Read
+pub ddon_client::server_catalog::CatalogError::Read::path: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::Read::why: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::Shape
+pub ddon_client::server_catalog::CatalogError::Shape::path: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::Shape::why: &'static str
+pub ddon_client::server_catalog::CatalogError::SharedKey
+pub ddon_client::server_catalog::CatalogError::SharedKey::key: alloc::string::String
+pub ddon_client::server_catalog::CatalogError::SharedKey::path: alloc::string::String
+pub enum ddon_client::server_catalog::Key
+pub ddon_client::server_catalog::Key::Field(&'static str)
+pub ddon_client::server_catalog::Key::Pair(&'static str, &'static str)
+pub ddon_client::server_catalog::Key::Place
+pub enum ddon_client::server_catalog::Records
+pub ddon_client::server_catalog::Records::List(&'static str)
+pub ddon_client::server_catalog::Records::One
+pub struct ddon_client::server_catalog::File
+pub ddon_client::server_catalog::File::bytes: alloc::vec::Vec<u8>
+pub ddon_client::server_catalog::File::source: ddon_client::server_catalog::Source
+pub struct ddon_client::server_catalog::Read
+pub ddon_client::server_catalog::Read::differing_copies: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::server_catalog::Read::records: usize
+pub ddon_client::server_catalog::Read::sources: alloc::vec::Vec<ddon_client::server_catalog::Source>
+pub ddon_client::server_catalog::Read::table: &'static ddon_client::server_catalog::Table
+pub ddon_client::server_catalog::Read::value: serde_json::value::Value
+pub struct ddon_client::server_catalog::Source
+pub ddon_client::server_catalog::Source::archive: alloc::string::String
+pub ddon_client::server_catalog::Source::path: alloc::string::String
+pub ddon_client::server_catalog::Source::sha256: alloc::string::String
+pub struct ddon_client::server_catalog::Table
+pub ddon_client::server_catalog::Table::extension: &'static str
+pub ddon_client::server_catalog::Table::key: ddon_client::server_catalog::Key
+pub ddon_client::server_catalog::Table::lead_only: bool
+pub ddon_client::server_catalog::Table::name: &'static str
+pub ddon_client::server_catalog::Table::records: ddon_client::server_catalog::Records
+pub const ddon_client::server_catalog::BUILD: u32
+pub static ddon_client::server_catalog::TABLES: &[ddon_client::server_catalog::Table]
+pub fn ddon_client::server_catalog::differences(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<alloc::string::String>
+pub fn ddon_client::server_catalog::manifest(ddon_schema_api::build::ClientBuild, &[core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>]) -> serde_json::value::Value
+pub fn ddon_client::server_catalog::read_all(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher) -> alloc::vec::Vec<core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>>
+pub fn ddon_client::server_catalog::read_table(&'static ddon_client::server_catalog::Table, &[ddon_client::server_catalog::File]) -> core::result::Result<ddon_client::server_catalog::Read, ddon_client::server_catalog::CatalogError>
+pub fn ddon_client::server_catalog::require_build(ddon_schema_api::build::ClientBuild) -> core::result::Result<(), ddon_client::server_catalog::CatalogError>
+pub fn ddon_client::server_catalog::sha256(&[u8]) -> alloc::string::String
 pub mod ddon_client::source
 pub struct ddon_client::source::MemorySource
 impl ddon_client::source::MemorySource
