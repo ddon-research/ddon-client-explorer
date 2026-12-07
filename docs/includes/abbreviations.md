@@ -209,3 +209,19 @@
 *[port]: a trait through which pure code reads what lies outside it, such as a byte source an archive is read through; an adapter implements it
 
 *[ports]: a trait through which pure code reads what lies outside it, such as a byte source an archive is read through; an adapter implements it
+
+*[Drawing tests]: the tests that draw a model on a graphics adapter; on a machine without a GPU they are skipped and reported unavailable, never passed
+
+*[drawing tests]: the tests that draw a model on a graphics adapter; on a machine without a GPU they are skipped and reported unavailable, never passed
+
+*[Public API snapshot]: the list of a library crate's public items, kept in xtask/public-api/; a change that removes or alters an item listed there fails until the snapshot…
+
+*[Public API snapshots]: the list of a library crate's public items, kept in xtask/public-api/; a change that removes or alters an item listed there fails until the snapshot…
+
+*[Quality scenario]: a quality goal made testable: what happens, how the explorer must respond, the measure that decides it, and the check that holds it
+
+*[Quality scenarios]: a quality goal made testable: what happens, how the explorer must respond, the measure that decides it, and the check that holds it
+
+*[quality scenario]: a quality goal made testable: what happens, how the explorer must respond, the measure that decides it, and the check that holds it
+
+*[quality scenarios]: a quality goal made testable: what happens, how the explorer must respond, the measure that decides it, and the check that holds it

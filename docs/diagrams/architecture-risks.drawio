@@ -1,0 +1,98 @@
+<mxfile>
+  <diagram id="architecture-risks" name="Risks">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- developers/architecture/risks.md: each risk or debt, its consequence, and what settles it. -->
+        <mxCell id="r1" value="R1 classes not yet editable&lt;br&gt;opaque byte fields" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="240" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c1" value="those bytes cannot change in a document; the files still round-trip" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="300" y="0" width="280" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="f1" value="each field typed from its layout's source" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="640" y="0" width="260" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="r2" value="R2 rMotionList: the import leaves the old keys behind" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="0" y="80" width="240" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2" value="an edited list carries its unreachable old keys through every later edit" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="300" y="80" width="280" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="f2" value="an import that writes the list again from the model; a reader that names the words" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="640" y="80" width="260" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="r3" value="R3 drawing on a machine with no GPU" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="0" y="160" width="240" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3" value="the drawing tests are unavailable; ddon-render's coverage depends on the machine" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="300" y="160" width="280" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="f3" value="a drawing change runs a local check on a GPU; a software adapter CI can draw with" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="640" y="160" width="260" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="r4" value="R4 the client's shader programs are not drawn with" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="0" y="240" width="240" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c4" value="the window and render show a model in their own shading, not the game's" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="300" y="240" width="280" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="f4" value="a material drawn through its translated programs, compared with the game's frames" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="640" y="240" width="260" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="r5" value="R5 checks outside the gate" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="0" y="320" width="240" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c5" value="a change can pass check and CI and still break the architecture tests or the ledger's count" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="300" y="320" width="280" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="f5" value="those checks made steps of check, and of CI" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="640" y="320" width="260" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="a1" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="r1" target="c1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="b1" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c1" target="f1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="a2" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="r2" target="c2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="b2" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c2" target="f2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="a3" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="r3" target="c3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="b3" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c3" target="f3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="a4" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="r4" target="c4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="b4" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c4" target="f4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="a5" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="r5" target="c5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="b5" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="c5" target="f5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
+          <mxGeometry x="0" y="410" width="900" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-refused" value="a risk or a debt" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="32" width="280" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-external" value="its consequence" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="legend">
+          <mxGeometry x="310" y="32" width="280" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-application" value="what would settle it" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="legend">
+          <mxGeometry x="610" y="32" width="280" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

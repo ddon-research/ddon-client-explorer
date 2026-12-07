@@ -18,7 +18,7 @@ The figure shows the crates of the product and their dependencies, as `xtask/arc
 | `ddon-client` | pure | The client's storage over the schema it re-exports: the archives (`container`), the index of every archive's table (`index`), what a file names and where it is found (`deps`, `resolve`), the names of ids (`names`), the server's tables (`server_catalog`), a model posed by a motion (`pose`), a screen in one state (`gui_scene`). | yes |
 | `ddon-export` | pure | The exports for readers, each a feature: `document`, `model`, `texture`, `sound`, `font`, `gui`, `shader`; and the [edit ledger](../../reference/glossary.md#edit-ledger). Reads the client through `ddon-client`, never the file system. | yes |
 | `ddon-client-fs` | adapter | A client folder on disk: finding it, its byte source, listing its archives and their files, `verify`. | yes |
-| `ddon-render` | adapter | Draws a glTF document into an offscreen image on the GPU. | no |
+| `ddon-render` | adapter | Draws a glTF document into an offscreen image on the GPU ([what runs where](deployment.md); [its tests without a GPU](risks.md#r3)). | no |
 | `ddon-cli` | app | The command line, `ddon-client-explorer`: arguments, the environment, files, output. | no |
 | `ddon-gui` | app | The window, `ddon-client-explorer-gui`: the tree, the panes, the palette. | no |
 | `ddon-client-test` | test kit | What the tests share: schema-written fixtures, a synthetic client in memory, a counting byte source, the conformance support. | no |

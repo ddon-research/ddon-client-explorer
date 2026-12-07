@@ -45,8 +45,11 @@ nav = [
       { "Building blocks" = "developers/architecture/building-blocks.md" },
       { "Runtime: an edit and its write-back" = "developers/architecture/runtime-edit.md" },
       { "Runtime: the catalogue for a server" = "developers/architecture/runtime-catalogue.md" },
+      { "Deployment" = "developers/architecture/deployment.md" },
       { "Cross-cutting concepts" = "developers/architecture/concepts.md" },
       { "Architecture decisions" = "developers/architecture/decisions.md" },
+      { "Quality requirements" = "developers/architecture/quality.md" },
+      { "Risks and technical debt" = "developers/architecture/risks.md" },
     ] },
     { "Reference" = [
       { "The library's entry points" = "developers/reference/library.md" },
