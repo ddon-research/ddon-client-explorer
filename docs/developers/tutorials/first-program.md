@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 What each step does:
 
-- `Cipher::pc()` is the PC client's archive key. `Archive::read` takes the archive's bytes apart, deciphering an ARCC archive with it; an ARCS file is a list of ids (`Archive::Ids`) and holds no files.
+- `Cipher::pc()` is the PC client's archive key. `Archive::read` takes the archive's bytes apart, deciphering an ARCC archive with it; an ARCS file is a list of ids (`Archive::Ids`) and holds no files. The data site's [archive page](https://ddon-research.github.io/ddon-data-s2/reference/formats/archive/) describes the three forms.
 - Each entry carries its path and its [type id](../../reference/glossary.md#type-id). `dti::class_of` names the class the id stands for, and `catalog::by_class` finds the class's reader and writer, where the library has one.
 - `inflate` gives the entry's file. `round_trip` reads it in the PC [layout](../../reference/glossary.md#layout) and writes the model back; the library's promise is that the bytes come back the same.
 - `set_content` puts a file back into its entry, compressed the way the client compresses, and `write` lays the archive out again under its cipher.

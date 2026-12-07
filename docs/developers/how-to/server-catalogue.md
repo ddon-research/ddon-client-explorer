@@ -2,7 +2,7 @@
 
 A game server needs the client's static tables (items, enemies, stages, quests, jobs and the rest) and the names the game shows for their ids. This guide writes both from a client folder, checks a written copy against the client, and shows the library calls a server makes to read them in its own process.
 
-You need the PC client of build `02030004`: the [catalogue](../../reference/glossary.md#catalogue) reads that build only, since another build's tables are not that server's.
+You need the PC client of build `02030004`: the [catalogue](../../reference/glossary.md#catalogue) reads that build only: it is the build the season 2 server serves, and another build's tables can differ from it.
 
 ## Write the catalogue
 
@@ -32,7 +32,7 @@ ddon-client-explorer catalog export D:\DDON_02030004\nativePC --out catalogue --
 ddon-client-explorer names export D:\DDON_02030004\nativePC --out catalogue --check
 ```
 
-With `--check` each command reads the client again and compares it with the folder's copy by value, writing nothing. A `differs` line names each file and place that differs, and the command exits 1 on any. A server's build can run this to know its copy is the client's.
+With `--check`, each command reads the client again and compares it with the folder's copy by value, writing nothing. A `differs` line names each file and place that differs, and the command exits 1 on any. A server's build can run this to know its copy is the client's. [The commands](../../manual/reference/commands.md#for-a-game-server) list both commands' options.
 
 ## Read the tables from a server's own code
 

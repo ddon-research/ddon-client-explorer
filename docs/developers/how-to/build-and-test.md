@@ -14,7 +14,7 @@ target\release\ddon-client-explorer-gui.exe
 
 ## The gate
 
-The checks a change must pass are one command, which CI also runs:
+The checks a change must pass are one command, `cargo xtask check`, which CI also runs. Install its tools once, then run it:
 
 ```powershell
 cargo install --locked cargo-deny cargo-llvm-cov ast-grep cargo-public-api

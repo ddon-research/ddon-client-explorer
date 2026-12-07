@@ -1,6 +1,6 @@
 # The library's entry points
 
-The calls a program starts from, per crate. Each crate's API documentation lists every item; this page names the doors. The crates and their layers are on [Building blocks](../architecture/building-blocks.md).
+The calls a program starts from, per crate. Each crate's API documentation lists every item; this page names the entry points. The crates and their layers are on [Building blocks](../architecture/building-blocks.md).
 
 ## ddon-client: the storage and the schema
 

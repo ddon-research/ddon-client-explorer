@@ -1,6 +1,6 @@
 # Add a typed field and prove its round trip
 
-A class whose document still holds an [opaque field](../../reference/glossary.md#opaque-field), raw bytes with no names, is not [editable](../../reference/glossary.md#editable-class). This guide turns such bytes into named fields: it declares their layout in the schema, marks what the writer computes, proves that every file still writes back the same, and checks the [edit ledger](../../reference/glossary.md#edit-ledger) moved.
+A class whose document holds an [opaque field](../../reference/glossary.md#opaque-field), raw bytes with no names, is not [editable](../../reference/glossary.md#editable-class). This guide turns such bytes into named fields: it declares their layout in the schema, marks what the writer computes, proves that every file still writes back the same, and checks that the [edit ledger](../../reference/glossary.md#edit-ledger) moved. You need a checkout that builds ([Build and test](build-and-test.md)) and, for the conformance row of step 4, a client folder.
 
 ## 1. Find the layout's source
 
@@ -8,7 +8,7 @@ A layout comes from a source that says so: the client's code, its headers, or a 
 
 ## 2. Declare the fields in the schema
 
-Each class lives in a module of `crates/ddon-schema/src/`. A record is a Rust struct read and written with binrw, with the schema's derives:
+Each class lives in a module of `crates/ddon-schema/src/`. A record is a Rust struct read and written with binrw, with the schema's derives. The example is the format chunk of a sound wave, whose class is on the data site's [sound classes](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/sound/) page:
 
 ```rust
 /// The `fmt ` chunk of a Microsoft ADPCM wave, `ADPCMWAVEFORMAT` (`mmreg.h`).

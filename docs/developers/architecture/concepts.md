@@ -15,7 +15,7 @@ Every class has a reader, a writer and a document:
 - `export` writes the model as a [document](../../reference/glossary.md#document) that names its class and layout and holds every value under its field's name;
 - `import` reads a document back to the model, refusing a value that does not fit and naming its place.
 
-The contract is that `write(read(bytes)) == bytes` for every file of the client, and `import(export(model)) == model`, so an unedited document imports to the file's own bytes. A part of a file the model has no fields for stays in it as bytes, so the contract holds for every file from the first day a class is read, before every part of it is named.
+The contract is that `write(read(bytes)) == bytes` for every file of the client, and `import(export(model)) == model`, so an unedited document imports to the file's own bytes. A part of a file the model has no fields for stays in it as bytes, so the contract holds for every file of a class as soon as the class is read, before every part of it is named.
 
 Each class's document has a JSON Schema (`crates/ddon-cli/schemas/<class>.schema.json`, written by `cargo xtask schemas`), for an editor to check a document as it is written.
 
@@ -31,7 +31,7 @@ An interchange format that loses precision (a mesh's positions, a motion's rotat
 
 ## The edit ledger
 
-A class reads and writes back every file long before every value of it can be edited. The [edit ledger](../../reference/glossary.md#edit-ledger) says how far each class is: it walks each class's document schema, finds each field that still holds bytes, and reads its kind from the schema's `x-edit` keyword. A class is [editable](../../reference/glossary.md#editable-class) when each of its byte fields is a [payload](../../reference/glossary.md#payload) or derived. `fields --edits` prints it; [its reference](../reference/edit-ledger.md) lists the kinds.
+A class can read and write back every file before every value in it can be edited. The [edit ledger](../../reference/glossary.md#edit-ledger) says how far each class is: it walks each class's document schema, finds each field that holds bytes, and reads its kind from the schema's `x-edit` keyword. A class is [editable](../../reference/glossary.md#editable-class) when each of its byte fields is a [payload](../../reference/glossary.md#payload) or derived. `fields --edits` prints it; [its reference](../reference/edit-ledger.md) lists the kinds.
 
 ## Conformance
 
@@ -39,4 +39,4 @@ The unit tests run anywhere, on synthetic files. The [conformance](../../referen
 
 ## Evidence for a layout
 
-A type's layout cites its source, by the header or the function that defines it, beside the type. The [client data site](https://ddon-research.github.io/ddon-data-s2/) holds those sources and explains them; `cargo xtask docs-check` compares the schema's field tables with its class pages.
+A type's layout cites its source, by the header or the function that defines it, beside the type. The [client data site](https://ddon-research.github.io/ddon-data-s2/) holds those sources and explains them; `cargo xtask docs-check` compares the schema's field tables with its class pages ([Add a typed field](../how-to/add-a-typed-field.md#1-find-the-layouts-source) shows it in use).

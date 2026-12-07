@@ -1,6 +1,6 @@
 # Building blocks
 
-The explorer is a Cargo workspace of twelve crates and `xtask`. This page names each crate, what it holds, and which crates it may use.
+The explorer is a Cargo workspace of the crates below and `xtask`. This page names each crate, what it holds, and which crates it may use.
 
 The figure shows the crates of the product and their dependencies, as `xtask/architecture/crates.tsv` allows them; an arrow points from a crate to one it depends on. The test kit and `xtask` are left out: [Architecture decisions](decisions.md) shows the layer rules that place them.
 
