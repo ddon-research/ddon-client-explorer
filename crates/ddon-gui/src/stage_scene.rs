@@ -255,7 +255,7 @@ impl Showing {
 }
 
 /// The places of `plan` that `showing` draws, by their place in [`StagePlan::placed`].
-pub fn shown<'a>(plan: &'a StagePlan, showing: &'a Showing) -> impl Iterator<Item = usize> + 'a {
+pub fn shown<'a>(plan: &'a StagePlan, showing: &'a Showing) -> impl Iterator<Item = usize> {
     plan.placed
         .iter()
         .enumerate()
@@ -268,7 +268,7 @@ pub fn shown<'a>(plan: &'a StagePlan, showing: &'a Showing) -> impl Iterator<Ite
 pub fn placed_with<'a>(
     plan: &'a StagePlan,
     placed: &'a Placed,
-) -> impl Iterator<Item = &'a StageFile> + 'a {
+) -> impl Iterator<Item = &'a StageFile> {
     let mut files: Vec<usize> = plan
         .placed
         .iter()
