@@ -225,9 +225,13 @@
           "type": "array"
         },
         "params": {
-          "contentEncoding": "base64",
-          "description": "The parameters, kept as bytes.",
-          "type": "string"
+          "description": "`params`: the `nDraw::SHADER_PARAM` words, each shader's from its `params` index. A\nword is the shader stage's constant, sampler or texture binding (`slot:6`, `index:10`\nand `size:16` in the PS4 layout); the load copies the list whole without reading one.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "pixel": {
           "description": "`ps_list`.",

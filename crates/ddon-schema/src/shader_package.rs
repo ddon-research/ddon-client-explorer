@@ -16,7 +16,8 @@
 //! of its bucket's first `SHADER_TABLE`, then `shader_num` `nDraw::SHADER`s. The lists follow
 //! in that order, each where the one before it ends:
 //!
-//! - the parameters (`nDraw::SHADER_PARAM`), kept as bytes, to `resources`;
+//! - the parameters, `nDraw::SHADER_PARAM` words, to `resources`: each shader's `params` is
+//!   the index of its first, and the load copies them whole without reading one;
 //! - `resource_num` `SO_HANDLE`s;
 //! - `ia_num` `nDraw::SHADER_INPUT`s: four `SO_HANDLE`s, `crc`, and `playout`, which the load
 //!   fills (0 in the file; on the PS4 after four bytes of padding);
@@ -52,6 +53,15 @@ pub const MAGIC: u32 = 0x004b_5053;
 pub const VERSION: u16 = 36;
 /// `rShaderPackage::TABLE_SIZE`: the hash table's buckets.
 pub const TABLE_SIZE: usize = 4096;
+
+/// What a refusal names for the parameters.
+const PARAMS: &str = "the parameters";
+
+/// The refusal of parameters that are not whole `nDraw::SHADER_PARAM` words.
+pub const PARAMS_NOT_WORDS: Error = Error::Invalid {
+    what: PARAMS,
+    why: "they are not whole 4-byte nDraw::SHADER_PARAM words",
+};
 
 /// What a refusal names for a program whose `codesize` runs past the body.
 pub const PROGRAM_PAST_BODY: &str = "a program";
@@ -93,9 +103,10 @@ pub struct Package {
     pub buckets: Vec<u64>,
     /// The `shader_num` `nDraw::SHADER`s.
     pub shaders: Vec<Shader>,
-    /// The parameters, kept as bytes.
-    #[serde(with = "crate::bytes")]
-    pub params: Vec<u8>,
+    /// `params`: the `nDraw::SHADER_PARAM` words, each shader's from its `params` index. A
+    /// word is the shader stage's constant, sampler or texture binding (`slot:6`, `index:10`
+    /// and `size:16` in the PS4 layout); the load copies the list whole without reading one.
+    pub params: Vec<u32>,
     /// `resources`: object handles.
     pub resources: Vec<u32>,
     /// `ia_list`.
@@ -279,11 +290,7 @@ impl BinRead for Package {
         }
         placed(reader, 0)?;
         let here = position(reader)?;
-        let params = read_bytes(
-            reader,
-            core.saturating_add(resources).saturating_sub(here),
-            "the parameters",
-        )?;
+        let params = read_params(reader, core.saturating_add(resources).saturating_sub(here))?;
         placed(reader, 1)?;
         let mut handles = Vec::new();
         for _ in 0..counts.resource_num {
@@ -333,6 +340,17 @@ impl BinRead for Package {
             tables,
         })
     }
+}
+
+/// `size` bytes of `nDraw::SHADER_PARAM` words, refused unless they are whole words.
+fn read_params<R: Read + Seek>(reader: &mut R, size: u64) -> BinResult<Vec<u32>> {
+    let here = position(reader)?;
+    let bytes = read_bytes(reader, size, PARAMS)?;
+    let (words, rest) = bytes.as_chunks::<4>();
+    if !rest.is_empty() {
+        return Err(refused(here, PARAMS_NOT_WORDS));
+    }
+    Ok(words.iter().map(|word| u32::from_le_bytes(*word)).collect())
 }
 
 fn read_code<R: Read + Seek>(reader: &mut R, ctx: ReadContext) -> BinResult<Code> {
@@ -398,7 +416,7 @@ impl BinWrite for Package {
         let core = start + COUNTS + width;
         let shaders = wide(LISTS + TABLE_SIZE) * width;
         let params = shaders + shader::shader_width(layout) * wide(self.shaders.len());
-        let resources = params + wide(self.params.len());
+        let resources = params + 4 * wide(self.params.len());
         let ia = resources + 4 * wide(self.resources.len());
         let vs = ia + input_width(layout) * wide(self.inputs.len());
         let ps = vs + code_width(layout) * wide(self.vertex.len());
@@ -427,7 +445,7 @@ impl BinWrite for Package {
         for shader in &self.shaders {
             shader.write_le_args(writer, ctx)?;
         }
-        writer.write_all(&self.params).map_err(binrw::Error::Io)?;
+        self.params.write_le(writer)?;
         self.resources.write_le(writer)?;
         for input in &self.inputs {
             InputRecord {

@@ -1,13 +1,15 @@
 //! The resource classes an archive entry's type id names: `MtDTI::from(type)` in the client,
-//! here the table ddon-data-s2's class pages give (`dti_table.rs`); and the two ways a file
-//! names another resource, a class and a path ([`ResourcePath`]) or the `u64` id a `cResPath`
-//! holds ([`ResPathId`]).
+//! here the table ddon-data-s2's class pages give (`dti_table.rs`) and the classes this crate
+//! reads that it leaves out; and the two ways a file names another resource, a class and a path
+//! ([`ResourcePath`]) or the `u64` id a `cResPath` holds ([`ResPathId`]).
 
 use crate::Text;
+use crate::catalog;
 use crate::core::{FieldType, JAMCRC, ReadContext, model};
 use crate::dti_names::NAMES;
 use crate::dti_table::TABLE;
 use binrw::binrw;
+use std::sync::LazyLock;
 
 /// A resource a file names by its class's DTI id and its path, without the extension.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -67,10 +69,38 @@ pub fn class_id(class: &str) -> u32 {
     JAMCRC.checksum(class.as_bytes()) & 0x7fff_ffff
 }
 
-/// The DTI id of the resource class named `class`, when the table knows it.
-pub fn type_id_of_class(class: &str) -> Option<u32> {
-    TABLE
+/// The resource classes this crate reads that the table leaves out, as `TABLE`'s rows sorted
+/// by id: each class whose name the client registers under its own [`class_id`], with the
+/// extension its [`Resource`](crate::core::Resource) gives.
+static READ_CLASSES: LazyLock<Vec<(u32, &'static str, &'static str)>> = LazyLock::new(|| {
+    let mut rows: Vec<_> = catalog::all()
         .iter()
+        .map(|info| (class_id(info.class), info.extension, info.class))
+        .filter(|&(id, _, class)| {
+            TABLE
+                .binary_search_by_key(&id, |&(known, _, _)| known)
+                .is_err()
+                && NAMES
+                    .binary_search_by_key(&id, |&(known, _)| known)
+                    .ok()
+                    .and_then(|index| NAMES.get(index))
+                    .is_some_and(|&(_, name)| name == class)
+        })
+        .collect();
+    rows.sort_unstable();
+    rows
+});
+
+/// Every resource class an id names: the table's rows, then the classes this crate reads that
+/// it leaves out.
+fn rows() -> impl Iterator<Item = &'static (u32, &'static str, &'static str)> {
+    TABLE.iter().chain(READ_CLASSES.iter())
+}
+
+/// The DTI id of the resource class named `class`, when the table knows it or this crate
+/// reads it.
+pub fn type_id_of_class(class: &str) -> Option<u32> {
+    rows()
         .find(|&&(_, _, name)| name == class)
         .map(|&(id, _, _)| id)
 }
@@ -84,12 +114,15 @@ pub struct DtiClass {
     pub extension: &'static str,
 }
 
-/// The class `type_id` names, when the table knows it.
+/// The class `type_id` names, when the table knows it or this crate reads it.
 pub fn class_of(type_id: u32) -> Option<DtiClass> {
-    TABLE
-        .binary_search_by_key(&type_id, |&(id, _, _)| id)
-        .ok()
-        .and_then(|index| TABLE.get(index))
+    let found = |rows: &'static [(u32, &'static str, &'static str)]| {
+        rows.binary_search_by_key(&type_id, |&(id, _, _)| id)
+            .ok()
+            .and_then(|index| rows.get(index))
+    };
+    found(&TABLE)
+        .or_else(|| found(&READ_CLASSES))
         .map(|&(_, extension, name)| DtiClass { name, extension })
 }
 
@@ -123,8 +156,7 @@ pub fn type_id_of(extension: &str) -> Option<u32> {
             .then(|| u32::from_str_radix(extension, 16).ok())
             .flatten()
     };
-    TABLE
-        .iter()
+    rows()
         .find(|&&(_, known, _)| known == extension)
         .map(|&(id, _, _)| id)
         .or_else(spelled)
@@ -138,6 +170,10 @@ mod tests {
     #[rstest]
     #[case::texture(0x241f_5deb, Some(DtiClass { name: "rTexture", extension: "tex" }))]
     #[case::pc_sound(0x724d_f879, Some(DtiClass { name: "rSoundSourceMSADPCM", extension: "xsew" }))]
+    #[case::read_here_not_in_the_table(
+        0x0235_8e1a,
+        Some(DtiClass { name: "rShaderPackage", extension: "spkg" })
+    )]
     #[case::unknown(0, None)]
     fn a_type_id_names_its_class(#[case] type_id: u32, #[case] expected: Option<DtiClass>) {
         assert_eq!(class_of(type_id), expected);
@@ -145,12 +181,22 @@ mod tests {
 
     #[rstest]
     #[case::known(0x241f_5deb, "tex")]
+    #[case::read_here_not_in_the_table(0x0235_8e1a, "spkg")]
     #[case::unknown(0x0000_abcd, "0000abcd")]
     fn an_entry_s_extension_is_its_class_s_or_its_id(
         #[case] type_id: u32,
         #[case] extension: &str,
     ) {
         assert_eq!(extension_of(type_id), extension);
+    }
+
+    #[rstest]
+    #[case::read_here_not_in_the_table("spkg", Some(0x0235_8e1a))]
+    #[case::in_the_table("tex", Some(0x241f_5deb))]
+    #[case::spelled("0000abcd", Some(0x0000_abcd))]
+    #[case::neither("nothing", None)]
+    fn an_extension_names_its_type_id(#[case] extension: &str, #[case] expected: Option<u32>) {
+        assert_eq!(super::type_id_of(extension), expected);
     }
 
     #[test]

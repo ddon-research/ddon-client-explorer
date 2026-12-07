@@ -221,13 +221,13 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
     "| rEffectList | no | `data.class.effect_list.V20120306.params` | opaque |  |"
 )]
 #[case::an_opaque_field_counts(&["fields", "--edits", "rEffectList"], "classes editable 0 of 1")]
-#[case::an_opaque_field_beside_a_payload(
+#[case::payloads_alone(
     &["fields", "--edits", "rShaderPackage"],
-    "| rShaderPackage | no | `data.class.shader_package.data.V36.vertex[].code` | payload | shader pack |"
+    "| rShaderPackage | yes | `data.class.shader_package.data.V36.vertex[].code` | payload | shader pack |"
 )]
-#[case::an_opaque_field_beside_a_payload_counts(
+#[case::payloads_alone_count(
     &["fields", "--edits", "rShaderPackage"],
-    "classes editable 0 of 1"
+    "classes editable 1 of 1"
 )]
 #[case::by_files(
     &["fields", "--edits", "rAIFSM"],
