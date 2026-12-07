@@ -116,7 +116,6 @@ fn file(len: usize) -> Vec<u8> {
             dti: 0x241f_5deb,
             data: TextureData::Path {
                 path: Text::from("obj\\a_NUKI"),
-                fill: vec![0; 53],
             },
         }],
         materials: vec![info],

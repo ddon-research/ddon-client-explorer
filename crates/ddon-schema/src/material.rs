@@ -30,7 +30,7 @@
 //! the PC image widened by `crate::pc32`'s rMaterial rules (the records, each state block's
 //! `nDraw::Material::STATE`s, 0xc bytes on the PC and 0x18 on the PS4, and each animation list's
 //! `nDraw::Animation` records), and a PS4 file is read through the PC image it narrows to. In a
-//! path the bytes after its NUL are the tool's fill and are kept.
+//! path the bytes after its NUL are the fill 0xCD, which the writer writes.
 
 mod animation;
 mod named;
@@ -166,17 +166,19 @@ pub struct TextureInfo {
 #[derive(Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum TextureData {
-    /// `rpath`: the texture's path.
+    /// `rpath`: the texture's path to its NUL. The bytes after the NUL are the fill 0xCD in all
+    /// 194,760 paths of the client's 28,244 mrl files (14,122 loose, 14,122 archive entries):
+    /// the writer writes it, and a path with another byte after its NUL is refused.
     Path {
         /// `rpath` to its NUL.
         path: Text,
-        /// The bytes of `rpath` after the NUL, as the file holds them.
-        #[serde(with = "crate::bytes")]
-        fill: Vec<u8>,
     },
     /// `lutinfo`.
     Lut(LutInfo),
 }
+
+/// The byte `rpath` holds after its NUL.
+const PATH_FILL: u8 = 0xcd;
 
 impl FieldType for TextureData {
     fn kind(_: ReadContext) -> &'static str {
@@ -209,9 +211,21 @@ impl BinRead for TextureData {
                 texture_info("TEXTURE_INFO::rpath", "it has no NUL in its 64 bytes"),
             )
         })?;
+        let fill = length + 1;
+        if let Some(index) = bytes[fill..].iter().position(|byte| *byte != PATH_FILL) {
+            let at = pos + crate::wide(fill + index);
+            return Err(refused(
+                at,
+                Error::Unexpected {
+                    what: "TEXTURE_INFO::rpath's fill",
+                    at: crate::core::at(at),
+                    found: bytes[fill + index].into(),
+                    expected: PATH_FILL.into(),
+                },
+            ));
+        }
         Ok(Self::Path {
             path: Text::from(&bytes[..length]),
-            fill: bytes[length + 1..].to_vec(),
         })
     }
 }
@@ -236,21 +250,20 @@ impl BinWrite for TextureData {
                 "TEXTURE_INFO::dti",
                 "a lookup table's dti that is not 0 reads back as a path",
             )),
-            Self::Path { path, fill } if path.as_bytes().len() + 1 + fill.len() != PATH => {
-                Some(texture_info(
-                    "TEXTURE_INFO::rpath",
-                    "the path, its NUL and the fill are not 64 bytes",
-                ))
-            }
+            Self::Path { path } if path.as_bytes().len() >= PATH => Some(texture_info(
+                "TEXTURE_INFO::rpath",
+                "the path and its NUL are past 64 bytes",
+            )),
             _ => None,
         };
         if let Some(refusal) = refusal {
             return Err(refused(pos, refusal));
         }
         match self {
-            Self::Path { path, fill } => {
+            Self::Path { path } => {
                 path.write_options(writer, endian, ())?;
-                writer.write_all(fill).map_err(binrw::Error::Io)
+                let fill = vec![PATH_FILL; PATH - path.as_bytes().len() - 1];
+                writer.write_all(&fill).map_err(binrw::Error::Io)
             }
             Self::Lut(lut) => lut.write_options(writer, endian, ()),
         }
