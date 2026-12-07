@@ -4956,7 +4956,6 @@ pub fn ddon_schema::material::StateKind::from(u8) -> Self
 pub enum ddon_schema::material::TextureData
 pub ddon_schema::material::TextureData::Lut(ddon_schema::material::LutInfo)
 pub ddon_schema::material::TextureData::Path
-pub ddon_schema::material::TextureData::Path::fill: alloc::vec::Vec<u8>
 pub ddon_schema::material::TextureData::Path::path: ddon_schema_api::Text
 impl binrw::binread::BinRead for ddon_schema::material::TextureData
 pub type ddon_schema::material::TextureData::Args<'a> = u32
