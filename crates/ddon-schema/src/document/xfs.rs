@@ -23,6 +23,9 @@
 //! hold ([`crate::xfs::Refusal`]) keeps the form of its model. The import takes either form.
 
 mod element;
+mod embedded;
+
+pub(super) use embedded::ClassData;
 
 use crate::catalog::AnyResource;
 use crate::xfs::readable::{Plan, names};

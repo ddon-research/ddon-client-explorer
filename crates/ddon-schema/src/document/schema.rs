@@ -44,7 +44,8 @@ pub fn json_schemas<E: Enrich>() -> BTreeMap<&'static str, Value> {
                 }
                 (_, of) => {
                     let model = id.schema(&mut generator).to_value();
-                    if of == Family::Xfs {
+                    // A standalone XFS class's graph, and the graphs a class's model holds.
+                    if of == Family::Xfs || generator.definitions().contains_key("Xfs") {
                         super::xfs::readable_schema(generator.definitions_mut());
                     }
                     let name = match of {

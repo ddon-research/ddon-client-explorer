@@ -10,8 +10,10 @@ use ddon_client::Layout;
 use ddon_client::catalog;
 use ddon_client::container::{Archive, Cipher, Recompression, RoundTrip};
 use ddon_client::core::Family;
+use ddon_client::core::Resource as _;
 use ddon_client::dti;
 use ddon_client::xfs::{self, Readability};
+use ddon_client::zone::Zone;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
@@ -138,6 +140,14 @@ impl Read {
                     let line = self.readable.entry(format.class).or_default();
                     line.class = format.class;
                     line.count(xfs::readability_of(&content.data, Layout::Pc));
+                } else if format.class == ZONE {
+                    let line = self.readable.entry(format.class).or_default();
+                    line.class = format.class;
+                    let zone = Zone::read(&content.data, Layout::Pc).ok();
+                    line.count_graphs(
+                        zone.as_ref()
+                            .map(|zone| zone.graphs().into_iter().map(xfs::readability).collect()),
+                    );
                 }
                 let (kept, outcome) = check(format, &content.data, Layout::Pc);
                 let report = self.classes.entry((format.class, format.family.name()));
@@ -217,7 +227,11 @@ pub(super) fn print(census: &EntryCensus, out: &mut impl Write) -> io::Result<()
     )
 }
 
-/// One standalone XFS class's entries as their readable documents hold them.
+/// The class whose model holds XFS graphs of its own, each read as a standalone class's is.
+const ZONE: &str = "rZone";
+
+/// One XFS class's entries as their readable documents hold them: a standalone class's graph,
+/// or the graphs an rZone holds.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct XfsReadable {
     /// The class's name.
@@ -251,6 +265,23 @@ impl XfsReadable {
         }
         if let Some(refusal) = readability.refused {
             *self.refused.entry(refusal.name()).or_insert(0) += 1;
+        }
+    }
+
+    /// An entry holding XFS graphs: each one's readability, or `None` where it did not read.
+    fn count_graphs(&mut self, graphs: Option<Vec<Readability>>) {
+        let Some(graphs) = graphs else {
+            self.unread += 1;
+            return;
+        };
+        self.files += 1;
+        for readability in graphs {
+            for (kind, values) in readability.raw {
+                *self.raw.entry(kind).or_insert(0) += values;
+            }
+            if let Some(refusal) = readability.refused {
+                *self.refused.entry(refusal.name()).or_insert(0) += 1;
+            }
         }
     }
 
