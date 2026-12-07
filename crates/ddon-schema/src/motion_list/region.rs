@@ -58,6 +58,7 @@ pub enum MotionBlock {
     /// A `MOTION_PARAM_EX`, which a track's `pparamex` points to.
     ParamEx(ParamEx),
     /// A track's keys, which its `pparam` points to: `param_size` bytes.
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "motion import"}))]
     Keys(Payload),
     /// The four `SEQUENCE_INFO`s a motion's `seq_info` points to.
     Sequences(Vec<SequenceInfo>),

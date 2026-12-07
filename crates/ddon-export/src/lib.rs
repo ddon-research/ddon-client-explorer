@@ -42,6 +42,8 @@ pub mod camera;
 pub mod collision;
 #[cfg(feature = "document")]
 pub mod document;
+#[cfg(feature = "document")]
+pub mod edit_ledger;
 #[cfg(feature = "font")]
 pub mod font;
 #[cfg(feature = "model")]

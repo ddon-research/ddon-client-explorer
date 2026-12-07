@@ -84,6 +84,7 @@ pub struct BrowserFontData {
     #[field(name = "mpFontData", kind = "u8[mFontSize]", member_offset = 0x78)]
     #[br(count = font_size)]
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "font import"}))]
     pub texels: Vec<u8>,
 }
 

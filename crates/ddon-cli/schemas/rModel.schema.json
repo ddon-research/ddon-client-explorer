@@ -253,7 +253,11 @@
         "indices": {
           "contentEncoding": "base64",
           "description": "The index buffer, `index_num` `u16`s.",
-          "type": "string"
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "model import"
+          }
         },
         "joint_table": {
           "contentEncoding": "base64",
@@ -328,7 +332,11 @@
         "vertices": {
           "contentEncoding": "base64",
           "description": "The vertex buffer, `vertexbuf_size` bytes.",
-          "type": "string"
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "model import"
+          }
         }
       },
       "required": [

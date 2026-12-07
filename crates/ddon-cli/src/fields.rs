@@ -2,11 +2,15 @@
 //! side by side: each field's record, name, type, offset and width per layout, its order in the
 //! file and the source it is cited to.
 
+use ddon_export::edit_ledger as ledger;
+
 use crate::Failure;
 use clap::{Args, ValueEnum};
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::{FieldRow, Layout};
+use ddon_client_fs::verify;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::io::Write;
 
 /// The arguments of `fields`.
@@ -17,6 +21,10 @@ pub(crate) struct FieldsArgs {
     /// The output's form.
     #[arg(long, default_value = "md")]
     format: TableForm,
+    /// Print the edit ledger instead: each class's byte fields from its document schema, each
+    /// a payload with its import route, derived or opaque, and last `classes editable N of M`.
+    #[arg(long)]
+    edits: bool,
 }
 
 /// The form `fields` prints.
@@ -138,11 +146,13 @@ fn field(pc: Option<&FieldRow>, ps4: Option<&FieldRow>) -> Field {
 }
 
 pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let tables: Vec<ClassFields> = catalog::select(&args.classes)
-        .map_err(|catalog::UnknownClass(name)| Failure::UnknownClass(name))?
-        .into_iter()
-        .map(class_fields)
-        .collect();
+    let selected = catalog::select(&args.classes)
+        .map_err(|catalog::UnknownClass(name)| Failure::UnknownClass(name))?;
+    if args.edits {
+        let classes: Vec<&str> = selected.iter().map(|format| format.class).collect();
+        return print_ledger(&classes, args.format, out);
+    }
+    let tables: Vec<ClassFields> = selected.into_iter().map(class_fields).collect();
     match args.format {
         TableForm::Json => {
             serde_json::to_writer_pretty(&mut *out, &tables)
@@ -155,6 +165,68 @@ pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure
             }
         }
     }
+    Ok(())
+}
+
+/// `classes editable N of M` over the classes `report` found files or entries of.
+pub(crate) fn print_editable_with_files(
+    report: &verify::Report,
+    out: &mut impl Write,
+) -> std::io::Result<()> {
+    let entries = report.entries.iter().flat_map(|census| &census.classes);
+    let with_files: BTreeSet<&str> = report
+        .classes
+        .iter()
+        .chain(entries)
+        .filter(|row| row.files > 0)
+        .map(|row| row.class)
+        .collect();
+    let ledgers = ledger::ledger(&ddon_export::document::json_schemas(), &crate::serves);
+    let chosen: Vec<&ledger::ClassLedger> = ledgers
+        .iter()
+        .filter(|entry| with_files.contains(entry.class.as_str()))
+        .collect();
+    writeln!(out, "{}", ledger::count_line(&chosen))
+}
+
+/// The ledger of `classes` (each with a document schema) in `form`, then its count.
+fn print_ledger(classes: &[&str], form: TableForm, out: &mut impl Write) -> Result<(), Failure> {
+    let ledgers = ledger::ledger(&ddon_export::document::json_schemas(), &crate::serves);
+    let chosen: Vec<&ledger::ClassLedger> = ledgers
+        .iter()
+        .filter(|entry| classes.contains(&entry.class.as_str()))
+        .collect();
+    let count = ledger::count_line(&chosen);
+    match form {
+        TableForm::Json => {
+            serde_json::to_writer_pretty(&mut *out, &chosen)
+                .map_err(|error| Failure::Output(error.into()))?;
+            writeln!(out)?;
+        }
+        TableForm::Md => {
+            writeln!(out, "| Class | Editable | Field | Kind | Route |")?;
+            writeln!(out, "| --- | --- | --- | --- | --- |")?;
+            for entry in &chosen {
+                let editable = if entry.editable { "yes" } else { "no" };
+                if entry.fields.is_empty() {
+                    writeln!(out, "| {} | {editable} | | | |", entry.class)?;
+                }
+                for field in &entry.fields {
+                    let (kind, route) = match &field.edit {
+                        ledger::Edit::Payload { route } => ("payload", route.as_str()),
+                        ledger::Edit::Derived => ("derived", ""),
+                        ledger::Edit::Opaque => ("opaque", ""),
+                    };
+                    writeln!(
+                        out,
+                        "| {} | {editable} | `{}` | {kind} | {route} |",
+                        entry.class, field.path
+                    )?;
+                }
+            }
+        }
+    }
+    writeln!(out, "{count}")?;
     Ok(())
 }
 

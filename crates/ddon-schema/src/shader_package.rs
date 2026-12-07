@@ -132,6 +132,7 @@ pub struct Program {
     pub crc: u32,
     /// The program's bytes, `codesize` of them.
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "shader pack"}))]
     pub code: Vec<u8>,
 }
 

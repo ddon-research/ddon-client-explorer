@@ -249,6 +249,7 @@ pub struct Model {
     #[field(skip)]
     #[br(count = vertexbuf_size)]
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "model import"}))]
     pub vertices: Vec<u8>,
     #[field(skip)]
     #[br(temp, args_raw = place(ctx, 5, index_data))]
@@ -258,6 +259,7 @@ pub struct Model {
     #[field(skip)]
     #[br(count = index_bytes(index_num))]
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "model import"}))]
     pub indices: Vec<u8>,
     #[field(skip)]
     #[br(temp)]

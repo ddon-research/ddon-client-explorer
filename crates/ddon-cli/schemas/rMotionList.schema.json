@@ -101,7 +101,11 @@
           "required": [
             "Keys"
           ],
-          "type": "object"
+          "type": "object",
+          "x-edit": {
+            "kind": "payload",
+            "route": "motion import"
+          }
         },
         {
           "additionalProperties": false,

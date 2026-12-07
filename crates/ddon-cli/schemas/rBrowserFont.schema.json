@@ -53,7 +53,11 @@
         "texels": {
           "contentEncoding": "base64",
           "description": "`mpFontData`: the texture, as the file holds it.",
-          "type": "string"
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "font import"
+          }
         }
       },
       "required": [
