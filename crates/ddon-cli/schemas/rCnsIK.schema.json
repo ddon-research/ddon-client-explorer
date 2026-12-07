@@ -604,7 +604,10 @@
           "required": [
             "raw"
           ],
-          "type": "object"
+          "type": "object",
+          "x-edit": {
+            "kind": "by-files"
+          }
         }
       ]
     },

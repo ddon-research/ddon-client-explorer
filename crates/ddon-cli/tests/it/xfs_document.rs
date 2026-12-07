@@ -8,10 +8,13 @@
 )]
 
 use ddon_client::Layout;
+use ddon_client::Text;
 use ddon_client::catalog::by_extension;
 use ddon_client::core::Resource as _;
 use ddon_client::document::{TextForm, export, import};
-use ddon_client::xfs::{Bytes, Class, ObjectType, Property, QuestList, Values, Xfs, XfsFile};
+use ddon_client::xfs::{
+    Bytes, Class, ObjectType, Property, QuestList, Refusal, Values, Xfs, XfsFile, readability,
+};
 use rstest::rstest;
 use serde_json::{Value, json};
 
@@ -152,6 +155,8 @@ fn round_trip(graph: Xfs) -> Value {
 #[case::vector3(20, 16, &floats(&[1.0, 2.0, 3.0, 0.0]), json!([1.0, 2.0, 3.0, 0.0]))]
 #[case::float3(35, 12, &floats(&[1.0, -2.5, 0.5]), json!([1.0, -2.5, 0.5]))]
 #[case::vector2(64, 8, &floats(&[0.25, 4.0]), json!([0.25, 4.0]))]
+#[case::matrix33(65, 48, &floats(&[1.5; 12]), json!(([1.5; 12])))]
+#[case::matrix(19, 64, &floats(&[-2.0; 16]), json!(([-2.0; 16])))]
 fn a_value_reads_as_its_type(
     #[case] kind: u8,
     #[case] width: u16,
@@ -193,6 +198,7 @@ fn a_vector_array_is_an_array_of_vectors() {
 /// A value with no reading here, or whose record's width is not its type's, or that does not
 /// come back as written, stays raw with its type.
 #[rstest]
+#[case::quaternion(22, 16, raw(1, &[0; 16]), json!({"$raw": {"type": 22, "count": 1, "bytes": ([0; 16])}}))]
 #[case::rect(18, 16, raw(1, &[7; 16]), json!({"$raw": {"type": 18, "count": 1, "bytes": ([7; 16])}}))]
 #[case::wrong_width(6, 2, raw(1, &[1, 2]), json!({"$raw": {"type": 6, "count": 1, "bytes": [1, 2]}}))]
 #[case::bool_of_two(3, 1, raw(1, &[2]), json!({"$raw": {"type": 3, "count": 1, "bytes": [2]}}))]
@@ -268,4 +274,67 @@ fn a_readable_document_the_file_cannot_hold_is_refused(#[case] root: Value, #[ca
     .err()
     .expect("the import refuses");
     assert!(error.to_string().contains(why), "{error}");
+}
+
+#[test]
+fn a_reference_may_name_an_object_after_it() {
+    let graph = round_trip(tree(
+        vec![
+            Class::Reference { object: 1, id: 2 },
+            child(1, 7),
+            child(2, 8),
+        ],
+        3,
+    ));
+    assert_eq!(
+        graph["root"]["mChild"],
+        json!([
+            {"$ref": 2},
+            {"$class": "rTexture", "mValue": 7},
+            {"$class": "rTexture", "$id": 2, "mValue": 8},
+        ])
+    );
+}
+
+/// A property name that is not UTF-8, or starts with `$`, is keyed by its bytes.
+#[rstest]
+#[case::not_utf8(Text::Bytes(vec![0x96, 0xbc]), "$bytes:96bc")]
+#[case::a_dollar(Text::from("$x"), "$bytes:2478")]
+fn a_name_the_keys_cannot_hold_is_keyed_by_its_bytes(#[case] name: Text, #[case] key: &str) {
+    let mut graph = one(4, 1, raw(1, &[9]));
+    graph.objects[0].properties[0].name = name;
+    assert_eq!(round_trip(graph)["root"][key], 9);
+}
+
+/// What a graph's documents keep: raw values by type (every one of a graph that keeps its
+/// model's form), and why a graph keeps its model's form.
+#[rstest]
+#[case::read(one(6, 4, raw(1, &[1, 0, 0, 0])), &[], None)]
+#[case::a_raw_value(one(18, 16, raw(1, &[0; 16])), &[(18, 1)], None)]
+#[case::two_types_of_one_class(
+    Xfs { objects: vec![one(6, 4, raw(0, &[])).objects[0].clone(); 2], ..one(6, 4, raw(1, &[1, 0, 0, 0])) },
+    &[(6, 1)],
+    Some(Refusal::SharedClass)
+)]
+#[case::a_reference_to_no_object(
+    tree(vec![Class::Reference { object: 1, id: 9 }], 1),
+    &[],
+    Some(Refusal::NoTarget)
+)]
+#[case::a_reference_of_another_type(
+    tree(vec![child(1, 7), Class::Reference { object: 0, id: 1 }], 2),
+    &[(6, 1)],
+    Some(Refusal::TargetType)
+)]
+#[case::two_objects_of_one_id(tree(vec![child(1, 7), child(1, 8)], 2), &[(6, 2)], Some(Refusal::SharedId))]
+fn a_graph_s_readability(
+    #[case] graph: Xfs,
+    #[case] raw: &[(u8, usize)],
+    #[case] refused: Option<Refusal>,
+) {
+    let found = readability(&graph);
+    assert_eq!(found.raw.into_iter().collect::<Vec<_>>(), raw);
+    assert_eq!(found.refused, refused);
+    let bytes = file(graph);
+    assert_eq!(imported(&document_of(&bytes)), bytes);
 }
