@@ -1,14 +1,16 @@
 //! The 3D tab drawn: the mesh's summary, the frame-all button and the wireframe and normal
-//! shading toggles, then the mesh seen through the orbit camera, which a drag turns and the
-//! wheel zooms. The window's own graphics device draws it, through a paint callback: the
+//! shading toggles, then the mesh seen through the orbit camera, steered by the mouse and the
+//! keyboard ([`crate::steer`]). The window's own graphics device draws it, through a paint callback: the
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
 use crate::model3d::{self, Kind, Mesh, Orbit};
 use crate::state::{Asked, State};
+use crate::steer::{self, Button, Drag, FlyKey, Keyboard, Moving, Pace, Reset, Shift, Steer};
+use ddon_render::glam::Vec2;
 use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
-use eframe::egui::{self, Sense, Ui, WidgetInfo};
+use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use std::sync::Arc;
 
@@ -192,17 +194,15 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
     let Some(orbit) = state.orbit.as_mut() else {
         return;
     };
-    let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::drag());
+    let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D view"));
-    if response.dragged() {
-        let delta = response.drag_delta();
-        orbit.rotate(delta.x, delta.y);
+    if response.clicked() || response.drag_started() {
+        response.request_focus();
     }
-    if response.hovered() {
-        let scroll = ui.input(|input| input.smooth_scroll_delta.y);
-        if scroll != 0.0 {
-            orbit.zoom((-scroll / 200.0).exp());
-        }
+    let response = response.on_hover_text(CONTROLS);
+    let steer = steer_of(ui, &response, rect);
+    if steer::apply(orbit, &steer, mesh.bounds) == Moving::Flying {
+        ui.ctx().request_repaint();
     }
     if matches!(drawing, Drawing::Device(_)) && rect.is_positive() {
         let shot = Shot {
@@ -218,6 +218,90 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
                 size: rect.size(),
             },
         ));
+    }
+}
+
+/// The 3D view's controls, its tooltip.
+pub const CONTROLS: &str = "Left drag: turn\n\
+Right drag, middle drag or Shift+left drag: pan\n\
+Wheel: zoom toward the cursor\n\
+W A S D: fly forward, left, back, right; Q E: down, up \
+(after a click on the view, or with the right button held)\n\
+Shift: fly faster; Ctrl: fly slower\n\
+Double-click or F: frame all";
+
+/// The frame's input over the view at `rect`.
+fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
+    let drag = [
+        (PointerButton::Primary, Button::Primary),
+        (PointerButton::Secondary, Button::Secondary),
+        (PointerButton::Middle, Button::Middle),
+    ]
+    .into_iter()
+    .find(|&(pointer, _)| response.dragged_by(pointer))
+    .map(|(_, button)| Drag {
+        button,
+        shift: if ui.input(|input| input.modifiers.shift) {
+            Shift::Held
+        } else {
+            Shift::Up
+        },
+        delta: Vec2::new(response.drag_delta().x, response.drag_delta().y),
+    });
+    let cursor = response
+        .hover_pos()
+        .filter(|_| rect.is_positive())
+        .map(|at| {
+            let local = (at - rect.min) / rect.size();
+            Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0)
+        });
+    let focused = response.has_focus();
+    let listening = focused || response.dragged_by(PointerButton::Secondary);
+    let hovered = response.hovered();
+    let double_clicked = response.double_clicked();
+    ui.input(|input| Steer {
+        drag,
+        wheel: if hovered {
+            input.smooth_scroll_delta.y
+        } else {
+            0.0
+        },
+        cursor,
+        keys: FlyKey::ALL
+            .into_iter()
+            .filter(|&key| input.key_down(key_of(key)))
+            .collect(),
+        keyboard: if listening {
+            Keyboard::Listening
+        } else {
+            Keyboard::Ignored
+        },
+        pace: if input.modifiers.shift {
+            Pace::Fast
+        } else if input.modifiers.ctrl {
+            Pace::Slow
+        } else {
+            Pace::Normal
+        },
+        seconds: input.stable_dt,
+        size: Vec2::new(rect.width(), rect.height()),
+        reset: if double_clicked || (focused && input.key_pressed(Key::F)) {
+            Reset::Asked
+        } else {
+            Reset::No
+        },
+    })
+}
+
+/// The key that flies `key`'s way.
+const fn key_of(key: FlyKey) -> Key {
+    match key {
+        FlyKey::Forward => Key::W,
+        FlyKey::Back => Key::S,
+        FlyKey::Left => Key::A,
+        FlyKey::Right => Key::D,
+        FlyKey::Down => Key::Q,
+        FlyKey::Up => Key::E,
     }
 }
 

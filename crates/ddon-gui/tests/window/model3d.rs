@@ -20,6 +20,7 @@ use ddon_gui::view3d::Drawing;
 use ddon_render::glam::Vec3;
 use ddon_render::{Bounds, Fill, Renderer, Shading, View};
 use eframe::egui::accesskit::Role;
+use eframe::egui::{Event, Key, Modifiers, PointerButton};
 use eframe::egui_wgpu::{RenderState, RendererOptions, ScreenDescriptor, WgpuConfiguration, wgpu};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -392,7 +393,8 @@ fn a_drag_turns_and_the_wheel_zooms_the_3d_view() {
         source: eframe::egui::MouseWheelSource::Unknown,
         modifiers: eframe::egui::Modifiers::NONE,
     });
-    harness.run();
+    // The tooltip shows after a rest and the wheel scrolls smoothly: a few frames each.
+    harness.run_steps(8);
     let zoomed = harness.state().state.orbit.expect("framed");
     assert!(
         zoomed.distance < framed.distance,
@@ -609,5 +611,66 @@ fn the_3d_view_draws_into_the_window_s_pass() {
     assert!(
         (110..=126).contains(&r) && (110..=126).contains(&g) && (116..=132).contains(&b),
         "the view's background is drawn there: {r} {g} {b}"
+    );
+}
+
+/// A press or release of `button` at `pos`.
+fn button(pos: eframe::egui::Pos2, button: PointerButton, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// `key` pressed or released.
+fn key(key: Key, pressed: bool) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn a_right_drag_pans_a_fly_key_moves_and_f_frames_the_3d_view_again() {
+    let mut harness = window();
+    shown_in_3d(&mut harness, "obj/m02/m02.mod");
+    let framed = harness.state().state.orbit.expect("framed");
+    let centre = harness
+        .get_by_role_and_label(Role::Image, "3D view")
+        .rect()
+        .center();
+    let moved = centre + eframe::egui::vec2(60.0, 20.0);
+    harness.hover_at(centre);
+    harness.event(button(centre, PointerButton::Secondary, true));
+    harness.run();
+    harness.hover_at(moved);
+    harness.run();
+    harness.event(button(moved, PointerButton::Secondary, false));
+    harness.run();
+    let panned = harness.state().state.orbit.expect("framed");
+    assert_ne!(panned.target, framed.target, "the right drag pans");
+    assert_eq!((panned.yaw, panned.pitch), (framed.yaw, framed.pitch));
+    harness.event(key(Key::W, true));
+    harness.step();
+    harness.step();
+    harness.event(key(Key::W, false));
+    harness.run();
+    let flown = harness.state().state.orbit.expect("framed");
+    assert_ne!(
+        flown.target, panned.target,
+        "W flies while the view has the keyboard"
+    );
+    harness.event(key(Key::F, true));
+    harness.event(key(Key::F, false));
+    harness.run();
+    assert_eq!(
+        harness.state().state.orbit,
+        Some(framed),
+        "F frames it again"
     );
 }
