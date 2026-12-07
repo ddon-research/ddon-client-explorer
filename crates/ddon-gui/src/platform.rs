@@ -133,6 +133,7 @@ fn folder(dirs: &ClientDirs) -> Client {
         build,
         version,
         cache,
+        rom: Some(dirs.rom.display().to_string()),
     }
 }
 

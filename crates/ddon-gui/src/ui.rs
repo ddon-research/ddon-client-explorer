@@ -4,7 +4,6 @@
 use crate::client::BuildShown;
 use crate::content::{self, Dependency};
 use crate::objects_view;
-use crate::palette::{self, Command, Match, Scope};
 use crate::pick;
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
 use crate::tabs::{self, Family};
@@ -12,8 +11,11 @@ use crate::tree::Row;
 use crate::view2d::{self, Upload};
 use crate::view3d::{self, Drawing};
 use crate::viewsound;
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
+use launcher::PaletteShown;
+
+mod launcher;
 
 /// A pane of the dock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +41,8 @@ pub enum Pane {
 }
 
 impl Pane {
-    const fn title(self) -> &'static str {
+    /// The pane's title on its tab.
+    pub const fn title(self) -> &'static str {
         match self {
             Self::Tree => "Tree",
             Self::Objects => "Objects",
@@ -65,12 +68,6 @@ pub enum Request {
     OpenTranslation,
 }
 
-/// The palette's state while it is shown.
-struct PaletteShown {
-    scope: Scope,
-    query: String,
-}
-
 /// The window.
 pub struct Explorer {
     dock: DockState<Pane>,
@@ -85,6 +82,8 @@ pub struct Explorer {
     tabs_for: Option<Family>,
     /// The stage the 3D tab shows, by its number, as of the last frame.
     stage_drawn: Option<u32>,
+    /// Whether the Tree's Search field takes the cursor in the next frame.
+    find_path: bool,
 }
 
 impl Explorer {
@@ -114,6 +113,7 @@ impl Explorer {
             drawing: Drawing::default(),
             tabs_for: None,
             stage_drawn: None,
+            find_path: false,
         })
     }
 
@@ -171,6 +171,7 @@ impl Explorer {
             state: &mut self.state,
             upload: &mut self.upload,
             drawing: &self.drawing,
+            find_path: &mut self.find_path,
         };
         DockArea::new(&mut self.dock)
             .show_close_buttons(false)
@@ -178,29 +179,6 @@ impl Explorer {
             .show_leaf_close_all_buttons(false)
             .show_leaf_collapse_buttons(false)
             .show_inside(ui, &mut viewer);
-    }
-
-    fn shortcuts(&mut self, ui: &Ui) {
-        let everything = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
-        let paths = KeyboardShortcut::new(Modifiers::COMMAND, Key::P);
-        let (all, only) = ui.input_mut(|input| {
-            (
-                input.consume_shortcut(&everything),
-                input.consume_shortcut(&paths),
-            )
-        });
-        if all {
-            self.show_palette(Scope::Everything);
-        } else if only {
-            self.show_palette(Scope::Paths);
-        }
-    }
-
-    fn show_palette(&mut self, scope: Scope) {
-        self.palette = Some(PaletteShown {
-            scope,
-            query: String::new(),
-        });
     }
 
     fn menu(&mut self, ui: &mut Ui) {
@@ -215,7 +193,7 @@ impl Explorer {
                 self.request = Some(Request::OpenTranslation);
             }
             if ui.button("Command palette").clicked() {
-                self.show_palette(Scope::Everything);
+                self.show_palette();
             }
             match &self.state.opening {
                 Opening::Nothing => ui.label("No client open"),
@@ -224,94 +202,6 @@ impl Explorer {
                 Opening::Failed(why) => ui.label(format!("Not opened: {why}")),
             };
         });
-    }
-
-    fn palette_window(&mut self, ui: &Ui) {
-        let Some(shown) = &mut self.palette else {
-            return;
-        };
-        let mut chosen = None;
-        let mut close = false;
-        egui::Window::new("Command palette")
-            .collapsible(false)
-            .show(ui.ctx(), |ui| {
-                let edit = ui.add(
-                    TextEdit::singleline(&mut shown.query).hint_text("Type a command or a path"),
-                );
-                edit.clone().accessible_name("Palette query");
-                edit.request_focus();
-                if ui.input(|input| input.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-                let tree = &self.state.tree;
-                let names = tree
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(at, entry)| (at, entry.path.as_str()));
-                let found = palette::matches(&shown.query, shown.scope, names, 20);
-                let first = found.first().cloned();
-                for item in found {
-                    let label = match &item {
-                        Match::Command(command) => command.name().to_owned(),
-                        Match::Path(at) => tree
-                            .entries
-                            .get(*at)
-                            .map_or_else(String::new, crate::tree::Entry::slashed),
-                    };
-                    if ui.button(label).clicked() {
-                        chosen = Some(item);
-                    }
-                }
-                if ui.input(|input| input.key_pressed(Key::Enter)) {
-                    chosen = chosen.clone().or(first);
-                }
-            });
-        if let Some(item) = chosen {
-            self.palette = None;
-            self.run(&item);
-        } else if close {
-            self.palette = None;
-        }
-    }
-
-    fn run(&mut self, item: &Match) {
-        match item {
-            Match::Path(at) => {
-                self.state.reveal(*at);
-                self.state.select(*at);
-            }
-            Match::Command(command) => self.command(*command),
-        }
-    }
-
-    fn command(&mut self, command: Command) {
-        let pane = match command {
-            Command::OpenFolder => {
-                self.request = Some(Request::OpenFolder);
-                return;
-            }
-            Command::OpenArchive => {
-                self.request = Some(Request::OpenArchive);
-                return;
-            }
-            Command::Rescan => {
-                self.state.rescan();
-                return;
-            }
-            Command::ClearFilters => {
-                self.state.filter = crate::tree::Filter::default();
-                self.state.lay_out();
-                return;
-            }
-            Command::ShowText => Pane::Text,
-            Command::ShowFields => Pane::Fields,
-            Command::ShowHex => Pane::Hex,
-            Command::ShowDependencies => Pane::Dependencies,
-        };
-        if let Some(found) = self.dock.find_tab(&pane) {
-            let _ = self.dock.set_active_tab(found);
-        }
     }
 }
 
@@ -352,6 +242,7 @@ struct Viewer<'a> {
     state: &'a mut State,
     upload: &'a mut Upload,
     drawing: &'a Drawing,
+    find_path: &'a mut bool,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -367,7 +258,7 @@ impl TabViewer for Viewer<'_> {
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Pane) {
         match tab {
-            Pane::Tree => tree(self.state, ui),
+            Pane::Tree => tree(self.state, self.find_path, ui),
             Pane::Objects => objects_view::tab(self.state, ui),
             Pane::Text => text(self.state, ui),
             Pane::Picture => view2d::tab(self.state, self.upload, ui),
@@ -380,7 +271,7 @@ impl TabViewer for Viewer<'_> {
     }
 }
 
-fn tree(state: &mut State, ui: &mut Ui) {
+fn tree(state: &mut State, find_path: &mut bool, ui: &mut Ui) {
     if let Opening::Indexing(name) = &state.opening {
         ui.horizontal(|ui| {
             ui.spinner();
@@ -388,7 +279,7 @@ fn tree(state: &mut State, ui: &mut Ui) {
         });
         return;
     }
-    let mut changed = filters(state, ui);
+    let mut changed = filters(state, find_path, ui);
     if let Some(why) = &state.filter_error {
         ui.label(format!("Glob refused: {why}"));
     }
@@ -454,8 +345,9 @@ fn tree(state: &mut State, ui: &mut Ui) {
     }
 }
 
-/// The four filters; whether one changed.
-fn filters(state: &mut State, ui: &mut Ui) -> bool {
+/// The four filters; whether one changed. The Search field takes the cursor where
+/// `find_path` asks it to.
+fn filters(state: &mut State, find_path: &mut bool, ui: &mut Ui) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         let shown = state.filter.class.as_deref().unwrap_or("any");
@@ -478,10 +370,14 @@ fn filters(state: &mut State, ui: &mut Ui) -> bool {
             .accessible_name("Glob")
             .changed();
         ui.label("Search");
-        changed |= ui
+        let search = ui
             .add(TextEdit::singleline(&mut state.filter.text).desired_width(140.0))
-            .accessible_name("Search")
-            .changed();
+            .accessible_name("Search");
+        if *find_path {
+            search.request_focus();
+            *find_path = false;
+        }
+        changed |= search.changed();
     });
     changed
 }
