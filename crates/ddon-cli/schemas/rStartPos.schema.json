@@ -31,111 +31,6 @@
         }
       ]
     },
-    "Class": {
-      "description": "An object in the value stream.",
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "A null pointer: `type` is `OBJECTDATA_NULL`; the word's other bits as written.",
-          "properties": {
-            "null": {
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "format": "uint16",
-                  "maximum": 65535,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "inst": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "inst",
-                "id"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "null"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "An object read before: `inst` is 0.",
-          "properties": {
-            "reference": {
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "format": "uint16",
-                  "maximum": 65535,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "object": {
-                  "format": "uint16",
-                  "maximum": 65535,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "object",
-                "id"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "reference"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "An object's contents: `object` indexes the database's types, and each entry of\n`properties` holds the values of that type's property record at the same place.",
-          "properties": {
-            "instance": {
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "format": "uint16",
-                  "maximum": 65535,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "object": {
-                  "format": "uint16",
-                  "maximum": 65535,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "properties": {
-                  "items": {
-                    "$ref": "#/$defs/Values"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "object",
-                "id",
-                "properties"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "instance"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -480,8 +375,51 @@
       "type": "string"
     },
     "StartPos": {
-      "$ref": "#/$defs/XfsFile",
-      "description": "rStartPos (`.stp`)."
+      "description": "rStartPos (`.stp`), its graph's values typed.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`MtSerializer::MAJOR_VERSION`, the major `deserializeBinary` reads.",
+          "properties": {
+            "V15": {
+              "$ref": "#/$defs/TypedXfs"
+            }
+          },
+          "required": [
+            "V15"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another major version, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Text": {
       "anyOf": [
@@ -502,8 +440,113 @@
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
     },
-    "Values": {
-      "description": "One property's values, by its type.",
+    "TypedClass": {
+      "description": "An object, its values typed.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A null pointer: `type` is `OBJECTDATA_NULL`; the word's other bits as written.",
+          "properties": {
+            "null": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "inst": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "inst",
+                "id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "null"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An object read before: `inst` is 0.",
+          "properties": {
+            "reference": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "object": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "object",
+                "id"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "reference"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An object's contents: `object` indexes the database's types, and each entry of\n`properties` holds the values of that type's property record at the same place.",
+          "properties": {
+            "instance": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "object": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "properties": {
+                  "items": {
+                    "$ref": "#/$defs/TypedValues"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "object",
+                "id",
+                "properties"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "instance"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TypedValues": {
+      "description": "One property's values, by its record's type.",
       "oneOf": [
         {
           "additionalProperties": false,
@@ -511,7 +554,7 @@
           "properties": {
             "classes": {
               "items": {
-                "$ref": "#/$defs/Class"
+                "$ref": "#/$defs/TypedClass"
               },
               "type": "array"
             }
@@ -555,7 +598,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "TYPE_CUSTOM: each value's parameter strings, a byte's count of them.",
+          "description": "TYPE_CUSTOM: each value's parameter strings.",
           "properties": {
             "custom": {
               "items": {
@@ -574,46 +617,148 @@
         },
         {
           "additionalProperties": false,
-          "description": "Every other type: `count` values of the record's `bytes` each, as written.",
+          "description": "TYPE_BOOL.",
           "properties": {
-            "raw": {
-              "additionalProperties": false,
-              "properties": {
-                "bytes": {
-                  "items": {
-                    "format": "uint8",
-                    "maximum": 255,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": "array"
-                },
-                "count": {
-                  "format": "uint32",
-                  "minimum": 0,
-                  "type": "integer"
-                }
+            "bool": {
+              "items": {
+                "type": "boolean"
               },
-              "required": [
-                "count",
-                "bytes"
-              ],
-              "type": "object"
+              "type": "array"
             }
           },
           "required": [
-            "raw"
+            "bool"
           ],
-          "type": "object",
-          "x-edit": {
-            "kind": "by-files"
-          }
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_U8, TYPE_U16, TYPE_U32 and TYPE_U64.",
+          "properties": {
+            "unsigned": {
+              "items": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "unsigned"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_S8, TYPE_S16, TYPE_S32 and TYPE_S64.",
+          "properties": {
+            "signed": {
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "signed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_F32.",
+          "properties": {
+            "f32": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                    "type": "string"
+                  }
+                ],
+                "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "f32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_F64.",
+          "properties": {
+            "f64": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "f64"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "TYPE_COLOR: each colour's `rgba` word.",
+          "properties": {
+            "color": {
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "color"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The vector, matrix and struct types: each value's floats in the file's order.",
+          "properties": {
+            "floats": {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "floats"
+          ],
+          "type": "object"
         }
       ]
     },
-    "Xfs": {
+    "TypedXfs": {
       "additionalProperties": false,
-      "description": "A major version 15 graph after `major_version`: the header's own fields, the object types\nand the root object. A class that holds a graph inside its own stream holds this.",
+      "description": "A major version 15 graph, its values typed.",
       "properties": {
         "max_object_id": {
           "description": "`HEADER::max_object_id`: the object slots the reader allocates.",
@@ -629,7 +774,7 @@
           "type": "integer"
         },
         "objects": {
-          "description": "The database's object types, in their table's order (`CLASSDATA::type` indexes them).",
+          "description": "The database's object types, in their table's order: each type's DTI id and its\nproperty records, each a name and a type.",
           "items": {
             "$ref": "#/$defs/ObjectType"
           },
@@ -642,75 +787,18 @@
           "type": "integer"
         },
         "root": {
-          "anyOf": [
-            {
-              "description": "An object: `$class`, its class's name, and its properties by name; `null`; or `{\"$ref\": id}`, an object read before",
-              "type": [
-                "object",
-                "null"
-              ]
-            },
-            {
-              "$ref": "#/$defs/Class",
-              "description": "The root object, read by `readClass`."
-            }
-          ]
+          "$ref": "#/$defs/TypedClass",
+          "description": "The root object."
         }
       },
       "required": [
         "minor_version",
+        "max_object_id",
         "reserved",
         "objects",
         "root"
       ],
       "type": "object"
-    },
-    "XfsFile": {
-      "description": "A standalone XFS file: the magic, then the major version that selects its layout.",
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "`MtSerializer::MAJOR_VERSION`, the major `deserializeBinary` reads.",
-          "properties": {
-            "V15": {
-              "$ref": "#/$defs/Xfs"
-            }
-          },
-          "required": [
-            "V15"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Another major version, kept as bytes.",
-          "properties": {
-            "Unknown": {
-              "additionalProperties": false,
-              "properties": {
-                "bytes": {
-                  "$ref": "#/$defs/Rest"
-                },
-                "version": {
-                  "format": "uint16",
-                  "maximum": 65535,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "version",
-                "bytes"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "Unknown"
-          ],
-          "type": "object"
-        }
-      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -734,7 +822,7 @@
     "data": {
       "additionalProperties": false,
       "properties": {
-        "xfs": {
+        "class": {
           "additionalProperties": false,
           "properties": {
             "start_pos": {
@@ -748,7 +836,7 @@
         }
       },
       "required": [
-        "xfs"
+        "class"
       ],
       "type": "object"
     },

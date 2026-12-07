@@ -230,10 +230,11 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
     "classes editable 0 of 1"
 )]
 #[case::by_files(
-    &["fields", "--edits", "rStartPos"],
-    "| rStartPos | by-files | `data.xfs.start_pos.V15.root.instance.properties[].raw.bytes` | by-files |  |"
+    &["fields", "--edits", "rAIFSM"],
+    "| rAIFSM | by-files | `data.xfs.ai_fsm.V15.root.instance.properties[].raw.bytes` | by-files |  |"
 )]
-#[case::by_files_counts(&["fields", "--edits", "rStartPos"], "classes editable 0 of 1; by files 1")]
+#[case::by_files_counts(&["fields", "--edits", "rAIFSM"], "classes editable 0 of 1; by files 1")]
+#[case::an_xfs_class_typed_whole(&["fields", "--edits", "rStartPos"], "| rStartPos | yes | | | |")]
 #[case::many(
     &["fields", "--edits", "rAchievement", "rBrowserFont", "rEffectList"],
     "classes editable 2 of 3"
