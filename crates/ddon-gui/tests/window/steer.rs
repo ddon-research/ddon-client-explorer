@@ -3,7 +3,7 @@
 //! pace while the view listens, a reset frames the mesh again, and the target stays within
 //! the box around the mesh.
 
-use ddon_gui::model3d::Orbit;
+use ddon_gui::model3d::{Framing, Orbit};
 use ddon_gui::steer::{
     self, Button, Drag, FlyKey, Keyboard, LONGEST_FRAME, Moving, Pace, Reset, Shift, Steer,
 };
@@ -42,7 +42,7 @@ fn drag(button: Button, shift: Shift, delta: Vec2) -> Steer {
 
 fn steered(steer: &Steer) -> (Orbit, Moving) {
     let mut orbit = framed();
-    let moving = steer::apply(&mut orbit, steer, CUBE);
+    let moving = steer::apply(&mut orbit, steer, Framing::whole(CUBE));
     (orbit, moving)
 }
 
@@ -168,7 +168,7 @@ fn the_fly_keys_do_nothing_while_the_view_does_not_listen() {
 fn the_target_stays_within_the_box_around_the_mesh(#[case] steer: Steer) {
     let mut orbit = framed();
     for _ in 0..1000 {
-        steer::apply(&mut orbit, &steer, CUBE);
+        steer::apply(&mut orbit, &steer, Framing::whole(CUBE));
     }
     let reach = Vec3::splat(1.0 + orbit.radius * Orbit::MARGIN + 1.0e-4);
     assert!(
@@ -191,7 +191,7 @@ fn a_reset_frames_the_mesh_again() {
     steer::apply(
         &mut orbit,
         &drag(Button::Secondary, Shift::Up, Vec2::new(90.0, 30.0)),
-        CUBE,
+        Framing::whole(CUBE),
     );
     orbit.zoom(3.0);
     assert_ne!(orbit, framed());
@@ -199,6 +199,9 @@ fn a_reset_frames_the_mesh_again() {
         reset: Reset::Asked,
         ..drag(Button::Primary, Shift::Up, Vec2::new(10.0, 0.0))
     };
-    assert_eq!(steer::apply(&mut orbit, &reset, CUBE), Moving::Still);
+    assert_eq!(
+        steer::apply(&mut orbit, &reset, Framing::whole(CUBE)),
+        Moving::Still
+    );
     assert_eq!(orbit, framed());
 }

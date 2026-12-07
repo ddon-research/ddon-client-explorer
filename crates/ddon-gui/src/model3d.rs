@@ -4,7 +4,7 @@
 //! camera it is seen through.
 
 use crate::content::{Records, Selected};
-pub use crate::orbit::Orbit;
+pub use crate::orbit::{Framing, Orbit};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::index::SourceName;
@@ -48,8 +48,20 @@ pub struct Mesh {
     pub scene: Scene,
     /// The box holding every vertex.
     pub bounds: Bounds,
+    /// The box Frame all fits to the view: every vertex, or a stage's ground.
+    pub framed: Bounds,
     /// Its primitives, triangles, materials and images, or its parts.
     pub summary: String,
+}
+
+impl Mesh {
+    /// What Frame all fits: the framed box, within every vertex.
+    pub const fn framing(&self) -> Framing {
+        Framing {
+            framed: self.framed,
+            whole: self.bounds,
+        }
+    }
 }
 
 /// The selected record's mesh for the 3D tab; `None` for a class the tab does not show.
@@ -138,6 +150,7 @@ fn mesh(kind: Kind, built: Built) -> Result<Mesh, String> {
         kind,
         scene,
         bounds,
+        framed: bounds,
         summary,
     })
 }

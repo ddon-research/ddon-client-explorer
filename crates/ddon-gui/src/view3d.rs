@@ -12,15 +12,59 @@ use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Whether the window has a graphics device to draw the 3D tab with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Drawing {
-    /// The window's device, by its adapter's name.
-    Device(String),
+    /// The window's device.
+    Device(Device),
     /// None, and why.
     Unavailable(String),
+}
+
+/// The window's graphics device, as the 3D tab sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Device {
+    /// Its adapter's name.
+    pub adapter: String,
+    /// The mesh the device did not take, and why.
+    refused: Refused,
+}
+
+/// The mesh the device did not take, by its allocation, and why: written by the paint
+/// callback that puts a mesh on the device, read by the 3D tab.
+#[derive(Debug, Clone, Default)]
+struct Refused(Arc<Mutex<Option<(usize, String)>>>);
+
+impl PartialEq for Refused {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Refused {}
+
+impl Refused {
+    /// Why the mesh at `key` was not taken, where it was not.
+    fn of(&self, key: usize) -> Option<String> {
+        let refused = self.0.lock().ok()?;
+        refused
+            .as_ref()
+            .filter(|(at, _)| *at == key)
+            .map(|(_, why)| why.clone())
+    }
+
+    fn set(&self, key: usize, why: String) {
+        if let Ok(mut refused) = self.0.lock() {
+            *refused = Some((key, why));
+        }
+    }
+}
+
+/// The key a mesh is put on the device by: its allocation.
+fn mesh_key(mesh: &Arc<Mesh>) -> usize {
+    Arc::as_ptr(mesh).addr()
 }
 
 impl Default for Drawing {
@@ -39,8 +83,9 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
         &info,
     ) {
         Ok(renderer) => {
-            let name = renderer.adapter().to_owned();
+            let adapter = renderer.adapter().to_owned();
             let blit = Blit::new(&renderer, render_state.target_format);
+            let refused = Refused::default();
             render_state
                 .renderer
                 .write()
@@ -51,8 +96,9 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
                     uploaded: None,
                     target: None,
                     source: None,
+                    refused: refused.clone(),
                 });
-            Drawing::Device(name)
+            Drawing::Device(Device { adapter, refused })
         }
         Err(why) => Drawing::Unavailable(why.to_string()),
     }
@@ -66,6 +112,7 @@ struct Viewport {
     uploaded: Option<(usize, Uploaded)>,
     target: Option<Target>,
     source: Option<wgpu::BindGroup>,
+    refused: Refused,
 }
 
 impl Viewport {
@@ -77,13 +124,22 @@ impl Viewport {
         pixels_per_point: f32,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        let key = Arc::as_ptr(&paint.mesh).addr();
+        let key = mesh_key(&paint.mesh);
+        if self.refused.of(key).is_some() {
+            self.source = None;
+            return;
+        }
         if self.uploaded.as_ref().is_none_or(|(at, _)| *at != key) {
-            self.uploaded = self
-                .renderer
-                .upload(&paint.mesh.scene)
-                .ok()
-                .map(|uploaded| (key, uploaded));
+            // The last mesh leaves the device before the next is put on it.
+            self.uploaded = None;
+            match self.renderer.upload(&paint.mesh.scene) {
+                Ok(uploaded) => self.uploaded = Some((key, uploaded)),
+                Err(why) => {
+                    self.refused.set(key, why.to_string());
+                    self.source = None;
+                    return;
+                }
+            }
         }
         let (width, height) = (
             pixels(paint.size.x, pixels_per_point),
@@ -94,7 +150,11 @@ impl Viewport {
             .as_ref()
             .is_none_or(|target| target.size() != (width, height))
         {
-            self.target = self.renderer.target(width, height).ok();
+            self.target = None;
+            match self.renderer.target(width, height) {
+                Ok(target) => self.target = Some(target),
+                Err(why) => self.refused.set(key, why.to_string()),
+            }
             self.source = self
                 .target
                 .as_ref()
@@ -254,8 +314,16 @@ fn canvas(
     drawing: &Drawing,
     ui: &mut Ui,
 ) -> Option<Click> {
-    if let Drawing::Unavailable(why) = drawing {
-        ui.label(format!("Not drawn: {why}"));
+    match drawing {
+        Drawing::Unavailable(why) => {
+            ui.label(format!("Not drawn: {why}"));
+        }
+        Drawing::Device(device) => {
+            if let Some(why) = device.refused.of(mesh_key(&mesh)) {
+                ui.label(format!("Refused: {why}"));
+                return None;
+            }
+        }
     }
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D view"));
@@ -271,7 +339,7 @@ fn canvas(
             cursor,
             aspect: rect.width() / rect.height(),
         });
-    if steer::apply(orbit, &steer, mesh.bounds) == Moving::Flying {
+    if steer::apply(orbit, &steer, mesh.framing()) == Moving::Flying {
         ui.ctx().request_repaint();
     }
     if matches!(drawing, Drawing::Device(_)) && rect.is_positive() {
@@ -382,7 +450,7 @@ fn controls(look: &mut ddon_render::Look, mesh: &Mesh, ui: &mut Ui) -> Option<Or
     let mut framed = None;
     ui.horizontal(|ui| {
         if ui.button("Frame all").clicked() {
-            framed = Some(Orbit::framing(mesh.bounds));
+            framed = Some(Orbit::fitting(mesh.framing()));
         }
         let mut wireframe = look.fill == Fill::Edges;
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {

@@ -443,7 +443,7 @@ impl State {
             }
             Message::Mesh(selection, mesh) if selection == self.selection => {
                 self.orbit = match &mesh {
-                    Some(Ok(mesh)) => Some(Orbit::framing(mesh.bounds)),
+                    Some(Ok(mesh)) => Some(Orbit::fitting(mesh.framing())),
                     Some(Err(_)) | None => None,
                 };
                 self.mesh = Asked::Built(mesh);

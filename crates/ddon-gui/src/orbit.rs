@@ -17,11 +17,32 @@ pub struct Orbit {
     pub pitch: f32,
     /// The distance from the target.
     pub distance: f32,
-    /// The radius of the sphere framed, which bounds the zoom and the depth range.
+    /// The radius of the sphere framed, which bounds the zoom.
     pub radius: f32,
-    /// The box the target stays in: the framed bounds grown by [`Orbit::MARGIN`] radii on
-    /// each side.
+    /// The radius of the whole mesh's sphere, which bounds the depth range.
+    pub extent: f32,
+    /// The box the target stays in: the whole mesh's bounds grown by [`Orbit::MARGIN`] of
+    /// its radii on each side.
     pub limit: Bounds,
+}
+
+/// What a camera frames: a part of a mesh, and the whole mesh it stays within.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Framing {
+    /// The box fitted to the view.
+    pub framed: Bounds,
+    /// The box holding every vertex.
+    pub whole: Bounds,
+}
+
+impl Framing {
+    /// The framing of every vertex of `bounds`.
+    pub const fn whole(bounds: Bounds) -> Self {
+        Self {
+            framed: bounds,
+            whole: bounds,
+        }
+    }
 }
 
 impl Orbit {
@@ -37,20 +58,29 @@ impl Orbit {
     /// The orbit that frames `bounds` from the direction a fitted camera looks from, in a
     /// square view.
     pub fn framing(bounds: Bounds) -> Self {
-        let fitted = Camera::fit(bounds, 1.0);
+        Self::fitting(Framing::whole(bounds))
+    }
+
+    /// The orbit that frames `framing`'s framed box from the direction a fitted camera looks
+    /// from, in a square view, its target kept within the whole box.
+    pub fn fitting(framing: Framing) -> Self {
+        let Framing { framed, whole } = framing;
+        let fitted = Camera::fit(framed, 1.0);
         let offset = fitted.eye - fitted.target;
         let distance = offset.length();
-        let radius = bounds.radius().max(1.0e-3);
-        let margin = Vec3::splat(radius * Self::MARGIN);
+        let radius = framed.radius().max(1.0e-3);
+        let extent = whole.radius().max(radius);
+        let margin = Vec3::splat(extent * Self::MARGIN);
         Self {
             target: fitted.target,
             yaw: offset.x.atan2(offset.z),
             pitch: (offset.y / distance).asin(),
             distance,
             radius,
+            extent,
             limit: Bounds {
-                min: bounds.min - margin,
-                max: bounds.max + margin,
+                min: whole.min - margin,
+                max: whole.max + margin,
             },
         }
     }
@@ -109,10 +139,10 @@ impl Orbit {
     }
 
     /// The camera in a view of `aspect` (width over height), its depth range holding the
-    /// framed sphere wherever the target has moved to.
+    /// whole mesh's sphere wherever the target has moved to.
     pub fn camera(&self, aspect: f32) -> Camera {
         let aspect = valid_aspect(aspect);
-        let reach = self.radius * 1.05 + (self.target - self.limit.center()).length();
+        let reach = self.extent * 1.05 + (self.target - self.limit.center()).length();
         Camera {
             eye: self.eye(),
             target: self.target,

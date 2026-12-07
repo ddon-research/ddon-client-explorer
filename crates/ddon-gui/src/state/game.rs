@@ -43,6 +43,8 @@ pub struct StageView {
     stale: bool,
     /// Whether a job combines the mesh.
     combining: bool,
+    /// Whether the camera framed the stage's ground, its scroll collision built.
+    grounded: bool,
 }
 
 /// The Objects pane's state.
@@ -238,10 +240,14 @@ impl State {
                     && let Some(stage) = &mut self.game.stage
                 {
                     stage.combining = false;
-                    if stage.orbit.is_none()
-                        && let Ok(mesh) = &mesh
+                    // The camera frames the stage once, and again when its ground is first
+                    // built.
+                    let grounded = stage_scene::ground(&stage.plan).is_some();
+                    if let Ok(mesh) = &mesh
+                        && (stage.orbit.is_none() || (grounded && !stage.grounded))
                     {
-                        stage.orbit = Some(Orbit::framing(mesh.bounds));
+                        stage.orbit = Some(Orbit::fitting(mesh.framing()));
+                        stage.grounded = grounded;
                     }
                     stage.mesh = Some(mesh);
                 }
@@ -271,12 +277,14 @@ impl State {
             asked: BTreeSet::new(),
             stale: true,
             combining: false,
+            grounded: false,
         });
         self.build_layers();
     }
 
-    /// Builds the files of each layer shown whose files are not asked for yet, a layer at a
-    /// time, each file sent as it is built.
+    /// Builds the files of each layer shown whose files are not asked for yet, and the scroll
+    /// collision's for the ground the camera frames, a layer at a time, each file sent as it
+    /// is built.
     fn build_layers(&mut self) {
         let Some(records) = self.records.clone() else {
             return;
@@ -284,11 +292,12 @@ impl State {
         let Some(stage) = &mut self.game.stage else {
             return;
         };
-        let wanted: Vec<Layer> = stage
+        let wanted: BTreeSet<Layer> = stage
             .showing
             .layers
             .iter()
             .copied()
+            .chain([Layer::ScrollCollision])
             .filter(|layer| !stage.asked.contains(layer))
             .collect();
         let mut jobs = Vec::new();

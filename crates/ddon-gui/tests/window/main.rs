@@ -19,6 +19,7 @@ mod pick;
 mod picture;
 mod reads;
 mod sound;
+mod stage_drawn;
 mod steer;
 mod tabs;
 mod translation;

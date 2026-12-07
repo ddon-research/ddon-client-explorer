@@ -76,16 +76,49 @@ impl Renderer {
     ///
     /// # Errors
     ///
-    /// The device refused the one-pixel texture a material without one reads.
+    /// The device refused the one-pixel texture a material without one reads, or ran out of
+    /// memory.
     pub fn upload(&self, scene: &Scene) -> Result<Uploaded, RenderError> {
+        // The images go first, the largest part: where they leave the device short of memory,
+        // the triangles are not put on it.
+        let textures = self.within_memory(|| {
+            Ok(scene
+                .images
+                .iter()
+                .map(|image| self.texture(image))
+                .collect::<Vec<_>>())
+        })?;
+        self.within_memory(|| self.upload_with(scene, &textures))
+    }
+
+    /// `make`'s result, or the device's error where it ran out of memory while `make` ran.
+    fn within_memory<T>(
+        &self,
+        make: impl FnOnce() -> Result<T, RenderError>,
+    ) -> Result<T, RenderError> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let made = make();
+        match now(scope.pop()) {
+            Some(Some(error)) => {
+                // What was made is let go, and the writes queued for it are sent and waited
+                // for, so the device frees their memory at once.
+                drop(made);
+                self.queue.submit([]);
+                let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+                Err(RenderError::OutOfMemory(error.to_string()))
+            }
+            _ => made,
+        }
+    }
+
+    fn upload_with(
+        &self,
+        scene: &Scene,
+        textures: &[Option<TextureView>],
+    ) -> Result<Uploaded, RenderError> {
         let white = self
             .white()
             .ok_or_else(|| RenderError::Device("a one-pixel texture was refused".to_owned()))?;
-        let textures: Vec<_> = scene
-            .images
-            .iter()
-            .map(|image| self.texture(image))
-            .collect();
         let meshes = scene
             .draws
             .iter()
@@ -117,7 +150,7 @@ impl Renderer {
             surfaces: scene
                 .materials
                 .iter()
-                .map(|material| self.surface(material, &textures, &white))
+                .map(|material| self.surface(material, textures, &white))
                 .collect(),
             meshes,
         })
@@ -127,12 +160,16 @@ impl Renderer {
     ///
     /// # Errors
     ///
-    /// The size is zero or past the device's largest texture.
+    /// The size is zero or past the device's largest texture, or the device ran out of memory.
     pub fn target(&self, width: u32, height: u32) -> Result<Target, RenderError> {
         check_size(self, width, height)?;
+        self.within_memory(|| Ok(self.target_unscoped(width, height)))
+    }
+
+    fn target_unscoped(&self, width: u32, height: u32) -> Target {
         let default = wgpu::TextureViewDescriptor::default();
         let resolved = self.texture_target(width, height, COLOR, 1);
-        Ok(Target {
+        Target {
             width,
             height,
             color: self
@@ -143,7 +180,7 @@ impl Renderer {
                 .create_view(&default),
             resolved_view: resolved.create_view(&default),
             resolved,
-        })
+        }
     }
 
     /// One frame of `uploaded` as `shot` shows it, encoded into `encoder` to draw into

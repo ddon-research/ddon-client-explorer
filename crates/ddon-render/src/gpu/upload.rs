@@ -2,7 +2,6 @@
 
 use super::Renderer;
 use crate::scene::{Alpha, Draw, Image, Material, Sampler, Wrap};
-use wgpu::util::DeviceExt;
 use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureView};
 
 /// An image's mip chain: the image, then each half the size of the one before, down to a
@@ -208,13 +207,21 @@ impl Renderer {
         self.buffer(&bytes, BufferUsages::UNIFORM)
     }
 
+    /// A buffer holding `contents`, padded to a whole number of the copy's words. It is
+    /// written through the queue, which reports a buffer the device could not make to the
+    /// error scope instead of failing at once.
     fn buffer(&self, contents: &[u8], usage: BufferUsages) -> Buffer {
-        self.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("ddon-render"),
-                contents,
-                usage,
-            })
+        let align = usize::try_from(wgpu::COPY_BUFFER_ALIGNMENT).unwrap_or(4);
+        let mut padded = contents.to_vec();
+        padded.resize(contents.len().next_multiple_of(align).max(align), 0);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ddon-render"),
+            size: u64::try_from(padded.len()).unwrap_or(u64::MAX),
+            usage: usage | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&buffer, 0, &padded);
+        buffer
     }
 
     fn sampler(&self, sampler: Sampler) -> wgpu::Sampler {
