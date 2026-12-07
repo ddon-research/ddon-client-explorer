@@ -207,7 +207,7 @@ fn read_part<R: Read + Seek>(
         ));
     }
     let rest = width - vertices_end;
-    if rest % wide(INDEX_WIDTH) != 0 {
+    if !rest.is_multiple_of(wide(INDEX_WIDTH)) {
         return Err(refused(
             pos,
             Error::Invalid {
