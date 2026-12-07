@@ -5867,12 +5867,12 @@ pub ddon_schema::navigation::Warning::Vertex::index: i32
 pub ddon_schema::navigation::Warning::Vertex::node: usize
 pub struct ddon_schema::navigation::Area
 pub ddon_schema::navigation::Area::attribute: u32
-pub ddon_schema::navigation::Area::children: alloc::vec::Vec<u8>
+pub ddon_schema::navigation::Area::children: alloc::vec::Vec<ddon_schema::navigation::AreaEntry>
 pub ddon_schema::navigation::Area::first_index: u16
 pub ddon_schema::navigation::Area::geometries: alloc::vec::Vec<ddon_schema::navigation::Geometry>
 pub ddon_schema::navigation::Area::id: u16
 pub ddon_schema::navigation::Area::last_index: u16
-pub ddon_schema::navigation::Area::links: alloc::vec::Vec<u8>
+pub ddon_schema::navigation::Area::links: alloc::vec::Vec<ddon_schema::navigation::AreaEntry>
 pub ddon_schema::navigation::Area::name: ddon_schema_api::Text
 pub ddon_schema::navigation::Area::parent_id: i16
 impl binrw::meta::ReadEndian for ddon_schema::navigation::Area
@@ -5881,6 +5881,11 @@ impl binrw::meta::WriteEndian for ddon_schema::navigation::Area
 pub const ddon_schema::navigation::Area::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::navigation::Area
 pub fn ddon_schema::navigation::Area::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::navigation::AreaEntry(pub u8)
+impl binrw::meta::ReadEndian for ddon_schema::navigation::AreaEntry
+pub const ddon_schema::navigation::AreaEntry::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::navigation::AreaEntry
+pub const ddon_schema::navigation::AreaEntry::ENDIAN: binrw::meta::EndianKind
 pub struct ddon_schema::navigation::LinkInfo
 pub ddon_schema::navigation::LinkInfo::attribute: u32
 pub ddon_schema::navigation::LinkInfo::height: f32
@@ -9946,24 +9951,52 @@ pub const ddon_schema::swing_model::SwingModel::VERSIONS: &'static [ddon_schema_
 pub fn ddon_schema::swing_model::SwingModel::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::swing_model::SwingModel::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::swing_model::SwingModel::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::swing_model::SwingVertices
+pub ddon_schema::swing_model::SwingVertices::HighPrecision(alloc::vec::Vec<ddon_schema::swing_model::SwingVertexHp>)
+pub ddon_schema::swing_model::SwingVertices::Standard(alloc::vec::Vec<ddon_schema::swing_model::SwingVertex>)
+pub struct ddon_schema::swing_model::QuantInfo
+pub ddon_schema::swing_model::QuantInfo::bit26: bool
+pub ddon_schema::swing_model::QuantInfo::default_constants: bool
+pub ddon_schema::swing_model::QuantInfo::high: u8
+pub ddon_schema::swing_model::QuantInfo::low: u16
+pub ddon_schema::swing_model::QuantInfo::quant_offset: ddon_schema::sky::Vector3
+pub ddon_schema::swing_model::QuantInfo::quant_scale: ddon_schema::sky::Vector3
+pub ddon_schema::swing_model::QuantInfo::shader_variant: bool
+pub ddon_schema::swing_model::QuantInfo::stride: u8
+pub ddon_schema::swing_model::QuantInfo::swing_shader: bool
+pub ddon_schema::swing_model::QuantInfo::vertex_base: u32
+impl binrw::meta::ReadEndian for ddon_schema::swing_model::QuantInfo
+pub const ddon_schema::swing_model::QuantInfo::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::swing_model::QuantInfo
+pub const ddon_schema::swing_model::QuantInfo::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::swing_model::QuantInfo
+pub fn ddon_schema::swing_model::QuantInfo::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::swing_model::Swing
 pub ddon_schema::swing_model::Swing::adjust_normal_tangent: u8
 pub ddon_schema::swing_model::Swing::adjust_position: u8
 pub ddon_schema::swing_model::Swing::dummy: u16
 pub ddon_schema::swing_model::Swing::frequency_factor: ddon_schema::tbl2::types::F32
 pub ddon_schema::swing_model::Swing::high_precision_mode: u8
-pub ddon_schema::swing_model::Swing::prim_count: u32
-pub ddon_schema::swing_model::Swing::prim_quant_info: ddon_schema_api::core::payload::Payload
+pub ddon_schema::swing_model::Swing::prim_quant_info: alloc::vec::Vec<ddon_schema::swing_model::QuantInfo>
 pub ddon_schema::swing_model::Swing::swing_mode: u32
 pub ddon_schema::swing_model::Swing::use_world_position: u8
-pub ddon_schema::swing_model::Swing::vertices: ddon_schema_api::core::payload::SizedPayload
+pub ddon_schema::swing_model::Swing::vertices: ddon_schema::swing_model::SwingVertices
 impl binrw::meta::ReadEndian for ddon_schema::swing_model::Swing
 pub const ddon_schema::swing_model::Swing::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::swing_model::Swing
 pub const ddon_schema::swing_model::Swing::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::swing_model::Swing
 pub fn ddon_schema::swing_model::Swing::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::swing_model::SwingVertex
+pub ddon_schema::swing_model::SwingVertex::origin: [ddon_schema::swing_model::U8n; 3]
+pub ddon_schema::swing_model::SwingVertex::weight: ddon_schema::swing_model::U8n
+pub struct ddon_schema::swing_model::SwingVertexHp
+pub ddon_schema::swing_model::SwingVertexHp::origin: [i16; 3]
+pub ddon_schema::swing_model::SwingVertexHp::weight: i16
+pub struct ddon_schema::swing_model::U8n(pub u8)
 pub const ddon_schema::swing_model::QUANT_INFO_WIDTH: u32
+pub const ddon_schema::swing_model::VERTEX_LAYOUT: ddon_schema_api::Error
+pub const ddon_schema::swing_model::VERTEX_SIZE: ddon_schema_api::Error
 pub mod ddon_schema::tbl2
 pub mod ddon_schema::tbl2::types
 pub struct ddon_schema::tbl2::types::Array<T, const N: usize>(pub [T; N])
@@ -18591,6 +18624,8 @@ pub ddon_schema::zone::Zone::Unknown
 pub ddon_schema::zone::Zone::Unknown::bytes: ddon_schema_api::core::binary::Rest
 pub ddon_schema::zone::Zone::Unknown::version: u32
 pub ddon_schema::zone::Zone::V2016020100(ddon_schema::zone::ZoneData)
+impl ddon_schema::zone::Zone
+pub fn ddon_schema::zone::Zone::graphs(&self) -> alloc::vec::Vec<&ddon_schema::xfs::Xfs>
 impl binrw::meta::ReadEndian for ddon_schema::zone::Zone
 pub const ddon_schema::zone::Zone::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::zone::Zone

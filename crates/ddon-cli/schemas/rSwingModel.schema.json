@@ -298,11 +298,6 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "SizedPayload": {
-      "contentEncoding": "base64",
-      "description": "A buffer a load copies whole after reading its size: a `u32` length in bytes and that many\nbytes, kept as the file holds them. The writer computes the length from the bytes it holds.",
-      "type": "string"
-    },
     "Swing": {
       "additionalProperties": false,
       "description": "Version 3805's members, in the load's order.",
@@ -367,20 +362,20 @@
           "type": "integer"
         },
         "vertices": {
-          "$ref": "#/$defs/SizedPayload",
-          "description": "`mpVertexBuffer`'s content, after its size in bytes."
+          "$ref": "#/$defs/SwingVertices",
+          "description": "`mpVertexBuffer`'s vertices, in the layout `mHighPrecisionMode` names."
         }
       },
       "required": [
         "dummy",
         "prim_quant_info",
-        "vertices",
         "swing_mode",
         "frequency_factor",
         "high_precision_mode",
         "adjust_position",
         "adjust_normal_tangent",
-        "use_world_position"
+        "use_world_position",
+        "vertices"
       ],
       "type": "object"
     },
@@ -431,6 +426,97 @@
         }
       ]
     },
+    "SwingVertex": {
+      "additionalProperties": false,
+      "description": "A vertex of `IASwing`: 4 bytes.",
+      "properties": {
+        "origin": {
+          "description": "`SWING_ORIGIN`: three `IEF_U8N` at 0.",
+          "items": {
+            "$ref": "#/$defs/U8n"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "weight": {
+          "$ref": "#/$defs/U8n",
+          "description": "`SWING_WEIGHT`: one `IEF_U8N` at 3."
+        }
+      },
+      "required": [
+        "origin",
+        "weight"
+      ],
+      "type": "object"
+    },
+    "SwingVertexHp": {
+      "additionalProperties": false,
+      "description": "A vertex of `IASwingHighPrecision`: 8 bytes.",
+      "properties": {
+        "origin": {
+          "description": "`SWING_ORIGIN`: three `IEF_S16N` at 0.",
+          "items": {
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "weight": {
+          "description": "`SWING_WEIGHT`: one `IEF_S16N` at 6.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "origin",
+        "weight"
+      ],
+      "type": "object"
+    },
+    "SwingVertices": {
+      "description": "The swing streams' vertices, in one input layout for the whole buffer.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`IASwing`, for `mHighPrecisionMode` 0.",
+          "properties": {
+            "standard": {
+              "items": {
+                "$ref": "#/$defs/SwingVertex"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "standard"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`IASwingHighPrecision`, for another `mHighPrecisionMode`.",
+          "properties": {
+            "high_precision": {
+              "items": {
+                "$ref": "#/$defs/SwingVertexHp"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "high_precision"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Text": {
       "anyOf": [
         {
@@ -449,6 +535,13 @@
         }
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "U8n": {
+      "description": "An `IEF_U8N` component: a `u8` the input assembler reads as the value over 255.",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
