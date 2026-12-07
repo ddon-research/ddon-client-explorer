@@ -2046,11 +2046,38 @@ pub const ddon_schema::effect_strip::EffectStrip::VERSIONS: &'static [ddon_schem
 pub fn ddon_schema::effect_strip::EffectStrip::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::effect_strip::EffectStrip::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::effect_strip::EffectStrip::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub struct ddon_schema::effect_strip::IndexParam
+pub ddon_schema::effect_strip::IndexParam::vertices: [u16; 3]
+pub ddon_schema::effect_strip::IndexParam::word_6: u16
+impl binrw::meta::ReadEndian for ddon_schema::effect_strip::IndexParam
+pub const ddon_schema::effect_strip::IndexParam::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_strip::IndexParam
+pub const ddon_schema::effect_strip::IndexParam::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::effect_strip::IndexParam
+pub fn ddon_schema::effect_strip::IndexParam::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::effect_strip::PartParam
+pub ddon_schema::effect_strip::PartParam::indices: alloc::vec::Vec<ddon_schema::effect_strip::IndexParam>
+pub ddon_schema::effect_strip::PartParam::vertices: alloc::vec::Vec<ddon_schema::effect_strip::VertexParam>
+pub ddon_schema::effect_strip::PartParam::word_4: u32
+pub struct ddon_schema::effect_strip::Parts(pub alloc::vec::Vec<ddon_schema::effect_strip::PartParam>)
+impl ddon_schema::effect_strip::Parts
+pub fn ddon_schema::effect_strip::Parts::size(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_strip::Parts
+pub type ddon_schema::effect_strip::Parts::Args<'a> = ddon_schema::effect_strip::PartsArgs
+pub fn ddon_schema::effect_strip::Parts::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema::effect_strip::PartsArgs) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_strip::Parts
+pub type ddon_schema::effect_strip::Parts::Args<'a> = ()
+pub fn ddon_schema::effect_strip::Parts::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::fields::FieldType for ddon_schema::effect_strip::Parts
+pub fn ddon_schema::effect_strip::Parts::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::effect_strip::Parts::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::effect_strip::PartsArgs
+pub ddon_schema::effect_strip::PartsArgs::buff_size: u32
+pub ddon_schema::effect_strip::PartsArgs::parts_num: u32
 pub struct ddon_schema::effect_strip::Strip
 pub ddon_schema::effect_strip::Strip::header_320c: u32
 pub ddon_schema::effect_strip::Strip::joint_num: u32
-pub ddon_schema::effect_strip::Strip::params: alloc::vec::Vec<u8>
-pub ddon_schema::effect_strip::Strip::parts_num: u32
+pub ddon_schema::effect_strip::Strip::params: ddon_schema::effect_strip::Parts
 pub ddon_schema::effect_strip::Strip::total_index_num: u32
 pub ddon_schema::effect_strip::Strip::total_vertex_num: u32
 impl binrw::meta::ReadEndian for ddon_schema::effect_strip::Strip
@@ -2059,6 +2086,17 @@ impl binrw::meta::WriteEndian for ddon_schema::effect_strip::Strip
 pub const ddon_schema::effect_strip::Strip::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::effect_strip::Strip
 pub fn ddon_schema::effect_strip::Strip::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::effect_strip::VertexParam
+pub ddon_schema::effect_strip::VertexParam::joints: [u8; 4]
+pub ddon_schema::effect_strip::VertexParam::normal: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+pub ddon_schema::effect_strip::VertexParam::position: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+pub ddon_schema::effect_strip::VertexParam::weights: [u8; 4]
+impl binrw::meta::ReadEndian for ddon_schema::effect_strip::VertexParam
+pub const ddon_schema::effect_strip::VertexParam::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_strip::VertexParam
+pub const ddon_schema::effect_strip::VertexParam::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::effect_strip::VertexParam
+pub fn ddon_schema::effect_strip::VertexParam::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub mod ddon_schema::emote_group
 pub enum ddon_schema::emote_group::EmoteGroup
 pub ddon_schema::emote_group::EmoteGroup::Unknown
