@@ -409,10 +409,25 @@ const fn key(key: String) -> At {
     At::Key(Text::Utf8(key))
 }
 
-/// A message file's messages and its keys' indices.
+/// A message file's messages, its keys' indices, and each index's first key.
 struct Gmd {
     messages: Vec<Text>,
     keys: HashMap<Text, u32>,
+    names: HashMap<u32, Text>,
+}
+
+/// A message that names a value: its file, its index and key in it, and its text, which may be
+/// empty.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Message {
+    /// The message file, its path in the client folder.
+    pub gmd: String,
+    /// The message's index in the file's messages.
+    pub index: u32,
+    /// The first key the file's index lists for the message, where it lists one.
+    pub key: Option<Text>,
+    /// The message's text in the client.
+    pub text: Text,
 }
 
 /// A read once per key, shared by the threads that ask for it: `None` when its file is absent
@@ -613,6 +628,51 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         })
     }
 
+    /// The message that names `value` of `kind`, found as [`enrich`](Self::enrich) finds it,
+    /// its text empty or not; `None` where no table has the value, the file is absent or has no
+    /// such message, or `kind` is one a rule alone looks up ([`NameKind::Message`],
+    /// [`NameKind::Enum`], [`NameKind::Resource`]).
+    pub fn message(&self, kind: NameKind, value: u32) -> Option<Message> {
+        let (gmd, at) = self.locate(kind, value)?;
+        self.message_at(gmd, at)
+    }
+
+    /// Message `index` of the message file at `gmd`, its text empty or not.
+    pub fn message_in(&self, gmd: &str, index: u32) -> Option<Message> {
+        self.message_at(gmd.to_owned(), At::Index(index))
+    }
+
+    /// The keys of the message file at `gmd`, each with its message's index, in the keys'
+    /// order; empty where the file is absent.
+    pub fn keys(&self, gmd: &str) -> Vec<(Text, u32)> {
+        let Some(messages) = self.gmd(gmd) else {
+            return Vec::new();
+        };
+        let mut keys: Vec<(Text, u32)> = messages
+            .keys
+            .iter()
+            .map(|(key, index)| (key.clone(), *index))
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    /// The message of `gmd` at `at`.
+    fn message_at(&self, gmd: String, at: At) -> Option<Message> {
+        let messages = self.gmd(&gmd)?;
+        let index = match at {
+            At::Index(index) => index,
+            At::Key(key) => *messages.keys.get(&key)?,
+        };
+        let text = messages.messages.get(usize::try_from(index).ok()?)?.clone();
+        Some(Message {
+            key: messages.names.get(&index).cloned(),
+            gmd,
+            index,
+            text,
+        })
+    }
+
     /// `table`'s numbers by value, the first pair's where two share a value.
     fn table(&self, table: Table) -> Option<Arc<HashMap<u32, u32>>> {
         cell(&self.tables, table)
@@ -636,12 +696,17 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                     return None;
                 };
                 let mut keys = HashMap::new();
+                let mut names = HashMap::new();
                 for index in package.indices {
+                    names
+                        .entry(index.index)
+                        .or_insert_with(|| index.name.clone());
                     keys.entry(index.name).or_insert(index.index);
                 }
                 Some(Arc::new(Gmd {
                     messages: package.messages,
                     keys,
+                    names,
                 }))
             })
             .clone()
