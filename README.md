@@ -29,6 +29,10 @@ client folder it is the milestone run, about an hour.
 Each class's document has a JSON Schema in `crates/ddon-cli/schemas/<class>.schema.json`, for an
 editor to check a document as it is written; `cargo xtask schemas` writes them.
 
+The documentation site (`docs/`: a user manual and a developer guide) is checked and built by
+`bash tools/docs/check.sh`: `cargo xtask site` checks its diagrams, glossary and links, then
+Zensical builds it, run through `uv` from `tools/docs`.
+
 For whoever maintains the client docs, `cargo xtask docs-check --docs <docs> [--sources <data>]
 [--json] [<class>…]` compares each class's field table with the docs' class pages and the
 headers they name, and lists each disagreement with the side the header supports.

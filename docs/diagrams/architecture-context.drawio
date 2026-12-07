@@ -1,0 +1,74 @@
+<mxfile>
+  <diagram id="architecture-context" name="Context">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- developers/architecture/context.md: the system and its neighbours. -->
+        <mxCell id="explorer" value="ddon-client-explorer&lt;br&gt;the CLI, the window, the library" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="300" y="150" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="player" value="A player or modder" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="0" y="20" width="170" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="dev" value="A developer&lt;br&gt;(a server, a tool)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="640" y="20" width="170" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="client" value="The client folder&lt;br&gt;archives (.arc), loose files" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="160" width="170" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="editors" value="Editors&lt;br&gt;Blender, image, audio, text" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="0" y="300" width="170" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="exports" value="Exports&lt;br&gt;documents, glTF, PNG, WAV, FLAC, BMFont" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="300" y="300" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="server" value="A game server&lt;br&gt;the catalogue, the names" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="640" y="160" width="170" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="datasite" value="The client data site&lt;br&gt;formats, classes, features" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="640" y="300" width="170" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="commands, the window" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="player" target="explorer">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="links the crates" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="dev" target="explorer">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="reads; mod build writes copies" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="client" target="explorer">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="export / import" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="explorer" target="exports">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="edit" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="editors" target="exports">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="catalog export, names export" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="explorer" target="server">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e7" value="each layout cites its page" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;" edge="1" parent="1" source="explorer" target="datasite">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
+          <mxGeometry x="880" y="140" width="230" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-application" value="the system" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="30" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-external" value="a person or another system" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="60" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-data" value="files" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="90" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-dashed" value="documents (no data flow)" style="endArrow=block;endFill=1;html=1;fontSize=10;dashed=1;labelBackgroundColor=default;" edge="1" parent="legend">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="10" y="132" as="sourcePoint"/>
+            <mxPoint x="220" y="132" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

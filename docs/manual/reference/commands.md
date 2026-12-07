@@ -1,0 +1,89 @@
+# Commands
+
+Every command of `ddon-client-explorer`, by what it works on. `ddon-client-explorer <command> --help` prints a command's options in full; this page says what each command is for and what it writes. The meaning of a file kind or a value is on the [client data site](https://ddon-research.github.io/ddon-data-s2/).
+
+## The client folder
+
+Most commands read the [client folder](../../reference/glossary.md#client-folder): from an argument where the command takes one, else from the `DDON_CLIENT_DIR` variable. Either the native folder (`nativePC`) or the `rom` folder in it works. The explorer never writes into it.
+
+The option `--client-build <build>`, before or after the command, names the [client build](../../reference/glossary.md#client-build) the files are of (`02030004`); a run is refused where it disagrees with the client folder's own.
+
+| Command | What it does |
+| --- | --- |
+| `client [--dir <folder>]` | Prints the client folder a run would read, or why there is none. |
+| `layouts` | Prints the [layouts](../../reference/glossary.md#layout) every reader and writer takes: `pc` and `ps4`. |
+| `index [--dir <folder>] [--cache <file> [--rescan]]` | Lists every archive's table, reading only each archive's first bytes: the archives, their entries, and each file extension no class reads with its count. `--cache` keeps the tables in a file and rereads only the archives that changed. |
+| `verify <folder> [--layout pc\|ps4] [--recompress] [--entries]` | Reads, writes back and compares every known file and archive under the folder, and exits 1 when one does not come back the same. `--entries` also reads every archive entry by its class. |
+
+## Archives
+
+| Command | What it does |
+| --- | --- |
+| `extract <rom\|arc> <out> [--filter <glob>]` | Writes every entry of each [archive](../../reference/glossary.md#archive), one folder per archive, and beside each folder its manifest (`<archive>.arc.json`), which `pack` needs. |
+| `pack <folder> --manifest <arc.json> --out <arc>` | Writes an archive from an extracted folder and its manifest: the same bytes for an unchanged folder; an edited file compressed afresh. |
+| `replace <arc> <entry> <file> --out <arc>` | Writes a copy of an archive with one entry's content replaced, under its own cipher. |
+
+## Documents
+
+| Command | What it does |
+| --- | --- |
+| `export <in…> --to json\|yaml --out <dir> [--enrich <rom> [--translation <csv>]]` | Writes each file of a known class as a [document](../../reference/glossary.md#document) naming its class and layout. `--enrich` adds, beside each stage, quest, item, NPC, enemy, job and place number, the name the game shows for it; the import ignores those names. |
+| `import <in…> --out <dir>` | Writes each document back to its file, byte for byte. |
+| `check <in…> [--layout pc\|ps4]` | Writes each document in memory only and reports each problem with its place in the document, including a value the game's load would not take. Exits 1 on any. |
+| `fields [<class>…] [--format json\|md] [--edits]` | Prints each class's field table: each field's name, type, offset and width in both layouts. `--edits` prints the [edit ledger](../../reference/glossary.md#edit-ledger) instead ([Check which classes can be edited](../how-to/check-editable-classes.md)). |
+
+## Mods
+
+A [mod](../../reference/glossary.md#mod) is a folder of edited files and its manifest `mod.json` ([your first edit](../tutorials/first-edit.md#5-write-the-mods-manifest-and-build-the-archive) writes one).
+
+| Command | What it does |
+| --- | --- |
+| `mod build <mod> --client <rom> [--effect <mfx>] --out <dir>` | Reads each edited file through its import (a document, a glTF model, motion or camera list with its sidecar, or a PNG of a texture), checks the client's entry against the manifest's SHA-256, and writes each edited archive into `<dir>`. Writes nothing when anything is wrong. |
+| `mod check <mod> <dir> --client <rom> [tolerances]` | Checks the archives `mod build` wrote: each edited entry against its file (a model's vertices within 0.01 cm, a motion's rotations within 0.5 degrees, a texture's texels within 32 of 255, a document by its bytes), and every other entry against the client's, byte for byte. |
+| `mod diff <arc\|dir> --base <rom> --out <mod> --client-build <build> [--to json\|yaml]` | Writes the mod that rebuilds edited archives: each entry that differs from the client's as a document, and the manifest. |
+
+## Textures, fonts and sounds
+
+| Command | What it does |
+| --- | --- |
+| `texture <in…> --to dds\|png [--coverage colour\|alpha] --out <dir>` | Converts textures to DDS, or one level to PNG with a record of its pixels' hash beside it. |
+| `texture <dds\|png…> --from dds\|png --like <tex> --out <tex>` | Writes a texture with its pixels from a DDS or from PNG files; a PNG still equal to its recorded hash gives back the original's bytes. |
+| `font export <gfd> --out <dir>` / `font import <fnt> --sidecar <ddon.json> --out <gfd>` | A GUI font as an AngelCode BMFont with PNG pages, and back. The launcher's browser fonts (`.bft`) export and import the same way. |
+| `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves (`.xsew`) and streams (`.sngw`) to WAV or FLAC. |
+| `sound import <wav\|flac\|ogg> --like <original> --out <file>` | Writes a sound back in the original's format, keeping its chunks and key ([Replace a sound](../how-to/replace-a-sound.md)). |
+
+## Models, scenes and animation
+
+| Command | What it does |
+| --- | --- |
+| `model export <mod> [--client [<folder>]] [--strict \| --strict-applied] --out <gltf\|glb>` | Writes a model as glTF 2.0 with its skeleton, materials and textures, and a [sidecar](../../reference/glossary.md#sidecar). With `--client`, finds what the model needs in the client's archives and ends with a [completeness](../../reference/glossary.md#completeness) line ([Export a model to glTF](../how-to/export-a-model.md)). |
+| `model import <gltf\|glb> --sidecar <ddon.json> --out <mod>` | Builds the model again, byte for byte where nothing was edited, with a `note` line for each change beyond the document's values. |
+| `render <mod\|gltf\|glb> --out <png> [--size N]` | Draws a model into a PNG image, through a camera fitted to it. |
+| `motion export <lmt…> --model <gltf\|glb\|none> --out <gltf\|glb>` / `motion import` | Motion lists as glTF animations on a model's skeleton, and back. |
+| `camera export <lcm…> --out <gltf\|glb>` / `camera import` | Camera lists as animated glTF cameras, and back. |
+| `collision export <sbc\|col> --out <gltf\|glb>` | A collision mesh as glTF, a colour per collision material. |
+| `stage deps <number>` / `stage export <number> --out <dir>` / `stage import <scene.gltf> --out <mod>` | A stage's dependency tree; the stage as one glTF scene of its scenery, objects and collision; and an edited scene back as a mod (objects moved, turned or scaled). |
+| `npc export <id> [--look <n>] --out <dir>` | A non-player character as the game draws one of its looks: each model, and one scene that puts them together. |
+| `enemy export <id> [--montage <n>] --out <dir>` | An enemy as the game draws it when it appears, with its motions. |
+
+## Screens, events and shaders
+
+| Command | What it does |
+| --- | --- |
+| `gui deps <path>` / `gui render <path> --out <png>` | A screen's dependency tree (textures, fonts, messages, included screens), and the screen drawn at one frame, with a report of what was drawn. |
+| `event list` | Lists the client's events and whether each one's archive is there. |
+| `shader extract <spkg> --out <dir>` / `shader pack` / `shader replace` | A shader package's programs as files, and back. |
+| `shader hlsl <spkg> --out <dir>` / `shader naga <spkg>` | The programs decompiled to HLSL, or translated and validated as WGSL. |
+
+## For a game server
+
+| Command | What it does |
+| --- | --- |
+| `catalog export <native> --out <dir> [--check]` | Writes the [catalogue](../../reference/glossary.md#catalogue), the client's static tables, as one JSON file per table and `manifest.json`; `--check` compares a written catalogue with the client by value. |
+| `names export <native> --out <dir> [--check]` / `names compare <expected> <found>` | Writes the [names table](../../reference/glossary.md#names-table) `names.tsv`, or compares two of them. |
+
+[Export the catalogue and names for a server](../../developers/how-to/server-catalogue.md) shows both in use.
+
+## Exit codes
+
+A command exits 0 when it did what it was asked, 1 when it found a problem it names (a file that does not round-trip, a refused document, a mod that does not hold its edit), and 2 on wrong arguments.

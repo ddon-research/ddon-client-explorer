@@ -171,6 +171,9 @@ regex = "1.13.2"
 # `cargo xtask docs-check` reads the client docs' class pages as CommonMark with GFM tables (pulldown-cmark,
 # MIT) and their headers' member declarations by their shape (regex).
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# `cargo xtask site` reads the draw.io sources and their SVG exports as XML (roxmltree, MIT OR
+# Apache-2.0) and hashes each source (sha2).
+roxmltree = "0.21.2"
 
 [workspace.lints.rust]
 # No `unsafe` anywhere; a crate that ever needs it lowers this in its own manifest with a reason.

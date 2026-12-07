@@ -1,0 +1,65 @@
+<mxfile>
+  <diagram id="architecture-runtime-edit" name="An edit and its write-back">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- developers/architecture/runtime-edit.md: one archive entry read, edited as a document and written back. -->
+        <mxCell id="arc" value="The archive&lt;br&gt;(ARC or ARCC)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="150" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="entry" value="Its entry&lt;br&gt;inflated bytes" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="100" width="150" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="model" value="The class&#x27;s model&lt;br&gt;ClassInfo read" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="220" y="100" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="doc" value="The document&lt;br&gt;JSON or YAML, class and layout" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="450" y="100" width="180" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="edited" value="The edited document" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="450" y="220" width="180" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="model2" value="The model again&lt;br&gt;document import" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="220" y="220" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="bytes" value="The file&#x27;s bytes&lt;br&gt;the class&#x27;s writer" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="220" width="150" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="arc2" value="The new archive&lt;br&gt;entry replaced, laid out again" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="330" width="150" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="r1" value="Archive::read, inflate" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="arc" target="entry">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r2" value="read" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="entry" target="model">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r3" value="export" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="model" target="doc">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r4" value="an editor" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="doc" target="edited">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r5" value="import" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="edited" target="model2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r6" value="write" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="model2" target="bytes">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r7" value="set_content, write" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="bytes" target="arc2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
+          <mxGeometry x="700" y="0" width="230" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-data" value="bytes or a file" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="30" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-framework" value="a value in memory" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="60" width="210" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

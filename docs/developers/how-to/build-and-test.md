@@ -1,0 +1,65 @@
+# Build and test
+
+This guide builds the explorer, runs its gate, runs the tests that read a real client, and checks this documentation site.
+
+## Build
+
+Install Rust through rustup with the MSVC toolchain (the Visual Studio Build Tools' C++ workload gives the linker). The repository's `rust-toolchain.toml` picks the toolchain and its components.
+
+```powershell
+cargo build --release --locked
+target\release\ddon-client-explorer.exe --help
+target\release\ddon-client-explorer-gui.exe
+```
+
+## The gate
+
+The checks a change must pass are one command, which CI also runs:
+
+```powershell
+cargo install --locked cargo-deny cargo-llvm-cov ast-grep cargo-public-api
+cargo xtask check
+```
+
+`check` runs, printing each step's time:
+
+- `schemas --check`: the document schemas in `crates/ddon-cli/schemas/` are what the schema crate gives;
+- `lint`: rustfmt, clippy at `-D warnings`, the ast-grep rules and the 800-line limit per source file;
+- `deny`: the licences, advisories and bans of every dependency;
+- `coverage`: every test and doc test, instrumented, with 80% line coverage for the workspace and for each crate.
+
+It reads no client folder, whatever `DDON_CLIENT_DIR` says, so it runs the same on any machine.
+
+## Conformance
+
+The [conformance](../../reference/glossary.md#conformance) tests read a real client folder, named by `DDON_CLIENT_DIR`. A change runs the families it touched:
+
+```powershell
+$env:DDON_CLIENT_DIR = "D:\DDON_02030004\nativePC"
+cargo xtask conformance <family>…
+```
+
+A family is a module of a crate's `tests/conformance` (the resource classes' rows live in `ddon-schema`, the command line's in `ddon-cli`), or a part of a test's name; an unknown one is refused with the list. Without the client folder the tests report *unavailable*, never passed. A family over named files takes under a second once built.
+
+## The milestone run
+
+Some tests walk every file of the client. They are marked `#[ignore = "milestone: …"]` and run only in the [milestone run](../../reference/glossary.md#milestone-run), on the main line rather than for each change:
+
+```powershell
+cargo xtask conformance
+ddon-client-explorer verify D:\DDON_02030004\nativePC --entries
+```
+
+`conformance` with no filter builds the API documentation, then runs every test in release, the milestone rows included (about an hour). `verify` reads, writes back and compares every known file and archive.
+
+## Before publishing
+
+`cargo xtask release-check` (minutes) runs `doc` (the API documentation at `-D warnings` and the public API against its snapshots in `xtask/public-api/`), then a dry run of publishing every library crate in order, a build at the oldest supported Rust, and a build at the lowest versions of their dependencies.
+
+## The documentation site
+
+```powershell
+bash tools/docs/check.sh
+```
+
+It runs `cargo xtask site`, which checks the draw.io diagrams, that no page names a work item or a date, the glossary's hovers, and each link into the [client data site](https://ddon-research.github.io/ddon-data-s2/) when that site's sources are beside this repository, then Zensical's strict build, which refuses a broken link or anchor. Zensical runs through `uv` from `tools/docs`'s locked environment; no Python of this repository's own runs. `bash tools/docs/check.sh --export` first exports each changed diagram with draw.io Desktop. [Writing these pages](../../about/writing.md) is the style.

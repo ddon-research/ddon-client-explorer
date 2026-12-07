@@ -1,0 +1,65 @@
+<mxfile>
+  <diagram id="manual-workflow" name="From the client&#x27;s files to a checked mod">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- manual/index.md: the round of an edit. -->
+        <mxCell id="client" value="The client folder&lt;br&gt;(nativePC or rom: the archives)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="100" width="170" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="files" value="Exported files&lt;br&gt;JSON or YAML document, glTF, PNG, WAV" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="250" y="100" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="editor" value="Your editor&lt;br&gt;Blender, an image editor, a text editor" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+          <mxGeometry x="520" y="100" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="edited" value="Edited files&lt;br&gt;and the mod&#x27;s manifest" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="520" y="230" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="mod" value="Built archives&lt;br&gt;(the mod)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="1">
+          <mxGeometry x="250" y="230" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="checked" value="mod check: each edit&lt;br&gt;read back and compared" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="230" width="170" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="export, model export,&lt;br&gt;sound, texture" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="client" target="files">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="open" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="files" target="editor">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="save" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="editor" target="edited">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="mod build" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="edited" target="mod">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="mod check" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="mod" target="checked">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="the client&#x27;s own entries" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;" edge="1" parent="1" source="checked" target="client">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
+          <mxGeometry x="760" y="80" width="230" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-data" value="a file you hold" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="30" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-external" value="a program of your own" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="60" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-application" value="the explorer&#x27;s check" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="90" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-dashed" value="compared against" style="endArrow=block;endFill=1;html=1;fontSize=10;dashed=1;labelBackgroundColor=default;" edge="1" parent="legend">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="10" y="132" as="sourcePoint"/>
+            <mxPoint x="220" y="132" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

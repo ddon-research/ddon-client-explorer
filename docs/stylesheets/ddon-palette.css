@@ -1,0 +1,22 @@
+/* The diagram categories as fill, stroke and text tokens, light and dark: the draw.io
+   diagrams colour their cells with these light-dark() pairs, and cargo xtask site checks
+   every colour of a diagram against them. */
+:root {
+  --ddon-foundation-fill: #ede9fe; --ddon-foundation-stroke: #6d28d9; --ddon-foundation-text: #1e1b4b;
+  --ddon-framework-fill: #dbeafe; --ddon-framework-stroke: #1d4ed8; --ddon-framework-text: #0c1a3d;
+  --ddon-application-fill: #dcfce7; --ddon-application-stroke: #15803d; --ddon-application-text: #052e16;
+  --ddon-external-fill: #f1f5f9; --ddon-external-stroke: #64748b; --ddon-external-text: #0f172a;
+  --ddon-data-fill: #fef3c7; --ddon-data-stroke: #b45309; --ddon-data-text: #451a03;
+  --ddon-host-fill: #fce7f3; --ddon-host-stroke: #be185d; --ddon-host-text: #500724;
+  --ddon-refused-fill: #fee2e2; --ddon-refused-stroke: #b91c1c; --ddon-refused-text: #450a0a;
+}
+
+[data-md-color-scheme="slate"] {
+  --ddon-foundation-fill: #2e1065; --ddon-foundation-stroke: #a78bfa; --ddon-foundation-text: #ede9fe;
+  --ddon-framework-fill: #172554; --ddon-framework-stroke: #60a5fa; --ddon-framework-text: #dbeafe;
+  --ddon-application-fill: #052e16; --ddon-application-stroke: #4ade80; --ddon-application-text: #dcfce7;
+  --ddon-external-fill: #1e293b; --ddon-external-stroke: #94a3b8; --ddon-external-text: #f1f5f9;
+  --ddon-data-fill: #451a03; --ddon-data-stroke: #fbbf24; --ddon-data-text: #fef3c7;
+  --ddon-host-fill: #500724; --ddon-host-stroke: #f472b6; --ddon-host-text: #fce7f3;
+  --ddon-refused-fill: #450a0a; --ddon-refused-stroke: #f87171; --ddon-refused-text: #fee2e2;
+}

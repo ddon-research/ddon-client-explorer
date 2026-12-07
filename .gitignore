@@ -11,3 +11,7 @@
 # No game file is ever committed: extracted and exported output stays outside the repository.
 /out/
 /output*/
+# The documentation site's build output and caches.
+/tools/docs/site/
+/tools/docs/.cache/
+/tools/docs/.venv/

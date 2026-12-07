@@ -1,0 +1,47 @@
+<mxfile>
+  <diagram id="architecture-overview" name="The layers">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- developers/architecture/index.md: the solution strategy. -->
+        <mxCell id="apps" value="Applications&lt;br&gt;ddon-cli (the command line), ddon-gui (the window)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="520" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="adapters" value="Adapters&lt;br&gt;ddon-client-fs (the folder on disk), ddon-render (the GPU)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fce7f3, #500724);strokeColor=light-dark(#be185d, #f472b6);fontColor=light-dark(#500724, #fce7f3);" vertex="1" parent="1">
+          <mxGeometry x="0" y="90" width="520" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="domain" value="Domain, pure: bytes in, bytes out&lt;br&gt;ddon-client, ddon-export, ddon-deflate" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="0" y="180" width="520" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="schema" value="The resource schema&lt;br&gt;ddon-schema, ddon-schema-api, ddon-schema-derive" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#ede9fe, #2e1065);strokeColor=light-dark(#6d28d9, #a78bfa);fontColor=light-dark(#1e1b4b, #ede9fe);" vertex="1" parent="1">
+          <mxGeometry x="0" y="270" width="520" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="composes" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="apps" target="adapters">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="implements its ports" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="adapters" target="domain">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="reads and writes through" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="domain" target="schema">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
+          <mxGeometry x="580" y="60" width="230" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-application" value="composition root" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="30" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-host" value="adapter at the edge" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fce7f3, #500724);strokeColor=light-dark(#be185d, #f472b6);fontColor=light-dark(#500724, #fce7f3);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="60" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-framework" value="pure domain" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="90" width="210" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-foundation" value="schema kernel" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#ede9fe, #2e1065);strokeColor=light-dark(#6d28d9, #a78bfa);fontColor=light-dark(#1e1b4b, #ede9fe);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="120" width="210" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

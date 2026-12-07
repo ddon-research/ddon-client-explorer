@@ -1,0 +1,109 @@
+[project]
+site_name = "ddon-client-explorer"
+site_description = "The handbook and the developer guide of ddon-client-explorer, the tool that reads, exports, edits and writes back the files of the Dragon's Dogma Online client."
+site_url = "https://ddon-research.github.io/ddon-client-explorer/"
+repo_url = "https://github.com/ddon-research/ddon-client-explorer"
+repo_name = "ddon-research/ddon-client-explorer"
+docs_dir = "docs"
+site_dir = "tools/docs/site"
+strict = true
+# The hover abbreviations are a source for every page, not a page of their own.
+exclude_docs = """
+includes/
+"""
+extra_css = ["stylesheets/ddon-palette.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "User manual" = [
+    { "About the manual" = "manual/index.md" },
+    { "Tutorial" = [
+      { "Your first edit" = "manual/tutorials/first-edit.md" },
+    ] },
+    { "How-to guides" = [
+      { "Export a model to glTF" = "manual/how-to/export-a-model.md" },
+      { "Replace a sound" = "manual/how-to/replace-a-sound.md" },
+      { "Check which classes can be edited" = "manual/how-to/check-editable-classes.md" },
+    ] },
+    { "Reference" = [
+      { "Commands" = "manual/reference/commands.md" },
+      { "The window" = "manual/reference/window.md" },
+    ] },
+  ] },
+  { "Developer guide" = [
+    { "About the developer guide" = "developers/index.md" },
+    { "Tutorial" = [
+      { "A first program with ddon-client" = "developers/tutorials/first-program.md" },
+    ] },
+    { "How-to guides" = [
+      { "Export the catalogue and names for a server" = "developers/how-to/server-catalogue.md" },
+      { "Add a typed field and prove its round trip" = "developers/how-to/add-a-typed-field.md" },
+      { "Build and test" = "developers/how-to/build-and-test.md" },
+    ] },
+    { "Architecture" = [
+      { "Introduction and goals" = "developers/architecture/index.md" },
+      { "Context and scope" = "developers/architecture/context.md" },
+      { "Building blocks" = "developers/architecture/building-blocks.md" },
+      { "Runtime: an edit and its write-back" = "developers/architecture/runtime-edit.md" },
+      { "Runtime: the catalogue for a server" = "developers/architecture/runtime-catalogue.md" },
+      { "Cross-cutting concepts" = "developers/architecture/concepts.md" },
+      { "Architecture decisions" = "developers/architecture/decisions.md" },
+    ] },
+    { "Reference" = [
+      { "The library's entry points" = "developers/reference/library.md" },
+      { "The edit ledger" = "developers/reference/edit-ledger.md" },
+    ] },
+  ] },
+  { "Glossary" = "reference/glossary.md" },
+  { "Writing these pages" = "about/writing.md" },
+]
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+# Setting this table replaces Zensical's default extensions, so the ones these pages use are
+# listed here. abbr gives every glossary term its hover: docs/includes/abbreviations.md, which
+# `cargo xtask site --write` generates from the glossary, is appended to every page.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc = { permalink = true }
+pymdownx.details = {}
+pymdownx.highlight = { anchor_linenums = true, line_spans = "__span", pygments_lang_class = true }
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.snippets = { base_path = ["docs/includes"], auto_append = ["abbreviations.md"], check_paths = true }
+pymdownx.superfences = {}
+pymdownx.tabbed = { alternate_style = true, combine_header_slug = true }
+
+[project.theme]
+language = "en"
+# A list: a TOML table here is silently reduced to its top-level keys.
+features = [
+  "navigation.sections", "navigation.indexes", "navigation.path", "navigation.footer",
+  "navigation.top", "toc.follow", "search.highlight", "content.code.copy",
+  "content.code.select", "content.tooltips", "content.footnote.tooltips",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle = { icon = "lucide/sun-moon", name = "Switch to light mode" }
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+toggle = { icon = "lucide/sun", name = "Switch to dark mode" }
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+accent = "indigo"
+toggle = { icon = "lucide/moon", name = "Switch to system preference" }

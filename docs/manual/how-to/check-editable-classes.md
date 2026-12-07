@@ -1,0 +1,28 @@
+# Check which classes can be edited
+
+Every file the explorer reads, it writes back unchanged. Whether you can *change* a file value by value depends on its [class](../../reference/glossary.md#class): some parts of some files are still kept as raw bytes, with no named values to edit. This guide finds out, for the file you have in mind, whether every part of it can be edited.
+
+## 1. Find the file's class
+
+The class is named at the top of the file's [document](../../reference/glossary.md#document) (`export`). `ddon-client-explorer fields` with no argument lists every class the explorer reads, with each class's file extension; the [client data site's list of classes](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/) says what each one holds.
+
+## 2. Ask the edit ledger
+
+```powershell
+ddon-client-explorer fields --edits <class>
+```
+
+`fields --edits` prints the [edit ledger](../../reference/glossary.md#edit-ledger): for the class, each [byte field](../../reference/glossary.md#byte-field) of its document, the part of a file that is raw bytes rather than named values, with what it is to you:
+
+- **payload**: you edit it through another file, and the line names the command that reads it, such as `sound import` for a sound's samples or `model import` for a model's vertices;
+- **derived**: the explorer computes it when it writes the file, so you never edit it;
+- **by-files**: kept only for a value that some files hold and the readable form cannot express; the class is editable for the files that do not hold one;
+- **opaque**: kept as the file holds it, with no named values yet.
+
+Without a class, `fields --edits` lists every class and ends with `classes editable N of M`.
+
+## 3. Read the answer
+
+A class is [editable](../../reference/glossary.md#editable-class) when every byte field is a payload or derived: every value of its files can then be changed by name or through its import. A class with an opaque field can still be exported, imported and written back unchanged, and its named values can still be edited; only the opaque bytes cannot be changed in a document.
+
+The [edit ledger's reference](../../developers/reference/edit-ledger.md) in the developer guide says how each kind is declared.

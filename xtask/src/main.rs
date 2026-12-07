@@ -107,6 +107,21 @@ enum Task {
     /// reports each disagreement with the side the declaring header supports. Fails when it
     /// finds a disagreement or a page it cannot read.
     DocsCheck(DocsCheckArgs),
+    /// Checks the documentation site's sources under `docs/`: the draw.io diagrams, no
+    /// project-internal mention, the hover abbreviations against the glossary, and (with
+    /// `--data-docs`) each link into the client data site. `tools/docs/check.sh` runs it before
+    /// the strict Zensical build.
+    Site {
+        /// Writes the hover abbreviations from the glossary instead of checking them.
+        #[arg(long)]
+        write: bool,
+        /// The client data site's `docs` folder (ddon-data-s2), whose pages the links name.
+        #[arg(long)]
+        data_docs: Option<PathBuf>,
+        /// Exports each stale diagram with this draw.io Desktop executable first, and stamps it.
+        #[arg(long)]
+        export: Option<PathBuf>,
+    },
     /// Prints how far two pictures differ: each one's size, the pixels that differ, and the
     /// mean and largest difference per channel.
     ComparePng {
@@ -195,6 +210,21 @@ fn run(task: Task) -> Result<()> {
         Task::DtiNames { source, check } => xtask::dti_names::run(&root, &source, mode(check)),
         Task::Enums { source, check } => xtask::enums::run(&root, &source, mode(check)),
         Task::DocsCheck(args) => docs_check(&args),
+        Task::Site {
+            write,
+            data_docs,
+            export,
+        } => {
+            if let Some(drawio) = export {
+                for name in xtask::site::export(&root, &drawio)? {
+                    eprintln!("xtask: site: exported and stamped {name}.svg");
+                }
+            }
+            for line in xtask::site::run(&root, mode(!write), data_docs.as_ref())? {
+                eprintln!("xtask: {line}");
+            }
+            Ok(())
+        }
         Task::ComparePng { a, b, region } => {
             let mut out = std::io::stdout().lock();
             for line in xtask::compare_png::run(&a, &b, region)? {

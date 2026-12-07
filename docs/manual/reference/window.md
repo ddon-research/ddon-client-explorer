@@ -1,0 +1,48 @@
+# The window
+
+`ddon-client-explorer-gui` is a window over a [client folder](../../reference/glossary.md#client-folder) or one [archive](../../reference/glossary.md#archive): a tree of the files on the left, and panes that show the selected file in each way that suits its kind. It reads the client and never writes into it; to change a file, use the [commands](commands.md).
+
+## Opening a client
+
+The top bar holds four buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Open client folder** | Picks a client folder and lists every archive's files. The first time, the explorer reads each archive's table; it keeps them in a cache file, so the next opening rereads only the archives that changed. |
+| **Open archive** | Picks one `.arc` file and shows its files alone. |
+| **Open translation** | Picks a translation table (a CSV of the game's Japanese text and its English), whose names then appear beside the game's own. |
+| **Command palette** | Opens the palette (below). |
+
+Started with `DDON_CLIENT_DIR` set, the window opens that folder at once. Beside the buttons, the window says what it has open: *No client open*, *Indexing* while it reads the tables, the folder's name, or why it could not open it.
+
+## The status bar
+
+At the bottom: the [client build](../../reference/glossary.md#client-build) the folder records (where it records none, a **Build name** field to type it in), the number of files and archives listed, the state of the cache, and *rescanning* while the explorer looks for archives a patch added.
+
+## The tree
+
+The **Tree** pane lists every file whose extension names a [class](../../reference/glossary.md#class) the explorer reads, by its path, in folders you open and close; the files of every other extension are counted. Two fields filter it:
+
+- **Glob**: a path pattern, such as `**/*.mod` for every model;
+- **Search**: a part of a file's path.
+
+Selecting a file reads its bytes once and shows it in the panes.
+
+## The panes
+
+| Pane | What it shows |
+| --- | --- |
+| **Text** | The file as its [document](../../reference/glossary.md#document) would be written, with **Copy text** to take it to the clipboard. |
+| **2D** | A texture's levels and layers, or a font's pages, over a checkerboard: **R**, **G**, **B** and **A** turn each channel on and off, **1:1** and **Fit** set the zoom, the wheel zooms and a drag pans. A font shows **Glyph boxes**; a screen (`rGUI`) is drawn at each frame of its default sequence, with a slider for the frame. |
+| **3D** | A model's or a collision's mesh, which a drag turns and the wheel zooms: **Frame all** fits it to the pane, **Wireframe** and **Normal shading** change how it is drawn, and each part can show in a colour of its own. A part that is not drawn says why. |
+| **Sound** | A sound's waves, each with its rate, channels and length: **Play**, **Pause** and **Stop**, a slider for the position, and the waveform. |
+| **Fields** | The class's field table: each field's name, type, offset and width, as `fields` prints it. |
+| **Hex** | The file's bytes, a page at a time (**Previous page**, **Next page**). |
+| **Dependencies** | The resources the file names, one level at a time: open one to see what it names in turn. |
+| **Notes** | Your own notes. |
+
+A pane that cannot show the selected file says *Refused* and why.
+
+## The command palette
+
+**Ctrl+P** opens the palette over the tree's paths: type a part of a path and press Enter to select that file. **Ctrl+Shift+P** opens it over everything, the window's commands too (open a folder or an archive, rescan for archives a patch added). Escape closes it.
