@@ -16,4 +16,5 @@ mod opening;
 mod picture;
 mod reads;
 mod sound;
+mod steer;
 mod translation;

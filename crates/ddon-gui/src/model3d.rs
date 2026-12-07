@@ -4,6 +4,7 @@
 //! camera it is seen through.
 
 use crate::content::{Records, Selected};
+pub use crate::orbit::Orbit;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::index::SourceName;
@@ -12,8 +13,7 @@ use ddon_client::shader::Shader;
 use ddon_export::collision;
 use ddon_export::model::resolved::{self, Dependencies, Lookups};
 use ddon_export::model::{Applied, Container};
-use ddon_render::glam::{Vec3, Vec4};
-use ddon_render::{Alpha, Bounds, Camera, Image, Input, Material, Scene};
+use ddon_render::{Alpha, Bounds, Image, Input, Material, Scene};
 use std::fmt::Write as _;
 
 /// The classes the 3D tab shows.
@@ -266,94 +266,4 @@ pub fn part_colour(part: usize) -> [f32; 4] {
         _ => [high, low, down],
     };
     [r, g, b, 1.0]
-}
-
-/// The camera the 3D tab looks through: it orbits a target at a distance, turned by a yaw
-/// about the vertical and a pitch above the horizontal.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Orbit {
-    /// The point looked at.
-    pub target: Vec3,
-    /// The turn about the vertical axis, in radians; 0 looks from +Z.
-    pub yaw: f32,
-    /// The angle above the horizontal, in radians, kept short of straight up or down.
-    pub pitch: f32,
-    /// The distance from the target.
-    pub distance: f32,
-    /// The radius of the sphere framed, which bounds the zoom and the depth range.
-    pub radius: f32,
-}
-
-impl Orbit {
-    /// The steepest pitch, short of straight up or down where the view turns over.
-    pub const MAX_PITCH: f32 = 1.55;
-    /// The radians a drag of one point turns the camera.
-    pub const TURN: f32 = 0.01;
-    /// The closest and farthest zoom, in framed radii.
-    pub const ZOOM: (f32, f32) = (0.05, 50.0);
-
-    /// The orbit that frames `bounds` from the direction a fitted camera looks from, in a
-    /// square view.
-    pub fn framing(bounds: Bounds) -> Self {
-        let fitted = Camera::fit(bounds, 1.0);
-        let offset = fitted.eye - fitted.target;
-        let distance = offset.length();
-        Self {
-            target: fitted.target,
-            yaw: offset.x.atan2(offset.z),
-            pitch: (offset.y / distance).asin(),
-            distance,
-            radius: bounds.radius().max(1.0e-3),
-        }
-    }
-
-    /// Turns the camera by a drag of `dx` and `dy` points: right turns it left about the
-    /// target, down raises it.
-    pub fn rotate(&mut self, dx: f32, dy: f32) {
-        self.yaw -= dx * Self::TURN;
-        self.pitch = (self.pitch + dy * Self::TURN).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
-    }
-
-    /// Moves the camera `factor` times as far from the target, within [`Self::ZOOM`].
-    pub fn zoom(&mut self, factor: f32) {
-        if !factor.is_finite() || factor <= 0.0 {
-            return;
-        }
-        let (near, far) = Self::ZOOM;
-        self.distance = (self.distance * factor).clamp(self.radius * near, self.radius * far);
-    }
-
-    /// Where the camera is.
-    pub fn eye(&self) -> Vec3 {
-        let (yaw_sin, yaw_cos) = self.yaw.sin_cos();
-        let (pitch_sin, pitch_cos) = self.pitch.sin_cos();
-        self.target + Vec3::new(yaw_sin * pitch_cos, pitch_sin, yaw_cos * pitch_cos) * self.distance
-    }
-
-    /// The camera in a view of `aspect` (width over height), its depth range holding the
-    /// framed sphere.
-    pub fn camera(&self, aspect: f32) -> Camera {
-        let aspect = if aspect.is_finite() && aspect > 0.0 {
-            aspect
-        } else {
-            1.0
-        };
-        let reach = self.radius * 1.05;
-        Camera {
-            eye: self.eye(),
-            target: self.target,
-            up: Vec3::Y,
-            fov_y: Camera::FOV_Y,
-            aspect,
-            near: (self.distance - reach).max(self.distance * 1.0e-3),
-            far: self.distance + reach,
-        }
-    }
-
-    /// Where `point` lands in the view, in clip space divided out: x and y from -1 to 1
-    /// across the view, depth from 0 to 1; `None` behind the camera.
-    pub fn project(&self, aspect: f32, point: Vec3) -> Option<Vec3> {
-        let clip: Vec4 = self.camera(aspect).view_projection() * point.extend(1.0);
-        (clip.w > 0.0).then(|| clip.truncate() / clip.w)
-    }
 }

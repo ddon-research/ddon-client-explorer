@@ -27,8 +27,10 @@ cargo run --release --locked -p ddon-gui
 - **3D:** a model (rModel) exported to glTF in memory, its material file and textures found
   through the client's routes and its vertices read through the client's effect file
   (`usershader/DDOShaderPackage.mfx`); or a collision mesh (rCollision), each part in a colour
-  of its own. The window's graphics device draws it under a fixed key light. A drag turns the
-  camera about the mesh, the wheel zooms, **Frame all** frames it again, **Wireframe** draws
+  of its own. The window's graphics device draws it under a fixed key light. A left drag turns the
+  camera about the mesh, a right, middle or Shift+left drag pans, the wheel zooms toward the
+  cursor, W, A, S, D, Q and E fly it (Shift faster, Ctrl slower) within a box around the mesh,
+  a double-click, F or **Frame all** frames it again, **Wireframe** draws
   its triangles' edges alone and **Normal shading** colours each surface by its normal. A
   model the library does not read, a client with no effect file or a mesh with nothing to
   draw shows its reason.

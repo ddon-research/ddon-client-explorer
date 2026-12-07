@@ -29,7 +29,9 @@ client folder it is the milestone run, about an hour.
 Each class's document has a JSON Schema in `crates/ddon-cli/schemas/<class>.schema.json`, for an
 editor to check a document as it is written; `cargo xtask schemas` writes them.
 
-The documentation site (`docs/`: a user manual and a developer guide) is checked and built by
+The documentation site (`docs/`: a user manual and a developer guide) is published at
+<https://ddon-research.github.io/ddon-client-explorer/>; the `docs` workflow builds and deploys
+it on each push to main that changes it. Locally it is checked and built by
 `bash tools/docs/check.sh`: `cargo xtask site` checks its diagrams, glossary and links, then
 Zensical builds it, run through `uv` from `tools/docs`.
 

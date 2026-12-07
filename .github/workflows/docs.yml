@@ -1,0 +1,53 @@
+# The documentation site: Zensical's strict, clean build of docs/ through tools/docs's locked
+# environment, published to GitHub Pages. It builds no Rust; `cargo xtask site`'s checks run
+# locally through tools/docs/check.sh.
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "zensical.toml"
+      - "tools/docs/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/docs/uv.lock
+      - name: Build the site
+        run: uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml
+      - name: Check the theme's features reached the page
+        run: grep -q '"features":\["navigation.sections"' tools/docs/site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: tools/docs/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
