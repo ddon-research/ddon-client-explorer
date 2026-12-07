@@ -9,7 +9,7 @@ use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Family;
 use ddon_client::dti::{extension_of, name_of};
 use ddon_client::core::Resource as _;
-use ddon_client::xfs::{Class, QuestList, Values, Xfs, XfsFile, readability};
+use ddon_client::xfs::{Bytes, Class, QuestList, Values, Xfs, XfsFile, readability};
 use ddon_client_fs::archive_paths;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +24,12 @@ struct Tally {
     after: BTreeMap<&'static str, usize>,
     /// The values with no reading, by `MtProperty::TYPE`.
     raw: BTreeMap<u8, usize>,
+    /// The graphs with a name two properties of one type share: those whose properties of
+    /// each shared name are of one type, and those of two.
+    shared_one_type: usize,
+    shared_two_types: usize,
+    /// The record widths of each struct type, with how many values each holds.
+    struct_sizes: BTreeMap<u8, BTreeMap<u16, usize>>,
 }
 
 #[test]
@@ -65,6 +71,12 @@ fn every_xfs_graph_s_refusals_and_raw_values_by_class() {
         if let Some(why) = refusal_before(graph) {
             *tally.before.entry(why).or_insert(0) += 1;
         }
+        match shared_names(graph) {
+            Some(true) => tally.shared_one_type += 1,
+            Some(false) => tally.shared_two_types += 1,
+            None => {}
+        }
+        struct_sizes(graph, &mut tally.struct_sizes);
         let now = readability(graph);
         if let Some(why) = now.refused {
             *tally.after.entry(why.name()).or_insert(0) += 1;
@@ -75,8 +87,8 @@ fn every_xfs_graph_s_refusals_and_raw_values_by_class() {
     }
     for (class, tally) in &classes {
         eprintln!(
-            "conformance: XFS readability {class}: graphs {} refused before {:?} after {:?} raw by type {:?}",
-            tally.graphs, tally.before, tally.after, tally.raw
+            "conformance: XFS readability {class}: graphs {} refused before {:?} after {:?} raw by type {:?} shared names of one type {} of two types {} struct sizes {:?}",
+            tally.graphs, tally.before, tally.after, tally.raw, tally.shared_one_type, tally.shared_two_types, tally.struct_sizes
         );
     }
     assert!(classes.len() >= 21, "{} XFS classes", classes.len());
@@ -159,3 +171,52 @@ fn walk(class: &Class, visit: &mut impl FnMut(&Class)) {
     }
 }
 
+/// Whether some type of `graph` has two properties of one name: `Some(true)` where each such
+/// name's properties are of one type, `Some(false)` where one's are of two.
+fn shared_names(graph: &Xfs) -> Option<bool> {
+    let mut shared = false;
+    for object in &graph.objects {
+        let mut kinds: BTreeMap<&[u8], (u8, usize)> = BTreeMap::new();
+        for property in &object.properties {
+            let entry = kinds
+                .entry(property.name.as_bytes())
+                .or_insert((property.kind, 0));
+            entry.1 += 1;
+            if entry.0 != property.kind {
+                return Some(false);
+            }
+        }
+        shared |= kinds.values().any(|(_, count)| *count > 1);
+    }
+    shared.then_some(true)
+}
+
+/// The struct types: TYPE_QUATERNION, TYPE_SPHERE, TYPE_AABB, TYPE_OBB, TYPE_CYLINDER and
+/// TYPE_HERMITECURVE.
+const STRUCTS: [u8; 6] = [22, 45, 47, 48, 49, 57];
+
+/// Adds each struct value's record width in `graph` to `sizes`.
+fn struct_sizes(graph: &Xfs, sizes: &mut BTreeMap<u8, BTreeMap<u16, usize>>) {
+    walk(&graph.root, &mut |class| {
+        let Class::Instance {
+            object, properties, ..
+        } = class
+        else {
+            return;
+        };
+        let Some(record) = graph.objects.get(usize::from(*object)) else {
+            return;
+        };
+        for (values, property) in properties.iter().zip(&record.properties) {
+            if let (Values::Raw { count, .. }, true, Bytes::Fixed(width)) =
+                (values, STRUCTS.contains(&property.kind), property.bytes)
+            {
+                *sizes
+                    .entry(property.kind)
+                    .or_default()
+                    .entry(width)
+                    .or_insert(0) += usize::try_from(*count).unwrap_or(usize::MAX);
+            }
+        }
+    });
+}

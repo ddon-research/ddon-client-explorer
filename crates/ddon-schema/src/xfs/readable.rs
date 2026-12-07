@@ -3,8 +3,10 @@
 //! that stay raw; or why the graph keeps the form of its model.
 //!
 //! A property's key is its name, or `$bytes:` and the name's bytes in hex where the name is
-//! not UTF-8 or starts with `$`. A type's class is its DTI id's name, or the id in hex. A
-//! reference names an object of the graph by its id, before or after it in the write order.
+//! not UTF-8 or starts with `$`. Properties of one type that give one key, all of one
+//! `MtProperty::TYPE`, are held under it as a list of their values in the file's order. A
+//! type's class is its DTI id's name, or the id in hex. A reference names an object of the
+//! graph by its id, before or after it in the write order.
 
 use super::scalar::Element;
 use super::{Class, ObjectType, Values, Xfs, XfsFile};
@@ -19,7 +21,7 @@ use std::fmt::Write as _;
 pub enum Refusal {
     /// Two types of the database give one class name.
     SharedClass,
-    /// Two properties of one type give one key.
+    /// Two properties of one type give one key but are of two `MtProperty::TYPE`s.
     SharedKey,
     /// Two objects have one id.
     SharedId,
@@ -39,7 +41,7 @@ impl Refusal {
     pub const fn name(self) -> &'static str {
         match self {
             Self::SharedClass => "shared class",
-            Self::SharedKey => "shared key",
+            Self::SharedKey => "shared key of two types",
             Self::SharedId => "shared id",
             Self::NoType => "no type",
             Self::PropertyCount => "property count",
@@ -202,8 +204,11 @@ pub(crate) fn names(objects: &[ObjectType]) -> Result<(Vec<String>, Vec<Vec<Stri
             .iter()
             .map(|property| key(&property.name))
             .collect();
-        if named.iter().collect::<BTreeSet<_>>().len() != named.len() {
-            return Err(Refusal::SharedKey);
+        let mut kinds = BTreeMap::new();
+        for (key, property) in named.iter().zip(&object.properties) {
+            if *kinds.entry(key).or_insert(property.kind) != property.kind {
+                return Err(Refusal::SharedKey);
+            }
         }
         keys.push(named);
     }
