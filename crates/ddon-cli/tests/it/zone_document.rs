@@ -100,7 +100,7 @@ fn document_of(bytes: &[u8]) -> Value {
 }
 
 fn imported(document: &Value) -> Result<Vec<u8>, String> {
-    let text = serde_json::to_vec(document).expect("the document writes");
+    let text = serde_json::to_vec(document).map_err(|error| error.to_string())?;
     import(&text, TextForm::Json, None, |_| {
         Err(std::io::ErrorKind::NotFound.into())
     })
