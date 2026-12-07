@@ -181,6 +181,24 @@ pub struct ZoneData {
     checked: (),
 }
 
+impl Zone {
+    /// The XFS graphs the zone holds: `mContentsPool`'s, then each layout element's extension
+    /// in their order; none for a version with no layout.
+    #[must_use]
+    pub fn graphs(&self) -> Vec<&Xfs> {
+        match self {
+            Self::V2016020100(zone) => std::iter::once(&zone.contents_pool)
+                .chain(
+                    zone.layout_elements
+                        .iter()
+                        .filter_map(|element| element.extend.as_ref()),
+                )
+                .collect(),
+            Self::Unknown { .. } => Vec::new(),
+        }
+    }
+}
+
 /// An `rZone::cGroupManager`.
 #[derive(FieldTable)]
 #[field_table(record = "cGroupManager")]

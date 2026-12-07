@@ -1,6 +1,6 @@
-//! The standalone XFS classes' documents: every XFS entry of the client's archives exported as a
-//! document and imported back, byte for byte, with the values each class's documents still
-//! hold as raw bytes counted.
+//! The XFS graphs' documents: every entry of the client's archives of a standalone XFS class
+//! or of rZone, whose model holds graphs of its own, exported as a document and imported back,
+//! byte for byte, with the values each class's documents still hold as raw bytes counted.
 
 use crate::support::rom;
 use ddon_client::Layout;
@@ -13,6 +13,9 @@ use ddon_client_fs::archive_paths;
 use rayon::prelude::*;
 use serde_json::Value;
 use std::collections::BTreeMap;
+
+/// The class whose model holds XFS graphs of its own.
+const ZONE: &str = "rZone";
 
 /// What one class's files gave: how many, how many came back byte for byte, and how many
 /// values their documents hold as raw bytes.
@@ -58,7 +61,7 @@ fn every_xfs_file_comes_back_from_its_document() {
                 .iter()
                 .filter_map(|entry| {
                     let format = by_extension(&extension_of(entry.info().type_id))?;
-                    (format.family == Family::Xfs).then_some((entry, format))
+                    (format.family == Family::Xfs || format.class == ZONE).then_some((entry, format))
                 })
                 .map(|(entry, format)| {
                     let name = format!("{}:{}", relative.display(), entry.info().path_text());
@@ -96,7 +99,7 @@ fn every_xfs_file_comes_back_from_its_document() {
     for failure in failures.iter().take(20) {
         eprintln!("conformance: XFS document refused: {failure}");
     }
-    assert!(classes.len() >= 21, "{} XFS classes", classes.len());
+    assert!(classes.len() >= 22, "{} XFS classes", classes.len());
     assert!(failures.is_empty(), "{} files did not come back", failures.len());
 }
 
