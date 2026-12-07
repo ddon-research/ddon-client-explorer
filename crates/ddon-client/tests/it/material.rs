@@ -6,15 +6,15 @@ use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::material::{
-    ANIMATION_LIST, ANIMATION_OFFSET, Animation, AnimationList, FILL, LutInfo, Material,
-    MaterialInfo, Materials, Param, STATE_BUFSIZE, STATE_TYPE, State, StateBlock, StateKind,
-    TextureData, TextureInfo,
+    ANIMATION_LIST, ANIMATION_OFFSET, Animation, AnimationList, KeyFloat, KeyTexCoord, Keys,
+    LutInfo, Material, MaterialInfo, Materials, Param, STATE_BUFSIZE, STATE_TYPE, State,
+    StateBlock, StateKind, TextureData, TextureInfo,
 };
 use ddon_client::{Error, Layout, Text};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
 
-fn path(name: &str) -> TextureInfo {
+pub(crate) fn path(name: &str) -> TextureInfo {
     TextureInfo {
         dti: 0x241f_5deb,
         data: TextureData::Path {
@@ -41,7 +41,7 @@ fn lut() -> TextureInfo {
     }
 }
 
-fn state(kind: StateKind, value: u32) -> State {
+pub(crate) fn state(kind: StateKind, value: u32) -> State {
     State {
         kind,
         group: 2,
@@ -51,17 +51,21 @@ fn state(kind: StateKind, value: u32) -> State {
     }
 }
 
-/// A state block of `count` constant-buffer STATEs, with 8 bytes of constants when `constants`.
-fn block(count: usize, constants: bool) -> StateBlock {
+/// A state block of `count` constant-buffer STATEs, with two words of constants when `constants`.
+pub(crate) fn block(count: usize, constants: bool) -> StateBlock {
     StateBlock {
         states: vec![state(StateKind::ConstantBuffer, 16); count],
-        constants: if constants { vec![0x5a; 8] } else { vec![] },
+        constants: if constants {
+            vec![0x5a5a_5a5a; 2]
+        } else {
+            vec![]
+        },
     }
 }
 
 /// An animation list of two animations: one with two constant buffers and two PARAMs (a
 /// `PARAM_TEXCOORD` of two keys, a `PARAM_FLOAT` of one), one with neither; 140 bytes.
-fn animations(fill: Vec<u8>) -> AnimationList {
+fn animations() -> AnimationList {
     AnimationList {
         animations: vec![
             Animation {
@@ -75,15 +79,29 @@ fn animations(fill: Vec<u8>) -> AnimationList {
                         handle: 1,
                         kind: 6,
                         interpolate: 1,
-                        key_num: 2,
-                        keys: vec![0x11; 52],
+                        keys: Keys::TexCoord {
+                            svhandle: 0x11,
+                            keys: vec![
+                                KeyTexCoord {
+                                    frame: 0,
+                                    value: [1.0, 2.0, 3.0, 4.0],
+                                    rad: 0.5,
+                                };
+                                2
+                            ],
+                        },
                     },
                     Param {
                         handle: 2,
                         kind: 0,
                         interpolate: 0,
-                        key_num: 1,
-                        keys: vec![0x22; 12],
+                        keys: Keys::Float {
+                            svhandle: 0x22,
+                            keys: vec![KeyFloat {
+                                frame: 3,
+                                value: -1.0,
+                            }],
+                        },
                     },
                 ],
             },
@@ -96,11 +114,10 @@ fn animations(fill: Vec<u8>) -> AnimationList {
                 params: vec![],
             },
         ],
-        fill,
     }
 }
 
-fn info(states: StateBlock, animation: Option<AnimationList>) -> MaterialInfo {
+pub(crate) fn info(states: StateBlock, animation: Option<AnimationList>) -> MaterialInfo {
     MaterialInfo {
         dti: 0x655a_905b,
         name: 0x656d_9af4,
@@ -126,7 +143,7 @@ fn info(states: StateBlock, animation: Option<AnimationList>) -> MaterialInfo {
     }
 }
 
-fn material(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>) -> Material {
+pub(crate) fn material(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>) -> Material {
     Material::V34(Materials {
         shader_version: 0x4363_cdf4,
         textures,
@@ -137,12 +154,12 @@ fn material(textures: Vec<TextureInfo>, materials: Vec<MaterialInfo>) -> Materia
 #[rstest]
 #[case::empty(material(vec![], vec![]))]
 #[case::one_texture(material(vec![path("obj\\a_BM")], vec![info(block(1, true), None)]))]
-#[case::an_animation_list(material(vec![lut()], vec![info(block(2, false), Some(animations(vec![])))]))]
+#[case::an_animation_list(material(vec![lut()], vec![info(block(2, false), Some(animations()))]))]
 #[case::many(material(vec![path(""), lut(), path("b")], vec![
     info(StateBlock::default(), None),
-    info(block(3, true), Some(animations(vec![0, 0xcd]))),
+    info(block(3, true), Some(animations())),
     info(block(0, true), None),
-    info(block(1, true), Some(animations(vec![]))),
+    info(block(1, true), Some(animations())),
 ]))]
 #[case::no_bit_set(material(vec![], vec![MaterialInfo {
     reserved1: false, id: 0, tangent: false, half_lambert: false, stencil_ref: 0,
@@ -186,31 +203,29 @@ fn the_blocks_lie_where_the_layout_puts_them() {
     let model = material(
         vec![path("a")],
         vec![
-            info(block(1, true), Some(animations(vec![0xcd]))),
-            info(StateBlock::default(), Some(animations(vec![]))),
+            info(block(1, true), Some(animations())),
+            info(StateBlock::default(), Some(animations())),
         ],
     );
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(&bytes[0x28..0x2a], b"a\0", "the path and its NUL");
     assert_eq!(&bytes[0x2a..0x68], &[0xcd; 62], "the path's fill");
     // The records end at 0xe0: the state block there, 24 bytes; the empty block at the next
-    // 16-byte boundary, taking no room; each animation list straight after the block and the
-    // fill before it.
+    // 16-byte boundary, taking no room; each animation list straight after the block before it.
     let first = 0x1c + 0x4c;
     let second = first + 0x3c;
     let at = |record: usize, member: usize| word(&bytes, record + member);
     assert_eq!((at(first, 8), at(first, 0x34)), (24, 0xe0));
     assert_eq!((at(second, 8), at(second, 0x34)), (0, 0x100));
     assert_eq!((at(first, 0x30), at(first, 0x38)), (140, 0xf8));
-    assert_eq!((at(second, 0x30), at(second, 0x38)), (140, 0xf8 + 140 + 4));
+    assert_eq!((at(second, 0x30), at(second, 0x38)), (140, 0xf8 + 140));
     let list = 0xf8;
     // `animations`, the first animation's `cbuffers` and `params`, the second's `cbuffers`.
     assert_eq!(
         [4, 8, 12 + 8, 12 + 16, 12 + 20, 124 + 8].map(|member| word(&bytes, list + member)),
         [12, 124, 36, 44, 104, 0]
     );
-    assert_eq!(bytes[list + 140], 0xcd);
-    assert_eq!(bytes.len(), 0xf8 + 140 + 4 + 140);
+    assert_eq!(bytes.len(), 0xf8 + 140 + 140);
 }
 
 #[test]
@@ -271,7 +286,7 @@ const OUTSIDE: Error = Error::Invalid {
 };
 
 /// The one material's record in [`a_malformed_material_is_refused`], and its state block.
-const RECORD: usize = 0x68;
+pub(crate) const RECORD: usize = 0x68;
 const BLOCK: usize = 0xb0;
 
 #[rstest]
@@ -359,7 +374,7 @@ fn a_malformed_animation_list_is_refused(
     #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
     #[case] expected: Error,
 ) {
-    let list = info(StateBlock::default(), Some(animations(vec![])));
+    let list = info(StateBlock::default(), Some(animations()));
     let bytes = material(vec![path("a")], vec![list])
         .write(Layout::Pc)
         .expect("writes");
@@ -404,14 +419,9 @@ fn a_malformed_animation_list_is_refused(
     material(vec![], vec![info(StateBlock { states: vec![State { index: 0x1000, ..state(StateKind::Texture, 0) }], constants: vec![] }, None)]),
     Error::Overflow { what: "STATE::index" }
 )]
-#[case::a_fill_not_ending_in_0xcd(
-    material(vec![], vec![info(StateBlock::default(), Some(animations(vec![0xcd, 0])))]),
-    FILL
-)]
 #[case::a_param_type_too_wide(
     material(vec![], vec![info(StateBlock::default(), Some(AnimationList {
         animations: vec![Animation { params: vec![Param { kind: 16, ..Param::default() }], ..Animation::default() }],
-        fill: vec![],
     }))]),
     Error::Overflow { what: "PARAM::type" }
 )]
@@ -478,8 +488,8 @@ fn with_states(kind: StateKind, value: u32) -> Material {
 #[case::a_state_block(with_states(StateKind::Sampler, 7))]
 #[case::a_state_with_an_offset(with_states(StateKind::ConstantBuffer, 16))]
 #[case::animation_lists(material(vec![path("a")], vec![
-    info(block(1, true), Some(animations(vec![]))),
-    info(block(1, true), Some(animations(vec![]))),
+    info(block(1, true), Some(animations())),
+    info(block(1, true), Some(animations())),
 ]))]
 fn a_material_crosses_to_the_ps4_layout_and_back(#[case] model: Material) {
     let pc = round_trip(&model);

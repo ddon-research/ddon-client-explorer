@@ -4916,6 +4916,31 @@ pub fn ddon_schema::map::MapSetting::field_table(ddon_schema_api::Layout) -> all
 pub const ddon_schema::map::AREA_HIT_SHAPE: &str
 pub const ddon_schema::map::SHAPE_CLASS: ddon_schema_api::Error
 pub mod ddon_schema::material
+pub enum ddon_schema::material::Keys
+pub ddon_schema::material::Keys::Float
+pub ddon_schema::material::Keys::Float::keys: alloc::vec::Vec<ddon_schema::material::KeyFloat>
+pub ddon_schema::material::Keys::Float::svhandle: u32
+pub ddon_schema::material::Keys::Int
+pub ddon_schema::material::Keys::Int::keys: alloc::vec::Vec<ddon_schema::material::KeyInt>
+pub ddon_schema::material::Keys::Int::svhandle: u32
+pub ddon_schema::material::Keys::Legacy
+pub ddon_schema::material::Keys::Legacy::keys: alloc::vec::Vec<ddon_schema::material::KeyLegacy>
+pub ddon_schema::material::Keys::Legacy::svhandle: u32
+pub ddon_schema::material::Keys::Sampler(alloc::vec::Vec<ddon_schema::material::KeyWord>)
+pub ddon_schema::material::Keys::TexCoord
+pub ddon_schema::material::Keys::TexCoord::keys: alloc::vec::Vec<ddon_schema::material::KeyTexCoord>
+pub ddon_schema::material::Keys::TexCoord::svhandle: u32
+pub ddon_schema::material::Keys::Texture(alloc::vec::Vec<ddon_schema::material::KeyWord>)
+pub ddon_schema::material::Keys::Vector
+pub ddon_schema::material::Keys::Vector::keys: alloc::vec::Vec<ddon_schema::material::KeyVector>
+pub ddon_schema::material::Keys::Vector::svhandle: u32
+pub ddon_schema::material::Keys::Words
+pub ddon_schema::material::Keys::Words::key_num: u32
+pub ddon_schema::material::Keys::Words::words: alloc::vec::Vec<u32>
+impl ddon_schema::material::Keys
+pub fn ddon_schema::material::Keys::key_num(&self) -> usize
+impl core::default::Default for ddon_schema::material::Keys
+pub fn ddon_schema::material::Keys::default() -> Self
 pub enum ddon_schema::material::Material
 pub ddon_schema::material::Material::Unknown
 pub ddon_schema::material::Material::Unknown::bytes: ddon_schema_api::core::binary::Rest
@@ -4987,7 +5012,6 @@ pub ddon_schema::material::Animation::repeat: bool
 pub ddon_schema::material::Animation::run: bool
 pub struct ddon_schema::material::AnimationList
 pub ddon_schema::material::AnimationList::animations: alloc::vec::Vec<ddon_schema::material::Animation>
-pub ddon_schema::material::AnimationList::fill: alloc::vec::Vec<u8>
 pub struct ddon_schema::material::ClassName
 pub ddon_schema::material::ClassName::class: alloc::string::String
 pub ddon_schema::material::ClassName::technique: alloc::string::String
@@ -4995,6 +5019,31 @@ pub struct ddon_schema::material::EffectNames<'e>
 impl<'e> ddon_schema::material::EffectNames<'e>
 pub fn ddon_schema::material::EffectNames<'e>::class(&self, u32) -> ddon_schema::material::MaterialClass
 pub fn ddon_schema::material::EffectNames<'e>::new(&'e ddon_schema::shader::Effect) -> Self
+pub struct ddon_schema::material::KeyFloat
+pub ddon_schema::material::KeyFloat::frame: u32
+pub ddon_schema::material::KeyFloat::value: f32
+pub struct ddon_schema::material::KeyInt
+pub ddon_schema::material::KeyInt::frame: u32
+pub ddon_schema::material::KeyInt::value: i32
+pub struct ddon_schema::material::KeyLegacy
+pub ddon_schema::material::KeyLegacy::curve: u8
+pub ddon_schema::material::KeyLegacy::factor: f32
+pub ddon_schema::material::KeyLegacy::from: f32
+pub ddon_schema::material::KeyLegacy::mode: u8
+pub ddon_schema::material::KeyLegacy::period: u32
+pub ddon_schema::material::KeyLegacy::to: f32
+pub ddon_schema::material::KeyLegacy::x: [f32; 8]
+pub ddon_schema::material::KeyLegacy::y: [f32; 8]
+pub struct ddon_schema::material::KeyTexCoord
+pub ddon_schema::material::KeyTexCoord::frame: u32
+pub ddon_schema::material::KeyTexCoord::rad: f32
+pub ddon_schema::material::KeyTexCoord::value: [f32; 4]
+pub struct ddon_schema::material::KeyVector
+pub ddon_schema::material::KeyVector::frame: u32
+pub ddon_schema::material::KeyVector::value: [f32; 4]
+pub struct ddon_schema::material::KeyWord
+pub ddon_schema::material::KeyWord::frame: u32
+pub ddon_schema::material::KeyWord::value: u32
 pub struct ddon_schema::material::LutInfo
 pub ddon_schema::material::LutInfo::format: u32
 pub ddon_schema::material::LutInfo::height: u32
@@ -5061,8 +5110,7 @@ pub ddon_schema::material::NamedMaterial::unnamed: alloc::vec::Vec<ddon_schema::
 pub struct ddon_schema::material::Param
 pub ddon_schema::material::Param::handle: u32
 pub ddon_schema::material::Param::interpolate: u8
-pub ddon_schema::material::Param::key_num: u32
-pub ddon_schema::material::Param::keys: alloc::vec::Vec<u8>
+pub ddon_schema::material::Param::keys: ddon_schema::material::Keys
 pub ddon_schema::material::Param::kind: u8
 pub struct ddon_schema::material::State
 pub ddon_schema::material::State::group: u16
@@ -5074,7 +5122,7 @@ impl ddon_schema::material::State
 pub fn ddon_schema::material::State::object(&self) -> usize
 pub fn ddon_schema::material::State::texture(&self) -> core::option::Option<usize>
 pub struct ddon_schema::material::StateBlock
-pub ddon_schema::material::StateBlock::constants: alloc::vec::Vec<u8>
+pub ddon_schema::material::StateBlock::constants: alloc::vec::Vec<u32>
 pub ddon_schema::material::StateBlock::states: alloc::vec::Vec<ddon_schema::material::State>
 impl ddon_schema::material::StateBlock
 pub fn ddon_schema::material::StateBlock::constants_at(&self) -> usize
@@ -5095,8 +5143,10 @@ pub const ddon_schema::material::ANIMATION_BUFSIZE: ddon_schema_api::Error
 pub const ddon_schema::material::ANIMATION_LIST: ddon_schema_api::Error
 pub const ddon_schema::material::ANIMATION_OFFSET: ddon_schema_api::Error
 pub const ddon_schema::material::BUFFER_PAST_THE_BLOCK: ddon_schema_api::Error
-pub const ddon_schema::material::FILL: ddon_schema_api::Error
+pub const ddon_schema::material::CONSTANTS: ddon_schema_api::Error
+pub const ddon_schema::material::LAST_LEGACY: ddon_schema_api::Error
 pub const ddon_schema::material::MEMBER_PAST_THE_BUFFER: ddon_schema_api::Error
+pub const ddon_schema::material::PARAM_KEYS: ddon_schema_api::Error
 pub const ddon_schema::material::STATE_BUFSIZE: ddon_schema_api::Error
 pub const ddon_schema::material::STATE_TYPE: ddon_schema_api::Error
 pub fn ddon_schema::material::name_hash(&[u8]) -> u32

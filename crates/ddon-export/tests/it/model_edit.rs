@@ -195,7 +195,7 @@ fn state_block(states: &[[u32; 3]], words: &[u32]) -> StateBlock {
                 handle,
             })
             .collect(),
-        constants: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
+        constants: words.to_vec(),
     }
 }
 

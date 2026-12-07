@@ -27,6 +27,15 @@ const STATE: usize = 12;
 const CONSTANTS_ALIGN: usize = 16;
 /// The bits of a handle that index the effect file's objects.
 const HANDLE_INDEX: u32 = 0xfff;
+/// A constant's size.
+const WORD: usize = 4;
+
+/// The refusal of constant buffers that are not whole 32-bit words: every PC file's 100,540
+/// blocks with constants hold whole words.
+pub const CONSTANTS: Error = Error::Invalid {
+    what: "a state block's constant buffers",
+    why: "they are not whole 32-bit words",
+};
 
 /// The refusal of a `state_bufsize` that is neither the STATEs' size nor reaches past the
 /// 16-byte boundary after them, where the constant buffers start.
@@ -164,10 +173,11 @@ impl State {
 pub struct StateBlock {
     /// The STATEs, `state_num` of them.
     pub states: Vec<State>,
-    /// The constant buffers' words, from the 16-byte boundary after the STATEs to the block's
-    /// end; none for a block that ends at its STATEs.
-    #[serde(with = "crate::bytes")]
-    pub constants: Vec<u8>,
+    /// The constant buffers' 32-bit words, from the 16-byte boundary after the STATEs to the
+    /// block's end; none for a block that ends at its STATEs. `rMaterial::loadEnd` copies them
+    /// with the block, whole, and moves only the `STATE_CBUFFER`s' values to them; each
+    /// buffer's members are the effect file's ([`NamedMaterial`](super::NamedMaterial)).
+    pub constants: Vec<u32>,
 }
 
 impl StateBlock {
@@ -183,7 +193,8 @@ impl StateBlock {
 
     /// The block's size, its `state_bufsize`.
     pub fn size(&self) -> usize {
-        self.constants_at().saturating_add(self.constants.len())
+        self.constants_at()
+            .saturating_add(self.constants.len().saturating_mul(WORD))
     }
 
     /// The block in `block`, `count` STATEs; a refusal with its position in the block.
@@ -214,9 +225,18 @@ impl StateBlock {
                 },
             ));
         }
+        let constants = block.get(at..).unwrap_or_default();
+        if !constants.len().is_multiple_of(WORD) {
+            return Err((block.len(), CONSTANTS));
+        }
         Ok(Self {
             states,
-            constants: block.get(at..).unwrap_or_default().to_vec(),
+            constants: constants
+                .as_chunks::<WORD>()
+                .0
+                .iter()
+                .map(|word| u32::from_le_bytes(*word))
+                .collect(),
         })
     }
 
@@ -227,7 +247,9 @@ impl StateBlock {
             state.write(out)?;
         }
         out.resize(start.saturating_add(self.constants_at()), 0);
-        out.extend_from_slice(&self.constants);
+        for word in &self.constants {
+            out.extend_from_slice(&word.to_le_bytes());
+        }
         Ok(())
     }
 }
