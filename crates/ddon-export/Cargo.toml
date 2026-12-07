@@ -35,6 +35,9 @@ symphonia-core = { workspace = true, optional = true }
 symphonia-codec-adpcm = { workspace = true, optional = true }
 symphonia-format-ogg = { workspace = true, optional = true }
 symphonia-codec-vorbis = { workspace = true, optional = true }
+claxon = { workspace = true, optional = true }
+nanoaudio-adpcm = { workspace = true, optional = true }
+nanoaudio-core = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 tiny-skia = { workspace = true, optional = true }
 
@@ -49,13 +52,17 @@ document = [
     "dep:serde",
     "dep:serde_json",
 ]
-# A sound's samples as 16-bit PCM, whole or block by block from a reader.
+# A sound's samples as 16-bit PCM, whole or block by block from a reader; a WAV, FLAC or Ogg
+# file written back into a sound's class with the original as its template.
 sound = [
     "dep:ddon-client",
     "dep:symphonia-core",
     "dep:symphonia-codec-adpcm",
     "dep:symphonia-format-ogg",
     "dep:symphonia-codec-vorbis",
+    "dep:claxon",
+    "dep:nanoaudio-adpcm",
+    "dep:nanoaudio-core",
     "dep:thiserror",
 ]
 # A Direct3D 9 shader model 3 program (vs_3_0, ps_3_0) translated into a naga module, checked

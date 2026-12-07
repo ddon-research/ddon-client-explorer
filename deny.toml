@@ -85,6 +85,9 @@ deny = [
     { crate = "symphonia-codec-adpcm", wrappers = ["ddon-export"] },
     { crate = "symphonia-format-ogg", wrappers = ["ddon-export"] },
     { crate = "symphonia-codec-vorbis", wrappers = ["ddon-export"] },
+    { crate = "claxon", wrappers = ["ddon-export"] },
+    { crate = "nanoaudio-adpcm", wrappers = ["ddon-export"] },
+    { crate = "nanoaudio-core", wrappers = ["ddon-export", "nanoaudio-adpcm"] },
     { crate = "bmfont_rs", wrappers = ["ddon-cli", "ddon-export"] },
     { crate = "serde-saphyr", wrappers = ["ddon-cli", "ddon-schema"] },
 ]

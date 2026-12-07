@@ -52,13 +52,17 @@ const OGG_CRC: crc::Algorithm<u32> = crc::Algorithm {
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OggVorbis {
-    /// The key, in place of the first page's capture pattern.
+    /// The key, in place of the first page's capture pattern; a document holds it as its
+    /// little-endian word.
     #[field(name = "key", kind = "u8[4]")]
+    #[serde(with = "crate::key_word")]
     pub key: [u8; 4],
-    /// The Ogg stream from its fifth byte, decoded.
+    /// The Ogg stream from its fifth byte, decoded: what `sound import` writes from an Ogg
+    /// file, under the key of the file it takes as its template.
     #[field(name = "body", kind = "u8[], swap_nibbles(b ^ key[i & 3])")]
     #[br(map = |rest: Rest| decode(key, &rest.0))]
     #[bw(map = |stream: &Vec<u8>| Rest(encode(*key, stream)))]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "sound import"}))]
     #[serde(with = "crate::bytes")]
     pub stream: Vec<u8>,
 }

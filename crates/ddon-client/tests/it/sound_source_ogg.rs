@@ -142,3 +142,20 @@ fn a_page_that_fails_is_refused_at_its_offset(
 fn a_file_without_its_key_is_refused(#[case] bytes: &[u8]) {
     assert!(OggVorbis::read(bytes, Layout::Pc).is_err());
 }
+
+#[rstest]
+#[case::zero([0; 4], 0)]
+#[case::little_endian([0x78, 0x56, 0x34, 0x12], 0x1234_5678)]
+#[case::all_ones([0xff; 4], u32::MAX)]
+fn a_key_is_its_little_endian_word_in_a_document(#[case] key: [u8; 4], #[case] word: u32) {
+    let stream = OggVorbis {
+        key,
+        stream: vec![],
+    };
+    let document = serde_json::to_value(&stream).expect("serializes");
+    assert_eq!(document["key"], serde_json::json!(word));
+    assert_eq!(
+        serde_json::from_value::<OggVorbis>(document).expect("and back"),
+        stream
+    );
+}

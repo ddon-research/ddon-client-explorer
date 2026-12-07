@@ -40,6 +40,8 @@ mod motion;
 mod shader;
 #[cfg(feature = "sound")]
 mod sound;
+#[cfg(feature = "sound")]
+mod sound_import;
 #[cfg(feature = "texture")]
 mod texture;
 #[cfg(feature = "model")]

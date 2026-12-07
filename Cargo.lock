@@ -856,6 +856,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "claxon"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bfbf56724aa9eca8afa4fcfadeb479e722935bb2a0900c2d37e0cc477af0688"
+
+[[package]]
 name = "clipboard-win"
 version = "5.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1256,6 +1262,7 @@ dependencies = [
  "base16ct",
  "base64",
  "bmfont_rs",
+ "claxon",
  "ddon-client",
  "ddon-client-test",
  "encoding_rs",
@@ -1265,6 +1272,8 @@ dependencies = [
  "image_dds",
  "jsonschema",
  "naga",
+ "nanoaudio-adpcm",
+ "nanoaudio-core",
  "rstest",
  "schemars",
  "serde",
@@ -2780,6 +2789,21 @@ dependencies = [
  "rustc-hash 1.1.0",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "nanoaudio-adpcm"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c49b5006b16185019a9442363927632e78f7ddc844816c9729a2a9c2fd2154a3"
+dependencies = [
+ "nanoaudio-core",
+]
+
+[[package]]
+name = "nanoaudio-core"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22ff788a8aae291c8eba3697cacac1666b86cdb702bd342b41b4c5d58baeffb5"
 
 [[package]]
 name = "ndk"
