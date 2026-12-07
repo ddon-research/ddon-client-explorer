@@ -136,18 +136,26 @@ fn the_export_writes_the_table_keyed_by_id_and_the_manifest() {
     assert!(manifest["refused"]["item_list"].is_string());
 }
 
+/// A value of the written catalogue changed before the check: the file, the place in it, the
+/// new value.
+struct Change {
+    file: &'static str,
+    place: &'static str,
+    value: i64,
+}
+
 #[rstest]
 #[case::unchanged(None, &[], 0)]
-#[case::a_changed_value(Some(("warp_location.json", "/9/stage_no", 2)), &["differs\twarp_location.json\t/9/stage_no: 1 became 2"], 1)]
-#[case::a_changed_manifest(Some(("manifest.json", "/tables/warp_location/records", 3)), &["differs\tmanifest.json\t/tables/warp_location/records: 2 became 3"], 1)]
+#[case::a_changed_value(Some(Change { file: "warp_location.json", place: "/9/stage_no", value: 2 }), &["differs\twarp_location.json\t/9/stage_no: 1 became 2"], 1)]
+#[case::a_changed_manifest(Some(Change { file: "manifest.json", place: "/tables/warp_location/records", value: 3 }), &["differs\tmanifest.json\t/tables/warp_location/records: 2 became 3"], 1)]
 fn the_check_compares_the_catalogue_by_value(
-    #[case] change: Option<(&str, &str, i64)>,
+    #[case] change: Option<Change>,
     #[case] differs: &[&str],
     #[case] count: usize,
 ) {
     let (_root, native, out) = folders();
     assert!(export(&native, &out, false).result.is_ok());
-    if let Some((file, place, value)) = change {
+    if let Some(Change { file, place, value }) = change {
         let path = out.join(file);
         let mut catalogue = json(&path);
         *catalogue.pointer_mut(place).expect("the place is written") = value.into();
