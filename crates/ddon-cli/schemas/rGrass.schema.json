@@ -67,6 +67,61 @@
       ],
       "type": "object"
     },
+    "CompressedVertex": {
+      "additionalProperties": false,
+      "description": "`IAGrassHicomp`: a vertex as the draw reads it when `mUseComp` is set; each value\n`IEF_U8N`.",
+      "properties": {
+        "ambocc": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "angle": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "color_blend": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lightmap": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "position": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "vertex_no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "position",
+        "vertex_no",
+        "angle",
+        "lightmap",
+        "color_blend",
+        "ambocc"
+      ],
+      "type": "object"
+    },
     "Field": {
       "additionalProperties": false,
       "description": "Version 4048's members, in the load's order.",
@@ -108,31 +163,96 @@
           "minimum": 0,
           "type": "integer"
         },
-        "vertex_count": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "vertex_stride": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "vertices": {
-          "$ref": "#/$defs/Payload",
-          "description": "`mpVertexBuffer`'s content: `mVertexCount` vertices of `mVertexStride` bytes each."
+          "$ref": "#/$defs/Vertices",
+          "description": "`mpVertexBuffer`'s content: `mVertexCount` vertices of the layout `mUseComp` selects."
         }
       },
       "required": [
         "dummy",
         "use_comp",
         "grass_type",
-        "vertex_count",
-        "vertex_stride",
         "max_length",
         "vertices",
         "clusters",
         "settings"
+      ],
+      "type": "object"
+    },
+    "FullVertex": {
+      "additionalProperties": false,
+      "description": "`IAGrass`: a vertex as the draw reads it when `mUseComp` is clear; each value `IEF_U8N`\nbut `COS_SIN`, `IEF_S8N`.",
+      "properties": {
+        "ambocc": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "color_blend": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cos_sin": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "grass_power": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lightmap": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "position": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "vertex_no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width_height": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "color_blend",
+        "cos_sin",
+        "lightmap",
+        "vertex_no",
+        "width_height",
+        "grass_power",
+        "ambocc"
       ],
       "type": "object"
     },
@@ -388,11 +508,6 @@
         "name"
       ],
       "type": "object"
-    },
-    "Payload": {
-      "contentEncoding": "base64",
-      "description": "A buffer a load copies whole from the stream: its bytes as the file holds them, with no\nfield of it read here. Its length comes from the fields before it ([`PayloadSize`]).",
-      "type": "string"
     },
     "Rest": {
       "contentEncoding": "base64",
@@ -700,6 +815,43 @@
         }
       ],
       "description": "One of a setting's textures as `cSetting::load` reads it: a `u32` path length, zero for no\ntexture, else the class id and the path's bytes, the last of them its NUL. The writer\ncomputes the length from the path it holds."
+    },
+    "Vertices": {
+      "description": "`mpVertexBuffer`'s vertices, of the layout `mUseComp` selects.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`mUseComp` set: `IAGrassHicomp`.",
+          "properties": {
+            "Compressed": {
+              "items": {
+                "$ref": "#/$defs/CompressedVertex"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Compressed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`mUseComp` clear: `IAGrass`.",
+          "properties": {
+            "Full": {
+              "items": {
+                "$ref": "#/$defs/FullVertex"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Full"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
