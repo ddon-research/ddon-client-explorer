@@ -21,7 +21,7 @@ Each class's document has a JSON Schema (`crates/ddon-cli/schemas/<class>.schema
 
 ## The round-trip proof
 
-A round trip is checked byte for byte, never by a looser comparison, and a check that did not run is reported *unavailable*, never passed. It is checked at three scales:
+A round trip is checked byte for byte, never by a looser comparison, and a check that did not run is reported *unavailable*, never passed. It is checked at three scales, each a [quality scenario](quality.md#scenarios) with the check that holds it:
 
 - each class's unit tests write synthetic files with the schema and compare;
 - the [conformance](#conformance) rows read named client files and compare;

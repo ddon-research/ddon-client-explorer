@@ -1,0 +1,119 @@
+<mxfile>
+  <diagram id="architecture-quality" name="Quality">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- developers/architecture/quality.md: the quality tree, from the goals to the scenarios and their checks. -->
+        <mxCell id="quality" value="Quality" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#ede9fe, #2e1065);strokeColor=light-dark(#6d28d9, #a78bfa);fontColor=light-dark(#1e1b4b, #ede9fe);" vertex="1" parent="1">
+          <mxGeometry x="0" y="268" width="120" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="g1" value="Byte-identical round trips" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="200" y="68" width="200" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="g2" value="Coverage: every file editable" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="200" y="240" width="200" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="g3" value="Evidence for each layout" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="200" y="300" width="200" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="g4" value="A usable library" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="200" y="390" width="200" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="g5" value="Changeability" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+          <mxGeometry x="200" y="510" width="200" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q1" value="Q1 a reader or writer changes: its synthetic files come back byte for byte&lt;br&gt;cargo xtask check" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="0" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q2" value="Q2 a family changes: its rows pass on a real client&lt;br&gt;cargo xtask conformance &amp;lt;family&amp;gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="60" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q3" value="Q3 the milestone: every known file and archive comes back the same&lt;br&gt;verify --entries" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="120" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q4" value="Q4 an edited interchange file: within its stated tolerance&lt;br&gt;mod check" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="180" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q5" value="Q5 a field is typed: the editable classes never fall&lt;br&gt;fields --edits; not yet held by a check" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="480" y="240" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q6" value="Q6 a layout changes: its field table matches the data site's page&lt;br&gt;cargo xtask docs-check" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="300" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q7" value="Q7 a pure crate reaches the file system: refused, naming the rule&lt;br&gt;cargo xtask test" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="360" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q8" value="Q8 a public item is changed or removed: its snapshot refuses it&lt;br&gt;cargo xtask doc" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="420" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q9" value="Q9 any change: 80% of lines covered, in each crate&lt;br&gt;cargo xtask coverage" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="1">
+          <mxGeometry x="480" y="480" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="q10" value="Q10 the window opens a client folder: its time&lt;br&gt;not yet measured" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+          <mxGeometry x="480" y="540" width="400" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="r1" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="quality" target="g1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r2" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="quality" target="g2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r3" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="quality" target="g3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r4" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="quality" target="g4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="r5" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="quality" target="g5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s1" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g1" target="q1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s2" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g1" target="q2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s3" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g1" target="q3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s4" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g1" target="q4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s5" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g2" target="q5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s6" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g3" target="q6">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s7" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g4" target="q7">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s8" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g4" target="q8">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s9" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g5" target="q9">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="s10" style="endArrow=block;endFill=1;html=1;edgeStyle=orthogonalEdgeStyle;rounded=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="g5" target="q10">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
+          <mxGeometry x="940" y="0" width="260" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-foundation" value="the root of the tree" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#ede9fe, #2e1065);strokeColor=light-dark(#6d28d9, #a78bfa);fontColor=light-dark(#1e1b4b, #ede9fe);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="30" width="240" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-application" value="a quality goal" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="60" width="240" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-framework" value="a scenario and the check that holds it" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="90" width="240" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend-refused" value="a scenario no check holds yet" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="legend">
+          <mxGeometry x="10" y="120" width="240" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

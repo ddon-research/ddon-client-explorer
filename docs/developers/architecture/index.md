@@ -1,6 +1,6 @@
 # Introduction and goals
 
-These pages describe the explorer's architecture after arc42's sections: this page holds its goals, its constraints and its solution strategy; the next pages its [context](context.md), its [building blocks](building-blocks.md), two runtime views ([an edit](runtime-edit.md), [the catalogue](runtime-catalogue.md)), its [cross-cutting concepts](concepts.md) and its [decisions](decisions.md).
+These pages describe the explorer's architecture after arc42's sections: this page holds its goals, its constraints and its solution strategy; the next pages its [context](context.md), its [building blocks](building-blocks.md), two runtime views ([an edit](runtime-edit.md), [the catalogue](runtime-catalogue.md)), its [deployment](deployment.md), its [cross-cutting concepts](concepts.md), its [decisions](decisions.md), its [quality requirements](quality.md) and its [risks and technical debt](risks.md).
 
 ## Requirements
 
@@ -14,6 +14,8 @@ The explorer reads and writes every file of the season 2 client of Dragon's Dogm
 | **Coverage** | It reads every file of the client. A file no reader handles yet is a gap to close, never refused because the game's own load would refuse it. |
 | **Evidence** | A file's layout comes from a source that says so (the client's code, its headers, a documented format), cited where the type is defined; never guessed from a sample. |
 | **A usable library** | The domain crates read no file, start no process and read no environment: bytes in, bytes out, so another program can embed them. |
+
+[Quality requirements](quality.md) makes each goal concrete as scenarios, each with the check that holds it; [risks and technical debt](risks.md) lists where the explorer still falls short of them.
 
 ## Constraints
 
