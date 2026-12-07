@@ -21,7 +21,8 @@ pub fn sbc(parts: &[PartSpec]) -> Vec<u8> {
         padding: 0,
         aabb: [0.0; 8],
         leaf_num: 0,
-        flags: [0; 8],
+        flg_basic_alloced_multiple: 0,
+        flg_node_outside_allocate_memory: 0,
         nodes: Nodes::Other {
             kind: 0,
             node_num: 0,

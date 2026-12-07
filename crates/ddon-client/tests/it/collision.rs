@@ -32,7 +32,6 @@ const BINARY: NodeBinaryOptimize = NodeBinaryOptimize {
     common: NodeCommon {
         child_index: [1, 2],
         status: 3,
-        padding: [0xcd; 11],
     },
 };
 
@@ -41,7 +40,8 @@ fn bvh(nodes: Nodes) -> Bvh {
         padding: 0,
         aabb: [-1.0, -2.0, -3.0, 0.0, 1.0, 2.0, 3.0, 0.0],
         leaf_num: 2,
-        flags: [1, 0, 0, 0, 0, 0, 0, 0],
+        flg_basic_alloced_multiple: 1,
+        flg_node_outside_allocate_memory: 0,
         nodes,
     }
 }
@@ -207,6 +207,14 @@ fn the_writer_computes_the_counts_and_a_part_takes_the_layout_width(
 #[case::a_header_padding(
     |mut b: Vec<u8>| { b[0x24] = 1; b },
     Error::NonZero { what: "padding", at: 0x24 }
+)]
+#[case::a_tree_header_s_padding(
+    |mut b: Vec<u8>| { b[0xa4 + 0x3f] = 1; b },
+    Error::NonZero { what: "padding", at: 0xa4 + 0x3f }
+)]
+#[case::a_binary_node_s_padding(
+    |mut b: Vec<u8>| { b[0x204 + 0x45] = 0xcd; b },
+    Error::NonZero { what: "padding", at: 0x204 + 0x45 }
 )]
 #[case::a_trailing_byte(
     |mut b: Vec<u8>| { b.push(0); b },
@@ -497,4 +505,39 @@ fn a_collision_of_another_version_has_no_parts() {
         },
     };
     assert_eq!(other.parts(), Err(collision::NO_LAYOUT));
+}
+
+#[rstest]
+#[case::as_many_as_declared("adjust_param", 3, "common_use_vertex_index", 2, true)]
+#[case::an_edge_code_short("adjust_param", 2, "common_use_vertex_index", 2, false)]
+#[case::a_vertex_number_over("adjust_param", 3, "no_common_vertex_index", 3, false)]
+fn a_triangle_s_edge_codes_and_a_leaf_s_vertices_are_integers_in_a_document(
+    #[case] triangle_field: &str,
+    #[case] codes: usize,
+    #[case] leaf_field: &str,
+    #[case] vertices: usize,
+    #[case] reads: bool,
+) {
+    let mut document = serde_json::to_value(mesh(1, 1)).expect("serializes");
+    let body = &mut document["version"]["V2011120600"];
+    assert_eq!(
+        body["triangles"][0]["adjust_param"],
+        serde_json::json!([1, 2, 4])
+    );
+    assert_eq!(
+        body["leaves"][0]["no_common_vertex_index"],
+        serde_json::json!([0, 2])
+    );
+    body["triangles"][0][triangle_field] = serde_json::json!(vec![6; codes]);
+    body["leaves"][0][leaf_field] = serde_json::json!(vec![5; vertices]);
+    let back = serde_json::from_value::<Collision>(document);
+    assert_eq!(back.is_ok(), reads);
+    if let Ok(Collision {
+        version: CollisionVersion::V2011120600(back),
+        ..
+    }) = back
+    {
+        assert_eq!(back.triangles[0].adjust_param, [6; 3]);
+        assert_eq!(back.leaves[0].common_use_vertex_index, [5; 2]);
+    }
 }

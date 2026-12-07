@@ -1,5 +1,19 @@
 {
   "$defs": {
+    "BodyInfo": {
+      "additionalProperties": false,
+      "description": "`rDDOModelMontage::BODY_INFO`: a byte of bit fields, `shakeBust:1` and `dummy:7`. `dummy`\nis zero in every file of the client; it is written as zeros and a file that sets it is\nrefused.",
+      "properties": {
+        "shake_bust": {
+          "description": "`shakeBust`, 1 bit.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "shake_bust"
+      ],
+      "type": "object"
+    },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
       "pattern": "^[0-9]{8}$",
@@ -106,6 +120,20 @@
       ],
       "type": "object"
     },
+    "ExpressionInfo": {
+      "additionalProperties": false,
+      "description": "`rDDOModelMontage::EXPRESSION_INFO`: a byte of bit fields, `playExpression:1` and\n`dummy:7`. `dummy` is zero in every file of the client; it is written as zeros and a file\nthat sets it is refused.",
+      "properties": {
+        "play_expression": {
+          "description": "`playExpression`, 1 bit.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "play_expression"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -172,12 +200,9 @@
       "description": "Version 10's header after `version`, and the tables its offsets point to.",
       "properties": {
         "body": {
-          "description": "`body`: one `BODY_INFO` byte per `mindex` entry, `shakeBust` its lowest bit and `dummy`\nthe 7 above.",
+          "description": "`body`: one `BODY_INFO` per `mindex` entry.",
           "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/BodyInfo"
           },
           "type": "array"
         },
@@ -194,12 +219,9 @@
           "type": "integer"
         },
         "expression": {
-          "description": "`expression`: one `EXPRESSION_INFO` byte per `mindex` entry, `playExpression` its\nlowest bit and `dummy` the 7 above.",
+          "description": "`expression`: one `EXPRESSION_INFO` per `mindex` entry.",
           "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/ExpressionInfo"
           },
           "type": "array"
         },
@@ -253,12 +275,9 @@
           "type": "array"
         },
         "se": {
-          "description": "`se`: one `SE_INFO::soundType` per `mindex` entry.",
+          "description": "`se`: one `SE_INFO` per `mindex` entry.",
           "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/SeInfo"
           },
           "type": "array"
         }
@@ -289,9 +308,8 @@
           "type": "integer"
         },
         "kind": {
-          "description": "`kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.",
+          "description": "`kind`, as 32 bytes, little-endian: the byte a part's `type` indexes, read by\n`applyCoreParts` as the bit of the part's `group` that draws it (its low 5 bits), 255\nhiding the part. A document holds the 32 selectors as integers.",
           "items": {
-            "format": "uint8",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"
@@ -556,6 +574,23 @@
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "SeInfo": {
+      "additionalProperties": false,
+      "description": "`rDDOModelMontage::SE_INFO`: a montage's sound.",
+      "properties": {
+        "sound_type": {
+          "description": "`soundType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sound_type"
+      ],
+      "type": "object"
     },
     "Text": {
       "anyOf": [

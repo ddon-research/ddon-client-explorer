@@ -137,8 +137,11 @@ pub(crate) fn apply_parts(
 #[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MontageRecord {
-    /// `kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.
+    /// `kind`, as 32 bytes, little-endian: the byte a part's `type` indexes, read by
+    /// `applyCoreParts` as the bit of the part's `group` that draws it (its low 5 bits), 255
+    /// hiding the part. A document holds the 32 selectors as integers.
     #[field(name = "kind", kind = "u32[8]", member_offset = 0)]
+    #[serde(with = "selectors")]
     pub kind: [u8; KIND_SIZE],
     #[field(name = "id", member_offset = 0x20)]
     pub id: u32,
@@ -276,4 +279,40 @@ impl Montage {
 /// A `u32` offset or count as an index: a `usize` holds it on every target this builds for.
 pub(crate) fn widen(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+/// `MONTAGE::kind`'s serde form: its 32 bytes as the integers `applyCoreParts` reads them as,
+/// each a part type's group bit selector (its low 5 bits name the bit, 255 hides the part).
+mod selectors {
+    use super::KIND_SIZE;
+    use schemars::{Schema, SchemaGenerator, json_schema};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    /// The form's JSON Schema: 32 integers from 0 to 255.
+    pub(crate) fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "By part type, the bit of the part's group that draws it (its low 5 bits); 255 hides the part",
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+            "minItems": KIND_SIZE,
+            "maxItems": KIND_SIZE
+        })
+    }
+
+    /// The selectors as 32 integers.
+    pub(crate) fn serialize<S: Serializer>(
+        kind: &[u8; KIND_SIZE],
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(kind)
+    }
+
+    /// The selectors of 32 integers.
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<[u8; KIND_SIZE], D::Error> {
+        let selectors = Vec::<u8>::deserialize(deserializer)?;
+        <[u8; KIND_SIZE]>::try_from(selectors)
+            .map_err(|_| serde::de::Error::custom("kind is not 32 selectors"))
+    }
 }

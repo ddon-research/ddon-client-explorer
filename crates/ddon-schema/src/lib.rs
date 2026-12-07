@@ -279,6 +279,7 @@ pub mod shader;
 pub mod shader_package;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sky;
+mod small_ints;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod sound_bank;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
