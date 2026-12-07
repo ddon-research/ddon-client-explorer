@@ -3,9 +3,10 @@
 //! the source of every file it read and the file's SHA-256.
 //!
 //! A table's records are the list its class's reader gives (`records` for an rTbl2 class, the
-//! class's own list otherwise), each record as its class's typed schema names its fields. A
-//! record's key is [`Key`]: the value of the record's id field, the values of two fields
-//! joined with `/` where the id is a pair, or the record's place in its file where the
+//! class's own list otherwise, or an XFS graph's objects of one class), each record as its
+//! class's typed schema names its fields, or an object's properties as its file's type table
+//! names them. A record's key is [`Key`]: the value of the record's id field, the values of
+//! two fields joined with `/` where the id is a pair, or the record's place in its file where the
 //! reader gives the records no id: a table read by its place in the list (a level's row of an
 //! experience table, a job's row of `rJobBaseParam`). A table of one file is an object of its
 //! records by key; a table of many files is an object of the files by path, each an object of
@@ -54,6 +55,10 @@ pub enum Records {
     List(&'static str),
     /// The model is one record.
     One,
+    /// An XFS graph's objects of the type whose class the database names so, in the write
+    /// order: each object's properties by the names its type's records give them, a
+    /// property of one value holding it bare and one of another count a list.
+    Objects(&'static str),
 }
 
 /// How a table's record is keyed.
@@ -253,8 +258,15 @@ fn keyed(table: &Table, value: &Value) -> Result<Map<String, Value>, Keyed> {
     if version == "unknown" {
         return Err(Keyed::Shape("the file is of a version with no layout"));
     }
+    let objects;
     let list = match table.records {
         Records::One => std::slice::from_ref(model),
+        Records::Objects(class) => {
+            objects = graph_objects(model, class).ok_or(Keyed::Shape(
+                "the model holds no XFS graph whose database names the table's class",
+            ))?;
+            objects.as_slice()
+        }
         Records::List(field) => model
             .get(field)
             .and_then(Value::as_array)
@@ -457,5 +469,97 @@ fn differ(expected: &Value, found: &Value, place: &mut String, places: &mut Vec<
         }
         _ if expected == found => {}
         _ => places.push(format!("{place}: {expected} became {found}")),
+    }
+}
+
+/// The objects of `class` in a typed XFS graph's value (`{objects, root}`), in the write order,
+/// each its properties by name; `None` where the value is not such a graph or its database
+/// names no type `class`.
+fn graph_objects(model: &Value, class: &str) -> Option<Vec<Value>> {
+    let types = model.get("objects")?.as_array()?;
+    let wanted: Vec<usize> = types
+        .iter()
+        .enumerate()
+        .filter(|(_, object)| {
+            object
+                .get("dti")
+                .and_then(Value::as_u64)
+                .and_then(|dti| u32::try_from(dti).ok())
+                .and_then(ddon_schema::dti::name_of)
+                == Some(class)
+        })
+        .map(|(place, _)| place)
+        .collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let names: Vec<Vec<String>> = types
+        .iter()
+        .map(|object| {
+            object
+                .get("properties")
+                .and_then(Value::as_array)
+                .map(|properties| {
+                    properties
+                        .iter()
+                        .map(|property| {
+                            property
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_owned()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .collect();
+    let mut found = Vec::new();
+    visit(model.get("root")?, &wanted, &names, &mut found);
+    Some(found)
+}
+
+/// Each object under `node` of a type of `wanted`, its properties by `names`, into `found`.
+fn visit(node: &Value, wanted: &[usize], names: &[Vec<String>], found: &mut Vec<Value>) {
+    let Some(instance) = node.get("instance") else {
+        return;
+    };
+    let object = instance
+        .get("object")
+        .and_then(Value::as_u64)
+        .and_then(|object| usize::try_from(object).ok());
+    let properties = instance
+        .get("properties")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    // Each property's values: `{type: [values]}`.
+    let values: Vec<&[Value]> = properties
+        .iter()
+        .map(|property| {
+            property
+                .as_object()
+                .and_then(|typed| typed.values().next())
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice)
+        })
+        .collect();
+    if let Some(object) = object.filter(|object| wanted.contains(object)) {
+        let mut record = Map::new();
+        let keys = names.get(object).map_or(&[][..], Vec::as_slice);
+        for (name, values) in keys.iter().zip(&values) {
+            let value = match values {
+                [one] => one.clone(),
+                many => Value::Array(many.to_vec()),
+            };
+            record.insert(name.clone(), value);
+        }
+        found.push(Value::Object(record));
+    }
+    for (property, values) in properties.iter().zip(&values) {
+        if property.get("classes").is_some() {
+            for child in *values {
+                visit(child, wanted, names, found);
+            }
+        }
     }
 }

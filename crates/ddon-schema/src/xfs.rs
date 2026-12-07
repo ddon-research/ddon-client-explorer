@@ -9,7 +9,8 @@
 //! `MtSerializer::MAJOR_VERSION`, and a file of another major is kept as bytes
 //! ([`XfsFile::Unknown`]). The minor version is the class's data version; its layout is the
 //! file's own database, so a file of any minor reads by it. Each standalone class is one
-//! [`crate::core::Resource`] over [`XfsFile`] ([`QuestList`] and the others).
+//! [`crate::core::Resource`] over [`XfsFile`] ([`QuestList`] and the others), except
+//! [`StartPos`], over the graph with its values typed ([`TypedXfs`]).
 //!
 //! The model keeps what the file says and computes the rest in the writer's layout pass: the
 //! object table's offsets, each name's place in the pool, `object_num`, `database_size`, and
@@ -20,15 +21,19 @@ mod classes;
 mod database;
 pub(crate) mod readable;
 pub(crate) mod scalar;
+mod start_pos;
+mod typed;
 mod values;
 
 pub use classes::{
     AiFsm, BowActParamList, CameraParamList, CameraQuakeList, CnsIk, FullbodyIkHuman2,
     LoadingParam, OccluderEx, OmKey, OutlineParamList, QuestList, Scenario, ShlParamList,
-    SoundAttributeSe, SoundMotionSe, SoundSequenceSe, SoundSubMixerSet, StartPos, TblMenuComm,
-    TblMenuOption, TexDetailEdit,
+    SoundAttributeSe, SoundMotionSe, SoundSequenceSe, SoundSubMixerSet, TblMenuComm, TblMenuOption,
+    TexDetailEdit,
 };
 pub use readable::{Readability, Refusal, readability, readability_of};
+pub use start_pos::StartPos;
+pub use typed::{TypedClass, TypedValues, TypedXfs};
 pub use values::{Class, PropertyRef, PropertyTarget, Root, Values};
 
 use crate::core::model;
