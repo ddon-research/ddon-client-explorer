@@ -64,4 +64,35 @@ A tab shows only for the files it applies to; when a new selection hides the foc
 
 ## The command palette
 
-**Ctrl+P** opens the palette over the tree's paths: type a part of a path and press Enter to select that file. **Ctrl+Shift+P** opens it over everything, the window's commands too (open a folder or an archive, rescan for archives a patch added). Escape closes it.
+**Ctrl+Shift+P**, or the **Command palette** button, opens the palette: a launcher of the window's actions, the game objects and the tree's paths. Type a part of a name, in any case; the arrow keys move the highlight, Enter runs it, a click runs a line, and Escape closes the palette. The items run most recently come first, then those whose name begins with what is typed, then the shorter names. Opening another client forgets its objects and paths among the recent; the actions stay.
+
+A query's first character narrows the list:
+
+| Query | Lists |
+| --- | --- |
+| `>` and a name | the actions alone |
+| `＠` (or `@`) and a name | the game objects alone, by their kind and the name the Objects pane gives them |
+| anything else | the actions, the game objects and the tree's paths |
+
+Running an object chooses it in the Objects pane, as a click there does; running a path selects that file. The tree keeps its own **Search** (Ctrl+F) for paths.
+
+An action that does not apply to the selection is listed greyed, with the reason below it, and does not run, from the palette or from its keys.
+
+| Action | Keys | Does not apply when |
+| --- | --- | --- |
+| **Open client folder** | Ctrl+O | |
+| **Open archive** | Ctrl+Shift+O | |
+| **Open translation** | | |
+| **Rescan the client folder** | F5 | no client is open, or one archive is |
+| **Clear filters** | | no filter is set |
+| **Find a path in the tree** | Ctrl+F | no client is open; it shows the Tree and puts the cursor in its **Search** |
+| **Show Tree**, **Show Objects**, **Show Text**, **Show 2D**, **Show 3D**, **Show Sound**, **Show Fields**, **Show Hex**, **Show Dependencies** | Alt+1 to Alt+9, in that order | a content pane with no file selected, or one that does not show the file's kind (the 3D pane shows a stage shown too) |
+| **Show the stage in 3D** | | no stage is chosen |
+| **Copy text** | Ctrl+Shift+C | no file is selected, or its text is not read yet (the Text pane reads it) |
+| **Copy command: fields** | | no file is selected |
+| **Copy command: gui deps** | | the file selected is not a screen (`rGUI`) |
+| **Copy command: stage deps**, **stage export** | | no stage is chosen in the Objects pane |
+| **Copy command: enemy export** | | no enemy is chosen |
+| **Copy command: npc export** | | no NPC is chosen |
+
+A **Copy command** action puts the [command](commands.md) that acts on the selection on the clipboard, to run in a terminal: `fields` with the selected file's class, `gui deps` with its path and archive, `stage deps` and `stage export` with the chosen stage's number, `enemy export` and `npc export` with the chosen object's id. Each but `fields` reads the client folder (`--client` names its `rom` folder), so with one archive open it does not apply; an export writes into a folder named for the object (`--out stage7`).

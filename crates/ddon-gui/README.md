@@ -45,8 +45,10 @@ cargo run --release --locked -p ddon-gui
 - **Dependencies:** the resources it names, each found through the client's routes, one level
   at a time.
 
-The command palette (Ctrl+Shift+P, or Ctrl+P for paths alone) runs a command or jumps to a
-record.
+The command palette (Ctrl+Shift+P) launches the window's actions, each with its keys and the
+reason it does not apply where it does not, the game objects by their names (`＠`) and the
+tree's paths; `>` lists the actions alone, and the items run lately come first. Copying a
+command puts the command line that acts on the selection on the clipboard.
 
 ## Opening
 

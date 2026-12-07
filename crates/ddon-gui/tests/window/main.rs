@@ -14,6 +14,7 @@ mod filters;
 mod model3d;
 mod objects;
 mod opening;
+mod palette;
 mod pick;
 mod picture;
 mod reads;

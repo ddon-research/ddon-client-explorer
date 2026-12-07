@@ -14,6 +14,9 @@ use ddon_gui::state::{Repaint, Spawn};
 use ddon_gui::tree::Tree;
 use std::sync::{Arc, Mutex};
 
+/// The `rom` folder the synthetic client stands for.
+pub(crate) const ROM: &str = "D:/client/nativePC/rom";
+
 /// The build the synthetic client records.
 pub(crate) const BUILD: u32 = 2_030_004;
 
@@ -155,6 +158,7 @@ pub(crate) fn client_of(
         },
         version,
         cache: cache.map(MemoryCache::file),
+        rom: Some(ROM.to_owned()),
     }
 }
 

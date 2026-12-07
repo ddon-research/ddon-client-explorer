@@ -230,6 +230,8 @@ pub struct State {
     pub translating: Translating,
     /// The Objects pane.
     pub game: Game,
+    /// The palette's items run most recently.
+    pub recent: crate::palette::Recent,
     /// The Class filter's choices: any, then each class of the tree.
     pub class_choices: Choices,
     /// The Archive filter's choices: any, then each archive of the tree.
@@ -287,9 +289,19 @@ impl State {
             player: Player::default(),
             translating: Translating::None,
             game: Game::default(),
+            recent: crate::palette::Recent::default(),
             class_choices: Choices::default(),
             archive_choices: Choices::default(),
         })
+    }
+
+    /// The client open, as the palette's actions see it.
+    pub fn client_shown(&self) -> Option<crate::palette::ClientShown<'_>> {
+        self.client
+            .as_ref()
+            .map(|client| crate::palette::ClientShown {
+                rom: client.rom.as_deref(),
+            })
     }
 
     /// Where a client to open is sent from, a thread of the composition root's included.
@@ -333,6 +345,7 @@ impl State {
         self.matching.clear();
         self.rows.clear();
         self.game = Game::default();
+        self.recent.forget_client();
         self.clear_selection();
         let client = Arc::new(client);
         self.client = Some(Arc::clone(&client));

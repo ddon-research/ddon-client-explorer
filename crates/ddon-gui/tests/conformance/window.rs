@@ -25,6 +25,7 @@ fn client(cache: &Path) -> Client {
     let write: PathBuf = cache.to_path_buf();
     Client {
         name: dirs.install().display().to_string(),
+        rom: Some(dirs.rom.display().to_string()),
         source: Arc::new(FsSource::client(&dirs)),
         build: dirs
             .build(|path| std::fs::read(path), None)
