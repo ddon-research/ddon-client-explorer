@@ -83,7 +83,7 @@ pub struct Chunk {
     #[field(name = "ckData", kind = "u8[ckSize], padded to even")]
     #[br(count = size)]
     #[serde(with = "crate::bytes")]
-    #[schemars(extend("x-edit" = {"kind": "payload", "route": "sound import"}))]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "sound import", "only": "data"}))]
     pub data: Vec<u8>,
     #[field(skip)]
     #[br(temp, if(size % 2 == 1))]
