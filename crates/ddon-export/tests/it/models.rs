@@ -31,15 +31,12 @@ const ALBEDO: &str = "obj\\test\\body_BM";
 /// A material file whose one material, named [`MATERIAL`], samples [`ALBEDO`] as its
 /// `tAlbedoMap`.
 fn materials() -> Materials {
-    let mut fill = vec![0xcd; 64 - ALBEDO.len() - 1];
-    fill.truncate(64 - ALBEDO.len() - 1);
     Materials {
         shader_version: 0,
         textures: vec![TextureInfo {
             dti: 0x241f_5deb,
             data: TextureData::Path {
                 path: Text::from(ALBEDO),
-                fill,
             },
         }],
         materials: vec![MaterialInfo {

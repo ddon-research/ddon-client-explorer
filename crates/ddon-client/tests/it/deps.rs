@@ -34,7 +34,6 @@ fn material_file(textures: &[(u32, &str)]) -> Vec<u8> {
                 dti,
                 data: TextureData::Path {
                     path: Text::from(path),
-                    fill: vec![0; 64 - path.len() - 1],
                 },
             })
             .collect(),

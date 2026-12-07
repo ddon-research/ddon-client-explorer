@@ -481,7 +481,6 @@ fn detail_normal_texel(power: f32) -> ([u8; 4], String) {
     materials.materials[0].states.states = states.to_vec();
     let path = |path: &str| TextureData::Path {
         path: Text::from(path),
-        fill: vec![0; 64 - path.len() - 1],
     };
     materials.textures[0].data = path(NORMAL);
     materials.textures[1].data = path(DETAIL);

@@ -19,7 +19,6 @@ fn path(name: &str) -> TextureInfo {
         dti: 0x241f_5deb,
         data: TextureData::Path {
             path: Text::from(name),
-            fill: vec![0xcd; 63 - name.len()],
         },
     }
 }
@@ -192,6 +191,8 @@ fn the_blocks_lie_where_the_layout_puts_them() {
         ],
     );
     let bytes = model.write(Layout::Pc).expect("writes");
+    assert_eq!(&bytes[0x28..0x2a], b"a\0", "the path and its NUL");
+    assert_eq!(&bytes[0x2a..0x68], &[0xcd; 62], "the path's fill");
     // The records end at 0xe0: the state block there, 24 bytes; the empty block at the next
     // 16-byte boundary, taking no room; each animation list straight after the block and the
     // fill before it.
@@ -323,6 +324,14 @@ const BLOCK: usize = 0xb0;
     |mut b: Vec<u8>| { b[0x28..0x68].fill(b'a'); b },
     Error::Invalid { what: "TEXTURE_INFO::rpath", why: "it has no NUL in its 64 bytes" }
 )]
+#[case::a_zero_after_the_path_s_nul(
+    |mut b: Vec<u8>| { b[0x2a] = 0; b },
+    Error::Unexpected { what: "TEXTURE_INFO::rpath's fill", at: 0x2a, found: 0, expected: 0xcd }
+)]
+#[case::another_byte_at_the_path_s_end(
+    |mut b: Vec<u8>| { b[0x67] = 0xcc; b },
+    Error::Unexpected { what: "TEXTURE_INFO::rpath's fill", at: 0x67, found: 0xcc, expected: 0xcd }
+)]
 #[case::a_table_past_the_file(
     |mut b: Vec<u8>| { b[8] = 9; b[RECORD + 0x34] = 0; b },
     Error::Truncated { what: "rMaterial", at: 0 }
@@ -359,12 +368,12 @@ fn a_malformed_animation_list_is_refused(
 }
 
 #[rstest]
-#[case::a_path_too_long(
-    material(vec![TextureInfo { dti: 1, data: TextureData::Path { path: Text::from("a"), fill: vec![] } }], vec![]),
-    Error::Invalid { what: "TEXTURE_INFO::rpath", why: "the path, its NUL and the fill are not 64 bytes" }
+#[case::a_path_of_64_bytes(
+    material(vec![path(&"a".repeat(64))], vec![]),
+    Error::Invalid { what: "TEXTURE_INFO::rpath", why: "the path and its NUL are past 64 bytes" }
 )]
 #[case::a_path_with_a_nul(
-    material(vec![TextureInfo { dti: 1, data: TextureData::Path { path: Text::from("a\0"), fill: vec![0; 61] } }], vec![]),
+    material(vec![TextureInfo { dti: 1, data: TextureData::Path { path: Text::from("a\0") } }], vec![]),
     Error::Invalid { what: "a string", why: "a string holds a NUL" }
 )]
 #[case::a_path_of_dti_zero(

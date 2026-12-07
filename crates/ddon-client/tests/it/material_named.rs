@@ -154,7 +154,6 @@ fn named(
                 dti: 0x241f_5deb,
                 data: TextureData::Path {
                     path: Text::from("obj\\ab\\ab210000_0_NUKI"),
-                    fill: vec![0; 40],
                 },
             },
             TextureInfo {
