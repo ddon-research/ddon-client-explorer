@@ -71,7 +71,9 @@ pub enum MotionBlock {
     KeyframeKeys(Vec<KeyInfo>),
     /// Bytes no offset reaches, kept as they are. No motion list of the client holds any (0 in
     /// all 3,636: 1,818 loose files, 1,818 archive entries); the motion import leaves an edited
-    /// track's old keys as one ([`super::relayout`]).
+    /// track's old keys as one ([`super::relayout`]), and writes an unedited file back byte for
+    /// byte.
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "motion import"}))]
     Unreferenced(Payload),
 }
 
