@@ -88,8 +88,6 @@ classes! {
     SoundSequenceSe => "rSoundSequenceSe", "ssqr", 1;
     /// rSoundSubMixerSet (`.sms`).
     SoundSubMixerSet => "rSoundSubMixerSet", "sms", 1;
-    /// rStartPos (`.stp`).
-    StartPos => "rStartPos", "stp", 2;
     /// rTblMenuComm (`.tmc`).
     TblMenuComm => "rTblMenuComm", "tmc", 3;
     /// rTblMenuOption (`.tmo`).
