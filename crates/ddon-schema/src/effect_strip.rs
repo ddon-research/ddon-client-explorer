@@ -8,15 +8,18 @@
 //! counts and copies `ParamBuffSize` bytes from byte 32. The model keeps the file's
 //! `EfsHeader320c`, so the round trip gives it back.
 //!
-//! The parameter buffer is kept as its bytes, and the counts as the header holds them: the
-//! load copies the buffer whole and walks none of it, so no load body states how its
-//! `PARTS_PARAM`s, `VERTEX_PARAM`s and `INDEX_PARAM`s lie in it. The header is fixed-width (no
-//! pointer), so the two layouts are the same bytes.
+//! The parameter buffer is typed by the strip's readers ([`Parts`]); the writer computes
+//! `ParamBuffSize` and `PartsNum` from the parts. `JointNum`, `TotalVertexNum` and
+//! `TotalIndexNum` are kept as the header holds them. The header is fixed-width (no pointer),
+//! so the two layouts are the same bytes.
 
 use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
 use binrw::binrw;
 
+mod parts;
+
+pub use parts::{IndexParam, PartParam, Parts, PartsArgs, VertexParam};
 /// An effect strip file: `Magic`, then the version that selects its layout.
 #[resource(
     class = "rEffectStrip",
@@ -41,18 +44,20 @@ pub enum EffectStrip {
 #[binrw]
 #[brw(little)]
 #[model]
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Strip {
     #[field(name = "ParamBuffSize", member_offset = 0x78)]
     #[br(temp)]
-    #[bw(try_calc = count(params.len(), "ParamBuffSize"))]
+    #[bw(try_calc = params.size())]
     param_buff_size: u32,
     /// `EfsHeader320c`.
     #[field(name = "EfsHeader320c")]
     pub header_320c: u32,
-    /// `PartsNum`: the strip's parts.
+    /// `PartsNum`: the parts'.
     #[field(name = "PartsNum", member_offset = 0x7c)]
-    pub parts_num: u32,
+    #[br(temp)]
+    #[bw(try_calc = count(params.0.len(), "PartsNum"))]
+    parts_num: u32,
     /// `JointNum`: the joints its vertices blend over.
     #[field(name = "JointNum", member_offset = 0x80)]
     pub joint_num: u32,
@@ -62,9 +67,8 @@ pub struct Strip {
     /// `TotalIndexNum`: every part's indices.
     #[field(name = "TotalIndexNum", member_offset = 0x88)]
     pub total_index_num: u32,
-    /// `mpParamBuff`, `ParamBuffSize` bytes.
-    #[field(name = "mpParamBuff", kind = "u8[ParamBuffSize]", member_offset = 0x70)]
-    #[br(count = param_buff_size)]
-    #[serde(with = "crate::bytes")]
-    pub params: Vec<u8>,
+    /// `mpParamBuff`: the parts, `ParamBuffSize` bytes.
+    #[field(name = "mpParamBuff", member_offset = 0x70)]
+    #[br(args_raw = PartsArgs { parts_num, buff_size: param_buff_size })]
+    pub params: Parts,
 }
