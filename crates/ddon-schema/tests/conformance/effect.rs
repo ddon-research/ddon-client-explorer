@@ -59,13 +59,16 @@ fn a_2d_effect_a_strip_and_a_vibration_give_their_headers_and_write_back() {
     let bytes = read("job06_cs11/effect/efs/cm/r_cm000_10.efs");
     let model = EffectStrip::read(&bytes, Layout::Pc).expect("reads");
     let header = match &model {
-        EffectStrip::V20080912(strip) => {
-            Some((strip.parts_num, strip.total_vertex_num, strip.params.len()))
-        }
+        EffectStrip::V20080912(strip) => Some((
+            strip.params.0.len(),
+            strip.total_vertex_num,
+            strip.params.0.iter().map(|part| part.vertices.len()).sum::<usize>(),
+            strip.params.size(),
+        )),
         EffectStrip::Unknown { .. } => None,
     };
     // One part of nine vertices in a buffer of 300 bytes.
-    assert_eq!(header, Some((1, 9, 300)));
+    assert_eq!(header, Some((1, 9, 9, Ok(300))));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
     let bytes = read("EM/EM010302/obj/em/emParams/em_common.vib");
     let model = Vibration::read(&bytes, Layout::Pc).expect("reads");
