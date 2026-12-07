@@ -9,12 +9,14 @@
 mod cache;
 mod entry;
 mod stage;
+mod stage_tree;
 mod tree;
 
 pub use cache::{CacheError, CachedBuild, Rescan, TableCache};
 pub use ddon_client_api::{ByteSource, ClientBuild, ResourceIndex, SourceName, Stamp};
 pub use entry::EntryReader;
 pub use stage::{layouts, object_table, stage_infos};
+pub use stage_tree::{STAGE_LIST, STAGE_NAMES, StageTree, stage_tree};
 pub use tree::TreeEntries;
 
 use crate::container::{
