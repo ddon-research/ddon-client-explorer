@@ -182,11 +182,7 @@ pub fn materials_of(first: &[f32], second: &[f32], id: u16) -> Materials {
             blend_factor: [1.0; 4],
             states: material::StateBlock {
                 states: states.to_vec(),
-                constants: first
-                    .iter()
-                    .chain(second)
-                    .flat_map(|f| f.to_le_bytes())
-                    .collect(),
+                constants: first.iter().chain(second).map(|f| f.to_bits()).collect(),
             },
             animation: None,
         }],

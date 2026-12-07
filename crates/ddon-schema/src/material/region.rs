@@ -15,20 +15,11 @@ const ANIMATION_ALIGN: u64 = 4;
 /// Where a record holds `states` and `animation_list` in the PC layout.
 const STATES_AT: u64 = 0x34;
 const ANIMATION_LIST_AT: u64 = 0x38;
-/// The byte an animation list's fill ends in.
-const FILL_BYTE: u8 = 0xcd;
 
 /// The refusal of an `animation_list` and an `animation_bufsize` not both set.
 pub const ANIMATION_LIST: Error = Error::Invalid {
     what: "MATERIAL_INFO::animation_list",
     why: "an animation_list and an animation_bufsize are not both set",
-};
-
-/// The refusal of an animation list's fill that does not end in 0xcd: it would read back
-/// shorter.
-pub const FILL: Error = Error::Invalid {
-    what: "an animation list's fill",
-    why: "it does not end in 0xcd",
 };
 
 /// `rMaterial::MATERIAL_INFO` as the file holds it, its bit fields apart.
@@ -282,21 +273,20 @@ impl Data {
         }
     }
 
-    /// The animation list of `size` bytes at `place`, and its fill: the bytes after it to the
-    /// last 0xcd before `next`, the next list's start, or the data's end.
-    fn animation_list(&self, place: u64, size: u32, next: Option<u64>) -> BinResult<AnimationList> {
+    /// The animation list of `size` bytes at `place`, and how many bytes after it its last
+    /// `PARAM_LEGACY` takes, before `next`, the next list's start, or the data's end.
+    fn animation_list(
+        &self,
+        place: u64,
+        size: u32,
+        next: Option<u64>,
+    ) -> BinResult<(AnimationList, usize)> {
         let block = self.block(place, size, "an animation list")?;
-        let mut list = AnimationList::read(block).map_err(|refusal| rebased(place, refusal))?;
         let end = place.saturating_add(size.into());
         let tail = self
             .get(end, next.unwrap_or_else(|| self.end()).max(end))
             .unwrap_or_default();
-        let fill = tail
-            .iter()
-            .rposition(|byte| *byte == FILL_BYTE)
-            .map_or(0, |last| last + 1);
-        list.fill = tail.get(..fill).unwrap_or_default().to_vec();
-        Ok(list)
+        AnimationList::read(block, tail).map_err(|refusal| rebased(place, refusal))
     }
 
     /// The data's end checked to be `end`, zeros from `cursor`.
@@ -422,10 +412,10 @@ pub(super) fn read(count: u32, ctx: ReadContext, start: u64) -> BinResult<Vec<Ma
                 let next = starts
                     .get(material + 1..)
                     .and_then(|after| after.iter().flatten().next().copied());
-                let list = data.animation_list(place, size, next)?;
+                let (list, past) = data.animation_list(place, size, next)?;
                 cursor = place
                     .saturating_add(size.into())
-                    .saturating_add(crate::wide(list.fill.len()));
+                    .saturating_add(crate::wide(past));
                 last = ANIMATION_ALIGN;
                 Some(list)
             }
@@ -482,18 +472,14 @@ fn layout(materials: &[MaterialInfo], start: u64) -> Result<(Vec<u8>, Vec<Comput
         let Some(list) = &material.animation else {
             continue;
         };
-        if !list.fill.is_empty() && list.fill.last() != Some(&FILL_BYTE) {
-            return Err(FILL);
-        }
         let place = cursor.next_multiple_of(ANIMATION_ALIGN);
         bytes.resize(index(place - start), 0);
-        list.write(&mut bytes)?;
+        let past = list.write(&mut bytes)?;
         computed.animation_bufsize = size(
-            bytes.len() - index(place - start),
+            bytes.len() - index(place - start) - past,
             "MATERIAL_INFO::animation_bufsize",
         )?;
         computed.animation_list = relative(place)?;
-        bytes.extend_from_slice(&list.fill);
         cursor = start.saturating_add(crate::wide(bytes.len()));
         last = ANIMATION_ALIGN;
     }

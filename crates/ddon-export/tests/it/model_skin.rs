@@ -238,7 +238,7 @@ fn materials(alphatest: Option<AlphaTest>, bsstate: u32, transparency: f32) -> M
             value: 16,
             handle: handle(CB_MATERIAL),
         }],
-        constants: transparency.to_bits().to_le_bytes().to_vec(),
+        constants: vec![transparency.to_bits()],
     };
     Materials {
         shader_version: 0,

@@ -21,9 +21,9 @@
 //! The tables follow one another, and the data after them is each material's state block
 //! ([`StateBlock`]) and animation list ([`AnimationList`]), laid out as the files lay them: every
 //! state block in the materials' order, each at the next 16-byte boundary, then every
-//! animation list in the materials' order, each straight after the block before it and its
-//! fill. The file ends at the 16-byte boundary after a last state block, straight after a last
-//! animation list; the bytes between are zeros. A state block of no bytes is placed where the
+//! animation list in the materials' order, each straight after the block before it and the bytes
+//! its last `PARAM_LEGACY` runs past it. The file ends at the 16-byte boundary after a last
+//! state block, straight after a last animation list; the bytes between are zeros. A state block of no bytes is placed where the
 //! next would start and takes no room. The writer computes the tables' offsets and counts and
 //! each material's `state_bufsize`, `state_num`, `animation_bufsize` and offsets from the
 //! blocks, and a file whose offsets or sizes name another layout is refused. The PS4 layout is
@@ -33,18 +33,22 @@
 //! path the bytes after its NUL are the fill 0xCD, which the writer writes.
 
 mod animation;
+mod keys;
 mod named;
 mod region;
 mod state;
 
-pub use animation::{ANIMATION_BUFSIZE, ANIMATION_OFFSET, Animation, AnimationList, Param};
+pub use animation::{
+    ANIMATION_BUFSIZE, ANIMATION_OFFSET, Animation, AnimationList, LAST_LEGACY, Param,
+};
 
+pub use keys::{KeyFloat, KeyInt, KeyLegacy, KeyTexCoord, KeyVector, KeyWord, Keys, PARAM_KEYS};
 pub use named::{
     BUFFER_PAST_THE_BLOCK, ClassName, EffectNames, MEMBER_PAST_THE_BUFFER, MaterialClass,
     NamedMaterial, TextureRef, Unnamed, UnnamedState,
 };
-pub use region::{ANIMATION_LIST, FILL};
-pub use state::{STATE_BUFSIZE, STATE_TYPE, State, StateBlock, StateKind, name_hash};
+pub use region::ANIMATION_LIST;
+pub use state::{CONSTANTS, STATE_BUFSIZE, STATE_TYPE, State, StateBlock, StateKind, name_hash};
 
 use crate::core::model;
 use crate::core::{
