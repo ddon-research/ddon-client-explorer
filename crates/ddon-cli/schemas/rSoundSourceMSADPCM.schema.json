@@ -6,28 +6,197 @@
       "type": "string"
     },
     "Chunk": {
-      "additionalProperties": false,
-      "description": "One chunk: its id (`fmt `, `fact`, `data`, …) and its data, without the pad byte.",
-      "properties": {
-        "data": {
-          "contentEncoding": "base64",
-          "description": "The data, `ckSize` bytes, then a zero pad byte when `ckSize` is odd. A `data` chunk's\nare the samples `sound import` encodes from a WAV or FLAC file; every other chunk's\n(`fmt `, `smpl`, `tIME`, `ver.`) it keeps from the file it takes as its template.",
-          "type": "string",
-          "x-edit": {
-            "kind": "payload",
-            "only": "data",
-            "route": "sound import"
-          }
+      "description": "One chunk, read by its id.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`fmt `: the wave's format.",
+          "properties": {
+            "Format": {
+              "$ref": "#/$defs/Format"
+            }
+          },
+          "required": [
+            "Format"
+          ],
+          "type": "object"
         },
-        "id": {
-          "description": "The id, a four-character code as text.",
-          "pattern": "^[\\u0000-\\u00ff]{4}$",
+        {
+          "additionalProperties": false,
+          "description": "`data`: the encoded samples.",
+          "properties": {
+            "Data": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "contentEncoding": "base64",
+                  "description": "The bytes, the samples `sound import` encodes from a WAV or FLAC file.",
+                  "type": "string",
+                  "x-edit": {
+                    "kind": "payload",
+                    "route": "sound import"
+                  }
+                }
+              },
+              "required": [
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Data"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`smpl`: the sampler's note and loops.",
+          "properties": {
+            "Sampler": {
+              "$ref": "#/$defs/Sampler"
+            }
+          },
+          "required": [
+            "Sampler"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Time",
+          "description": "`tIME`, whose body is [`TIME`]: the writer gives it whatever the document holds.",
           "type": "string"
+        },
+        {
+          "const": "Version",
+          "description": "`ver.`, whose body is [`VERSION`]: the writer gives it whatever the document holds.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A chunk of an id with no layout here, or whose body is not its id's layout: its id and\nits bytes. No PC client file holds one.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "data": {
+                  "contentEncoding": "base64",
+                  "description": "The body, without the pad byte.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The id, a four-character code as text.",
+                  "pattern": "^[\\u0000-\\u00ff]{4}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "data"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Coefficient": {
+      "additionalProperties": false,
+      "description": "`ADPCMCOEFSET` (`mmreg.h`): one coefficient pair.",
+      "properties": {
+        "first": {
+          "description": "`iCoef1`.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "second": {
+          "description": "`iCoef2`.",
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
         }
       },
       "required": [
-        "id",
-        "data"
+        "first",
+        "second"
+      ],
+      "type": "object"
+    },
+    "Format": {
+      "additionalProperties": false,
+      "description": "The `fmt ` chunk of a Microsoft ADPCM wave, `ADPCMWAVEFORMAT` (`mmreg.h`): `WAVEFORMATEX`,\nthen the samples per block and the coefficient pairs. Every PC client file's is 50 bytes:\ntag 2, 4 bits a sample, the seven standard pairs.",
+      "properties": {
+        "avg_bytes_per_sec": {
+          "description": "`nAvgBytesPerSec`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bits_per_sample": {
+          "description": "`wBitsPerSample`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "block_align": {
+          "description": "`nBlockAlign`, the bytes of a block.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "channels": {
+          "description": "`nChannels`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coefficients": {
+          "description": "`aCoef`, the coefficient pairs.",
+          "items": {
+            "$ref": "#/$defs/Coefficient"
+          },
+          "type": "array"
+        },
+        "format_tag": {
+          "description": "`wFormatTag`, [`FORMAT_ADPCM`].",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "samples_per_block": {
+          "description": "`wSamplesPerBlock`, the frames of a block.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "samples_per_sec": {
+          "description": "`nSamplesPerSec`, the frames per second.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format_tag",
+        "channels",
+        "samples_per_sec",
+        "avg_bytes_per_sec",
+        "block_align",
+        "bits_per_sample",
+        "samples_per_block",
+        "coefficients"
       ],
       "type": "object"
     },
@@ -220,6 +389,123 @@
       "required": [
         "kind",
         "name"
+      ],
+      "type": "object"
+    },
+    "SampleLoop": {
+      "additionalProperties": false,
+      "description": "One of a `smpl` chunk's loops, in frames of the `data` chunk's samples.",
+      "properties": {
+        "cue_point_id": {
+          "description": "`dwIdentifier`, the cue point's id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "end": {
+          "description": "`dwEnd`, the loop's last frame.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fraction": {
+          "description": "`dwFraction`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_type": {
+          "description": "`dwType`: 0 forward, 1 alternating, 2 backward.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "play_count": {
+          "description": "`dwPlayCount`, 0 for a loop without end.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "description": "`dwStart`, the loop's first frame.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cue_point_id",
+        "loop_type",
+        "start",
+        "end",
+        "fraction",
+        "play_count"
+      ],
+      "type": "object"
+    },
+    "Sampler": {
+      "additionalProperties": false,
+      "description": "The `smpl` chunk (*Multimedia Programming Interface and Data Specifications 1.0*'s sampler\nchunk): the sampler's fields, then its loops. Every PC client file's is 60 bytes: one loop,\nno sampler data, and a sample period of 10⁹ ÷ `nSamplesPerSec` rounded down.",
+      "properties": {
+        "loops": {
+          "description": "The loops.",
+          "items": {
+            "$ref": "#/$defs/SampleLoop"
+          },
+          "type": "array"
+        },
+        "manufacturer": {
+          "description": "`dwManufacturer`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "midi_pitch_fraction": {
+          "description": "`dwMIDIPitchFraction`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "midi_unity_note": {
+          "description": "`dwMIDIUnityNote`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "product": {
+          "description": "`dwProduct`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sample_period": {
+          "description": "`dwSamplePeriod`, a sample's nanoseconds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "smpte_format": {
+          "description": "`dwSMPTEFormat`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "smpte_offset": {
+          "description": "`dwSMPTEOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "manufacturer",
+        "product",
+        "sample_period",
+        "midi_unity_note",
+        "midi_pitch_fraction",
+        "smpte_format",
+        "smpte_offset",
+        "loops"
       ],
       "type": "object"
     },

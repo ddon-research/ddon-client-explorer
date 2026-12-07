@@ -43,9 +43,9 @@ impl<'a> WaveBlocks<&'a [u8]> {
     /// As [`WaveBlocks::new`], and [`DecodeError::Missing`] where the wave has no format or
     /// data chunk.
     pub fn of_wave(wave: &'a Wave) -> Result<Self, DecodeError> {
-        let format = wave.chunk(*b"fmt ").ok_or(DecodeError::Missing("fmt "))?;
-        let data = wave.chunk(*b"data").ok_or(DecodeError::Missing("data"))?;
-        Self::new(&format.data, data.data.as_slice())
+        let format = Format::of(wave)?;
+        let data = wave.data().ok_or(DecodeError::Missing("data"))?;
+        Self::with_format(&format, data)
     }
 }
 
@@ -57,9 +57,13 @@ impl<R: Read> WaveBlocks<R> {
     ///
     /// [`DecodeError`] where the format is not one decoded here.
     pub fn new(format_chunk: &[u8], data: R) -> Result<Self, DecodeError> {
-        let format = Format::read(format_chunk)?;
+        Self::with_format(&Format::read(format_chunk)?, data)
+    }
+
+    /// The blocks of the data chunk `data` reads, of `format`.
+    fn with_format(format: &Format, data: R) -> Result<Self, DecodeError> {
         let blocks = match format.tag {
-            FORMAT_ADPCM => Blocks::Adpcm(AdpcmShape::of(&format)?),
+            FORMAT_ADPCM => Blocks::Adpcm(AdpcmShape::of(format)?),
             FORMAT_PCM if format.bits_per_sample == 16 => Blocks::Pcm16,
             FORMAT_PCM => return Err(DecodeError::Shape("PCM of another width than 16 bits")),
             tag => return Err(DecodeError::Tag(tag)),

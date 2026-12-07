@@ -10,7 +10,7 @@
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::sound_source_ogg::OggVorbis;
-use ddon_client::wave::{Chunk, Wave};
+use ddon_client::wave::{Chunk, SampleLoop, Sampler, Wave};
 use ddon_export::sound::{
     self, DecodeError, ImportError, Imported, Pcm, import_wave, read_source, rewrap_stream,
 };
@@ -90,29 +90,65 @@ fn tone(channels: u16, frames: usize) -> Vec<i16> {
 /// A wave of `format` with the PC files' chunks around its data: `smpl`, then `tIME` and
 /// `ver.` after the RIFF size.
 fn wave(format: Vec<u8>, data: Vec<u8>) -> Wave {
+    looped(format, data, 0, 10)
+}
+
+/// [`wave`] whose `smpl` chunk's one loop runs from frame `start` to frame `end`.
+fn looped(format: Vec<u8>, data: Vec<u8>, start: u32, end: u32) -> Wave {
+    let sampler = Sampler {
+        manufacturer: 0,
+        product: 0,
+        sample_period: 1_000_000_000 / RATE,
+        midi_unity_note: 60,
+        midi_pitch_fraction: 0,
+        smpte_format: 0,
+        smpte_offset: 0,
+        loops: vec![SampleLoop {
+            cue_point_id: 0,
+            loop_type: 0,
+            start,
+            end,
+            fraction: 0,
+            play_count: 1,
+        }],
+    };
     Wave {
         chunks: vec![
-            Chunk {
-                id: *b"fmt ",
-                data: format,
-            },
-            Chunk { id: *b"data", data },
-            Chunk {
-                id: *b"smpl",
-                data: vec![3; 60],
-            },
+            Chunk::read(*b"fmt ", format),
+            Chunk::Data { bytes: data },
+            Chunk::Sampler(sampler),
         ],
-        trailer: vec![
-            Chunk {
-                id: *b"tIME",
-                data: vec![9; 8],
-            },
-            Chunk {
-                id: *b"ver.",
-                data: vec![1, 0, 0, 0],
-            },
-        ],
+        trailer: vec![Chunk::Time, Chunk::Version],
     }
+}
+
+/// The start and end of the first loop of `wave`'s `smpl` chunk.
+fn first_loop(wave: &Wave) -> Option<(u32, u32)> {
+    wave.chunks.iter().find_map(|chunk| match chunk {
+        Chunk::Sampler(sampler) => sampler.loops.first().map(|found| (found.start, found.end)),
+        _ => None,
+    })
+}
+
+#[rstest]
+#[case::within((0, 10), (0, 10))]
+#[case::ending_on_the_last_frame((0, 39), (0, 39))]
+#[case::ending_one_past_it((0, 40), (0, 39))]
+#[case::wholly_past_it((50, 60), (39, 39))]
+fn an_edited_import_writes_the_loops_within_its_frames(
+    #[case] (start, end): (u32, u32),
+    #[case] written: (u32, u32),
+) {
+    let original = looped(adpcm_format(1, 70), adpcm_silence(1, 70), start, end);
+    let edited = match import_wave(&original, &pcm(1, RATE, tone(1, 40))) {
+        Ok(Imported::Changed(edited)) => Some(edited),
+        _ => None,
+    }
+    .expect("the tone is written anew");
+    assert_eq!(first_loop(&edited), Some(written));
+    let bytes = edited.write(Layout::Pc).expect("writes");
+    let read = Wave::read(&bytes, Layout::Pc).expect("reads back");
+    assert_eq!(first_loop(&read), Some(written));
 }
 
 /// An ADPCM wave of `channels` holding `frames` of the tone, encoded by the import itself
@@ -183,7 +219,7 @@ fn changed_samples_encode_in_the_original_s_format_and_decode_back_close(
     .expect("the tone is not the original's silence, so it is written anew");
     // Every chunk but `data` is the original's, and the file writes and reads back.
     let others = |wave: &Wave| {
-        let chunks = wave.chunks.iter().filter(|chunk| chunk.id != *b"data");
+        let chunks = wave.chunks.iter().filter(|chunk| chunk.id() != *b"data");
         (chunks.cloned().collect::<Vec<_>>(), wave.trailer.clone())
     };
     assert_eq!(others(&written), others(&original));
@@ -225,11 +261,8 @@ fn a_wav_file_reads_as_its_samples(#[case] channels: u16) {
         .collect();
     let file = Wave {
         chunks: vec![
-            Chunk {
-                id: *b"fmt ",
-                data: pcm16_format(channels),
-            },
-            Chunk { id: *b"data", data },
+            Chunk::read(*b"fmt ", pcm16_format(channels)),
+            Chunk::read(*b"data", data),
         ],
         trailer: vec![],
     }

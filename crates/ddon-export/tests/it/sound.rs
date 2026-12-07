@@ -72,13 +72,7 @@ fn adpcm_data(align: usize, count: usize, rest: usize) -> Vec<u8> {
 
 fn wave(format: Vec<u8>, data: Vec<u8>) -> Wave {
     Wave {
-        chunks: vec![
-            Chunk {
-                id: *b"fmt ",
-                data: format,
-            },
-            Chunk { id: *b"data", data },
-        ],
+        chunks: vec![Chunk::read(*b"fmt ", format), Chunk::read(*b"data", data)],
         trailer: vec![],
     }
 }
