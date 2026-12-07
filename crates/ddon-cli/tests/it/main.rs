@@ -18,6 +18,7 @@ mod archives;
 mod binary;
 mod browser_fonts;
 mod camera;
+mod catalog;
 mod check;
 mod client_build;
 mod collision;
