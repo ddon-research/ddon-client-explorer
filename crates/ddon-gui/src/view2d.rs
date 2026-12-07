@@ -2,6 +2,7 @@
 //! checkerboard, zoomed with the wheel and panned by dragging, a font's glyph boxes over it.
 //! The image is uploaded once and again only when what it shows changes.
 
+use crate::pick::{self, Choices};
 use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
 use crate::state::State;
 use eframe::egui::accesskit::Role;
@@ -131,23 +132,17 @@ fn controls(
             let last = picture.levels().saturating_sub(1);
             ui.add(egui::Slider::new(&mut level, 0..=last).text("Frame"));
         } else if picture.levels() > 1 {
-            egui::ComboBox::from_label("Level")
-                .selected_text(level.to_string())
-                .show_ui(ui, |ui| {
-                    for at in 0..picture.levels() {
-                        ui.selectable_value(&mut level, at, at.to_string());
-                    }
-                });
+            let levels = Choices::new((0..picture.levels()).map(|at| at.to_string()).collect());
+            if let Some(at) = pick::combo(ui, "Level", &level.to_string(), &levels) {
+                level = u32::try_from(at).unwrap_or(level);
+            }
         }
         if layers > 1 {
             let view = &mut state.view;
-            egui::ComboBox::from_label("Layer")
-                .selected_text(picture.layer_name(view.layer))
-                .show_ui(ui, |ui| {
-                    for at in 0..layers {
-                        ui.selectable_value(&mut view.layer, at, picture.layer_name(at));
-                    }
-                });
+            let names = Choices::new((0..layers).map(|at| picture.layer_name(at)).collect());
+            if let Some(at) = pick::combo(ui, "Layer", &picture.layer_name(view.layer), &names) {
+                view.layer = at;
+            }
         }
         let view = &mut state.view;
         ui.selectable_value(&mut view.filtering, Filtering::Nearest, "Nearest");

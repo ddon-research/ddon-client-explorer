@@ -7,20 +7,18 @@
 //! and each search's matches are kept until its text or the choices change.
 
 use eframe::egui::{self, Id, Key, Modifiers, ScrollArea, TextEdit, Ui};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The rows a list shows at most before it scrolls.
 pub const ROWS: usize = 12;
-
-/// Each list of choices made, numbered so a search's kept matches know their list.
-static MADE: AtomicU64 = AtomicU64::new(0);
 
 /// A drop-down's choices: their labels, and the same in lower case for the search.
 #[derive(Debug, Clone)]
 pub struct Choices {
     labels: Vec<String>,
     lower: Vec<String>,
+    /// A hash of the labels, so a search's kept matches know their list.
     stamp: u64,
 }
 
@@ -34,10 +32,12 @@ impl Choices {
     /// The choices `labels`, in their order.
     pub fn new(labels: Vec<String>) -> Self {
         let lower = labels.iter().map(|label| label.to_lowercase()).collect();
+        let mut hasher = DefaultHasher::new();
+        labels.hash(&mut hasher);
         Self {
             labels,
             lower,
-            stamp: MADE.fetch_add(1, Ordering::Relaxed),
+            stamp: hasher.finish(),
         }
     }
 
