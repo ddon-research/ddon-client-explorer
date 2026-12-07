@@ -78,7 +78,7 @@ fn effect() -> Effect {
 }
 
 /// A material file of one material whose states choose `FAlbedoMap`, set `tAlbedoMap` and
-/// `$Globals` (`fShininess` 30), the first `len` bytes of its constant buffers.
+/// `$Globals` (`fShininess` 30), the first `len` words of its constant buffers.
 fn file(len: usize) -> Vec<u8> {
     let states: [[u32; 3]; 3] = [
         [0x0010_0010, 2, 1],
@@ -171,7 +171,7 @@ fn exported(bytes: &[u8], effect: Option<&Effect>, form: TextForm) -> (serde_jso
 #[case::json(TextForm::Json)]
 #[case::yaml(TextForm::Yaml)]
 fn a_material_document_names_its_states_and_imports_back(#[case] form: TextForm) {
-    let bytes = file(8);
+    let bytes = file(2);
     let (value, back) = exported(&bytes, Some(&effect()), form);
     let named = &value["named"][0]["named"];
     assert_eq!(named["functions"]["FAlbedo"], "FAlbedoMap");
@@ -182,8 +182,8 @@ fn a_material_document_names_its_states_and_imports_back(#[case] form: TextForm)
 }
 
 #[rstest]
-#[case::without_an_effect_file(8, false, None)]
-#[case::a_buffer_past_its_block(7, true, Some("a material's constant buffer"))]
+#[case::without_an_effect_file(2, false, None)]
+#[case::a_buffer_past_its_block(1, true, Some("a material's constant buffer"))]
 fn a_material_document_without_a_named_view_or_refused_still_imports_back(
     #[case] len: usize,
     #[case] with_effect: bool,
