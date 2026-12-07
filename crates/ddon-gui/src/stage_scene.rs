@@ -4,8 +4,10 @@
 //! metres. Each place keeps its layer and the layout that placed it, so the layers shown and
 //! the layout picked select the places drawn, and a click on the view picks a place.
 //!
-//! The files are built one at a time, each layer's when it is first shown; until then a
-//! layer's places are counted and not drawn.
+//! The files are built one at a time, each layer's when it is first shown, the scroll
+//! collision's at once for the ground the view frames; until then a layer's places are
+//! counted and not drawn. A file's images are halved to at most [`STAGE_IMAGE_SIDE`] pixels
+//! a side as it is built, and an image two files hold is put on the device once.
 
 use crate::content::Records;
 use crate::model3d::{self, Kind as MeshKind, Located, Mesh};
@@ -21,6 +23,11 @@ use ddon_render::glam::{Mat3, Mat4, Vec2, Vec3};
 use ddon_render::{Bounds, Scene};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+
+mod images;
+
+use images::Images;
+pub use images::{STAGE_IMAGE_SIDE, fit_images, fitted};
 
 /// The stage's frame: its centimetres scaled to metres.
 pub const FRAME: f32 = 0.01;
@@ -215,6 +222,7 @@ pub fn build(
             archive,
         };
         model3d::model_scene(&bytes, located, records, effect)
+            .map(|scene| fit_images(scene, STAGE_IMAGE_SIDE))
     } else {
         let kind = if file.layer == Layer::ObjectCollision {
             collision::Kind::Object
@@ -293,6 +301,7 @@ pub fn placed_with<'a>(
 /// Nothing is drawn: no place shown has a file built.
 pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
     let mut scene = Scene::default();
+    let mut images = Images::default();
     let mut first: Vec<Option<usize>> = vec![None; plan.files.len()];
     let (mut drawn, mut waiting, mut refused) = (0, 0, 0);
     for at in shown(plan, showing) {
@@ -311,15 +320,23 @@ pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
                 continue;
             }
         };
-        // A file's materials and images are added once, at its first place drawn.
+        // A file's materials are added once, at its first place drawn; an image another file
+        // added already is shared.
         let materials = *first[placed.file].get_or_insert_with(|| {
-            let (materials, images) = (scene.materials.len(), scene.images.len());
-            scene.images.extend(part.images.iter().cloned());
+            let materials = scene.materials.len();
+            let shared: Vec<usize> = part
+                .images
+                .iter()
+                .map(|image| images.add(&mut scene, image))
+                .collect();
             scene
                 .materials
                 .extend(part.materials.iter().cloned().map(|mut material| {
                     if let Some(texture) = &mut material.texture {
-                        texture.image += images;
+                        match shared.get(texture.image) {
+                            Some(at) => texture.image = *at,
+                            None => material.texture = None,
+                        }
                     }
                     material
                 }));
@@ -347,15 +364,46 @@ pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
     })?;
     let triangles: usize = scene.draws.iter().map(|draw| draw.indices.len() / 3).sum();
     let summary = format!(
-        "stage {}: {drawn} places drawn, {triangles} triangles; {waiting} to build, {refused} \
-         refused",
-        plan.number
+        "stage {}: {drawn} places drawn, {triangles} triangles, {} images ({} shared); \
+         {waiting} to build, {refused} refused",
+        plan.number,
+        scene.images.len(),
+        images.shared,
     );
+    let framed = ground(plan).unwrap_or(bounds);
     Ok(Mesh {
         kind: MeshKind::Stage,
         scene,
         bounds,
+        framed,
         summary,
+    })
+}
+
+/// The box holding the stage's ground: its scroll collision's places, built whether shown or
+/// not; `None` before one is built.
+pub fn ground(plan: &StagePlan) -> Option<Bounds> {
+    Bounds::of(
+        plan.placed
+            .iter()
+            .filter(|placed| placed.layer == Layer::ScrollCollision)
+            .filter_map(|placed| {
+                let local = plan.files.get(placed.file)?.bounds()?;
+                Some(corners(local, placed.matrix))
+            })
+            .flatten(),
+    )
+}
+
+/// The eight corners of `local` placed by `matrix`.
+fn corners(local: Bounds, matrix: Mat4) -> impl Iterator<Item = Vec3> {
+    (0..8_u8).map(move |corner| {
+        let pick = |bit: u8, min: f32, max: f32| if corner & bit == 0 { min } else { max };
+        matrix.transform_point3(Vec3::new(
+            pick(1, local.min.x, local.max.x),
+            pick(2, local.min.y, local.max.y),
+            pick(4, local.min.z, local.max.z),
+        ))
     })
 }
 
@@ -374,15 +422,7 @@ pub fn pick(
         let Some(local) = plan.files.get(placed.file).and_then(StageFile::bounds) else {
             continue;
         };
-        let corners = (0..8).map(|corner| {
-            let pick = |bit: u8, min: f32, max: f32| if corner & bit == 0 { min } else { max };
-            placed.matrix.transform_point3(Vec3::new(
-                pick(1, local.min.x, local.max.x),
-                pick(2, local.min.y, local.max.y),
-                pick(4, local.min.z, local.max.z),
-            ))
-        });
-        let projected: Vec<Vec3> = corners
+        let projected: Vec<Vec3> = corners(local, placed.matrix)
             .filter_map(|corner| orbit.project(aspect, corner))
             .collect();
         if projected.len() < 8 {
