@@ -62,13 +62,16 @@ pub enum MotionBlock {
     Keys(Payload),
     /// The four `SEQUENCE_INFO`s a motion's `seq_info` points to.
     Sequences(Vec<SequenceInfo>),
-    /// The `seq_num` 8-byte entries a `SEQUENCE_INFO`'s `seq` points to.
-    Sequence(Payload),
+    /// The `seq_num` 8-byte entries a `SEQUENCE_INFO`'s `seq` points to, each two 32-bit words
+    /// as read: `rMotionList::load` rebases `seq` and reads no entry.
+    Sequence(Vec<[u32; 2]>),
     /// The `KEYFRAME_INFO`s a motion's `kf_info` points to.
     Keyframes(Vec<KeyframeInfo>),
-    /// The `key_num` `KEYINFO_U32`s a `KEYFRAME_INFO`'s `key` points to, 16 bytes each.
-    KeyframeKeys(Payload),
-    /// Bytes no offset reaches, kept as they are.
+    /// The `key_num` `KEYINFO_U32`s a `KEYFRAME_INFO`'s `key` points to.
+    KeyframeKeys(Vec<KeyInfo>),
+    /// Bytes no offset reaches, kept as they are. No motion list of the client holds any (0 in
+    /// all 3,636: 1,818 loose files, 1,818 archive entries); the motion import leaves an edited
+    /// track's old keys as one ([`super::relayout`]).
     Unreferenced(Payload),
 }
 
@@ -140,6 +143,25 @@ pub struct KeyframeInfo {
     pub key: Option<u32>,
 }
 
+/// `nMotion::KEYINFO_U32` (16 bytes): `rMotionList::load` rebases `key` and reads no record, so
+/// its words are kept as read. The first word's top 8 bits are the fill 0xCD in all 41,936
+/// records of the client's 3,636 motion lists (1,818 loose, 1,818 archive entries), written as
+/// 0xCD; a record with another byte is refused.
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyInfo {
+    /// The first word's low 24 bits.
+    pub head: u32,
+    /// The second, third and fourth words.
+    pub words: [u32; 3],
+}
+
+/// The top byte of a `KEYINFO_U32`'s first word.
+const KEYINFO_FILL: u32 = 0xcd;
+
+/// The bits of a `KEYINFO_U32`'s first word below its fill.
+const KEYINFO_HEAD_BITS: u32 = 24;
+
 /// A block's kind, as an offset names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
@@ -175,7 +197,7 @@ impl Kind {
         }
     }
 
-    fn of(block: &MotionBlock) -> Option<Self> {
+    const fn of(block: &MotionBlock) -> Option<Self> {
         Some(match block {
             MotionBlock::Motion(_) => Self::Motion,
             MotionBlock::Params(_) => Self::Params,
@@ -365,6 +387,29 @@ struct Laid<'a> {
     order: Vec<(Option<Target>, &'a [u8])>,
 }
 
+/// The `KEYINFO_U32`s of a block, refusing a first word whose top byte is not the fill.
+fn key_infos(bytes: &[u8]) -> Result<MotionBlock, Error> {
+    bytes
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .map(|record| {
+            let first = word(record, 0);
+            if first >> KEYINFO_HEAD_BITS != KEYINFO_FILL {
+                return Err(Error::Invalid {
+                    what: "KEYINFO_U32",
+                    why: "its first word's top byte is not 0xCD",
+                });
+            }
+            Ok(KeyInfo {
+                head: bit_field(first, 0, KEYINFO_HEAD_BITS),
+                words: [word(record, 4), word(record, 8), word(record, 12)],
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map(MotionBlock::KeyframeKeys)
+}
+
 fn number(len: usize) -> Result<u32, Error> {
     u32::try_from(len).map_err(|_| Error::Overflow {
         what: "the motion blocks",
@@ -420,8 +465,8 @@ impl Laid<'_> {
         self.numbers.get(&target).copied()
     }
 
-    fn decode(&self, kind: Kind, bytes: &[u8]) -> MotionBlock {
-        match kind {
+    fn decode(&self, kind: Kind, bytes: &[u8]) -> Result<MotionBlock, Error> {
+        Ok(match kind {
             Kind::Motion => MotionBlock::Motion(self.motion(bytes)),
             Kind::Params => MotionBlock::Params(
                 bytes
@@ -455,7 +500,14 @@ impl Laid<'_> {
                     })
                     .collect(),
             ),
-            Kind::Sequence => MotionBlock::Sequence(Payload(bytes.to_vec())),
+            Kind::Sequence => MotionBlock::Sequence(
+                bytes
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|entry| [word(entry, 0), word(entry, 4)])
+                    .collect(),
+            ),
             Kind::Keyframes => MotionBlock::Keyframes(
                 bytes
                     .as_chunks::<12>()
@@ -474,8 +526,8 @@ impl Laid<'_> {
                     })
                     .collect(),
             ),
-            Kind::KeyframeKeys => MotionBlock::KeyframeKeys(Payload(bytes.to_vec())),
-        }
+            Kind::KeyframeKeys => key_infos(bytes)?,
+        })
     }
 
     fn motion(&self, record: &[u8]) -> MotionInfo {
@@ -537,14 +589,15 @@ pub(crate) fn read_blocks(pmotion: &[u32]) -> BinResult<Vec<MotionBlock>> {
     let blocks = targets(&image, pmotion)
         .and_then(|targets| lay(&image, &targets))
         .map_err(|error| refused(start, error))?;
-    Ok(blocks
+    blocks
         .order
         .iter()
         .map(|&(target, bytes)| match target {
             Some(target) => blocks.decode(target.kind, bytes),
-            None => MotionBlock::Unreferenced(Payload(bytes.to_vec())),
+            None => Ok(MotionBlock::Unreferenced(Payload(bytes.to_vec()))),
         })
-        .collect())
+        .collect::<Result<_, _>>()
+        .map_err(|error| refused(start, error))
 }
 
 /// The `pmotion` table's entries as block numbers: each must point to a `MOTION_INFO` block.
@@ -581,10 +634,9 @@ fn length(block: &MotionBlock) -> u64 {
         MotionBlock::ParamEx(_) => PARAM_EX_SIZE,
         MotionBlock::Sequences(sequences) => records(sequences.len(), SEQUENCE_INFO_SIZE),
         MotionBlock::Keyframes(keyframes) => records(keyframes.len(), KEYFRAME_INFO_SIZE),
-        MotionBlock::Keys(bytes)
-        | MotionBlock::Sequence(bytes)
-        | MotionBlock::KeyframeKeys(bytes)
-        | MotionBlock::Unreferenced(bytes) => crate::wide(bytes.0.len()),
+        MotionBlock::Keys(bytes) | MotionBlock::Unreferenced(bytes) => crate::wide(bytes.0.len()),
+        MotionBlock::Sequence(entries) => records(entries.len(), SEQUENCE_ENTRY),
+        MotionBlock::KeyframeKeys(keys) => records(keys.len(), KEYINFO_SIZE),
     }
 }
 

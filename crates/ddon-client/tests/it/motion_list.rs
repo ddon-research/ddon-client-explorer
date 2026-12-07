@@ -9,7 +9,7 @@
 use ddon_client::core::{FieldTable, Payload, Resource, Rest, VersionStatus};
 use ddon_client::motion_list::codec::ParamEx;
 use ddon_client::motion_list::region::{
-    KeyframeInfo, MotionBlock, MotionInfo, MotionParam, SequenceInfo,
+    KeyInfo, KeyframeInfo, MotionBlock, MotionInfo, MotionParam, SequenceInfo,
 };
 use ddon_client::motion_list::{MotionList, Motions, PS4_AMBIGUOUS};
 use ddon_client::{Error, FieldRow, Layout};
@@ -92,7 +92,7 @@ fn every_kind() -> MotionList {
             }),
             MotionBlock::Keys(Payload(vec![0x5a; 5])),
             sequences(Some(5)),
-            MotionBlock::Sequence(Payload(vec![0x33; 8])),
+            MotionBlock::Sequence(vec![[0x33, 0x34]]),
             MotionBlock::Keyframes(vec![
                 KeyframeInfo {
                     info: 1,
@@ -103,8 +103,11 @@ fn every_kind() -> MotionList {
                     key: Some(8),
                 },
             ]),
-            MotionBlock::KeyframeKeys(Payload(Vec::new())),
-            MotionBlock::KeyframeKeys(Payload(vec![0x44; 16])),
+            MotionBlock::KeyframeKeys(Vec::new()),
+            MotionBlock::KeyframeKeys(vec![KeyInfo {
+                head: 0x44,
+                words: [0x3f80_0000, 0, 0],
+            }]),
         ],
     )
 }
@@ -119,6 +122,14 @@ fn every_kind() -> MotionList {
         MotionBlock::Motion(info(Some(1), None, None)),
         MotionBlock::Params(vec![param(1, None, None)]),
         MotionBlock::Motion(MotionInfo { duplicate: 1, ..info(Some(1), None, None) }),
+    ],
+))]
+#[case::sequences_of_no_entries_and_of_many(list(
+    vec![Some(0)],
+    vec![
+        MotionBlock::Motion(info(None, Some(1), None)),
+        sequences(Some(2)),
+        MotionBlock::Sequence(vec![[0, 63], [0x0001_0000, 2], [u32::MAX, 0]]),
     ],
 ))]
 #[case::bytes_no_offset_reaches(list(
@@ -229,6 +240,10 @@ const fn outside(what: &'static str) -> Error {
     |b: Vec<u8>| set_word(b, 0x4c + 0x20, 0xa8),
     Error::Invalid { what: "pparamex", why: "its block is off its alignment" }
 )]
+#[case::a_key_without_its_fill(
+    |mut b: Vec<u8>| { b[0x20b] = 0xce; b },
+    Error::Invalid { what: "KEYINFO_U32", why: "its first word's top byte is not 0xCD" }
+)]
 #[case::a_shared_block_of_two_lengths(
     |b: Vec<u8>| set_word(set_word(b, 0x70 + 8, 3), 0x70 + 0xc, 0xc0),
     Error::Invalid { what: "pparam", why: "two records give its block two lengths" }
@@ -261,6 +276,14 @@ fn bytes_no_offset_reaches_are_kept_as_an_unreferenced_block() {
     assert_eq!(read.write(Layout::Pc), Ok(bytes));
 }
 
+#[test]
+fn the_entries_and_keys_are_written_as_words_with_the_key_s_fill() {
+    let bytes = every_kind().write(Layout::Pc).expect("writes");
+    assert_eq!([word(&bytes, 0x1e8), word(&bytes, 0x1ec)], [0x33, 0x34]);
+    let key = [0, 4, 8, 0xc].map(|at| word(&bytes, 0x208 + at));
+    assert_eq!(key, [0xcd00_0044, 0x3f80_0000, 0, 0]);
+}
+
 const fn no_block(what: &'static str) -> Error {
     Error::Invalid {
         what,
@@ -279,9 +302,9 @@ const fn no_block(what: &'static str) -> Error {
     |m: &mut Motions| m.blocks[4] = MotionBlock::Sequences(vec![SequenceInfo { work: [0; 32], seq: None }; 3]),
     Error::Invalid { what: "seq_info", why: "its block does not hold four SEQUENCE_INFOs" }
 )]
-#[case::a_sequence_of_part_of_an_entry(
-    |m: &mut Motions| m.blocks[5] = MotionBlock::Sequence(Payload(vec![0; 5])),
-    Error::Invalid { what: "seq_num", why: "its block is not a whole number of entries" }
+#[case::a_key_past_24_bits(
+    |m: &mut Motions| m.blocks[8] = MotionBlock::KeyframeKeys(vec![KeyInfo { head: 1 << 24, words: [0; 3] }]),
+    Error::Overflow { what: "KEYINFO_U32::head" }
 )]
 #[case::a_reserved_past_5_bits(
     |m: &mut Motions| m.blocks[0] = MotionBlock::Motion(MotionInfo { reserved: 32, ..info(Some(1), Some(4), Some(6)) }),
@@ -320,10 +343,14 @@ fn the_field_table_is_the_pc_header_in_both_layouts() {
     assert_eq!(MotionList::field_table(Layout::Ps4), rows);
 }
 
-/// A PC file of one `MOTION_INFO` (at 0x10) with one `KEYFRAME_INFO` and one 16-byte key: the
-/// keyframe straight after the motion (`kf_info` 0x4c) and the key after it, or the key first
-/// and the keyframe at `kf_info` after it, zeros between.
-fn lmt(kf_info: u32, key: [u8; 16]) -> Vec<u8> {
+/// A `KEYINFO_U32` whose last word is not zero.
+const KEY: [u32; 4] = [0xcd00_0001, 0x3f80_0000, 2, 3];
+
+/// A PC file of one `MOTION_INFO` (at 0x10) with one `KEYFRAME_INFO` and one `KEYINFO_U32`:
+/// the keyframe straight after the motion (`kf_info` 0x4c) and the key after it, or the key
+/// first and the keyframe straight after it (`kf_info` 0x5c).
+fn lmt(kf_info: u32, key: [u32; 4]) -> Vec<u8> {
+    let key: Vec<u8> = key.into_iter().flat_map(u32::to_le_bytes).collect();
     let key_at: u32 = if kf_info == 0x4c { 0x58 } else { 0x4c };
     let mut words = vec![0x0054_4d4c, 0x43 | 1 << 16, 0x10, 0];
     // param, param_num, two words, base_trans and base_quat, info (kf_num 1), seq_info, kf_info.
@@ -347,8 +374,8 @@ fn lmt(kf_info: u32, key: [u8; 16]) -> Vec<u8> {
 }
 
 #[rstest]
-#[case::keyframes_after_the_motion(lmt(0x4c, [0x22; 16]))]
-#[case::keyframes_after_their_keys(lmt(0x5c, [0x22; 16]))]
+#[case::keyframes_after_the_motion(lmt(0x4c, KEY))]
+#[case::keyframes_after_their_keys(lmt(0x5c, KEY))]
 fn a_file_crosses_to_the_ps4_layout_and_back(#[case] pc: Vec<u8>) {
     let model = MotionList::read(&pc, Layout::Pc).expect("reads");
     assert_eq!(model.write(Layout::Pc).as_ref(), Ok(&pc));
@@ -359,8 +386,13 @@ fn a_file_crosses_to_the_ps4_layout_and_back(#[case] pc: Vec<u8>) {
 
 #[test]
 fn carried_zeros_the_ps4_layout_cannot_tell_from_its_padding_are_refused() {
-    let model = MotionList::read(&lmt(0x60, [0x22; 16]), Layout::Pc).expect("reads");
-    assert_eq!(model.write(Layout::Ps4), Err(PS4_AMBIGUOUS));
+    // The sequence entries end in a zero word just before the KEYFRAME_INFOs.
+    let mut motions = fields(&every_kind()).clone();
+    motions.blocks[5] = MotionBlock::Sequence(vec![[5, 0]]);
+    assert_eq!(
+        MotionList::V67(motions).write(Layout::Ps4),
+        Err(PS4_AMBIGUOUS)
+    );
 }
 
 #[rstest]
@@ -373,7 +405,7 @@ fn carried_zeros_the_ps4_layout_cannot_tell_from_its_padding_are_refused() {
     Error::Invalid { what: "a motion's param", why: "it runs past the image's end" }
 )]
 fn a_malformed_ps4_list_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
-    let model = MotionList::read(&lmt(0x4c, [0x22; 16]), Layout::Pc).expect("reads");
+    let model = MotionList::read(&lmt(0x4c, KEY), Layout::Pc).expect("reads");
     let bytes = model.write(Layout::Ps4).expect("widens");
     assert_eq!(MotionList::read(&spoil(bytes), Layout::Ps4), Err(expected));
 }
