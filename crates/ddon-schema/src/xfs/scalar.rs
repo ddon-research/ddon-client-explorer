@@ -8,7 +8,10 @@
 //!   `TYPE_FLOAT3`, an `MtFloat3`, as three; `TYPE_FLOAT2` and `TYPE_VECTOR2`, an `MtFloat2`,
 //!   as two;
 //! - `TYPE_MATRIX33`, the twelve floats `f32 v[12]` the writer fills, as twelve; `TYPE_MATRIX`,
-//!   an `MtMatrix` of the four float rows `m[0]` … `m[3]` that case reads, as sixteen.
+//!   an `MtMatrix` of the four float rows `m[0]` … `m[3]` that case reads, as sixteen;
+//! - `TYPE_AABB`, `TYPE_SPHERE`, `TYPE_CYLINDER`, `TYPE_OBB`, `TYPE_HERMITECURVE` and
+//!   `TYPE_QUATERNION`, an `MtAABB`, `MtSphere`, `MtCylinder`, `MtOBB`, `MtHermiteCurve` or
+//!   `MtQuaternion`, as the floats of its named fields, a padding word a field of its own.
 //!
 //! A record whose width is not its type's has no reading, and a value whose reading does not
 //! write back as its bytes (a bool byte that is not 0 or 1, a 64-bit float that is not
@@ -39,7 +42,38 @@ pub(crate) enum Element {
     F64,
     Color,
     Floats(usize),
+    /// A struct of 32-bit floats, its fields by name and count, in the file's order.
+    Struct(&'static [Field]),
 }
+
+/// A struct's field: its name and how many floats it holds.
+pub(crate) type Field = (&'static str, usize);
+
+/// `MtAABB`: `minpos` and `maxpos`, each an `MtVector3` of three floats and its padding word.
+const AABB: &[Field] = &[
+    ("minpos", 3),
+    ("minpos_pad", 1),
+    ("maxpos", 3),
+    ("maxpos_pad", 1),
+];
+/// `MtSphere`: `pos`, an `MtFloat3A`, and the radius `r`.
+const SPHERE: &[Field] = &[("pos", 3), ("r", 1)];
+/// `MtCylinder`: `p0` and `p1`, each an `MtVector3`, the radius `r`, and the three words that
+/// pad it to 16-byte alignment.
+const CYLINDER: &[Field] = &[
+    ("p0", 3),
+    ("p0_pad", 1),
+    ("p1", 3),
+    ("p1_pad", 1),
+    ("r", 1),
+    ("tail_pad", 3),
+];
+/// `MtOBB`: `coord`, an `MtMatrix`, and `extent`, an `MtVector3`.
+const OBB: &[Field] = &[("coord", 16), ("extent", 3), ("extent_pad", 1)];
+/// `MtHermiteCurve`: `x[8]` and `y[8]`.
+const HERMITE_CURVE: &[Field] = &[("x", 8), ("y", 8)];
+/// `MtQuaternion`: `x`, `y`, `z` and `w`.
+const QUATERNION: &[Field] = &[("x", 1), ("y", 1), ("z", 1), ("w", 1)];
 
 impl Element {
     /// The reading of `property`'s values, when its type has one and its record its width.
@@ -58,6 +92,12 @@ impl Element {
             13 => Self::F64,
             15 => Self::Color,
             19 => Self::Floats(16),
+            22 => Self::Struct(QUATERNION),
+            45 => Self::Struct(SPHERE),
+            47 => Self::Struct(AABB),
+            48 => Self::Struct(OBB),
+            49 => Self::Struct(CYLINDER),
+            57 => Self::Struct(HERMITE_CURVE),
             65 => Self::Floats(12),
             20 | 21 | 36 => Self::Floats(4),
             35 => Self::Floats(3),
@@ -67,13 +107,14 @@ impl Element {
         (property.bytes == Bytes::Fixed(u16::try_from(element.width()).ok()?)).then_some(element)
     }
 
-    pub(crate) const fn width(self) -> usize {
+    pub(crate) fn width(self) -> usize {
         match self {
             Self::Bool => 1,
             Self::Unsigned(width) | Self::Signed(width) => width,
             Self::F32 | Self::Color => 4,
             Self::F64 => 8,
             Self::Floats(count) => count * 4,
+            Self::Struct(fields) => fields.iter().map(|(_, floats)| floats).sum::<usize>() * 4,
         }
     }
 
@@ -118,7 +159,7 @@ impl Element {
                 Scalar::F64(value)
             }
             Self::Color => Scalar::Color(u32::try_from(unsigned(chunk)).ok()?),
-            Self::Floats(_) => Scalar::Floats(
+            Self::Floats(_) | Self::Struct(_) => Scalar::Floats(
                 chunk
                     .as_chunks::<4>()
                     .0
@@ -155,6 +196,10 @@ impl Element {
             (Self::F32, Scalar::F32(value)) => value.to_le_bytes().to_vec(),
             (Self::F64, Scalar::F64(value)) => value.to_le_bytes().to_vec(),
             (Self::Color, Scalar::Color(word)) => word.to_le_bytes().to_vec(),
+            (Self::Struct(_), Scalar::Floats(values)) if values.len() * 4 == width => values
+                .iter()
+                .flat_map(|value| value.to_le_bytes())
+                .collect(),
             (Self::Floats(count), Scalar::Floats(values)) if values.len() == count => values
                 .iter()
                 .flat_map(|value| value.to_le_bytes())
