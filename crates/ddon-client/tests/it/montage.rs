@@ -87,11 +87,15 @@ fn dmt(shape: &Shape<'_>) -> ModelMontage {
             .collect(),
         body: entries
             .clone()
-            .map(|n| BodyInfo { shake_bust: n % 2 == 0 })
+            .map(|n| BodyInfo {
+                shake_bust: n % 2 == 0,
+            })
             .collect(),
         expression: entries
             .clone()
-            .map(|n| ExpressionInfo { play_expression: n % 2 == 1 })
+            .map(|n| ExpressionInfo {
+                play_expression: n % 2 == 1,
+            })
             .collect(),
     })
 }

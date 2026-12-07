@@ -30,13 +30,13 @@ use crate::core::{
     Align, Bits, Computed, FieldTable, FieldType, Place, Placed, Ps4Route, ReadContext, Rest, Word,
     bit_field, count, pack_bits, position, refused, resource,
 };
-use binrw::{BinRead, BinResult};
 use crate::montage::color::{COLOR_INFO_SIZE, ColorInfo};
 use crate::montage::parts::{
     MONTAGE_SIZE, MontageRecord, Montages, PARTS_SIZE, Part, read_mindex, widen, write_mindex,
 };
 use crate::pc32::montage::CROSSING;
 use binrw::binrw;
+use binrw::{BinRead, BinResult};
 
 /// `sizeof(HEADER)` in the PC layout: where the tables start.
 const HEADER: u64 = 0x44;

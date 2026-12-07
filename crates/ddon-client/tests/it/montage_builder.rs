@@ -50,7 +50,12 @@ pub(crate) fn montage(
         hide: hide.to_vec(),
         se: vec![SeInfo { sound_type: 0 }; entries],
         body: vec![BodyInfo { shake_bust: false }; entries],
-        expression: vec![ExpressionInfo { play_expression: false }; entries],
+        expression: vec![
+            ExpressionInfo {
+                play_expression: false
+            };
+            entries
+        ],
     }
 }
 

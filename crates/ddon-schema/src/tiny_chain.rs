@@ -7,14 +7,15 @@
 //! `DATA_VERSION` 22; another is refused), the base class rConstraint's `mID` and `mPri`
 //! (`u32` each), `mData` (`ChainData`, 0x2c bytes), then `ChainGroupNum` `ChainGroup`s (0x50
 //! bytes each) and `ChainNodeAllNum` `ChainNode`s (0x60 bytes each). A record's bytes between
-//! its members, which align its `MtVector3` and `MtMatrix` members to 16 bytes, are kept as
-//! the file holds them. `rCnsTinyChain::save` writes nothing; the writer writes the load's
+//! its members, which align its `MtVector3` and `MtMatrix` members to 16 bytes, hold MSVC's
+//! fill 0xCD in every file of the client; the writer writes it and a file with another byte is
+//! refused. `rCnsTinyChain::save` writes nothing; the writer writes the load's
 //! reads in their order and computes both counts from the records it holds.
 //!
 //! No value is a pointer, so the PC and PS4 layouts are the same bytes.
 
 use crate::core::model;
-use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
+use crate::core::{FieldTable, Fill, Ps4Route, Rest, Zeros, count, resource};
 use crate::sky::Vector3;
 use crate::tbl2::types::{Array, F32};
 use binrw::binrw;
@@ -95,8 +96,12 @@ pub struct Chain {
     pub solve_scr_col_num: u8,
     #[field(name = "SolveChnColNum", member_offset = 0xa9)]
     pub solve_chn_col_num: u8,
-    #[field(name = "Reserved", kind = "u8[2]", member_offset = 0xaa)]
-    pub reserved: Array<u8, 2>,
+    /// `Reserved`: zero in all 94 files of the client (47 loose, 47 archive entries), written as
+    /// zeros; a file that sets a byte is refused.
+    #[field(name = "Reserved", member_offset = 0xaa)]
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    reserved: Zeros<2>,
     #[field(
         name = "mpChainGroup",
         kind = "ChainGroup[ChainGroupNum]",
@@ -133,9 +138,12 @@ pub struct ChainGroup {
     pub col_group: u32,
     #[field(name = "ColType", member_offset = 0x10)]
     pub col_type: u32,
-    /// The bytes before `Gravity`, as the file holds them.
-    #[field(name = "padding", kind = "u8[12]", member_offset = 0x14)]
-    pub padding: Array<u8, 12>,
+    /// The bytes before `Gravity`: 0xCD in all 94 files of the client, written as 0xCD; a file
+    /// with another byte is refused.
+    #[field(name = "padding", member_offset = 0x14)]
+    #[br(temp)]
+    #[bw(calc = Fill)]
+    padding: Fill<12, 0xCD>,
     #[field(name = "Gravity", kind = "MtVector3", member_offset = 0x20)]
     pub gravity: Vector3,
     #[field(name = "Damping", member_offset = 0x30)]
@@ -152,9 +160,12 @@ pub struct ChainGroup {
     pub friction_coef: F32,
     #[field(name = "ReflectCoef", member_offset = 0x48)]
     pub reflect_coef: F32,
-    /// The bytes after `ReflectCoef` to the record's 0x50, as the file holds them.
-    #[field(name = "tail", kind = "u8[4]", member_offset = 0x4c)]
-    pub tail: Array<u8, 4>,
+    /// The bytes after `ReflectCoef` to the record's 0x50: 0xCD in all 94 files of the client,
+    /// written as 0xCD; a file with another byte is refused.
+    #[field(name = "tail", member_offset = 0x4c)]
+    #[br(temp)]
+    #[bw(calc = Fill)]
+    tail: Fill<4, 0xCD>,
 }
 
 /// `rCnsTinyChain::ChainNode`: one joint of a chain.
@@ -183,9 +194,12 @@ pub struct ChainNode {
     pub shape_scroll: u8,
     #[field(name = "R", member_offset = 8)]
     pub r: F32,
-    /// The bytes before `AngleAxis`, as the file holds them.
-    #[field(name = "padding", kind = "u8[4]", member_offset = 0xc)]
-    pub padding: Array<u8, 4>,
+    /// The bytes before `AngleAxis`: 0xCD in all 94 files of the client, written as 0xCD; a file
+    /// with another byte is refused.
+    #[field(name = "padding", member_offset = 0xc)]
+    #[br(temp)]
+    #[bw(calc = Fill)]
+    padding: Fill<4, 0xCD>,
     #[field(name = "AngleAxis", kind = "MtMatrix", member_offset = 0x10)]
     pub angle_axis: Array<Vector3, 4>,
     #[field(name = "AngleLimit", member_offset = 0x50)]
@@ -194,7 +208,10 @@ pub struct ChainNode {
     pub mass: F32,
     #[field(name = "ElasticCoef", member_offset = 0x58)]
     pub elastic_coef: F32,
-    /// The bytes after `ElasticCoef` to the record's 0x60, as the file holds them.
-    #[field(name = "tail", kind = "u8[4]", member_offset = 0x5c)]
-    pub tail: Array<u8, 4>,
+    /// The bytes after `ElasticCoef` to the record's 0x60: 0xCD in all 94 files of the client,
+    /// written as 0xCD; a file with another byte is refused.
+    #[field(name = "tail", member_offset = 0x5c)]
+    #[br(temp)]
+    #[bw(calc = Fill)]
+    tail: Fill<4, 0xCD>,
 }

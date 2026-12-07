@@ -2,7 +2,7 @@
 //! `#[derive(FieldTable)]` builds from the record's binrw declaration.
 
 use super::binary::{
-    Align, Computed, Magic, Ps4Zeros, ReadContext, RelOffset, Rest, SignedWord, Version16,
+    Align, Computed, Fill, Magic, Ps4Zeros, ReadContext, RelOffset, Rest, SignedWord, Version16,
     Version32, Word, Zeros,
 };
 use crate::{FieldRow, Layout};
@@ -169,6 +169,16 @@ impl<const N: u64> FieldType for Align<N> {
 
     fn width(_: ReadContext) -> Option<usize> {
         None
+    }
+}
+
+impl<const N: usize, const B: u8> FieldType for Fill<N, B> {
+    fn kind(_: ReadContext) -> &'static str {
+        "fill"
+    }
+
+    fn width(_: ReadContext) -> Option<usize> {
+        Some(N)
     }
 }
 
