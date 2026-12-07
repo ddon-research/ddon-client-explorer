@@ -2,7 +2,7 @@
 
 A game server needs the client's static tables (items, enemies, stages, quests, jobs and the rest) and the names the game shows for their ids. This guide writes both from a client folder, checks a written copy against the client, and shows the library calls a server makes to read them in its own process.
 
-You need the PC client of build `02030004`: the [catalogue](../../reference/glossary.md#catalogue) reads that build only, since another build's tables are not that server's.
+You need the PC client of build `02030004`: the [catalogue](../../reference/glossary.md#catalogue) reads that build only: it is the build the season 2 server serves, and another build's tables can differ from it.
 
 ## Write the catalogue
 
