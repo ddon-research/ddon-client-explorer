@@ -417,7 +417,6 @@ fn model(primitive: Primitive, joints: u8) -> Model {
                 inverse: [0.0; 16],
             })
             .collect(),
-        joint_table: if joints == 0 { vec![] } else { vec![0xff; 256] },
         parts: Vec::new(),
         materials: Vec::new(),
         primitives: vec![primitive],

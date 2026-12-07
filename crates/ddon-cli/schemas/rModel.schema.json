@@ -259,11 +259,6 @@
             "route": "model import"
           }
         },
-        "joint_table": {
-          "contentEncoding": "base64",
-          "description": "`mJointTable`: 256 bytes with joints, none without.",
-          "type": "string"
-        },
         "joints": {
           "description": "The joints, each with its two matrices.",
           "items": {
@@ -345,7 +340,6 @@
         "bounding_box",
         "model_info",
         "joints",
-        "joint_table",
         "parts",
         "materials",
         "primitives",

@@ -23,7 +23,8 @@
 //! The sections follow one another with no gap except before `rcn_data`, which is aligned to 4
 //! bytes; a missing section's offset is 0. The reader checks each offset against where its
 //! section lies and the writer computes them, with every count that sizes a list the model
-//! holds. The vertex and index buffers and the recalculated-normal buffers are kept as bytes
+//! holds. `mJointTable` maps a joint's number to its index: the reader checks it against the
+//! joints and the writer computes it from them. The vertex and index buffers and the recalculated-normal buffers are kept as bytes
 //! (their formats are the input layouts' and the shaders').
 
 mod records;
@@ -42,6 +43,8 @@ use records::{read_joints, read_primitives, write_joints, write_primitives};
 
 /// `mJointTable`'s length.
 const JOINT_TABLE: usize = 256;
+/// `mJointTable`'s entry for a number no joint has.
+const NO_JOINT: u8 = 0xff;
 /// `JOINT_INFO` and its two matrices.
 const JOINT: usize = 0x18 + 2 * 0x40;
 const PARTS_INFO: usize = 0x20;
@@ -58,10 +61,10 @@ const SECTIONS: [&str; 7] = [
     "rcn_data",
 ];
 
-/// The refusal of a joint table of another length than the joints give it.
-pub const JOINT_TABLE_SIZE: Error = Error::Invalid {
+/// The refusal of a joint table that is not the one the joints give.
+pub const JOINT_TABLE_NOT_DERIVED: Error = Error::Invalid {
     what: "mJointTable",
-    why: "it is not 256 bytes with joints and empty without",
+    why: "it is not each joint's index at its number, 0xff elsewhere",
 };
 
 /// The refusal of an index buffer that is not whole `u16`s.
@@ -211,12 +214,16 @@ pub struct Model {
     #[br(parse_with = read_joints, args(jnt_num))]
     #[bw(write_with = write_joints)]
     pub joints: Vec<Joint>,
-    /// `mJointTable`: 256 bytes with joints, none without.
+    /// `mJointTable`: with joints, 256 bytes, each joint's index at its number and 0xff at a
+    /// number no joint has; none without. The writer computes it from the joints.
     #[field(skip)]
-    #[br(count = if jnt_num == 0 { 0 } else { JOINT_TABLE })]
-    #[bw(assert(joint_table.len() == joint_table_size(joints), JOINT_TABLE_SIZE))]
-    #[serde(with = "crate::bytes")]
-    pub joint_table: Vec<u8>,
+    #[br(
+        temp,
+        count = if jnt_num == 0 { 0 } else { JOINT_TABLE },
+        assert(derive_joint_table(&joints).is_ok_and(|derived| derived == joint_table), JOINT_TABLE_NOT_DERIVED)
+    )]
+    #[bw(try_calc = derive_joint_table(joints))]
+    joint_table: Vec<u8>,
     #[field(skip)]
     #[br(temp, if(parts_num != 0), args_raw = place(ctx, 1, parts_info))]
     #[bw(calc = Placed)]
@@ -313,8 +320,31 @@ fn boundary_count(primitives: &[Primitive]) -> usize {
     primitives.iter().map(|p| p.boundaries.len()).sum()
 }
 
-const fn joint_table_size(joints: &[Joint]) -> usize {
-    if joints.is_empty() { 0 } else { JOINT_TABLE }
+/// `mJointTable` for `joints`: each joint's index at its number, [`NO_JOINT`] at a number no
+/// joint has; empty without joints. Two joints of one number are refused, as is a joint past
+/// the index a byte holds.
+fn derive_joint_table(joints: &[Joint]) -> Result<Vec<u8>, Error> {
+    if joints.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut table = vec![NO_JOINT; JOINT_TABLE];
+    let mut taken = [false; JOINT_TABLE];
+    for (at, joint) in joints.iter().enumerate() {
+        let index = u8::try_from(at).map_err(|_| Error::Overflow { what: "jnt_num" })?;
+        let number = usize::from(joint.no);
+        if taken.get(number).copied().unwrap_or(true) {
+            return Err(Error::Field {
+                record: format!("JOINT_INFO {at}"),
+                field: "no",
+                why: format!("is {}, the number of an earlier joint", joint.no),
+            });
+        }
+        if let (Some(slot), Some(seen)) = (table.get_mut(number), taken.get_mut(number)) {
+            *slot = index;
+            *seen = true;
+        }
+    }
+    Ok(table)
 }
 
 fn index_count(indices: &[u8]) -> Result<u32, Error> {

@@ -142,7 +142,6 @@ pub fn model(extra: &Extra, joints: u8) -> Model {
                 inverse: identity,
             })
             .collect(),
-        joint_table: if joints == 0 { vec![] } else { vec![0xff; 256] },
         parts: Vec::new(),
         materials: vec![MaterialName(Text::from(MATERIAL))],
         primitives: vec![primitive],
