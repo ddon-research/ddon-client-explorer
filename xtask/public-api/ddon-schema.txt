@@ -5768,15 +5768,18 @@ pub const ddon_schema::motion_list::param::MOTION_PARAM_SIZE: usize
 pub fn ddon_schema::motion_list::param::sample(ddon_schema::motion_list::codec::TrackType, &[ddon_schema::motion_list::codec::Key], f32) -> core::result::Result<[f32; 4], ddon_schema_api::Error>
 pub mod ddon_schema::motion_list::region
 pub enum ddon_schema::motion_list::region::MotionBlock
-pub ddon_schema::motion_list::region::MotionBlock::KeyframeKeys(ddon_schema_api::core::payload::Payload)
+pub ddon_schema::motion_list::region::MotionBlock::KeyframeKeys(alloc::vec::Vec<ddon_schema::motion_list::region::KeyInfo>)
 pub ddon_schema::motion_list::region::MotionBlock::Keyframes(alloc::vec::Vec<ddon_schema::motion_list::region::KeyframeInfo>)
 pub ddon_schema::motion_list::region::MotionBlock::Keys(ddon_schema_api::core::payload::Payload)
 pub ddon_schema::motion_list::region::MotionBlock::Motion(ddon_schema::motion_list::region::MotionInfo)
 pub ddon_schema::motion_list::region::MotionBlock::ParamEx(ddon_schema::motion_list::codec::ParamEx)
 pub ddon_schema::motion_list::region::MotionBlock::Params(alloc::vec::Vec<ddon_schema::motion_list::region::MotionParam>)
-pub ddon_schema::motion_list::region::MotionBlock::Sequence(ddon_schema_api::core::payload::Payload)
+pub ddon_schema::motion_list::region::MotionBlock::Sequence(alloc::vec::Vec<[u32; 2]>)
 pub ddon_schema::motion_list::region::MotionBlock::Sequences(alloc::vec::Vec<ddon_schema::motion_list::region::SequenceInfo>)
 pub ddon_schema::motion_list::region::MotionBlock::Unreferenced(ddon_schema_api::core::payload::Payload)
+pub struct ddon_schema::motion_list::region::KeyInfo
+pub ddon_schema::motion_list::region::KeyInfo::head: u32
+pub ddon_schema::motion_list::region::KeyInfo::words: [u32; 3]
 pub struct ddon_schema::motion_list::region::KeyframeInfo
 pub ddon_schema::motion_list::region::KeyframeInfo::info: u32
 pub ddon_schema::motion_list::region::KeyframeInfo::key: core::option::Option<u32>
