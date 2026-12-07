@@ -14,7 +14,6 @@ Every class's files round-trip, but some classes still have [opaque fields](../.
 | --- | --- | --- |
 | rModel | The joint table, and the recalculated normals' triangles and vertex-to-index map (`RECALCNORMAL_INFO`). | No layout typed for them yet. |
 | rGUI | The key values (8-, 32- and 128-bit), the vertices, the strings, the classes' own data (`pExtendData`) and the font filters. | The classes' own data and the font filters are read by each object's or filter's class, so their layout depends on the class at each offset; the other sections have no layout typed yet. |
-| rMotionList | Each motion's sequences, keyframe keys, and the bytes no offset reaches. | See [R2](#r2). |
 | rShader2 | The string pool, the render targets' write masks, and the bytes kept per object. | No layout typed for them yet. |
 | rShaderPackage | The parameters. | No layout typed for them yet. |
 | rEffect2D, rEffectList | The parameter buffer (`mpParamBuff`), which the four unit offsets point into. | The buffer holds the parameters of each unit, whose layouts are not typed yet. |
@@ -23,13 +22,13 @@ Every class's files round-trip, but some classes still have [opaque fields](../.
 
 **What settles it:** each field typed from its layout's source, as [Add a typed field](../how-to/add-a-typed-field.md) shows, until the ledger counts the class [editable](../../reference/glossary.md#editable-class). The classes' meaning is on the [client data site's list of classes](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/).
 
-## R2: rMotionList's import carries the bytes outside the keys { #r2 }
+## R2: rMotionList's import leaves the old keys behind { #r2 }
 
-`motion import` builds each motion list again from the glTF animations and the list's [sidecar](../../reference/glossary.md#sidecar). The sidecar holds the list's PC image outside every track's keys, and the import lays that image down first and writes the edited keys into it. The motions' sequences, their keyframe keys and the bytes no offset reaches (the `Unreferenced` block) therefore come through an import exactly as the original file held them; only the import carries them, and the document marks them opaque.
+rMotionList is editable: a document names each motion's sequence entries (two 32-bit words each) and keyframe keys (a 24-bit head and three words), kept as the file holds them because no reader of their meaning has been found, so the words have no names yet. `motion import` builds each motion list again from the glTF animations and the list's [sidecar](../../reference/glossary.md#sidecar): it lays the original image down and appends an edited track's new keys after the file's end, so the old keys stay as bytes no offset reaches. Read back, those bytes form an `Unreferenced` block, which the document carries as the import's payload. No client file holds such a block.
 
-**Consequence:** an edited motion list keeps the original's sequences, keyframe keys and unreferenced bytes, whatever the edit.
+**Consequence:** an edited motion list is larger than it needs to be, and its unreachable old keys travel with it through every later edit.
 
-**What settles it:** a source for what reads those bytes, so they become fields the document names and the import writes; or, for the unreferenced bytes, proof that the writer can produce them from the rest of the file.
+**What settles it:** an import that writes the list again from the model, so no unreachable bytes remain and a document can refuse an `Unreferenced` block; and a reader of the sequence entries and keyframe keys, so their words get names.
 
 ## R3: drawing on a machine without a GPU { #r3 }
 

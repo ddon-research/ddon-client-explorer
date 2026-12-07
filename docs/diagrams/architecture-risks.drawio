@@ -14,13 +14,13 @@
         <mxCell id="f1" value="each field typed from its layout's source" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
           <mxGeometry x="640" y="0" width="260" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="r2" value="R2 rMotionList: the import carries the bytes outside the keys" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+        <mxCell id="r2" value="R2 rMotionList: the import leaves the old keys behind" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
           <mxGeometry x="0" y="80" width="240" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="c2" value="an edited list keeps the original's sequences, keyframe keys and unreferenced bytes" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+        <mxCell id="c2" value="an edited list carries its unreachable old keys through every later edit" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
           <mxGeometry x="300" y="80" width="280" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="f2" value="a source for what reads those bytes, or proof the writer can make them" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+        <mxCell id="f2" value="an import that writes the list again from the model; a reader that names the words" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
           <mxGeometry x="640" y="80" width="260" height="50" as="geometry"/>
         </mxCell>
         <mxCell id="r3" value="R3 drawing on a machine with no GPU" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
