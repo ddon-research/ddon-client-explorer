@@ -17,7 +17,6 @@
 mod export;
 mod groups;
 mod import;
-mod place;
 mod scene_meshes;
 mod sidecar;
 
@@ -27,20 +26,12 @@ use clap::{Args, Subcommand};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
-use ddon_client::deps::{EFFECT_FILE, Reading, ResourceKey};
-use ddon_client::gui_message::GuiMessage;
-use ddon_client::index::ByteSource;
+use ddon_client::deps::EFFECT_FILE;
+use ddon_client::index::{ByteSource, StageTree, stage_tree};
 use ddon_client::shader::{Effect, Shader};
-use ddon_client::stage_info::StageInfo;
-use ddon_client::stage_list::{Info, StageList};
-use ddon_client_fs::{ClientArchives, ClientFolder, Holder, Node, Resolver, Strictness};
+use ddon_client_fs::{ClientArchives, ClientFolder, Strictness};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// The stage list's path in the archives.
-const STAGE_LIST: &str = "scr\\stage_list";
-/// The stage names' message file's path in the archives.
-const STAGE_NAMES: &str = "ui\\00_message\\common\\stage_list";
 
 /// The stage commands.
 #[derive(Subcommand, Debug)]
@@ -105,78 +96,39 @@ pub(crate) fn run(
     }
 }
 
-/// The key of the resource of class `class` at `path`.
-fn key(class: &str, path: &str) -> Result<ResourceKey, Failure> {
-    ResourceKey::of_class(class, path)
-        .ok_or_else(|| Failure::Refused(format!("{class} has no DTI id")))
+/// The `stage` line of `stage`: its number, its name and its stage info.
+fn line(stage: &StageTree, out: &mut impl Write) -> Result<(), Failure> {
+    writeln!(
+        out,
+        "stage\t{}\t{}\t{}",
+        stage.number,
+        stage.name.as_deref().unwrap_or(""),
+        stage.root
+    )?;
+    Ok(())
 }
 
-/// A stage's dependency tree as the client's archives resolve it: its number, its name, the
-/// key of its stage info, the stage's own archive and the tree.
-struct Resolved {
-    number: u32,
-    name: Option<String>,
-    root: ResourceKey,
-    own: String,
-    tree: Node,
-}
-
-impl Resolved {
-    /// The `stage` line: the number, the name and the stage info.
-    fn line(&self, out: &mut impl Write) -> Result<(), Failure> {
-        writeln!(
-            out,
-            "stage\t{}\t{}\t{}",
-            self.number,
-            self.name.as_deref().unwrap_or(""),
-            self.root
-        )?;
-        Ok(())
-    }
-}
-
-/// The dependency tree of stage `number` of `client`, its archives read through `read`; the
-/// textures' slots named where `effect` reads.
+/// The dependency tree of stage `number` of `client`; the textures' slots named where
+/// `effect` reads.
 fn resolve(
     client: &Client,
     cipher: &Cipher,
     effect: Option<&Effect>,
     number: u32,
-) -> Result<Resolved, Failure> {
-    let mut resolver = Resolver {
-        native: Some(&client.source as &dyn ByteSource),
-        archives: Some(ClientArchives {
-            index: &client.index,
-            source: &client.source,
-            cipher,
-            own: None,
-        }),
-        ..Resolver::default()
+) -> Result<StageTree, Failure> {
+    let archives = ClientArchives {
+        index: &client.index,
+        source: &client.source,
+        cipher,
+        own: None,
     };
-    let stage = listed(&resolver, number)?;
-    let name = name(&resolver, stage.message_id);
-    let info = stage_info(client, cipher, number)?;
-    let own = client.index.archive_of(info);
-    let layouts = ddon_client_fs::layouts(&client.index, own);
-    let objects = ddon_client_fs::object_table(&resolver)
-        .map_err(|why| Failure::Refused(format!("the object parameter table: {why}")))?;
-    if let Some(archives) = &mut resolver.archives {
-        archives.own = Some(own);
-    }
-    let reading = Reading {
-        layout: Layout::Pc,
+    stage_tree(
+        archives,
+        Some(&client.source as &dyn ByteSource),
         effect,
-        objects: Some(&objects),
-    };
-    let root = key(StageInfo::CLASS, &info.info.path_text())?;
-    let tree = resolver.tree_with(&root, layouts, &reading);
-    Ok(Resolved {
         number,
-        name,
-        root,
-        own: own.to_owned(),
-        tree,
-    })
+    )
+    .map_err(Failure::Refused)
 }
 
 /// `stage deps`.
@@ -191,7 +143,7 @@ fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), 
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let effect = effect(&client.dirs.native);
     let resolved = resolve(&client, &cipher, effect.as_ref(), args.number)?;
-    resolved.line(out)?;
+    line(&resolved, out)?;
     if args.json {
         serde_json::to_writer_pretty(&mut *out, &resolved.tree)
             .map_err(|error| Failure::Refused(error.to_string()))?;
@@ -201,55 +153,6 @@ fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), 
         0 => Ok(()),
         count => Err(Failure::Findings(count)),
     }
-}
-
-/// The record of stage `number` in the stage list.
-fn listed(resolver: &Resolver<'_>, number: u32) -> Result<Info, Failure> {
-    let lookup = resolver.lookup(&key(StageList::CLASS, STAGE_LIST)?);
-    let bytes = lookup
-        .bytes
-        .map_err(|why| Failure::Refused(format!("the stage list: {why}")))?;
-    let list = match StageList::read(&bytes, Layout::Pc) {
-        Ok(StageList::V34(list)) => list,
-        Ok(StageList::Unknown { version, .. }) => {
-            return Err(Failure::Refused(format!(
-                "the stage list's version {version} has no layout here"
-            )));
-        }
-        Err(error) => return Err(Failure::Refused(format!("the stage list: {error}"))),
-    };
-    list.by_stage_no(number)
-        .copied()
-        .ok_or_else(|| Failure::Refused(format!("no stage {number} in the stage list")))
-}
-
-/// The stage's name: message `message_id` of the stage names, where it reads.
-fn name(resolver: &Resolver<'_>, message_id: u32) -> Option<String> {
-    let bytes = resolver
-        .lookup(&ResourceKey::of_class(GuiMessage::CLASS, STAGE_NAMES)?)
-        .bytes
-        .ok()?;
-    let GuiMessage::V10302(package) = GuiMessage::read(&bytes, Layout::Pc).ok()? else {
-        return None;
-    };
-    let message = package.messages.get(usize::try_from(message_id).ok()?)?;
-    Some(String::from_utf8_lossy(message.as_bytes()).into_owned())
-}
-
-/// The stage info entry whose `mStageNo` is `number`, the first in path order.
-fn stage_info<'a>(client: &'a Client, cipher: &Cipher, number: u32) -> Result<&'a Holder, Failure> {
-    ddon_client_fs::stage_infos(&client.index)
-        .into_iter()
-        .find(|holder| {
-            let Ok(bytes) = client.index.read_entry(holder, &client.source, cipher) else {
-                return false;
-            };
-            matches!(
-                StageInfo::read(&bytes, Layout::Pc),
-                Ok(StageInfo::V81(info)) if u32::try_from(info.stage_no) == Ok(number)
-            )
-        })
-        .ok_or_else(|| Failure::Refused(format!("no stage info of stage {number}")))
 }
 
 /// The native folder's effect file, where it reads: it names the textures' slots.

@@ -17,7 +17,6 @@
 //! apply ([`super::groups`]), an edited collision file, and a client whose entry is not the one
 //! the scene was exported from.
 
-use super::place::{Changed, place_at, placement};
 use super::scene_meshes;
 use super::sidecar::{ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
 use crate::Failure;
@@ -31,6 +30,7 @@ use ddon_client::catalog;
 use ddon_client::core::Resource;
 use ddon_client::stage_layout::StageLayout;
 use ddon_client_fs::{Finding, relative_path};
+use ddon_export::stage::place::{Changed, place_at, placement};
 use glam::{Mat4, Quat, Vec3};
 use serde_json::Value;
 use std::collections::BTreeMap;

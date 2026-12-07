@@ -13,7 +13,13 @@ cargo run --release --locked -p ddon-gui
   filters by class, archive, path glob and text. A client folder's index is kept in a cache
   file under the user's local application data
   (`ddon-client-explorer/index/<the folder's path>.idx`), and a later start reads it and checks
-  the archives against it in the background.
+  the archives against it in the background. Each drop-down opens on a search field and
+  draws only the rows in view.
+- **Objects:** the client's stages, items, NPCs, enemies, events, scenes and screens by their
+  names in the game, searchable, each kind with the reason where it is not named or its files
+  are not found; the chosen object's files open in the panes. A stage chosen is drawn whole
+  in the 3D pane, as `stage export` places it: a toggle per layer, a layout picker, a click
+  picking a place, and the completeness line with each part missing.
 - **Text:** the selected record as a JSON document, its values named from the client's own
   files, and a shader package's programs as HLSL. **Copy text** puts the document on the
   clipboard.
@@ -38,7 +44,6 @@ cargo run --release --locked -p ddon-gui
 - **Hex:** its decoded bytes, 4 KiB a page.
 - **Dependencies:** the resources it names, each found through the client's routes, one level
   at a time.
-- **Notes:** free text.
 
 The command palette (Ctrl+Shift+P, or Ctrl+P for paths alone) runs a command or jumps to a
 record.

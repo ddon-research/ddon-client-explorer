@@ -50,6 +50,15 @@ impl SyntheticClient {
         self
     }
 
+    /// The client with the archive `name` (its path under `rom`, `/` between folders) of
+    /// `bytes`, written already.
+    #[must_use]
+    pub fn archive_bytes(mut self, name: &str, bytes: Vec<u8>) -> Self {
+        self.files
+            .insert(SourceName::Archive(name.to_owned()), bytes);
+        self
+    }
+
     /// The client with the loose file `path` (under the native folder, `/` between folders).
     #[must_use]
     pub fn loose(mut self, path: &str, bytes: Vec<u8>) -> Self {

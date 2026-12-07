@@ -15,4 +15,5 @@ pub mod model_import;
 pub mod motion_gltf;
 #[cfg(feature = "model")]
 pub mod motion_lists;
+pub mod stage;
 pub mod start_pos;

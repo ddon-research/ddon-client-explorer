@@ -80,7 +80,7 @@ fn every_input_widget_has_a_name() {
     harness.run();
     harness.get_by_label_contains("m01_BM.tex").click();
     harness.run();
-    for tab in ["Text", "Fields", "Hex", "Dependencies", "Notes"] {
+    for tab in ["Text", "2D", "Fields", "Hex", "Dependencies"] {
         harness.get_by_role_and_label(Role::Tab, tab).click();
         harness.run();
         assert_eq!(unnamed(&harness), Vec::<String>::new(), "{tab}");

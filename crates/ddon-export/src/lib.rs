@@ -69,5 +69,7 @@ pub mod shader;
 pub mod sink;
 #[cfg(feature = "sound")]
 pub mod sound;
+#[cfg(feature = "model")]
+pub mod stage;
 #[cfg(feature = "texture")]
 pub mod texture;

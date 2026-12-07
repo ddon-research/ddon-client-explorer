@@ -1,10 +1,13 @@
-//! The window drawn: the menu, the docked tree, content tabs and notes, the status bar and the
+//! The window drawn: the menu, the docked tree and content tabs, the status bar and the
 //! command palette. Every input widget carries an accessible name.
 
 use crate::client::BuildShown;
 use crate::content::{self, Dependency};
+use crate::objects_view;
 use crate::palette::{self, Command, Match, Scope};
+use crate::pick;
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
+use crate::tabs::{self, Family};
 use crate::tree::Row;
 use crate::view2d::{self, Upload};
 use crate::view3d::{self, Drawing};
@@ -17,6 +20,8 @@ use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
 pub enum Pane {
     /// The resource tree and its filters.
     Tree,
+    /// The game objects by their names, and the files of the one chosen.
+    Objects,
     /// The selected record as text.
     Text,
     /// Its image: a texture's levels and layers, a font's pages.
@@ -31,14 +36,13 @@ pub enum Pane {
     Hex,
     /// The resources it names.
     Dependencies,
-    /// The user's notes.
-    Notes,
 }
 
 impl Pane {
     const fn title(self) -> &'static str {
         match self {
             Self::Tree => "Tree",
+            Self::Objects => "Objects",
             Self::Text => "Text",
             Self::Picture => "2D",
             Self::Model => "3D",
@@ -46,7 +50,6 @@ impl Pane {
             Self::Fields => "Fields",
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
-            Self::Notes => "Notes",
         }
     }
 }
@@ -77,6 +80,11 @@ pub struct Explorer {
     request: Option<Request>,
     upload: Upload,
     drawing: Drawing,
+    /// The family the content tabs are arranged for: the selected file's, `None` with none
+    /// selected (every content tab, as the dock starts).
+    tabs_for: Option<Family>,
+    /// The stage the 3D tab shows, by its number, as of the last frame.
+    stage_drawn: Option<u32>,
 }
 
 impl Explorer {
@@ -96,8 +104,7 @@ impl Explorer {
             Pane::Dependencies,
         ]);
         let surface = dock.main_surface_mut();
-        let [content, _] = surface.split_left(NodeIndex::root(), 0.35, vec![Pane::Tree]);
-        surface.split_below(content, 0.75, vec![Pane::Notes]);
+        surface.split_left(NodeIndex::root(), 0.35, vec![Pane::Tree, Pane::Objects]);
         Ok(Self {
             dock,
             state: State::new(spawn, repaint)?,
@@ -105,6 +112,8 @@ impl Explorer {
             request: None,
             upload: Upload::default(),
             drawing: Drawing::default(),
+            tabs_for: None,
+            stage_drawn: None,
         })
     }
 
@@ -138,6 +147,26 @@ impl Explorer {
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::bottom("status").show(ui, |ui| status(&mut self.state, ui));
         self.palette_window(ui);
+        let family = if self.state.game.stage_shown().is_some() {
+            Some(Family::Mesh)
+        } else {
+            self.state
+                .selected
+                .as_ref()
+                .map(|selected| Family::of(selected.entry.class))
+        };
+        if self.tabs_for != family {
+            tabs::arrange(&mut self.dock, family);
+            self.tabs_for = family;
+        }
+        let stage = self.state.game.stage_shown().map(|stage| stage.plan.number);
+        if stage.is_some() && stage != self.stage_drawn {
+            // A stage newly shown brings the 3D tab forward.
+            if let Some(found) = self.dock.find_tab(&Pane::Model) {
+                let _ = self.dock.set_active_tab(found);
+            }
+        }
+        self.stage_drawn = stage;
         let mut viewer = Viewer {
             state: &mut self.state,
             upload: &mut self.upload,
@@ -339,6 +368,7 @@ impl TabViewer for Viewer<'_> {
     fn ui(&mut self, ui: &mut Ui, tab: &mut Pane) {
         match tab {
             Pane::Tree => tree(self.state, ui),
+            Pane::Objects => objects_view::tab(self.state, ui),
             Pane::Text => text(self.state, ui),
             Pane::Picture => view2d::tab(self.state, self.upload, ui),
             Pane::Model => view3d::tab(self.state, self.drawing, ui),
@@ -346,10 +376,6 @@ impl TabViewer for Viewer<'_> {
             Pane::Fields => fields(self.state, ui),
             Pane::Hex => hex(self.state, ui),
             Pane::Dependencies => dependencies(self.state, ui),
-            Pane::Notes => {
-                ui.add(TextEdit::multiline(&mut self.state.notes).desired_width(f32::INFINITY))
-                    .accessible_name("Notes");
-            }
         }
     }
 }
@@ -432,42 +458,18 @@ fn tree(state: &mut State, ui: &mut Ui) {
 fn filters(state: &mut State, ui: &mut Ui) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        let classes = state.tree.classes();
-        let shown = state
-            .filter
-            .class
-            .clone()
-            .unwrap_or_else(|| "any".to_owned());
-        egui::ComboBox::from_label("Class")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                changed |= ui
-                    .selectable_value(&mut state.filter.class, None, "any")
-                    .changed();
-                for class in classes {
-                    changed |= ui
-                        .selectable_value(&mut state.filter.class, Some(class.to_owned()), class)
-                        .changed();
-                }
-            });
-        let shown = state
-            .filter
-            .archive
-            .clone()
-            .unwrap_or_else(|| "any".to_owned());
-        let archives = state.tree.archives.clone();
-        egui::ComboBox::from_label("Archive")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                changed |= ui
-                    .selectable_value(&mut state.filter.archive, None, "any")
-                    .changed();
-                for archive in archives {
-                    changed |= ui
-                        .selectable_value(&mut state.filter.archive, Some(archive.clone()), archive)
-                        .changed();
-                }
-            });
+        let shown = state.filter.class.as_deref().unwrap_or("any");
+        if let Some(at) = pick::combo(ui, "Class", shown, &state.class_choices) {
+            let class = state.class_choices.label(at).filter(|_| at > 0);
+            state.filter.class = class.map(str::to_owned);
+            changed = true;
+        }
+        let shown = state.filter.archive.as_deref().unwrap_or("any");
+        if let Some(at) = pick::combo(ui, "Archive", shown, &state.archive_choices) {
+            let archive = state.archive_choices.label(at).filter(|_| at > 0);
+            state.filter.archive = archive.map(str::to_owned);
+            changed = true;
+        }
     });
     ui.horizontal(|ui| {
         ui.label("Glob");

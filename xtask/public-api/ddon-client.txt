@@ -633,6 +633,12 @@ pub struct ddon_client::index::Rescan
 pub ddon_client::index::Rescan::added: alloc::vec::Vec<alloc::string::String>
 pub ddon_client::index::Rescan::changed: alloc::vec::Vec<alloc::string::String>
 pub ddon_client::index::Rescan::removed: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_client::index::StageTree
+pub ddon_client::index::StageTree::name: core::option::Option<alloc::string::String>
+pub ddon_client::index::StageTree::number: u32
+pub ddon_client::index::StageTree::own: alloc::string::String
+pub ddon_client::index::StageTree::root: ddon_client::deps::ResourceKey
+pub ddon_client::index::StageTree::tree: ddon_client::resolve::Node
 pub struct ddon_client::index::TableCache
 impl ddon_client::index::TableCache
 pub fn ddon_client::index::TableCache::is_empty(&self) -> bool
@@ -652,11 +658,14 @@ pub struct ddon_client::index::Unindexed
 pub ddon_client::index::Unindexed::archive: alloc::string::String
 pub ddon_client::index::Unindexed::why: alloc::string::String
 pub const ddon_client::index::LOOSE_EXTENSIONS: [&str; 3]
+pub const ddon_client::index::STAGE_LIST: &str
+pub const ddon_client::index::STAGE_NAMES: &str
 pub fn ddon_client::index::layouts(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_client::deps::Reference>
 pub fn ddon_client::index::loose_name(&str, &str) -> core::option::Option<alloc::string::String>
 pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
 pub fn ddon_client::index::read_table(&dyn ddon_client_api::ByteSource, &str, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::TableRead, alloc::string::String>
 pub fn ddon_client::index::stage_infos(&ddon_client::index::ArchiveIndex) -> alloc::vec::Vec<&ddon_client::index::Holder>
+pub fn ddon_client::index::stage_tree(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32) -> core::result::Result<ddon_client::index::StageTree, alloc::string::String>
 pub mod ddon_client::names
 pub enum ddon_client::names::Difference
 pub ddon_client::names::Difference::Absent
