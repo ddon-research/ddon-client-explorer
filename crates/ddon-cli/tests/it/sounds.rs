@@ -99,11 +99,8 @@ impl Synthetic {
                 fmt.extend(bytes);
             }
         }
-        let mut chunks = vec![Chunk {
-            id: *b"fmt ",
-            data: fmt,
-        }];
-        chunks.extend(self.data.clone().map(|data| Chunk { id: *b"data", data }));
+        let mut chunks = vec![Chunk::read(*b"fmt ", fmt)];
+        chunks.extend(self.data.clone().map(|data| Chunk::read(*b"data", data)));
         Wave {
             chunks,
             trailer: vec![],
@@ -274,13 +271,13 @@ fn a_wave_that_does_not_decode_is_a_finding(#[case] wave: Synthetic, #[case] why
 #[case::not_a_wave("w.xsew", b"RIFX\x04\0\0\0WAVE".to_vec(), &["--to", "wav"], "magic at byte 0x0")]
 #[case::a_short_format(
     "w.xsew",
-    Wave { chunks: vec![Chunk { id: *b"fmt ", data: vec![2, 0, 1, 0] }], trailer: vec![] }.write(Layout::Pc).expect("writes"),
+    Wave { chunks: vec![Chunk::read(*b"fmt ", vec![2, 0, 1, 0])], trailer: vec![] }.write(Layout::Pc).expect("writes"),
     &["--to", "flac"],
     "a `fmt ` chunk shorter than its fields"
 )]
 #[case::no_format(
     "w.xsew",
-    Wave { chunks: vec![Chunk { id: *b"data", data: vec![0; 4] }], trailer: vec![] }.write(Layout::Pc).expect("writes"),
+    Wave { chunks: vec![Chunk::read(*b"data", vec![0; 4])], trailer: vec![] }.write(Layout::Pc).expect("writes"),
     &["--to", "wav", "--layout", "ps4"],
     "the wave has no `fmt ` chunk"
 )]

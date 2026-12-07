@@ -18336,20 +18336,78 @@ pub const ddon_schema::vibration::Vibrations::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::vibration::Vibrations
 pub fn ddon_schema::vibration::Vibrations::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub mod ddon_schema::wave
-pub struct ddon_schema::wave::Chunk
-pub ddon_schema::wave::Chunk::data: alloc::vec::Vec<u8>
-pub ddon_schema::wave::Chunk::id: [u8; 4]
-impl binrw::meta::ReadEndian for ddon_schema::wave::Chunk
-pub const ddon_schema::wave::Chunk::ENDIAN: binrw::meta::EndianKind
-impl binrw::meta::WriteEndian for ddon_schema::wave::Chunk
-pub const ddon_schema::wave::Chunk::ENDIAN: binrw::meta::EndianKind
-impl ddon_schema_api::core::fields::FieldTable for ddon_schema::wave::Chunk
-pub fn ddon_schema::wave::Chunk::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub enum ddon_schema::wave::Chunk
+pub ddon_schema::wave::Chunk::Data
+pub ddon_schema::wave::Chunk::Data::bytes: alloc::vec::Vec<u8>
+pub ddon_schema::wave::Chunk::Format(ddon_schema::wave::Format)
+pub ddon_schema::wave::Chunk::Sampler(ddon_schema::wave::Sampler)
+pub ddon_schema::wave::Chunk::Time
+pub ddon_schema::wave::Chunk::Unknown
+pub ddon_schema::wave::Chunk::Unknown::data: alloc::vec::Vec<u8>
+pub ddon_schema::wave::Chunk::Unknown::id: [u8; 4]
+pub ddon_schema::wave::Chunk::Version
+impl ddon_schema::wave::Chunk
+pub fn ddon_schema::wave::Chunk::body(&self) -> core::result::Result<alloc::borrow::Cow<'_, [u8]>, ddon_schema_api::Error>
+pub const fn ddon_schema::wave::Chunk::id(&self) -> [u8; 4]
+pub fn ddon_schema::wave::Chunk::read([u8; 4], alloc::vec::Vec<u8>) -> Self
+pub struct ddon_schema::wave::Coefficient
+pub ddon_schema::wave::Coefficient::first: i16
+pub ddon_schema::wave::Coefficient::second: i16
+impl binrw::meta::ReadEndian for ddon_schema::wave::Coefficient
+pub const ddon_schema::wave::Coefficient::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::wave::Coefficient
+pub const ddon_schema::wave::Coefficient::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::wave::Coefficient
+pub fn ddon_schema::wave::Coefficient::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::wave::Format
+pub ddon_schema::wave::Format::avg_bytes_per_sec: u32
+pub ddon_schema::wave::Format::bits_per_sample: u16
+pub ddon_schema::wave::Format::block_align: u16
+pub ddon_schema::wave::Format::channels: u16
+pub ddon_schema::wave::Format::coefficients: alloc::vec::Vec<ddon_schema::wave::Coefficient>
+pub ddon_schema::wave::Format::format_tag: u16
+pub ddon_schema::wave::Format::samples_per_block: u16
+pub ddon_schema::wave::Format::samples_per_sec: u32
+impl binrw::meta::ReadEndian for ddon_schema::wave::Format
+pub const ddon_schema::wave::Format::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::wave::Format
+pub const ddon_schema::wave::Format::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::wave::Format
+pub fn ddon_schema::wave::Format::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::wave::SampleLoop
+pub ddon_schema::wave::SampleLoop::cue_point_id: u32
+pub ddon_schema::wave::SampleLoop::end: u32
+pub ddon_schema::wave::SampleLoop::fraction: u32
+pub ddon_schema::wave::SampleLoop::loop_type: u32
+pub ddon_schema::wave::SampleLoop::play_count: u32
+pub ddon_schema::wave::SampleLoop::start: u32
+impl binrw::meta::ReadEndian for ddon_schema::wave::SampleLoop
+pub const ddon_schema::wave::SampleLoop::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::wave::SampleLoop
+pub const ddon_schema::wave::SampleLoop::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::wave::SampleLoop
+pub fn ddon_schema::wave::SampleLoop::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::wave::Sampler
+pub ddon_schema::wave::Sampler::loops: alloc::vec::Vec<ddon_schema::wave::SampleLoop>
+pub ddon_schema::wave::Sampler::manufacturer: u32
+pub ddon_schema::wave::Sampler::midi_pitch_fraction: u32
+pub ddon_schema::wave::Sampler::midi_unity_note: u32
+pub ddon_schema::wave::Sampler::product: u32
+pub ddon_schema::wave::Sampler::sample_period: u32
+pub ddon_schema::wave::Sampler::smpte_format: u32
+pub ddon_schema::wave::Sampler::smpte_offset: u32
+impl binrw::meta::ReadEndian for ddon_schema::wave::Sampler
+pub const ddon_schema::wave::Sampler::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::wave::Sampler
+pub const ddon_schema::wave::Sampler::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::wave::Sampler
+pub fn ddon_schema::wave::Sampler::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::wave::Wave
 pub ddon_schema::wave::Wave::chunks: alloc::vec::Vec<ddon_schema::wave::Chunk>
 pub ddon_schema::wave::Wave::trailer: alloc::vec::Vec<ddon_schema::wave::Chunk>
 impl ddon_schema::wave::Wave
 pub fn ddon_schema::wave::Wave::chunk(&self, [u8; 4]) -> core::option::Option<&ddon_schema::wave::Chunk>
+pub fn ddon_schema::wave::Wave::data(&self) -> core::option::Option<&[u8]>
 impl binrw::meta::ReadEndian for ddon_schema::wave::Wave
 pub const ddon_schema::wave::Wave::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::wave::Wave
@@ -18363,7 +18421,10 @@ pub const ddon_schema::wave::Wave::PS4: ddon_schema_api::core::resource::Ps4Rout
 pub const ddon_schema::wave::Wave::VERSIONS: &'static [ddon_schema_api::build::VersionInfo]
 pub fn ddon_schema::wave::Wave::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::wave::Wave::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
+pub const ddon_schema::wave::FORMAT_ADPCM: u16
 pub const ddon_schema::wave::RIFF: [u8; 4]
+pub const ddon_schema::wave::TIME: [u8; 8]
+pub const ddon_schema::wave::VERSION: [u8; 4]
 pub const ddon_schema::wave::WAVE: [u8; 4]
 pub mod ddon_schema::xfs
 pub enum ddon_schema::xfs::Bytes

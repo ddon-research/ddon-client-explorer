@@ -116,6 +116,15 @@ impl Words<'_> {
 }
 
 impl Format {
+    /// The format of `wave`'s `fmt ` chunk.
+    fn of(wave: &Wave) -> Result<Self, DecodeError> {
+        let chunk = wave.chunk(*b"fmt ").ok_or(DecodeError::Missing("fmt "))?;
+        let body = chunk
+            .body()
+            .map_err(|error| DecodeError::Read(error.to_string()))?;
+        Self::read(&body)
+    }
+
     fn read(bytes: &[u8]) -> Result<Self, DecodeError> {
         let short = DecodeError::Shape("a `fmt ` chunk shorter than its fields");
         let mut words = Words(bytes);
@@ -159,12 +168,8 @@ impl Format {
 ///
 /// [`DecodeError`] where the wave has no format or data chunk, or they do not decode.
 pub fn decode(wave: &Wave) -> Result<Pcm, DecodeError> {
-    let format = wave.chunk(*b"fmt ").ok_or(DecodeError::Missing("fmt "))?;
-    let format = Format::read(&format.data)?;
-    let data = &wave
-        .chunk(*b"data")
-        .ok_or(DecodeError::Missing("data"))?
-        .data;
+    let format = Format::of(wave)?;
+    let data = wave.data().ok_or(DecodeError::Missing("data"))?;
     let (encoding, samples) = match format.tag {
         FORMAT_ADPCM => ("MS_ADPCM", adpcm(&format, data)?),
         FORMAT_PCM if format.bits_per_sample == 16 => ("PCM16", pcm16(format.channels, data)?),
