@@ -34,11 +34,7 @@ pub(crate) fn expand(args: TokenStream, item: Item) -> syn::Result<TokenStream> 
 /// module's JSON Schema, `m::json_schema`, unless the field names its own.
 fn describe_with(fields: &mut Fields) -> syn::Result<()> {
     for field in fields.iter_mut() {
-        if field
-            .attrs
-            .iter()
-            .any(|attr| attr.path().is_ident("schemars"))
-        {
+        if names_schema(&field.attrs)? {
             continue;
         }
         if let Some(module) = serde_with(field)? {
@@ -65,6 +61,28 @@ fn serde_with(field: &Field) -> syn::Result<Option<LitStr>> {
         })?;
     }
     Ok(module)
+}
+
+/// Whether a `#[schemars(…)]` among `attrs` names the field's schema (`schema_with` or
+/// `with`); another argument, such as `extend`, keeps the module's.
+fn names_schema(attrs: &[Attribute]) -> syn::Result<bool> {
+    let mut names = false;
+    for attr in attrs.iter().filter(|attr| attr.path().is_ident("schemars")) {
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("schema_with") || meta.path.is_ident("with") {
+                names = true;
+            }
+            if meta.input.peek(syn::token::Paren) {
+                let content;
+                syn::parenthesized!(content in meta.input);
+                content.parse::<TokenStream>()?;
+            } else if meta.input.peek(syn::Token![=]) {
+                meta.value()?.parse::<syn::Expr>()?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(names)
 }
 
 fn is_serde(attr: &Attribute) -> bool {

@@ -334,7 +334,11 @@
         "code": {
           "contentEncoding": "base64",
           "description": "The program's bytes, `codesize` of them.",
-          "type": "string"
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "shader pack"
+          }
         },
         "compiled": {
           "description": "`compiled`, 1 bit.",

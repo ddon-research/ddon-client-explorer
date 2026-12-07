@@ -295,6 +295,7 @@ where
             };
             let report = verify::report(&folder, layout, recompression, entries, &context.files)?;
             verify::print(&report, out)?;
+            fields::print_editable_with_files(&report, out)?;
             match report.failures() {
                 0 => {}
                 failures => return Err(Failure::Findings(failures)),
@@ -302,6 +303,23 @@ where
         }
     }
     Ok(())
+}
+
+/// Whether this program has the command `route` names: its subcommands' names from the top,
+/// separated by spaces (`model import`).
+pub(crate) fn serves(route: &str) -> bool {
+    let mut command = <Cli as clap::CommandFactory>::command();
+    let mut names = route.split_whitespace().peekable();
+    if names.peek().is_none() {
+        return false;
+    }
+    for name in names {
+        match command.find_subcommand(name) {
+            Some(subcommand) => command = subcommand.clone(),
+            None => return false,
+        }
+    }
+    true
 }
 
 /// The build of the client folder `folder`, its `dlinfo/versionlist` read through `read`, with

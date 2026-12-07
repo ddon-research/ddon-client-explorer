@@ -9,6 +9,8 @@ mod camera;
 #[cfg(feature = "document")]
 mod document;
 #[cfg(feature = "document")]
+mod edit_ledger;
+#[cfg(feature = "document")]
 mod enrich;
 #[cfg(feature = "font")]
 mod font;

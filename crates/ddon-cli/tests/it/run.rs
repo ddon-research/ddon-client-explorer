@@ -87,6 +87,8 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
 #[case::an_unreadable_file("rBitTable\trTbl2\t1\t0\t0\t-\t0\tunread.btb: not read: unreadable")]
 #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-\t0\t-")]
 #[case::the_totals("total\t-\t4\t2\t2\t-\t0\t-")]
+// rAchievement and rBitTable hold no byte field; rAIFSM holds its properties' raw bytes.
+#[case::the_classes_with_files_editable_by_field("classes editable 2 of 3")]
 fn verify_reports_each_class(#[case] line: &str) {
     let (_, report) = outcome(&["verify", ROM], &context());
     assert!(report.lines().any(|found| found == line), "{report}");
@@ -201,6 +203,40 @@ fn other_arguments_are_left_to_clap(#[case] args: &[&str]) {
 #[case::every_class(&["fields"], "## rAchievement (rTbl2)")]
 #[case::the_json_form(&["fields", "rMsgSet", "--format", "json"], "    \"class\": \"rMsgSet\",")]
 fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
+    let out = output(args, &context());
+    assert!(out.lines().any(|found| found == line), "{out}");
+}
+
+#[rstest]
+#[case::no_byte_field(&["fields", "--edits", "rAchievement"], "| rAchievement | yes | | | |")]
+#[case::no_byte_field_counts(&["fields", "--edits", "rAchievement"], "classes editable 1 of 1")]
+#[case::a_payload_with_its_route(
+    &["fields", "--edits", "rBrowserFont"],
+    "| rBrowserFont | yes | `data.class.browser_font.V20140000.texels` | payload | font import |"
+)]
+#[case::a_payload_counts(&["fields", "--edits", "rBrowserFont"], "classes editable 1 of 1")]
+#[case::an_opaque_field(
+    &["fields", "--edits", "rEffectList"],
+    "| rEffectList | no | `data.class.effect_list.V20120306.params` | opaque |  |"
+)]
+#[case::an_opaque_field_counts(&["fields", "--edits", "rEffectList"], "classes editable 0 of 1")]
+#[case::an_opaque_field_beside_a_payload(
+    &["fields", "--edits", "rShaderPackage"],
+    "| rShaderPackage | no | `data.class.shader_package.data.V36.vertex[].code` | payload | shader pack |"
+)]
+#[case::an_opaque_field_beside_a_payload_counts(
+    &["fields", "--edits", "rShaderPackage"],
+    "classes editable 0 of 1"
+)]
+#[case::many(
+    &["fields", "--edits", "rAchievement", "rBrowserFont", "rEffectList"],
+    "classes editable 2 of 3"
+)]
+#[case::the_json_form(
+    &["fields", "--edits", "rBrowserFont", "--format", "json"],
+    "        \"route\": \"font import\""
+)]
+fn fields_edits_prints_each_byte_field_and_the_count(#[case] args: &[&str], #[case] line: &str) {
     let out = output(args, &context());
     assert!(out.lines().any(|found| found == line), "{out}");
 }
