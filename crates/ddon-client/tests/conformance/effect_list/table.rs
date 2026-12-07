@@ -1,7 +1,5 @@
-//! The `EFL_*` structs of `rEffectList.h`: each one's DWARF size and the offsets it holds
-//! to blocks of its own, read once from the header's DWARF member offsets by the census's
-//! table script (`specs/037-client-explorer/research/scripts/efl-reach-1/efl_table.py` in
-//! the reconstructor's repository).
+//! The `EFL_*` structs of `rEffectList.h`: each one's size and the offsets it holds to
+//! blocks of its own, by the header's member offsets.
 
 use super::reach::{Offset, Struct, Target};
 

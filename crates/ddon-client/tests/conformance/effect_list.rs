@@ -1,4 +1,4 @@
-//! rEffectList's reach census (037 EFL-REACH-1): every loose `.efl` file and every archive entry
+//! rEffectList's reach census: every loose `.efl` file and every archive entry
 //! of the class, each parameter buffer walked from its index and head offsets with its records
 //! typed at their DWARF sizes ([`reach`]), and the bytes no record reaches counted by place.
 //! It measures and asserts only that every file reads: the census is the report's evidence.
