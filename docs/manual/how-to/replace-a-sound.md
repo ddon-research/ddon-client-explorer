@@ -30,10 +30,10 @@ ddon-client-explorer sound import work\sound\<entry>.wav --like work\files\<arch
 ddon-client-explorer replace "$env:DDON_CLIENT_DIR\rom\<archive>.arc" <entry path in the archive> work\new\<entry>.xsew --out work\built\<archive>.arc
 ```
 
-`replace` writes a copy of the archive with that one entry's content replaced, under the archive's own cipher. To replace several sounds of one archive, write each new file over its original in the folder `extract` wrote, and build the archive from that folder and its [manifest](../../reference/glossary.md#manifest):
+`replace` writes a copy of the archive with that one entry's content replaced, enciphered as the original archive is. To replace several sounds of one archive, write each new file over its original in the folder `extract` wrote, and build the archive from that folder and its [manifest](../../reference/glossary.md#manifest):
 
 ```powershell
 ddon-client-explorer pack work\files\<archive> --manifest work\files\<archive>.arc.json --out work\built\<archive>.arc
 ```
 
-`pack` compresses each changed file afresh and keeps every other entry's stored bytes, so an unchanged entry stays byte for byte the client's.
+`pack` compresses each changed file afresh and keeps every other entry's stored bytes, so an unchanged entry stays byte for byte the client's. [The commands](../reference/commands.md#textures-fonts-and-sounds) list the options of `sound` and `sound import`, and [their archive section](../reference/commands.md#archives) those of `replace` and `pack`.

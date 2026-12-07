@@ -6,7 +6,7 @@ You need an installed PC client of season 2 and a terminal (Windows Terminal or 
 
 ## 1. Tell the explorer where the client is
 
-The explorer reads the [client folder](../../reference/glossary.md#client-folder): the game's `nativePC` folder, or the `rom` folder inside it. Name it once in the `DDON_CLIENT_DIR` variable, so you need not type it again:
+The explorer reads the [client folder](../../reference/glossary.md#client-folder): the game's `nativePC` folder, or the `rom` folder inside it. Name it once in the `DDON_CLIENT_DIR` environment variable, so you need not type it again:
 
 ```powershell
 $env:DDON_CLIENT_DIR = "C:\Games\DDON\nativePC"
@@ -45,7 +45,7 @@ ddon-client-explorer check work\mod\<the document>
 
 ## 5. Write the mod's manifest and build the archive
 
-A [mod](../../reference/glossary.md#mod) is a folder with your edited files and a manifest, `mod.json`, that names each one: the archive and the entry it replaces, and the SHA-256 of the entry as `extract` wrote it, so the explorer can tell when the client has changed since. Take the hash:
+A [mod](../../reference/glossary.md#mod) is a folder with your edited files and a manifest, `mod.json`. The manifest names the [client build](../../reference/glossary.md#client-build) the mod is for and, for each edited file, the archive and the entry it replaces and the entry's SHA-256 hash (a fingerprint of its bytes) as `extract` wrote it. The hash lets the explorer tell when the client has changed since. Take the hash:
 
 ```powershell
 Get-FileHash work\files\<archive>\<entry>
@@ -67,7 +67,7 @@ and write `work\mod\mod.json`:
 }
 ```
 
-`archive` is the archive's path under `rom` and `entry` the file's path inside the archive's folder, both written with `/`. Then build:
+`client` is the client build. `archive` is the archive's path under `rom` and `entry` the file's path inside the archive's folder, both written with `/`. Then build:
 
 ```powershell
 ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" --out work\built

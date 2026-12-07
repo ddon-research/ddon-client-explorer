@@ -146,13 +146,13 @@
 
 *[by-files]: a byte field kept only for a value its readable form cannot express: the class is editable where no file needs it, which only its files tell
 
-*[Opaque field]: a byte field kept as the file holds it, with no named field or import for it yet; a class with one is not editable
+*[Opaque field]: a byte field kept as the file holds it, with no named field or import for it; a class with one is not editable
 
-*[Opaque fields]: a byte field kept as the file holds it, with no named field or import for it yet; a class with one is not editable
+*[Opaque fields]: a byte field kept as the file holds it, with no named field or import for it; a class with one is not editable
 
-*[opaque field]: a byte field kept as the file holds it, with no named field or import for it yet; a class with one is not editable
+*[opaque field]: a byte field kept as the file holds it, with no named field or import for it; a class with one is not editable
 
-*[opaque fields]: a byte field kept as the file holds it, with no named field or import for it yet; a class with one is not editable
+*[opaque fields]: a byte field kept as the file holds it, with no named field or import for it; a class with one is not editable
 
 *[Editable class]: a class each of whose byte fields is a payload or derived, so every value of its files can be edited by name
 

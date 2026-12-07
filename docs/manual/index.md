@@ -16,7 +16,7 @@ The explorer never writes into your client folder. It writes new archives into a
 
 Every file the explorer reads, it can write back to exactly the same bytes. So a file you export and import without changing anything comes back identical, and a file you change differs only where you changed it. `mod check` proves this for each mod: it compares every entry you did not name with the client's, byte for byte.
 
-Not every kind of file can be edited value by value yet. [Check which classes can be edited](how-to/check-editable-classes.md) shows how to find out for the file you want.
+Not every kind of file can be edited value by value. [Check which classes can be edited](how-to/check-editable-classes.md) shows how to find out for the file you want.
 
 ## The parts of this manual
 
