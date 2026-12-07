@@ -7949,7 +7949,7 @@ pub struct ddon_schema::shader_package::Package
 pub ddon_schema::shader_package::Package::buckets: alloc::vec::Vec<u64>
 pub ddon_schema::shader_package::Package::geometry: alloc::vec::Vec<ddon_schema::shader_package::Program>
 pub ddon_schema::shader_package::Package::inputs: alloc::vec::Vec<ddon_schema::shader_package::ShaderInput>
-pub ddon_schema::shader_package::Package::params: alloc::vec::Vec<u8>
+pub ddon_schema::shader_package::Package::params: alloc::vec::Vec<u32>
 pub ddon_schema::shader_package::Package::pixel: alloc::vec::Vec<ddon_schema::shader_package::Program>
 pub ddon_schema::shader_package::Package::resources: alloc::vec::Vec<u32>
 pub ddon_schema::shader_package::Package::shaders: alloc::vec::Vec<ddon_schema::shader_package::Shader>
@@ -8026,6 +8026,7 @@ pub ddon_schema::shader_package::ShaderTable::id: u64
 pub ddon_schema::shader_package::ShaderTable::index: u32
 pub ddon_schema::shader_package::ShaderTable::next: u32
 pub const ddon_schema::shader_package::MAGIC: u32
+pub const ddon_schema::shader_package::PARAMS_NOT_WORDS: ddon_schema_api::Error
 pub const ddon_schema::shader_package::PROGRAM_PAST_BODY: &str
 pub const ddon_schema::shader_package::TABLE_PAST_THE_LISTS: ddon_schema_api::Error
 pub const ddon_schema::shader_package::TABLE_SIZE: usize
