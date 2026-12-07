@@ -119,7 +119,7 @@ fn graphs_mut(value: &mut Value) -> Vec<(String, &mut Map<String, Value>)> {
         for (name, part) in zone.iter_mut() {
             match name.as_str() {
                 "contents_pool" => {
-                    graphs.extend(part.as_object_mut().map(|graph| (name.clone(), graph)))
+                    graphs.extend(part.as_object_mut().map(|graph| (name.clone(), graph)));
                 }
                 "layout_elements" => graphs.extend(
                     part.as_array_mut()
