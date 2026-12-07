@@ -129,6 +129,14 @@ pub static TABLES: &[Table] = &[
         Key::Pair("cycle_no", "cycle_sub_no"),
     ),
     tbl2("event_param", "evp", Key::Place),
+    // A stage's start positions: the `rStartPos::Info` objects of its file. The type table gives
+    // them no id among their properties, so each is its place in the file's write order.
+    table(
+        "start_position",
+        "stp",
+        Records::Objects("rStartPos::Info"),
+        Key::Place,
+    ),
     // The shops' goods: the season's shop code does not read them.
     Table {
         lead_only: true,

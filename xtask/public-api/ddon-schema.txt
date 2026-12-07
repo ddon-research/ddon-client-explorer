@@ -18346,6 +18346,45 @@ pub ddon_schema::xfs::Refusal::SharedKey
 pub ddon_schema::xfs::Refusal::TargetType
 impl ddon_schema::xfs::Refusal
 pub const fn ddon_schema::xfs::Refusal::name(self) -> &'static str
+pub enum ddon_schema::xfs::StartPos
+pub ddon_schema::xfs::StartPos::Unknown
+pub ddon_schema::xfs::StartPos::Unknown::bytes: ddon_schema_api::core::binary::Rest
+pub ddon_schema::xfs::StartPos::Unknown::version: u16
+pub ddon_schema::xfs::StartPos::V15(ddon_schema::xfs::TypedXfs)
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::xfs::StartPos
+pub fn ddon_schema::xfs::StartPos::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+impl ddon_schema_api::core::resource::Resource for ddon_schema::xfs::StartPos
+pub const ddon_schema::xfs::StartPos::CLASS: &'static str
+pub const ddon_schema::xfs::StartPos::EXTENSION: &'static str
+pub const ddon_schema::xfs::StartPos::FAMILY: ddon_schema_api::core::resource::Family
+pub const ddon_schema::xfs::StartPos::PS4: ddon_schema_api::core::resource::Ps4Route
+pub const ddon_schema::xfs::StartPos::VERSIONS: &'static [ddon_schema_api::build::VersionInfo]
+pub fn ddon_schema::xfs::StartPos::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
+pub fn ddon_schema::xfs::StartPos::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
+pub fn ddon_schema::xfs::StartPos::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::xfs::TypedClass
+pub ddon_schema::xfs::TypedClass::Instance
+pub ddon_schema::xfs::TypedClass::Instance::id: u16
+pub ddon_schema::xfs::TypedClass::Instance::object: u16
+pub ddon_schema::xfs::TypedClass::Instance::properties: alloc::vec::Vec<ddon_schema::xfs::TypedValues>
+pub ddon_schema::xfs::TypedClass::Null
+pub ddon_schema::xfs::TypedClass::Null::id: u16
+pub ddon_schema::xfs::TypedClass::Null::inst: bool
+pub ddon_schema::xfs::TypedClass::Reference
+pub ddon_schema::xfs::TypedClass::Reference::id: u16
+pub ddon_schema::xfs::TypedClass::Reference::object: u16
+pub enum ddon_schema::xfs::TypedValues
+pub ddon_schema::xfs::TypedValues::Bool(alloc::vec::Vec<bool>)
+pub ddon_schema::xfs::TypedValues::Classes(alloc::vec::Vec<ddon_schema::xfs::TypedClass>)
+pub ddon_schema::xfs::TypedValues::Color(alloc::vec::Vec<u32>)
+pub ddon_schema::xfs::TypedValues::Custom(alloc::vec::Vec<alloc::vec::Vec<ddon_schema_api::Text>>)
+pub ddon_schema::xfs::TypedValues::F32(alloc::vec::Vec<ddon_schema::tbl2::types::F32>)
+pub ddon_schema::xfs::TypedValues::F64(alloc::vec::Vec<f64>)
+pub ddon_schema::xfs::TypedValues::Floats(alloc::vec::Vec<alloc::vec::Vec<ddon_schema::tbl2::types::F32>>)
+pub ddon_schema::xfs::TypedValues::Properties(alloc::vec::Vec<ddon_schema::xfs::PropertyRef>)
+pub ddon_schema::xfs::TypedValues::Signed(alloc::vec::Vec<i64>)
+pub ddon_schema::xfs::TypedValues::Strings(alloc::vec::Vec<ddon_schema_api::Text>)
+pub ddon_schema::xfs::TypedValues::Unsigned(alloc::vec::Vec<u64>)
 pub enum ddon_schema::xfs::Values
 pub ddon_schema::xfs::Values::Classes(alloc::vec::Vec<ddon_schema::xfs::Class>)
 pub ddon_schema::xfs::Values::Custom(alloc::vec::Vec<alloc::vec::Vec<ddon_schema_api::Text>>)
@@ -18606,18 +18645,6 @@ pub const ddon_schema::xfs::SoundSubMixerSet::VERSIONS: &'static [ddon_schema_ap
 pub fn ddon_schema::xfs::SoundSubMixerSet::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::SoundSubMixerSet::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::SoundSubMixerSet::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
-pub struct ddon_schema::xfs::StartPos(pub ddon_schema::xfs::XfsFile)
-impl ddon_schema_api::core::fields::FieldTable for ddon_schema::xfs::StartPos
-pub fn ddon_schema::xfs::StartPos::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
-impl ddon_schema_api::core::resource::Resource for ddon_schema::xfs::StartPos
-pub const ddon_schema::xfs::StartPos::CLASS: &'static str
-pub const ddon_schema::xfs::StartPos::EXTENSION: &'static str
-pub const ddon_schema::xfs::StartPos::FAMILY: ddon_schema_api::core::resource::Family
-pub const ddon_schema::xfs::StartPos::PS4: ddon_schema_api::core::resource::Ps4Route
-pub const ddon_schema::xfs::StartPos::VERSIONS: &'static [ddon_schema_api::build::VersionInfo]
-pub fn ddon_schema::xfs::StartPos::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
-pub fn ddon_schema::xfs::StartPos::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
-pub fn ddon_schema::xfs::StartPos::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
 pub struct ddon_schema::xfs::TblMenuComm(pub ddon_schema::xfs::XfsFile)
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::xfs::TblMenuComm
 pub fn ddon_schema::xfs::TblMenuComm::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
@@ -18654,6 +18681,16 @@ pub const ddon_schema::xfs::TexDetailEdit::VERSIONS: &'static [ddon_schema_api::
 pub fn ddon_schema::xfs::TexDetailEdit::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::TexDetailEdit::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::TexDetailEdit::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub struct ddon_schema::xfs::TypedXfs
+pub ddon_schema::xfs::TypedXfs::max_object_id: u32
+pub ddon_schema::xfs::TypedXfs::minor_version: u16
+pub ddon_schema::xfs::TypedXfs::objects: alloc::vec::Vec<ddon_schema::xfs::ObjectType>
+pub ddon_schema::xfs::TypedXfs::reserved: u32
+pub ddon_schema::xfs::TypedXfs::root: ddon_schema::xfs::TypedClass
+impl ddon_schema::xfs::TypedXfs
+pub fn ddon_schema::xfs::TypedXfs::graph(&self) -> core::result::Result<ddon_schema::xfs::Xfs, ddon_schema_api::Error>
+pub fn ddon_schema::xfs::TypedXfs::of(&ddon_schema::xfs::Xfs) -> core::result::Result<Self, ddon_schema_api::Error>
+pub fn ddon_schema::xfs::TypedXfs::records(&self, u16) -> core::option::Option<&[ddon_schema::xfs::Property]>
 pub struct ddon_schema::xfs::Xfs
 pub ddon_schema::xfs::Xfs::max_object_id: u32
 pub ddon_schema::xfs::Xfs::minor_version: u16
