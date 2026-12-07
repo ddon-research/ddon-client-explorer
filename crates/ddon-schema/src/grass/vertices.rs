@@ -124,14 +124,28 @@ impl Vertices {
     }
 }
 
+/// What the vertices' read takes from the fields before them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VertexArgs {
+    /// `mUseComp`.
+    pub use_comp: u8,
+    /// `mVertexCount`.
+    pub vertex_count: u32,
+    /// `mVertexStride`.
+    pub vertex_stride: u32,
+}
+
 impl BinRead for Vertices {
-    /// `mUseComp`, `mVertexCount` and `mVertexStride`.
-    type Args<'a> = (u8, u32, u32);
+    type Args<'a> = VertexArgs;
 
     fn read_options<R: Read + Seek>(
         reader: &mut R,
         endian: Endian,
-        (use_comp, vertex_count, vertex_stride): (u8, u32, u32),
+        VertexArgs {
+            use_comp,
+            vertex_count,
+            vertex_stride,
+        }: VertexArgs,
     ) -> BinResult<Self> {
         let pos = position(reader)?;
         let expected = if use_comp == 0 {
