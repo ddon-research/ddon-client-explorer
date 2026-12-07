@@ -21,4 +21,4 @@ macro_rules! families {
     };
 }
 
-families!(edit, stage,);
+families!(edit, effect_list, stage,);
