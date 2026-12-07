@@ -31,6 +31,7 @@ use std::path::PathBuf;
 mod camera;
 mod catalog;
 mod collision;
+mod names;
 use ddon_export::document;
 mod fields;
 mod modding;
@@ -130,6 +131,9 @@ enum Command {
     /// The server's catalogue of the client's static tables, read in place from the archives.
     #[command(subcommand)]
     Catalog(catalog::CatalogCommand),
+    /// The names of the client's ids, a row per id with the message that names it.
+    #[command(subcommand)]
+    Names(names::NamesCommand),
     /// Index every archive's table under the client's `rom` folder, reading each archive's
     /// first bytes only, and print the archives, the records, the records a resource tree
     /// lists (those whose extension a class in the catalog has) and each extension it leaves
@@ -278,6 +282,7 @@ where
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Index(args) => index::run(&args, context, out)?,
         Command::Catalog(command) => catalog::run(&command, context, out)?,
+        Command::Names(command) => names::run(&command, context, out)?,
         Command::Verify {
             rom,
             layout,

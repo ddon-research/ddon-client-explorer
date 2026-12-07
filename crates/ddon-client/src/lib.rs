@@ -8,6 +8,7 @@
 //! - [`enrich`], names for a document's stage numbers and quest ids
 //! - [`pose`], a model posed by a motion
 //! - [`index`], the archives' tables by path and key, read through a byte source
+//! - [`names`], the names of the client's ids, a row per id
 //! - [`resolve`], where a resource another names is found, and the tree of what a file names
 //! - [`source`], archives and loose files held in memory
 //!
@@ -40,6 +41,7 @@ pub mod deps;
 pub mod enrich;
 pub mod gui_scene;
 pub mod index;
+pub mod names;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
 pub mod resolve;

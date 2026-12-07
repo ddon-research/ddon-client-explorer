@@ -348,6 +348,9 @@ pub struct ddon_client::enrich::Enricher<R>
 impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_client::enrich::Enricher<R>
 pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &T, &str) -> ddon_client::enrich::Enrichment
 pub fn ddon_client::enrich::Enricher<R>::enrich_file<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_client::enrich::Enrichment
+pub fn ddon_client::enrich::Enricher<R>::keys(&self, &str) -> alloc::vec::Vec<(ddon_schema_api::Text, u32)>
+pub fn ddon_client::enrich::Enricher<R>::message(&self, ddon_client::enrich::NameKind, u32) -> core::option::Option<ddon_client::enrich::Message>
+pub fn ddon_client::enrich::Enricher<R>::message_in(&self, &str, u32) -> core::option::Option<ddon_client::enrich::Message>
 pub fn ddon_client::enrich::Enricher<R>::new(R, core::option::Option<ddon_client::enrich::Translation>) -> Self
 pub fn ddon_client::enrich::Enricher<R>::with_resources(self, ddon_client::enrich::Resources) -> Self
 impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_schema::document::Enrich for ddon_client::enrich::Enricher<R>
@@ -357,6 +360,11 @@ pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + 
 pub struct ddon_client::enrich::Enrichment
 pub ddon_client::enrich::Enrichment::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::enrich::Named>
 pub ddon_client::enrich::Enrichment::unnamed: alloc::vec::Vec<ddon_client::enrich::Unnamed>
+pub struct ddon_client::enrich::Message
+pub ddon_client::enrich::Message::gmd: alloc::string::String
+pub ddon_client::enrich::Message::index: u32
+pub ddon_client::enrich::Message::key: core::option::Option<ddon_schema_api::Text>
+pub ddon_client::enrich::Message::text: ddon_schema_api::Text
 pub struct ddon_client::enrich::Named
 pub ddon_client::enrich::Named::class: core::option::Option<alloc::string::String>
 pub ddon_client::enrich::Named::description: core::option::Option<ddon_schema_api::Text>
@@ -649,6 +657,60 @@ pub fn ddon_client::index::loose_name(&str, &str) -> core::option::Option<alloc:
 pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
 pub fn ddon_client::index::read_table(&dyn ddon_client_api::ByteSource, &str, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::TableRead, alloc::string::String>
 pub fn ddon_client::index::stage_infos(&ddon_client::index::ArchiveIndex) -> alloc::vec::Vec<&ddon_client::index::Holder>
+pub mod ddon_client::names
+pub enum ddon_client::names::Difference
+pub ddon_client::names::Difference::Absent
+pub ddon_client::names::Difference::Absent::id: alloc::string::String
+pub ddon_client::names::Difference::Absent::space: alloc::string::String
+pub ddon_client::names::Difference::Cell
+pub ddon_client::names::Difference::Cell::column: &'static str
+pub ddon_client::names::Difference::Cell::expected: alloc::string::String
+pub ddon_client::names::Difference::Cell::found: alloc::string::String
+pub ddon_client::names::Difference::Cell::id: alloc::string::String
+pub ddon_client::names::Difference::Cell::space: alloc::string::String
+pub ddon_client::names::Difference::NotExpected
+pub ddon_client::names::Difference::NotExpected::id: alloc::string::String
+pub ddon_client::names::Difference::NotExpected::space: alloc::string::String
+impl core::fmt::Display for ddon_client::names::Difference
+pub fn ddon_client::names::Difference::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ddon_client::names::Space
+pub ddon_client::names::Space::Areas
+pub ddon_client::names::Space::Enemies
+pub ddon_client::names::Space::EnemyGroups
+pub ddon_client::names::Space::Items
+pub ddon_client::names::Space::Jobs
+pub ddon_client::names::Space::Lands
+pub ddon_client::names::Space::Npcs
+pub ddon_client::names::Space::Quests
+pub ddon_client::names::Space::Spots
+pub ddon_client::names::Space::Stages
+impl ddon_client::names::Space
+pub const ddon_client::names::Space::ALL: [Self; 10]
+pub const fn ddon_client::names::Space::name(self) -> &'static str
+pub fn ddon_client::names::Space::named(&str) -> core::option::Option<Self>
+pub enum ddon_client::names::TsvError
+pub ddon_client::names::TsvError::Cells
+pub ddon_client::names::TsvError::Cells::cells: usize
+pub ddon_client::names::TsvError::Cells::line: usize
+pub ddon_client::names::TsvError::Header
+pub struct ddon_client::names::Names
+pub ddon_client::names::Names::rows: alloc::vec::Vec<ddon_client::names::Row>
+pub ddon_client::names::Names::unread: alloc::vec::Vec<ddon_client::names::Unread>
+pub struct ddon_client::names::Row
+pub ddon_client::names::Row::cells: [alloc::string::String; 17]
+impl ddon_client::names::Row
+pub fn ddon_client::names::Row::id(&self) -> &str
+pub fn ddon_client::names::Row::space(&self) -> &str
+pub struct ddon_client::names::Unread
+pub ddon_client::names::Unread::path: &'static str
+pub ddon_client::names::Unread::space: ddon_client::names::Space
+pub const ddon_client::names::AREA_LIST: &str
+pub const ddon_client::names::COLUMNS: [&str; 17]
+pub const ddon_client::names::LAND_LIST: &str
+pub fn ddon_client::names::differences(&[ddon_client::names::Row], &[ddon_client::names::Row]) -> alloc::vec::Vec<ddon_client::names::Difference>
+pub fn ddon_client::names::from_tsv(&str) -> core::result::Result<alloc::vec::Vec<ddon_client::names::Row>, ddon_client::names::TsvError>
+pub fn ddon_client::names::names<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync>(&R, &[alloc::string::String]) -> ddon_client::names::Names
+pub fn ddon_client::names::to_tsv(&[ddon_client::names::Row]) -> alloc::string::String
 pub mod ddon_client::pose
 pub enum ddon_client::pose::Error
 pub ddon_client::pose::Error::ConflictingJointType
