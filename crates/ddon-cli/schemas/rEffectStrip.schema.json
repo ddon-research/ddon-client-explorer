@@ -51,6 +51,36 @@
         }
       ]
     },
+    "IndexParam": {
+      "additionalProperties": false,
+      "description": "`rEffectStrip::INDEX_PARAM`: a triangle of a part's vertices, 8 bytes.",
+      "properties": {
+        "vertices": {
+          "description": "The three vertices' indices in the part (`0x15BD260`, `0x15BAF80`).",
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "word_6": {
+          "description": "The half-word no reader reads, kept as the file holds it.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vertices",
+        "word_6"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -243,6 +273,45 @@
       ],
       "type": "object"
     },
+    "PartParam": {
+      "additionalProperties": false,
+      "description": "`rEffectStrip::PARTS_PARAM`: a part's vertices and triangles.",
+      "properties": {
+        "indices": {
+          "description": "The part's triangles, after its vertices.",
+          "items": {
+            "$ref": "#/$defs/IndexParam"
+          },
+          "type": "array"
+        },
+        "vertices": {
+          "description": "The part's vertices; the writer computes their count.",
+          "items": {
+            "$ref": "#/$defs/VertexParam"
+          },
+          "type": "array"
+        },
+        "word_4": {
+          "description": "The word after the vertex count, which no reader reads, kept as the file holds it: 0 in\nall 144 efs files of the client (72 loose, 72 archive entries), each of one part.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "word_4",
+        "vertices",
+        "indices"
+      ],
+      "type": "object"
+    },
+    "Parts": {
+      "description": "`mpParamBuff`: the parts, in the order of their offsets.",
+      "items": {
+        "$ref": "#/$defs/PartParam"
+      },
+      "type": "array"
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
@@ -265,15 +334,8 @@
           "type": "integer"
         },
         "params": {
-          "contentEncoding": "base64",
-          "description": "`mpParamBuff`, `ParamBuffSize` bytes.",
-          "type": "string"
-        },
-        "parts_num": {
-          "description": "`PartsNum`: the strip's parts.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
+          "$ref": "#/$defs/Parts",
+          "description": "`mpParamBuff`: the parts, `ParamBuffSize` bytes."
         },
         "total_index_num": {
           "description": "`TotalIndexNum`: every part's indices.",
@@ -290,7 +352,6 @@
       },
       "required": [
         "header_320c",
-        "parts_num",
         "joint_num",
         "total_vertex_num",
         "total_index_num",
@@ -316,6 +377,77 @@
         }
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "VertexParam": {
+      "additionalProperties": false,
+      "description": "`rEffectStrip::VERTEX_PARAM`: a vertex of a part, 32 bytes.",
+      "properties": {
+        "joints": {
+          "description": "The joints the vertex blends over, each an index into the model's joint map\n(`0x15B9330`).",
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "normal": {
+          "description": "The normal.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "position": {
+          "description": "The position, which the readers scale by the strip's scale.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "weights": {
+          "description": "Each joint's weight, `n / 255`; the blend (`0x15B9330`) reads the second, third and\nfourth and not the first.",
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "joints",
+        "normal",
+        "weights"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
