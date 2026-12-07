@@ -6,33 +6,32 @@
 //! The graph's `objects` stay as the file's database holds them: they are the type table the
 //! values are read and written by. `root` is the readable tree:
 //!
-//! - an object is `{"$class": name, property: value, …}`; `$class` is the class's name where
-//!   the class table knows its DTI id, its id in hex otherwise;
+//! - an object is `{"$class": name, key: value, …}`; `$class` is the class's name where
+//!   the class table knows its DTI id, its id in hex otherwise; a key is its property's
+//!   name, or `$bytes:` and the name's bytes in hex where it is not UTF-8 or starts with `$`;
 //! - a null object is `null` (`{"$null": {inst, id}}` for one whose word holds other bits);
-//! - an object read before is `{"$ref": id}`, the id of that object, which then shows its own
-//!   `$id`;
+//! - another place of an object, before or after it in the write order, is `{"$ref": id}`,
+//!   the id of that object, which then shows its own `$id`;
 //! - a property holding one value holds it bare, and one holding another count an array;
 //! - a value of a type with no reading here stays `{"$raw": {type, count, bytes}}`.
 //!
 //! Where every object's id is its place in the write order and `max_object_id` is the number
 //! of objects, the document leaves `max_object_id` and the ids out; otherwise every object
-//! keeps its `$id` and the graph its `max_object_id`. A graph whose names or references the
-//! readable form cannot hold (a name that is not UTF-8 or starts with `$`, two properties of
-//! one name, two types of one class, a reference to no object before it) keeps the form of
-//! its model. The import takes either form.
+//! keeps its `$id` and the graph its `max_object_id`. A graph the readable form cannot
+//! hold ([`crate::xfs::Refusal`]) keeps the form of its model. The import takes either form.
 
 mod element;
 
 use crate::catalog::AnyResource;
-use crate::dti::name_of;
-use crate::xfs::{Class, ObjectType, Property, Values};
-use element::Element;
+use crate::xfs::readable::{Plan, names};
+use crate::xfs::scalar::Element;
+use crate::xfs::{Class, ObjectType, Property, Values, Xfs};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::Error as _;
 use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, from_value, json, to_value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 const CLASS: &str = "$class";
 const ID: &str = "$id";
@@ -83,6 +82,19 @@ impl JsonSchema for XfsData {
 /// the readable tree or the model's, its `max_object_id` left out where the ids follow the
 /// write order.
 pub(super) fn readable_schema(definitions: &mut Map<String, Value>) {
+    // A raw value is kept only for a type with no reading here: the class is editable where
+    // no file of it holds one.
+    let variants = definitions
+        .get_mut("Values")
+        .and_then(|values| values.get_mut("oneOf"))
+        .and_then(Value::as_array_mut);
+    for variant in variants.into_iter().flatten() {
+        if variant.pointer("/properties/raw").is_some()
+            && let Some(variant) = variant.as_object_mut()
+        {
+            variant.insert("x-edit".to_owned(), json!({ "kind": "by-files" }));
+        }
+    }
     let Some(graph) = definitions.get_mut("Xfs").and_then(Value::as_object_mut) else {
         return;
     };
@@ -133,25 +145,19 @@ fn field<T: for<'de> Deserialize<'de>>(
 /// The graph's root in the readable form, or as its model holds it where the readable form
 /// cannot hold it.
 fn readable(graph: &mut Map<String, Value>) -> Result<(), String> {
-    let objects: Vec<ObjectType> = field(graph, "objects")?;
-    let root: Class = field(graph, "root")?;
-    let max_object_id: u32 = field(graph, "max_object_id")?;
-    let Some(names) = class_names(&objects) else {
-        return Ok(());
-    };
-    let Some(ids) = Ids::of(&root, max_object_id) else {
+    let model: Xfs = from_value(Value::Object(graph.clone())).map_err(|error| error.to_string())?;
+    let Ok(plan) = Plan::of(&model) else {
         return Ok(());
     };
     let writer = Writer {
-        objects: &objects,
-        names: &names,
-        ids: &ids,
+        objects: &model.objects,
+        plan: &plan,
     };
-    let Some(node) = writer.class(&root)? else {
+    let Some(node) = writer.class(&model.root)? else {
         return Ok(());
     };
     graph.insert("root".to_owned(), node);
-    if ids.implicit {
+    if plan.implicit {
         graph.remove("max_object_id");
     }
     Ok(())
@@ -173,8 +179,12 @@ fn model_form(graph: &mut Map<String, Value>) -> Result<(), String> {
         return Ok(());
     }
     let objects: Vec<ObjectType> = field(graph, "objects")?;
-    let names = class_names(&objects)
-        .ok_or("the readable form names each type once, but two types share a class")?;
+    let (names, keys) = names(&objects).map_err(|refusal| {
+        format!(
+            "the readable form names each type and property once, but the graph has a {}",
+            refusal.name()
+        )
+    })?;
     let explicit = match graph.get("max_object_id") {
         Some(value) => Some(from_value::<u32>(value.clone()).map_err(|error| error.to_string())?),
         None => None,
@@ -186,12 +196,14 @@ fn model_form(graph: &mut Map<String, Value>) -> Result<(), String> {
             .enumerate()
             .map(|(index, name)| (name.clone(), index))
             .collect(),
+        keys: &keys,
         explicit: explicit.is_some(),
         next: 0,
         seen: BTreeMap::new(),
     };
     let root = graph.get("root").cloned().unwrap_or(Value::Null);
-    let class = reader.class(&root, "root")?;
+    let mut class = reader.class(&root, "root")?;
+    targets(&mut class, &reader.seen)?;
     let max_object_id = match explicit {
         Some(max) => max,
         None => u32::try_from(reader.next).map_err(|_| "too many objects")?,
@@ -204,89 +216,32 @@ fn model_form(graph: &mut Map<String, Value>) -> Result<(), String> {
     Ok(())
 }
 
-/// Each type's `$class`, by its index; `None` where two types would share one, or a property
-/// name the readable form cannot hold as a key.
-fn class_names(objects: &[ObjectType]) -> Option<Vec<String>> {
-    let names: Vec<String> = objects
-        .iter()
-        .map(|object| {
-            name_of(object.dti).map_or_else(|| format!("{:#010x}", object.dti), str::to_owned)
-        })
-        .collect();
-    let distinct: BTreeSet<&String> = names.iter().collect();
-    let keys_hold = objects.iter().all(|object| {
-        let mut seen = BTreeSet::new();
-        object.properties.iter().all(|property| {
-            std::str::from_utf8(property.name.as_bytes())
-                .is_ok_and(|name| !name.starts_with('$') && seen.insert(name))
-        })
-    });
-    (distinct.len() == names.len() && keys_hold).then_some(names)
-}
-
-/// How a graph's ids are written: left out where they follow the write order, with the ids
-/// references name.
-struct Ids {
-    implicit: bool,
-    referenced: BTreeSet<u16>,
-}
-
-impl Ids {
-    /// `None` where a reference names no object before it, or one of another type.
-    fn of(root: &Class, max_object_id: u32) -> Option<Self> {
-        let mut order = Vec::new();
-        let mut referenced = BTreeSet::new();
-        let mut seen = BTreeMap::new();
-        walk(root, &mut |class| match class {
-            Class::Instance { object, id, .. } => {
-                order.push(*id);
-                seen.insert(*id, *object);
-                true
+/// Each reference's type, its target's: a reference may name an object after it.
+fn targets(class: &mut Class, seen: &BTreeMap<u16, u16>) -> Result<(), String> {
+    match class {
+        Class::Reference { object, id } => {
+            *object = *seen
+                .get(id)
+                .ok_or_else(|| format!("$ref: no object of the graph has the id {id}"))?;
+        }
+        Class::Instance { properties, .. } => {
+            for values in properties {
+                if let Values::Classes(classes) = values {
+                    for class in classes {
+                        targets(class, seen)?;
+                    }
+                }
             }
-            Class::Reference { object, id } => {
-                referenced.insert(*id);
-                seen.get(id) == Some(object)
-            }
-            Class::Null { .. } => true,
-        })
-        .then_some(())?;
-        let in_order = order
-            .iter()
-            .enumerate()
-            .all(|(place, id)| usize::from(*id) == place);
-        let distinct = order.iter().collect::<BTreeSet<_>>().len() == order.len();
-        distinct.then_some(())?;
-        let implicit = in_order && u32::try_from(order.len()).ok() == Some(max_object_id);
-        Some(Self {
-            implicit,
-            referenced,
-        })
+        }
+        Class::Null { .. } => {}
     }
-
-    fn shown(&self, id: u16) -> bool {
-        !self.implicit || self.referenced.contains(&id)
-    }
-}
-
-/// Each object in the write order, `visit` returning whether the walk goes on.
-fn walk(class: &Class, visit: &mut impl FnMut(&Class) -> bool) -> bool {
-    if !visit(class) {
-        return false;
-    }
-    let Class::Instance { properties, .. } = class else {
-        return true;
-    };
-    properties.iter().all(|values| match values {
-        Values::Classes(classes) => classes.iter().all(|class| walk(class, visit)),
-        _ => true,
-    })
+    Ok(())
 }
 
 /// The readable tree of a model's objects.
 struct Writer<'a> {
     objects: &'a [ObjectType],
-    names: &'a [String],
-    ids: &'a Ids,
+    plan: &'a Plan,
 }
 
 impl Writer<'_> {
@@ -307,7 +262,11 @@ impl Writer<'_> {
             } => (*object, *id, properties),
         };
         let index = usize::from(object);
-        let (Some(record), Some(name)) = (self.objects.get(index), self.names.get(index)) else {
+        let (Some(record), Some(name), Some(keys)) = (
+            self.objects.get(index),
+            self.plan.classes.get(index),
+            self.plan.keys.get(index),
+        ) else {
             return Ok(None);
         };
         if record.properties.len() != properties.len() {
@@ -315,17 +274,15 @@ impl Writer<'_> {
         }
         let mut node = Map::new();
         node.insert(CLASS.to_owned(), Value::from(name.clone()));
-        if self.ids.shown(id) {
+        if self.plan.shown(id) {
             node.insert(ID.to_owned(), Value::from(id));
         }
-        for (values, property) in properties.iter().zip(&record.properties) {
+        let fields = properties.iter().zip(&record.properties).zip(keys);
+        for ((values, property), key) in fields {
             let Some(value) = self.values(values, property)? else {
                 return Ok(None);
             };
-            node.insert(
-                String::from_utf8_lossy(property.name.as_bytes()).into_owned(),
-                value,
-            );
+            node.insert(key.clone(), value);
         }
         Ok(Some(Value::Object(node)))
     }
@@ -349,7 +306,9 @@ impl Writer<'_> {
             Values::Properties(references) => json!({ PROPERTIES: to_json(references)? }),
             Values::Custom(customs) => json!({ CUSTOM: to_json(customs)? }),
             Values::Raw { count, bytes } => {
-                match Element::of(property).and_then(|element| element.read(*count, bytes)) {
+                match Element::of(property)
+                    .and_then(|element| element::read(element, *count, bytes))
+                {
                     Some(elements) => bare_or_array(elements),
                     None => {
                         json!({ RAW: { "type": property.kind, "count": count, "bytes": to_json(bytes)? } })
@@ -378,6 +337,8 @@ fn bare_or_array(mut values: Vec<Value>) -> Value {
 struct Reader<'a> {
     objects: &'a [ObjectType],
     by_name: BTreeMap<String, usize>,
+    /// Each type's property keys, by its index.
+    keys: &'a [Vec<String>],
     /// Every object names its `$id`, and the graph its `max_object_id`.
     explicit: bool,
     /// The objects read so far: the next object's id where the ids follow the write order.
@@ -402,11 +363,8 @@ impl Reader<'_> {
         }
         if let Some(id) = map.get(REF) {
             let id: u16 = from_value(id.clone()).map_err(|error| format!("{at}.$ref: {error}"))?;
-            let object = *self
-                .seen
-                .get(&id)
-                .ok_or_else(|| format!("{at}.$ref: no object before it has the id {id}"))?;
-            return Ok(Class::Reference { object, id });
+            // Its type is its target's, which may come after it ([`targets`]).
+            return Ok(Class::Reference { object: 0, id });
         }
         let name = map
             .get(CLASS)
@@ -440,29 +398,23 @@ impl Reader<'_> {
         };
         self.next += 1;
         self.seen.insert(id, object);
-        let records = &self
-            .objects
-            .get(index)
-            .ok_or_else(|| format!("{at}: no type {index}"))?
-            .properties;
+        let (Some(object_type), Some(keys)) = (self.objects.get(index), self.keys.get(index))
+        else {
+            return Err(format!("{at}: no type {index}"));
+        };
+        let records = &object_type.properties;
         let known = records.len() + 1 + usize::from(map.contains_key(ID));
         if map.len() != known {
             let unknown: Vec<&String> = map
                 .keys()
-                .filter(|key| {
-                    !matches!(key.as_str(), CLASS | ID)
-                        && !records
-                            .iter()
-                            .any(|record| record.name.as_bytes() == key.as_bytes())
-                })
+                .filter(|key| !matches!(key.as_str(), CLASS | ID) && !keys.contains(key))
                 .collect();
             return Err(format!("{at}: `{name}` has no property {unknown:?}"));
         }
         let mut properties = Vec::with_capacity(records.len());
-        for record in records {
-            let key = String::from_utf8_lossy(record.name.as_bytes()).into_owned();
+        for (record, key) in records.iter().zip(keys) {
             let value = map
-                .get(&key)
+                .get(key)
                 .ok_or_else(|| format!("{at}: `{name}` holds its property `{key}`"))?;
             properties.push(self.values(value, record, &format!("{at}.{key}"))?);
         }
@@ -541,9 +493,7 @@ impl Reader<'_> {
                         record.kind
                     )
                 })?;
-                element
-                    .write(value)
-                    .map_err(|error| format!("{at}: {error}"))
+                element::write(element, value).map_err(|error| format!("{at}: {error}"))
             }
         }
     }

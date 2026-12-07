@@ -168,7 +168,10 @@ pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure
     Ok(())
 }
 
-/// `classes editable N of M` over the classes `report` found files or entries of.
+/// `classes editable N of M` over the classes `report` found files or entries of. A class
+/// editable by files counts as editable where the entries census found its entries and none
+/// of their documents keeps a raw value or its model's form; without that census it does
+/// not.
 pub(crate) fn print_editable_with_files(
     report: &verify::Report,
     out: &mut impl Write,
@@ -182,10 +185,25 @@ pub(crate) fn print_editable_with_files(
         .map(|row| row.class)
         .collect();
     let ledgers = ledger::ledger(&ddon_export::document::json_schemas(), &crate::serves);
-    let chosen: Vec<&ledger::ClassLedger> = ledgers
+    let confirmed: BTreeSet<&str> = report
+        .entries
         .iter()
-        .filter(|entry| with_files.contains(entry.class.as_str()))
+        .flat_map(|census| &census.readable)
+        .filter(|line| line.editable())
+        .map(|line| line.class)
         .collect();
+    let judged: Vec<ledger::ClassLedger> = ledgers
+        .into_iter()
+        .filter(|entry| with_files.contains(entry.class.as_str()))
+        .map(|mut entry| {
+            if entry.by_files && confirmed.contains(entry.class.as_str()) {
+                entry.editable = true;
+                entry.by_files = false;
+            }
+            entry
+        })
+        .collect();
+    let chosen: Vec<&ledger::ClassLedger> = judged.iter().collect();
     writeln!(out, "{}", ledger::count_line(&chosen))
 }
 
@@ -207,7 +225,11 @@ fn print_ledger(classes: &[&str], form: TableForm, out: &mut impl Write) -> Resu
             writeln!(out, "| Class | Editable | Field | Kind | Route |")?;
             writeln!(out, "| --- | --- | --- | --- | --- |")?;
             for entry in &chosen {
-                let editable = if entry.editable { "yes" } else { "no" };
+                let editable = match (entry.editable, entry.by_files) {
+                    (true, _) => "yes",
+                    (false, true) => "by-files",
+                    (false, false) => "no",
+                };
                 if entry.fields.is_empty() {
                     writeln!(out, "| {} | {editable} | | | |", entry.class)?;
                 }
@@ -215,6 +237,7 @@ fn print_ledger(classes: &[&str], form: TableForm, out: &mut impl Write) -> Resu
                     let (kind, route) = match &field.edit {
                         ledger::Edit::Payload { route } => ("payload", route.as_str()),
                         ledger::Edit::Derived => ("derived", ""),
+                        ledger::Edit::ByFiles => ("by-files", ""),
                         ledger::Edit::Opaque => ("opaque", ""),
                     };
                     writeln!(

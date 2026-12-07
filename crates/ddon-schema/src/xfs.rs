@@ -18,6 +18,8 @@
 
 mod classes;
 mod database;
+pub(crate) mod readable;
+pub(crate) mod scalar;
 mod values;
 
 pub use classes::{
@@ -26,6 +28,7 @@ pub use classes::{
     SoundAttributeSe, SoundMotionSe, SoundSequenceSe, SoundSubMixerSet, StartPos, TblMenuComm,
     TblMenuOption, TexDetailEdit,
 };
+pub use readable::{Readability, Refusal, readability, readability_of};
 pub use values::{Class, PropertyRef, PropertyTarget, Root, Values};
 
 use crate::core::model;

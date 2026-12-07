@@ -12,7 +12,7 @@ use ddon_client::container::{
 };
 use ddon_client::core::{Resource, Rest};
 use ddon_client::material::{Material, Materials};
-use ddon_client::xfs::{AiFsm, Class, Xfs, XfsFile};
+use ddon_client::xfs::{AiFsm, Bytes, Class, ObjectType, Property, Values, Xfs, XfsFile};
 use ddon_client_fs::verify::{self, Entries, Files, Level, Report, UnreadEntries};
 use rstest::rstest;
 use std::io;
@@ -38,6 +38,7 @@ fn fake_walk(root: &Path) -> io::Result<Vec<PathBuf>> {
         Some("summed") => &["fsm2.arc", "sub/mixed.arc", "list.arc"],
         Some("a_loose_file_beside") => &["q.fsm", "tree.arc"],
         Some("an_archive_in_an_archive") => &["outer.arc"],
+        Some("a_raw_value") => &["fsm2.arc", "raw.arc"],
         _ => return Err(io::Error::new(io::ErrorKind::NotFound, "no such folder")),
     };
     Ok(files.iter().map(|file| root.join(file)).collect())
@@ -50,6 +51,41 @@ fn fsm() -> Vec<u8> {
         reserved: 0,
         objects: vec![],
         root: Class::Null { inst: false, id: 0 },
+    }))
+    .write(Layout::Pc)
+    .expect("the XFS writes")
+}
+
+/// An rAIFSM file whose one object holds a `TYPE_RECT`, a value with no reading.
+fn rect() -> Vec<u8> {
+    AiFsm(XfsFile::V15(Xfs {
+        minor_version: 3,
+        max_object_id: 1,
+        reserved: 0,
+        objects: vec![ObjectType {
+            dti: FSM,
+            init: false,
+            reserved: 0,
+            properties: vec![Property {
+                name: "mRect".into(),
+                kind: 18,
+                attr: 0,
+                bytes: Bytes::Fixed(16),
+                disable: false,
+                offset: 0,
+                count: 1,
+                setter: 0,
+                setcount: 0,
+            }],
+        }],
+        root: Class::Instance {
+            object: 0,
+            id: 0,
+            properties: vec![Values::Raw {
+                count: 1,
+                bytes: vec![0; 16],
+            }],
+        },
     }))
     .write(Layout::Pc)
     .expect("the XFS writes")
@@ -105,6 +141,7 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
         Some("list") => archive(&[(LIST, list())]),
         Some("old") => archive(&[(LIST, old())]),
         Some("bad") => archive(&[(FSM, vec![1, 2, 3])]),
+        Some("raw") => archive(&[(FSM, rect())]),
         Some("tree") => archive(&[(TREE, vec![1, 2, 3, 4])]),
         Some("noclass") => archive(&[(NO_CLASS, vec![9; 5]), (NO_CLASS, vec![9; 2])]),
         Some("outer") => archive(&[
@@ -308,4 +345,34 @@ fn an_entry_that_does_not_read_is_named_with_its_archive() {
         failure.is_some_and(|why| why.starts_with("bad.arc: ai\\e0: ")),
         "{out}"
     );
+}
+
+/// Each standalone XFS class's line: its entries, those unread, the raw values and refused
+/// graphs their documents keep, and whether it is editable by field.
+#[rstest]
+#[case::every_value_read("one_class", vec![("rAIFSM", 2, 0, 0, 0, true)])]
+#[case::an_entry_that_does_not_read("not_read", vec![("rAIFSM", 0, 1, 0, 0, false)])]
+#[case::a_raw_value("a_raw_value", vec![("rAIFSM", 3, 0, 1, 0, false)])]
+#[case::no_xfs_entry("unread", vec![])]
+fn each_xfs_class_counts_what_its_documents_keep(
+    #[case] rom: &str,
+    #[case] lines: Vec<(&str, usize, usize, usize, usize, bool)>,
+) {
+    let (report, out) = report(rom, Entries::ReadByClass);
+    let census = report.entries.expect("the entries were read");
+    let found: Vec<(&str, usize, usize, usize, usize, bool)> = census
+        .readable
+        .iter()
+        .map(|line| {
+            (
+                line.class,
+                line.files,
+                line.unread,
+                line.raw.values().sum(),
+                line.refused.values().sum(),
+                line.editable(),
+            )
+        })
+        .collect();
+    assert_eq!(found, lines, "{out}");
 }

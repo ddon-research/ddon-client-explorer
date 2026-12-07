@@ -9,7 +9,9 @@ use super::{ARCHIVE_CLASS, ClassReport, Files, Kept, Outcome, check, print_rows}
 use ddon_client::Layout;
 use ddon_client::catalog;
 use ddon_client::container::{Archive, Cipher, Recompression, RoundTrip};
+use ddon_client::core::Family;
 use ddon_client::dti;
+use ddon_client::xfs::{self, Readability};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
@@ -46,6 +48,9 @@ pub struct EntryCensus {
     pub classes: Vec<ClassReport>,
     /// One line per DTI id whose class has no reader, by id.
     pub unread: Vec<UnreadEntries>,
+    /// One line per standalone XFS class with entries: what their readable documents keep, by
+    /// class name.
+    pub readable: Vec<XfsReadable>,
 }
 
 /// One archive's entries, by class and format and by unread DTI id.
@@ -53,6 +58,7 @@ pub struct EntryCensus {
 struct Read {
     classes: BTreeMap<(&'static str, &'static str), ClassReport>,
     unread: BTreeMap<u32, UnreadEntries>,
+    readable: BTreeMap<&'static str, XfsReadable>,
 }
 
 /// The census of `archives` (relative to `rom`), each read through `files`, one per thread.
@@ -85,6 +91,9 @@ pub(super) fn census(
                 }
             }
         }
+        for (class, line) in archive.readable {
+            whole.readable.entry(class).or_default().add(line);
+        }
         for (type_id, line) in archive.unread {
             match whole.unread.get_mut(&type_id) {
                 Some(sum) => {
@@ -100,6 +109,7 @@ pub(super) fn census(
     EntryCensus {
         classes: whole.classes.into_values().collect(),
         unread: whole.unread.into_values().collect(),
+        readable: whole.readable.into_values().collect(),
     }
 }
 
@@ -124,6 +134,11 @@ impl Read {
                 report.or_insert(line).count(kept, outcome, name);
                 self.count(&name(), &content.data, cipher);
             } else if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
+                if format.family == Family::Xfs {
+                    let line = self.readable.entry(format.class).or_default();
+                    line.class = format.class;
+                    line.count(xfs::readability_of(&content.data, Layout::Pc));
+                }
                 let (kept, outcome) = check(format, &content.data, Layout::Pc);
                 let report = self.classes.entry((format.class, format.family.name()));
                 let report = report.or_insert_with(|| ClassReport::of(format));
@@ -200,4 +215,92 @@ pub(super) fn print(census: &EntryCensus, out: &mut impl Write) -> io::Result<()
         unclassed.clone().count(),
         unclassed.map(|line| line.entries).sum::<usize>(),
     )
+}
+
+/// One standalone XFS class's entries as their readable documents hold them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct XfsReadable {
+    /// The class's name.
+    pub class: &'static str,
+    /// The entries whose graph read.
+    pub files: usize,
+    /// The entries whose graph did not read, or is of a major version with no layout.
+    pub unread: usize,
+    /// The values their documents keep raw, by `MtProperty::TYPE`.
+    pub raw: BTreeMap<u8, usize>,
+    /// The graphs that keep their model's form, by why.
+    pub refused: BTreeMap<&'static str, usize>,
+}
+
+impl XfsReadable {
+    /// Whether every entry's document holds its values by field: some entries, each read,
+    /// with no raw value and no graph in its model's form.
+    #[must_use]
+    pub fn editable(&self) -> bool {
+        self.files > 0 && self.unread == 0 && self.raw.is_empty() && self.refused.is_empty()
+    }
+
+    fn count(&mut self, readability: Result<Option<Readability>, ddon_client::Error>) {
+        let Ok(Some(readability)) = readability else {
+            self.unread += 1;
+            return;
+        };
+        self.files += 1;
+        for (kind, values) in readability.raw {
+            *self.raw.entry(kind).or_insert(0) += values;
+        }
+        if let Some(refusal) = readability.refused {
+            *self.refused.entry(refusal.name()).or_insert(0) += 1;
+        }
+    }
+
+    fn add(&mut self, other: Self) {
+        self.class = other.class;
+        self.files += other.files;
+        self.unread += other.unread;
+        for (kind, values) in other.raw {
+            *self.raw.entry(kind).or_insert(0) += values;
+        }
+        for (why, graphs) in other.refused {
+            *self.refused.entry(why).or_insert(0) += graphs;
+        }
+    }
+}
+
+/// Writes one line per standalone XFS class with entries: its entries, those unread, the raw
+/// values and refused graphs their documents keep, each by type or why, and whether the class
+/// is editable by field.
+pub(super) fn print_readable(census: &EntryCensus, out: &mut impl Write) -> io::Result<()> {
+    if census.readable.is_empty() {
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "xfs readable\tclass\tentries\tunread\traw values\trefused graphs\teditable"
+    )?;
+    for line in &census.readable {
+        let raw: Vec<String> = line
+            .raw
+            .iter()
+            .map(|(kind, values)| format!("type {kind}: {values}"))
+            .collect();
+        let refused: Vec<String> = line
+            .refused
+            .iter()
+            .map(|(why, graphs)| format!("{why}: {graphs}"))
+            .collect();
+        writeln!(
+            out,
+            "xfs readable\t{}\t{}\t{}\t{} ({})\t{} ({})\t{}",
+            line.class,
+            line.files,
+            line.unread,
+            line.raw.values().sum::<usize>(),
+            raw.join(", "),
+            line.refused.values().sum::<usize>(),
+            refused.join(", "),
+            if line.editable() { "yes" } else { "no" },
+        )?;
+    }
+    Ok(())
 }

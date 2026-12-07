@@ -12,7 +12,7 @@
 
 mod entries;
 
-pub use entries::{Entries, EntryCensus, UnreadEntries};
+pub use entries::{Entries, EntryCensus, UnreadEntries, XfsReadable};
 
 use crate::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
 use ddon_client::Layout;
@@ -449,6 +449,7 @@ pub fn print(report: &Report, out: &mut impl Write) -> io::Result<()> {
     print_archives(&report.archives, out)?;
     if let Some(census) = &report.entries {
         entries::print(census, out)?;
+        entries::print_readable(census, out)?;
     }
     let lead = report.lead();
     writeln!(

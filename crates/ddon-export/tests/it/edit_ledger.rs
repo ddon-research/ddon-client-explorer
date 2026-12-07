@@ -72,6 +72,16 @@ fn ledger_of(schema: Value) -> ClassLedger {
     true,
     vec![field("data.checksum", Edit::Derived)],
 )]
+#[case::by_files(
+    schema(&json!({ "raw": with_edit(&json!({ "kind": "by-files" })) }), &json!({})),
+    false,
+    vec![field("data.raw", Edit::ByFiles)],
+)]
+#[case::by_files_beside_an_opaque_field(
+    schema(&json!({ "raw": with_edit(&json!({ "kind": "by-files" })), "params": base64() }), &json!({})),
+    false,
+    vec![field("data.params", Edit::Opaque), field("data.raw", Edit::ByFiles)],
+)]
 #[case::opaque(
     schema(&json!({ "params": base64() }), &json!({})),
     false,
@@ -157,19 +167,32 @@ fn each_byte_field_gets_its_kind(
     assert_eq!(ledger.class, "rTest");
     assert_eq!(ledger.fields, fields);
     assert_eq!(ledger.editable, editable);
+    assert_eq!(
+        ledger.by_files,
+        ledger.fields.iter().all(|field| field.edit != Edit::Opaque)
+            && ledger
+                .fields
+                .iter()
+                .any(|field| field.edit == Edit::ByFiles)
+    );
 }
 
 #[rstest]
 #[case::none(&[], "classes editable 0 of 0")]
-#[case::one_editable(&[true], "classes editable 1 of 1")]
-#[case::one_not(&[false], "classes editable 0 of 1")]
-#[case::many(&[true, false, true], "classes editable 2 of 3")]
-fn the_count_line_counts_the_editable_classes(#[case] editable: &[bool], #[case] line: &str) {
+#[case::one_editable(&[(true, false)], "classes editable 1 of 1")]
+#[case::one_not(&[(false, false)], "classes editable 0 of 1")]
+#[case::many(&[(true, false), (false, false), (true, false)], "classes editable 2 of 3")]
+#[case::by_files(&[(true, false), (false, true)], "classes editable 1 of 2; by files 1")]
+fn the_count_line_counts_the_editable_classes(
+    #[case] editable: &[(bool, bool)],
+    #[case] line: &str,
+) {
     let ledgers: Vec<ClassLedger> = editable
         .iter()
-        .map(|editable| ClassLedger {
+        .map(|&(editable, by_files)| ClassLedger {
             class: "rTest".to_owned(),
-            editable: *editable,
+            editable,
+            by_files,
             fields: Vec::new(),
         })
         .collect();

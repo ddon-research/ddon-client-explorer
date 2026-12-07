@@ -87,8 +87,9 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
 #[case::an_unreadable_file("rBitTable\trTbl2\t1\t0\t0\t-\t0\tunread.btb: not read: unreadable")]
 #[case::a_class_with_no_file("rAdjustParam\trTbl2\t0\t0\t0\t-\t0\t-")]
 #[case::the_totals("total\t-\t4\t2\t2\t-\t0\t-")]
-// rAchievement and rBitTable hold no byte field; rAIFSM holds its properties' raw bytes.
-#[case::the_classes_with_files_editable_by_field("classes editable 2 of 3")]
+// rAchievement and rBitTable hold no byte field; rAIFSM keeps raw bytes only for a value with no
+// reading, and with no entries census it stays editable by files.
+#[case::the_classes_with_files_editable_by_field("classes editable 2 of 3; by files 1")]
 fn verify_reports_each_class(#[case] line: &str) {
     let (_, report) = outcome(&["verify", ROM], &context());
     assert!(report.lines().any(|found| found == line), "{report}");
@@ -228,6 +229,11 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
     &["fields", "--edits", "rShaderPackage"],
     "classes editable 0 of 1"
 )]
+#[case::by_files(
+    &["fields", "--edits", "rStartPos"],
+    "| rStartPos | by-files | `data.xfs.start_pos.V15.root.instance.properties[].raw.bytes` | by-files |  |"
+)]
+#[case::by_files_counts(&["fields", "--edits", "rStartPos"], "classes editable 0 of 1; by files 1")]
 #[case::many(
     &["fields", "--edits", "rAchievement", "rBrowserFont", "rEffectList"],
     "classes editable 2 of 3"
