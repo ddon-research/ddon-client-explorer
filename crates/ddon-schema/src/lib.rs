@@ -180,6 +180,7 @@ pub mod edit_stage;
 pub mod effect_2d;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_anim;
+pub mod effect_buffer;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod effect_list;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
