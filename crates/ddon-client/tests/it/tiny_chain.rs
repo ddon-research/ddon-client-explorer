@@ -1,5 +1,6 @@
 //! rCnsTinyChain: version 22 reads and writes back with the counts the writer computes and the
-//! records' padding kept, a cut file, a count past the end and a trailing byte are refused,
+//! records' fill and reserved bytes written, a fill byte other than 0xCD or a reserved byte
+//! other than zero is refused, a cut file, a count past the end and a trailing byte are refused,
 //! and another version is kept as bytes.
 
 use ddon_client_test::round_trip as support;
@@ -17,8 +18,10 @@ const FIXED: usize = 8 + 8 + 0x2c;
 const GROUP: usize = 0x50;
 /// One node's bytes.
 const NODE: usize = 0x60;
-/// The memory pattern the padding holds in the client's files.
+/// The fill the records' padding holds in the client's files.
 const FILL: u8 = 0xcd;
+/// The offset of `Reserved` in the file.
+const RESERVED: usize = 8 + 8 + 0x2a;
 
 fn group(node_num: u32) -> ChainGroup {
     ChainGroup {
@@ -27,7 +30,6 @@ fn group(node_num: u32) -> ChainGroup {
         col_attribute: u32::MAX,
         col_group: 1,
         col_type: 1,
-        padding: Array([FILL; 12]),
         gravity: Array([F32(0.0), F32(-100.0), F32(0.0), F32(0.0)]),
         damping: F32(0.005),
         trans_force_coef: F32(1.0),
@@ -36,7 +38,6 @@ fn group(node_num: u32) -> ChainGroup {
         limit_force: F32(500.0),
         friction_coef: F32(0.0),
         reflect_coef: F32(1.0),
-        tail: Array([FILL; 4]),
     }
 }
 
@@ -52,12 +53,10 @@ fn node(joint_no: u8) -> ChainNode {
         shape_object: 0,
         shape_scroll: 0,
         r: F32(5.0),
-        padding: Array([FILL; 4]),
         angle_axis: Array([row(-0.17), row(1.0), row(0.98), row(-527.0)]),
         angle_limit: F32(1.57),
         mass: F32(1.0),
         elastic_coef: F32(1.0),
-        tail: Array([0, 1, 2, FILL]),
     }
 }
 
@@ -78,7 +77,6 @@ fn v22(groups: u8, nodes: u8) -> TinyChain {
         solve_sel_col_num: 1,
         solve_scr_col_num: 1,
         solve_chn_col_num: 1,
-        reserved: Array([0, 0]),
         groups: (0..groups).map(|n| group(u32::from(n) + 1)).collect(),
         nodes: (0..nodes).map(node).collect(),
     })
@@ -109,7 +107,7 @@ fn a_tiny_chain_round_trips(#[case] groups: u8, #[case] nodes: u8) {
 #[case::empty(|_: Vec<u8>| vec![], Error::Truncated { what: "rCnsTinyChain", at: 0 })]
 #[case::a_group_count_past_the_end(
     |b: Vec<u8>| set_word(b, 16, 1000),
-    Error::Truncated { what: "rCnsTinyChain", at: 0 }
+    Error::Unexpected { what: "fill", at: FIXED + GROUP + 0x14, found: 0, expected: 0xcd }
 )]
 #[case::a_node_count_past_the_end(
     |b: Vec<u8>| set_word(b, 20, 3),
@@ -162,4 +160,41 @@ fn the_field_table_names_each_member(
 ) {
     let rows = TinyChain::field_table(Layout::Pc);
     assert_eq!(row(&rows, record, name).member_offset, member_offset);
+}
+
+#[rstest]
+#[case::a_group_s_padding(FIXED + 0x14, 12)]
+#[case::a_group_s_tail(FIXED + 0x4c, 4)]
+#[case::a_node_s_padding(FIXED + GROUP + 0xc, 4)]
+#[case::the_last_node_s_tail(FIXED + GROUP + NODE + 0x5c, 4)]
+fn a_record_s_fill_is_written(#[case] at: usize, #[case] width: usize) {
+    let bytes = v22(1, 2).write(Layout::Pc).expect("writes");
+    assert_eq!(bytes[at..at + width], vec![FILL; width]);
+    assert_eq!(bytes[RESERVED..RESERVED + 2], [0, 0]);
+}
+
+#[rstest]
+#[case::a_group_s_padding(
+    FIXED + 0x14,
+    0,
+    Error::Unexpected { what: "fill", at: FIXED + 0x14, found: 0, expected: 0xcd }
+)]
+#[case::a_node_s_tail_s_last_byte(
+    FIXED + GROUP + 0x5f,
+    0xcc,
+    Error::Unexpected { what: "fill", at: FIXED + GROUP + 0x5f, found: 0xcc, expected: 0xcd }
+)]
+#[case::a_reserved_byte(
+    RESERVED + 1,
+    1,
+    Error::NonZero { what: "padding", at: RESERVED + 1 }
+)]
+fn a_fill_or_reserved_byte_the_writer_would_not_give_back_is_refused(
+    #[case] at: usize,
+    #[case] byte: u8,
+    #[case] expected: Error,
+) {
+    let mut bytes = v22(1, 1).write(Layout::Pc).expect("writes");
+    bytes[at] = byte;
+    assert_eq!(TinyChain::read(&bytes, Layout::Pc), Err(expected));
 }

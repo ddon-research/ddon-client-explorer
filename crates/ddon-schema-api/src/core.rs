@@ -1,6 +1,6 @@
 //! What every resource shares: the [`Resource`] trait (a class's name, extension, PS4 route and
 //! version, with the read and write every class goes through), the binary building blocks its
-//! records are made of ([`Magic`], [`Version16`], [`Version32`], [`Word`], [`Zeros`],
+//! records are made of ([`Magic`], [`Version16`], [`Version32`], [`Word`], [`Zeros`], [`Fill`],
 //! [`RelOffset`], [`Rest`], [`Payload`]), the reading context they take ([`ReadContext`]), and field tables
 //! ([`FieldTable`], [`FieldType`], [`FieldRows`]).
 //!
@@ -17,8 +17,9 @@ mod resource;
 mod text;
 
 pub use binary::{
-    Align, Bits, Computed, Magic, NullOffset, Place, Placed, Ps4Zeros, ReadContext, RelBounds,
-    RelOffset, Rest, SignedWord, Version16, Version32, Word, Zeros, bit_field, count, pack_bits,
+    Align, Bits, Computed, Fill, Magic, NullOffset, Place, Placed, Ps4Zeros, ReadContext,
+    RelBounds, RelOffset, Rest, SignedWord, Version16, Version32, Word, Zeros, bit_field, count,
+    pack_bits,
 };
 #[doc(hidden)]
 pub use binary::{at, position, refused, stream_end};

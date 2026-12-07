@@ -411,6 +411,46 @@ impl<const N: usize> BinWrite for Zeros<N> {
     }
 }
 
+/// `N` bytes no field holds, each the fill byte `B` (MSVC's `0xCD` for memory a writer left
+/// unset): read and refused unless each is `B`, written as `B`s.
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Fill<const N: usize, const B: u8>;
+
+impl<const N: usize, const B: u8> BinRead for Fill<N, B> {
+    type Args<'a> = ();
+
+    fn read_options<R: Read + Seek>(reader: &mut R, _: Endian, (): ()) -> BinResult<Self> {
+        let pos = position(reader)?;
+        let mut bytes = [0; N];
+        reader.read_exact(&mut bytes).map_err(binrw::Error::Io)?;
+        match bytes.iter().position(|byte| *byte != B) {
+            None => Ok(Self),
+            Some(index) => {
+                let at = at(pos).saturating_add(index);
+                let found = bytes.get(index).copied().unwrap_or(B);
+                Err(refused(
+                    pos,
+                    Error::Unexpected {
+                        what: "fill",
+                        at,
+                        found: u64::from(found),
+                        expected: u64::from(B),
+                    },
+                ))
+            }
+        }
+    }
+}
+
+impl<const N: usize, const B: u8> BinWrite for Fill<N, B> {
+    type Args<'a> = ();
+
+    fn write_options<W: Write + Seek>(&self, writer: &mut W, _: Endian, (): ()) -> BinResult<()> {
+        writer.write_all(&[B; N]).map_err(binrw::Error::Io)
+    }
+}
+
 /// The zero bytes from the stream's position to the next multiple of `N` from the file's
 /// start: read and refused unless each is zero, written as zeros.
 #[model]
