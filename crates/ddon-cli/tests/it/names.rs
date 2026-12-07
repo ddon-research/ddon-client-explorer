@@ -205,3 +205,24 @@ fn the_comparison_counts_the_cells_alike_per_column() {
         );
     }
 }
+
+#[rstest]
+#[case::a_check_with_no_names_written(&["names", "export", "{native}", "--out", "{root}/none", "--check"], "names.tsv")]
+#[case::a_folder_that_is_no_client(&["names", "export", "{root}/none", "--out", "{root}/out"], "no client folder")]
+#[case::a_comparison_with_no_names(&["names", "compare", "{root}/none.tsv", "{root}/none.tsv"], "none.tsv")]
+fn a_run_without_its_files_is_refused(#[case] args: &[&str], #[case] reason: &str) {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let native = client(root.path()).display().to_string();
+    let at = root.path().display().to_string();
+    let args: Vec<String> = args
+        .iter()
+        .map(|arg| arg.replace("{native}", &native).replace("{root}", &at))
+        .collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let refused = ran(&args);
+    assert!(
+        matches!(&refused.result, Err(Failure::Refused(why)) if why.contains(reason)),
+        "{:?}",
+        refused.result
+    );
+}
