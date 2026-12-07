@@ -184,9 +184,8 @@
           "type": "integer"
         },
         "kind": {
-          "description": "`kind`, as 32 bytes, little-endian: the byte a part's `type` indexes.",
+          "description": "`kind`, as 32 bytes, little-endian: the byte a part's `type` indexes, read by\n`applyCoreParts` as the bit of the part's `group` that draws it (its low 5 bits), 255\nhiding the part. A document holds the 32 selectors as integers.",
           "items": {
-            "format": "uint8",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"

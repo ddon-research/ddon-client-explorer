@@ -28,8 +28,9 @@ use crate::Error;
 use crate::core::model;
 use crate::core::{
     Align, Bits, Computed, FieldTable, FieldType, Place, Placed, Ps4Route, ReadContext, Rest, Word,
-    bit_field, count, pack_bits, resource,
+    bit_field, count, pack_bits, position, refused, resource,
 };
+use binrw::{BinRead, BinResult};
 use crate::montage::color::{COLOR_INFO_SIZE, ColorInfo};
 use crate::montage::parts::{
     MONTAGE_SIZE, MontageRecord, Montages, PARTS_SIZE, Part, read_mindex, widen, write_mindex,
@@ -194,31 +195,29 @@ pub struct Montage {
     #[br(temp, args_raw = place(5, se_offset))]
     #[bw(calc = Placed)]
     se_at: Placed,
-    /// `se`: one `SE_INFO::soundType` per `mindex` entry.
+    /// `se`: one `SE_INFO` per `mindex` entry.
     #[field(name = "se", kind = "SE_INFO[montage_max]")]
     #[br(count = montage_max)]
     #[bw(assert(se.len() == mindex.len(), per_entry("se")))]
-    pub se: Vec<u8>,
+    pub se: Vec<SeInfo>,
     #[field(skip)]
     #[br(temp, args_raw = place(6, body_offset))]
     #[bw(calc = Placed)]
     body_at: Placed,
-    /// `body`: one `BODY_INFO` byte per `mindex` entry, `shakeBust` its lowest bit and `dummy`
-    /// the 7 above.
+    /// `body`: one `BODY_INFO` per `mindex` entry.
     #[field(name = "body", kind = "BODY_INFO[montage_max]")]
     #[br(count = montage_max)]
     #[bw(assert(body.len() == mindex.len(), per_entry("body")))]
-    pub body: Vec<u8>,
+    pub body: Vec<BodyInfo>,
     #[field(skip)]
     #[br(temp, args_raw = place(7, expression_offset))]
     #[bw(calc = Placed)]
     expression_at: Placed,
-    /// `expression`: one `EXPRESSION_INFO` byte per `mindex` entry, `playExpression` its
-    /// lowest bit and `dummy` the 7 above.
+    /// `expression`: one `EXPRESSION_INFO` per `mindex` entry.
     #[field(name = "expression", kind = "EXPRESSION_INFO[montage_max]")]
     #[br(count = montage_max)]
     #[bw(assert(expression.len() == mindex.len(), per_entry("expression")))]
-    pub expression: Vec<u8>,
+    pub expression: Vec<ExpressionInfo>,
 }
 
 /// The refusal of `color` records of another number than `color_num * material_num`.
@@ -297,4 +296,72 @@ impl FieldType for OtherInfo {
     fn width(_: ReadContext) -> Option<usize> {
         Some(size_of::<u32>())
     }
+}
+
+/// `rDDOModelMontage::SE_INFO`: a montage's sound.
+#[derive(FieldTable)]
+#[field_table(record = "SE_INFO")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeInfo {
+    /// `soundType`.
+    #[field(name = "soundType", member_offset = 0)]
+    pub sound_type: u8,
+}
+
+/// `rDDOModelMontage::BODY_INFO`: a byte of bit fields, `shakeBust:1` and `dummy:7`. `dummy`
+/// is zero in every file of the client; it is written as zeros and a file that sets it is
+/// refused.
+#[derive(FieldTable)]
+#[field_table(record = "BODY_INFO")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyInfo {
+    #[field(bits = "shakeBust:1, dummy:7", member_offset = 0)]
+    #[br(temp, parse_with = flag_byte, args("BODY_INFO"))]
+    #[bw(calc = u8::from(*shake_bust))]
+    byte: u8,
+    /// `shakeBust`, 1 bit.
+    #[field(skip)]
+    #[br(calc = byte == 1)]
+    #[bw(ignore)]
+    pub shake_bust: bool,
+}
+
+/// `rDDOModelMontage::EXPRESSION_INFO`: a byte of bit fields, `playExpression:1` and
+/// `dummy:7`. `dummy` is zero in every file of the client; it is written as zeros and a file
+/// that sets it is refused.
+#[derive(FieldTable)]
+#[field_table(record = "EXPRESSION_INFO")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExpressionInfo {
+    #[field(bits = "playExpression:1, dummy:7", member_offset = 0)]
+    #[br(temp, parse_with = flag_byte, args("EXPRESSION_INFO"))]
+    #[bw(calc = u8::from(*play_expression))]
+    byte: u8,
+    /// `playExpression`, 1 bit.
+    #[field(skip)]
+    #[br(calc = byte == 1)]
+    #[bw(ignore)]
+    pub play_expression: bool,
+}
+
+/// A byte whose lowest bit is a flag and whose 7 bits above (`dummy`) are zero; a set `dummy`
+/// bit is refused at the byte.
+#[binrw::parser(reader, endian)]
+fn flag_byte(what: &'static str) -> BinResult<u8> {
+    let pos = position(reader)?;
+    let byte = u8::read_options(reader, endian, ())?;
+    if byte & !1 != 0 {
+        let at = usize::try_from(pos).unwrap_or(usize::MAX);
+        return Err(refused(pos, Error::NonZero { what, at }));
+    }
+    Ok(byte)
 }
