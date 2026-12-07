@@ -4,7 +4,7 @@ use crate::Error;
 use crate::core::model;
 use crate::core::{position, refused};
 use crate::effect_buffer::{
-    Block, Color, F32Key, Keyframes, Path64, RangeF, RangeU16, U32Key, Vector2Key, bit_word,
+    Block, Color, F32Key, Keyframes, Named, Path64, RangeF, RangeU16, U32Key, Vector2Key, bit_word,
     blocks_width, nth, parse_block, place, put_block, read_block, take, width_of, write_block,
 };
 use crate::tbl2::types::{Array, F32};
@@ -177,7 +177,7 @@ pub struct Generator {
     pub angle: RangeF,
     /// The block `KeyframeSetNumParamOffset` names, read by `calcKeyframeU32`
     /// (`cParticle2DGenerator::updateGenerator`).
-    #[br(parse_with = parse_block, args(record, keyframe_set_num_param_offset, "KeyframeSetNumParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_set_num_param_offset, what: "KeyframeSetNumParamOffset" })]
     #[bw(write_with = put_block)]
     pub set_num_keys: Option<Keyframes<U32Key>>,
 }
@@ -368,15 +368,15 @@ pub struct Move {
     pub move_323c: u32,
     /// The block `KeyframeRotParamOffset` names, read by `calcKeyframeF32`
     /// (`cParticle2DGenerator::initParticleMoveAdd`).
-    #[br(parse_with = parse_block, args(record, keyframe_rot_param_offset, "KeyframeRotParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_rot_param_offset, what: "KeyframeRotParamOffset" })]
     #[bw(write_with = put_block)]
     pub rot_keys: Option<Keyframes<F32Key>>,
     /// The block `KeyframeSpeedParamOffset` names, read by `calcKeyframeF32`.
-    #[br(parse_with = parse_block, args(record, keyframe_speed_param_offset, "KeyframeSpeedParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_speed_param_offset, what: "KeyframeSpeedParamOffset" })]
     #[bw(write_with = put_block)]
     pub speed_keys: Option<Keyframes<F32Key>>,
     /// The block `KeyframeFallSpeedParamOffset` names, read by `calcKeyframeVector2`.
-    #[br(parse_with = parse_block, args(record, keyframe_fall_speed_param_offset, "KeyframeFallSpeedParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_fall_speed_param_offset, what: "KeyframeFallSpeedParamOffset" })]
     #[bw(write_with = put_block)]
     pub fall_speed_keys: Option<Keyframes<Vector2Key>>,
 }

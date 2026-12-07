@@ -256,7 +256,7 @@ pub struct LevelCorrection {
     keyframe_range_param_offset: u32,
     /// `KeyframeRangeParamOffset`'s block, read by `calcKeyframeF32`
     /// (`cParticle2DGenerator::updateLevelCorrection`).
-    #[br(parse_with = parse_block, args(record, keyframe_range_param_offset, "KeyframeRangeParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_range_param_offset, what: "KeyframeRangeParamOffset" })]
     #[bw(write_with = put_block)]
     pub range_keys: Option<Keyframes<F32Key>>,
 }
@@ -317,11 +317,11 @@ pub struct TexScroll {
     pub keyframe_tex_scroll_speed_v_param_flag: u32,
     /// `KeyframeTexScrollUParamOffset`'s block, read by `calcKeyframeF32`
     /// (`cParticle2DGenerator::initParticleModelTexScroll`).
-    #[br(parse_with = parse_block, args(record, keyframe_tex_scroll_u_param_offset, "KeyframeTexScrollUParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_tex_scroll_u_param_offset, what: "KeyframeTexScrollUParamOffset" })]
     #[bw(write_with = put_block)]
     pub u_keys: Option<Keyframes<F32Key>>,
     /// `KeyframeTexScrollVParamOffset`'s block, read by `calcKeyframeF32`.
-    #[br(parse_with = parse_block, args(record, keyframe_tex_scroll_v_param_offset, "KeyframeTexScrollVParamOffset"))]
+    #[br(parse_with = parse_block, args_raw = Named { record, offset: keyframe_tex_scroll_v_param_offset, what: "KeyframeTexScrollVParamOffset" })]
     #[bw(write_with = put_block)]
     pub v_keys: Option<Keyframes<F32Key>>,
 }

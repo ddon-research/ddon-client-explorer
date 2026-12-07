@@ -2516,7 +2516,7 @@ pub const ddon_schema::effect_buffer::Vector3Key::WIDTH: usize
 pub fn ddon_schema::effect_buffer::blocks_width(&[core::option::Option<usize>]) -> usize
 pub fn ddon_schema::effect_buffer::nth(&[u32], usize) -> core::result::Result<u32, ddon_schema_api::Error>
 pub fn ddon_schema::effect_buffer::padded(usize) -> usize
-pub fn ddon_schema::effect_buffer::parse_block<T, R>(&mut R, binrw::endian::Endian, (u64, u32, &'static str)) -> binrw::BinResult<core::option::Option<T>> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binread::BinRead<Args<'a> = ()>, R: alloc::io::read::Read + core::io::seek::Seek
+pub fn ddon_schema::effect_buffer::parse_block<T, R>(&mut R, binrw::endian::Endian, ddon_schema::effect_buffer::Named) -> binrw::BinResult<core::option::Option<T>> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binread::BinRead<Args<'a> = ()>, R: alloc::io::read::Read + core::io::seek::Seek
 pub fn ddon_schema::effect_buffer::place(usize, &[core::option::Option<usize>]) -> core::result::Result<alloc::vec::Vec<u32>, ddon_schema_api::Error>
 pub fn ddon_schema::effect_buffer::put_block<T, W>(&core::option::Option<T>, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binwrite::BinWrite<Args<'a> = ()>, W: core::io::write::Write + core::io::seek::Seek
 pub fn ddon_schema::effect_buffer::read_block<T, R>(&mut R, binrw::endian::Endian, u64, u32, &'static str) -> binrw::BinResult<core::option::Option<T>> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binread::BinRead<Args<'a> = ()>, R: alloc::io::read::Read + core::io::seek::Seek

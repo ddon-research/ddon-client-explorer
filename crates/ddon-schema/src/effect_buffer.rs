@@ -237,18 +237,13 @@ pub fn width_of<T: Block>(block: Option<&T>) -> Option<usize> {
     block.map(Block::width)
 }
 
-/// [`read_block`] as a field's `parse_with`, its arguments the record's start, the offset and
-/// its name.
-pub fn parse_block<T, R>(
-    reader: &mut R,
-    endian: Endian,
-    (record, offset, what): (u64, u32, &'static str),
-) -> BinResult<Option<T>>
+/// [`read_block`] as a field's `parse_with`, where the block is named.
+pub fn parse_block<T, R>(reader: &mut R, endian: Endian, named: Named) -> BinResult<Option<T>>
 where
     T: Block + for<'a> BinRead<Args<'a> = ()>,
     R: Read + Seek,
 {
-    read_block(reader, endian, record, offset, what)
+    read_block_with(reader, endian, named, ())
 }
 
 /// [`write_block`] as a field's `write_with`.
