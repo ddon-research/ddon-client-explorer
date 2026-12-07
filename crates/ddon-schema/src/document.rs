@@ -47,7 +47,7 @@ use serde::de::{Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::io;
-use xfs::XfsData;
+use xfs::{ClassData, XfsData};
 
 /// The text a document is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,7 +239,7 @@ enum Data {
     Texture(TextureData),
     /// A class with a module of its own, under `class` and then the module's name.
     #[serde(rename = "class")]
-    Single(AnyResource),
+    Single(ClassData),
 }
 
 impl Data {
@@ -426,7 +426,7 @@ pub fn export_viewed<E: Enrich>(
         Kind::Resource(id) if format.family == Family::Xfs => {
             Data::Xfs(XfsData(id.read(bytes, layout)?))
         }
-        Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
+        Kind::Resource(id) => Data::Single(ClassData(id.read(bytes, layout)?)),
     };
     let mut unnamed = Vec::new();
     // A document with no value named holds no section.
@@ -504,7 +504,7 @@ pub fn import(
         {
             model.write(ctx)?
         }
-        (Kind::Resource(id), Data::Single(model))
+        (Kind::Resource(id), Data::Single(ClassData(model)))
             if !matches!(format.family, Family::Tbl2 | Family::Xfs) && model.id() == id =>
         {
             model.write(ctx)?

@@ -1513,7 +1513,10 @@
           "required": [
             "raw"
           ],
-          "type": "object"
+          "type": "object",
+          "x-edit": {
+            "kind": "by-files"
+          }
         }
       ]
     },
@@ -1548,13 +1551,23 @@
           "type": "integer"
         },
         "root": {
-          "$ref": "#/$defs/Class",
-          "description": "The root object, read by `readClass`."
+          "anyOf": [
+            {
+              "description": "An object: `$class`, its class's name, and its properties by name; `null`; or `{\"$ref\": id}`, an object read before",
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/$defs/Class",
+              "description": "The root object, read by `readClass`."
+            }
+          ]
         }
       },
       "required": [
         "minor_version",
-        "max_object_id",
         "reserved",
         "objects",
         "root"

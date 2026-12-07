@@ -313,19 +313,27 @@ pub struct Area {
     #[br(temp)]
     #[bw(try_calc = count(children.len(), "mNumberOfChild"))]
     child_count: u8,
-    /// `mpChild`.
+    /// `mpChild`, a `u8` each.
     #[field(name = "mpChild", kind = "u8[mNumberOfChild]", member_offset = 0x30)]
     #[br(count = child_count)]
-    pub children: Vec<u8>,
+    pub children: Vec<AreaEntry>,
     #[field(name = "mNumberOfLink", member_offset = 0x48)]
     #[br(temp)]
     #[bw(try_calc = count(links.len(), "mNumberOfLink"))]
     link_count: u8,
-    /// `mpLink`.
+    /// `mpLink`, a `u8` each.
     #[field(name = "mpLink", kind = "u8[mNumberOfLink]", member_offset = 0x40)]
     #[br(count = link_count)]
-    pub links: Vec<u8>,
+    pub links: Vec<AreaEntry>,
 }
+
+/// An entry of an area's `mpChild` or `mpLink`: a `u8` value of its own, not a byte of a buffer.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct AreaEntry(pub u8);
 
 /// The geometry count, refused past what `mNumberOfGeometry` holds.
 #[expect(clippy::ptr_arg, reason = "binrw's calc takes the field by reference")]

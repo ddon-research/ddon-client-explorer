@@ -10,12 +10,9 @@
           "type": "integer"
         },
         "children": {
-          "description": "`mpChild`.",
+          "description": "`mpChild`, a `u8` each.",
           "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/AreaEntry"
           },
           "type": "array"
         },
@@ -45,12 +42,9 @@
           "type": "integer"
         },
         "links": {
-          "description": "`mpLink`.",
+          "description": "`mpLink`, a `u8` each.",
           "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/AreaEntry"
           },
           "type": "array"
         },
@@ -77,6 +71,13 @@
         "links"
       ],
       "type": "object"
+    },
+    "AreaEntry": {
+      "description": "An entry of an area's `mpChild` or `mpLink`: a `u8` value of its own, not a byte of a buffer.",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
     },
     "Bool": {
       "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
