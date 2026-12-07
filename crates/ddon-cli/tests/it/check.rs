@@ -224,19 +224,19 @@ fn an_exported_document_checks_clean(#[case] family: Family) {
 #[case::xfs_a_misspelled_key(
     Family::Xfs,
     |document: &mut Value| rename(values(document, Family::Xfs), "reserved", "reserve"),
-    "data.xfs.quest_list.V15.reserve: unknown field `reserve`",
+    "data.xfs: quest_list.V15.reserve: unknown field `reserve`",
     Schema::Refuses
 )]
 #[case::xfs_a_wrong_type(
     Family::Xfs,
     |document: &mut Value| values(document, Family::Xfs)["minor_version"] = json!("3"),
-    "data.xfs.quest_list.V15.minor_version: invalid type: string \"3\", expected u16",
+    "data.xfs: quest_list.V15.minor_version: invalid type: string \"3\", expected u16",
     Schema::Refuses
 )]
 #[case::xfs_a_missing_field(
     Family::Xfs,
     |document: &mut Value| _ = values(document, Family::Xfs).as_object_mut().expect("an object").remove("root"),
-    "data.xfs.quest_list.V15: missing field `root`",
+    "data.xfs: quest_list.V15: missing field `root`",
     Schema::Refuses
 )]
 #[case::texture_a_misspelled_key(

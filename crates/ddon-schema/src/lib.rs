@@ -170,6 +170,9 @@ pub mod deform_weight_map;
 #[cfg(feature = "document")]
 pub mod document;
 pub mod dti;
+// Generated with one row a line, some past the width rustfmt would wrap.
+#[rustfmt::skip]
+mod dti_names;
 mod dti_table;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod edit_stage;

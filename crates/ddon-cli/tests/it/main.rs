@@ -46,3 +46,4 @@ mod stage_export;
 mod stage_import;
 mod textures;
 mod verify_client;
+mod xfs_document;
