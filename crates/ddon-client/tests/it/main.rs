@@ -89,6 +89,7 @@ mod rtable;
 mod scheduler;
 mod scheduler_document;
 mod scheduler_tracks;
+mod server_catalog;
 mod shader;
 mod shader_hlsl;
 mod shader_package;

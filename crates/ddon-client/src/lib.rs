@@ -43,6 +43,7 @@ pub mod index;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
 pub mod resolve;
+pub mod server_catalog;
 pub mod source;
 
 pub use ddon_schema::core;
