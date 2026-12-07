@@ -141,10 +141,7 @@ fn high_bits_past_four_bits_are_not_written(#[case] high: u8) {
     swing.prim_quant_info[1].high = high;
     let written = SwingModel::V3805(swing).write(Layout::Pc);
     assert!(
-        matches!(
-            written,
-            Err(Error::Binary { .. }) | Err(Error::Overflow { .. })
-        ),
+        matches!(written, Err(Error::Binary { .. } | Error::Overflow { .. })),
         "{written:?}"
     );
 }

@@ -105,6 +105,10 @@ pub struct Swing {
 #[brw(little)]
 #[model]
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one bit of the word at 0x30 that the draw reads"
+)]
 pub struct QuantInfo {
     #[field(name = "quant_scale", kind = "MtVector3", member_offset = 0)]
     pub quant_scale: Vector3,
