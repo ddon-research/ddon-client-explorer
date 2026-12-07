@@ -24,11 +24,15 @@
 pub mod client;
 pub mod content;
 pub mod model3d;
+pub mod objects;
+mod objects_view;
 pub mod orbit;
 pub mod palette;
+pub mod pick;
 pub mod picture;
 pub mod screen2d;
 pub mod sound;
+pub mod stage_scene;
 pub mod state;
 pub mod steer;
 pub mod tabs;

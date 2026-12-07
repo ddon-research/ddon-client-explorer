@@ -162,6 +162,10 @@ impl CallbackTrait for Paint {
 
 /// The 3D tab.
 pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
+    if state.game.stage_shown().is_some() {
+        stage(state, drawing, ui);
+        return;
+    }
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
@@ -187,13 +191,72 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
     ui.label(&mesh.summary);
-    controls(state, &mesh, ui);
+    if let Some(framed) = controls(&mut state.look, &mesh, ui) {
+        state.orbit = Some(framed);
+    }
+    if let Some(orbit) = state.orbit.as_mut() {
+        let _ = canvas(orbit, mesh, state.look, drawing, ui);
+    }
+}
+
+/// The stage chosen in the Objects pane, drawn whole; a click on the view picks the place
+/// under it.
+fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
+    let look = state.look;
+    let Some(stage) = state.game.stage.as_mut() else {
+        return;
+    };
+    let mesh = match &stage.mesh {
+        None => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("Building stage {}", stage.plan.number));
+            });
+            return;
+        }
+        Some(Err(why)) => {
+            ui.label(format!("Stage {}: {why}", stage.plan.number));
+            return;
+        }
+        Some(Ok(mesh)) => Arc::clone(mesh),
+    };
+    ui.label(&mesh.summary);
+    let mut new_look = look;
+    if let Some(framed) = controls(&mut new_look, &mesh, ui) {
+        stage.orbit = Some(framed);
+    }
+    let Some(orbit) = stage.orbit.as_mut() else {
+        return;
+    };
+    let clicked = canvas(orbit, mesh, look, drawing, ui);
+    if let Some(at) = clicked {
+        let orbit = *orbit;
+        let picked =
+            crate::stage_scene::pick(&stage.plan, &stage.showing, &orbit, at.aspect, at.cursor);
+        stage.picked = picked;
+    }
+    state.look = new_look;
+}
+
+/// A click on the view: the cursor's place (x and y from -1 to 1, y up) and the view's
+/// aspect.
+struct Click {
+    cursor: Vec2,
+    aspect: f32,
+}
+
+/// The view of `mesh` through `orbit`, steered by the frame's input; the click on it this
+/// frame, where there was one.
+fn canvas(
+    orbit: &mut Orbit,
+    mesh: Arc<Mesh>,
+    look: ddon_render::Look,
+    drawing: &Drawing,
+    ui: &mut Ui,
+) -> Option<Click> {
     if let Drawing::Unavailable(why) = drawing {
         ui.label(format!("Not drawn: {why}"));
     }
-    let Some(orbit) = state.orbit.as_mut() else {
-        return;
-    };
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D view"));
     if response.clicked() || response.drag_started() {
@@ -201,13 +264,20 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
     }
     let response = response.on_hover_text(CONTROLS);
     let steer = steer_of(ui, &response, rect);
+    let click = steer
+        .cursor
+        .filter(|_| response.clicked() && rect.is_positive())
+        .map(|cursor| Click {
+            cursor,
+            aspect: rect.width() / rect.height(),
+        });
     if steer::apply(orbit, &steer, mesh.bounds) == Moving::Flying {
         ui.ctx().request_repaint();
     }
     if matches!(drawing, Drawing::Device(_)) && rect.is_positive() {
         let shot = Shot {
             camera: orbit.camera(rect.width() / rect.height()),
-            look: state.look,
+            look,
             background: View::BACKGROUND,
         };
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
@@ -219,6 +289,7 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
             },
         ));
     }
+    click
 }
 
 /// The 3D view's controls, its tooltip.
@@ -305,27 +376,37 @@ const fn key_of(key: FlyKey) -> Key {
     }
 }
 
-/// The frame-all button and the wireframe and normal shading toggles.
-fn controls(state: &mut State, mesh: &Mesh, ui: &mut Ui) {
+/// The frame-all button and the wireframe and normal shading toggles; the orbit that frames
+/// the mesh, where the button was pressed.
+fn controls(look: &mut ddon_render::Look, mesh: &Mesh, ui: &mut Ui) -> Option<Orbit> {
+    let mut framed = None;
     ui.horizontal(|ui| {
         if ui.button("Frame all").clicked() {
-            state.orbit = Some(Orbit::framing(mesh.bounds));
+            framed = Some(Orbit::framing(mesh.bounds));
         }
-        let mut wireframe = state.look.fill == Fill::Edges;
+        let mut wireframe = look.fill == Fill::Edges;
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {
-            state.look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
+            look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
         }
-        let mut normals = state.look.shading == Shading::Normals;
+        let mut normals = look.shading == Shading::Normals;
         if ui.checkbox(&mut normals, "Normal shading").changed() {
-            state.look.shading = if normals {
+            look.shading = if normals {
                 Shading::Normals
             } else {
                 Shading::Lit
             };
         }
-        if mesh.kind == Kind::Collision {
-            ui.separator();
-            ui.label("Each part in a colour of its own");
+        match mesh.kind {
+            Kind::Collision => {
+                ui.separator();
+                ui.label("Each part in a colour of its own");
+            }
+            Kind::Stage => {
+                ui.separator();
+                ui.label("Click a place to pick it");
+            }
+            Kind::Model => {}
         }
     });
+    framed
 }

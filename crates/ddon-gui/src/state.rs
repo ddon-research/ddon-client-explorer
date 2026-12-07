@@ -5,9 +5,15 @@
 use crate::client::{self, BuildShown, CacheState, Client, Indexed};
 use crate::content::{self, Dependency, Records, Selected};
 use crate::model3d::{self, Mesh, Orbit};
+use crate::objects::{Catalogue, Files};
+use crate::pick::Choices;
 use crate::picture::{self, Decoded, Picture, View};
 use crate::sound::{self, Audio, Clip, Player};
+use crate::stage_scene::StagePlan;
 use crate::tree::{Filter, Folders, Row, Tree};
+pub use game::{Game, StageView, Viewing};
+
+mod game;
 use ddon_client::container::Cipher;
 use ddon_client::deps::{self, Named, Reading};
 use ddon_client::enrich::Translation;
@@ -67,6 +73,16 @@ pub enum Message {
     Mesh(u64, Option<Result<Arc<Mesh>, String>>),
     /// The selected record's sounds; `None` for a class the sound tab does not play.
     Sounds(u64, Option<Result<Arc<Vec<Clip>>, String>>),
+    /// The client's game objects.
+    Catalogue(u64, Box<Catalogue>),
+    /// The files of the object chosen, by the choice it answers.
+    ObjectFiles(u64, Result<Files, String>),
+    /// What the stage chosen draws.
+    StagePlanned(u64, Result<Box<StagePlan>, String>),
+    /// One file of the stage chosen, by its place in the plan, built.
+    StageBuilt(u64, usize, Result<Arc<ddon_render::Scene>, String>),
+    /// The stage's mesh, combined from the places shown.
+    StageMesh(u64, Result<Arc<Mesh>, String>),
 }
 
 /// The translation the Text tab names messages with.
@@ -212,6 +228,12 @@ pub struct State {
     pub player: Player,
     /// The translation the Text tab names messages with.
     pub translating: Translating,
+    /// The Objects pane.
+    pub game: Game,
+    /// The Class filter's choices: any, then each class of the tree.
+    pub class_choices: Choices,
+    /// The Archive filter's choices: any, then each archive of the tree.
+    pub archive_choices: Choices,
 }
 
 impl State {
@@ -264,6 +286,9 @@ impl State {
             sounds: Asked::No,
             player: Player::default(),
             translating: Translating::None,
+            game: Game::default(),
+            class_choices: Choices::default(),
+            archive_choices: Choices::default(),
         })
     }
 
@@ -307,6 +332,7 @@ impl State {
         self.rescanning = false;
         self.matching.clear();
         self.rows.clear();
+        self.game = Game::default();
         self.clear_selection();
         let client = Arc::new(client);
         self.client = Some(Arc::clone(&client));
@@ -343,8 +369,11 @@ impl State {
     /// Takes in every result sent since the last frame.
     pub fn receive(&mut self) {
         while let Ok(message) = self.receiver.try_recv() {
-            self.take(message);
+            if let Some(message) = self.take_game(message) {
+                self.take(message);
+            }
         }
+        self.combine_stage();
     }
 
     fn take(&mut self, message: Message) {
@@ -435,6 +464,15 @@ impl State {
             cipher: Arc::clone(&self.cipher),
         });
         self.cache = Some(indexed.state);
+        let mut classes = vec!["any".to_owned()];
+        classes.extend(self.tree.classes().into_iter().map(str::to_owned));
+        self.class_choices = Choices::new(classes);
+        let mut archives = vec!["any".to_owned()];
+        archives.extend(self.tree.archives.iter().cloned());
+        self.archive_choices = Choices::new(archives);
+        if !rescanned {
+            self.read_catalogue();
+        }
         self.lay_out();
         if let Some(cache) = indexed.rescan_from {
             self.start_rescan(client, Some(cache));
@@ -515,6 +553,7 @@ impl State {
             return;
         };
         self.clear_selection();
+        self.game.viewing = Viewing::File;
         let selection = self.selection;
         let archive = found.archive.map_or_else(
             || LOOSE.to_owned(),

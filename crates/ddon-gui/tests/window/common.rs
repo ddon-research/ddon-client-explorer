@@ -9,7 +9,9 @@ use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::count::Counted;
 use ddon_client_test::fixture::archive::{ArchiveEntry, material_file, texture};
 use ddon_gui::client::{CacheFile, Client};
+use ddon_gui::content::Records;
 use ddon_gui::state::{Repaint, Spawn};
+use ddon_gui::tree::Tree;
 use std::sync::{Arc, Mutex};
 
 /// The build the synthetic client records.
@@ -75,6 +77,38 @@ pub(crate) fn synthetic() -> SyntheticClient {
     SyntheticClient::pc(BuildNumber::new(BUILD))
         .archive("obj/m01.arc", &model_archive())
         .archive("stage/st01.arc", &stage_archive())
+}
+
+/// The synthetic client of one stage ([`ddon_client_test::fixture::stage`]), its stage info
+/// naming its scroll collision mesh.
+pub(crate) fn stage_client() -> SyntheticClient {
+    let files = ddon_client_test::fixture::stage::files(
+        ddon_client_test::fixture::stage::Collision::Scroll,
+    );
+    let mut client = SyntheticClient::pc(BuildNumber::new(BUILD));
+    for (name, bytes) in files.archives {
+        client = client.archive_bytes(name, bytes);
+    }
+    for (name, bytes) in files.loose {
+        client = client.loose(name, bytes);
+    }
+    client
+}
+
+/// `client`'s records and tree, as the window holds them once it is open.
+pub(crate) fn records_of(client: &SyntheticClient) -> (Records, Tree) {
+    let cipher = Arc::new(ddon_client::container::Cipher::pc().expect("the PC key suits Blowfish"));
+    let source: Arc<dyn ByteSource> = Arc::new(client.source());
+    let index = Arc::new(client.source().index(&cipher));
+    let tree = Tree::of(&index);
+    (
+        Records {
+            index,
+            source,
+            cipher,
+        },
+        tree,
+    )
 }
 
 /// A cache file held in memory: its bytes, `None` before the first write.
