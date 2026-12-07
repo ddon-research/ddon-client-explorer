@@ -44,6 +44,9 @@ pub fn json_schemas<E: Enrich>() -> BTreeMap<&'static str, Value> {
                 }
                 (_, of) => {
                     let model = id.schema(&mut generator).to_value();
+                    if of == Family::Xfs {
+                        super::xfs::readable_schema(generator.definitions_mut());
+                    }
                     let name = match of {
                         Family::Tbl2 => "tbl2",
                         Family::Xfs => "xfs",

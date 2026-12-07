@@ -5,6 +5,7 @@
 
 use crate::Text;
 use crate::core::{FieldType, JAMCRC, ReadContext, model};
+use crate::dti_names::NAMES;
 use crate::dti_table::TABLE;
 use binrw::binrw;
 
@@ -90,6 +91,18 @@ pub fn class_of(type_id: u32) -> Option<DtiClass> {
         .ok()
         .and_then(|index| TABLE.get(index))
         .map(|&(_, extension, name)| DtiClass { name, extension })
+}
+
+/// The name of the class `type_id` names: a resource class's, or any other class's the client
+/// registers, when its name hashes to that id and no other name of the list does.
+pub fn name_of(type_id: u32) -> Option<&'static str> {
+    class_of(type_id).map(|class| class.name).or_else(|| {
+        NAMES
+            .binary_search_by_key(&type_id, |&(id, _)| id)
+            .ok()
+            .and_then(|index| NAMES.get(index))
+            .map(|&(_, name)| name)
+    })
 }
 
 /// The extension an entry of `type_id` is written with: the class's, or the id in eight hex
