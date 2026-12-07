@@ -71,7 +71,7 @@ fn a_swing_model_gives_its_buffers_and_writes_back() {
     let buffers = match &model {
         SwingModel::V3805(swing) => Some((
             swing.dummy,
-            swing.prim_count,
+            swing.prim_quant_info.len(),
             swing.vertices.0.len(),
             swing.swing_mode,
         )),
