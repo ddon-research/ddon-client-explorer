@@ -150,10 +150,8 @@ fn the_words_save_writes_as_zero_are_kept() {
 }
 
 /// Two parts: one vertex and one triangle at 8, one vertex at 56; 96 bytes.
-fn two_parts() -> Vec<u8> {
+fn two_parts() -> EffectStrip {
     strip(vec![part(1, 1), part(1, 0)])
-        .write(Layout::Pc)
-        .expect("writes")
 }
 
 const AN_OFFSET: Error = Error::Invalid {
@@ -201,10 +199,8 @@ const TRIANGLES: Error = Error::Invalid {
 )]
 #[case::half_a_triangle(|b: Vec<u8>| set_word(b, BUFFER + 4, 52), TRIANGLES)]
 fn a_malformed_strip_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] expected: Error) {
-    assert_eq!(
-        EffectStrip::read(&spoil(two_parts()), Layout::Pc),
-        Err(expected)
-    );
+    let bytes = two_parts().write(Layout::Pc).expect("writes");
+    assert_eq!(EffectStrip::read(&spoil(bytes), Layout::Pc), Err(expected));
 }
 
 #[rstest]
