@@ -1788,6 +1788,212 @@ pub fn ddon_schema::edit_stage::WeatherData::kind(ddon_schema_api::core::binary:
 pub fn ddon_schema::edit_stage::WeatherData::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
 pub const ddon_schema::edit_stage::LIST_TBL_NUM: usize
 pub mod ddon_schema::effect_2d
+pub mod ddon_schema::effect_2d::particle
+pub struct ddon_schema::effect_2d::particle::CommonKeys
+pub ddon_schema::effect_2d::particle::CommonKeys::color: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::ColorKey>>
+pub ddon_schema::effect_2d::particle::CommonKeys::intensity: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub ddon_schema::effect_2d::particle::CommonKeys::level_correction: core::option::Option<ddon_schema::effect_2d::particle::LevelCorrection>
+pub ddon_schema::effect_2d::particle::CommonKeys::p_common_164a: u16
+pub ddon_schema::effect_2d::particle::CommonKeys::p_common_324c: u32
+pub ddon_schema::effect_2d::particle::CommonKeys::pat_no: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub ddon_schema::effect_2d::particle::CommonKeys::scale: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub struct ddon_schema::effect_2d::particle::LevelCorrection
+pub ddon_schema::effect_2d::particle::LevelCorrection::attenuation: i32
+pub ddon_schema::effect_2d::particle::LevelCorrection::color: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+pub ddon_schema::effect_2d::particle::LevelCorrection::kind: u32
+pub ddon_schema::effect_2d::particle::LevelCorrection::level_max: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::LevelCorrection::level_min: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::LevelCorrection::range_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::LevelCorrection
+pub const ddon_schema::effect_2d::particle::LevelCorrection::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::LevelCorrection
+pub const ddon_schema::effect_2d::particle::LevelCorrection::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::LevelCorrection
+pub fn ddon_schema::effect_2d::particle::LevelCorrection::width(&self) -> usize
+pub struct ddon_schema::effect_2d::particle::ModelFields
+pub ddon_schema::effect_2d::particle::ModelFields::anim_speed: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::ModelFields::env_map_power: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::ModelFields::light_group_flag: u32
+pub ddon_schema::effect_2d::particle::ModelFields::model_path: ddon_schema::effect_buffer::Path64
+pub ddon_schema::effect_2d::particle::ModelFields::model_scale: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 3>
+pub ddon_schema::effect_2d::particle::ModelFields::model_scale_add: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 3>
+pub ddon_schema::effect_2d::particle::ModelFields::modes: ddon_schema::effect_2d::particle::ModelModes
+pub ddon_schema::effect_2d::particle::ModelFields::parts_no: ddon_schema::effect_2d::particle::PartsNo
+pub ddon_schema::effect_2d::particle::ModelFields::parts_no_max: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::ModelFields::rot: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 3>
+pub ddon_schema::effect_2d::particle::ModelFields::rot_add: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 3>
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::ModelFields
+pub const ddon_schema::effect_2d::particle::ModelFields::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::ModelFields
+pub const ddon_schema::effect_2d::particle::ModelFields::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::particle::ModelModes
+pub ddon_schema::effect_2d::particle::ModelModes::anim_flag: u16
+pub ddon_schema::effect_2d::particle::ModelModes::p_model_01f0: u8
+pub ddon_schema::effect_2d::particle::ModelModes::p_model_08f1: u8
+pub ddon_schema::effect_2d::particle::ModelModes::rot_add_enable: u8
+pub ddon_schema::effect_2d::particle::ModelModes::rot_add_random_reverse: u8
+pub ddon_schema::effect_2d::particle::ModelModes::rot_order: u8
+pub ddon_schema::effect_2d::particle::ModelModes::z_clear_flag: u8
+impl ddon_schema::effect_2d::particle::ModelModes
+pub fn ddon_schema::effect_2d::particle::ModelModes::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::particle::ModelModes::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::ModelModes
+pub type ddon_schema::effect_2d::particle::ModelModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ModelModes::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::ModelModes
+pub type ddon_schema::effect_2d::particle::ModelModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ModelModes::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::particle::ModelParticle
+pub ddon_schema::effect_2d::particle::ModelParticle::common: ddon_schema::effect_2d::particle::ParticleCommon
+pub ddon_schema::effect_2d::particle::ModelParticle::common_keys: ddon_schema::effect_2d::particle::CommonKeys
+pub ddon_schema::effect_2d::particle::ModelParticle::fields: ddon_schema::effect_2d::particle::ModelFields
+pub ddon_schema::effect_2d::particle::ModelParticle::model_scale_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector3Key>>
+pub ddon_schema::effect_2d::particle::ModelParticle::p_model_3211c: u32
+pub ddon_schema::effect_2d::particle::ModelParticle::rot_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector3Key>>
+pub ddon_schema::effect_2d::particle::ModelParticle::tail: ddon_schema::effect_2d::particle::ModelTail
+pub ddon_schema::effect_2d::particle::ModelParticle::tex_scroll: core::option::Option<ddon_schema::effect_2d::particle::TexScroll>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::ModelParticle
+pub type ddon_schema::effect_2d::particle::ModelParticle::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ModelParticle::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::ModelParticle
+pub type ddon_schema::effect_2d::particle::ModelParticle::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ModelParticle::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::ModelParticle
+pub fn ddon_schema::effect_2d::particle::ModelParticle::width(&self) -> usize
+pub struct ddon_schema::effect_2d::particle::ModelTail
+pub ddon_schema::effect_2d::particle::ModelTail::draw_rect_size: i32
+pub ddon_schema::effect_2d::particle::ModelTail::rot_add_coef: ddon_schema::tbl2::types::F32
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::ModelTail
+pub const ddon_schema::effect_2d::particle::ModelTail::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::ModelTail
+pub const ddon_schema::effect_2d::particle::ModelTail::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::particle::ParamDraw
+pub ddon_schema::effect_2d::particle::ParamDraw::blend_state: u32
+pub ddon_schema::effect_2d::particle::ParamDraw::particle_option_flag: u32
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::ParamDraw
+pub const ddon_schema::effect_2d::particle::ParamDraw::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::ParamDraw
+pub const ddon_schema::effect_2d::particle::ParamDraw::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::particle::ParticleCommon
+pub ddon_schema::effect_2d::particle::ParticleCommon::color: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::Color, 2>
+pub ddon_schema::effect_2d::particle::ParticleCommon::draw_target_param: ddon_schema::tbl2::types::Array<ddon_schema::effect_2d::particle::ParamDraw, 3>
+pub ddon_schema::effect_2d::particle::ParticleCommon::intensity: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::ParticleCommon::modes: ddon_schema::effect_2d::particle::ParticleModes
+pub ddon_schema::effect_2d::particle::ParticleCommon::scale: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::ParticleCommon::scale_add: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::ParticleCommon::scale_add_coef: ddon_schema::tbl2::types::F32
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::ParticleCommon
+pub const ddon_schema::effect_2d::particle::ParticleCommon::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::ParticleCommon
+pub const ddon_schema::effect_2d::particle::ParticleCommon::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::particle::ParticleModes
+pub ddon_schema::effect_2d::particle::ParticleModes::color_correct_type: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::color_flag: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::extract_line_pos_flag: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::keyframe_pat_speed_param_flag: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::p_common_051a: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::p_common_081b: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::p_scale_adapted_flag: u8
+pub ddon_schema::effect_2d::particle::ParticleModes::shader_type: u8
+impl ddon_schema::effect_2d::particle::ParticleModes
+pub fn ddon_schema::effect_2d::particle::ParticleModes::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::particle::ParticleModes::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::ParticleModes
+pub type ddon_schema::effect_2d::particle::ParticleModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ParticleModes::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::ParticleModes
+pub type ddon_schema::effect_2d::particle::ParticleModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ParticleModes::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::particle::PartsNo
+pub ddon_schema::effect_2d::particle::PartsNo::parts_no_min: u16
+pub ddon_schema::effect_2d::particle::PartsNo::parts_no_range: u16
+impl ddon_schema::effect_2d::particle::PartsNo
+pub fn ddon_schema::effect_2d::particle::PartsNo::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::particle::PartsNo::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::PartsNo
+pub type ddon_schema::effect_2d::particle::PartsNo::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::PartsNo::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::PartsNo
+pub type ddon_schema::effect_2d::particle::PartsNo::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::PartsNo::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::particle::PatAnim
+pub ddon_schema::effect_2d::particle::PatAnim::anim_flag: u16
+pub ddon_schema::effect_2d::particle::PatAnim::p_pat_common_1656: u16
+impl ddon_schema::effect_2d::particle::PatAnim
+pub fn ddon_schema::effect_2d::particle::PatAnim::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::particle::PatAnim::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::PatAnim
+pub type ddon_schema::effect_2d::particle::PatAnim::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::PatAnim::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::PatAnim
+pub type ddon_schema::effect_2d::particle::PatAnim::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::PatAnim::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::particle::PatRanges
+pub ddon_schema::effect_2d::particle::PatRanges::pat_no_min: u8
+pub ddon_schema::effect_2d::particle::PatRanges::pat_no_range: u8
+pub ddon_schema::effect_2d::particle::PatRanges::seq_no_min: u8
+pub ddon_schema::effect_2d::particle::PatRanges::seq_no_range: u8
+impl ddon_schema::effect_2d::particle::PatRanges
+pub fn ddon_schema::effect_2d::particle::PatRanges::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::particle::PatRanges::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::PatRanges
+pub type ddon_schema::effect_2d::particle::PatRanges::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::PatRanges::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::PatRanges
+pub type ddon_schema::effect_2d::particle::PatRanges::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::PatRanges::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::particle::Sprite
+pub ddon_schema::effect_2d::particle::Sprite::angle_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub ddon_schema::effect_2d::particle::Sprite::common: ddon_schema::effect_2d::particle::ParticleCommon
+pub ddon_schema::effect_2d::particle::Sprite::common_keys: ddon_schema::effect_2d::particle::CommonKeys
+pub ddon_schema::effect_2d::particle::Sprite::fields: ddon_schema::effect_2d::particle::SpriteFields
+pub ddon_schema::effect_2d::particle::Sprite::scale_xy_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector2Key>>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::Sprite
+pub type ddon_schema::effect_2d::particle::Sprite::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::Sprite::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::Sprite
+pub type ddon_schema::effect_2d::particle::Sprite::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::Sprite::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::Sprite
+pub fn ddon_schema::effect_2d::particle::Sprite::width(&self) -> usize
+pub struct ddon_schema::effect_2d::particle::SpriteFields
+pub ddon_schema::effect_2d::particle::SpriteFields::angle: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::SpriteFields::angle_add: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::SpriteFields::angle_add_coef: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::SpriteFields::angle_add_random_reverse: u32
+pub ddon_schema::effect_2d::particle::SpriteFields::anim_path: ddon_schema::effect_buffer::Path64
+pub ddon_schema::effect_2d::particle::SpriteFields::p_prim_common_3268: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 2>
+pub ddon_schema::effect_2d::particle::SpriteFields::pat_anim: ddon_schema::effect_2d::particle::PatAnim
+pub ddon_schema::effect_2d::particle::SpriteFields::pat_center: ddon_schema::effect_buffer::Point
+pub ddon_schema::effect_2d::particle::SpriteFields::pat_no_max: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::SpriteFields::pat_ranges: ddon_schema::effect_2d::particle::PatRanges
+pub ddon_schema::effect_2d::particle::SpriteFields::pat_speed: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::SpriteFields::scale_add_x: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::SpriteFields::scale_add_y: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::SpriteFields::scale_x: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::SpriteFields::scale_y: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::SpriteFields::texture_path: [ddon_schema::effect_buffer::Path64; 3]
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::SpriteFields
+pub const ddon_schema::effect_2d::particle::SpriteFields::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::SpriteFields
+pub const ddon_schema::effect_2d::particle::SpriteFields::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::particle::TexScroll
+pub ddon_schema::effect_2d::particle::TexScroll::keyframe_tex_scroll_speed_u_param_flag: u32
+pub ddon_schema::effect_2d::particle::TexScroll::keyframe_tex_scroll_speed_v_param_flag: u32
+pub ddon_schema::effect_2d::particle::TexScroll::param_tex_scroll_3224: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+pub ddon_schema::effect_2d::particle::TexScroll::tex_scroll_offset_u: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::TexScroll::tex_scroll_offset_v: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::TexScroll::tex_scroll_speed_coef: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::particle::TexScroll::tex_scroll_speed_u: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::TexScroll::tex_scroll_speed_v: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::particle::TexScroll::u_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub ddon_schema::effect_2d::particle::TexScroll::v_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::particle::TexScroll
+pub const ddon_schema::effect_2d::particle::TexScroll::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::particle::TexScroll
+pub const ddon_schema::effect_2d::particle::TexScroll::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::TexScroll
+pub fn ddon_schema::effect_2d::particle::TexScroll::width(&self) -> usize
 pub enum ddon_schema::effect_2d::Effect2D
 pub ddon_schema::effect_2d::Effect2D::Unknown
 pub ddon_schema::effect_2d::Effect2D::Unknown::bytes: ddon_schema_api::core::binary::Rest
@@ -1813,19 +2019,264 @@ pub const ddon_schema::effect_2d::Effect2D::VERSIONS: &'static [ddon_schema_api:
 pub fn ddon_schema::effect_2d::Effect2D::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::effect_2d::Effect2D::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::effect_2d::Effect2D::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::effect_2d::GeneratorRecord
+pub ddon_schema::effect_2d::GeneratorRecord::Loop(ddon_schema::effect_2d::Generator)
+pub ddon_schema::effect_2d::GeneratorRecord::Single(ddon_schema::effect_2d::Generator)
+pub enum ddon_schema::effect_2d::Life
+pub ddon_schema::effect_2d::Life::CurveframeAlpha(ddon_schema::effect_2d::LifeCurveframe)
+pub ddon_schema::effect_2d::Life::CurveframeColor(ddon_schema::effect_2d::LifeCurveframe)
+pub ddon_schema::effect_2d::Life::FrameAlpha(ddon_schema::effect_2d::LifeFrame)
+pub ddon_schema::effect_2d::Life::FrameColor(ddon_schema::effect_2d::LifeFrame)
+pub ddon_schema::effect_2d::Life::None
+pub enum ddon_schema::effect_2d::MoveRecord
+pub ddon_schema::effect_2d::MoveRecord::Add(ddon_schema::effect_2d::Move)
+pub ddon_schema::effect_2d::MoveRecord::Mul(ddon_schema::effect_2d::Move)
+pub ddon_schema::effect_2d::MoveRecord::None
+pub enum ddon_schema::effect_2d::Particle
+pub ddon_schema::effect_2d::Particle::Model(alloc::boxed::Box<ddon_schema::effect_2d::particle::ModelParticle>)
+pub ddon_schema::effect_2d::Particle::Sprite(alloc::boxed::Box<ddon_schema::effect_2d::particle::Sprite>)
+pub struct ddon_schema::effect_2d::Entry
+pub ddon_schema::effect_2d::Entry::generator: ddon_schema::effect_2d::GeneratorRecord
+pub ddon_schema::effect_2d::Entry::life: ddon_schema::effect_2d::Life
+pub ddon_schema::effect_2d::Entry::moves: ddon_schema::effect_2d::MoveRecord
+pub ddon_schema::effect_2d::Entry::particle: ddon_schema::effect_2d::Particle
+pub struct ddon_schema::effect_2d::Generator
+pub ddon_schema::effect_2d::Generator::angle: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Generator::generator_option_flag: u32
+pub ddon_schema::effect_2d::Generator::group_flag: u32
+pub ddon_schema::effect_2d::Generator::interval_frame: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::Generator::interval_frame_dist: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::Generator::keyframe_range_param_offset: u32
+pub ddon_schema::effect_2d::Generator::loop_num: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::Generator::material_flag: u32
+pub ddon_schema::effect_2d::Generator::ofs: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+pub ddon_schema::effect_2d::Generator::parent_no: i32
+pub ddon_schema::effect_2d::Generator::particle_num: u32
+pub ddon_schema::effect_2d::Generator::random_no: i32
+pub ddon_schema::effect_2d::Generator::range: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 2>
+pub ddon_schema::effect_2d::Generator::range_dir_blend_rate: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Generator::range_divide_num: u32
+pub ddon_schema::effect_2d::Generator::range_modes: ddon_schema::effect_2d::RangeModes
+pub ddon_schema::effect_2d::Generator::set_frame: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::Generator::set_frame_dist: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::Generator::set_num: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::Generator::set_num_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::U32Key>>
+pub ddon_schema::effect_2d::Generator::wait_frame: ddon_schema::effect_buffer::RangeU16
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::Generator
+pub const ddon_schema::effect_2d::Generator::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::Generator
+pub const ddon_schema::effect_2d::Generator::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::Generator
+pub fn ddon_schema::effect_2d::Generator::width(&self) -> usize
 pub struct ddon_schema::effect_2d::Header
 pub ddon_schema::effect_2d::Header::base_fps: ddon_schema::tbl2::types::F32
 pub ddon_schema::effect_2d::Header::header_3214: u32
 pub ddon_schema::effect_2d::Header::header_3218: u32
 pub ddon_schema::effect_2d::Header::header_321c: u32
-pub ddon_schema::effect_2d::Header::list_num: u32
-pub ddon_schema::effect_2d::Header::params: alloc::vec::Vec<u8>
+pub ddon_schema::effect_2d::Header::params: ddon_schema::effect_2d::Params
 impl binrw::meta::ReadEndian for ddon_schema::effect_2d::Header
 pub const ddon_schema::effect_2d::Header::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::effect_2d::Header
 pub const ddon_schema::effect_2d::Header::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::effect_2d::Header
 pub fn ddon_schema::effect_2d::Header::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::effect_2d::LifeCurveframe
+pub ddon_schema::effect_2d::LifeCurveframe::l_curve_frame_3228: u32
+pub ddon_schema::effect_2d::LifeCurveframe::l_curve_frame_322c: u32
+pub ddon_schema::effect_2d::LifeCurveframe::life_rate_curve: ddon_schema::effect_2d::SimpleCurve
+pub ddon_schema::effect_2d::LifeCurveframe::life_rate_frame: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::LifeCurveframe::vanish_frame: ddon_schema::effect_buffer::RangeU16
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::LifeCurveframe
+pub const ddon_schema::effect_2d::LifeCurveframe::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::LifeCurveframe
+pub const ddon_schema::effect_2d::LifeCurveframe::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::LifeCurveframe
+pub fn ddon_schema::effect_2d::LifeCurveframe::width(&self) -> usize
+pub struct ddon_schema::effect_2d::LifeFrame
+pub ddon_schema::effect_2d::LifeFrame::appear_frame: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::LifeFrame::keep_frame: ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_2d::LifeFrame::keep_frame_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::U32Key>>
+pub ddon_schema::effect_2d::LifeFrame::keep_hold_flag: u8
+pub ddon_schema::effect_2d::LifeFrame::keep_hold_frame: u16
+pub ddon_schema::effect_2d::LifeFrame::vanish_frame: ddon_schema::effect_buffer::RangeU16
+impl binrw::binread::BinRead for ddon_schema::effect_2d::LifeFrame
+pub type ddon_schema::effect_2d::LifeFrame::Args<'a> = u64
+pub fn ddon_schema::effect_2d::LifeFrame::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, u64) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::LifeFrame
+pub type ddon_schema::effect_2d::LifeFrame::Args<'a> = ()
+pub fn ddon_schema::effect_2d::LifeFrame::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::LifeFrame
+pub fn ddon_schema::effect_2d::LifeFrame::width(&self) -> usize
+pub struct ddon_schema::effect_2d::ModelParticle
+pub ddon_schema::effect_2d::ModelParticle::common: ddon_schema::effect_2d::particle::ParticleCommon
+pub ddon_schema::effect_2d::ModelParticle::common_keys: ddon_schema::effect_2d::particle::CommonKeys
+pub ddon_schema::effect_2d::ModelParticle::fields: ddon_schema::effect_2d::particle::ModelFields
+pub ddon_schema::effect_2d::ModelParticle::model_scale_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector3Key>>
+pub ddon_schema::effect_2d::ModelParticle::p_model_3211c: u32
+pub ddon_schema::effect_2d::ModelParticle::rot_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector3Key>>
+pub ddon_schema::effect_2d::ModelParticle::tail: ddon_schema::effect_2d::particle::ModelTail
+pub ddon_schema::effect_2d::ModelParticle::tex_scroll: core::option::Option<ddon_schema::effect_2d::particle::TexScroll>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::ModelParticle
+pub type ddon_schema::effect_2d::particle::ModelParticle::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ModelParticle::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::ModelParticle
+pub type ddon_schema::effect_2d::particle::ModelParticle::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::ModelParticle::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::ModelParticle
+pub fn ddon_schema::effect_2d::particle::ModelParticle::width(&self) -> usize
+pub struct ddon_schema::effect_2d::Move
+pub ddon_schema::effect_2d::Move::fall_speed_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector2Key>>
+pub ddon_schema::effect_2d::Move::gravity_x: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Move::gravity_y: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Move::m_common_322c: u32
+pub ddon_schema::effect_2d::Move::move_3238: u32
+pub ddon_schema::effect_2d::Move::move_323c: u32
+pub ddon_schema::effect_2d::Move::rate: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Move::rot: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Move::rot_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub ddon_schema::effect_2d::Move::speed: ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_2d::Move::speed_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::Move
+pub const ddon_schema::effect_2d::Move::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::Move
+pub const ddon_schema::effect_2d::Move::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::Move
+pub fn ddon_schema::effect_2d::Move::width(&self) -> usize
+pub struct ddon_schema::effect_2d::Params
+pub ddon_schema::effect_2d::Params::entries: alloc::vec::Vec<ddon_schema::effect_2d::Entry>
+pub ddon_schema::effect_2d::Params::unit: alloc::boxed::Box<ddon_schema::effect_2d::Unit>
+impl ddon_schema::effect_2d::Params
+pub fn ddon_schema::effect_2d::Params::size(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::Params
+pub type ddon_schema::effect_2d::Params::Args<'a> = ddon_schema::effect_2d::ParamsArgs
+pub fn ddon_schema::effect_2d::Params::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema::effect_2d::ParamsArgs) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::Params
+pub type ddon_schema::effect_2d::Params::Args<'a> = ()
+pub fn ddon_schema::effect_2d::Params::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::fields::FieldType for ddon_schema::effect_2d::Params
+pub fn ddon_schema::effect_2d::Params::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::effect_2d::Params::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::effect_2d::ParamsArgs
+pub ddon_schema::effect_2d::ParamsArgs::buff_size: u32
+pub ddon_schema::effect_2d::ParamsArgs::list_num: u32
+pub struct ddon_schema::effect_2d::PathOffsets
+pub ddon_schema::effect_2d::PathOffsets::first: u16
+pub ddon_schema::effect_2d::PathOffsets::second: u16
+impl ddon_schema::effect_2d::PathOffsets
+pub fn ddon_schema::effect_2d::PathOffsets::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::PathOffsets::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::PathOffsets
+pub type ddon_schema::effect_2d::PathOffsets::Args<'a> = ()
+pub fn ddon_schema::effect_2d::PathOffsets::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::PathOffsets
+pub type ddon_schema::effect_2d::PathOffsets::Args<'a> = ()
+pub fn ddon_schema::effect_2d::PathOffsets::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::RangeModes
+pub ddon_schema::effect_2d::RangeModes::generator_0853: u8
+pub ddon_schema::effect_2d::RangeModes::range_dir_type: u8
+pub ddon_schema::effect_2d::RangeModes::range_option_flag: u8
+pub ddon_schema::effect_2d::RangeModes::range_type: u8
+impl ddon_schema::effect_2d::RangeModes
+pub fn ddon_schema::effect_2d::RangeModes::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::RangeModes::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::RangeModes
+pub type ddon_schema::effect_2d::RangeModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::RangeModes::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::RangeModes
+pub type ddon_schema::effect_2d::RangeModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::RangeModes::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::SceneSize
+pub ddon_schema::effect_2d::SceneSize::scene_h: u16
+pub ddon_schema::effect_2d::SceneSize::scene_w: u16
+impl ddon_schema::effect_2d::SceneSize
+pub fn ddon_schema::effect_2d::SceneSize::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::SceneSize::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::SceneSize
+pub type ddon_schema::effect_2d::SceneSize::Args<'a> = ()
+pub fn ddon_schema::effect_2d::SceneSize::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::SceneSize
+pub type ddon_schema::effect_2d::SceneSize::Args<'a> = ()
+pub fn ddon_schema::effect_2d::SceneSize::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::SimpleCurve
+pub ddon_schema::effect_2d::SimpleCurve::loop_flag: u32
+pub ddon_schema::effect_2d::SimpleCurve::x: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+pub ddon_schema::effect_2d::SimpleCurve::y: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 4>
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::SimpleCurve
+pub const ddon_schema::effect_2d::SimpleCurve::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::SimpleCurve
+pub const ddon_schema::effect_2d::SimpleCurve::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::Sprite
+pub ddon_schema::effect_2d::Sprite::angle_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::F32Key>>
+pub ddon_schema::effect_2d::Sprite::common: ddon_schema::effect_2d::particle::ParticleCommon
+pub ddon_schema::effect_2d::Sprite::common_keys: ddon_schema::effect_2d::particle::CommonKeys
+pub ddon_schema::effect_2d::Sprite::fields: ddon_schema::effect_2d::particle::SpriteFields
+pub ddon_schema::effect_2d::Sprite::scale_xy_keys: core::option::Option<ddon_schema::effect_buffer::Keyframes<ddon_schema::effect_buffer::Vector2Key>>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::particle::Sprite
+pub type ddon_schema::effect_2d::particle::Sprite::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::Sprite::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::particle::Sprite
+pub type ddon_schema::effect_2d::particle::Sprite::Args<'a> = ()
+pub fn ddon_schema::effect_2d::particle::Sprite::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::Sprite
+pub fn ddon_schema::effect_2d::particle::Sprite::width(&self) -> usize
+pub struct ddon_schema::effect_2d::Unit
+pub ddon_schema::effect_2d::Unit::back_paths: [ddon_schema::effect_buffer::Path64; 3]
+pub ddon_schema::effect_2d::Unit::color: ddon_schema::effect_2d::UnitColor
+pub ddon_schema::effect_2d::Unit::culling: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 4>
+pub ddon_schema::effect_2d::Unit::draw_priority: u32
+pub ddon_schema::effect_2d::Unit::modes: ddon_schema::effect_2d::UnitModes
+pub ddon_schema::effect_2d::Unit::path_offsets: ddon_schema::tbl2::types::Array<ddon_schema::effect_2d::PathOffsets, 3>
+pub ddon_schema::effect_2d::Unit::rt_base_map_color: ddon_schema::effect_buffer::Color
+pub ddon_schema::effect_2d::Unit::rt_normal_map_color: ddon_schema::effect_buffer::Color
+pub ddon_schema::effect_2d::Unit::rt_normal_mip_map_scale: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::Unit::rt_normal_slope: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_2d::Unit::rt_paths: [ddon_schema::effect_buffer::Path64; 3]
+pub ddon_schema::effect_2d::Unit::scene: ddon_schema::effect_2d::SceneSize
+pub ddon_schema::effect_2d::Unit::view: ddon_schema::effect_2d::UnitView
+impl binrw::meta::ReadEndian for ddon_schema::effect_2d::Unit
+pub const ddon_schema::effect_2d::Unit::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_2d::Unit
+pub const ddon_schema::effect_2d::Unit::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_2d::UnitColor
+pub ddon_schema::effect_2d::UnitColor::color_blend_rate: u16
+pub ddon_schema::effect_2d::UnitColor::color_id: u8
+pub ddon_schema::effect_2d::UnitColor::u_screen_adapted_flag: u8
+pub ddon_schema::effect_2d::UnitColor::unit_0723: u8
+impl ddon_schema::effect_2d::UnitColor
+pub fn ddon_schema::effect_2d::UnitColor::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::UnitColor::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::UnitColor
+pub type ddon_schema::effect_2d::UnitColor::Args<'a> = ()
+pub fn ddon_schema::effect_2d::UnitColor::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::UnitColor
+pub type ddon_schema::effect_2d::UnitColor::Args<'a> = ()
+pub fn ddon_schema::effect_2d::UnitColor::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::UnitModes
+pub ddon_schema::effect_2d::UnitModes::draw_mode: u8
+pub ddon_schema::effect_2d::UnitModes::entry_type: u8
+pub ddon_schema::effect_2d::UnitModes::unit_option_flag: u16
+impl ddon_schema::effect_2d::UnitModes
+pub fn ddon_schema::effect_2d::UnitModes::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::UnitModes::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::UnitModes
+pub type ddon_schema::effect_2d::UnitModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::UnitModes::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::UnitModes
+pub type ddon_schema::effect_2d::UnitModes::Args<'a> = ()
+pub fn ddon_schema::effect_2d::UnitModes::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_2d::UnitView
+pub ddon_schema::effect_2d::UnitView::draw_view: u16
+pub ddon_schema::effect_2d::UnitView::rt_mask_map_alpha: u8
+pub ddon_schema::effect_2d::UnitView::rt_normal_map_convert: u8
+impl ddon_schema::effect_2d::UnitView
+pub fn ddon_schema::effect_2d::UnitView::from_word(u32) -> Self
+pub fn ddon_schema::effect_2d::UnitView::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_2d::UnitView
+pub type ddon_schema::effect_2d::UnitView::Args<'a> = ()
+pub fn ddon_schema::effect_2d::UnitView::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_2d::UnitView
+pub type ddon_schema::effect_2d::UnitView::Args<'a> = ()
+pub fn ddon_schema::effect_2d::UnitView::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
 pub mod ddon_schema::effect_anim
 pub enum ddon_schema::effect_anim::EffectAnim
 pub ddon_schema::effect_anim::EffectAnim::Unknown
@@ -1894,6 +2345,187 @@ pub struct ddon_schema::effect_anim::Sequence
 pub ddon_schema::effect_anim::Sequence::index: ddon_schema::effect_anim::SeqIndex
 pub ddon_schema::effect_anim::Sequence::pats: alloc::vec::Vec<ddon_schema::effect_anim::SeqPat>
 pub const ddon_schema::effect_anim::EMPTY: ddon_schema_api::Error
+pub mod ddon_schema::effect_buffer
+pub struct ddon_schema::effect_buffer::Color
+pub ddon_schema::effect_buffer::Color::a: u8
+pub ddon_schema::effect_buffer::Color::b: u8
+pub ddon_schema::effect_buffer::Color::g: u8
+pub ddon_schema::effect_buffer::Color::r: u8
+impl ddon_schema::effect_buffer::Color
+pub fn ddon_schema::effect_buffer::Color::from_word(u32) -> Self
+pub fn ddon_schema::effect_buffer::Color::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_buffer::Color
+pub type ddon_schema::effect_buffer::Color::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::Color::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_buffer::Color
+pub type ddon_schema::effect_buffer::Color::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::Color::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_buffer::ColorKey
+pub ddon_schema::effect_buffer::ColorKey::frame: u32
+pub ddon_schema::effect_buffer::ColorKey::param: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::Color, 2>
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::ColorKey
+pub const ddon_schema::effect_buffer::ColorKey::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::ColorKey
+pub const ddon_schema::effect_buffer::ColorKey::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::ColorKey
+pub const ddon_schema::effect_buffer::ColorKey::WIDTH: usize
+pub struct ddon_schema::effect_buffer::F32Key
+pub ddon_schema::effect_buffer::F32Key::frame: u32
+pub ddon_schema::effect_buffer::F32Key::param: ddon_schema::effect_buffer::RangeF
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::F32Key
+pub const ddon_schema::effect_buffer::F32Key::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::F32Key
+pub const ddon_schema::effect_buffer::F32Key::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::F32Key
+pub const ddon_schema::effect_buffer::F32Key::WIDTH: usize
+pub struct ddon_schema::effect_buffer::KeyframeFlags
+pub ddon_schema::effect_buffer::KeyframeFlags::fix_angle_flag: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::init_only_flag: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::inp_type: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::loop_flag: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::ref_type: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::reserved_0601: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::reserved_0802: u8
+pub ddon_schema::effect_buffer::KeyframeFlags::single_param_flag: u8
+impl ddon_schema::effect_buffer::KeyframeFlags
+pub fn ddon_schema::effect_buffer::KeyframeFlags::from_word(u32) -> Self
+pub fn ddon_schema::effect_buffer::KeyframeFlags::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_buffer::KeyframeFlags
+pub type ddon_schema::effect_buffer::KeyframeFlags::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::KeyframeFlags::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_buffer::KeyframeFlags
+pub type ddon_schema::effect_buffer::KeyframeFlags::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::KeyframeFlags::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_buffer::Keyframes<K>
+pub ddon_schema::effect_buffer::Keyframes::flags: ddon_schema::effect_buffer::KeyframeFlags
+pub ddon_schema::effect_buffer::Keyframes::keys: alloc::vec::Vec<K>
+impl<K: ddon_schema::effect_buffer::Key> ddon_schema::effect_buffer::Block for ddon_schema::effect_buffer::Keyframes<K>
+pub fn ddon_schema::effect_buffer::Keyframes<K>::width(&self) -> usize
+impl<K> binrw::binread::BinRead for ddon_schema::effect_buffer::Keyframes<K> where K: for<'a> binrw::binread::BinRead<Args<'a> = ()>
+pub type ddon_schema::effect_buffer::Keyframes<K>::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::Keyframes<K>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<K> binrw::binwrite::BinWrite for ddon_schema::effect_buffer::Keyframes<K> where K: for<'a> binrw::binwrite::BinWrite<Args<'a> = ()>
+pub type ddon_schema::effect_buffer::Keyframes<K>::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::Keyframes<K>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_buffer::Named
+pub ddon_schema::effect_buffer::Named::offset: u32
+pub ddon_schema::effect_buffer::Named::record: u64
+pub ddon_schema::effect_buffer::Named::what: &'static str
+pub struct ddon_schema::effect_buffer::Path64(pub ddon_schema_api::Text)
+impl binrw::binread::BinRead for ddon_schema::effect_buffer::Path64
+pub type ddon_schema::effect_buffer::Path64::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::Path64::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_buffer::Path64
+pub type ddon_schema::effect_buffer::Path64::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::Path64::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::fields::FieldType for ddon_schema::effect_buffer::Path64
+pub fn ddon_schema::effect_buffer::Path64::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::effect_buffer::Path64::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::effect_buffer::Point
+pub ddon_schema::effect_buffer::Point::x: i32
+pub ddon_schema::effect_buffer::Point::y: i32
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::Point
+pub const ddon_schema::effect_buffer::Point::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::Point
+pub const ddon_schema::effect_buffer::Point::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_buffer::RangeF
+pub ddon_schema::effect_buffer::RangeF::r: ddon_schema::tbl2::types::F32
+pub ddon_schema::effect_buffer::RangeF::s: ddon_schema::tbl2::types::F32
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::RangeF
+pub const ddon_schema::effect_buffer::RangeF::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::RangeF
+pub const ddon_schema::effect_buffer::RangeF::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::effect_buffer::RangeU16
+pub ddon_schema::effect_buffer::RangeU16::r: u16
+pub ddon_schema::effect_buffer::RangeU16::s: u16
+impl ddon_schema::effect_buffer::RangeU16
+pub fn ddon_schema::effect_buffer::RangeU16::from_word(u32) -> Self
+pub fn ddon_schema::effect_buffer::RangeU16::to_word(&self) -> core::result::Result<u32, ddon_schema_api::Error>
+impl binrw::binread::BinRead for ddon_schema::effect_buffer::RangeU16
+pub type ddon_schema::effect_buffer::RangeU16::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::RangeU16::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::effect_buffer::RangeU16
+pub type ddon_schema::effect_buffer::RangeU16::Args<'a> = ()
+pub fn ddon_schema::effect_buffer::RangeU16::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+pub struct ddon_schema::effect_buffer::TypedOffset
+pub ddon_schema::effect_buffer::TypedOffset::offset: u32
+pub ddon_schema::effect_buffer::TypedOffset::type_code: u8
+impl ddon_schema::effect_buffer::TypedOffset
+pub fn ddon_schema::effect_buffer::TypedOffset::from_word(u32) -> Self
+pub fn ddon_schema::effect_buffer::TypedOffset::to_word(self) -> core::result::Result<u32, ddon_schema_api::Error>
+pub struct ddon_schema::effect_buffer::U32Key
+pub ddon_schema::effect_buffer::U32Key::frame: u32
+pub ddon_schema::effect_buffer::U32Key::param: ddon_schema::effect_buffer::RangeU16
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::U32Key
+pub const ddon_schema::effect_buffer::U32Key::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::U32Key
+pub const ddon_schema::effect_buffer::U32Key::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::U32Key
+pub const ddon_schema::effect_buffer::U32Key::WIDTH: usize
+pub struct ddon_schema::effect_buffer::Vector2Key
+pub ddon_schema::effect_buffer::Vector2Key::frame: u32
+pub ddon_schema::effect_buffer::Vector2Key::param: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 2>
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::Vector2Key
+pub const ddon_schema::effect_buffer::Vector2Key::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::Vector2Key
+pub const ddon_schema::effect_buffer::Vector2Key::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::Vector2Key
+pub const ddon_schema::effect_buffer::Vector2Key::WIDTH: usize
+pub struct ddon_schema::effect_buffer::Vector3Key
+pub ddon_schema::effect_buffer::Vector3Key::frame: u32
+pub ddon_schema::effect_buffer::Vector3Key::param: ddon_schema::tbl2::types::Array<ddon_schema::effect_buffer::RangeF, 3>
+impl binrw::meta::ReadEndian for ddon_schema::effect_buffer::Vector3Key
+pub const ddon_schema::effect_buffer::Vector3Key::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::effect_buffer::Vector3Key
+pub const ddon_schema::effect_buffer::Vector3Key::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::Vector3Key
+pub const ddon_schema::effect_buffer::Vector3Key::WIDTH: usize
+pub const ddon_schema::effect_buffer::LINE: usize
+pub trait ddon_schema::effect_buffer::Block
+pub fn ddon_schema::effect_buffer::Block::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::Generator
+pub fn ddon_schema::effect_2d::Generator::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::LifeCurveframe
+pub fn ddon_schema::effect_2d::LifeCurveframe::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::LifeFrame
+pub fn ddon_schema::effect_2d::LifeFrame::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::Move
+pub fn ddon_schema::effect_2d::Move::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::LevelCorrection
+pub fn ddon_schema::effect_2d::particle::LevelCorrection::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::ModelParticle
+pub fn ddon_schema::effect_2d::particle::ModelParticle::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::Sprite
+pub fn ddon_schema::effect_2d::particle::Sprite::width(&self) -> usize
+impl ddon_schema::effect_buffer::Block for ddon_schema::effect_2d::particle::TexScroll
+pub fn ddon_schema::effect_2d::particle::TexScroll::width(&self) -> usize
+impl<K: ddon_schema::effect_buffer::Key> ddon_schema::effect_buffer::Block for ddon_schema::effect_buffer::Keyframes<K>
+pub fn ddon_schema::effect_buffer::Keyframes<K>::width(&self) -> usize
+pub trait ddon_schema::effect_buffer::Key: core::marker::Sized
+pub const ddon_schema::effect_buffer::Key::WIDTH: usize
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::ColorKey
+pub const ddon_schema::effect_buffer::ColorKey::WIDTH: usize
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::F32Key
+pub const ddon_schema::effect_buffer::F32Key::WIDTH: usize
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::U32Key
+pub const ddon_schema::effect_buffer::U32Key::WIDTH: usize
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::Vector2Key
+pub const ddon_schema::effect_buffer::Vector2Key::WIDTH: usize
+impl ddon_schema::effect_buffer::Key for ddon_schema::effect_buffer::Vector3Key
+pub const ddon_schema::effect_buffer::Vector3Key::WIDTH: usize
+pub fn ddon_schema::effect_buffer::blocks_width(&[core::option::Option<usize>]) -> usize
+pub fn ddon_schema::effect_buffer::nth(&[u32], usize) -> core::result::Result<u32, ddon_schema_api::Error>
+pub fn ddon_schema::effect_buffer::padded(usize) -> usize
+pub fn ddon_schema::effect_buffer::parse_block<T, R>(&mut R, binrw::endian::Endian, (u64, u32, &'static str)) -> binrw::BinResult<core::option::Option<T>> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binread::BinRead<Args<'a> = ()>, R: alloc::io::read::Read + core::io::seek::Seek
+pub fn ddon_schema::effect_buffer::place(usize, &[core::option::Option<usize>]) -> core::result::Result<alloc::vec::Vec<u32>, ddon_schema_api::Error>
+pub fn ddon_schema::effect_buffer::put_block<T, W>(&core::option::Option<T>, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binwrite::BinWrite<Args<'a> = ()>, W: core::io::write::Write + core::io::seek::Seek
+pub fn ddon_schema::effect_buffer::read_block<T, R>(&mut R, binrw::endian::Endian, u64, u32, &'static str) -> binrw::BinResult<core::option::Option<T>> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binread::BinRead<Args<'a> = ()>, R: alloc::io::read::Read + core::io::seek::Seek
+pub fn ddon_schema::effect_buffer::read_block_with<T, R>(&mut R, binrw::endian::Endian, ddon_schema::effect_buffer::Named, <T as binrw::binread::BinRead>::Args) -> binrw::BinResult<core::option::Option<T>> where T: ddon_schema::effect_buffer::Block + binrw::binread::BinRead, R: alloc::io::read::Read + core::io::seek::Seek
+pub fn ddon_schema::effect_buffer::read_padding<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, usize, &'static str) -> binrw::BinResult<()>
+pub fn ddon_schema::effect_buffer::take<T: core::convert::TryFrom<u32> + core::default::Default>(&mut u32, u32) -> T
+pub fn ddon_schema::effect_buffer::width_of<T: ddon_schema::effect_buffer::Block>(core::option::Option<&T>) -> core::option::Option<usize>
+pub fn ddon_schema::effect_buffer::write_block<T, W>(core::option::Option<&T>, &mut W, binrw::endian::Endian) -> binrw::BinResult<()> where T: ddon_schema::effect_buffer::Block + for<'a> binrw::binwrite::BinWrite<Args<'a> = ()>, W: core::io::write::Write + core::io::seek::Seek
+pub fn ddon_schema::effect_buffer::write_block_with<T, W>(core::option::Option<&T>, &mut W, binrw::endian::Endian, <T as binrw::binwrite::BinWrite>::Args) -> binrw::BinResult<()> where T: ddon_schema::effect_buffer::Block + binrw::binwrite::BinWrite, W: core::io::write::Write + core::io::seek::Seek
 pub mod ddon_schema::effect_list
 pub enum ddon_schema::effect_list::EffectList
 pub ddon_schema::effect_list::EffectList::Unknown

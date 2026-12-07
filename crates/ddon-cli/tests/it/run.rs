@@ -221,6 +221,7 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
     "| rEffectList | no | `data.class.effect_list.V20120306.params` | opaque |  |"
 )]
 #[case::an_opaque_field_counts(&["fields", "--edits", "rEffectList"], "classes editable 0 of 1")]
+#[case::a_buffer_typed_by_record(&["fields", "--edits", "rEffect2D"], "| rEffect2D | yes | | | |")]
 #[case::payloads_alone(
     &["fields", "--edits", "rShaderPackage"],
     "| rShaderPackage | yes | `data.class.shader_package.data.V36.vertex[].code` | payload | shader pack |"
