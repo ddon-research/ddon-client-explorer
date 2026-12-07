@@ -125,6 +125,15 @@ enum Task {
         #[arg(long)]
         check: bool,
     },
+    /// Writes ddon-schema's class names by DTI id from a list of the client's class names.
+    DtiNames {
+        /// The names file: one qualified class or struct name per line.
+        #[arg(long)]
+        source: PathBuf,
+        /// Checks that the committed table is what the list gives, writing nothing.
+        #[arg(long)]
+        check: bool,
+    },
     /// Writes ddon-client's enum table, the enumerators of each enum a document's field is
     /// declared as, from a C++ source tree's headers.
     Enums {
@@ -183,6 +192,7 @@ fn run(task: Task) -> Result<()> {
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
+        Task::DtiNames { source, check } => xtask::dti_names::run(&root, &source, mode(check)),
         Task::Enums { source, check } => xtask::enums::run(&root, &source, mode(check)),
         Task::DocsCheck(args) => docs_check(&args),
         Task::ComparePng { a, b, region } => {

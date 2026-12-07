@@ -31,6 +31,7 @@
 //! schema is the enricher's [`Enrich::Named`].
 
 mod schema;
+mod xfs;
 
 pub use schema::json_schemas;
 
@@ -46,6 +47,7 @@ use serde::de::{Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::io;
+use xfs::XfsData;
 
 /// The text a document is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,7 +235,7 @@ enum Data {
     /// An rTbl2 class, under `tbl2` and then the class's type.
     Tbl2(AnyResource),
     /// A standalone XFS class, under `xfs` and then the class's type.
-    Xfs(AnyResource),
+    Xfs(XfsData),
     Texture(TextureData),
     /// A class with a module of its own, under `class` and then the module's name.
     #[serde(rename = "class")]
@@ -421,7 +423,9 @@ pub fn export_viewed<E: Enrich>(
             Data::Texture(texture)
         }
         Kind::Resource(id) if format.family == Family::Tbl2 => Data::Tbl2(id.read(bytes, layout)?),
-        Kind::Resource(id) if format.family == Family::Xfs => Data::Xfs(id.read(bytes, layout)?),
+        Kind::Resource(id) if format.family == Family::Xfs => {
+            Data::Xfs(XfsData(id.read(bytes, layout)?))
+        }
         Kind::Resource(id) => Data::Single(id.read(bytes, layout)?),
     };
     let mut unnamed = Vec::new();
@@ -495,7 +499,7 @@ pub fn import(
         {
             model.write(ctx)?
         }
-        (Kind::Resource(id), Data::Xfs(model))
+        (Kind::Resource(id), Data::Xfs(XfsData(model)))
             if format.family == Family::Xfs && model.id() == id =>
         {
             model.write(ctx)?

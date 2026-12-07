@@ -34,4 +34,5 @@ families!(
     stage_deps,
     gui_deps,
     gui_render,
+    xfs,
 );
