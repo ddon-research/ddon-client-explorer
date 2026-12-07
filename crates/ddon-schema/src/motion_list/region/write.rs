@@ -2,8 +2,8 @@
 //! and each count the length of the block beside it.
 
 use super::{
-    KEYINFO_SIZE, Kind, MotionBlock, MotionInfo, MotionParam, SEQUENCE_ENTRY, SEQUENCES, length,
-    places,
+    KEYINFO_FILL, KEYINFO_HEAD_BITS, KEYINFO_SIZE, Kind, MotionBlock, MotionInfo, MotionParam,
+    SEQUENCE_ENTRY, SEQUENCES, length, places,
 };
 use crate::Error;
 use crate::core::{Bits, pack_bits, position, refused};
@@ -174,10 +174,25 @@ impl Placed<'_> {
                     put(out, key);
                 }
             }
-            MotionBlock::Keys(bytes)
-            | MotionBlock::Sequence(bytes)
-            | MotionBlock::KeyframeKeys(bytes)
-            | MotionBlock::Unreferenced(bytes) => out.extend(&bytes.0),
+            MotionBlock::Keys(bytes) | MotionBlock::Unreferenced(bytes) => out.extend(&bytes.0),
+            MotionBlock::Sequence(entries) => {
+                for &word in entries.iter().flatten() {
+                    put(out, word);
+                }
+            }
+            MotionBlock::KeyframeKeys(keys) => {
+                for key in keys {
+                    if key.head >> KEYINFO_HEAD_BITS != 0 {
+                        return Err(Error::Overflow {
+                            what: "KEYINFO_U32::head",
+                        });
+                    }
+                    put(out, (KEYINFO_FILL << KEYINFO_HEAD_BITS) | key.head);
+                    for word in key.words {
+                        put(out, word);
+                    }
+                }
+            }
         }
         Ok(())
     }

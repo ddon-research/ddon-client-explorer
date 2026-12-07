@@ -5,6 +5,34 @@
       "pattern": "^[0-9]{8}$",
       "type": "string"
     },
+    "KeyInfo": {
+      "additionalProperties": false,
+      "description": "`nMotion::KEYINFO_U32` (16 bytes): `rMotionList::load` rebases `key` and reads no record, so\nits words are kept as read. The first word's top 8 bits are the fill 0xCD in all 41,936\nrecords of the client's 3,636 motion lists (1,818 loose, 1,818 archive entries), written as\n0xCD; a record with another byte is refused.",
+      "properties": {
+        "head": {
+          "description": "The first word's low 24 bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "words": {
+          "description": "The second, third and fourth words.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "words"
+      ],
+      "type": "object"
+    },
     "KeyframeInfo": {
       "additionalProperties": false,
       "description": "`nMotion::KEYFRAME_INFO`; `key_num` is the length of the block `key` names.",
@@ -125,10 +153,20 @@
         },
         {
           "additionalProperties": false,
-          "description": "The `seq_num` 8-byte entries a `SEQUENCE_INFO`'s `seq` points to.",
+          "description": "The `seq_num` 8-byte entries a `SEQUENCE_INFO`'s `seq` points to, each two 32-bit words\nas read: `rMotionList::load` rebases `seq` and reads no entry.",
           "properties": {
             "Sequence": {
-              "$ref": "#/$defs/Payload"
+              "items": {
+                "items": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
             }
           },
           "required": [
@@ -154,10 +192,13 @@
         },
         {
           "additionalProperties": false,
-          "description": "The `key_num` `KEYINFO_U32`s a `KEYFRAME_INFO`'s `key` points to, 16 bytes each.",
+          "description": "The `key_num` `KEYINFO_U32`s a `KEYFRAME_INFO`'s `key` points to.",
           "properties": {
             "KeyframeKeys": {
-              "$ref": "#/$defs/Payload"
+              "items": {
+                "$ref": "#/$defs/KeyInfo"
+              },
+              "type": "array"
             }
           },
           "required": [
@@ -167,7 +208,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Bytes no offset reaches, kept as they are.",
+          "description": "Bytes no offset reaches, kept as they are. No motion list of the client holds any (0 in\nall 3,636: 1,818 loose files, 1,818 archive entries); the motion import leaves an edited\ntrack's old keys as one ([`super::relayout`]).",
           "properties": {
             "Unreferenced": {
               "$ref": "#/$defs/Payload"
