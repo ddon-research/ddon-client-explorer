@@ -208,7 +208,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Bytes no offset reaches, kept as they are. No motion list of the client holds any (0 in\nall 3,636: 1,818 loose files, 1,818 archive entries); the motion import leaves an edited\ntrack's old keys as one ([`super::relayout`]).",
+          "description": "Bytes no offset reaches, kept as they are. No motion list of the client holds any (0 in\nall 3,636: 1,818 loose files, 1,818 archive entries); the motion import leaves an edited\ntrack's old keys as one ([`super::relayout`]), and writes an unedited file back byte for\nbyte.",
           "properties": {
             "Unreferenced": {
               "$ref": "#/$defs/Payload"
@@ -217,7 +217,11 @@
           "required": [
             "Unreferenced"
           ],
-          "type": "object"
+          "type": "object",
+          "x-edit": {
+            "kind": "payload",
+            "route": "motion import"
+          }
         }
       ]
     },
