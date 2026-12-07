@@ -22,8 +22,8 @@
 mod records;
 
 pub use records::{
-    Area, GEOMETRIES, Geometry, LinkInfo, Node, NodeInfo, PathBase, QuadNode, QuadObject, QuadTree,
-    Vertices, WALLS, Wall,
+    Area, AreaEntry, GEOMETRIES, Geometry, LinkInfo, Node, NodeInfo, PathBase, QuadNode,
+    QuadObject, QuadTree, Vertices, WALLS, Wall,
 };
 
 use crate::core::model;

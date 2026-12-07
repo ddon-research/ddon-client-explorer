@@ -11,8 +11,8 @@ use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::navigation::{
-    Area, Geometry, LinkInfo, Mesh, NavigationMesh, Node, PathBase, QuadNode, QuadObject, QuadTree,
-    Vertices, WALLS, Wall, Warning,
+    Area, AreaEntry, Geometry, LinkInfo, Mesh, NavigationMesh, Node, PathBase, QuadNode,
+    QuadObject, QuadTree, Vertices, WALLS, Wall, Warning,
 };
 use ddon_client::tbl2::types::{Bool, List};
 use ddon_client::{Error, Layout, Text};
@@ -63,7 +63,7 @@ fn path_base(nodes: u16) -> PathBase {
             first_index: 0,
             last_index: nodes,
             parent_id: -1,
-            children: vec![1],
+            children: vec![AreaEntry(1)],
             links: vec![],
         }],
     }
