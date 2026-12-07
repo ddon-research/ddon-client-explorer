@@ -78,6 +78,119 @@ impl JsonSchema for F32 {
     }
 }
 
+/// An IEEE half, kept as its bits. In a document a finite value or an infinity is a number in
+/// the form of `crate::float` (every half is exactly an `f32`), and a NaN is `"nan:0x"` and its
+/// four hex digits, so its payload comes back. A number is read as the nearest half, ties to
+/// even; one past the half's range is refused rather than made an infinity.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BinRead, BinWrite)]
+pub struct F16(pub u16);
+
+impl F16 {
+    /// The value, exact; a NaN as `f32`'s NaN.
+    pub fn value(self) -> f32 {
+        half::f16::from_bits(self.0).to_f32()
+    }
+}
+
+impl Serialize for F16 {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let value = half::f16::from_bits(self.0);
+        if value.is_nan() {
+            serializer.serialize_str(&format!("nan:{:#06x}", self.0))
+        } else {
+            crate::float::serialize(&value.to_f32(), serializer)
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for F16 {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Half)
+    }
+}
+
+/// [`F16`]'s reading: a number, an infinity's spelling or a NaN's bits.
+struct Half;
+
+impl Half {
+    /// The half nearest `value`, refused where a finite value is past the half's range.
+    fn nearest<E: de::Error>(value: f64) -> Result<F16, E> {
+        let half = half::f16::from_f64(value);
+        if value.is_finite() && !half.is_finite() {
+            return Err(E::custom(format!("{value} is past an f16's range")));
+        }
+        Ok(F16(half.to_bits()))
+    }
+}
+
+impl Visitor<'_> for Half {
+    type Value = F16;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an f16: a number, \"inf\", \"-inf\" or \"nan:0x\" and its bits")
+    }
+
+    fn visit_f64<E: de::Error>(self, value: f64) -> Result<F16, E> {
+        Self::nearest(value)
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> Result<F16, E> {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "an integer past f64's exact range is far past an f16's, refused below"
+        )]
+        Self::nearest(value as f64)
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> Result<F16, E> {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "an integer past f64's exact range is far past an f16's, refused below"
+        )]
+        Self::nearest(value as f64)
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<F16, E> {
+        let refused = || E::custom(format!("`{text}` is not an f16's spelling"));
+        match text {
+            "inf" => Ok(F16(half::f16::INFINITY.to_bits())),
+            "-inf" => Ok(F16(half::f16::NEG_INFINITY.to_bits())),
+            _ => {
+                let digits = text.strip_prefix("nan:0x").ok_or_else(refused)?;
+                let bits = (digits.len() == 4)
+                    .then(|| u16::from_str_radix(digits, 16).ok())
+                    .flatten()
+                    .ok_or_else(refused)?;
+                if half::f16::from_bits(bits).is_nan() {
+                    Ok(F16(bits))
+                } else {
+                    Err(refused())
+                }
+            }
+        }
+    }
+}
+
+impl JsonSchema for F16 {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "F16".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "An f16: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits",
+            "anyOf": [
+                { "type": "number" },
+                { "type": "string", "pattern": "^(inf|-inf|nan:0x[0-9a-f]{4})$" }
+            ]
+        })
+    }
+}
+
 macro_rules! boolean {
     ($name:ident, $int:ty, $doc:literal) => {
         #[doc = $doc]
@@ -502,6 +615,7 @@ macro_rules! field_type {
 
 field_type! {
     F32 => "f32", Some(4);
+    F16 => "f16", Some(2);
     Bool => "bool", Some(1);
     Bool32 => "bool32", Some(4);
     ResPtr => "resource", None;

@@ -80,41 +80,41 @@
           "type": "integer"
         },
         "soft_body_vb": {
-          "$ref": "#/$defs/SizedPayload",
+          "$ref": "#/$defs/SizedWords",
           "description": "`mpSoftBodyVB`'s content, after its size in bytes."
         },
         "tex_batch_vtx": {
           "items": {
-            "$ref": "#/$defs/Payload"
+            "$ref": "#/$defs/Records"
           },
           "maxItems": 8,
           "minItems": 8,
           "type": "array"
         },
         "tex_fix_joint": {
-          "$ref": "#/$defs/Payload"
+          "$ref": "#/$defs/Records2"
         },
         "tex_fix_normal": {
-          "$ref": "#/$defs/Payload"
+          "$ref": "#/$defs/Records"
         },
         "tex_fix_prim_vtx": {
-          "$ref": "#/$defs/Payload"
+          "$ref": "#/$defs/Records"
         },
         "tex_fix_weight": {
-          "$ref": "#/$defs/Payload"
+          "$ref": "#/$defs/Records2"
         },
         "tex_init": {
-          "$ref": "#/$defs/Payload"
+          "$ref": "#/$defs/Records"
         },
         "tex_wind_normal": {
-          "$ref": "#/$defs/Payload"
+          "$ref": "#/$defs/Records"
         },
         "vb_byte_idx": {
-          "$ref": "#/$defs/Payload",
+          "$ref": "#/$defs/Records3",
           "description": "`mVbByteIdx`: a `u32` per particle."
         },
         "vb_prim_idx": {
-          "$ref": "#/$defs/Payload",
+          "$ref": "#/$defs/Records3",
           "description": "`mVbPrimIdx`: a `u32` per particle."
         },
         "vtx_tex_h": {
@@ -323,20 +323,88 @@
       ],
       "type": "object"
     },
-    "Payload": {
-      "contentEncoding": "base64",
-      "description": "A buffer a load copies whole from the stream: its bytes as the file holds them, with no\nfield of it read here. Its length comes from the fields before it ([`PayloadSize`]).",
-      "type": "string"
+    "Records": {
+      "description": "A buffer a load copies whole: as many values as the fields before it give, a count past\nthe end of the file refused, and a list of another length not written.",
+      "items": {
+        "items": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{4})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f16: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "maxItems": 32,
+        "minItems": 32,
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "Records2": {
+      "description": "A buffer a load copies whole: as many values as the fields before it give, a count past\nthe end of the file refused, and a list of another length not written.",
+      "items": {
+        "items": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "maxItems": 32,
+        "minItems": 32,
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "Records3": {
+      "description": "A buffer a load copies whole: as many values as the fields before it give, a count past\nthe end of the file refused, and a list of another length not written.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "Records4": {
+      "description": "A buffer a load copies whole: as many values as the fields before it give, a count past\nthe end of the file refused, and a list of another length not written.",
+      "items": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "type": "array"
     },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
-    "SizedPayload": {
-      "contentEncoding": "base64",
-      "description": "A buffer a load copies whole after reading its size: a `u32` length in bytes and that many\nbytes, kept as the file holds them. The writer computes the length from the bytes it holds.",
-      "type": "string"
+    "SizedWords": {
+      "description": "A buffer a load copies whole after its size in bytes, kept as 32-bit words: the size, then\na quarter as many words. The writer computes the size from the words it holds.",
+      "items": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
     },
     "SoftBody": {
       "additionalProperties": false,
@@ -413,7 +481,7 @@
           "$ref": "#/$defs/Bool32"
         },
         "is_sim_per_prim": {
-          "$ref": "#/$defs/Payload",
+          "$ref": "#/$defs/Records4",
           "description": "`mpIsSimPerPrim`: `mPrimNum` `s32`s."
         },
         "local_only": {
@@ -461,7 +529,7 @@
           "$ref": "#/$defs/Bool32"
         },
         "reduction_vertex_base": {
-          "$ref": "#/$defs/Payload",
+          "$ref": "#/$defs/Records3",
           "description": "`mpReductionVertexBase`: `mPrimNum` `u32`s."
         },
         "reset_restart": {
@@ -501,7 +569,7 @@
           "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
         },
         "vertex_base": {
-          "$ref": "#/$defs/Payload",
+          "$ref": "#/$defs/Records3",
           "description": "`mpVertexBase`: `mVertexBaseNum` `u32`s."
         },
         "vertex_base_num": {

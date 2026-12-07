@@ -15,24 +15,26 @@
 //! `mpReductionVertexBase`. `rDeformWeightMap::save` writes the same values in the same
 //! order.
 //!
-//! Every buffer is kept as bytes. The writer computes the soft body buffer's size from the
-//! bytes it holds, and refuses a buffer whose length is not the one the counts before it give
+//! Every buffer is read as its values ([`Records`]): a texture as its rows of texels of four
+//! halves ([`F16`], kept as their bits) or four floats, a per-particle, per-vertex or
+//! per-primitive buffer as its `u32`s or `s32`s. The soft body buffer's vertex layout is the
+//! renderer's, so it is kept as 32-bit words ([`SizedWords`]), `mSoftBodyVBstride` ÷ 4 a
+//! vertex; a size that is not whole words is refused. The writer computes that size from the
+//! words it holds, and refuses a buffer whose length is not the one the counts before it give
 //! and a file whose levels are not as many as `mNumLOD` says. No value is a pointer, so the PC
 //! and PS4 layouts are the same bytes.
 
 use crate::Error;
 use crate::core::model;
-use crate::core::{FieldTable, Payload, PayloadSize, Ps4Route, Rest, SizedPayload, resource};
-use crate::tbl2::types::{Array, Bool32, F32};
-use binrw::binrw;
+use crate::core::{
+    FieldTable, FieldType, Ps4Route, ReadContext, Rest, position, refused, resource, stream_end,
+};
+use crate::tbl2::types::{Array, Bool32, F16, F32};
+use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+use std::io::{Read, Seek, Write};
 
 /// `rDeformWeightMap::TEX_W`: the texels in a row of a level's textures.
 pub const TEX_W: u32 = 32;
-
-/// The bytes in a row of a texture of 16-bit floats, four to a texel.
-const HALF_ROW: u32 = TEX_W * 8;
-/// The bytes in a row of a texture of 32-bit floats, four to a texel.
-const FLOAT_ROW: u32 = TEX_W * 16;
 
 /// The levels a file of `num_lod` holds: one where it says none.
 fn levels(num_lod: u32) -> usize {
@@ -143,21 +145,21 @@ pub struct SoftBody {
     pub vertex_base_num: u32,
     /// `mpVertexBase`: `mVertexBaseNum` `u32`s.
     #[field(name = "mpVertexBase", member_offset = 0x88)]
-    #[br(args_raw = PayloadSize::records("mpVertexBase", vertex_base_num, 4))]
-    #[bw(args_raw = PayloadSize::records("mpVertexBase", *vertex_base_num, 4))]
-    pub vertex_base: Payload,
+    #[br(args_raw = RecordCount::of("mpVertexBase", vertex_base_num))]
+    #[bw(args_raw = RecordCount::of("mpVertexBase", *vertex_base_num))]
+    pub vertex_base: Records<u32>,
     #[field(name = "mPrimNum", member_offset = 0xa8)]
     pub prim_num: u32,
     /// `mpIsSimPerPrim`: `mPrimNum` `s32`s.
     #[field(name = "mpIsSimPerPrim", member_offset = 0x98)]
-    #[br(args_raw = PayloadSize::records("mpIsSimPerPrim", prim_num, 4))]
-    #[bw(args_raw = PayloadSize::records("mpIsSimPerPrim", *prim_num, 4))]
-    pub is_sim_per_prim: Payload,
+    #[br(args_raw = RecordCount::of("mpIsSimPerPrim", prim_num))]
+    #[bw(args_raw = RecordCount::of("mpIsSimPerPrim", *prim_num))]
+    pub is_sim_per_prim: Records<i32>,
     /// `mpReductionVertexBase`: `mPrimNum` `u32`s.
     #[field(name = "mpReductionVertexBase", member_offset = 0xa0)]
-    #[br(args_raw = PayloadSize::records("mpReductionVertexBase", prim_num, 4))]
-    #[bw(args_raw = PayloadSize::records("mpReductionVertexBase", *prim_num, 4))]
-    pub reduction_vertex_base: Payload,
+    #[br(args_raw = RecordCount::of("mpReductionVertexBase", prim_num))]
+    #[bw(args_raw = RecordCount::of("mpReductionVertexBase", *prim_num))]
+    pub reduction_vertex_base: Records<u32>,
 }
 
 /// `rDeformWeightMap::LOD`: one level of detail's particles, textures and vertex buffer.
@@ -176,44 +178,256 @@ pub struct Lod {
     #[field(name = "mWindBarycentricIdx", member_offset = 0x8)]
     pub wind_barycentric_idx: u32,
     #[field(name = "mpTexInit", member_offset = 0x10)]
-    #[br(args_raw = PayloadSize::records("mpTexInit", vtx_tex_h, HALF_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexInit", *vtx_tex_h, HALF_ROW))]
-    pub tex_init: Payload,
-    #[field(name = "mpTexBatchVtx", kind = "bytes[8]", member_offset = 0x18)]
-    #[br(args_raw = PayloadSize::records("mpTexBatchVtx", vtx_tex_h, HALF_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexBatchVtx", *vtx_tex_h, HALF_ROW))]
-    pub tex_batch_vtx: [Payload; 8],
+    #[br(args_raw = RecordCount::of("mpTexInit", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexInit", *vtx_tex_h))]
+    pub tex_init: Records<HalfRow>,
+    #[field(
+        name = "mpTexBatchVtx",
+        kind = "half-row records[8]",
+        member_offset = 0x18
+    )]
+    #[br(args_raw = RecordCount::of("mpTexBatchVtx", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexBatchVtx", *vtx_tex_h))]
+    pub tex_batch_vtx: [Records<HalfRow>; 8],
     #[field(name = "mpTexFixPrimVtx", member_offset = 0x58)]
-    #[br(args_raw = PayloadSize::records("mpTexFixPrimVtx", vtx_tex_h, HALF_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexFixPrimVtx", *vtx_tex_h, HALF_ROW))]
-    pub tex_fix_prim_vtx: Payload,
+    #[br(args_raw = RecordCount::of("mpTexFixPrimVtx", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexFixPrimVtx", *vtx_tex_h))]
+    pub tex_fix_prim_vtx: Records<HalfRow>,
     #[field(name = "mpTexFixJoint", member_offset = 0x60)]
-    #[br(args_raw = PayloadSize::records("mpTexFixJoint", vtx_tex_h, FLOAT_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexFixJoint", *vtx_tex_h, FLOAT_ROW))]
-    pub tex_fix_joint: Payload,
+    #[br(args_raw = RecordCount::of("mpTexFixJoint", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexFixJoint", *vtx_tex_h))]
+    pub tex_fix_joint: Records<FloatRow>,
     #[field(name = "mpTexFixWeight", member_offset = 0x68)]
-    #[br(args_raw = PayloadSize::records("mpTexFixWeight", vtx_tex_h, FLOAT_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexFixWeight", *vtx_tex_h, FLOAT_ROW))]
-    pub tex_fix_weight: Payload,
+    #[br(args_raw = RecordCount::of("mpTexFixWeight", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexFixWeight", *vtx_tex_h))]
+    pub tex_fix_weight: Records<FloatRow>,
     #[field(name = "mpTexFixNormal", member_offset = 0x70)]
-    #[br(args_raw = PayloadSize::records("mpTexFixNormal", vtx_tex_h, HALF_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexFixNormal", *vtx_tex_h, HALF_ROW))]
-    pub tex_fix_normal: Payload,
+    #[br(args_raw = RecordCount::of("mpTexFixNormal", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexFixNormal", *vtx_tex_h))]
+    pub tex_fix_normal: Records<HalfRow>,
     #[field(name = "mpTexWindNormal", member_offset = 0x78)]
-    #[br(args_raw = PayloadSize::records("mpTexWindNormal", vtx_tex_h, HALF_ROW))]
-    #[bw(args_raw = PayloadSize::records("mpTexWindNormal", *vtx_tex_h, HALF_ROW))]
-    pub tex_wind_normal: Payload,
+    #[br(args_raw = RecordCount::of("mpTexWindNormal", vtx_tex_h))]
+    #[bw(args_raw = RecordCount::of("mpTexWindNormal", *vtx_tex_h))]
+    pub tex_wind_normal: Records<HalfRow>,
     /// `mpSoftBodyVB`'s content, after its size in bytes.
     #[field(name = "mpSoftBodyVB", member_offset = 0x88)]
-    pub soft_body_vb: SizedPayload,
+    pub soft_body_vb: SizedWords,
     /// `mVbByteIdx`: a `u32` per particle.
     #[field(name = "mVbByteIdx", member_offset = 0x90)]
-    #[br(args_raw = PayloadSize::records("mVbByteIdx", num_particles, 4))]
-    #[bw(args_raw = PayloadSize::records("mVbByteIdx", *num_particles, 4))]
-    pub vb_byte_idx: Payload,
+    #[br(args_raw = RecordCount::of("mVbByteIdx", num_particles))]
+    #[bw(args_raw = RecordCount::of("mVbByteIdx", *num_particles))]
+    pub vb_byte_idx: Records<u32>,
     /// `mVbPrimIdx`: a `u32` per particle.
     #[field(name = "mVbPrimIdx", member_offset = 0x98)]
-    #[br(args_raw = PayloadSize::records("mVbPrimIdx", num_particles, 4))]
-    #[bw(args_raw = PayloadSize::records("mVbPrimIdx", *num_particles, 4))]
-    pub vb_prim_idx: Payload,
+    #[br(args_raw = RecordCount::of("mVbPrimIdx", num_particles))]
+    #[bw(args_raw = RecordCount::of("mVbPrimIdx", *num_particles))]
+    pub vb_prim_idx: Records<u32>,
+}
+
+/// The texels in a row of a level's textures, [`TEX_W`].
+const TEXELS: usize = 32;
+
+/// A texel of a texture of 16-bit floats: four halves.
+pub type HalfTexel = Array<F16, 4>;
+/// A texel of a texture of 32-bit floats: four floats.
+pub type FloatTexel = Array<F32, 4>;
+/// A row of a texture of 16-bit floats, [`TEX_W`] texels.
+pub type HalfRow = Array<HalfTexel, TEXELS>;
+/// A row of a texture of 32-bit floats, [`TEX_W`] texels.
+pub type FloatRow = Array<FloatTexel, TEXELS>;
+
+/// A value a buffer holds: its width in bytes.
+pub trait Record {
+    /// The bytes the file holds for one.
+    const WIDTH: u64;
+}
+
+impl Record for u32 {
+    const WIDTH: u64 = 4;
+}
+
+impl Record for i32 {
+    const WIDTH: u64 = 4;
+}
+
+impl Record for F16 {
+    const WIDTH: u64 = 2;
+}
+
+impl Record for F32 {
+    const WIDTH: u64 = 4;
+}
+
+impl<T: Record, const N: usize> Record for Array<T, N> {
+    const WIDTH: u64 = T::WIDTH * N as u64;
+}
+
+/// How many values a [`Records`] holds, as the fields before it give, and its name in a
+/// refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecordCount {
+    /// The buffer's name in a refusal.
+    pub what: &'static str,
+    /// The values it holds.
+    pub count: u32,
+}
+
+impl RecordCount {
+    const fn of(what: &'static str, count: u32) -> Self {
+        Self { what, count }
+    }
+}
+
+/// A buffer a load copies whole: as many values as the fields before it give, a count past
+/// the end of the file refused, and a list of another length not written.
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[serde(transparent)]
+pub struct Records<T>(pub Vec<T>);
+
+impl<T> BinRead for Records<T>
+where
+    T: Record + for<'a> BinRead<Args<'a> = ()>,
+{
+    type Args<'a> = RecordCount;
+
+    fn read_options<R: Read + Seek>(
+        reader: &mut R,
+        endian: Endian,
+        size: RecordCount,
+    ) -> BinResult<Self> {
+        let pos = position(reader)?;
+        let room = stream_end(reader)?.saturating_sub(pos);
+        if u64::from(size.count).saturating_mul(T::WIDTH) > room {
+            let what = size.what;
+            return Err(refused(pos, Error::Truncated { what, at: at(pos) }));
+        }
+        (0..size.count)
+            .map(|_| T::read_options(reader, endian, ()))
+            .collect::<BinResult<Vec<T>>>()
+            .map(Self)
+    }
+}
+
+impl<T> BinWrite for Records<T>
+where
+    T: for<'a> BinWrite<Args<'a> = ()>,
+{
+    type Args<'a> = RecordCount;
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        size: RecordCount,
+    ) -> BinResult<()> {
+        if u32::try_from(self.0.len()).ok() != Some(size.count) {
+            let pos = position(writer)?;
+            return Err(refused(
+                pos,
+                Error::Invalid {
+                    what: size.what,
+                    why: "its length is not the one the fields before it give",
+                },
+            ));
+        }
+        self.0
+            .iter()
+            .try_for_each(|value| value.write_options(writer, endian, ()))
+    }
+}
+
+impl<T> FieldType for Records<T> {
+    fn kind(_: ReadContext) -> &'static str {
+        "records"
+    }
+
+    fn width(_: ReadContext) -> Option<usize> {
+        None
+    }
+}
+
+/// A buffer a load copies whole after its size in bytes, kept as 32-bit words: the size, then
+/// a quarter as many words. The writer computes the size from the words it holds.
+#[model]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct SizedWords(pub Vec<u32>);
+
+/// The soft body buffer's size, in a refusal.
+const SOFT_BODY_SIZE: &str = "mpSoftBodyVB's size";
+
+impl BinRead for SizedWords {
+    type Args<'a> = ();
+
+    fn read_options<R: Read + Seek>(reader: &mut R, endian: Endian, (): ()) -> BinResult<Self> {
+        let pos = position(reader)?;
+        let size = u32::read_options(reader, endian, ())?;
+        if size % 4 != 0 {
+            return Err(refused(
+                pos,
+                Error::Invalid {
+                    what: SOFT_BODY_SIZE,
+                    why: "it is not a whole count of 32-bit words",
+                },
+            ));
+        }
+        let words =
+            Records::<u32>::read_options(reader, endian, RecordCount::of(SOFT_BODY_SIZE, size / 4))
+                .map_err(|_| {
+                    refused(
+                        pos,
+                        Error::Truncated {
+                            what: SOFT_BODY_SIZE,
+                            at: at(pos),
+                        },
+                    )
+                })?;
+        Ok(Self(words.0))
+    }
+}
+
+impl BinWrite for SizedWords {
+    type Args<'a> = ();
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        (): (),
+    ) -> BinResult<()> {
+        let pos = position(writer)?;
+        let size = self
+            .0
+            .len()
+            .checked_mul(4)
+            .and_then(|size| u32::try_from(size).ok())
+            .ok_or_else(|| {
+                refused(
+                    pos,
+                    Error::Overflow {
+                        what: SOFT_BODY_SIZE,
+                    },
+                )
+            })?;
+        size.write_options(writer, endian, ())?;
+        self.0
+            .iter()
+            .try_for_each(|word| word.write_options(writer, endian, ()))
+    }
+}
+
+impl FieldType for SizedWords {
+    fn kind(_: ReadContext) -> &'static str {
+        "u32 size, then size / 4 u32s"
+    }
+
+    fn width(_: ReadContext) -> Option<usize> {
+        None
+    }
+}
+
+/// `pos` as a byte offset in an [`Error`].
+fn at(pos: u64) -> usize {
+    usize::try_from(pos).unwrap_or(usize::MAX)
 }

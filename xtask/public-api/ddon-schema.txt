@@ -1513,16 +1513,16 @@ pub fn ddon_schema::deform_weight_map::DeformWeightMap::parse(&[u8], &ddon_schem
 pub fn ddon_schema::deform_weight_map::DeformWeightMap::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
 pub struct ddon_schema::deform_weight_map::Lod
 pub ddon_schema::deform_weight_map::Lod::num_particles: u32
-pub ddon_schema::deform_weight_map::Lod::soft_body_vb: ddon_schema_api::core::payload::SizedPayload
-pub ddon_schema::deform_weight_map::Lod::tex_batch_vtx: [ddon_schema_api::core::payload::Payload; 8]
-pub ddon_schema::deform_weight_map::Lod::tex_fix_joint: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::tex_fix_normal: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::tex_fix_prim_vtx: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::tex_fix_weight: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::tex_init: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::tex_wind_normal: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::vb_byte_idx: ddon_schema_api::core::payload::Payload
-pub ddon_schema::deform_weight_map::Lod::vb_prim_idx: ddon_schema_api::core::payload::Payload
+pub ddon_schema::deform_weight_map::Lod::soft_body_vb: ddon_schema::deform_weight_map::SizedWords
+pub ddon_schema::deform_weight_map::Lod::tex_batch_vtx: [ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::HalfRow>; 8]
+pub ddon_schema::deform_weight_map::Lod::tex_fix_joint: ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::FloatRow>
+pub ddon_schema::deform_weight_map::Lod::tex_fix_normal: ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::HalfRow>
+pub ddon_schema::deform_weight_map::Lod::tex_fix_prim_vtx: ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::HalfRow>
+pub ddon_schema::deform_weight_map::Lod::tex_fix_weight: ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::FloatRow>
+pub ddon_schema::deform_weight_map::Lod::tex_init: ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::HalfRow>
+pub ddon_schema::deform_weight_map::Lod::tex_wind_normal: ddon_schema::deform_weight_map::Records<ddon_schema::deform_weight_map::HalfRow>
+pub ddon_schema::deform_weight_map::Lod::vb_byte_idx: ddon_schema::deform_weight_map::Records<u32>
+pub ddon_schema::deform_weight_map::Lod::vb_prim_idx: ddon_schema::deform_weight_map::Records<u32>
 pub ddon_schema::deform_weight_map::Lod::vtx_tex_h: u32
 pub ddon_schema::deform_weight_map::Lod::wind_barycentric_idx: u32
 impl binrw::meta::ReadEndian for ddon_schema::deform_weight_map::Lod
@@ -1531,6 +1531,29 @@ impl binrw::meta::WriteEndian for ddon_schema::deform_weight_map::Lod
 pub const ddon_schema::deform_weight_map::Lod::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::deform_weight_map::Lod
 pub fn ddon_schema::deform_weight_map::Lod::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::deform_weight_map::RecordCount
+pub ddon_schema::deform_weight_map::RecordCount::count: u32
+pub ddon_schema::deform_weight_map::RecordCount::what: &'static str
+pub struct ddon_schema::deform_weight_map::Records<T>(pub alloc::vec::Vec<T>)
+impl<T> binrw::binread::BinRead for ddon_schema::deform_weight_map::Records<T> where T: ddon_schema::deform_weight_map::Record + for<'a> binrw::binread::BinRead<Args<'a> = ()>
+pub type ddon_schema::deform_weight_map::Records<T>::Args<'a> = ddon_schema::deform_weight_map::RecordCount
+pub fn ddon_schema::deform_weight_map::Records<T>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema::deform_weight_map::RecordCount) -> binrw::BinResult<Self>
+impl<T> binrw::binwrite::BinWrite for ddon_schema::deform_weight_map::Records<T> where T: for<'a> binrw::binwrite::BinWrite<Args<'a> = ()>
+pub type ddon_schema::deform_weight_map::Records<T>::Args<'a> = ddon_schema::deform_weight_map::RecordCount
+pub fn ddon_schema::deform_weight_map::Records<T>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema::deform_weight_map::RecordCount) -> binrw::BinResult<()>
+impl<T> ddon_schema_api::core::fields::FieldType for ddon_schema::deform_weight_map::Records<T>
+pub fn ddon_schema::deform_weight_map::Records<T>::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::deform_weight_map::Records<T>::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::deform_weight_map::SizedWords(pub alloc::vec::Vec<u32>)
+impl binrw::binread::BinRead for ddon_schema::deform_weight_map::SizedWords
+pub type ddon_schema::deform_weight_map::SizedWords::Args<'a> = ()
+pub fn ddon_schema::deform_weight_map::SizedWords::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::deform_weight_map::SizedWords
+pub type ddon_schema::deform_weight_map::SizedWords::Args<'a> = ()
+pub fn ddon_schema::deform_weight_map::SizedWords::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::fields::FieldType for ddon_schema::deform_weight_map::SizedWords
+pub fn ddon_schema::deform_weight_map::SizedWords::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::deform_weight_map::SizedWords::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
 pub struct ddon_schema::deform_weight_map::SoftBody
 pub ddon_schema::deform_weight_map::SoftBody::alpha: ddon_schema::tbl2::types::F32
 pub ddon_schema::deform_weight_map::SoftBody::approx_scr_collision: ddon_schema::tbl2::types::Bool32
@@ -1543,7 +1566,7 @@ pub ddon_schema::deform_weight_map::SoftBody::detailed_wind: ddon_schema::tbl2::
 pub ddon_schema::deform_weight_map::SoftBody::grass_wind: ddon_schema::tbl2::types::Bool32
 pub ddon_schema::deform_weight_map::SoftBody::gravity: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
 pub ddon_schema::deform_weight_map::SoftBody::image_space_collision: ddon_schema::tbl2::types::Bool32
-pub ddon_schema::deform_weight_map::SoftBody::is_sim_per_prim: ddon_schema_api::core::payload::Payload
+pub ddon_schema::deform_weight_map::SoftBody::is_sim_per_prim: ddon_schema::deform_weight_map::Records<i32>
 pub ddon_schema::deform_weight_map::SoftBody::local_only: ddon_schema::tbl2::types::Bool32
 pub ddon_schema::deform_weight_map::SoftBody::lods: alloc::vec::Vec<ddon_schema::deform_weight_map::Lod>
 pub ddon_schema::deform_weight_map::SoftBody::max_iterate: u32
@@ -1552,7 +1575,7 @@ pub ddon_schema::deform_weight_map::SoftBody::nc_global_weight: ddon_schema::tbl
 pub ddon_schema::deform_weight_map::SoftBody::num_lod: u32
 pub ddon_schema::deform_weight_map::SoftBody::prim_num: u32
 pub ddon_schema::deform_weight_map::SoftBody::pseudo_wind: ddon_schema::tbl2::types::Bool32
-pub ddon_schema::deform_weight_map::SoftBody::reduction_vertex_base: ddon_schema_api::core::payload::Payload
+pub ddon_schema::deform_weight_map::SoftBody::reduction_vertex_base: ddon_schema::deform_weight_map::Records<u32>
 pub ddon_schema::deform_weight_map::SoftBody::reset_restart: ddon_schema::tbl2::types::Bool32
 pub ddon_schema::deform_weight_map::SoftBody::sbc_filter: u32
 pub ddon_schema::deform_weight_map::SoftBody::sbc_type: u32
@@ -1560,7 +1583,7 @@ pub ddon_schema::deform_weight_map::SoftBody::scr_collision: ddon_schema::tbl2::
 pub ddon_schema::deform_weight_map::SoftBody::sim_culling: ddon_schema::tbl2::types::Bool32
 pub ddon_schema::deform_weight_map::SoftBody::soft_body_vb_stride: u32
 pub ddon_schema::deform_weight_map::SoftBody::sound_threashold: ddon_schema::tbl2::types::F32
-pub ddon_schema::deform_weight_map::SoftBody::vertex_base: ddon_schema_api::core::payload::Payload
+pub ddon_schema::deform_weight_map::SoftBody::vertex_base: ddon_schema::deform_weight_map::Records<u32>
 pub ddon_schema::deform_weight_map::SoftBody::vertex_base_num: u32
 pub ddon_schema::deform_weight_map::SoftBody::vtx_col_size: ddon_schema::tbl2::types::F32
 pub ddon_schema::deform_weight_map::SoftBody::weight_offset: ddon_schema::tbl2::types::F32
@@ -1577,6 +1600,22 @@ impl ddon_schema_api::core::fields::FieldTable for ddon_schema::deform_weight_ma
 pub fn ddon_schema::deform_weight_map::SoftBody::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub const ddon_schema::deform_weight_map::LEVEL_COUNT: ddon_schema_api::Error
 pub const ddon_schema::deform_weight_map::TEX_W: u32
+pub trait ddon_schema::deform_weight_map::Record
+pub const ddon_schema::deform_weight_map::Record::WIDTH: u64
+impl ddon_schema::deform_weight_map::Record for ddon_schema::tbl2::types::F16
+pub const ddon_schema::tbl2::types::F16::WIDTH: u64
+impl ddon_schema::deform_weight_map::Record for ddon_schema::tbl2::types::F32
+pub const ddon_schema::tbl2::types::F32::WIDTH: u64
+impl ddon_schema::deform_weight_map::Record for i32
+pub const i32::WIDTH: u64
+impl ddon_schema::deform_weight_map::Record for u32
+pub const u32::WIDTH: u64
+impl<T: ddon_schema::deform_weight_map::Record, const N: usize> ddon_schema::deform_weight_map::Record for ddon_schema::tbl2::types::Array<T, N>
+pub const ddon_schema::tbl2::types::Array<T, N>::WIDTH: u64
+pub type ddon_schema::deform_weight_map::FloatRow = ddon_schema::tbl2::types::Array<ddon_schema::deform_weight_map::FloatTexel, TEXELS>
+pub type ddon_schema::deform_weight_map::FloatTexel = ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 4>
+pub type ddon_schema::deform_weight_map::HalfRow = ddon_schema::tbl2::types::Array<ddon_schema::deform_weight_map::HalfTexel, TEXELS>
+pub type ddon_schema::deform_weight_map::HalfTexel = ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F16, 4>
 pub mod ddon_schema::document
 pub enum ddon_schema::document::DocumentError
 pub ddon_schema::document::DocumentError::Family
@@ -10147,6 +10186,8 @@ pub type ddon_schema::tbl2::types::Array<T, N>::Args<'a> = ()
 pub fn ddon_schema::tbl2::types::Array<T, N>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
 impl<T: core::default::Default + core::marker::Copy, const N: usize> core::default::Default for ddon_schema::tbl2::types::Array<T, N>
 pub fn ddon_schema::tbl2::types::Array<T, N>::default() -> Self
+impl<T: ddon_schema::deform_weight_map::Record, const N: usize> ddon_schema::deform_weight_map::Record for ddon_schema::tbl2::types::Array<T, N>
+pub const ddon_schema::tbl2::types::Array<T, N>::WIDTH: u64
 impl<T: ddon_schema_api::core::fields::FieldType, const N: usize> ddon_schema_api::core::fields::FieldType for ddon_schema::tbl2::types::Array<T, N>
 pub fn ddon_schema::tbl2::types::Array<T, N>::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
 pub fn ddon_schema::tbl2::types::Array<T, N>::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
@@ -10176,7 +10217,25 @@ pub fn ddon_schema::tbl2::types::Bool32::write_options<W: core::io::write::Write
 impl ddon_schema_api::core::fields::FieldType for ddon_schema::tbl2::types::Bool32
 pub fn ddon_schema::tbl2::types::Bool32::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
 pub fn ddon_schema::tbl2::types::Bool32::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::tbl2::types::F16(pub u16)
+impl ddon_schema::tbl2::types::F16
+pub fn ddon_schema::tbl2::types::F16::value(self) -> f32
+impl ddon_schema::deform_weight_map::Record for ddon_schema::tbl2::types::F16
+pub const ddon_schema::tbl2::types::F16::WIDTH: u64
+impl ddon_schema_api::core::fields::FieldType for ddon_schema::tbl2::types::F16
+pub fn ddon_schema::tbl2::types::F16::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::tbl2::types::F16::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+impl schemars::JsonSchema for ddon_schema::tbl2::types::F16
+pub fn ddon_schema::tbl2::types::F16::inline_schema() -> bool
+pub fn ddon_schema::tbl2::types::F16::json_schema(&mut schemars::generate::SchemaGenerator) -> schemars::schema::Schema
+pub fn ddon_schema::tbl2::types::F16::schema_name() -> alloc::borrow::Cow<'static, str>
+impl serde_core::ser::Serialize for ddon_schema::tbl2::types::F16
+pub fn ddon_schema::tbl2::types::F16::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for ddon_schema::tbl2::types::F16
+pub fn ddon_schema::tbl2::types::F16::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 pub struct ddon_schema::tbl2::types::F32(pub f32)
+impl ddon_schema::deform_weight_map::Record for ddon_schema::tbl2::types::F32
+pub const ddon_schema::tbl2::types::F32::WIDTH: u64
 impl ddon_schema_api::core::fields::FieldType for ddon_schema::tbl2::types::F32
 pub fn ddon_schema::tbl2::types::F32::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
 pub fn ddon_schema::tbl2::types::F32::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
