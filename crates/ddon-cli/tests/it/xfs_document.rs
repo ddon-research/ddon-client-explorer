@@ -198,7 +198,8 @@ fn a_vector_array_is_an_array_of_vectors() {
 /// A value with no reading here, or whose record's width is not its type's, or that does not
 /// come back as written, stays raw with its type.
 #[rstest]
-#[case::quaternion(22, 16, raw(1, &[0; 16]), json!({"$raw": {"type": 22, "count": 1, "bytes": ([0; 16])}}))]
+#[case::aabb_of_another_size(47, 16, raw(1, &[0; 16]), json!({"$raw": {"type": 47, "count": 1, "bytes": ([0; 16])}}))]
+#[case::hermite_curve_of_another_size(57, 32, raw(1, &[0; 32]), json!({"$raw": {"type": 57, "count": 1, "bytes": ([0; 32])}}))]
 #[case::rect(18, 16, raw(1, &[7; 16]), json!({"$raw": {"type": 18, "count": 1, "bytes": ([7; 16])}}))]
 #[case::wrong_width(6, 2, raw(1, &[1, 2]), json!({"$raw": {"type": 6, "count": 1, "bytes": [1, 2]}}))]
 #[case::bool_of_two(3, 1, raw(1, &[2]), json!({"$raw": {"type": 3, "count": 1, "bytes": [2]}}))]
@@ -337,4 +338,91 @@ fn a_graph_s_readability(
     assert_eq!(found.refused, refused);
     let bytes = file(graph);
     assert_eq!(imported(&document_of(&bytes)), bytes);
+}
+
+/// The floats `0.0`, `1.0`, … `count - 1` as a value's bytes.
+fn counting(count: u16) -> Vec<u8> {
+    (0..count)
+        .flat_map(|at| f32::from(at).to_le_bytes())
+        .collect()
+}
+
+/// A struct value reads as its named fields, each padding word a field of its own, and writes
+/// back as its bytes.
+#[rstest]
+#[case::aabb(47, 32, json!({"minpos": [0.0, 1.0, 2.0], "minpos_pad": 3.0, "maxpos": [4.0, 5.0, 6.0], "maxpos_pad": 7.0}))]
+#[case::sphere(45, 16, json!({"pos": [0.0, 1.0, 2.0], "r": 3.0}))]
+#[case::cylinder(49, 48, json!({"p0": [0.0, 1.0, 2.0], "p0_pad": 3.0, "p1": [4.0, 5.0, 6.0], "p1_pad": 7.0, "r": 8.0, "tail_pad": [9.0, 10.0, 11.0]}))]
+#[case::obb(48, 80, json!({
+    "coord": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0],
+    "extent": [16.0, 17.0, 18.0],
+    "extent_pad": 19.0,
+}))]
+#[case::hermite_curve(57, 64, json!({
+    "x": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
+    "y": [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0],
+}))]
+#[case::quaternion(22, 16, json!({"x": 0.0, "y": 1.0, "z": 2.0, "w": 3.0}))]
+fn a_struct_reads_as_its_fields(#[case] kind: u8, #[case] width: u16, #[case] expected: Value) {
+    let graph = round_trip(one(kind, width, raw(1, &counting(width / 4))));
+    assert_eq!(graph["root"]["v"], expected);
+}
+
+#[test]
+fn a_struct_s_non_zero_padding_comes_back() {
+    let mut bytes = counting(8);
+    bytes[12..16].copy_from_slice(&[0xff; 4]);
+    let graph = round_trip(one(47, 32, raw(1, &bytes)));
+    assert_eq!(graph["root"]["v"]["minpos_pad"], "nan:0xffffffff");
+}
+
+/// A graph of one object whose type holds `v` twice, of `kinds`, each a 4-byte value.
+fn twice(kinds: [u8; 2], values: [u32; 2]) -> Xfs {
+    let mut graph = one(kinds[0], 4, raw(1, &values[0].to_le_bytes()));
+    let second = Property {
+        kind: kinds[1],
+        ..graph.objects[0].properties[0].clone()
+    };
+    graph.objects[0].properties.push(second);
+    if let Class::Instance { properties, .. } = &mut graph.root {
+        properties.push(raw(1, &values[1].to_le_bytes()));
+    }
+    graph
+}
+
+#[test]
+fn a_name_two_properties_share_holds_their_values_in_order() {
+    let graph = round_trip(twice([6, 6], [1, 2]));
+    assert_eq!(graph["root"]["v"], json!([1, 2]));
+}
+
+#[test]
+fn an_edited_value_of_a_shared_name_is_written_at_its_place() {
+    let mut document = document_of(&file(twice([6, 6], [1, 2])));
+    graph_of(&mut document)["root"]["v"][1] = json!(5);
+    let edited = imported(&document);
+    assert_eq!(edited, file(twice([6, 6], [1, 5])));
+}
+
+#[rstest]
+#[case::one_more(json!([1, 2, 3]))]
+#[case::one_fewer(json!([1]))]
+#[case::not_a_list(json!(1))]
+fn a_shared_name_s_list_keeps_its_length(#[case] list: Value) {
+    let mut document = document_of(&file(twice([6, 6], [1, 2])));
+    graph_of(&mut document)["root"]["v"] = list;
+    let text = serde_json::to_vec(&document).expect("the document writes");
+    let error = import(&text, TextForm::Json, None, |_| {
+        Err(std::io::ErrorKind::NotFound.into())
+    })
+    .err()
+    .expect("the import refuses");
+    assert!(error.to_string().contains("holds `v` 2 times"), "{error}");
+}
+
+#[test]
+fn a_name_shared_by_two_types_keeps_the_model_s_form() {
+    let graph = twice([6, 10], [1, 2]);
+    assert_eq!(readability(&graph).refused, Some(Refusal::SharedKey));
+    assert!(round_trip(graph)["root"].get("instance").is_some());
 }

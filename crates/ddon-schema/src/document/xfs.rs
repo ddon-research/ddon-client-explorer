@@ -13,6 +13,8 @@
 //! - another place of an object, before or after it in the write order, is `{"$ref": id}`,
 //!   the id of that object, which then shows its own `$id`;
 //! - a property holding one value holds it bare, and one holding another count an array;
+//! - properties of one type that give one key are held under it as a list of their values, one
+//!   item each in the file's order; the list keeps its length, the number of those properties;
 //! - a value of a type with no reading here stays `{"$raw": {type, count, bytes}}`.
 //!
 //! Where every object's id is its place in the write order and `max_object_id` is the number
@@ -277,12 +279,22 @@ impl Writer<'_> {
         if self.plan.shown(id) {
             node.insert(ID.to_owned(), Value::from(id));
         }
+        let shared = shared(keys);
         let fields = properties.iter().zip(&record.properties).zip(keys);
         for ((values, property), key) in fields {
             let Some(value) = self.values(values, property)? else {
                 return Ok(None);
             };
-            node.insert(key.clone(), value);
+            if shared.contains_key(key.as_str()) {
+                let list = node
+                    .entry(key.clone())
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                if let Value::Array(items) = list {
+                    items.push(value);
+                }
+            } else {
+                node.insert(key.clone(), value);
+            }
         }
         Ok(Some(Value::Object(node)))
     }
@@ -403,7 +415,8 @@ impl Reader<'_> {
             return Err(format!("{at}: no type {index}"));
         };
         let records = &object_type.properties;
-        let known = records.len() + 1 + usize::from(map.contains_key(ID));
+        let distinct = keys.iter().collect::<std::collections::BTreeSet<_>>().len();
+        let known = distinct + 1 + usize::from(map.contains_key(ID));
         if map.len() != known {
             let unknown: Vec<&String> = map
                 .keys()
@@ -411,18 +424,49 @@ impl Reader<'_> {
                 .collect();
             return Err(format!("{at}: `{name}` has no property {unknown:?}"));
         }
-        let mut properties = Vec::with_capacity(records.len());
-        for (record, key) in records.iter().zip(keys) {
-            let value = map
-                .get(key)
-                .ok_or_else(|| format!("{at}: `{name}` holds its property `{key}`"))?;
-            properties.push(self.values(value, record, &format!("{at}.{key}"))?);
-        }
+        let properties = self.properties(map, records, keys, (at, name))?;
         Ok(Class::Instance {
             object,
             id,
             properties,
         })
+    }
+
+    /// An object's values, each property's from its key, a key more than one property gives
+    /// holding a list of their values in the file's order.
+    fn properties(
+        &mut self,
+        map: &Map<String, Value>,
+        records: &[Property],
+        keys: &[String],
+        (at, name): (&str, &str),
+    ) -> Result<Vec<Values>, String> {
+        let shared = shared(keys);
+        let mut properties = Vec::with_capacity(records.len());
+        let mut taken: BTreeMap<&str, usize> = BTreeMap::new();
+        for (record, key) in records.iter().zip(keys) {
+            let held = map
+                .get(key)
+                .ok_or_else(|| format!("{at}: `{name}` holds its property `{key}`"))?;
+            let (value, place) = match shared.get(key.as_str()) {
+                Some(&count) => {
+                    let items = held.as_array().filter(|items| items.len() == count).ok_or_else(|| {
+                        format!(
+                            "{at}.{key}: the file holds `{key}` {count} times, at fixed places; its list keeps {count} values"
+                        )
+                    })?;
+                    let next = taken.entry(key.as_str()).or_insert(0);
+                    let item = items
+                        .get(*next)
+                        .ok_or_else(|| format!("{at}.{key}: too few values"))?;
+                    *next += 1;
+                    (item, format!("{at}.{key}[{}]", *next - 1))
+                }
+                None => (held, format!("{at}.{key}")),
+            };
+            properties.push(self.values(value, record, &place)?);
+        }
+        Ok(properties)
     }
 
     fn values(&mut self, value: &Value, record: &Property, at: &str) -> Result<Values, String> {
@@ -511,4 +555,15 @@ impl Parse<'_> {
         from_value(self.inner.clone())
             .map_err(|error| format!("{}.{}: {error}", self.at, self.what))
     }
+}
+
+/// The keys more than one property of a type gives, each with how many: each is held as a list
+/// of its properties' values, in the file's order.
+fn shared(keys: &[String]) -> BTreeMap<&str, usize> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for key in keys {
+        *counts.entry(key.as_str()).or_insert(0) += 1;
+    }
+    counts.retain(|_, count| *count > 1);
+    counts
 }
