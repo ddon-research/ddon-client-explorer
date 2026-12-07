@@ -30,18 +30,17 @@ Selecting a file reads its bytes once and shows it in the panes.
 
 ## The panes
 
-| Pane | What it shows |
-| --- | --- |
-| **Text** | The file as its [document](../../reference/glossary.md#document) would be written, with **Copy text** to take it to the clipboard. |
-| **2D** | A texture's levels and layers, or a font's pages, over a checkerboard: **R**, **G**, **B** and **A** turn each channel on and off, **1:1** and **Fit** set the zoom, the wheel zooms and a drag pans. A font shows **Glyph boxes**; a screen (`rGUI`) is drawn at each frame of its default sequence, with a slider for the frame. |
-| **3D** | A model's or a collision's mesh. A left drag turns it; a right drag, a middle drag or Shift+left drag pans; the wheel zooms toward the cursor; W, A, S, D fly forward, left, back and right and Q and E down and up, after a click on the view or while the right button is held, Shift faster and Ctrl slower; a double-click or F frames it again. The point looked at stays within the mesh's bounds grown by its radius on each side, so the view cannot lose it, and the view's tooltip lists the controls. **Frame all** fits it to the pane, **Wireframe** and **Normal shading** change how it is drawn, and each part can show in a colour of its own. A part that is not drawn says why. |
-| **Sound** | A sound's waves, each with its rate, channels and length: **Play**, **Pause** and **Stop**, a slider for the position, and the waveform. |
-| **Fields** | The class's field table: each field's name, type, offset and width, as `fields` prints it. |
-| **Hex** | The file's bytes, a page at a time (**Previous page**, **Next page**). |
-| **Dependencies** | The resources the file names, one level at a time: open one to see what it names in turn. |
-| **Notes** | Your own notes. |
+| Pane | Shown for | What it shows |
+| --- | --- | --- |
+| **Text** | every file | The file as its [document](../../reference/glossary.md#document) would be written, with **Copy text** to take it to the clipboard. |
+| **2D** | a texture, a font or a screen (`rTexture`, `rGUIFont`, `rGUI`) | A texture's levels and layers, or a font's pages, over a checkerboard: **R**, **G**, **B** and **A** turn each channel on and off, **1:1** and **Fit** set the zoom, the wheel zooms and a drag pans. A font shows **Glyph boxes**; a screen (`rGUI`) is drawn at each frame of its default sequence, with a slider for the frame. |
+| **3D** | a model or a collision (`rModel`, `rCollision`) | A model's or a collision's mesh. A left drag turns it; a right drag, a middle drag or Shift+left drag pans; the wheel zooms toward the cursor; W, A, S, D fly forward, left, back and right and Q and E down and up, after a click on the view or while the right button is held, Shift faster and Ctrl slower; a double-click or F frames it again. The point looked at stays within the mesh's bounds grown by its radius on each side, so the view cannot lose it, and the view's tooltip lists the controls. **Frame all** fits it to the pane, **Wireframe** and **Normal shading** change how it is drawn, and each part can show in a colour of its own. A part that is not drawn says why. |
+| **Sound** | a wave, a stream or a bank (`rSoundSourceMSADPCM`, `rSoundSourceOggVorbis`, `rSoundBank`) | A sound's waves, each with its rate, channels and length: **Play**, **Pause** and **Stop**, a slider for the position, and the waveform. |
+| **Fields** | every file | The class's field table: each field's name, type, offset and width, as `fields` prints it. |
+| **Hex** | every file | The file's bytes, a page at a time (**Previous page**, **Next page**). |
+| **Dependencies** | every file | The resources the file names, one level at a time: open one to see what it names in turn. |
 
-A pane that cannot show the selected file says *Refused* and why.
+A tab shows only for the files it applies to; when a new selection hides the focused tab, the file's main tab takes the focus (3D for a mesh, 2D for a picture, Sound for a sound, Text otherwise). A pane that applies but cannot show the selected file says *Refused* and why.
 
 ## The command palette
 

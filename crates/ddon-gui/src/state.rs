@@ -210,8 +210,6 @@ pub struct State {
     pub sounds: Asked<Vec<Clip>>,
     /// The sound tab's player.
     pub player: Player,
-    /// The notes pane's text.
-    pub notes: String,
     /// The translation the Text tab names messages with.
     pub translating: Translating,
 }
@@ -265,7 +263,6 @@ impl State {
             look: Look::default(),
             sounds: Asked::No,
             player: Player::default(),
-            notes: String::new(),
             translating: Translating::None,
         })
     }

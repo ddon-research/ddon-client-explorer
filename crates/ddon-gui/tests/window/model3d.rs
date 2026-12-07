@@ -405,10 +405,6 @@ fn a_drag_turns_and_the_wheel_zooms_the_3d_view() {
 #[rstest]
 #[case::a_collision("stage/st02/st02_h00.sbc", "Each part in a colour of its own")]
 #[case::a_refusal("obj/m02/unknown.mod", "Refused: ")]
-#[case::no_mesh(
-    "obj/m02/m02.tex",
-    "No 3D view of rTexture: it shows rModel and rCollision"
-)]
 fn the_3d_tab_shows_what_each_record_has(#[case] path: &str, #[case] shown: &str) {
     let mut harness = window();
     shown_in_3d(&mut harness, path);

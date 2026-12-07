@@ -38,7 +38,6 @@ cargo run --release --locked -p ddon-gui
 - **Hex:** its decoded bytes, 4 KiB a page.
 - **Dependencies:** the resources it names, each found through the client's routes, one level
   at a time.
-- **Notes:** free text.
 
 The command palette (Ctrl+Shift+P, or Ctrl+P for paths alone) runs a command or jumps to a
 record.

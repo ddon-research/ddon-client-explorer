@@ -17,6 +17,7 @@
 //! - [`sound`]: what the sound tab plays of a wave, a stream or a bank, and its player.
 //! - [`state`]: the window's state and its jobs.
 //! - [`steer`]: what a frame of mouse and keyboard input does to the 3D tab's camera.
+//! - [`tabs`]: which content tabs a selected file shows.
 //! - [`ui`]: the window drawn.
 //! - [`view3d`]: the 3D tab drawn on the window's graphics device.
 
@@ -30,6 +31,7 @@ pub mod screen2d;
 pub mod sound;
 pub mod state;
 pub mod steer;
+pub mod tabs;
 pub mod tree;
 pub mod ui;
 mod view2d;

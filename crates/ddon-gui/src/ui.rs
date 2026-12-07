@@ -1,10 +1,11 @@
-//! The window drawn: the menu, the docked tree, content tabs and notes, the status bar and the
+//! The window drawn: the menu, the docked tree and content tabs, the status bar and the
 //! command palette. Every input widget carries an accessible name.
 
 use crate::client::BuildShown;
 use crate::content::{self, Dependency};
 use crate::palette::{self, Command, Match, Scope};
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
+use crate::tabs::{self, Family};
 use crate::tree::Row;
 use crate::view2d::{self, Upload};
 use crate::view3d::{self, Drawing};
@@ -31,8 +32,6 @@ pub enum Pane {
     Hex,
     /// The resources it names.
     Dependencies,
-    /// The user's notes.
-    Notes,
 }
 
 impl Pane {
@@ -46,7 +45,6 @@ impl Pane {
             Self::Fields => "Fields",
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
-            Self::Notes => "Notes",
         }
     }
 }
@@ -77,6 +75,9 @@ pub struct Explorer {
     request: Option<Request>,
     upload: Upload,
     drawing: Drawing,
+    /// The family the content tabs are arranged for: the selected file's, `None` with none
+    /// selected (every content tab, as the dock starts).
+    tabs_for: Option<Family>,
 }
 
 impl Explorer {
@@ -96,8 +97,7 @@ impl Explorer {
             Pane::Dependencies,
         ]);
         let surface = dock.main_surface_mut();
-        let [content, _] = surface.split_left(NodeIndex::root(), 0.35, vec![Pane::Tree]);
-        surface.split_below(content, 0.75, vec![Pane::Notes]);
+        surface.split_left(NodeIndex::root(), 0.35, vec![Pane::Tree]);
         Ok(Self {
             dock,
             state: State::new(spawn, repaint)?,
@@ -105,6 +105,7 @@ impl Explorer {
             request: None,
             upload: Upload::default(),
             drawing: Drawing::default(),
+            tabs_for: None,
         })
     }
 
@@ -138,6 +139,15 @@ impl Explorer {
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::bottom("status").show(ui, |ui| status(&mut self.state, ui));
         self.palette_window(ui);
+        let family = self
+            .state
+            .selected
+            .as_ref()
+            .map(|selected| Family::of(selected.entry.class));
+        if self.tabs_for != family {
+            tabs::arrange(&mut self.dock, family);
+            self.tabs_for = family;
+        }
         let mut viewer = Viewer {
             state: &mut self.state,
             upload: &mut self.upload,
@@ -346,10 +356,6 @@ impl TabViewer for Viewer<'_> {
             Pane::Fields => fields(self.state, ui),
             Pane::Hex => hex(self.state, ui),
             Pane::Dependencies => dependencies(self.state, ui),
-            Pane::Notes => {
-                ui.add(TextEdit::multiline(&mut self.state.notes).desired_width(f32::INFINITY))
-                    .accessible_name("Notes");
-            }
         }
     }
 }
