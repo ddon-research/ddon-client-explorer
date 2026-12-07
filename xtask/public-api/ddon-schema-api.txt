@@ -82,6 +82,16 @@ pub const fn ddon_schema_api::core::FieldRows::new(ddon_schema_api::Layout, &'st
 pub fn ddon_schema_api::core::FieldRows::push(&mut self, &'static str, &'static str, core::option::Option<usize>, core::option::Option<usize>)
 pub fn ddon_schema_api::core::FieldRows::record<T: ddon_schema_api::core::FieldTable>(&mut self)
 pub const fn ddon_schema_api::core::FieldRows::restart(&mut self)
+pub struct ddon_schema_api::core::Fill<const N: usize, const B: u8>
+impl<const N: usize, const B: u8> binrw::binread::BinRead for ddon_schema_api::core::Fill<N, B>
+pub type ddon_schema_api::core::Fill<N, B>::Args<'a> = ()
+pub fn ddon_schema_api::core::Fill<N, B>::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ()) -> binrw::BinResult<Self>
+impl<const N: usize, const B: u8> binrw::binwrite::BinWrite for ddon_schema_api::core::Fill<N, B>
+pub type ddon_schema_api::core::Fill<N, B>::Args<'a> = ()
+pub fn ddon_schema_api::core::Fill<N, B>::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl<const N: usize, const B: u8> ddon_schema_api::core::FieldType for ddon_schema_api::core::Fill<N, B>
+pub fn ddon_schema_api::core::Fill<N, B>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Fill<N, B>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
 pub struct ddon_schema_api::core::Magic<const M: u32>
 impl<const M: u32> binrw::binread::BinRead for ddon_schema_api::core::Magic<M>
 pub type ddon_schema_api::core::Magic<M>::Args<'a> = ()
@@ -308,6 +318,9 @@ pub fn ddon_schema_api::core::Magic<M>::width(ddon_schema_api::core::ReadContext
 impl<const N: u64> ddon_schema_api::core::FieldType for ddon_schema_api::core::Align<N>
 pub fn ddon_schema_api::core::Align<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
 pub fn ddon_schema_api::core::Align<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
+impl<const N: usize, const B: u8> ddon_schema_api::core::FieldType for ddon_schema_api::core::Fill<N, B>
+pub fn ddon_schema_api::core::Fill<N, B>::kind(ddon_schema_api::core::ReadContext) -> &'static str
+pub fn ddon_schema_api::core::Fill<N, B>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>
 impl<const N: usize> ddon_schema_api::core::FieldType for ddon_schema_api::core::Ps4Zeros<N>
 pub fn ddon_schema_api::core::Ps4Zeros<N>::kind(ddon_schema_api::core::ReadContext) -> &'static str
 pub fn ddon_schema_api::core::Ps4Zeros<N>::width(ddon_schema_api::core::ReadContext) -> core::option::Option<usize>

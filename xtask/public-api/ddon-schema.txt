@@ -1312,7 +1312,8 @@ pub type ddon_schema::collision::Nodes::Args<'a> = ()
 pub fn ddon_schema::collision::Nodes::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
 pub struct ddon_schema::collision::Bvh
 pub ddon_schema::collision::Bvh::aabb: [f32; 8]
-pub ddon_schema::collision::Bvh::flags: [u8; 8]
+pub ddon_schema::collision::Bvh::flg_basic_alloced_multiple: u8
+pub ddon_schema::collision::Bvh::flg_node_outside_allocate_memory: u8
 pub ddon_schema::collision::Bvh::leaf_num: u32
 pub ddon_schema::collision::Bvh::nodes: ddon_schema::collision::Nodes
 pub ddon_schema::collision::Bvh::padding: u32
@@ -1404,7 +1405,6 @@ impl ddon_schema_api::core::fields::FieldTable for ddon_schema::collision::NodeB
 pub fn ddon_schema::collision::NodeBinaryOptimize::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::collision::NodeCommon
 pub ddon_schema::collision::NodeCommon::child_index: [u16; 2]
-pub ddon_schema::collision::NodeCommon::padding: [u8; 11]
 pub ddon_schema::collision::NodeCommon::status: u8
 impl binrw::meta::ReadEndian for ddon_schema::collision::NodeCommon
 pub const ddon_schema::collision::NodeCommon::ENDIAN: binrw::meta::EndianKind
@@ -1662,6 +1662,7 @@ pub ddon_schema::dti::ResourcePath::type_id: u32
 pub fn ddon_schema::dti::class_id(&str) -> u32
 pub fn ddon_schema::dti::class_of(u32) -> core::option::Option<ddon_schema::dti::DtiClass>
 pub fn ddon_schema::dti::extension_of(u32) -> alloc::string::String
+pub fn ddon_schema::dti::name_of(u32) -> core::option::Option<&'static str>
 pub fn ddon_schema::dti::type_id_of(&str) -> core::option::Option<u32>
 pub fn ddon_schema::dti::type_id_of_class(&str) -> core::option::Option<u32>
 pub mod ddon_schema::edit_stage
@@ -5329,11 +5330,27 @@ pub const ddon_schema::montage::ModelMontage::VERSIONS: &'static [ddon_schema_ap
 pub fn ddon_schema::montage::ModelMontage::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::montage::ModelMontage::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::montage::ModelMontage::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub struct ddon_schema::montage::BodyInfo
+pub ddon_schema::montage::BodyInfo::shake_bust: bool
+impl binrw::meta::ReadEndian for ddon_schema::montage::BodyInfo
+pub const ddon_schema::montage::BodyInfo::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::montage::BodyInfo
+pub const ddon_schema::montage::BodyInfo::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::montage::BodyInfo
+pub fn ddon_schema::montage::BodyInfo::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::montage::ExpressionInfo
+pub ddon_schema::montage::ExpressionInfo::play_expression: bool
+impl binrw::meta::ReadEndian for ddon_schema::montage::ExpressionInfo
+pub const ddon_schema::montage::ExpressionInfo::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::montage::ExpressionInfo
+pub const ddon_schema::montage::ExpressionInfo::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::montage::ExpressionInfo
+pub fn ddon_schema::montage::ExpressionInfo::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::montage::Montage
-pub ddon_schema::montage::Montage::body: alloc::vec::Vec<u8>
+pub ddon_schema::montage::Montage::body: alloc::vec::Vec<ddon_schema::montage::BodyInfo>
 pub ddon_schema::montage::Montage::color: alloc::vec::Vec<ddon_schema::montage::color::ColorInfo>
 pub ddon_schema::montage::Montage::color_num: u32
-pub ddon_schema::montage::Montage::expression: alloc::vec::Vec<u8>
+pub ddon_schema::montage::Montage::expression: alloc::vec::Vec<ddon_schema::montage::ExpressionInfo>
 pub ddon_schema::montage::Montage::hide: alloc::vec::Vec<u32>
 pub ddon_schema::montage::Montage::material_num: u32
 pub ddon_schema::montage::Montage::mindex: alloc::vec::Vec<core::option::Option<u32>>
@@ -5341,7 +5358,7 @@ pub ddon_schema::montage::Montage::model_type: u32
 pub ddon_schema::montage::Montage::montages: alloc::vec::Vec<ddon_schema::montage::parts::MontageRecord>
 pub ddon_schema::montage::Montage::other: ddon_schema::montage::OtherInfo
 pub ddon_schema::montage::Montage::parts: alloc::vec::Vec<ddon_schema::montage::parts::Part>
-pub ddon_schema::montage::Montage::se: alloc::vec::Vec<u8>
+pub ddon_schema::montage::Montage::se: alloc::vec::Vec<ddon_schema::montage::SeInfo>
 impl ddon_schema::montage::Montage
 pub fn ddon_schema::montage::Montage::color_set(&self, ddon_schema::montage::color::ItemColor, usize) -> ddon_schema::montage::color::ColorChoice
 pub fn ddon_schema::montage::Montage::colors(&self) -> alloc::vec::Vec<&[ddon_schema::montage::color::ColorInfo]>
@@ -5368,6 +5385,14 @@ pub fn ddon_schema::montage::OtherInfo::field_table(ddon_schema_api::Layout) -> 
 impl ddon_schema_api::core::fields::FieldType for ddon_schema::montage::OtherInfo
 pub fn ddon_schema::montage::OtherInfo::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
 pub fn ddon_schema::montage::OtherInfo::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::montage::SeInfo
+pub ddon_schema::montage::SeInfo::sound_type: u8
+impl binrw::meta::ReadEndian for ddon_schema::montage::SeInfo
+pub const ddon_schema::montage::SeInfo::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::montage::SeInfo
+pub const ddon_schema::montage::SeInfo::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::montage::SeInfo
+pub fn ddon_schema::montage::SeInfo::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub const ddon_schema::montage::COLOR_COUNT: ddon_schema_api::Error
 pub const fn ddon_schema::montage::per_entry(&'static str) -> ddon_schema_api::Error
 pub mod ddon_schema::montage_em
@@ -18011,7 +18036,6 @@ pub ddon_schema::tiny_chain::Chain::groups: alloc::vec::Vec<ddon_schema::tiny_ch
 pub ddon_schema::tiny_chain::Chain::id: u32
 pub ddon_schema::tiny_chain::Chain::nodes: alloc::vec::Vec<ddon_schema::tiny_chain::ChainNode>
 pub ddon_schema::tiny_chain::Chain::pri: u32
-pub ddon_schema::tiny_chain::Chain::reserved: ddon_schema::tbl2::types::Array<u8, 2>
 pub ddon_schema::tiny_chain::Chain::solve_ang_num: u8
 pub ddon_schema::tiny_chain::Chain::solve_chn_col_num: u8
 pub ddon_schema::tiny_chain::Chain::solve_mdl_col_num: u8
@@ -18037,10 +18061,8 @@ pub ddon_schema::tiny_chain::ChainGroup::friction_coef: ddon_schema::tbl2::types
 pub ddon_schema::tiny_chain::ChainGroup::gravity: ddon_schema::sky::Vector3
 pub ddon_schema::tiny_chain::ChainGroup::limit_force: ddon_schema::tbl2::types::F32
 pub ddon_schema::tiny_chain::ChainGroup::node_num: u32
-pub ddon_schema::tiny_chain::ChainGroup::padding: ddon_schema::tbl2::types::Array<u8, 12>
 pub ddon_schema::tiny_chain::ChainGroup::reflect_coef: ddon_schema::tbl2::types::F32
 pub ddon_schema::tiny_chain::ChainGroup::spring_coef: ddon_schema::tbl2::types::F32
-pub ddon_schema::tiny_chain::ChainGroup::tail: ddon_schema::tbl2::types::Array<u8, 4>
 pub ddon_schema::tiny_chain::ChainGroup::trans_force_coef: ddon_schema::tbl2::types::F32
 pub ddon_schema::tiny_chain::ChainGroup::wind_coef: ddon_schema::tbl2::types::F32
 impl binrw::meta::ReadEndian for ddon_schema::tiny_chain::ChainGroup
@@ -18058,13 +18080,11 @@ pub ddon_schema::tiny_chain::ChainNode::attr: u8
 pub ddon_schema::tiny_chain::ChainNode::elastic_coef: ddon_schema::tbl2::types::F32
 pub ddon_schema::tiny_chain::ChainNode::joint_no: u8
 pub ddon_schema::tiny_chain::ChainNode::mass: ddon_schema::tbl2::types::F32
-pub ddon_schema::tiny_chain::ChainNode::padding: ddon_schema::tbl2::types::Array<u8, 4>
 pub ddon_schema::tiny_chain::ChainNode::r: ddon_schema::tbl2::types::F32
 pub ddon_schema::tiny_chain::ChainNode::ref_jnt_no: u8
 pub ddon_schema::tiny_chain::ChainNode::rot_mode: u8
 pub ddon_schema::tiny_chain::ChainNode::shape_object: u8
 pub ddon_schema::tiny_chain::ChainNode::shape_scroll: u8
-pub ddon_schema::tiny_chain::ChainNode::tail: ddon_schema::tbl2::types::Array<u8, 4>
 impl binrw::meta::ReadEndian for ddon_schema::tiny_chain::ChainNode
 pub const ddon_schema::tiny_chain::ChainNode::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::tiny_chain::ChainNode
@@ -18198,6 +18218,16 @@ pub fn ddon_schema::xfs::Class::read_options<R: alloc::io::read::Read + core::io
 impl binrw::binwrite::BinWrite for ddon_schema::xfs::Class
 pub type ddon_schema::xfs::Class::Args<'a> = ddon_schema::xfs::Root<'a>
 pub fn ddon_schema::xfs::Class::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ddon_schema::xfs::Root<'_>) -> binrw::BinResult<()>
+pub enum ddon_schema::xfs::Refusal
+pub ddon_schema::xfs::Refusal::NoTarget
+pub ddon_schema::xfs::Refusal::NoType
+pub ddon_schema::xfs::Refusal::PropertyCount
+pub ddon_schema::xfs::Refusal::SharedClass
+pub ddon_schema::xfs::Refusal::SharedId
+pub ddon_schema::xfs::Refusal::SharedKey
+pub ddon_schema::xfs::Refusal::TargetType
+impl ddon_schema::xfs::Refusal
+pub const fn ddon_schema::xfs::Refusal::name(self) -> &'static str
 pub enum ddon_schema::xfs::Values
 pub ddon_schema::xfs::Values::Classes(alloc::vec::Vec<ddon_schema::xfs::Class>)
 pub ddon_schema::xfs::Values::Custom(alloc::vec::Vec<alloc::vec::Vec<ddon_schema_api::Text>>)
@@ -18378,6 +18408,9 @@ pub const ddon_schema::xfs::QuestList::VERSIONS: &'static [ddon_schema_api::buil
 pub fn ddon_schema::xfs::QuestList::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::QuestList::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::QuestList::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub struct ddon_schema::xfs::Readability
+pub ddon_schema::xfs::Readability::raw: alloc::collections::btree::map::BTreeMap<u8, usize>
+pub ddon_schema::xfs::Readability::refused: core::option::Option<ddon_schema::xfs::Refusal>
 pub struct ddon_schema::xfs::Root<'a>
 pub ddon_schema::xfs::Root::ctx: ddon_schema_api::core::binary::ReadContext
 pub ddon_schema::xfs::Root::objects: &'a [ddon_schema::xfs::ObjectType]
@@ -18520,6 +18553,8 @@ pub fn ddon_schema::xfs::Xfs::kind(ddon_schema_api::core::binary::ReadContext) -
 pub fn ddon_schema::xfs::Xfs::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
 pub const ddon_schema::xfs::MAGIC: u32
 pub const ddon_schema::xfs::MAJOR_VERSION: u16
+pub fn ddon_schema::xfs::readability(&ddon_schema::xfs::Xfs) -> ddon_schema::xfs::Readability
+pub fn ddon_schema::xfs::readability_of(&[u8], ddon_schema_api::Layout) -> core::result::Result<core::option::Option<ddon_schema::xfs::Readability>, ddon_schema_api::Error>
 pub mod ddon_schema::zone
 pub enum ddon_schema::zone::Cells
 pub ddon_schema::zone::Cells::Dynamic(alloc::vec::Vec<alloc::vec::Vec<u32>>)

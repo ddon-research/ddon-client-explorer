@@ -9,20 +9,19 @@
 //! (`u32`), `mFrequencyFactor` (`f32`) and `mHighPrecisionMode`, `mAdjustPosition`,
 //! `mAdjustNormalTangent` and `mUseWorldPosition` (one byte each). The class has no save.
 //!
-//! Both buffers are kept as bytes. The writer computes the vertex buffer's size from the
-//! bytes it holds, and refuses primitive records whose length is not 64 bytes per primitive.
+//! The vertex buffer is kept as bytes; the writer computes its size from the bytes it holds
+//! and the primitive count from the records.
 //! No value is a pointer, so the PC and PS4 layouts are the same bytes.
 
+use crate::Error;
 use crate::core::model;
-use crate::core::{FieldTable, Payload, PayloadSize, Ps4Route, Rest, SizedPayload, resource};
+use crate::core::{FieldTable, Fill, Ps4Route, Rest, SizedPayload, count, resource};
+use crate::sky::Vector3;
 use crate::tbl2::types::F32;
 use binrw::binrw;
 
 /// The width of an `rSwingModel::PRIMITIVE_QUANT_INFO` in memory and in the file.
 pub const QUANT_INFO_WIDTH: u32 = 0x40;
-
-/// The primitive records' name in a refusal.
-const QUANT_INFO: &str = "the primitive quantization records";
 
 /// A swing model file: the magic, then the version that selects its layout.
 #[resource(
@@ -54,16 +53,20 @@ pub struct Swing {
     /// kept as the file holds it.
     #[field(name = "dummy")]
     pub dummy: u16,
-    /// The number of primitives, each with a record in `mpPrimQuantInfo`.
+    /// The number of primitives, each with a record in `mpPrimQuantInfo`: the records'.
     #[field(name = "prim_count")]
-    pub prim_count: u32,
-    /// `mpPrimQuantInfo`: a `PRIMITIVE_QUANT_INFO` per primitive, each `quant_scale`
-    /// (`MtVector3` at 0x0), `vertex_base` (`u32` at 0x10), `quant_offset` (`MtVector3` at
-    /// 0x20) and a word of bit fields at 0x30.
-    #[field(name = "mpPrimQuantInfo", member_offset = 0x70)]
-    #[br(args_raw = PayloadSize::records(QUANT_INFO, prim_count, QUANT_INFO_WIDTH))]
-    #[bw(args_raw = PayloadSize::records(QUANT_INFO, *prim_count, QUANT_INFO_WIDTH))]
-    pub prim_quant_info: Payload,
+    #[br(temp)]
+    #[bw(try_calc = count(prim_quant_info.len(), "prim_count"))]
+    prim_count: u32,
+    /// `mpPrimQuantInfo`: a `PRIMITIVE_QUANT_INFO` per primitive.
+    #[field(
+        name = "mpPrimQuantInfo",
+        kind = "PRIMITIVE_QUANT_INFO[prim_count]",
+        member_offset = 0x70,
+        elements
+    )]
+    #[br(count = prim_count)]
+    pub prim_quant_info: Vec<QuantInfo>,
     /// `mpVertexBuffer`'s content, after its size in bytes.
     #[field(name = "mpVertexBuffer", member_offset = 0x78)]
     pub vertices: SizedPayload,
@@ -83,4 +86,103 @@ pub struct Swing {
     /// `mUseWorldPosition`: the byte as the file holds it.
     #[field(name = "mUseWorldPosition", kind = "bool", member_offset = 0x83)]
     pub use_world_position: u8,
+}
+
+/// `rSwingModel::PRIMITIVE_QUANT_INFO`, 64 bytes as memory holds it: a primitive's swing
+/// stream and the dequantization its vertex shader takes.
+///
+/// The draw (`0x1592390`, `0x15928E0`, `0x1593140` in the PC client) reads: `quant_scale`'s and
+/// `quant_offset`'s x, y and z into vertex shader constants; `vertex_base` as the swing
+/// stream's offset in the vertex buffer; the word at 0x30's byte 2 as that stream's vertex
+/// stride, 0 leaving the primitive unswung; and bits 24, 25 and 27 of the word to pick the
+/// shader states and constants. Bits 0 to 15, 26 and 28 to 31 are read by no code of the draw
+/// and are kept as the file holds them. The bytes after `vertex_base` and after the word hold
+/// the fill 0xCD in all 412 swm files of the client (206 loose, 206 archive entries): the writer
+/// writes it and a file with another byte is refused. Each vector's w is zero in all 412.
+#[derive(FieldTable)]
+#[field_table(record = "rSwingModel::PRIMITIVE_QUANT_INFO")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one bit of the word at 0x30 that the draw reads"
+)]
+pub struct QuantInfo {
+    #[field(name = "quant_scale", kind = "MtVector3", member_offset = 0)]
+    pub quant_scale: Vector3,
+    /// The swing stream's offset in the vertex buffer, in bytes.
+    #[field(name = "vertex_base", member_offset = 0x10)]
+    pub vertex_base: u32,
+    #[field(name = "padding", member_offset = 0x14)]
+    #[br(temp)]
+    #[bw(calc = Fill)]
+    padding: Fill<12, 0xCD>,
+    #[field(name = "quant_offset", kind = "MtVector3", member_offset = 0x20)]
+    pub quant_offset: Vector3,
+    #[field(
+        bits = "low:16, stride:8, default_constants:1, swing_shader:1, bit26:1, shader_variant:1, high:4",
+        member_offset = 0x30
+    )]
+    #[br(temp)]
+    #[bw(try_calc = pack_word(*low, *stride, [*default_constants, *swing_shader, *bit26, *shader_variant], *high))]
+    word: u32,
+    /// Bits 0 to 15 of the word, which the draw does not read.
+    #[field(skip)]
+    #[br(calc = u16::from_le_bytes([word.to_le_bytes()[0], word.to_le_bytes()[1]]))]
+    #[bw(ignore)]
+    pub low: u16,
+    /// Bits 16 to 23: the swing stream's vertex stride in bytes; 0 draws the primitive unswung.
+    #[field(skip)]
+    #[br(calc = word.to_le_bytes()[2])]
+    #[bw(ignore)]
+    pub stride: u8,
+    /// Bit 24: the swing's vertex shader constants are the fixed defaults rather than the
+    /// model's transform and `mFrequencyFactor` (`0x15928E0`).
+    #[field(skip)]
+    #[br(calc = word & (1 << 24) != 0)]
+    #[bw(ignore)]
+    pub default_constants: bool,
+    /// Bit 25: the swing's shader states are set; clear, the unswung ones (`0x1593140`).
+    #[field(skip)]
+    #[br(calc = word & (1 << 25) != 0)]
+    #[bw(ignore)]
+    pub swing_shader: bool,
+    /// Bit 26, passed to the shader state choice (`0x1593140`), which does not read it.
+    #[field(skip)]
+    #[br(calc = word & (1 << 26) != 0)]
+    #[bw(ignore)]
+    pub bit26: bool,
+    /// Bit 27: with `swing_shader`, the second of the swing's two shader states
+    /// (`0x1593140`).
+    #[field(skip)]
+    #[br(calc = word & (1 << 27) != 0)]
+    #[bw(ignore)]
+    pub shader_variant: bool,
+    /// Bits 28 to 31, which the draw does not read: 0xC in all 412 files of the client.
+    #[field(skip)]
+    #[br(calc = word.to_le_bytes()[3] >> 4)]
+    #[bw(ignore)]
+    pub high: u8,
+    #[field(name = "tail", member_offset = 0x34)]
+    #[br(temp)]
+    #[bw(calc = Fill)]
+    tail: Fill<12, 0xCD>,
+}
+
+/// The word at 0x30 from its bit fields: `low`, `stride`, bits 24 to 27 in order, then `high`,
+/// refused when it does not fit its 4 bits.
+fn pack_word(low: u16, stride: u8, bits: [bool; 4], high: u8) -> Result<u32, Error> {
+    if high > 0xf {
+        return Err(Error::Overflow {
+            what: "PRIMITIVE_QUANT_INFO's high bits",
+        });
+    }
+    let flags = bits
+        .iter()
+        .rev()
+        .fold(high, |flags, bit| flags << 1 | u8::from(*bit));
+    let [low0, low1] = low.to_le_bytes();
+    Ok(u32::from_le_bytes([low0, low1, stride, flags]))
 }

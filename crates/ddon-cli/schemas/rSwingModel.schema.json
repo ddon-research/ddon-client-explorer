@@ -197,10 +197,101 @@
       ],
       "type": "object"
     },
-    "Payload": {
-      "contentEncoding": "base64",
-      "description": "A buffer a load copies whole from the stream: its bytes as the file holds them, with no\nfield of it read here. Its length comes from the fields before it ([`PayloadSize`]).",
-      "type": "string"
+    "QuantInfo": {
+      "additionalProperties": false,
+      "description": "`rSwingModel::PRIMITIVE_QUANT_INFO`, 64 bytes as memory holds it: a primitive's swing\nstream and the dequantization its vertex shader takes.\n\nThe draw (`0x1592390`, `0x15928E0`, `0x1593140` in the PC client) reads: `quant_scale`'s and\n`quant_offset`'s x, y and z into vertex shader constants; `vertex_base` as the swing\nstream's offset in the vertex buffer; the word at 0x30's byte 2 as that stream's vertex\nstride, 0 leaving the primitive unswung; and bits 24, 25 and 27 of the word to pick the\nshader states and constants. Bits 0 to 15, 26 and 28 to 31 are read by no code of the draw\nand are kept as the file holds them. The bytes after `vertex_base` and after the word hold\nthe fill 0xCD in all 412 swm files of the client (206 loose, 206 archive entries): the writer\nwrites it and a file with another byte is refused. Each vector's w is zero in all 412.",
+      "properties": {
+        "bit26": {
+          "description": "Bit 26, passed to the shader state choice (`0x1593140`), which does not read it.",
+          "type": "boolean"
+        },
+        "default_constants": {
+          "description": "Bit 24: the swing's vertex shader constants are the fixed defaults rather than the\nmodel's transform and `mFrequencyFactor` (`0x15928E0`).",
+          "type": "boolean"
+        },
+        "high": {
+          "description": "Bits 28 to 31, which the draw does not read: 0xC in all 412 files of the client.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "low": {
+          "description": "Bits 0 to 15 of the word, which the draw does not read.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quant_offset": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "quant_scale": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "shader_variant": {
+          "description": "Bit 27: with `swing_shader`, the second of the swing's two shader states\n(`0x1593140`).",
+          "type": "boolean"
+        },
+        "stride": {
+          "description": "Bits 16 to 23: the swing stream's vertex stride in bytes; 0 draws the primitive unswung.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swing_shader": {
+          "description": "Bit 25: the swing's shader states are set; clear, the unswung ones (`0x1593140`).",
+          "type": "boolean"
+        },
+        "vertex_base": {
+          "description": "The swing stream's offset in the vertex buffer, in bytes.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "quant_scale",
+        "vertex_base",
+        "quant_offset",
+        "low",
+        "stride",
+        "default_constants",
+        "swing_shader",
+        "bit26",
+        "shader_variant",
+        "high"
+      ],
+      "type": "object"
     },
     "Rest": {
       "contentEncoding": "base64",
@@ -256,15 +347,12 @@
           "minimum": 0,
           "type": "integer"
         },
-        "prim_count": {
-          "description": "The number of primitives, each with a record in `mpPrimQuantInfo`.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "prim_quant_info": {
-          "$ref": "#/$defs/Payload",
-          "description": "`mpPrimQuantInfo`: a `PRIMITIVE_QUANT_INFO` per primitive, each `quant_scale`\n(`MtVector3` at 0x0), `vertex_base` (`u32` at 0x10), `quant_offset` (`MtVector3` at\n0x20) and a word of bit fields at 0x30."
+          "description": "`mpPrimQuantInfo`: a `PRIMITIVE_QUANT_INFO` per primitive.",
+          "items": {
+            "$ref": "#/$defs/QuantInfo"
+          },
+          "type": "array"
         },
         "swing_mode": {
           "format": "uint32",
@@ -285,7 +373,6 @@
       },
       "required": [
         "dummy",
-        "prim_count",
         "prim_quant_info",
         "vertices",
         "swing_mode",
