@@ -1,8 +1,9 @@
-//! rDeformWeightMap: a soft body reads and writes back with every buffer as bytes and the soft
-//! body buffer's size computed, a file of no level still holds one, a buffer past the end, a
-//! flag that is neither 0 nor 1 and a trailing byte are refused, a buffer of another length
-//! than its counts give and levels other than `mNumLOD` says are not written, and another
-//! version is kept as bytes.
+//! rDeformWeightMap: a soft body reads and writes back with every buffer as its values, each
+//! texture kind's texels in place, a half kept bit for bit through its document, and the soft
+//! body buffer's size computed; a file of no level still holds one; a buffer past the end, a
+//! soft body buffer of no whole words, a flag that is neither 0 nor 1 and a trailing byte are
+//! refused; a buffer of another length than its counts give and levels other than `mNumLOD`
+//! says are not written; and another version is kept as bytes.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -10,34 +11,54 @@
 
 use ddon_client_test::round_trip as support;
 
-use ddon_client::core::{FieldTable, Payload, Resource, Rest, SizedPayload, VersionStatus};
-use ddon_client::deform_weight_map::{DeformWeightMap, LEVEL_COUNT, Lod, SoftBody};
-use ddon_client::tbl2::types::{Array, Bool32, F32};
+use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_client::deform_weight_map::{
+    DeformWeightMap, FloatRow, HalfRow, LEVEL_COUNT, Lod, Records, SizedWords, SoftBody,
+};
+use ddon_client::tbl2::types::{Array, Bool32, F16, F32};
 use ddon_client::{Error, Layout};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
 
-fn payload(length: u32, seed: u8) -> Payload {
-    let length = usize::try_from(length).expect("a short buffer");
-    Payload((seed..=u8::MAX).cycle().take(length).collect())
+fn count(n: u32) -> usize {
+    usize::try_from(n).expect("a short buffer")
+}
+
+/// `n` words from `seed` on.
+fn words(n: u32, seed: u32) -> Records<u32> {
+    Records((seed..).take(count(n)).collect())
+}
+
+/// `rows` rows of halves, each texel's four the bits from `seed` on.
+fn half_rows(rows: u32, seed: u16) -> Records<HalfRow> {
+    let texel = |n: u16| Array([0, 1, 2, 3].map(|k| F16(seed.wrapping_add(n).wrapping_add(k))));
+    let row = Array(std::array::from_fn(|n| {
+        texel(u16::try_from(n).expect("a texel"))
+    }));
+    Records(vec![row; count(rows)])
+}
+
+/// `rows` rows of floats, each texel `seed`, a half, a quarter and an eighth.
+fn float_rows(rows: u32, seed: f32) -> Records<FloatRow> {
+    let texel = Array([seed, 0.5, 0.25, 0.125].map(F32));
+    Records(vec![Array([texel; 32]); count(rows)])
 }
 
 fn lod(particles: u32, rows: u32, soft_body: usize) -> Lod {
-    let half = rows * 32 * 8;
     Lod {
         num_particles: particles,
         vtx_tex_h: rows,
         wind_barycentric_idx: 5,
-        tex_init: payload(half, 1),
-        tex_batch_vtx: [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17].map(|n| payload(half, n)),
-        tex_fix_prim_vtx: payload(half, 2),
-        tex_fix_joint: payload(half * 2, 3),
-        tex_fix_weight: payload(half * 2, 4),
-        tex_fix_normal: payload(half, 5),
-        tex_wind_normal: payload(half, 6),
-        soft_body_vb: SizedPayload(vec![9; soft_body]),
-        vb_byte_idx: payload(particles * 4, 7),
-        vb_prim_idx: payload(particles * 4, 8),
+        tex_init: half_rows(rows, 1),
+        tex_batch_vtx: [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17].map(|n| half_rows(rows, n)),
+        tex_fix_prim_vtx: half_rows(rows, 2),
+        tex_fix_joint: float_rows(rows, 3.0),
+        tex_fix_weight: float_rows(rows, 4.0),
+        tex_fix_normal: half_rows(rows, 5),
+        tex_wind_normal: half_rows(rows, 6),
+        soft_body_vb: SizedWords(vec![9; soft_body / 4]),
+        vb_byte_idx: words(particles, 7),
+        vb_prim_idx: words(particles, 8),
     }
 }
 
@@ -80,10 +101,10 @@ fn body(num_lod: u32, lods: Vec<Lod>, vertex_bases: u32, prims: u32) -> SoftBody
         lods,
         soft_body_vb_stride: 32,
         vertex_base_num: vertex_bases,
-        vertex_base: payload(vertex_bases * 4, 0x20),
+        vertex_base: words(vertex_bases, 0x20),
         prim_num: prims,
-        is_sim_per_prim: payload(prims * 4, 0x21),
-        reduction_vertex_base: payload(prims * 4, 0x22),
+        is_sim_per_prim: Records(vec![-1; count(prims)]),
+        reduction_vertex_base: words(prims, 0x22),
     }
 }
 
@@ -132,7 +153,11 @@ fn the_writer_sizes_the_soft_body_buffer() {
 )]
 #[case::a_soft_body_buffer_past_the_end(
     |b: Vec<u8>| set_word(b, TEX_INIT + 256 * 12 + 512 * 2, 100_000),
-    Error::Truncated { what: "a buffer's size", at: TEX_INIT + 256 * 12 + 512 * 2 }
+    Error::Truncated { what: "mpSoftBodyVB's size", at: TEX_INIT + 256 * 12 + 512 * 2 }
+)]
+#[case::a_soft_body_buffer_of_no_whole_words(
+    |b: Vec<u8>| set_word(b, TEX_INIT + 256 * 12 + 512 * 2, 6),
+    Error::Invalid { what: "mpSoftBodyVB's size", why: "it is not a whole count of 32-bit words" }
 )]
 #[case::a_trailing_byte(
     |mut b: Vec<u8>| { b.push(0); b },
@@ -161,9 +186,9 @@ fn levels_other_than_the_count_says_are_not_written(#[case] num_lod: u32, #[case
 }
 
 #[rstest]
-#[case::a_texture(|body: &mut SoftBody| body.lods[0].tex_fix_joint.0.push(0), "mpTexFixJoint")]
+#[case::a_texture(|body: &mut SoftBody| { body.lods[0].tex_fix_joint.0.pop(); }, "mpTexFixJoint")]
 #[case::a_batch_texture(|body: &mut SoftBody| body.lods[0].tex_batch_vtx[7].0.clear(), "mpTexBatchVtx")]
-#[case::particle_indices(|body: &mut SoftBody| body.lods[0].vb_prim_idx.0.truncate(3), "mVbPrimIdx")]
+#[case::particle_indices(|body: &mut SoftBody| body.lods[0].vb_prim_idx.0.clear(), "mVbPrimIdx")]
 #[case::vertex_bases(|body: &mut SoftBody| body.vertex_base.0.push(0), "mpVertexBase")]
 #[case::primitive_flags(|body: &mut SoftBody| body.is_sim_per_prim.0.clear(), "mpIsSimPerPrim")]
 fn a_buffer_of_another_length_is_not_written(
@@ -212,4 +237,76 @@ fn the_field_table_names_each_member(
 ) {
     let rows = DeformWeightMap::field_table(Layout::Pc);
     assert_eq!(row(&rows, record, name).member_offset, member_offset);
+}
+
+/// The offset of the first level's texture `n`, counting the eight batch textures each.
+const fn texture_at(n: usize) -> usize {
+    let halves_before = if n < 10 { n } else { 10 + n.saturating_sub(12) };
+    let floats_before = if n < 12 { n.saturating_sub(10) } else { 2 };
+    TEX_INIT + 256 * halves_before + 512 * floats_before
+}
+
+#[rstest]
+#[case::init_halves(texture_at(0), &[1, 0, 2, 0, 3, 0, 4, 0])]
+#[case::a_batch_texture_s_halves(texture_at(1), &[0x10, 0, 0x11, 0, 0x12, 0, 0x13, 0])]
+#[case::fix_prim_vtx_halves(texture_at(9), &[2, 0, 3, 0, 4, 0, 5, 0])]
+#[case::fix_joint_floats(texture_at(10), &[0, 0, 0x40, 0x40, 0, 0, 0, 0x3f])]
+#[case::fix_weight_floats(texture_at(11), &[0, 0, 0x80, 0x40, 0, 0, 0, 0x3f])]
+#[case::fix_normal_halves(texture_at(12), &[5, 0, 6, 0, 7, 0, 8, 0])]
+#[case::wind_normal_halves(texture_at(13), &[6, 0, 7, 0, 8, 0, 9, 0])]
+fn a_row_of_each_texture_kind_writes_its_texels_in_place(
+    #[case] at: usize,
+    #[case] first_texel: &[u8],
+) {
+    let model = soft_body(1, vec![lod(1, 1, 16)], 1, 1);
+    let bytes = round_trip(&model);
+    assert_eq!(&bytes[at..at + first_texel.len()], first_texel);
+}
+
+/// The model of a file whose first texture's first half is `bits`.
+fn with_first_half(bits: u16) -> (DeformWeightMap, Vec<u8>) {
+    let mut bytes = soft_body(1, vec![lod(1, 1, 16)], 1, 1)
+        .write(Layout::Pc)
+        .expect("writes");
+    bytes[TEX_INIT..TEX_INIT + 2].copy_from_slice(&bits.to_le_bytes());
+    let model = DeformWeightMap::read(&bytes, Layout::Pc).expect("reads");
+    (model, bytes)
+}
+
+fn first_half(model: &DeformWeightMap) -> Option<F16> {
+    match model {
+        DeformWeightMap::V53(body) => body.lods[0].tex_init.0[0].0[0].0.first().copied(),
+        DeformWeightMap::Unknown { .. } => None,
+    }
+}
+
+#[rstest]
+#[case::a_quiet_nan(0x7e00, "\"nan:0x7e00\"")]
+#[case::a_signalling_nan_s_payload(0x7c01, "\"nan:0x7c01\"")]
+#[case::a_negative_nan_s_payload(0xfd55, "\"nan:0xfd55\"")]
+#[case::an_infinity(0x7c00, "\"inf\"")]
+#[case::negative_zero(0x8000, "-0.0")]
+#[case::the_least_subnormal(0x0001, "5.9604645e-8")]
+#[case::the_greatest_half(0x7bff, "65504.0")]
+fn a_half_is_kept_bit_for_bit_through_its_document(#[case] bits: u16, #[case] json: &str) {
+    let (model, bytes) = with_first_half(bits);
+    assert_eq!(first_half(&model), Some(F16(bits)));
+    assert_eq!(serde_json::to_string(&F16(bits)).expect("serializes"), json);
+    let document = serde_json::to_value(&model).expect("serializes");
+    let back: DeformWeightMap = serde_json::from_value(document).expect("and back");
+    assert_eq!(back.write(Layout::Pc), Ok(bytes));
+}
+
+#[rstest]
+#[case::a_value_held_exactly("0.5", Some(0x3800))]
+#[case::the_nearest_half("0.1", Some(0x2e66))]
+#[case::the_greatest_half("65504", Some(0x7bff))]
+#[case::past_the_range("65520", None)]
+#[case::past_the_range_negative("-1e10", None)]
+#[case::an_infinity_s_spelling("\"-inf\"", Some(0xfc00))]
+#[case::an_infinity_s_bits_as_a_nan("\"nan:0x7c00\"", None)]
+#[case::a_nan_of_three_digits("\"nan:0x7e0\"", None)]
+#[case::another_spelling("\"half\"", None)]
+fn a_half_reads_from_a_number_or_its_spelling(#[case] json: &str, #[case] bits: Option<u16>) {
+    assert_eq!(serde_json::from_str::<F16>(json).ok(), bits.map(F16));
 }
