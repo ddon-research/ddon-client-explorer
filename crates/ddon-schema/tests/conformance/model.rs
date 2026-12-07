@@ -8,7 +8,7 @@ use ddon_schema::Layout;
 use ddon_schema::core::Resource;
 use ddon_schema::deform_weight_map::DeformWeightMap;
 use ddon_schema::model::ModelFile;
-use ddon_schema::swing_model::SwingModel;
+use ddon_schema::swing_model::{SwingModel, SwingVertices};
 
 pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
     versioned: &[
@@ -72,12 +72,16 @@ fn a_swing_model_gives_its_buffers_and_writes_back() {
         SwingModel::V3805(swing) => Some((
             swing.dummy,
             swing.prim_quant_info.len(),
-            swing.vertices.0.len(),
+            match &swing.vertices {
+                SwingVertices::Standard(vertices) => vertices.len(),
+                SwingVertices::HighPrecision(_) => 0,
+            },
             swing.swing_mode,
         )),
         SwingModel::Unknown { .. } => None,
     };
-    // The header's dummy, the primitives, the vertex buffer's bytes and the swing mode.
-    assert_eq!(buffers, Some((0, 6, 11820, 3)));
+    // The header's dummy, the primitives, the vertex buffer's standard vertices (11820 bytes)
+    // and the swing mode.
+    assert_eq!(buffers, Some((0, 6, 2955, 3)));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

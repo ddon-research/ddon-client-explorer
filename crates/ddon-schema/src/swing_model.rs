@@ -9,8 +9,14 @@
 //! (`u32`), `mFrequencyFactor` (`f32`) and `mHighPrecisionMode`, `mAdjustPosition`,
 //! `mAdjustNormalTangent` and `mUseWorldPosition` (one byte each). The class has no save.
 //!
-//! The vertex buffer is kept as bytes; the writer computes its size from the bytes it holds
-//! and the primitive count from the records.
+//! The vertex buffer holds the swing streams' vertices in the shader package's input layout
+//! for `mHighPrecisionMode`: `IASwing` where it is 0 (4 bytes a vertex: `SWING_ORIGIN`, three
+//! `IEF_U8N` at 0, and `SWING_WEIGHT`, one `IEF_U8N` at 3), `IASwingHighPrecision` otherwise
+//! (8 bytes: three `IEF_S16N` at 0 and one at 6). The load reads the buffer before the mode, so
+//! the reader takes its bytes first and its vertices once the mode is read; a size that is not
+//! a whole number of vertices is refused. The writer computes the buffer's size from the
+//! vertices and the primitive count from the records, and refuses vertices of the layout the
+//! mode does not name.
 //! No value is a pointer, so the PC and PS4 layouts are the same bytes.
 
 use crate::Error;
@@ -67,9 +73,11 @@ pub struct Swing {
     )]
     #[br(count = prim_count)]
     pub prim_quant_info: Vec<QuantInfo>,
-    /// `mpVertexBuffer`'s content, after its size in bytes.
+    /// `mpVertexBuffer`'s content, after its size in bytes: the vertices' bytes.
     #[field(name = "mpVertexBuffer", member_offset = 0x78)]
-    pub vertices: SizedPayload,
+    #[br(temp)]
+    #[bw(try_calc = vertices.payload(*high_precision_mode))]
+    vertex_buffer: SizedPayload,
     #[field(name = "mSwingMode", member_offset = 0x84)]
     pub swing_mode: u32,
     #[field(name = "mFrequencyFactor", member_offset = 0x88)]
@@ -86,6 +94,120 @@ pub struct Swing {
     /// `mUseWorldPosition`: the byte as the file holds it.
     #[field(name = "mUseWorldPosition", kind = "bool", member_offset = 0x83)]
     pub use_world_position: u8,
+    /// `mpVertexBuffer`'s vertices, in the layout `mHighPrecisionMode` names.
+    #[field(skip)]
+    #[br(try_calc = SwingVertices::read(&vertex_buffer.0, high_precision_mode))]
+    #[bw(ignore)]
+    pub vertices: SwingVertices,
+}
+
+/// The refusal of a vertex buffer whose size is not a whole number of vertices.
+pub const VERTEX_SIZE: Error = Error::Invalid {
+    what: "mpVertexBuffer's size",
+    why: "it is not a whole number of vertices of the layout mHighPrecisionMode names",
+};
+
+/// The refusal of vertices of the other layout than `mHighPrecisionMode` names.
+pub const VERTEX_LAYOUT: Error = Error::Invalid {
+    what: "mpVertexBuffer's vertices",
+    why: "they are not of the layout mHighPrecisionMode names",
+};
+
+/// The swing streams' vertices, in one input layout for the whole buffer.
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SwingVertices {
+    /// `IASwing`, for `mHighPrecisionMode` 0.
+    Standard(Vec<SwingVertex>),
+    /// `IASwingHighPrecision`, for another `mHighPrecisionMode`.
+    HighPrecision(Vec<SwingVertexHp>),
+}
+
+/// A vertex of `IASwing`: 4 bytes.
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SwingVertex {
+    /// `SWING_ORIGIN`: three `IEF_U8N` at 0.
+    pub origin: [U8n; 3],
+    /// `SWING_WEIGHT`: one `IEF_U8N` at 3.
+    pub weight: U8n,
+}
+
+/// A vertex of `IASwingHighPrecision`: 8 bytes.
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SwingVertexHp {
+    /// `SWING_ORIGIN`: three `IEF_S16N` at 0.
+    pub origin: [i16; 3],
+    /// `SWING_WEIGHT`: one `IEF_S16N` at 6.
+    pub weight: i16,
+}
+
+/// An `IEF_U8N` component: a `u8` the input assembler reads as the value over 255.
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct U8n(pub u8);
+
+/// `IASwing`'s stride.
+const STANDARD: usize = 4;
+/// `IASwingHighPrecision`'s stride.
+const HIGH_PRECISION: usize = 8;
+
+impl SwingVertices {
+    /// The vertices in `bytes`, in the layout `high_precision_mode` names.
+    fn read(bytes: &[u8], high_precision_mode: u8) -> Result<Self, Error> {
+        if high_precision_mode == 0 {
+            let (vertices, rest) = bytes.as_chunks::<STANDARD>();
+            if !rest.is_empty() {
+                return Err(VERTEX_SIZE);
+            }
+            let vertex = |&[x, y, z, w]: &[u8; STANDARD]| SwingVertex {
+                origin: [U8n(x), U8n(y), U8n(z)],
+                weight: U8n(w),
+            };
+            return Ok(Self::Standard(vertices.iter().map(vertex).collect()));
+        }
+        let (vertices, rest) = bytes.as_chunks::<HIGH_PRECISION>();
+        if !rest.is_empty() {
+            return Err(VERTEX_SIZE);
+        }
+        let vertex = |&[x0, x1, y0, y1, z0, z1, w0, w1]: &[u8; HIGH_PRECISION]| SwingVertexHp {
+            origin: [
+                i16::from_le_bytes([x0, x1]),
+                i16::from_le_bytes([y0, y1]),
+                i16::from_le_bytes([z0, z1]),
+            ],
+            weight: i16::from_le_bytes([w0, w1]),
+        };
+        Ok(Self::HighPrecision(vertices.iter().map(vertex).collect()))
+    }
+
+    /// The buffer's bytes, refused where the vertices are not of the layout
+    /// `high_precision_mode` names.
+    fn payload(&self, high_precision_mode: u8) -> Result<SizedPayload, Error> {
+        let bytes = match (self, high_precision_mode == 0) {
+            (Self::Standard(vertices), true) => vertices
+                .iter()
+                .flat_map(|vertex| {
+                    let [U8n(x), U8n(y), U8n(z)] = vertex.origin;
+                    [x, y, z, vertex.weight.0]
+                })
+                .collect(),
+            (Self::HighPrecision(vertices), false) => vertices
+                .iter()
+                .flat_map(|vertex| {
+                    let [x, y, z] = vertex.origin;
+                    [x, y, z, vertex.weight]
+                        .into_iter()
+                        .flat_map(i16::to_le_bytes)
+                })
+                .collect(),
+            _ => return Err(VERTEX_LAYOUT),
+        };
+        Ok(SizedPayload(bytes))
+    }
 }
 
 /// `rSwingModel::PRIMITIVE_QUANT_INFO`, 64 bytes as memory holds it: a primitive's swing
