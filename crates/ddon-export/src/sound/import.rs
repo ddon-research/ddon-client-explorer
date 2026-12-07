@@ -7,7 +7,8 @@
 //! Changed samples into a wave are encoded in the original's format: Microsoft ADPCM with the
 //! `fmt ` chunk's block size, samples per block and coefficient pairs (nanoaudio-adpcm's
 //! encoder, which keeps each block's coefficient pair with the smallest error), or 16-bit PCM
-//! as stored; every chunk but `data` is kept from the original. A stream is never re-encoded:
+//! as stored; every chunk but `data` is kept from the original, the `smpl` chunk's loops each
+//! moved to the last frame where they lie past it. A stream is never re-encoded:
 //! an Ogg file's stream is stored under the original's key, and changed samples from a WAV or
 //! FLAC file are refused.
 
@@ -15,7 +16,7 @@ use super::{AdpcmShape, DecodeError, FORMAT_ADPCM, FORMAT_PCM, Format, Pcm, Stre
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::sound_source_ogg::{CAPTURE_PATTERN, OggVorbis};
-use ddon_client::wave::Wave;
+use ddon_client::wave::{Chunk, SampleLoop, Wave};
 use nanoaudio_adpcm::{MsAdpcm, MsAdpcmCoefficients};
 use nanoaudio_core::codec::Encoder;
 
@@ -149,9 +150,7 @@ pub fn import_wave(original: &Wave, source: &Pcm) -> Result<Imported<Wave>, Impo
     if source.samples == decoded.samples {
         return Ok(Imported::Unchanged);
     }
-    let missing = |name| ImportError::Original(DecodeError::Missing(name));
-    let format = original.chunk(*b"fmt ").ok_or_else(|| missing("fmt "))?;
-    let format = Format::read(&format.data).map_err(ImportError::Original)?;
+    let format = Format::of(original).map_err(ImportError::Original)?;
     let data = match format.tag {
         FORMAT_ADPCM => adpcm(&format, &source.samples)?,
         FORMAT_PCM => source
@@ -161,14 +160,33 @@ pub fn import_wave(original: &Wave, source: &Pcm) -> Result<Imported<Wave>, Impo
             .collect(),
         tag => return Err(ImportError::Original(DecodeError::Tag(tag))),
     };
+    let frames = source.samples.len() / usize::from(source.channels.max(1));
     let mut wave = original.clone();
-    let chunk = wave
-        .chunks
-        .iter_mut()
-        .find(|chunk| chunk.id == *b"data")
-        .ok_or_else(|| missing("data"))?;
-    chunk.data = data;
+    let mut data = Some(data);
+    for chunk in &mut wave.chunks {
+        match chunk {
+            Chunk::Data { bytes } => {
+                if let Some(data) = data.take() {
+                    *bytes = data;
+                }
+            }
+            Chunk::Sampler(sampler) => within(&mut sampler.loops, frames),
+            _ => {}
+        }
+    }
+    if data.is_some() {
+        return Err(ImportError::Original(DecodeError::Missing("data")));
+    }
     Ok(Imported::Changed(wave))
+}
+
+/// `loops` with each start and end past the last of `frames` moved to it.
+fn within(loops: &mut [SampleLoop], frames: usize) {
+    let last = u32::try_from(frames.saturating_sub(1)).unwrap_or(u32::MAX);
+    for sample_loop in loops {
+        sample_loop.start = sample_loop.start.min(last);
+        sample_loop.end = sample_loop.end.min(last);
+    }
 }
 
 /// `samples` as Microsoft ADPCM blocks of `format`'s size, samples per block and coefficients:

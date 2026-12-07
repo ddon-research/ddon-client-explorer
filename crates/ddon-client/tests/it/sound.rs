@@ -20,10 +20,7 @@ use support::{round_trip, row, set_word, with_version, word};
 // The wave.
 
 fn chunk(id: [u8; 4], length: usize) -> Chunk {
-    Chunk {
-        id,
-        data: (1..=7).cycle().take(length).collect(),
-    }
+    Chunk::read(id, (1..=7).cycle().take(length).collect())
 }
 
 /// The client's shape: `fmt `, `data` and `smpl` inside the RIFF size, `tIME` and `ver.` after.
@@ -61,7 +58,7 @@ fn the_riff_size_leaves_the_trailer_out() {
     assert_eq!(word(&bytes, 4), 4 + 58 + 78 + 68);
     assert_eq!(bytes.len(), 8 + 208 + 16 + 12);
     let wave = client_wave();
-    assert_eq!(wave.chunk(*b"data").map(|chunk| chunk.data.len()), Some(70));
+    assert_eq!(wave.data().map(<[u8]>::len), Some(70));
     assert_eq!(wave.chunk(*b"LIST"), None);
 }
 
@@ -109,25 +106,72 @@ fn a_malformed_wave_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] ex
 }
 
 #[test]
-fn a_wave_s_field_table_lists_the_header_and_a_chunk() {
+fn a_wave_s_field_table_lists_the_header_a_chunk_and_the_typed_chunks() {
     let rows = Wave::field_table(Layout::Pc);
     let rows: Vec<_> = rows
         .iter()
         .map(|row| (row.record, row.name, row.offset))
         .collect();
-    assert_eq!(
-        rows,
-        [
-            ("RIFF", "ckID", Some(0)),
-            ("RIFF", "ckSize", Some(4)),
-            ("RIFF", "formType", Some(8)),
-            ("RIFF", "chunks", Some(12)),
-            ("RIFF", "trailer", None),
-            ("chunk", "ckID", Some(0)),
-            ("chunk", "ckSize", Some(4)),
-            ("chunk", "ckData", Some(8)),
-        ]
-    );
+    let fields = |record, names: &[(&'static str, usize)]| {
+        names
+            .iter()
+            .map(move |&(name, offset)| (record, name, Some(offset)))
+            .collect::<Vec<_>>()
+    };
+    let mut expected = vec![
+        ("RIFF", "ckID", Some(0)),
+        ("RIFF", "ckSize", Some(4)),
+        ("RIFF", "formType", Some(8)),
+        ("RIFF", "chunks", Some(12)),
+        ("RIFF", "trailer", None),
+    ];
+    expected.extend(fields(
+        "chunk",
+        &[("ckID", 0), ("ckSize", 4), ("ckData", 8)],
+    ));
+    expected.extend(fields(
+        "ADPCMWAVEFORMAT",
+        &[
+            ("wFormatTag", 0),
+            ("nChannels", 2),
+            ("nSamplesPerSec", 4),
+            ("nAvgBytesPerSec", 8),
+            ("nBlockAlign", 12),
+            ("wBitsPerSample", 14),
+            ("cbSize", 16),
+            ("wSamplesPerBlock", 18),
+            ("wNumCoef", 20),
+            ("aCoef", 22),
+        ],
+    ));
+    expected.extend(fields("ADPCMCOEFSET", &[("iCoef1", 0), ("iCoef2", 2)]));
+    expected.extend(fields(
+        "smpl",
+        &[
+            ("dwManufacturer", 0),
+            ("dwProduct", 4),
+            ("dwSamplePeriod", 8),
+            ("dwMIDIUnityNote", 12),
+            ("dwMIDIPitchFraction", 16),
+            ("dwSMPTEFormat", 20),
+            ("dwSMPTEOffset", 24),
+            ("cSampleLoops", 28),
+            ("cbSamplerData", 32),
+            ("Loops", 36),
+        ],
+    ));
+    expected.extend(fields(
+        "sample-loop",
+        &[
+            ("dwIdentifier", 0),
+            ("dwType", 4),
+            ("dwStart", 8),
+            ("dwEnd", 12),
+            ("dwFraction", 16),
+            ("dwPlayCount", 20),
+        ],
+    ));
+    assert_eq!(rows, expected);
 }
 
 // The bank.
@@ -471,10 +515,10 @@ fn a_bank_without_its_first_elements_writes_the_same_bytes() {
 #[case::a_byte_past_ascii([b'v', b'e', b'r', 0xff], "\"ver\u{ff}\"")]
 #[case::zeros([0; 4], r#""\u0000\u0000\u0000\u0000""#)]
 fn a_chunk_id_is_four_characters_in_a_document(#[case] id: [u8; 4], #[case] json: &str) {
-    let chunk = Chunk { id, data: vec![] };
+    let chunk = Chunk::read(id, vec![]);
     let document = serde_json::to_value(&chunk).expect("serializes");
     let expected: serde_json::Value = serde_json::from_str(json).expect("JSON");
-    assert_eq!(document["id"], expected);
+    assert_eq!(document["Unknown"]["id"], expected);
     assert_eq!(
         serde_json::from_value::<Chunk>(document).expect("and back"),
         chunk
@@ -488,6 +532,6 @@ fn a_chunk_id_is_four_characters_in_a_document(#[case] id: [u8; 4], #[case] json
 #[case::not_a_string("[102, 109, 116, 32]")]
 fn a_chunk_id_that_is_not_four_bytes_is_refused(#[case] id: &str) {
     let id = serde_json::from_str::<serde_json::Value>(id).unwrap_or_else(|_| id.into());
-    let document = serde_json::json!({ "id": id, "data": "" });
+    let document = serde_json::json!({ "Unknown": { "id": id, "data": "" } });
     assert!(serde_json::from_value::<Chunk>(document).is_err());
 }

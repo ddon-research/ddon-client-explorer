@@ -29,11 +29,8 @@ fn wav(pcm: &Pcm) -> Result<Vec<u8>, String> {
     let data = pcm.samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
     Wave {
         chunks: vec![
-            Chunk {
-                id: *b"fmt ",
-                data: fmt,
-            },
-            Chunk { id: *b"data", data },
+            Chunk::read(*b"fmt ", fmt),
+            Chunk::read(*b"data", data),
         ],
         trailer: vec![],
     }

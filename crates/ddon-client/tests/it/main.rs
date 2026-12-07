@@ -120,6 +120,7 @@ mod texture;
 mod think_data;
 mod tiny_chain;
 mod vibration;
+mod wave_chunks;
 mod weather_info;
 mod xfs;
 mod zone;
