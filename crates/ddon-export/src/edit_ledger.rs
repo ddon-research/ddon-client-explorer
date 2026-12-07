@@ -11,7 +11,9 @@
 //! `{"kind": "payload", "route": …}` for bytes an interchange import writes back,
 //! `{"kind": "derived"}` for bytes the writer computes whatever the document holds,
 //! `{"kind": "by-files"}` for bytes a document keeps only for a value its readable form has no
-//! reading for. Any other field, or a keyword of another shape, is opaque. A class is editable
+//! reading for. A payload that names, under `"only"`, the one case of a shared field its import
+//! writes (one chunk id of a list of chunks) leaves the field's other cases kept as bytes, so the
+//! field is opaque. Any other field, or a keyword of another shape, is opaque. A class is editable
 //! when each of its fields is a payload or derived, and editable by files when it has no opaque
 //! field but some by files.
 
@@ -221,6 +223,10 @@ fn kind_of(edit: Option<&Value>, served: &dyn Fn(&str) -> bool) -> Edit {
         .and_then(|edit| edit.get("route"))
         .and_then(Value::as_str);
     match (kind, route) {
+        // A payload for one case of the field leaves its other cases opaque.
+        (Some("payload"), Some(_)) if edit.is_some_and(|edit| edit.get("only").is_some()) => {
+            Edit::Opaque
+        }
         (Some("payload"), Some(route)) if served(route) => Edit::Payload {
             route: route.to_owned(),
         },

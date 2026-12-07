@@ -62,6 +62,11 @@ fn ledger_of(schema: Value) -> ClassLedger {
     true,
     vec![field("data.vertices", payload(SERVED))],
 )]
+#[case::payload_for_one_case_of_a_shared_field(
+    schema(&json!({ "data": with_edit(&json!({ "kind": "payload", "route": SERVED, "only": "data" })) }), &json!({})),
+    false,
+    vec![field("data.data", Edit::Opaque)],
+)]
 #[case::payload_whose_route_no_command_serves(
     schema(&json!({ "vertices": with_edit(&json!({ "kind": "payload", "route": "nothing here" })) }), &json!({})),
     false,

@@ -15,6 +15,7 @@
           "type": "string",
           "x-edit": {
             "kind": "payload",
+            "only": "data",
             "route": "sound import"
           }
         },
