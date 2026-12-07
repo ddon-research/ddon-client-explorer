@@ -3425,6 +3425,23 @@ pub const ddon_schema::grass::Grass::VERSIONS: &'static [ddon_schema_api::build:
 pub fn ddon_schema::grass::Grass::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::grass::Grass::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::grass::Grass::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::grass::Vertices
+pub ddon_schema::grass::Vertices::Compressed(alloc::vec::Vec<ddon_schema::grass::CompressedVertex>)
+pub ddon_schema::grass::Vertices::Full(alloc::vec::Vec<ddon_schema::grass::FullVertex>)
+impl ddon_schema::grass::Vertices
+pub const fn ddon_schema::grass::Vertices::is_empty(&self) -> bool
+pub const fn ddon_schema::grass::Vertices::len(&self) -> usize
+pub const fn ddon_schema::grass::Vertices::matches(&self, u8) -> bool
+pub const fn ddon_schema::grass::Vertices::stride(&self) -> u32
+impl binrw::binread::BinRead for ddon_schema::grass::Vertices
+pub type ddon_schema::grass::Vertices::Args<'a> = ddon_schema::grass::VertexArgs
+pub fn ddon_schema::grass::Vertices::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema::grass::VertexArgs) -> binrw::BinResult<Self>
+impl binrw::binwrite::BinWrite for ddon_schema::grass::Vertices
+pub type ddon_schema::grass::Vertices::Args<'a> = ()
+pub fn ddon_schema::grass::Vertices::write_options<W: core::io::write::Write + core::io::seek::Seek>(&self, &mut W, binrw::endian::Endian, ()) -> binrw::BinResult<()>
+impl ddon_schema_api::core::fields::FieldType for ddon_schema::grass::Vertices
+pub fn ddon_schema::grass::Vertices::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
+pub fn ddon_schema::grass::Vertices::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
 pub struct ddon_schema::grass::Cluster
 pub ddon_schema::grass::Cluster::dequantization_coord_offset: ddon_schema::grass::Vector4
 pub ddon_schema::grass::Cluster::dequantization_coord_scale: ddon_schema::grass::Vector4
@@ -3437,6 +3454,19 @@ impl binrw::meta::WriteEndian for ddon_schema::grass::Cluster
 pub const ddon_schema::grass::Cluster::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::grass::Cluster
 pub fn ddon_schema::grass::Cluster::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::grass::CompressedVertex
+pub ddon_schema::grass::CompressedVertex::ambocc: u8
+pub ddon_schema::grass::CompressedVertex::angle: u8
+pub ddon_schema::grass::CompressedVertex::color_blend: u8
+pub ddon_schema::grass::CompressedVertex::lightmap: u8
+pub ddon_schema::grass::CompressedVertex::position: [u8; 3]
+pub ddon_schema::grass::CompressedVertex::vertex_no: u8
+impl binrw::meta::ReadEndian for ddon_schema::grass::CompressedVertex
+pub const ddon_schema::grass::CompressedVertex::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::grass::CompressedVertex
+pub const ddon_schema::grass::CompressedVertex::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::grass::CompressedVertex
+pub fn ddon_schema::grass::CompressedVertex::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::grass::Field
 pub ddon_schema::grass::Field::clusters: ddon_schema::tbl2::types::List<ddon_schema::grass::Cluster>
 pub ddon_schema::grass::Field::dummy: u16
@@ -3444,15 +3474,28 @@ pub ddon_schema::grass::Field::grass_type: u32
 pub ddon_schema::grass::Field::max_length: ddon_schema::tbl2::types::F32
 pub ddon_schema::grass::Field::settings: ddon_schema::tbl2::types::List<ddon_schema::grass::Setting>
 pub ddon_schema::grass::Field::use_comp: u8
-pub ddon_schema::grass::Field::vertex_count: u32
-pub ddon_schema::grass::Field::vertex_stride: u32
-pub ddon_schema::grass::Field::vertices: ddon_schema_api::core::payload::Payload
+pub ddon_schema::grass::Field::vertices: ddon_schema::grass::Vertices
 impl binrw::meta::ReadEndian for ddon_schema::grass::Field
 pub const ddon_schema::grass::Field::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::grass::Field
 pub const ddon_schema::grass::Field::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::grass::Field
 pub fn ddon_schema::grass::Field::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::grass::FullVertex
+pub ddon_schema::grass::FullVertex::ambocc: u8
+pub ddon_schema::grass::FullVertex::color_blend: u8
+pub ddon_schema::grass::FullVertex::cos_sin: [u8; 2]
+pub ddon_schema::grass::FullVertex::grass_power: u8
+pub ddon_schema::grass::FullVertex::lightmap: u8
+pub ddon_schema::grass::FullVertex::position: [u8; 3]
+pub ddon_schema::grass::FullVertex::vertex_no: u8
+pub ddon_schema::grass::FullVertex::width_height: [u8; 2]
+impl binrw::meta::ReadEndian for ddon_schema::grass::FullVertex
+pub const ddon_schema::grass::FullVertex::ENDIAN: binrw::meta::EndianKind
+impl binrw::meta::WriteEndian for ddon_schema::grass::FullVertex
+pub const ddon_schema::grass::FullVertex::ENDIAN: binrw::meta::EndianKind
+impl ddon_schema_api::core::fields::FieldTable for ddon_schema::grass::FullVertex
+pub fn ddon_schema::grass::FullVertex::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::grass::Setting
 pub ddon_schema::grass::Setting::albedo_map: ddon_schema::grass::TextureSlot
 pub ddon_schema::grass::Setting::aspect: ddon_schema::tbl2::types::F32
@@ -3490,6 +3533,11 @@ pub fn ddon_schema::grass::TextureSlot::write_options<W: core::io::write::Write 
 impl ddon_schema_api::core::fields::FieldType for ddon_schema::grass::TextureSlot
 pub fn ddon_schema::grass::TextureSlot::kind(ddon_schema_api::core::binary::ReadContext) -> &'static str
 pub fn ddon_schema::grass::TextureSlot::width(ddon_schema_api::core::binary::ReadContext) -> core::option::Option<usize>
+pub struct ddon_schema::grass::VertexArgs
+pub ddon_schema::grass::VertexArgs::use_comp: u8
+pub ddon_schema::grass::VertexArgs::vertex_count: u32
+pub ddon_schema::grass::VertexArgs::vertex_stride: u32
+pub const ddon_schema::grass::VERTEX_LAYOUT: ddon_schema_api::Error
 pub type ddon_schema::grass::ChainVectors = ddon_schema::tbl2::types::Array<ddon_schema::grass::Vector4, 16>
 pub type ddon_schema::grass::Vector4 = ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 4>
 pub mod ddon_schema::grass_wind

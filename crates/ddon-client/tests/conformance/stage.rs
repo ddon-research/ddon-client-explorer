@@ -624,8 +624,8 @@ fn stage_200_s_grass_reads_and_writes_back() {
                 .count();
             fields.push((
                 field.dummy,
-                field.vertex_count,
-                field.vertex_stride,
+                field.vertices.len(),
+                field.vertices.stride(),
                 field.clusters.0.len(),
                 field.settings.0.len(),
                 textures,
