@@ -60,16 +60,10 @@
             "$ref": "#/$defs/Animation"
           },
           "type": "array"
-        },
-        "fill": {
-          "contentEncoding": "base64",
-          "description": "The bytes after the list, to its last `0xcd`, which its last PARAM's keys run into past\n`animation_bufsize`; none for most lists.",
-          "type": "string"
         }
       },
       "required": [
-        "animations",
-        "fill"
+        "animations"
       ],
       "type": "object"
     },
@@ -96,6 +90,480 @@
         "technique"
       ],
       "type": "object"
+    },
+    "KeyFloat": {
+      "additionalProperties": false,
+      "description": "A key with an `f32` (`KEY_FLOAT`).",
+      "properties": {
+        "frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "type": "object"
+    },
+    "KeyInt": {
+      "additionalProperties": false,
+      "description": "A key with an `s32` (`KEY_INT`).",
+      "properties": {
+        "frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "type": "object"
+    },
+    "KeyLegacy": {
+      "additionalProperties": false,
+      "description": "A `PARAM_LEGACY` key: `LEGACY_ANIMATION`, then the `MtHermiteCurve` curve 4 evaluates.\n\nThe update takes the frame modulo `period` as a phase `t` from 0 to 1 by `mode` (0 rising, 2\nfalling, any other up then down over the period), maps it by `curve` (1 `t`, 2\n`t` to the power `factor`, 3 the sine of `t` times `factor`, scaled to 0 to 1, 4 the\nHermite curve at `t`; any other value holds at `from`) and sets `from` plus the mapped phase\ntimes `to - from`.",
+      "properties": {
+        "curve": {
+          "description": "The bits' low 4: the curve the phase is mapped by.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "The exponent of curve 2 and the frequency of curve 3."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "mode": {
+          "description": "The 4 bits after `curve`: how the phase runs over the period.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "period": {
+          "description": "The 24 bits after `mode`: the period in frames.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "x": {
+          "description": "`MtHermiteCurve::x`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        },
+        "y": {
+          "description": "`MtHermiteCurve::y`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "curve",
+        "mode",
+        "period",
+        "from",
+        "to",
+        "factor",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "KeyTexCoord": {
+      "additionalProperties": false,
+      "description": "A key with four `f32`s and an angle (`KEY_TEXCOORD`).",
+      "properties": {
+        "frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rad": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`rad`."
+        },
+        "value": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "value",
+        "rad"
+      ],
+      "type": "object"
+    },
+    "KeyVector": {
+      "additionalProperties": false,
+      "description": "A key with four `f32`s (`KEY_VECTOR`).",
+      "properties": {
+        "frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "type": "object"
+    },
+    "KeyWord": {
+      "additionalProperties": false,
+      "description": "A key with a word the load maps (`KEY_TEX`, `KEY_SAMPLER`): a texture's place in the\ntexture table counting from 1, or a sampler state's handle.",
+      "properties": {
+        "frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Keys": {
+      "description": "A PARAM's keys, by the layout its type reads.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Type 0.",
+          "properties": {
+            "Float": {
+              "additionalProperties": false,
+              "properties": {
+                "keys": {
+                  "items": {
+                    "$ref": "#/$defs/KeyFloat"
+                  },
+                  "type": "array"
+                },
+                "svhandle": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "svhandle",
+                "keys"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 1.",
+          "properties": {
+            "Vector": {
+              "additionalProperties": false,
+              "properties": {
+                "keys": {
+                  "items": {
+                    "$ref": "#/$defs/KeyVector"
+                  },
+                  "type": "array"
+                },
+                "svhandle": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "svhandle",
+                "keys"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Vector"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 2.",
+          "properties": {
+            "Int": {
+              "additionalProperties": false,
+              "properties": {
+                "keys": {
+                  "items": {
+                    "$ref": "#/$defs/KeyInt"
+                  },
+                  "type": "array"
+                },
+                "svhandle": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "svhandle",
+                "keys"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Int"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 3.",
+          "properties": {
+            "Texture": {
+              "items": {
+                "$ref": "#/$defs/KeyWord"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 4.",
+          "properties": {
+            "Legacy": {
+              "additionalProperties": false,
+              "properties": {
+                "keys": {
+                  "items": {
+                    "$ref": "#/$defs/KeyLegacy"
+                  },
+                  "type": "array"
+                },
+                "svhandle": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "svhandle",
+                "keys"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Legacy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Type 5.",
+          "properties": {
+            "Sampler": {
+              "items": {
+                "$ref": "#/$defs/KeyWord"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Sampler"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Types 6 and 7.",
+          "properties": {
+            "TexCoord": {
+              "additionalProperties": false,
+              "properties": {
+                "keys": {
+                  "items": {
+                    "$ref": "#/$defs/KeyTexCoord"
+                  },
+                  "type": "array"
+                },
+                "svhandle": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "svhandle",
+                "keys"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "TexCoord"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A type past 7, or keys of another length than `key_num` keys of their type: `key_num`\nand the keys' words as the file holds them.",
+          "properties": {
+            "Words": {
+              "additionalProperties": false,
+              "properties": {
+                "key_num": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "words": {
+                  "items": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "key_num",
+                "words"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Words"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
@@ -783,22 +1251,15 @@
           "type": "integer"
         },
         "interpolate": {
-          "description": "`interpolate`, 4 bits.",
+          "description": "`interpolate`, 4 bits: how the update blends a key into the next (0 holds, 2 and 4\nHermite, any other linear; 3 and 4 wrap the last key round to the first).",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
         },
-        "key_num": {
-          "description": "`key_num`, 24 bits.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "keys": {
-          "contentEncoding": "base64",
-          "description": "The keys, to the next object or the list's end.",
-          "type": "string"
+          "$ref": "#/$defs/Keys",
+          "description": "The keys, `key_num` (24 bits) of them."
         },
         "kind": {
           "description": "`type`, 4 bits.",
@@ -812,7 +1273,6 @@
         "handle",
         "kind",
         "interpolate",
-        "key_num",
         "keys"
       ],
       "type": "object"
@@ -871,9 +1331,13 @@
       "description": "A material's state block: its STATEs and the constant buffers their values point into.",
       "properties": {
         "constants": {
-          "contentEncoding": "base64",
-          "description": "The constant buffers' words, from the 16-byte boundary after the STATEs to the block's\nend; none for a block that ends at its STATEs.",
-          "type": "string"
+          "description": "The constant buffers' 32-bit words, from the 16-byte boundary after the STATEs to the\nblock's end; none for a block that ends at its STATEs. `rMaterial::loadEnd` copies them\nwith the block, whole, and moves only the `STATE_CBUFFER`s' values to them; each\nbuffer's members are the effect file's ([`NamedMaterial`](super::NamedMaterial)).",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "states": {
           "description": "The STATEs, `state_num` of them.",

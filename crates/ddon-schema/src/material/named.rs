@@ -307,18 +307,18 @@ impl Materials {
                 let start = usize::try_from(state.value)
                     .ok()
                     .and_then(|start| start.checked_sub(block.constants_at()))
+                    .filter(|start| start.is_multiple_of(WORD))
+                    .ok_or(BUFFER_PAST_THE_BLOCK)?
+                    / WORD;
+                let end = start
+                    .checked_add(buffer.initial_values.len())
                     .ok_or(BUFFER_PAST_THE_BLOCK)?;
-                let words = buffer.initial_values.len().saturating_mul(WORD);
-                let end = start.checked_add(words).ok_or(BUFFER_PAST_THE_BLOCK)?;
-                let words = block
+                let words: Vec<f32> = block
                     .constants
                     .get(start..end)
-                    .ok_or(BUFFER_PAST_THE_BLOCK)?;
-                let words: Vec<f32> = words
-                    .as_chunks::<WORD>()
-                    .0
+                    .ok_or(BUFFER_PAST_THE_BLOCK)?
                     .iter()
-                    .map(|word| f32::from_le_bytes(*word))
+                    .map(|word| f32::from_bits(*word))
                     .collect();
                 let mut members = BTreeMap::new();
                 for variable in &buffer.variables {

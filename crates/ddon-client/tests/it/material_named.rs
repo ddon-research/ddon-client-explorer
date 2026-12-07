@@ -124,15 +124,13 @@ fn info(dti: u32, states: StateBlock) -> MaterialInfo {
 }
 
 /// The STATEs `(type, value, handle)`, then the constant buffers' words 1.0 to 8.0, the first
-/// `constants` of their bytes; the constants start at the block's byte 16.
+/// first `constants` of them; the constants start at the block's byte 16.
 fn named(
     dti: u32,
     states: &[(u8, u32, u32)],
     constants: usize,
 ) -> Result<NamedMaterial, ddon_client::Error> {
-    let mut words: Vec<u8> = (1..=8u8)
-        .flat_map(|value| f32::from(value).to_le_bytes())
-        .collect();
+    let mut words: Vec<u32> = (1..=8u8).map(|value| f32::from(value).to_bits()).collect();
     words.truncate(constants);
     let block = StateBlock {
         states: states
@@ -230,14 +228,14 @@ fn each_state_kind_is_named_by_the_effect_file(
     #[case] handle: u32,
     #[case] expected: &[&str],
 ) {
-    let named = named(OBJ, &[(kind, value, handle | 0xabc_d000)], 32).expect("named");
+    let named = named(OBJ, &[(kind, value, handle | 0xabc_d000)], 8).expect("named");
     assert_eq!(lines(&named), expected);
     assert_eq!(named.raw.len(), 1);
 }
 
 #[test]
 fn a_slot_set_twice_keeps_the_first_and_counts_the_second() {
-    let named = named(OBJ, &[(0, 3, 2), (0, 2, 2)], 32).expect("named");
+    let named = named(OBJ, &[(0, 3, 2), (0, 2, 2)], 8).expect("named");
     assert_eq!(
         lines(&named),
         [
@@ -248,9 +246,9 @@ fn a_slot_set_twice_keeps_the_first_and_counts_the_second() {
 }
 
 #[rstest]
-#[case::the_buffer_one_byte_past_the_block(&[(1, 16, 0)], 31, BUFFER_PAST_THE_BLOCK)]
-#[case::the_buffer_before_the_constants(&[(1, 12, 0)], 32, BUFFER_PAST_THE_BLOCK)]
-#[case::a_member_past_its_buffer(&[(1, 16, 9)], 32, MEMBER_PAST_THE_BUFFER)]
+#[case::the_buffer_one_word_past_the_block(&[(1, 16, 0)], 7, BUFFER_PAST_THE_BLOCK)]
+#[case::the_buffer_before_the_constants(&[(1, 12, 0)], 8, BUFFER_PAST_THE_BLOCK)]
+#[case::a_member_past_its_buffer(&[(1, 16, 9)], 8, MEMBER_PAST_THE_BUFFER)]
 fn data_past_its_place_is_refused_by_name(
     #[case] states: &[(u8, u32, u32)],
     #[case] constants: usize,
