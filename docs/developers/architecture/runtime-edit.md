@@ -8,9 +8,9 @@ The figure shows the steps in order. A box is bytes or a file, or a value in mem
 
 ## The steps
 
-1. **The archive is taken apart.** `container::Archive::read` reads the archive's header and table and, for an ARCC archive, deciphers it with the client's key. Each entry keeps its stored bytes as the archive holds them.
+1. **The archive is taken apart.** `container::Archive::read` reads the archive's header and table and, for an ARCC archive, deciphers it with the client's key (the data site's [archive page](https://ddon-research.github.io/ddon-data-s2/reference/formats/archive/) gives the format). Each entry keeps its stored bytes as the archive holds them.
 2. **The entry is inflated.** `Entry::inflate` gives the entry's file. Where zlib's level 6 does not give back the stored stream, the archive's manifest records the stored stream, so `pack` can write it unchanged.
-3. **The file is read into its model.** The entry's [type id](../../reference/glossary.md#type-id) names its [class](../../reference/glossary.md#class), and the class's reader reads the file in its [layout](../../reference/glossary.md#layout) into a model: named fields, and bytes where no layout is known yet.
+3. **The file is read into its model.** The entry's [type id](../../reference/glossary.md#type-id) names its [class](../../reference/glossary.md#class), and the class's reader reads the file in its [layout](../../reference/glossary.md#layout) into a model: named fields, and bytes where no layout is known.
 4. **The model is exported.** `ddon-export`'s `document` writes the model as a JSON or YAML [document](../../reference/glossary.md#document) naming its class and layout; with enrichment, the names of ids go in a section the import ignores. A model, texture, sound or font goes to its own interchange format with a [sidecar](../../reference/glossary.md#sidecar).
 5. **An editor changes the document.**
 6. **The document is imported.** The import reads the document against the class's schema and refuses a value that does not fit, naming its place in the document; `check` runs this step and writes nothing.
