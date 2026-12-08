@@ -1,11 +1,14 @@
 //! The client folder's archives: where they are, where their entries extract to, and the
 //! check of every one of them.
 
+use crate::verify::{Entries, EntryCensus, entries};
 use ddon_client::container::{
-    ArcKind, ArchiveCheck, Cipher, Recompression, ResourceInfo, RoundTrip,
+    ArcKind, ArchiveCheck, Cipher, Entry, EntryCheck, EntryFailure, RecompressScratch,
+    Recompression, ResourceInfo, RoundTrip, check_container, check_entry_with,
 };
 use ddon_client::dti::extension_of;
 use rayon::prelude::*;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
@@ -188,8 +191,96 @@ impl fmt::Display for Finding {
     }
 }
 
+thread_local! {
+    static RECOMPRESS_SCRATCH: RefCell<RecompressScratch> = RefCell::new(RecompressScratch::new());
+}
+
+fn with_scratch<T>(f: impl FnOnce(&mut RecompressScratch) -> T) -> T {
+    RECOMPRESS_SCRATCH.with(|cell| match cell.try_borrow_mut() {
+        Ok(mut scratch) => f(&mut scratch),
+        Err(_) => f(&mut RecompressScratch::new()),
+    })
+}
+
+struct CheckedArchive {
+    check: ArchiveCheck,
+    census: entries::Read,
+}
+
+enum EntryOutcome {
+    Inflated {
+        reproduced: Option<bool>,
+        census: Option<entries::EntryCensusOutcome>,
+    },
+    Failed(EntryFailure),
+}
+
+fn check_one_archive(
+    archive_name: &str,
+    bytes: &[u8],
+    cipher: &Cipher,
+    recompression: Recompression,
+    want_census: bool,
+) -> CheckedArchive {
+    let container = check_container(bytes, cipher);
+    let mut check = ArchiveCheck {
+        kind: container.kind,
+        version: container.version,
+        round_trip: container.round_trip,
+        entries: 0,
+        inflated: 0,
+        failures: Vec::new(),
+        not_reproduced: match recompression {
+            Recompression::Skip => None,
+            Recompression::Measure => Some(Vec::new()),
+        },
+    };
+    let mut census = entries::Read::default();
+    let Some(resources) = container.resources else {
+        return CheckedArchive { check, census };
+    };
+    check.entries = resources.entries.len();
+    let check_one = |entry: &Entry| match with_scratch(|scratch| {
+        check_entry_with(entry, recompression, scratch)
+    }) {
+        EntryCheck::Inflated {
+            content,
+            reproduced,
+        } => {
+            let census = want_census
+                .then(|| entries::check_entry(archive_name, entry.info(), &content.data, cipher));
+            EntryOutcome::Inflated { reproduced, census }
+        }
+        EntryCheck::Failed(failure) => EntryOutcome::Failed(failure),
+    };
+    let outcomes: Vec<EntryOutcome> = if resources.entries.len() > 1 {
+        resources.entries.par_iter().map(check_one).collect()
+    } else {
+        resources.entries.iter().map(check_one).collect()
+    };
+    for (entry, outcome) in resources.entries.iter().zip(outcomes) {
+        match outcome {
+            EntryOutcome::Inflated {
+                reproduced,
+                census: entry_census,
+            } => {
+                check.inflated += 1;
+                if let (Some(not_reproduced), Some(false)) = (&mut check.not_reproduced, reproduced)
+                {
+                    not_reproduced.push(entry.info().path_text());
+                }
+                if let Some(entry_census) = entry_census {
+                    census.record(entry_census);
+                }
+            }
+            EntryOutcome::Failed(failure) => check.failures.push(failure),
+        }
+    }
+    CheckedArchive { check, census }
+}
+
 /// Checks every archive in `archives` (relative to the client folder), each read through
-/// `read`, one per thread.
+/// `read`, parallelizing across archives and entries.
 pub fn verify_archives<R>(
     archives: &[PathBuf],
     read: R,
@@ -199,19 +290,43 @@ pub fn verify_archives<R>(
 where
     R: Fn(&Path) -> io::Result<Vec<u8>> + Sync,
 {
-    let checks: Vec<io::Result<ArchiveCheck>> = archives
+    verify_archives_with_entries(archives, read, cipher, recompression, Entries::Skip).0
+}
+
+/// Checks every archive in `archives` in one pass, also reading entries by class when `entries`
+/// asks.
+pub(crate) fn verify_archives_with_entries<R>(
+    archives: &[PathBuf],
+    read: R,
+    cipher: &Cipher,
+    recompression: Recompression,
+    entries: Entries,
+) -> (ArchiveReport, Option<EntryCensus>)
+where
+    R: Fn(&Path) -> io::Result<Vec<u8>> + Sync,
+{
+    let want_census = entries == Entries::ReadByClass;
+    let results: Vec<io::Result<CheckedArchive>> = archives
         .par_iter()
         .map(|archive| {
-            read(archive).map(|bytes| ddon_client::container::check(&bytes, cipher, recompression))
+            let name = archive.display().to_string();
+            read(archive)
+                .map(|bytes| check_one_archive(&name, &bytes, cipher, recompression, want_census))
         })
         .collect();
     let mut report = ArchiveReport::default();
-    for (archive, check) in archives.iter().zip(checks) {
-        match check {
-            Ok(check) => report.add(archive, check),
+    let mut whole_census = entries::Read::default();
+    for (archive, result) in archives.iter().zip(results) {
+        match result {
+            Ok(checked) => {
+                report.add(archive, checked.check);
+                if want_census {
+                    whole_census.merge(checked.census);
+                }
+            }
             Err(error) => report.add_unreadable(archive, &error),
         }
     }
     report.findings.sort();
-    report
+    (report, want_census.then(|| whole_census.into_census()))
 }
