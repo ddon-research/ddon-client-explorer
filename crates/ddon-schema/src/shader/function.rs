@@ -1,24 +1,36 @@
-//! A function's object and dependency lists (`nDraw::FUNCTION`, `nDrawShader.h`), read from
-//! and written back into the bytes its object is kept as.
+//! A function (`nDraw::FUNCTION`, `nDrawShader.h`), read field by field in the PC layout, and
+//! its object and dependency lists read from and written back into the bytes a kept function
+//! holds.
 //!
 //! After the `nDraw::OBJECT`, a function holds three words of bit fields: `argument_num:8`,
 //! `local_num:12` and `immediate_num:12`; `object_num:10`, `depend_num:9`, `direct_call:1`,
-//! `attrtype:4` and `attrcount:8`; then the tessellation fields. In the PS4 layout a word of
+//! `attrtype:4` and `attrcount:8`; then the tessellation word. In the PS4 layout a word of
 //! padding follows. Then five pointers: `locals`, `immediates`, `pstatement`, `objects` and
-//! `depends`, file offsets. `objects` points at `object_num` and `depends` at `depend_num`
-//! object indexes (`u16`), each an index into the effect file's table.
+//! `depends`, file offsets.
+//!
+//! In the PC layout (`rShader2::load`, `rShader2::mapVariables`, `rShader2::mapStatement`) the
+//! return variable (`ret`, with its own annotations and initial values) follows the pointers,
+//! then `locals`, `immediates`, `objects` (aligned to 4 bytes), `depends` (aligned to 4
+//! bytes), the statement tree at `pstatement` (0 for none), and the object's annotations; the
+//! four list pointers hold their place in the stream even when empty.
 //!
 //! `sShader2::initObjectTable` splits a function's `depends` into the functions among them and
 //! the other objects, each in the list's order.
 
-use super::pool::{self, Pool};
-use super::records::Place;
-use super::statement::{Reader, Statement};
-use super::{Effect, FUNCTION, Kept, Object, ObjectBody, STRUCT, Variable};
-use crate::core::{ReadContext, bit_field};
+use super::flat::Annotations;
+use super::pool::{self, Builder, Pool};
+use super::records::{Out, Place};
+use super::statement::{Attribute, Reader, Statement};
+use super::statement_codec;
+use super::{
+    Effect, FUNCTION, Kept, Object, ObjectBody, STRUCT, Variable, count_at, expect_at, position,
+    seek,
+};
+use crate::core::{Align, Bits, ReadContext, bit_field, model, pack_bits, refused};
 use crate::{Error, Layout, wide};
+use binrw::{BinRead, BinResult, BinWrite};
 use std::collections::BTreeMap;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 /// The refusal of an object that is not a function kept as bytes.
 pub const NOT_A_FUNCTION: Error = Error::Invalid {
@@ -112,6 +124,12 @@ impl Object {
     /// The function's object and dependency lists. Refused for another kind, and where a list
     /// lies outside the object's bytes.
     pub fn function(&self) -> Result<Function, Error> {
+        if let ObjectBody::Function(function) = &self.body {
+            return Ok(Function {
+                objects: function.objects.clone(),
+                depends: function.depends.clone(),
+            });
+        }
         let kept = kept_function(self)?;
         let (object_num, depend_num) = counts(kept)?;
         let read = |slot, count| -> Result<Vec<u16>, Error> {
@@ -129,9 +147,19 @@ impl Object {
         })
     }
 
-    /// Writes `function`'s lists back into the object's bytes, each in its place. Refused for
-    /// another kind, and for a list of another length than the one the object holds.
+    /// Writes `function`'s lists back into the object, each in its place. Refused for another
+    /// kind, and for a list of another length than the one the object holds.
     pub fn set_function(&mut self, function: &Function) -> Result<(), Error> {
+        if let ObjectBody::Function(held) = &mut self.body {
+            if function.objects.len() != held.objects.len()
+                || function.depends.len() != held.depends.len()
+            {
+                return Err(FUNCTION_LIST_LENGTH);
+            }
+            held.objects.clone_from(&function.objects);
+            held.depends.clone_from(&function.depends);
+            return Ok(());
+        }
         let kept = kept_function(self)?;
         let (object_num, depend_num) = counts(kept)?;
         if function.objects.len() != object_num || function.depends.len() != depend_num {
@@ -152,7 +180,265 @@ impl Object {
     }
 }
 
+/// A function (`nDraw::FUNCTION`) read field by field in the PC layout.
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct FunctionObject {
+    /// `direct_call`, 1 bit.
+    pub direct_call: bool,
+    /// `attrtype:4` and `attrcount:8`.
+    pub attribute: Attribute,
+    /// The tessellation header word (`nDraw::FUNCTION`), as read.
+    pub tessellation: u32,
+    pub body: FunctionBody,
+    /// `objects`, `object_num` of them.
+    pub objects: Vec<u16>,
+    /// `depends`, `depend_num` of them.
+    pub depends: Vec<u16>,
+    /// The object's annotations.
+    pub annotations: Vec<Variable>,
+}
+
+/// The refusal of a file offset past 32 bits in the PC layout.
+const FAR: Error = Error::Invalid {
+    what: "a file offset",
+    why: "it does not fit the PC layout's 32 bits",
+};
+
+fn read_u16_list<R: Read + Seek>(reader: &mut R, count: usize) -> BinResult<Vec<u16>> {
+    let mut list = Vec::with_capacity(count);
+    for _ in 0..count {
+        list.push(u16::read_le(reader)?);
+    }
+    Ok(list)
+}
+
+impl FunctionObject {
+    /// The function from the reader's position, in the PC layout; `annotations` is the object's
+    /// `annotation_num` and its offset.
+    pub(super) fn read<R: Read + Seek>(
+        reader: &mut R,
+        annotations: Annotations,
+        place: Place<'_, '_>,
+    ) -> BinResult<Self> {
+        let word0 = u32::read_le(reader)?;
+        let word1 = u32::read_le(reader)?;
+        let tessellation = u32::read_le(reader)?;
+        let ptr_base = position(reader)?;
+        let locals_ptr = u64::from(u32::read_le(reader)?);
+        let immediates_ptr = u64::from(u32::read_le(reader)?);
+        let statement_ptr = u64::from(u32::read_le(reader)?);
+        let objects_ptr = u64::from(u32::read_le(reader)?);
+        let depends_ptr = u64::from(u32::read_le(reader)?);
+        let ret = Variable::read_list(reader, place, 1)?
+            .pop()
+            .ok_or_else(|| refused(ptr_base, FUNCTION_LIST_OUTSIDE))?;
+        let local_num: usize = bit_field(word0, 8, 12);
+        let immediate_num: usize = bit_field(word0, 20, 12);
+        let object_num: usize = bit_field(word1, 0, 10);
+        let depend_num: usize = bit_field(word1, 10, 9);
+        expect_at(
+            "a function's locals",
+            ptr_base,
+            locals_ptr,
+            position(reader)?,
+        )?;
+        let locals = Variable::read_list(reader, place, local_num)?;
+        expect_at(
+            "a function's immediates",
+            ptr_base + 4,
+            immediates_ptr,
+            position(reader)?,
+        )?;
+        let mut immediates = Vec::with_capacity(immediate_num);
+        for _ in 0..immediate_num {
+            immediates.push(u32::read_le(reader)?);
+        }
+        expect_at(
+            "a function's objects",
+            ptr_base + 12,
+            objects_ptr,
+            position(reader)?,
+        )?;
+        let objects = read_u16_list(reader, object_num)?;
+        Align::<4>::read_le(reader)?;
+        expect_at(
+            "a function's depends",
+            ptr_base + 16,
+            depends_ptr,
+            position(reader)?,
+        )?;
+        let depends = read_u16_list(reader, depend_num)?;
+        Align::<4>::read_le(reader)?;
+        let statement = if statement_ptr == 0 {
+            None
+        } else {
+            expect_at(
+                "a function's statement",
+                ptr_base + 8,
+                statement_ptr,
+                position(reader)?,
+            )?;
+            Some(statement_codec::read_statement(reader, 0)?)
+        };
+        Ok(Self {
+            direct_call: bit_field::<u8>(word1, 19, 1) != 0,
+            attribute: Attribute {
+                kind: bit_field(word1, 20, 4),
+                count: bit_field(word1, 24, 8),
+            },
+            tessellation,
+            body: FunctionBody {
+                arguments: bit_field(word0, 0, 8),
+                ret,
+                locals,
+                immediates,
+                statement,
+            },
+            objects,
+            depends,
+            annotations: annotations.read(reader, place)?,
+        })
+    }
+
+    /// Writes the function; the offset its object's annotations are written at, 0 for none.
+    pub(super) fn write<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        out: Out,
+        pool: &mut Builder,
+    ) -> BinResult<u64> {
+        let (word0, word1) = self.header_words(writer)?;
+        word0.write_le(writer)?;
+        word1.write_le(writer)?;
+        self.tessellation.write_le(writer)?;
+        let ptr_base = position(writer)?;
+        for _ in 0..5 {
+            0u32.write_le(writer)?;
+        }
+        Variable::write_list(std::slice::from_ref(&self.body.ret), writer, out, pool)?;
+        let locals_at = position(writer)?;
+        Variable::write_list(&self.body.locals, writer, out, pool)?;
+        let immediates_at = position(writer)?;
+        for word in &self.body.immediates {
+            word.write_le(writer)?;
+        }
+        let objects_at = write_aligned_u16_list(writer, &self.objects)?;
+        let depends_at = write_aligned_u16_list(writer, &self.depends)?;
+        let statement_at = match &self.body.statement {
+            None => 0,
+            Some(statement) => {
+                let at = position(writer)?;
+                statement_codec::write_statement(writer, statement)?;
+                at
+            }
+        };
+        let annotations_at = if self.annotations.is_empty() {
+            0
+        } else {
+            position(writer)?
+        };
+        Variable::write_list(&self.annotations, writer, out, pool)?;
+        patch_pointers(
+            writer,
+            ptr_base,
+            [
+                locals_at,
+                immediates_at,
+                statement_at,
+                objects_at,
+                depends_at,
+            ],
+        )?;
+        Ok(annotations_at)
+    }
+
+    fn header_words<W: Write + Seek>(&self, writer: &mut W) -> BinResult<(u32, u32)> {
+        let here = position(writer)?;
+        let local_num: u16 = count_at(writer, self.body.locals.len(), "a function's local_num")?;
+        let immediate_num: u16 = count_at(
+            writer,
+            self.body.immediates.len(),
+            "a function's immediate_num",
+        )?;
+        let object_num: u16 = count_at(writer, self.objects.len(), "a function's object_num")?;
+        let depend_num: u16 = count_at(writer, self.depends.len(), "a function's depend_num")?;
+        let word0 = pack_bits(&[
+            Bits {
+                name: "a function's argument_num",
+                value: self.body.arguments.into(),
+                width: 8,
+            },
+            Bits {
+                name: "a function's local_num",
+                value: local_num.into(),
+                width: 12,
+            },
+            Bits {
+                name: "a function's immediate_num",
+                value: immediate_num.into(),
+                width: 12,
+            },
+        ])
+        .map_err(|error| refused(here, error))?;
+        let word1 = pack_bits(&[
+            Bits {
+                name: "a function's object_num",
+                value: object_num.into(),
+                width: 10,
+            },
+            Bits {
+                name: "a function's depend_num",
+                value: depend_num.into(),
+                width: 9,
+            },
+            Bits {
+                name: "a function's direct_call",
+                value: self.direct_call.into(),
+                width: 1,
+            },
+            Bits {
+                name: "a function's attrtype",
+                value: self.attribute.kind.into(),
+                width: 4,
+            },
+            Bits {
+                name: "a function's attrcount",
+                value: self.attribute.count.into(),
+                width: 8,
+            },
+        ])
+        .map_err(|error| refused(here, error))?;
+        Ok((word0, word1))
+    }
+}
+
+fn write_aligned_u16_list<W: Write + Seek>(writer: &mut W, list: &[u16]) -> BinResult<u64> {
+    let at = position(writer)?;
+    for index in list {
+        index.write_le(writer)?;
+    }
+    Align::<4>.write_le(writer)?;
+    Ok(at)
+}
+
+fn patch_pointers<W: Write + Seek>(
+    writer: &mut W,
+    ptr_base: u64,
+    pointers: [u64; 5],
+) -> BinResult<()> {
+    let end = position(writer)?;
+    seek(writer, ptr_base)?;
+    for (slot, pointer) in pointers.into_iter().enumerate() {
+        let at = ptr_base + wide(4 * slot);
+        let word = u32::try_from(pointer).map_err(|_| refused(at, FAR))?;
+        word.write_le(writer)?;
+    }
+    seek(writer, end)
+}
+
 /// What a function computes: its arguments, locals, return value, immediates and statements.
+#[model]
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunctionBody {
     /// `argument_num`: the first locals are the arguments.
@@ -202,7 +488,12 @@ impl Effect {
         let index = pool.index();
         let mut bodies = BTreeMap::new();
         for (slot, object) in self.objects.iter().enumerate() {
-            let Some(Ok(kept)) = object.as_ref().map(kept_function) else {
+            let Some(object) = object else { continue };
+            if let ObjectBody::Function(function) = &object.body {
+                bodies.insert(slot, Ok(function.body.clone()));
+                continue;
+            }
+            let Ok(kept) = kept_function(object) else {
                 continue;
             };
             let place = Place {

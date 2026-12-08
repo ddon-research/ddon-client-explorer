@@ -436,6 +436,7 @@ fn the_effect_file_round_trips_with_every_non_function_object_typed() {
             ObjectBody::Sampler(_) => "sampler",
             ObjectBody::SamplerCmp(_) => "sampler_cmp",
             ObjectBody::Rasterizer(_) => "rasterizer",
+            ObjectBody::Function(_) => "function",
             ObjectBody::Kept(_) => {
                 if object.kind != ddon_client::shader::FUNCTION {
                     let kind = object.kind_name().unwrap_or("other");
@@ -454,5 +455,88 @@ fn the_effect_file_round_trips_with_every_non_function_object_typed() {
     assert!(
         kept_non_function.is_empty(),
         "non-function objects kept as bytes: {kept_non_function:?}"
+    );
+}
+
+/// The PC effect file reads and writes back byte for byte with every object typed (zero kept
+/// objects and zero kept bytes), round-trips through JSON, and relays out pointers when a
+/// function is edited past its original length.
+#[test]
+fn the_effect_file_round_trips_with_every_object_typed_and_zero_kept_bytes() {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: rShader2 unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let path = rom
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf)
+        .join(EFFECT);
+    let bytes = std::fs::read(path).expect("the PC effect file reads");
+    assert_eq!(bytes.len(), 1_315_517);
+    let effect = read_effect(&bytes, Layout::Pc);
+    let mut function_objects = 0usize;
+    let mut kept_objects = 0usize;
+    let mut kept_bytes = 0usize;
+    for object in effect.objects.iter().flatten() {
+        match &object.body {
+            ObjectBody::Function(_) => function_objects += 1,
+            ObjectBody::Kept(kept) => {
+                kept_objects += 1;
+                kept_bytes += kept.bytes.len();
+            }
+            _ => {}
+        }
+    }
+    eprintln!(
+        "conformance: rShader2 (pc): {function_objects} functions typed, {kept_objects} kept \
+         objects, {kept_bytes} kept bytes"
+    );
+    assert_eq!(function_objects, 1815);
+    assert_eq!(kept_objects, 0);
+    assert_eq!(kept_bytes, 0);
+
+    let shader = Shader::V33(effect);
+    let json = serde_json::to_string(&shader).expect("serializes to JSON");
+    let from_json: Shader = serde_json::from_str(&json).expect("deserializes from JSON");
+    assert_eq!(
+        from_json.write(Layout::Pc).expect("rewrites after JSON"),
+        bytes
+    );
+
+    let mut edited = shader;
+    let effect_mut = edited.effect_mut().expect("version 33");
+    let first_fn = effect_mut
+        .objects
+        .iter_mut()
+        .flatten()
+        .find_map(|object| match &mut object.body {
+            ObjectBody::Function(function) => Some(function),
+            _ => None,
+        })
+        .expect("at least one function");
+    let new_local_index =
+        u16::try_from(first_fn.body.locals.len()).expect("local index fits u16");
+    let mut extra_local = first_fn.body.ret.clone();
+    extra_local.name = Some(ddon_client::Text::from("EditedRelayoutLocal"));
+    extra_local.annotations.clear();
+    extra_local.initial_values = None;
+    first_fn.body.locals.push(extra_local);
+    first_fn.body.immediates.push(0x3f80_0000);
+    first_fn.objects.push(1);
+    first_fn.depends.push(2);
+    if let Some(ddon_client::shader::Statement::Block { statements, .. }) =
+        &mut first_fn.body.statement
+    {
+        statements.push(ddon_client::shader::Statement::Declaration {
+            variable: new_local_index,
+            initializer: None,
+        });
+    }
+    let edited_bytes = edited.write(Layout::Pc).expect("edited effect writes");
+    assert!(edited_bytes.len() > bytes.len());
+    let reread = Shader::read(&edited_bytes, Layout::Pc).expect("edited effect rereads");
+    assert_eq!(
+        reread.effect().map(|e| &e.objects),
+        edited.effect().map(|e| &e.objects)
     );
 }

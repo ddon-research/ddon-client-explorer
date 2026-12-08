@@ -34,15 +34,15 @@
 //!
 //! A blend state and a depth and stencil state without annotations are read field by field
 //! where their desc holds every bit of them (`states`). In the PC layout, a texture, a sampler,
-//! a comparison sampler, a rasterizer state (`flat`), a structure (`structure`) and a technique
-//! (`technique`) are read field by field with their annotations.
+//! a comparison sampler, a rasterizer state (`flat`), a structure (`structure`), a technique
+//! (`technique`) and a function (`function`) are read field by field with their annotations.
 //!
-//! Every other kind (functions, streams and patches), an object whose kind is read field by
-//! field in the PC layout alone when read in the PS4 layout, or an object whose bytes do not
-//! read so, is kept as the bytes after its `nDraw::OBJECT`; a function's object and dependency
-//! lists (`function`) and a kept technique's passes (`technique`) are read from and written back
-//! into those bytes. Those bytes hold file offsets for their own place, so the writer puts such
-//! an object back where it was read, in the layout it was read in, and refuses to move it.
+//! Every other kind (streams and patches), an object whose kind is read field by field in the
+//! PC layout alone when read in the PS4 layout, or an object whose bytes do not read so, is
+//! kept as the bytes after its `nDraw::OBJECT`; a kept function's object and dependency lists
+//! (`function`) and a kept technique's passes (`technique`) are read from and written back into
+//! those bytes. Those bytes hold file offsets for their own place, so the writer puts such an
+//! object back where it was read, in the layout it was read in, and refuses to move it.
 //!
 //! A file of another `major_version` or `minor_version` is kept as bytes
 //! ([`Shader::Unknown`]).
@@ -59,6 +59,7 @@ mod pool;
 mod records;
 mod source;
 mod statement;
+mod statement_codec;
 mod states;
 mod structure;
 mod technique;
@@ -75,7 +76,8 @@ pub use flat::{
     TEXTURE_DESC_SIZE, Texture,
 };
 pub use function::{
-    FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, FunctionBody, NOT_A_FUNCTION,
+    FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, FunctionBody, FunctionObject,
+    NOT_A_FUNCTION,
 };
 use pool::Pool;
 pub use pool::{POOL_UNENDED, bytes as pool_bytes, texts as pool_texts};
@@ -145,10 +147,10 @@ pub const INPUTLAYOUT: u8 = 9;
 /// `OT_SAMPLERCMP`.
 pub const SAMPLERCMP: u8 = 10;
 
-/// The refusal of a structure, a technique, a texture, a sampler or a rasterizer state written
-/// in the PS4 layout.
+/// The refusal of a function, a structure, a technique, a texture, a sampler or a rasterizer
+/// state written in the PS4 layout.
 pub const PC_ALONE_IN_PS4: Error = Error::Invalid {
-    what: "a structure, a technique, a texture, a sampler or a rasterizer state",
+    what: "a function, a structure, a technique, a texture, a sampler or a rasterizer state",
     why: "it is read field by field in the PC layout alone",
 };
 
@@ -263,7 +265,10 @@ pub enum ObjectBody {
     SamplerCmp(Sampler),
     /// A rasterizer state (`OT_RASTERIZER`) in the PC layout.
     Rasterizer(Rasterizer),
+    /// A function (`OT_FUNCTION`) in the PC layout.
+    Function(Box<FunctionObject>),
     /// A kind read as bytes.
+    #[serde(skip)]
     Kept(Kept),
 }
 

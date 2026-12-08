@@ -14,7 +14,6 @@ Every class's files round-trip, but some classes still have [opaque fields](../.
 | --- | --- | --- |
 | rModel | The joint table, and the recalculated normals' triangles and vertex-to-index map (`RECALCNORMAL_INFO`). | No layout typed for them yet. |
 | rGUI | The key values (8-, 32- and 128-bit), the vertices, the strings, the classes' own data (`pExtendData`) and the font filters. | The classes' own data and the font filters are read by each object's or filter's class, so their layout depends on the class at each offset; the other sections have no layout typed yet. |
-| rShader2 | The string pool, the render targets' write masks, and the bytes kept per object. | No layout typed for them yet. |
 | rEffectList | The parameter buffer (`mpParamBuff`), which the four unit offsets point into. | The buffer holds the parameters of each unit, whose layouts are not typed yet. |
 
 **Consequence:** a modder can export, import and write these files back, and edit their named values, but cannot change the opaque bytes in a document; a model's joints or a screen's animation keys stay as the client has them.
