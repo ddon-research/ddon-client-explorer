@@ -59,8 +59,8 @@ pub(crate) fn run(root: &Path, gpu: Gpu) -> Result<()> {
         "--output-path",
         SUMMARY,
     ];
+    args.extend(["--", "--quiet"]);
     if !run.args.is_empty() {
-        args.push("--");
         args.extend(run.args.iter().map(String::as_str));
     }
     crate::tool(root, "cargo", &args, crate::ClientEnv::Remove)?;
