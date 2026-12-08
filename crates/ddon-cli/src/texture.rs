@@ -8,8 +8,8 @@
 //!
 //! `--to png` records each PNG's pixel hash beside it (`<png>.json`, [`PixelHash`]);
 //! `--from png` keeps the `--like` texture's bytes when every PNG decodes to its recorded hash
-//! and to the pixels the texture shows. `--coverage alpha` moves a `BCX_YCCA` font page's
-//! coverage from luma to alpha over white, and back.
+//! and to the pixels the texture shows. `--coverage alpha` shows a `BCX_YCCA` font page as
+//! white with its stored alpha, and writes neutral chroma and full luma back.
 
 mod distance;
 mod recorded;
@@ -56,8 +56,8 @@ pub(crate) struct TextureArgs {
     /// The mip level a PNG shows (a DDS keeps every level).
     #[arg(long, default_value_t = 0)]
     mip: u32,
-    /// Where a PNG holds a font page's coverage: in its colours, or in alpha over white (a
-    /// `BCX_YCCA` format only).
+    /// Where a PNG holds a font page's coverage: in its colours, or white with its stored alpha
+    /// (`BCX_YCCA` formats only).
     #[arg(long, default_value = "colour", value_parser = coverage_parser())]
     coverage: Coverage,
     /// Where the files go: `<name>.dds`, `<name>.png`, or `<name>.<layer>.png` for each layer
@@ -82,8 +82,8 @@ fn coverage_parser() -> impl clap::builder::TypedValueParser<Value = Coverage> {
     PossibleValuesParser::new([
         PossibleValue::new("colour").help("In the colours the format's transform gives"),
         PossibleValue::new("alpha").help(
-            "In alpha over white, the bitmap-font convention: luma becomes alpha and back. Only \
-             the `BCX_YCCA` formats take it, whose font pages hold their coverage in luma",
+            "In alpha over white, the bitmap-font convention: white with the stored alpha as \
+             alpha, and neutral chroma (123) with full luma back (`BCX_YCCA` formats only)",
         ),
     ])
     .map(|coverage: String| {

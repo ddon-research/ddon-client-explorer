@@ -9,12 +9,11 @@ use image_dds::{ImageFormat, Surface};
 
 /// How a format's decoded channels become an image's colours.
 ///
-/// No source states the `BCX_*` channel layouts: their block sizes give only their block
-/// formats, and the game's shaders decode them (PS4:
-/// `nDraw::Texture::init` sets a decode mode per format, 0x2000 for GRAYSCALE, 0x9000 for NM2,
-/// 0x14000 for NH, 0x16000 for YCCA). Each transform below is `inferred:` from the channels of
-/// the client's own files, decoded with no transform, and is a reading aid, never a fact about
-/// the file: the DDS keeps the stored blocks.
+/// `nDraw::Texture::init` (`nDrawTexture.cpp`) sets a decode mode per `BCX_*` format (`0x2000`
+/// for `GRAYSCALE`, `0x9000` for `NM2`, `0x14000` for `NH`, `0x16000` for `YCCA`). `YCbCr`
+/// follows `MtMatrix::YCbCr2RGB` and `MtMatrix::RGB2YCbCr` (`MtMath.cpp`) and the GUI pixel
+/// shaders (`0030_ps_00003cd0`); `Grayscale` and `NormalXy` are `inferred:` from the channels of
+/// the client's own files, and the DDS always keeps the stored blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transform {
     /// The decoded colours are the image's.
@@ -28,11 +27,11 @@ pub enum Transform {
     /// green: a DXT5 normal map. Z is rebuilt as `sqrt(1 - x² - y²)` and the image shows the
     /// normal `(x, y, z)` in red, green and blue, opaque.
     NormalXy,
-    /// `BCX_YCCA`: inferred, red and blue constant (123, chroma zero at five bits) and green
-    /// and alpha varying in every sampled file (font sheets): Y in green, Co in red, Cg in blue,
-    /// alpha in alpha. Converted to RGB as `R = Y + Co - Cg`, `G = Y + Cg`, `B = Y - Co - Cg`
-    /// with the chroma centred on 128.
-    YCoCg,
+    /// `BCX_YCCA` / `BCX_YCCA_SRGB` (`nDraw::Texture::init` decode mode `0x16000`,
+    /// `nDrawTexture.cpp`; `MtMatrix::YCbCr2RGB` / `MtMatrix::RGB2YCbCr`, `MtMath.cpp`; GUI pixel
+    /// shader `0030_ps_00003cd0`): BC3 stores `(R = Cr, G = Alpha, B = Cb, A = Y)` with chroma
+    /// centred on `123` (`123.0 / 255.0`, the 5-bit BC3 neutral chroma `15 / 31`).
+    YCbCr,
 }
 
 /// A format's storage unit: a 4×4 block of so many bytes, or a pixel of so many bits, each
@@ -162,12 +161,12 @@ pub(crate) const FORMATS: [MtFormat; 21] = [
         ImageFormat::Bgra8UnormSrgb,
         Transform::None,
     ),
-    mt(42, "BCX_YCCA", ImageFormat::BC3RgbaUnorm, Transform::YCoCg),
+    mt(42, "BCX_YCCA", ImageFormat::BC3RgbaUnorm, Transform::YCbCr),
     mt(
         43,
         "BCX_YCCA_SRGB",
         ImageFormat::BC3RgbaUnormSrgb,
-        Transform::YCoCg,
+        Transform::YCbCr,
     ),
     mt(44, "R8_UNORM", ImageFormat::R8Unorm, Transform::None),
     mt(48, "BC7_UNORM", ImageFormat::BC7RgbaUnorm, Transform::None),
@@ -371,7 +370,7 @@ pub enum ConvertError {
     Volume(u16),
     #[error("{0} has no encoder here: import it from a DDS")]
     NoEncoder(&'static str),
-    #[error("{0} does not hold a coverage in its luma: --coverage alpha takes a BCX_YCCA format")]
+    #[error("{0} is not a BCX_YCCA format: --coverage alpha takes BCX_YCCA or BCX_YCCA_SRGB")]
     Coverage(&'static str),
     #[error("{0}")]
     Codec(String),
@@ -500,15 +499,15 @@ pub(crate) fn transform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
                 .sqrt();
             [alpha, green, byte(along_z), u8::MAX]
         }
-        Transform::YCoCg => {
-            let luma = f32::from(green);
-            let orange = f32::from(red) - 128.0;
-            let purple = f32::from(blue) - 128.0;
+        Transform::YCbCr => {
+            let y = f32::from(alpha);
+            let cr = f32::from(red) - 123.0;
+            let cb = f32::from(blue) - 123.0;
             [
-                clamp(luma + orange - purple),
-                clamp(luma + purple),
-                clamp(luma - orange - purple),
-                alpha,
+                clamp(y + 1.402 * cr),
+                clamp(y - 0.34414 * cb - 0.71414 * cr),
+                clamp(y + 1.772 * cb),
+                green,
             ]
         }
     }
@@ -522,17 +521,12 @@ pub(crate) fn untransform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
         Transform::None => rgba,
         Transform::Grayscale => [green, green, green, alpha],
         Transform::NormalXy => [u8::MAX, green, u8::MAX, red],
-        Transform::YCoCg => {
-            let (red, green, blue) = (f32::from(red), f32::from(green), f32::from(blue));
-            let orange = (red - blue) / 2.0;
-            let luma = (red + 2.0 * green + blue) / 4.0;
-            let purple = (2.0 * green - red - blue) / 4.0;
-            [
-                clamp(orange + 128.0),
-                clamp(luma),
-                clamp(purple + 128.0),
-                alpha,
-            ]
+        Transform::YCbCr => {
+            let (r, g, b) = (f32::from(red), f32::from(green), f32::from(blue));
+            let y = 0.29891 * r + 0.58661 * g + 0.11448 * b;
+            let cb = -0.16874 * r - 0.33126 * g + 0.5 * b + 123.0;
+            let cr = 0.5 * r - 0.41869 * g - 0.08131 * b + 123.0;
+            [clamp(cr), alpha, clamp(cb), clamp(y)]
         }
     }
 }
@@ -543,23 +537,23 @@ pub enum Coverage {
     /// In the colours the format's transform gives.
     #[default]
     Colour,
-    /// In alpha over white, the bitmap-font convention: luma becomes alpha and back. Only the
-    /// `BCX_YCCA` formats take it, whose font pages hold their coverage in luma.
+    /// In alpha over white, the bitmap-font convention: white with the stored alpha (`G`) as
+    /// alpha, and neutral chroma (`123`) with full luma (`255`) back (`BCX_YCCA` formats only).
     Alpha,
 }
 
 impl Coverage {
-    /// The refusal of [`Coverage::Alpha`] for a format whose coverage is not its luma.
+    /// The refusal of [`Coverage::Alpha`] for a format that is not `BCX_YCCA`.
     pub(crate) fn check(self, format: MtFormat) -> Result<(), ConvertError> {
         match (self, format.transform) {
-            (Self::Alpha, Transform::YCoCg) | (Self::Colour, _) => Ok(()),
+            (Self::Alpha, Transform::YCbCr) | (Self::Colour, _) => Ok(()),
             (Self::Alpha, _) => Err(ConvertError::Coverage(format.name)),
         }
     }
 }
 
 /// One decoded pixel as an image shows it: through `transform`, or, with the coverage in
-/// alpha, white with the luma (green) as alpha.
+/// alpha, white with the stored alpha (`rgba[1]`) as alpha.
 pub(crate) fn view(transform: Transform, coverage: Coverage, rgba: [u8; 4]) -> [u8; 4] {
     match coverage {
         Coverage::Colour => self::transform(transform, rgba),
@@ -568,11 +562,11 @@ pub(crate) fn view(transform: Transform, coverage: Coverage, rgba: [u8; 4]) -> [
 }
 
 /// One image pixel back to the channels the format stores: [`view`]'s inverse. With the
-/// coverage in alpha, alpha becomes the luma, the chroma zero (128) and the alpha opaque.
+/// coverage in alpha, chroma is neutral (`123`), green holds the alpha, and luma is `255`.
 pub(crate) fn unview(transform: Transform, coverage: Coverage, rgba: [u8; 4]) -> [u8; 4] {
     match coverage {
         Coverage::Colour => untransform(transform, rgba),
-        Coverage::Alpha => [128, rgba[3], 128, u8::MAX],
+        Coverage::Alpha => [123, rgba[3], 123, u8::MAX],
     }
 }
 

@@ -217,15 +217,15 @@ fn a_reader_reads_both_descriptors_alike() {
 }
 
 #[test]
-fn pages_of_two_sizes_are_padded_to_the_largest_and_shown_white_with_alpha() {
+fn pages_of_two_sizes_are_padded_to_the_largest_and_shown_in_colour() {
     let exported = exported(&font(default_chars()), &two_pages());
     let text = read_text(&exported);
     assert_eq!((text.common.scale_w, text.common.scale_h), (8, 8));
     let small = decode(&exported.pages[1].png);
     assert_eq!(small.dimensions(), (8, 8));
-    // The page's own 4×4 pixels: white, the luma (130) as alpha; the padding clear.
-    assert_eq!(small.get_pixel(0, 0).0, [255, 255, 255, 130]);
-    assert_eq!(small.get_pixel(7, 7).0, [255, 255, 255, 0]);
+    // The page's own 4×4 pixels: YCbCr decoded colour with stored alpha 130; the padding clear.
+    assert_eq!(small.get_pixel(0, 0).0, [240, 255, 22, 130]);
+    assert_eq!(small.get_pixel(7, 7).0, [0, 0, 0, 0]);
 }
 
 /// A font whose one character has `field` at `value`, and sixteen descents.
@@ -430,10 +430,10 @@ fn a_changed_page_is_encoded_and_an_unchanged_one_kept() {
     let back = imported(&exported.text, &exported, &pngs, &textures).expect("the font imports");
     assert_eq!(back.gfd, gfd(&font));
     let fidelities: Vec<Fidelity> = back.pages.iter().map(|page| page.fidelity).collect();
-    assert_eq!(fidelities, [Fidelity::Unchanged, Fidelity::Inferred]);
+    assert_eq!(fidelities, [Fidelity::Unchanged, Fidelity::Encoded]);
     // The changed page keeps its own 4×4 size and shows the new pixel.
     let page = Texture::read(&back.pages[1].bytes, Layout::Pc).expect("the page reads");
-    let shown = texture::to_png(&page, Layout::Pc, 0, Coverage::Alpha).expect("it shows");
+    let shown = texture::to_png(&page, Layout::Pc, 0, Coverage::Colour).expect("it shows");
     let shown = decode(&shown[0]);
     assert_eq!(shown.dimensions(), (4, 4));
     assert!(
@@ -491,9 +491,9 @@ fn a_glyph_on_a_new_page_writes_a_font_and_a_page_that_read_back() {
     assert_eq!(read.chars[2].texture_index, 2);
     let added = &back.pages[2];
     assert_eq!(added.file, "test_font_02_HQ.tex");
-    assert_eq!(added.fidelity, Fidelity::Inferred);
+    assert_eq!(added.fidelity, Fidelity::Encoded);
     let page = Texture::read(&added.bytes, Layout::Pc).expect("the new page reads");
-    let shown = texture::to_png(&page, Layout::Pc, 0, Coverage::Alpha).expect("it shows");
+    let shown = texture::to_png(&page, Layout::Pc, 0, Coverage::Colour).expect("it shows");
     let shown = decode(&shown[0]);
     assert_eq!(shown.dimensions(), (8, 4));
     assert!(
