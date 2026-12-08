@@ -69,10 +69,11 @@ fn read(params: &[u8]) -> Result<EffectList, Error> {
 }
 
 fn header(params: &[u8]) -> Header {
-    match read(params).expect("reads") {
-        EffectList::V20120306(header) => header,
-        EffectList::Unknown { .. } => panic!("the version reads"),
-    }
+    let header = match read(params).expect("reads") {
+        EffectList::V20120306(header) => Some(header),
+        EffectList::Unknown { .. } => None,
+    };
+    header.expect("the version reads")
 }
 
 /// Each region's offset and what it holds: a record's struct, or bytes.
