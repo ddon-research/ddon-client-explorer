@@ -31,13 +31,11 @@ const MAX_CHAIN: u32 = 128;
 /// A match of three bytes farther back than this is dropped.
 const TOO_FAR: u32 = 4096;
 
-/// The compressor's state over one input.
+/// The compressor's reusable workspace across inputs.
 ///
 /// zlib's `insert` stays zero when one call takes the whole input, so the window is hashed
 /// from its first string and nothing is inserted ahead of it.
-pub(crate) struct Deflater<'a> {
-    /// The input not yet read into the window.
-    input: &'a [u8],
+pub(crate) struct Deflater {
     window: Vec<u8>,
     /// The previous string with each window position's hash, by position in the 32 KiB.
     prev: Vec<u16>,
@@ -56,13 +54,16 @@ pub(crate) struct Deflater<'a> {
     match_start: u32,
     /// Whether the string before `strstart` waits as a literal or the start of a match.
     match_available: bool,
+    /// High-water mark of bytes written into `window` in the current or last run.
+    dirty_window: usize,
+    /// Whether the workspace has been used and needs resetting before the next input.
+    dirty_chains: bool,
     block: BlockWriter,
 }
 
-impl<'a> Deflater<'a> {
-    pub(crate) fn new(input: &'a [u8]) -> Self {
+impl Deflater {
+    pub(crate) fn new() -> Self {
         Self {
-            input,
             window: vec![0; WINDOW_SIZE as usize],
             prev: vec![0; WSIZE as usize],
             head: vec![0; HASH_SIZE as usize],
@@ -75,15 +76,39 @@ impl<'a> Deflater<'a> {
             prev_match: 0,
             match_start: 0,
             match_available: false,
+            dirty_window: 0,
+            dirty_chains: false,
             block: BlockWriter::new(),
         }
     }
 
-    /// Compresses the whole input and returns the stream (`deflate_slow` with `Z_FINISH`).
-    pub(crate) fn finish(mut self) -> Vec<u8> {
+    fn reset(&mut self) {
+        self.window[..self.dirty_window].fill(0);
+        self.prev[..self.dirty_window.min(WSIZE as usize)].fill(0);
+        self.head.fill(0);
+        self.ins_h = 0;
+        self.strstart = 0;
+        self.block_start = 0;
+        self.lookahead = 0;
+        self.match_length = MIN_MATCH_U32 - 1;
+        self.prev_length = MIN_MATCH_U32 - 1;
+        self.prev_match = 0;
+        self.match_start = 0;
+        self.match_available = false;
+        self.dirty_window = 0;
+        self.block.reset();
+    }
+
+    /// Compresses `input` and appends the stream to `out` (`deflate_slow` with `Z_FINISH`).
+    pub(crate) fn compress_into(&mut self, mut input: &[u8], out: &mut Vec<u8>) {
+        if self.dirty_chains {
+            self.reset();
+        }
+        self.dirty_chains = true;
+        self.block.swap_output(out);
         loop {
             if self.lookahead < MIN_LOOKAHEAD {
-                self.fill_window();
+                self.fill_window(&mut input);
                 if self.lookahead == 0 {
                     break;
                 }
@@ -96,7 +121,7 @@ impl<'a> Deflater<'a> {
             self.match_available = false;
         }
         self.flush_block(BlockEnd::Last);
-        self.block.into_output()
+        self.block.swap_output(out);
     }
 
     /// Inserts the string at `strstart`, searches its match, and emits the previous match,
@@ -188,26 +213,28 @@ impl<'a> Deflater<'a> {
     }
 
     /// Reads input into the window, sliding it down by half when the search nears its end.
-    fn fill_window(&mut self) {
+    fn fill_window(&mut self, input: &mut &[u8]) {
         loop {
             let mut more = WINDOW_SIZE - self.lookahead - self.strstart;
             if self.strstart >= WSIZE + MAX_DIST {
                 let kept = (WSIZE - more) as usize;
                 let upper = WSIZE as usize;
                 self.window.copy_within(upper..upper + kept, 0);
+                self.dirty_window = WINDOW_SIZE as usize;
                 self.match_start = self.match_start.wrapping_sub(WSIZE);
                 self.strstart -= WSIZE;
                 self.block_start -= i64::from(WSIZE);
                 self.slide_hash();
                 more += WSIZE;
             }
-            if self.input.is_empty() {
+            if input.is_empty() {
                 break;
             }
-            let n = self.input.len().min(more as usize);
+            let n = input.len().min(more as usize);
             let at = (self.strstart + self.lookahead) as usize;
-            self.window[at..at + n].copy_from_slice(&self.input[..n]);
-            self.input = &self.input[n..];
+            self.window[at..at + n].copy_from_slice(&input[..n]);
+            self.dirty_window = self.dirty_window.max(at + n);
+            *input = &input[n..];
             self.lookahead += length(n);
 
             if self.lookahead >= MIN_MATCH_U32 {
@@ -216,7 +243,7 @@ impl<'a> Deflater<'a> {
                 self.ins_h =
                     ((self.ins_h << HASH_SHIFT) ^ u32::from(self.window[pos + 1])) & HASH_MASK;
             }
-            if self.lookahead >= MIN_LOOKAHEAD || self.input.is_empty() {
+            if self.lookahead >= MIN_LOOKAHEAD || input.is_empty() {
                 break;
             }
         }
@@ -280,17 +307,23 @@ impl<'a> Deflater<'a> {
 /// How far the strings at `scan` and `m` agree, up to [`MAX_MATCH`], given that their first
 /// three bytes do (the third by their equal hash).
 fn match_length(window: &[u8], scan: usize, m: usize) -> usize {
-    let strend = scan + MAX_MATCH;
-    let mut s = scan + 2;
-    let mut t = m + 2;
-    loop {
-        s += 1;
-        t += 1;
-        if window[s] != window[t] || s >= strend {
-            break;
+    let a = &window[scan + 3..scan + MAX_MATCH];
+    let b = &window[m + 3..m + MAX_MATCH];
+    let (a_chunks, a_tail) = a.as_chunks::<8>();
+    let (b_chunks, b_tail) = b.as_chunks::<8>();
+    for (idx, (ac, bc)) in a_chunks.iter().zip(b_chunks).enumerate() {
+        let diff = u64::from_le_bytes(*ac) ^ u64::from_le_bytes(*bc);
+        if diff != 0 {
+            let byte = usize::try_from(diff.trailing_zeros() >> 3).unwrap_or(0);
+            return 3 + idx * 8 + byte;
         }
     }
-    s - scan
+    for (idx, (ab, bb)) in a_tail.iter().zip(b_tail).enumerate() {
+        if ab != bb {
+            return 3 + a_chunks.len() * 8 + idx;
+        }
+    }
+    MAX_MATCH
 }
 
 /// A window position as a hash chain holds it (below 64 KiB).

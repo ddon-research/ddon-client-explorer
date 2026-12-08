@@ -81,3 +81,34 @@ fn verify_walks_the_folders_beside_rom(
     let listed = out.lines().find(|line| line.starts_with("unread\twmv"));
     assert_eq!(listed, unread, "{out}");
 }
+
+#[test]
+fn verify_on_real_walk_sizes_unread_files_without_reading_them() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let movie = root.path().join("movie");
+    std::fs::create_dir(&movie).expect("movie dir");
+    std::fs::write(movie.join("intro.wmv"), [0u8; 17]).expect("write wmv");
+    let context = Context {
+        renderer: ddon_render::Renderer::new,
+        client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
+        is_dir: Path::is_dir,
+        files: Files {
+            walk: ddon_client_fs::walk,
+            read: |path| {
+                if path.extension().is_some_and(|ext| ext == "wmv") {
+                    return Err(io::Error::other("unread file must not be read"));
+                }
+                std::fs::read(path)
+            },
+        },
+    };
+    let mut out = Vec::new();
+    let arg = root.path().to_str().expect("utf8");
+    run(["ddon-client-explorer", "verify", arg], &context, &mut out).expect("verify uses metadata");
+    let out = String::from_utf8(out).expect("UTF-8");
+    assert!(
+        out.lines()
+            .any(|line| line == "unread\twmv\tno class\t1\t17"),
+        "{out}"
+    );
+}

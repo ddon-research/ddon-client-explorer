@@ -5,19 +5,17 @@
 //! archive that does not read and an entry that does not inflate are the archive check's
 //! findings, and are not counted here.
 
-use super::{ARCHIVE_CLASS, ClassReport, Files, Kept, Outcome, check, print_rows};
+use super::{ARCHIVE_CLASS, ClassReport, Kept, Outcome, check, print_rows};
 use ddon_client::Layout;
-use ddon_client::catalog;
-use ddon_client::container::{Archive, Cipher, Recompression, RoundTrip};
+use ddon_client::catalog::{self, ClassInfo};
+use ddon_client::container::{Cipher, Recompression, ResourceInfo, RoundTrip};
 use ddon_client::core::Family;
 use ddon_client::core::Resource as _;
 use ddon_client::dti;
 use ddon_client::xfs::{self, Readability};
 use ddon_client::zone::Zone;
-use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
 
 /// Whether a report reads the archives' entries by class, which inflates every entry once
 /// more and reads and writes each.
@@ -57,113 +55,206 @@ pub struct EntryCensus {
 
 /// One archive's entries, by class and format and by unread DTI id.
 #[derive(Default)]
-struct Read {
+pub(crate) struct Read {
     classes: BTreeMap<(&'static str, &'static str), ClassReport>,
     unread: BTreeMap<u32, UnreadEntries>,
     readable: BTreeMap<&'static str, XfsReadable>,
 }
 
-/// The census of `archives` (relative to `rom`), each read through `files`, one per thread.
-/// The entries are in the PC layout, the archives' one.
-pub(super) fn census(
-    rom: &Path,
-    archives: &[PathBuf],
+/// What checking one inflated archive entry produced for the class census.
+pub(crate) enum EntryCensusOutcome {
+    Archive {
+        path: String,
+        line: ClassReport,
+        kept: Option<Kept>,
+        outcome: Outcome,
+        nested: Read,
+    },
+    Class {
+        path: String,
+        format: &'static ClassInfo,
+        kept: Option<Kept>,
+        outcome: Outcome,
+        readable: ReadableOutcome,
+    },
+    Unread {
+        type_id: u32,
+        class: Option<&'static str>,
+        bytes: u64,
+    },
+}
+
+pub(crate) enum ReadableOutcome {
+    None,
+    Xfs(&'static str, Option<Readability>),
+    Zone(&'static str, Option<Vec<Readability>>),
+}
+
+/// Checks one inflated archive entry for the entry census.
+pub(crate) fn check_entry(
+    archive: &str,
+    info: &ResourceInfo,
+    data: &[u8],
     cipher: &Cipher,
-    files: &Files,
-) -> EntryCensus {
-    let read: Vec<Read> = archives
-        .par_iter()
-        .map(|archive| {
-            let mut read = Read::default();
-            if let Ok(bytes) = (files.read)(&rom.join(archive)) {
-                read.count(&archive.display().to_string(), &bytes, cipher);
+) -> EntryCensusOutcome {
+    let path = format!("{archive}: {}", info.path_text());
+    let class = dti::class_of(info.type_id);
+    if class.is_some_and(|class| class.name == ARCHIVE_CLASS) {
+        let (line, kept, outcome) = archive_entry(data, cipher);
+        let mut nested = Read::default();
+        nested.count(&path, data, cipher);
+        EntryCensusOutcome::Archive {
+            path,
+            line,
+            kept,
+            outcome,
+            nested,
+        }
+    } else if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
+        let readable = readable_outcome(format, data);
+        let (kept, outcome) = check(format, data, Layout::Pc);
+        EntryCensusOutcome::Class {
+            path,
+            format,
+            kept,
+            outcome,
+            readable,
+        }
+    } else {
+        EntryCensusOutcome::Unread {
+            type_id: info.type_id,
+            class: class.map(|class| class.name),
+            bytes: u64::try_from(data.len()).unwrap_or(u64::MAX),
+        }
+    }
+}
+
+fn readable_outcome(format: &ClassInfo, data: &[u8]) -> ReadableOutcome {
+    if format.family == Family::Xfs {
+        ReadableOutcome::Xfs(
+            format.class,
+            xfs::readability_of(data, Layout::Pc).ok().flatten(),
+        )
+    } else if format.class == ZONE {
+        let zone = Zone::read(data, Layout::Pc).ok();
+        ReadableOutcome::Zone(
+            format.class,
+            zone.as_ref()
+                .map(|zone| zone.graphs().into_iter().map(xfs::readability).collect()),
+        )
+    } else {
+        ReadableOutcome::None
+    }
+}
+
+impl Read {
+    /// Folds one checked entry into this archive's census in record order.
+    pub(crate) fn record(&mut self, entry: EntryCensusOutcome) {
+        match entry {
+            EntryCensusOutcome::Archive {
+                path,
+                line,
+                kept,
+                outcome,
+                nested,
+            } => {
+                let report = self.classes.entry((line.class, line.family));
+                report.or_insert(line).count(kept, outcome, || path);
+                self.merge(nested);
             }
-            read
-        })
-        .collect();
-    // The archives' lines are summed in the archives' order, so each class's first failure is
-    // its first in path order and then in record order.
-    let mut whole = Read::default();
-    for archive in read {
-        for (class, report) in archive.classes {
-            match whole.classes.get_mut(&class) {
+            EntryCensusOutcome::Class {
+                path,
+                format,
+                kept,
+                outcome,
+                readable,
+            } => {
+                self.record_readable(readable);
+                let report = self.classes.entry((format.class, format.family.name()));
+                let report = report.or_insert_with(|| ClassReport::of(format));
+                report.count(kept, outcome, || path);
+            }
+            EntryCensusOutcome::Unread {
+                type_id,
+                class,
+                bytes,
+            } => {
+                let line = self.unread.entry(type_id).or_insert(UnreadEntries {
+                    type_id,
+                    class,
+                    entries: 0,
+                    bytes: 0,
+                });
+                line.entries += 1;
+                line.bytes = line.bytes.saturating_add(bytes);
+            }
+        }
+    }
+
+    fn record_readable(&mut self, readable: ReadableOutcome) {
+        match readable {
+            ReadableOutcome::None => {}
+            ReadableOutcome::Xfs(class, item) => {
+                let line = self.readable.entry(class).or_default();
+                line.class = class;
+                line.count_item(item);
+            }
+            ReadableOutcome::Zone(class, graphs) => {
+                let line = self.readable.entry(class).or_default();
+                line.class = class;
+                line.count_graphs(graphs);
+            }
+        }
+    }
+
+    /// Sums `other` after this one, keeping `first_failure` in archive and record order.
+    pub(crate) fn merge(&mut self, other: Self) {
+        for (class, report) in other.classes {
+            match self.classes.get_mut(&class) {
                 Some(sum) => sum.add(report),
                 None => {
-                    whole.classes.insert(class, report);
+                    self.classes.insert(class, report);
                 }
             }
         }
-        for (class, line) in archive.readable {
-            whole.readable.entry(class).or_default().add(line);
+        for (class, line) in other.readable {
+            self.readable.entry(class).or_default().add(line);
         }
-        for (type_id, line) in archive.unread {
-            match whole.unread.get_mut(&type_id) {
+        for (type_id, line) in other.unread {
+            match self.unread.get_mut(&type_id) {
                 Some(sum) => {
                     sum.entries += line.entries;
                     sum.bytes = sum.bytes.saturating_add(line.bytes);
                 }
                 None => {
-                    whole.unread.insert(type_id, line);
+                    self.unread.insert(type_id, line);
                 }
             }
         }
     }
-    EntryCensus {
-        classes: whole.classes.into_values().collect(),
-        unread: whole.unread.into_values().collect(),
-        readable: whole.readable.into_values().collect(),
-    }
-}
 
-impl Read {
-    /// Counts the entries of the archive `bytes`, which a failure names `archive`. An entry
+    pub(crate) fn into_census(self) -> EntryCensus {
+        EntryCensus {
+            classes: self.classes.into_values().collect(),
+            unread: self.unread.into_values().collect(),
+            readable: self.readable.into_values().collect(),
+        }
+    }
+
+    /// Counts the entries of a nested archive `bytes`, which a failure names `archive`. An entry
     /// that is an archive itself is written back as one, under its format, and its own
     /// entries are counted after it.
     fn count(&mut self, archive: &str, bytes: &[u8], cipher: &Cipher) {
-        let Ok(Archive::Resources(resources)) = Archive::read(bytes, cipher) else {
+        let Ok(ddon_client::container::Archive::Resources(resources)) =
+            ddon_client::container::Archive::read(bytes, cipher)
+        else {
             return;
         };
         for entry in &resources.entries {
             let Ok(content) = entry.inflate() else {
                 continue;
             };
-            let info = entry.info();
-            let name = || format!("{archive}: {}", info.path_text());
-            let class = dti::class_of(info.type_id);
-            if class.is_some_and(|class| class.name == ARCHIVE_CLASS) {
-                let (line, kept, outcome) = archive_entry(&content.data, cipher);
-                let report = self.classes.entry((line.class, line.family));
-                report.or_insert(line).count(kept, outcome, name);
-                self.count(&name(), &content.data, cipher);
-            } else if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
-                if format.family == Family::Xfs {
-                    let line = self.readable.entry(format.class).or_default();
-                    line.class = format.class;
-                    line.count(xfs::readability_of(&content.data, Layout::Pc));
-                } else if format.class == ZONE {
-                    let line = self.readable.entry(format.class).or_default();
-                    line.class = format.class;
-                    let zone = Zone::read(&content.data, Layout::Pc).ok();
-                    line.count_graphs(
-                        zone.as_ref()
-                            .map(|zone| zone.graphs().into_iter().map(xfs::readability).collect()),
-                    );
-                }
-                let (kept, outcome) = check(format, &content.data, Layout::Pc);
-                let report = self.classes.entry((format.class, format.family.name()));
-                let report = report.or_insert_with(|| ClassReport::of(format));
-                report.count(kept, outcome, name);
-            } else {
-                let line = self.unread.entry(info.type_id).or_insert(UnreadEntries {
-                    type_id: info.type_id,
-                    class: class.map(|class| class.name),
-                    entries: 0,
-                    bytes: 0,
-                });
-                line.entries += 1;
-                let size = u64::try_from(content.data.len()).unwrap_or(u64::MAX);
-                line.bytes = line.bytes.saturating_add(size);
-            }
+            self.record(check_entry(archive, entry.info(), &content.data, cipher));
         }
     }
 }
@@ -254,8 +345,8 @@ impl XfsReadable {
         self.files > 0 && self.unread == 0 && self.raw.is_empty() && self.refused.is_empty()
     }
 
-    fn count(&mut self, readability: Result<Option<Readability>, ddon_client::Error>) {
-        let Ok(Some(readability)) = readability else {
+    fn count_item(&mut self, readability: Option<Readability>) {
+        let Some(readability) = readability else {
             self.unread += 1;
             return;
         };

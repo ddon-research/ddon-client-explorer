@@ -1,2 +1,11 @@
 pub mod ddon_deflate
+pub struct ddon_deflate::Deflater(_)
+impl ddon_deflate::Deflater
+pub fn ddon_deflate::Deflater::append_raw_level6(&mut self, &[u8], &mut alloc::vec::Vec<u8>)
+pub fn ddon_deflate::Deflater::deflate_raw_level6(&mut self, &[u8]) -> alloc::vec::Vec<u8>
+pub fn ddon_deflate::Deflater::new() -> Self
+impl core::default::Default for ddon_deflate::Deflater
+pub fn ddon_deflate::Deflater::default() -> Self
+impl core::fmt::Debug for ddon_deflate::Deflater
+pub fn ddon_deflate::Deflater::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn ddon_deflate::deflate_raw_level6(&[u8]) -> alloc::vec::Vec<u8>

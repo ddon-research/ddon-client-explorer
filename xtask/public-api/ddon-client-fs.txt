@@ -93,6 +93,8 @@ impl ddon_client_fs::verify::XfsReadable
 pub fn ddon_client_fs::verify::XfsReadable::editable(&self) -> bool
 pub fn ddon_client_fs::verify::print(&ddon_client_fs::verify::Report, &mut impl core::io::write::Write) -> core::io::error::Result<()>
 pub fn ddon_client_fs::verify::report(&std::path::Path, ddon_schema_api::Layout, ddon_client::container::verify::Recompression, ddon_client_fs::verify::Entries, &ddon_client_fs::verify::Files) -> core::result::Result<ddon_client_fs::verify::Report, ddon_client_fs::verify::VerifyError>
+pub fn ddon_client_fs::verify::report_fs(&std::path::Path, ddon_schema_api::Layout, ddon_client::container::verify::Recompression, ddon_client_fs::verify::Entries) -> core::result::Result<ddon_client_fs::verify::Report, ddon_client_fs::verify::VerifyError>
+pub fn ddon_client_fs::verify::report_with_sizes<S>(&std::path::Path, ddon_schema_api::Layout, ddon_client::container::verify::Recompression, ddon_client_fs::verify::Entries, &ddon_client_fs::verify::Files, S) -> core::result::Result<ddon_client_fs::verify::Report, ddon_client_fs::verify::VerifyError> where S: core::ops::function::Fn(&std::path::Path) -> core::io::error::Result<u64> + core::marker::Sync
 pub fn ddon_client_fs::verify::unread(&std::path::Path, &ddon_client_fs::verify::Files) -> core::io::error::Result<alloc::vec::Vec<ddon_client_fs::verify::UnreadExtension>>
 pub fn ddon_client_fs::verify::verify(&std::path::Path, ddon_schema_api::Layout, &ddon_client_fs::verify::Files) -> core::io::error::Result<alloc::vec::Vec<ddon_client_fs::verify::ClassReport>>
 pub enum ddon_client_fs::BuildError

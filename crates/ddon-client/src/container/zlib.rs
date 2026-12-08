@@ -41,10 +41,21 @@ pub fn inflate(stored: &[u8], orgsize: usize) -> Result<Inflated, ContainerError
 /// `data` as stock zlib's `compress2(…, 6)` writes it: the level-6 header, the raw deflate
 /// stream, and the Adler-32 of `data`, big-endian.
 pub fn deflate(data: &[u8]) -> Vec<u8> {
-    let raw = ddon_deflate::deflate_raw_level6(data);
-    let mut stream = Vec::with_capacity(raw.len() + 6);
-    stream.extend_from_slice(&LEVEL6_HEADER);
-    stream.extend_from_slice(&raw);
-    stream.extend_from_slice(&adler2::adler32_slice(data).to_be_bytes());
+    let mut deflater = ddon_deflate::Deflater::new();
+    let mut stream = Vec::new();
+    deflate_with_into(data, &mut deflater, &mut stream);
     stream
+}
+
+/// Writes `data` as stock zlib's `compress2(…, 6)` into `stream` (clearing it first), reusing
+/// `deflater`'s workspace and `stream`'s capacity.
+pub(crate) fn deflate_with_into(
+    data: &[u8],
+    deflater: &mut ddon_deflate::Deflater,
+    stream: &mut Vec<u8>,
+) {
+    stream.clear();
+    stream.extend_from_slice(&LEVEL6_HEADER);
+    deflater.append_raw_level6(data, stream);
+    stream.extend_from_slice(&adler2::adler32_slice(data).to_be_bytes());
 }

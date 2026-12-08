@@ -225,3 +225,35 @@ fn an_extension_spelling_a_dti_id_is_read_as_its_class(
     }
     assert_eq!(report.unread, unread);
 }
+
+#[test]
+fn report_with_sizes_skips_reading_unread_files_and_report_fs_reads_metadata() {
+    let files = Files {
+        walk: |_| Ok(vec![PathBuf::from("a/video.wmv"), PathBuf::from("q.fsm")]),
+        read: |path| {
+            if path.extension().is_some_and(|ext| ext == "wmv") {
+                return Err(io::Error::other("unread files must not be read"));
+            }
+            fake_read(path)
+        },
+    };
+    let report = verify::report_with_sizes(
+        Path::new("."),
+        Layout::Pc,
+        Recompression::Skip,
+        Entries::Skip,
+        &files,
+        |_| Ok(1_940_247_678),
+    )
+    .expect("report succeeds without reading .wmv");
+    assert_eq!(
+        report.unread,
+        vec![line("wmv", None, 1, Some(1_940_247_678))]
+    );
+
+    let root = tempfile::tempdir().expect("tempdir");
+    std::fs::write(root.path().join("intro.wmv"), [0u8; 42]).expect("write wmv");
+    let fs_report = verify::report_fs(root.path(), Layout::Pc, Recompression::Skip, Entries::Skip)
+        .expect("report_fs succeeds");
+    assert_eq!(fs_report.unread, vec![line("wmv", None, 1, Some(42))]);
+}

@@ -157,3 +157,32 @@ fn writes_zlib_level6(#[case] input: Vec<u8>, #[case] len: usize, #[case] sha256
         sha256
     );
 }
+
+#[test]
+fn reused_deflater_matches_fresh_across_sizes() {
+    let cases = [
+        xorshift(0x1234_5678, 128 * 1024),
+        repeated(TEXT, 1 << 20),
+        Vec::new(),
+        vec![0x5a],
+        vec![0; 258],
+        mixed(8, 70_000),
+        small_alphabet(9, 65_537),
+        ramp(4096),
+        skewed(40_000),
+        xorshift(0x9E37_79B9, 20_000),
+    ];
+    let mut deflater = ddon_deflate::Deflater::new();
+    let mut buf = Vec::new();
+    for input in &cases {
+        let fresh = ddon_deflate::deflate_raw_level6(input);
+        let reused = deflater.deflate_raw_level6(input);
+        assert_eq!(reused, fresh);
+
+        buf.clear();
+        buf.extend_from_slice(&[0x78, 0x9c]);
+        deflater.append_raw_level6(input, &mut buf);
+        assert_eq!(&buf[..2], &[0x78, 0x9c]);
+        assert_eq!(&buf[2..], &fresh[..]);
+    }
+}

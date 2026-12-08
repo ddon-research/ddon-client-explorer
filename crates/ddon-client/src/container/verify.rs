@@ -2,9 +2,10 @@
 //! to its `orgsize`, and, when asked, every entry recompressed to see whether the client's
 //! stream comes back.
 
-use super::archive::Archive;
+use super::archive::{Archive, Entry, RecompressScratch, ResourceArchive};
 use super::cipher::Cipher;
 use super::format::{ArcHeader, ArcKind, HEADER_SIZE};
+use super::zlib::Inflated;
 use super::{ContainerError, slice_at};
 use binrw::BinRead;
 use std::io::Cursor;
@@ -63,31 +64,54 @@ pub struct ArchiveCheck {
     pub not_reproduced: Option<Vec<String>>,
 }
 
-/// Checks the archive file `bytes`.
-pub fn check(bytes: &[u8], cipher: &Cipher, recompression: Recompression) -> ArchiveCheck {
+/// An archive's header and container round trip, with its resource model when it is an `ARC`
+/// or `ARCC` file that read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedContainer {
+    /// The kind its magic names, or `None` when the header does not read.
+    pub kind: Option<ArcKind>,
+    /// The header's version ([`DATA_VERSION`](super::DATA_VERSION) in every file
+    /// `rArchive::load` accepts), or `None` when the header does not read.
+    pub version: Option<u16>,
+    /// The container round trip.
+    pub round_trip: RoundTrip,
+    /// The resource archive when it read, `None` for `ARCS` or when reading failed.
+    pub resources: Option<ResourceArchive>,
+}
+
+/// What checking one archive entry produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EntryCheck {
+    /// Inflated to its `orgsize`.
+    Inflated {
+        /// The entry's inflated content.
+        content: Inflated,
+        /// When measured: whether level-6 recompression matches the entry's stored stream.
+        reproduced: Option<bool>,
+    },
+    /// Failed to inflate to its `orgsize`.
+    Failed(EntryFailure),
+}
+
+/// Reads and round-trips the container `bytes` without inflating its entries.
+pub fn check_container(bytes: &[u8], cipher: &Cipher) -> CheckedContainer {
     let header = slice_at(bytes, 0, HEADER_SIZE)
         .ok()
         .and_then(|header| ArcHeader::read(&mut Cursor::new(header)).ok());
-    let mut check = ArchiveCheck {
+    let mut checked = CheckedContainer {
         kind: header.map(|header| header.kind),
         version: header.map(|header| header.version),
         round_trip: RoundTrip::Identical,
-        entries: 0,
-        inflated: 0,
-        failures: Vec::new(),
-        not_reproduced: match recompression {
-            Recompression::Skip => None,
-            Recompression::Measure => Some(Vec::new()),
-        },
+        resources: None,
     };
     let archive = match Archive::read(bytes, cipher) {
         Ok(archive) => archive,
         Err(error) => {
-            check.round_trip = RoundTrip::Refused(error);
-            return check;
+            checked.round_trip = RoundTrip::Refused(error);
+            return checked;
         }
     };
-    check.round_trip = match archive.write(cipher) {
+    checked.round_trip = match archive.write(cipher) {
         Ok(written) if written == bytes => RoundTrip::Identical,
         Ok(written) => RoundTrip::Differs {
             offset: written
@@ -98,27 +122,71 @@ pub fn check(bytes: &[u8], cipher: &Cipher, recompression: Recompression) -> Arc
         },
         Err(error) => RoundTrip::Refused(error),
     };
-    let Archive::Resources(archive) = archive else {
-        return check;
-    };
-    check.entries = archive.entries.len();
-    for entry in &archive.entries {
-        let content = match entry.inflate() {
-            Ok(content) => content,
-            Err(error) => {
-                check.failures.push(EntryFailure {
-                    path: entry.info().path_text(),
-                    error,
-                });
-                continue;
+    if let Archive::Resources(resources) = archive {
+        checked.resources = Some(resources);
+    }
+    checked
+}
+
+/// Inflates `entry` and, when `recompression` asks, checks whether level-6 recompression
+/// reproduces its stored bytes using `scratch`.
+pub fn check_entry_with(
+    entry: &Entry,
+    recompression: Recompression,
+    scratch: &mut RecompressScratch,
+) -> EntryCheck {
+    match entry.inflate() {
+        Ok(content) => {
+            let reproduced = match recompression {
+                Recompression::Skip => None,
+                Recompression::Measure => {
+                    Some(entry.recompresses_to_stored_with(&content.data, scratch))
+                }
+            };
+            EntryCheck::Inflated {
+                content,
+                reproduced,
             }
-        };
-        check.inflated += 1;
-        if let Some(not_reproduced) = &mut check.not_reproduced
-            && !entry.recompresses_to_stored(&content.data)
-        {
-            not_reproduced.push(entry.info().path_text());
+        }
+        Err(error) => EntryCheck::Failed(EntryFailure {
+            path: entry.info().path_text(),
+            error,
+        }),
+    }
+}
+
+/// Checks the archive file `bytes`.
+pub fn check(bytes: &[u8], cipher: &Cipher, recompression: Recompression) -> ArchiveCheck {
+    let checked = check_container(bytes, cipher);
+    let mut result = ArchiveCheck {
+        kind: checked.kind,
+        version: checked.version,
+        round_trip: checked.round_trip,
+        entries: 0,
+        inflated: 0,
+        failures: Vec::new(),
+        not_reproduced: match recompression {
+            Recompression::Skip => None,
+            Recompression::Measure => Some(Vec::new()),
+        },
+    };
+    let Some(archive) = checked.resources else {
+        return result;
+    };
+    result.entries = archive.entries.len();
+    let mut scratch = RecompressScratch::new();
+    for entry in &archive.entries {
+        match check_entry_with(entry, recompression, &mut scratch) {
+            EntryCheck::Inflated { reproduced, .. } => {
+                result.inflated += 1;
+                if let (Some(not_reproduced), Some(false)) =
+                    (&mut result.not_reproduced, reproduced)
+                {
+                    not_reproduced.push(entry.info().path_text());
+                }
+            }
+            EntryCheck::Failed(failure) => result.failures.push(failure),
         }
     }
-    check
+    result
 }

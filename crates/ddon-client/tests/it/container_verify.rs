@@ -6,7 +6,8 @@
 )]
 
 use ddon_client::container::{
-    ArcKind, Cipher, ContainerError, DATA_ALIGNMENT, Recompression, RoundTrip, check, deflate,
+    ArcKind, Cipher, ContainerError, DATA_ALIGNMENT, EntryCheck, RecompressScratch, Recompression,
+    RoundTrip, check, check_container, check_entry_with, deflate,
 };
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
@@ -107,4 +108,40 @@ fn an_id_list_round_trips_with_no_entries(#[case] bytes: Vec<u8>) {
     assert_eq!(checked.round_trip, RoundTrip::Identical);
     assert_eq!(checked.entries, 0);
     assert_eq!(checked.not_reproduced, Some(Vec::new()));
+}
+
+#[test]
+fn check_container_and_entry_with_reused_scratch_match_whole_check() {
+    let bytes = plain_arc(&padded(deflate(CONTENT)), orgsize());
+    let whole = check(&bytes, &cipher(), Recompression::Measure);
+    let container = check_container(&bytes, &cipher());
+    assert_eq!(container.kind, whole.kind);
+    assert_eq!(container.version, whole.version);
+    assert_eq!(container.round_trip, whole.round_trip);
+    let resources = container.resources.expect("plain ARC has resources");
+    let mut scratch = RecompressScratch::new();
+    for entry in &resources.entries {
+        assert!(matches!(
+            check_entry_with(entry, Recompression::Measure, &mut scratch),
+            EntryCheck::Inflated {
+                reproduced: Some(true),
+                ..
+            }
+        ));
+    }
+    let other = plain_arc(&other_compressor(), orgsize());
+    let other_resources = check_container(&other, &cipher())
+        .resources
+        .expect("plain ARC has resources");
+    assert!(matches!(
+        check_entry_with(
+            &other_resources.entries[0],
+            Recompression::Measure,
+            &mut scratch
+        ),
+        EntryCheck::Inflated {
+            reproduced: Some(false),
+            ..
+        }
+    ));
 }
