@@ -19,8 +19,11 @@ use crate::core::model;
 use crate::core::{Bits, FieldTable, Ps4Route, Rest, bit_field, count, pack_bits, resource};
 
 pub mod index;
+mod kinds;
 pub mod life;
 pub mod moves;
+pub mod params;
+pub mod particles;
 pub mod records;
 
 use binrw::binrw;

@@ -335,14 +335,11 @@ impl LevelCorrection {
     /// The struct's width.
     pub const WIDTH: usize = 0x20;
 
-    /// The offsets it holds, from its start.
-    pub(super) const REFS: &[Ref] = &[Ref::new(
-        "KeyframeRangeParamOffset",
-        0x1c,
-        0,
-        32,
-        Target::Keyframes,
-    )];
+    /// The offsets it holds, from the start of the particle that names it
+    /// (`cParticleManager::updateLevelCorrection` adds `KeyframeRangeParamOffset` to
+    /// `mpParticleParam`).
+    pub(super) const REFS: &[Ref] =
+        &[Ref::new("KeyframeRangeParamOffset", 0x1c, 0, 32, Target::Keyframes).on_particle()];
 }
 
 bit_word! {

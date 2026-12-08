@@ -23,17 +23,10 @@
 //! bytes read and write back through its type. Every other byte stays as read: the particles,
 //! the keyframe blocks and the bytes after a record that no struct here reaches.
 
-use super::life::{LifeCurveframe, LifeFrame, LifeHideframe, LifeKeyframe};
-use super::moves::{
-    MoveAdd, MoveCommon, MoveMul, MovePathChain, MovePathKeyframe, MovePathLine, MovePathStrip,
-    MoveSpin,
-};
-use super::records::{
-    AngleRange, Boundary, Coll, Culling, Generator, Joint, LevelCorrection, SubEffect, Unit,
-};
+use super::particles::{particle, tails};
 use crate::Error;
 use crate::core::{FieldType, ReadContext, model, position, refused};
-use crate::effect_buffer::{Path64, bit_word, padded};
+use crate::effect_buffer::{bit_word, padded};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Seek, Write};
@@ -124,8 +117,17 @@ pub(super) enum Target {
     Keyframes,
 }
 
-/// An offset a struct holds: its member, its word's place in the struct, its bit field and what
-/// it names.
+/// Where an offset counts from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Base {
+    /// The start of the struct that holds it.
+    Record,
+    /// The start of the particle that names the struct that holds it.
+    Particle,
+}
+
+/// An offset a struct holds: its member, its word's place in the struct, its bit field, what
+/// it names and where it counts from.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Ref {
     field: &'static str,
@@ -133,10 +135,12 @@ pub(super) struct Ref {
     shift: u32,
     bits: u32,
     target: Target,
+    base: Base,
 }
 
 impl Ref {
-    /// The offset `field` at bits `shift..shift + bits` of the word at `at`.
+    /// The offset `field` at bits `shift..shift + bits` of the word at `at`, from the struct's
+    /// start.
     pub(super) const fn new(
         field: &'static str,
         at: usize,
@@ -150,6 +154,15 @@ impl Ref {
             shift,
             bits,
             target,
+            base: Base::Record,
+        }
+    }
+
+    /// The same offset, counted from the start of the particle that names the struct.
+    pub(super) const fn on_particle(self) -> Self {
+        Self {
+            base: Base::Particle,
+            ..self
         }
     }
 
@@ -161,125 +174,8 @@ impl Ref {
     }
 }
 
-/// The records a region may hold, each by its struct, and their kinds.
-macro_rules! records {
-    ($( $(#[$meta:meta])* $variant:ident($ty:ty) = $width:expr, $refs:expr; )+) => {
-        /// A region of the buffer.
-        #[model]
-        #[derive(Clone, Debug, PartialEq)]
-        pub enum Record {
-            $( $(#[$meta])* $variant(Box<$ty>), )+
-            /// Bytes no struct here reaches, kept as read.
-            Bytes {
-                /// The bytes.
-                #[serde(with = "crate::bytes")]
-                bytes: Vec<u8>,
-            },
-        }
-
-        /// A record's struct.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-        pub(super) enum Kind {
-            $( $variant, )+
-        }
-
-        impl Kind {
-            /// The struct's width.
-            fn width(self) -> usize {
-                match self {
-                    $( Self::$variant => $width, )+
-                }
-            }
-
-            /// The offsets the struct holds.
-            fn refs(self) -> &'static [Ref] {
-                match self {
-                    $( Self::$variant => $refs, )+
-                }
-            }
-
-            /// The record in `bytes`, `None` when they do not read and write back through the
-            /// struct.
-            fn parse(self, bytes: &[u8]) -> Option<Record> {
-                match self {
-                    $( Self::$variant => {
-                        let read = <$ty>::read_le(&mut Cursor::new(bytes)).ok()?;
-                        let mut back = Cursor::new(Vec::new());
-                        read.write_le(&mut back).ok()?;
-                        (back.into_inner() == bytes).then(|| Record::$variant(Box::new(read)))
-                    } )+
-                }
-            }
-        }
-
-        impl Record {
-            /// The record's struct, `None` for bytes.
-            fn kind(&self) -> Option<Kind> {
-                match self {
-                    $( Self::$variant(_) => Some(Kind::$variant), )+
-                    Self::Bytes { .. } => None,
-                }
-            }
-
-            /// The record's bytes.
-            fn to_bytes(&self) -> BinResult<Vec<u8>> {
-                let mut out = Cursor::new(Vec::new());
-                match self {
-                    $( Self::$variant(record) => record.write_le(&mut out)?, )+
-                    Self::Bytes { bytes } => return Ok(bytes.clone()),
-                }
-                Ok(out.into_inner())
-            }
-        }
-    };
-}
-
-records! {
-    /// `EFL_GENERATOR`.
-    Generator(Generator) = Generator::WIDTH, Generator::REFS;
-    /// `EFL_LIFE_FRAME`: `LIFE_TYPE` 1 and 2.
-    LifeFrame(LifeFrame) = LifeFrame::WIDTH, LifeFrame::REFS;
-    /// `EFL_LIFE_KEYFRAME`: `LIFE_TYPE` 3 and 4.
-    LifeKeyframe(LifeKeyframe) = LifeKeyframe::WIDTH, LifeKeyframe::REFS;
-    /// `EFL_LIFE_HIDEFRAME`: `LIFE_TYPE` 5 and 6.
-    LifeHideframe(LifeHideframe) = LifeHideframe::WIDTH, LifeHideframe::REFS;
-    /// `EFL_LIFE_CURVEFRAME`: `LIFE_TYPE` 7 and 8.
-    LifeCurveframe(LifeCurveframe) = LifeCurveframe::WIDTH, LifeCurveframe::REFS;
-    /// `EFL_MOVE_COMMON`: `MOVE_TYPE_NONE` with an offset.
-    MoveCommon(MoveCommon) = MoveCommon::WIDTH, MoveCommon::REFS;
-    /// `EFL_MOVE_ADD`.
-    MoveAdd(MoveAdd) = MoveAdd::WIDTH, MoveAdd::REFS;
-    /// `EFL_MOVE_MUL`.
-    MoveMul(MoveMul) = MoveMul::WIDTH, MoveMul::REFS;
-    /// `EFL_MOVE_PATH_STRIP`.
-    MovePathStrip(MovePathStrip) = MovePathStrip::WIDTH, MovePathStrip::REFS;
-    /// `EFL_MOVE_PATH_CHAIN`.
-    MovePathChain(MovePathChain) = MovePathChain::WIDTH, MovePathChain::REFS;
-    /// `EFL_MOVE_PATH_KEYFRAME`.
-    MovePathKeyframe(MovePathKeyframe) = MovePathKeyframe::WIDTH, MovePathKeyframe::REFS;
-    /// `EFL_MOVE_PATH_LINE`.
-    MovePathLine(MovePathLine) = MovePathLine::WIDTH, MovePathLine::REFS;
-    /// `EFL_MOVE_SPIN`.
-    MoveSpin(MoveSpin) = MoveSpin::WIDTH, MoveSpin::REFS;
-    /// `EFL_JOINT`.
-    Joint(Joint) = Joint::WIDTH, Joint::REFS;
-    /// `EFL_UNIT`.
-    Unit(Unit) = Unit::WIDTH, Unit::REFS;
-    /// `EFL_PARAM_BOUNDARY`.
-    Boundary(Boundary) = Boundary::WIDTH, Boundary::REFS;
-    /// `EFL_PARAM_CULLING`.
-    Culling(Culling) = Culling::WIDTH, Culling::REFS;
-    /// `EFL_PARAM_LEVEL_CORRECTION`.
-    LevelCorrection(LevelCorrection) = LevelCorrection::WIDTH, LevelCorrection::REFS;
-    /// `EFL_PARAM_COLL`.
-    Coll(Coll) = Coll::WIDTH, Coll::REFS;
-    /// `EFL_PARAM_SUB_EFFECT`.
-    SubEffect(SubEffect) = SubEffect::WIDTH, SubEffect::REFS;
-    /// `EFL_PARAM_ANGLE_RANGE`.
-    AngleRange(AngleRange) = AngleRange::WIDTH, AngleRange::REFS;
-    /// `EFL_PARAM_RPATH`: a resource path.
-    Path(Path64) = 64, &[];
-}
+pub(super) use super::kinds::Kind;
+pub use super::kinds::Record;
 
 /// The struct a `LIFE_TYPE` names.
 fn life(code: u8) -> Option<Kind> {
@@ -345,11 +241,11 @@ pub struct Params {
 
 /// What a reference names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Names {
+pub(super) enum Names {
     /// A record of the struct.
     Record(Kind),
-    /// A particle (`PARTICLE_TYPE`), kept as bytes; its `EFL_PARTICLE_COMMON` offsets are
-    /// followed.
+    /// A particle of a type with no struct here (`PARTICLE_TYPE`), kept as bytes; its
+    /// `EFL_PARTICLE_COMMON` offsets are followed.
     Particle,
     /// Bytes with no struct here.
     Bytes,
@@ -362,13 +258,15 @@ impl Names {
     }
 }
 
-/// A reference to a place in the buffer: the offset from the buffer's start, its name and what
-/// it names.
+/// A reference to a place in the buffer: the offset from the buffer's start, its name, what it
+/// names, and the start of the particle the struct there counts its particle offsets from (its
+/// own start where no particle names it).
 #[derive(Clone, Copy, Debug)]
-struct Claim {
-    at: u64,
-    what: &'static str,
-    names: Names,
+pub(super) struct Claim {
+    pub(super) at: u64,
+    pub(super) what: &'static str,
+    pub(super) names: Names,
+    pub(super) origin: u64,
 }
 
 /// `EFL_PARTICLE_COMMON`, the struct every particle extends: its width and its offsets.
@@ -414,8 +312,9 @@ impl Params {
         padded(INDEX_WIDTH * self.index.len() + JOINT_WIDTH * self.joints.len())
     }
 
-    /// The references of the index, the joint index and the heads.
-    fn head_claims(&self, heads: &Heads) -> Vec<Claim> {
+    /// The references of the index, the joint index and the heads; a particle's struct is read
+    /// from `bytes`.
+    fn head_claims(&self, heads: &Heads, bytes: &[u8]) -> Vec<Claim> {
         let mut claims = Vec::new();
         let mut claim = |at: u32, what, names| {
             if at != 0 {
@@ -423,6 +322,7 @@ impl Params {
                     at: at.into(),
                     what,
                     names,
+                    origin: at.into(),
                 });
             }
         };
@@ -433,10 +333,12 @@ impl Params {
                 "GeneratorParamOffset",
                 Names::of(generator),
             );
+            let at = usize::try_from(entry.particle.offset).unwrap_or(usize::MAX);
             claim(
                 entry.particle.offset,
                 "ParticleParamOffset",
-                Names::Particle,
+                particle(entry.particle.particle_type, bytes, at)
+                    .map_or(Names::Particle, Names::Record),
             );
             let life = life(entry.life.life_type);
             claim(entry.life.offset, "LifeParamOffset", Names::of(life));
@@ -489,13 +391,13 @@ impl Params {
             starts.insert(u64::from(at), placed.record.kind());
             bytes.extend_from_slice(&record);
         }
-        let mut claims = self.head_claims(heads);
-        for placed in &self.records {
-            if let Some(kind) = placed.record.kind() {
-                let start = usize::try_from(placed.offset).unwrap_or(usize::MAX);
-                claims.extend(record_claims(kind.width(), kind.refs(), start, &bytes));
-            }
-        }
+        // The references of each typed record the heads reach, through typed records.
+        let claims = walk(self.head_claims(heads, &bytes), &bytes, |claim| {
+            matches!(
+                (starts.get(&claim.at), claim.names),
+                (Some(Some(kind)), Names::Record(named)) if *kind == named
+            )
+        });
         for claim in claims {
             match starts.get(&claim.at) {
                 Some(None) => {}
@@ -536,7 +438,7 @@ impl Params {
                 expected: 0,
             });
         }
-        let claims = params.head_claims(&args.heads);
+        let claims = params.head_claims(&args.heads, bytes);
         if let Some(claim) = claims
             .iter()
             .find(|claim| claim.at < start as u64 || claim.at >= bytes.len() as u64)
@@ -549,24 +451,66 @@ impl Params {
 }
 
 /// The references `refs` of a struct of `width` bytes at `start` holds, each from the buffer's
-/// start.
-fn record_claims(width: usize, refs: &[Ref], start: usize, bytes: &[u8]) -> Vec<Claim> {
+/// start; `origin` is the start of the particle its particle offsets count from.
+fn record_claims(
+    (width, refs): (usize, &[Ref]),
+    start: usize,
+    origin: u64,
+    bytes: &[u8],
+) -> Vec<Claim> {
     let Some(record) = bytes.get(start..start + width) else {
         return Vec::new();
     };
     refs.iter()
         .filter_map(|r| {
             let value = r.value(record).filter(|value| *value != 0)?;
+            let base = match r.base {
+                Base::Record => start as u64,
+                Base::Particle => origin,
+            };
             Some(Claim {
-                at: start as u64 + u64::from(value),
+                at: base + u64::from(value),
                 what: r.field,
                 names: match r.target {
                     Target::Record(kind) => Names::Record(kind),
                     Target::Keyframes => Names::Bytes,
                 },
+                origin,
             })
         })
         .collect()
+}
+
+/// The references the struct a claim names holds: its offsets and, for a particle, the places
+/// its selectors name after it.
+fn claims_of(claim: &Claim, bytes: &[u8]) -> Vec<Claim> {
+    let Ok(at) = usize::try_from(claim.at) else {
+        return Vec::new();
+    };
+    match claim.names {
+        Names::Record(kind) if kind.is_particle() => {
+            let mut claims = record_claims((kind.width(), kind.refs()), at, claim.at, bytes);
+            claims.extend(tails(kind, at, bytes));
+            claims
+        }
+        Names::Record(kind) => record_claims((kind.width(), kind.refs()), at, claim.origin, bytes),
+        Names::Particle => record_claims(PARTICLE_COMMON, at, claim.at, bytes),
+        Names::Bytes => Vec::new(),
+    }
+}
+
+/// `claims` and the references of each struct they name that `follow` admits, transitively.
+fn walk(claims: Vec<Claim>, bytes: &[u8], follow: impl Fn(&Claim) -> bool) -> Vec<Claim> {
+    let mut seen = Vec::new();
+    let mut work = claims;
+    let mut walked = BTreeSet::new();
+    while let Some(claim) = work.pop() {
+        if follow(&claim) && walked.insert((claim.at, claim.names, claim.origin)) {
+            work.extend(claims_of(&claim, bytes));
+        }
+        seen.push(claim);
+    }
+    seen
 }
 
 /// The places the references name and the records typed at them.
@@ -582,22 +526,15 @@ impl Placement {
     fn find(bytes: &[u8], start: usize, claims: Vec<Claim>) -> Self {
         let len = bytes.len();
         let mut named: BTreeMap<usize, BTreeSet<Names>> = BTreeMap::new();
-        let mut work: Vec<Claim> = claims;
-        let mut walked = BTreeSet::new();
-        // Each named place, and the references of each struct a reference names there.
-        while let Some(claim) = work.pop() {
+        // Each named place with the references of each struct a reference names there, and
+        // the origins each struct is named with.
+        let mut origins: BTreeMap<usize, BTreeSet<u64>> = BTreeMap::new();
+        for claim in walk(claims, bytes, |claim| claim.at >= start as u64) {
             let Ok(at) = usize::try_from(claim.at) else {
                 continue;
             };
             named.entry(at).or_default().insert(claim.names);
-            if at >= start && walked.insert((at, claim.names)) {
-                let (width, refs) = match claim.names {
-                    Names::Record(kind) => (kind.width(), kind.refs()),
-                    Names::Particle => PARTICLE_COMMON,
-                    Names::Bytes => continue,
-                };
-                work.extend(record_claims(width, refs, at, bytes));
-            }
+            origins.entry(at).or_default().insert(claim.origin);
         }
         // A place every reference names as one struct, inside the records.
         let mut typed: BTreeMap<usize, Kind> = named
@@ -621,9 +558,17 @@ impl Placement {
                     .iter()
                     .any(|&(other, other_end)| other != at && other < end && at < other_end);
                 let inside = named.range(at + 1..end).next().is_some();
-                let outside = record_claims(kind.width(), kind.refs(), at, bytes)
-                    .iter()
-                    .any(|claim| claim.at < start as u64 || claim.at >= len as u64);
+                let outside = origins.get(&at).into_iter().flatten().any(|&origin| {
+                    let claim = Claim {
+                        at: at as u64,
+                        what: "",
+                        names: Names::Record(kind),
+                        origin,
+                    };
+                    claims_of(&claim, bytes)
+                        .iter()
+                        .any(|claim| claim.at < start as u64 || claim.at >= len as u64)
+                });
                 let parsed = kind.parse(&bytes[at..end]).is_none();
                 overlaps || inside || outside || parsed
             })
