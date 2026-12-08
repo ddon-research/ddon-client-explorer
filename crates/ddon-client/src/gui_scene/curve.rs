@@ -2,6 +2,7 @@
 //! four-key Hermite of `MODE_HERMITE`, and `MtHermiteCurve::getValue`'s eight-point curve that a
 //! `MODE_HERMITE2` key names in the extend data.
 
+use crate::gui::extend;
 use std::f32::consts::FRAC_PI_2;
 
 /// `MODE_EASEIN`'s weight at `t`: `sin(t·π/2 + 3π/2) + 1`.
@@ -27,17 +28,20 @@ pub(super) fn hermite(before: f32, from: f32, to: f32, after: f32, t: f32) -> f3
     from + t.mul_add(start, cube.mul_add(cubic, square * quadratic))
 }
 
-/// An `MtHermiteCurve`: eight `x`, then eight `y`, as the extend data holds it.
+/// An `MtHermiteCurve`: eight `x`, then eight `y`.
 pub(super) struct HermiteCurve(pub(super) [f32; 16]);
 
 impl HermiteCurve {
-    /// The curve from the 64 bytes at `bytes`' start; `None` where it is shorter.
-    pub(super) fn read(bytes: &[u8]) -> Option<Self> {
+    /// The curve of the extend data's block.
+    pub(super) fn of(curve: &extend::HermiteCurve) -> Self {
         let mut points = [0.0; 16];
-        for (point, chunk) in points.iter_mut().zip(bytes.get(..64)?.as_chunks::<4>().0) {
-            *point = f32::from_le_bytes(*chunk);
+        for (point, value) in points
+            .iter_mut()
+            .zip(curve.x.0.iter().chain(curve.y.0.iter()))
+        {
+            *point = value.0;
         }
-        Some(Self(points))
+        Self(points)
     }
 
     /// The point at `at` of the sixteen, `x[0..8]` then `y[0..8]`; 0 past them.

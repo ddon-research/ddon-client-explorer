@@ -8,14 +8,13 @@
 //! texture coordinate in the texture's texels; the quad's colour is the object's first corner
 //! colour, which `draw` passes as a constant.
 
-use super::{NONE, Walk, vertex_colors};
+use super::{Walk, vertex_colors};
+use crate::gui::extend::Extend;
 use crate::gui::records::Object;
 use crate::gui_scene::place::Frame;
 use crate::gui_scene::state::Props;
 use crate::gui_scene::{Quad, Step, TextureSource, TextureUv};
 
-/// `nGUI::VERTEX`'s size: x, y, z, colour, u, v.
-const VERTEX: usize = 24;
 /// The vertices from one quad's first to the next's.
 const STRIDE: usize = 6;
 
@@ -56,20 +55,12 @@ impl Walk<'_> {
         frame: &Frame,
         node: &str,
     ) -> Result<Vec<Quad>, String> {
-        let extend = usize::try_from(object.extend_data_offset)
-            .ok()
-            .filter(|_| object.extend_data_offset != NONE)
-            .and_then(|at| self.sections.extend_data.get(at..))
-            .ok_or("no extend data")?;
-        let word = |at: usize| {
-            extend
-                .get(at..at + 4)
-                .and_then(|bytes| bytes.first_chunk::<4>())
-                .map(|bytes| u32::from_le_bytes(*bytes))
-                .and_then(|word| usize::try_from(word).ok())
-                .ok_or("its extend data is short")
+        let Some(Extend::TextureSet(set)) = self.sections.extend(object.extend_data_offset) else {
+            return Err("no extend data".to_owned());
         };
-        let (count, first) = (word(0)?, word(4)?);
+        let count = set.rects.len();
+        let first = usize::try_from(set.vertex_buffer_offset)
+            .map_err(|_| "its first vertex is past the screen's vertices")?;
         let record = self.texture_record(props)?;
         let [iu, iv] = record.inv_size;
         let id = record.id;
@@ -106,17 +97,10 @@ impl Walk<'_> {
 
     /// The vertex `index` of the screen's vertices.
     fn vertex(&self, index: usize) -> Option<Vertex> {
-        let start = index.checked_mul(VERTEX)?;
-        let bytes = self.sections.vertices.get(start..start + VERTEX)?;
-        let float = |at: usize| {
-            bytes
-                .get(at..at + 4)
-                .and_then(|bytes| bytes.first_chunk::<4>())
-                .map(|bytes| f32::from_le_bytes(*bytes))
-        };
+        let vertex = self.sections.vertices.get(index)?;
         Some(Vertex {
-            place: [float(0)?, float(4)?],
-            texel: [float(16)?, float(20)?],
+            place: [vertex.x.0, vertex.y.0],
+            texel: [vertex.u.0, vertex.v.0],
         })
     }
 }

@@ -14,6 +14,7 @@ use super::{
 };
 use crate::dti::class_id;
 use crate::gui::Screen;
+use crate::gui::extend::Extend;
 use crate::gui::records::{Animation, Object};
 use crate::gui::sections::Sections;
 use crate::shader::BlendFactor;
@@ -523,12 +524,10 @@ impl<'a> Walk<'a> {
         node: &str,
         depth: usize,
     ) {
-        let id = usize::try_from(object.extend_data_offset)
-            .ok()
-            .filter(|_| object.extend_data_offset != NONE)
-            .and_then(|at| self.sections.extend_data.get(at..at + 4))
-            .and_then(|bytes| bytes.first_chunk::<4>())
-            .map(|bytes| u32::from_le_bytes(*bytes));
+        let id = match self.sections.extend(object.extend_data_offset) {
+            Some(Extend::ChildAnimationRoot(root)) => Some(root.animation_id),
+            _ => None,
+        };
         let Some(animation) = id.and_then(|id| self.animation(i64::from(id))) else {
             self.skip(node, "its extend data names no animation");
             return;

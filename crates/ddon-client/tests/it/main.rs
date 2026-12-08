@@ -55,6 +55,7 @@ mod gui_icon_info;
 mod gui_message_keys;
 mod gui_scene;
 mod gui_scene_adjust;
+mod gui_sections;
 mod item_list;
 mod language_res_id;
 mod layout_group;

@@ -9,15 +9,18 @@
 use ddon_client_test::round_trip as support;
 
 use ddon_client::core::{FieldTable, Resource, VersionStatus};
+use ddon_client::gui::extend::Extend;
 use ddon_client::gui::flow::{Flow, Variable};
+use ddon_client::gui::font_filters::{FontFilter, GradationOverlay, TextureRef};
 use ddon_client::gui::records::{
-    Animation, InitParam, Instance, Key, ObjSequence, Object, Param, Sequence,
+    Animation, InitParam, Instance, Key, ObjSequence, Object, Param, Sequence, Vertex,
 };
 use ddon_client::gui::resources::{CameraSetting, GeneralResource, Linked, Texture};
 use ddon_client::gui::sections::{SectionName, Sections};
 use ddon_client::gui::values::{ControlPoint, Horizontal, TextLayout, Value, Vertical};
 use ddon_client::gui::{Gui, Screen};
-use ddon_client::{Error, Layout};
+use ddon_client::tbl2::types::{Array, Bool, F32};
+use ddon_client::{Error, Layout, Text};
 use rstest::rstest;
 use support::{round_trip, row, set_word, with_version, word};
 
@@ -38,7 +41,6 @@ fn screen(sections: Sections) -> Gui {
         flow_id: 3,
         variable_id: 4,
         start_instance_index: 0,
-        font_filter_num: 0,
         inst_exe_param_num: 0,
         vertex_buffer_size: 0,
         base_z: 1,
@@ -97,7 +99,7 @@ fn full() -> Sections {
             parent_id: 0,
             prop_name_offset: 0,
             frame_offset: 0,
-            value: Value::Pool32(4),
+            value: Value::Floats(vec![F32(0.5), F32(1.0)]),
         }],
         instances: vec![Instance {
             id: 0,
@@ -150,7 +152,13 @@ fn flow_and_resources() -> Sections {
             id: 0,
             path_offset: 0,
         }],
-        font_filters: vec![1, 0, 0, 0],
+        font_filters: vec![FontFilter::GradationOverlay(GradationOverlay {
+            id: 1,
+            texture: TextureRef {
+                dti_id: 0x241f_5deb,
+                path_offset: 0,
+            },
+        })],
         messages: vec![Linked {
             id: 1,
             path_offset: 13,
@@ -181,14 +189,27 @@ fn flow_and_resources() -> Sections {
                 curve_offset: 0,
             },
         ],
-        values8: vec![1],
-        values32: vec![0; 12],
-        values128: vec![0; 16],
-        extend_data: vec![4, 0, 0, 0],
-        strings: b"ControlPoint\0Layout\0".to_vec(),
-        vertices: vec![0; 24],
+        extend_data: vec![Extend::Unknown(vec![4, 0, 0, 0])],
+        strings: texts(),
+        vertices: vec![Vertex {
+            x: F32(1.0),
+            y: F32(2.0),
+            z: F32(0.0),
+            color: 0xff00_00ff,
+            u: F32(0.25),
+            v: F32(0.75),
+        }],
         ..Sections::default()
     }
+}
+
+/// The string pool `ControlPoint`, `Layout`, `Width`: their offsets 0, 13 and 20.
+fn texts() -> Vec<Text> {
+    vec![
+        Text::from("ControlPoint"),
+        Text::from("Layout"),
+        Text::from("Width"),
+    ]
 }
 
 fn init_param(param_type: u8, value: Value) -> InitParam {
@@ -210,7 +231,7 @@ fn sections(model: &Gui) -> &Sections {
 
 #[rstest]
 #[case::empty_sections(Sections::default(), PC_SECTIONS)]
-#[case::one_record_per_section(full(), 0x34d)]
+#[case::one_record_per_section(full(), 0x356)]
 #[case::an_absent_section(
     Sections { absent: vec![SectionName::CameraSettings], ..Sections::default() },
     PC_SECTIONS
@@ -317,7 +338,7 @@ fn named(name: u32, word: u32) -> Gui {
             prop_name_offset: name,
             ..init_param(INIT_INT, Value::Inline(word))
         }],
-        strings: b"ControlPoint\0Layout\0".to_vec(),
+        strings: texts(),
         ..Sections::default()
     })
 }
@@ -364,7 +385,7 @@ fn a_control_point_reads_as_its_two_alignments(
     vertical: Vertical::Baseline,
 }))]
 #[case::layout_past_the_alignments(13, 0x43, Value::Inline(0x43))]
-#[case::another_name(6, 5, Value::Inline(5))]
+#[case::another_name(20, 5, Value::Inline(5))]
 fn a_named_value_is_typed_only_where_it_holds_alignments(
     #[case] name: u32,
     #[case] word_value: u32,
@@ -377,20 +398,21 @@ fn a_named_value_is_typed_only_where_it_holds_alignments(
 }
 
 #[rstest]
-#[case::bool_8(3, Value::Pool8(1))]
-#[case::int_32(1, Value::Pool32(4))]
-#[case::vector_128(4, Value::Pool128(16))]
+#[case::bool_8(3, Value::Bools(vec![Bool(true)]))]
+#[case::int_32(1, Value::Ints(vec![-4]))]
+#[case::vector_128(4, Value::Vectors(vec![Array([F32(1.0), F32(2.0), F32(3.0), F32(4.0)])]))]
 #[case::init_bool_inline(17, Value::Inline(1))]
 #[case::unknown_type_inline(0, Value::Inline(0x10))]
 fn a_value_resolves_by_its_type(#[case] param_type: u8, #[case] value: Value) {
     round_trip(&screen(Sections {
         init_params: vec![init_param(param_type, value)],
+        strings: texts(),
         ..Sections::default()
     }));
 }
 
 #[rstest]
-#[case::a_pool_its_type_does_not_name(3, Value::Pool32(0))]
+#[case::a_pool_its_type_does_not_name(3, Value::Ints(vec![0]))]
 #[case::a_control_point_not_init_int(1, Value::ControlPoint(ControlPoint {
     horizontal: Horizontal::Left,
     vertical: Vertical::Top,
@@ -402,6 +424,7 @@ fn a_value_resolves_by_its_type(#[case] param_type: u8, #[case] value: Value) {
 fn a_value_its_type_does_not_hold_is_refused(#[case] param_type: u8, #[case] value: Value) {
     let model = screen(Sections {
         init_params: vec![init_param(param_type, value)],
+        strings: texts(),
         ..Sections::default()
     });
     assert!(matches!(
@@ -413,7 +436,8 @@ fn a_value_its_type_does_not_hold_is_refused(#[case] param_type: u8, #[case] val
 #[test]
 fn a_string_parameter_is_refused_on_the_ps4() {
     let model = screen(Sections {
-        init_params: vec![init_param(6, Value::Pool32(0))],
+        init_params: vec![init_param(6, Value::Ints(vec![0]))],
+        strings: texts(),
         ..Sections::default()
     });
     let pc = model.write(Layout::Pc).expect("writes");
@@ -450,7 +474,7 @@ fn the_ps4_layout_widens_every_slot() {
         "animationOffset"
     );
     assert_eq!(word(&ps4, 0xa0 + 8 + 4), 0, "its high half");
-    assert_eq!(ps4.len(), 0x46d);
+    assert_eq!(ps4.len(), 0x476);
 }
 
 #[rstest]
