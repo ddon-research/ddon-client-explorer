@@ -860,11 +860,21 @@
         },
         "triangles": {
           "contentEncoding": "base64",
-          "type": "string"
+          "description": "`triangle`: a vertex buffer in the shaders' format, which the model import writes back\nas read.",
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "model import"
+          }
         },
         "vertex_to_index": {
           "contentEncoding": "base64",
-          "type": "string"
+          "description": "`vertex_to_index`: a vertex buffer in the shaders' format, which the model import\nwrites back as read.",
+          "type": "string",
+          "x-edit": {
+            "kind": "payload",
+            "route": "model import"
+          }
         },
         "width": {
           "format": "uint16",
