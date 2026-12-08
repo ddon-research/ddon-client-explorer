@@ -1,6 +1,6 @@
 //! The model classes: their files are counted by version status, the tiny chains (whose PS4
 //! layout is the PC's) cross to the PS4 and back, and every model writes back byte for byte
-//! with its derived totals left out. A named deform weight map and a named swing model give
+//! with its derived totals left out and its joint table computed from its joints. A named deform weight map and a named swing model give
 //! their buffers and write back.
 
 use crate::support::{FamilyInfo, Stripped, every_file_writes_back_stripped, rom};
@@ -24,10 +24,13 @@ pub(crate) const FAMILY: FamilyInfo = FamilyInfo {
 };
 
 /// Each class whose totals derive from the rest of the model, with its file's model written
-/// with those left out.
+/// with those left out; a file of the known version that does not read is refused with its
+/// reason, its joint table not the one its joints give among them.
 const STRIPPED: [(&str, Stripped); 1] = [(ModelFile::CLASS, |bytes| {
-    let Ok(ModelFile::V210(mut model)) = ModelFile::read(bytes, Layout::Pc) else {
-        return None;
+    let mut model = match ModelFile::read(bytes, Layout::Pc) {
+        Ok(ModelFile::V210(model)) => model,
+        Ok(ModelFile::Unknown { .. }) => return None,
+        Err(error) => return Some(Err(error)),
     };
     model.vertex_num = None;
     model.polygon_num = None;

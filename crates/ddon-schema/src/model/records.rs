@@ -474,14 +474,20 @@ pub struct Rcn {
     #[br(temp)]
     #[bw(try_calc = count(triangles.len(), "RECALCNORMAL_INFO::triangle"))]
     triangle_size: u32,
+    /// `triangle`: a vertex buffer in the shaders' format, which the model import writes back
+    /// as read.
     #[br(count = triangle_size)]
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "model import"}))]
     pub triangles: Vec<u8>,
     #[br(temp)]
     #[bw(try_calc = count(vertex_to_index.len(), "RECALCNORMAL_INFO::vertex_to_index"))]
     vertex_to_index_size: u32,
+    /// `vertex_to_index`: a vertex buffer in the shaders' format, which the model import
+    /// writes back as read.
     #[br(count = vertex_to_index_size)]
     #[serde(with = "crate::bytes")]
+    #[schemars(extend("x-edit" = {"kind": "payload", "route": "model import"}))]
     pub vertex_to_index: Vec<u8>,
 }
 

@@ -88,7 +88,6 @@ fn body(joints: u8, primitives: usize, indices: usize, rcn: bool) -> Model {
                 inverse: [-1.0; 16],
             })
             .collect(),
-        joint_table: if joints == 0 { vec![] } else { vec![9; 256] },
         parts: vec![Part {
             no: 1,
             reserved: [0; 3],
@@ -197,6 +196,52 @@ fn a_malformed_model_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] e
     assert_eq!(ModelFile::read(&spoil(bytes), Layout::Pc), Err(expected));
 }
 
+/// The joint table of `model`'s file: after its joints and their matrices, 256 bytes.
+fn joint_table(model: &Model) -> Vec<u8> {
+    let joints = model.joints.len();
+    let bytes = ModelFile::V210(model.clone())
+        .write(Layout::Pc)
+        .expect("writes");
+    let at = usize::try_from(word(&bytes, 0x24)).expect("fits") + joints * 0x98;
+    bytes[at..at + 256].to_vec()
+}
+
+/// Each joint's index at its number, 0xff elsewhere.
+fn table_of(numbers: &[(u8, u8)]) -> Vec<u8> {
+    let mut table = vec![0xff; 256];
+    for &(number, index) in numbers {
+        table[usize::from(number)] = index;
+    }
+    table
+}
+
+#[rstest]
+#[case::as_built(|_: &mut Model| {}, table_of(&[(0, 0), (1, 1), (2, 2)]))]
+#[case::a_joint_renumbered(|m: &mut Model| m.joints[1].no = 40, table_of(&[(0, 0), (40, 1), (2, 2)]))]
+#[case::joints_moved(|m: &mut Model| m.joints.swap(0, 2), table_of(&[(2, 0), (1, 1), (0, 2)]))]
+#[case::a_joint_added(
+    |m: &mut Model| { let joint = m.joints[0]; m.joints.push(Joint { no: 255, ..joint }); },
+    table_of(&[(0, 0), (1, 1), (2, 2), (255, 3)])
+)]
+fn an_edit_to_the_joints_gives_their_table(#[case] edit: fn(&mut Model), #[case] table: Vec<u8>) {
+    let mut edited = body(3, 1, 2, false);
+    edit(&mut edited);
+    assert_eq!(joint_table(&edited), table);
+    round_trip(&ModelFile::V210(edited));
+}
+
+#[test]
+fn a_joint_table_the_joints_do_not_give_is_refused() {
+    let bytes = model(1, 1, 3, false).write(Layout::Pc).expect("writes");
+    let mut spoiled = bytes;
+    // The table follows the joint at 0x84 and its matrices; number 5 has no joint.
+    spoiled[0x84 + 0x98 + 5] = 0;
+    assert_eq!(
+        ModelFile::read(&spoiled, Layout::Pc),
+        Err(model::JOINT_TABLE_NOT_DERIVED)
+    );
+}
+
 #[rstest]
 #[case::parts_no(|m: &mut Model| m.primitives[0].parts_no = 0x1000, Error::Overflow { what: "parts_no" })]
 #[case::topology(|m: &mut Model| m.primitives[0].topology = 64, Error::Overflow { what: "topology" })]
@@ -205,7 +250,17 @@ fn a_malformed_model_is_refused(#[case] spoil: fn(Vec<u8>) -> Vec<u8>, #[case] e
     |m: &mut Model| m.primitives[0].boundaries = vec![m.primitives[0].boundaries[0]; 256],
     Error::Overflow { what: "boundary_num" }
 )]
-#[case::a_joint_table_without_joints(|m: &mut Model| m.joint_table = vec![0; 256], model::JOINT_TABLE_SIZE)]
+#[case::two_joints_of_one_number(
+    |m: &mut Model| { *m = body(2, 1, 2, false); m.joints[1].no = 0; },
+    Error::Field { record: "JOINT_INFO 1".to_owned(), field: "no", why: "is 0, the number of an earlier joint".to_owned() }
+)]
+#[case::a_joint_past_the_indices_a_byte_holds(
+    |m: &mut Model| {
+        let joint = body(1, 1, 2, false).joints[0];
+        m.joints = (0..257u32).map(|at| Joint { no: at.to_le_bytes()[0], ..joint }).collect();
+    },
+    Error::Overflow { what: "jnt_num" }
+)]
 #[case::an_odd_index_buffer(|m: &mut Model| m.indices.push(0), model::ODD_INDICES)]
 #[case::normals_of_no_triangle(
     |m: &mut Model| m.rcn = Some(Rcn { triangle_num: 0, width: 0, height: 0, map_vertex_base: vec![0], triangles: vec![], vertex_to_index: vec![] }),

@@ -5944,7 +5944,6 @@ pub struct ddon_schema::model::Model
 pub ddon_schema::model::Model::bounding_box: [f32; 8]
 pub ddon_schema::model::Model::bounding_sphere: [f32; 4]
 pub ddon_schema::model::Model::indices: alloc::vec::Vec<u8>
-pub ddon_schema::model::Model::joint_table: alloc::vec::Vec<u8>
 pub ddon_schema::model::Model::joints: alloc::vec::Vec<ddon_schema::model::Joint>
 pub ddon_schema::model::Model::materials: alloc::vec::Vec<ddon_schema::model::MaterialName>
 pub ddon_schema::model::Model::model_info: ddon_schema::model::ModelInfo
@@ -6035,7 +6034,7 @@ impl binrw::meta::ReadEndian for ddon_schema::model::Rcn
 pub const ddon_schema::model::Rcn::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::model::Rcn
 pub const ddon_schema::model::Rcn::ENDIAN: binrw::meta::EndianKind
-pub const ddon_schema::model::JOINT_TABLE_SIZE: ddon_schema_api::Error
+pub const ddon_schema::model::JOINT_TABLE_NOT_DERIVED: ddon_schema_api::Error
 pub const ddon_schema::model::MAP_VERTEX_BASES: ddon_schema_api::Error
 pub const ddon_schema::model::ODD_INDICES: ddon_schema_api::Error
 pub mod ddon_schema::montage
