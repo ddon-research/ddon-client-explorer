@@ -1,6 +1,6 @@
 //! rShaderPackage reads and writes back in both layouts with its shaders field by field, a
 //! replaced program writes with its offsets computed again, a program that runs past the body
-//! is refused with its offset, another version is kept as bytes, and a shader is found by its
+//! is refused with its offset, the parameters are words and a part word is refused, another version is kept as bytes, and a shader is found by its
 //! request's id through the table's buckets.
 #![expect(
     clippy::expect_used,
@@ -56,7 +56,7 @@ fn with_shaders(shaders: Vec<Shader>) -> ShaderPackage {
         data: PackageData::V36(Package {
             buckets,
             shaders,
-            params: vec![6; 12],
+            params: vec![0x0606_0606; 3],
             resources: vec![0x170, 0x20e, 0x16f],
             inputs: vec![ShaderInput {
                 layouts: [0xd829_7028, 0, 0, 0],
@@ -122,6 +122,37 @@ fn a_program_that_runs_past_the_body_is_refused_with_its_offset() {
             what: shader_package::PROGRAM_PAST_BODY,
             at: body + 8,
         })
+    );
+}
+
+#[rstest]
+#[case::none(Vec::new())]
+#[case::one(vec![0x0100_3000])]
+#[case::many(vec![0x0105_0200, 0x0401_0002, 0x00c0_2000])]
+fn the_parameters_round_trip_as_words(#[case] params: Vec<u32>) {
+    let mut model = package();
+    model.package_mut().expect("version 36").params = params.clone();
+    let pc = round_trip(&model);
+    let start = CORE + usize::try_from(word(&pc, CORE)).expect("small");
+    let end = CORE + usize::try_from(word(&pc, CORE + 4)).expect("small");
+    assert_eq!(end - start, 4 * params.len());
+    for (at, param) in (start..).step_by(4).zip(&params) {
+        assert_eq!(word(&pc, at), *param);
+    }
+}
+
+#[rstest]
+#[case::one_byte(1)]
+#[case::two_bytes(2)]
+#[case::three_bytes(3)]
+fn parameters_that_end_inside_a_word_are_refused(#[case] extra: u32) {
+    let bytes = package().write(Layout::Pc).expect("writes");
+    // `resources`, moved past the parameters' last whole word.
+    let resources = word(&bytes, CORE + 4) + extra;
+    let moved = set_word(bytes, CORE + 4, resources);
+    assert_eq!(
+        ShaderPackage::read(&moved, Layout::Pc),
+        Err(shader_package::PARAMS_NOT_WORDS)
     );
 }
 

@@ -90,7 +90,7 @@ fn package(vertex: Vec<Vec<u8>>, pixel: Vec<Vec<u8>>) -> ShaderPackage {
         data: PackageData::V36(Package {
             buckets: vec![0; shader_package::TABLE_SIZE],
             shaders: vec![Shader::default()],
-            params: vec![6; 4],
+            params: vec![0x0606_0606],
             resources: vec![0x170],
             inputs: Vec::new(),
             vertex: vertex.into_iter().map(program).collect(),

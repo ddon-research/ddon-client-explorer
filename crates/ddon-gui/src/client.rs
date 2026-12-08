@@ -37,6 +37,9 @@ pub struct Client {
     pub version: VersionList,
     /// The index cache, for a client folder; `None` for one archive.
     pub cache: Option<CacheFile>,
+    /// The client folder's `rom` folder, as the commands' `--client` takes it; `None` for one
+    /// archive.
+    pub rom: Option<String>,
 }
 
 impl Client {
@@ -54,6 +57,7 @@ impl Client {
             build,
             version: VersionList::Absent,
             cache: None,
+            rom: None,
         }
     }
 }

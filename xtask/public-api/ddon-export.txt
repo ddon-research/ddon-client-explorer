@@ -852,6 +852,45 @@ pub fn ddon_export::sound::import_stream(&ddon_schema::sound_source_ogg::OggVorb
 pub fn ddon_export::sound::import_wave(&ddon_schema::wave::Wave, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::wave::Wave>, ddon_export::sound::ImportError>
 pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
 pub fn ddon_export::sound::rewrap_stream(&ddon_schema::sound_source_ogg::OggVorbis, &[u8]) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
+pub mod ddon_export::stage
+pub mod ddon_export::stage::place
+pub struct ddon_export::stage::place::Changed
+pub ddon_export::stage::place::Changed::angle: bool
+pub ddon_export::stage::place::Changed::position: bool
+pub ddon_export::stage::place::Changed::scale: bool
+impl ddon_export::stage::place::Changed
+pub const fn ddon_export::stage::place::Changed::any(self) -> bool
+pub fn ddon_export::stage::place::place_at(&mut ddon_schema::stage_layout::set_info::Coord, &glam::f32::sse2::mat4::Mat4) -> ddon_export::stage::place::Changed
+pub fn ddon_export::stage::place::placement(&ddon_schema::stage_layout::set_info::Coord) -> glam::f32::sse2::mat4::Mat4
+pub enum ddon_export::stage::Layer
+pub ddon_export::stage::Layer::EffectCollision
+pub ddon_export::stage::Layer::ObjectCollision
+pub ddon_export::stage::Layer::Objects
+pub ddon_export::stage::Layer::Scenery
+pub ddon_export::stage::Layer::ScrollCollision
+impl ddon_export::stage::Layer
+pub const ddon_export::stage::Layer::ALL: [Self; 5]
+pub const fn ddon_export::stage::Layer::is_model(self) -> bool
+pub const fn ddon_export::stage::Layer::name(self) -> &'static str
+pub struct ddon_export::stage::Drawn
+pub ddon_export::stage::Drawn::edge: ddon_client::deps::Edge
+pub ddon_export::stage::Drawn::instances: alloc::vec::Vec<ddon_export::scene::Instance>
+pub struct ddon_export::stage::PlacedLayout<T>
+pub ddon_export::stage::PlacedLayout::file: alloc::string::String
+pub ddon_export::stage::PlacedLayout::held: T
+pub ddon_export::stage::PlacedLayout::placed: alloc::vec::Vec<i32>
+pub struct ddon_export::stage::Planned<T>
+pub ddon_export::stage::Planned::drawn: ddon_export::stage::Plan
+pub ddon_export::stage::Planned::layouts: alloc::vec::Vec<ddon_export::stage::PlacedLayout<T>>
+pub const ddon_export::stage::NOT_PLACED: &str
+pub fn ddon_export::stage::mark(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &str)
+pub fn ddon_export::stage::path_text(&ddon_client::deps::ResourceKey) -> alloc::string::String
+pub fn ddon_export::stage::plan<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>) -> ddon_export::stage::Planned<T>
+pub fn ddon_export::stage::records(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, alloc::string::String>
+pub fn ddon_export::stage::stand_for(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &ddon_client::resolve::node::Node)
+pub fn ddon_export::stage::stem(&ddon_client::deps::ResourceKey) -> alloc::string::String
+pub type ddon_export::stage::LayoutRead<T> = core::result::Result<(alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, T), alloc::string::String>
+pub type ddon_export::stage::Plan = alloc::collections::btree::map::BTreeMap<(ddon_export::stage::Layer, ddon_client::deps::ResourceKey), ddon_export::stage::Drawn>
 pub mod ddon_export::texture
 pub enum ddon_export::texture::ConvertError
 pub ddon_export::texture::ConvertError::Codec(alloc::string::String)

@@ -5,6 +5,152 @@
       "pattern": "^[0-9]{8}$",
       "type": "string"
     },
+    "Color": {
+      "additionalProperties": false,
+      "description": "`MtColor`: a colour, a byte a channel.",
+      "properties": {
+        "a": {
+          "description": "`a`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "b": {
+          "description": "`b`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "g": {
+          "description": "`g`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "r": {
+          "description": "`r`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "r",
+        "g",
+        "b",
+        "a"
+      ],
+      "type": "object"
+    },
+    "ColorKey": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_COLOR`: a key of `calcKeyframeColor`, a colour and the colour its\nrandom rate blends to.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "description": "`Param`.",
+          "items": {
+            "$ref": "#/$defs/Color"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
+    },
+    "CommonKeys": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_COMMON`'s keys and level correction.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes3"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeColorParamOffset`'s block, read by `calcKeyframeColor`\n(`cParticle2DGenerator::initParticleSprite`)."
+        },
+        "intensity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeIntensityParamOffset`'s block, read by `calcKeyframeF32`\n(`cParticle2DGenerator::initIntensity`)."
+        },
+        "level_correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LevelCorrection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`LevelCorrectionParamOffset`'s block."
+        },
+        "p_common_164a": {
+          "description": "`PCommon164a`, beside `LevelCorrectionParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_common_324c": {
+          "description": "`PCommon324c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pat_no": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframePatNoParamOffset`'s block, read by `calcKeyframeF32`\n(`cParticle2DGenerator::initAnim`)."
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeScaleParamOffset`'s block, read by `calcKeyframeF32`\n(`cParticle2DGenerator::initBaseScale`)."
+        }
+      },
+      "required": [
+        "p_common_164a",
+        "p_common_324c"
+      ],
+      "type": "object"
+    },
     "Effect2D": {
       "description": "A 2D effect file: `Magic`, then the version that selects its layout.",
       "oneOf": [
@@ -51,6 +197,256 @@
         }
       ]
     },
+    "Entry": {
+      "additionalProperties": false,
+      "description": "A unit of the effect: its `E2D_INDEX` and the records it names.",
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/GeneratorRecord",
+          "description": "The generator."
+        },
+        "life": {
+          "$ref": "#/$defs/Life",
+          "description": "The life."
+        },
+        "moves": {
+          "$ref": "#/$defs/MoveRecord",
+          "description": "The move."
+        },
+        "particle": {
+          "$ref": "#/$defs/Particle",
+          "description": "The particle."
+        }
+      },
+      "required": [
+        "generator",
+        "particle",
+        "life",
+        "moves"
+      ],
+      "type": "object"
+    },
+    "F32Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_F32`: a key of `calcKeyframeF32`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Param`."
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
+    },
+    "Generator": {
+      "additionalProperties": false,
+      "description": "`E2D_GENERATOR`: when and where a unit sets its particles, 0x70 bytes.",
+      "properties": {
+        "angle": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Angle`."
+        },
+        "generator_option_flag": {
+          "description": "`GeneratorOptionFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_flag": {
+          "description": "`GroupFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`IntervalFrame`."
+        },
+        "interval_frame_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`IntervalFrameDist`."
+        },
+        "keyframe_range_param_offset": {
+          "description": "`KeyframeRangeParamOffset`, which no reader of the 2D effect reads; kept as the file\nholds it, zero in every generator of the client.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_num": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`LoopNum`."
+        },
+        "material_flag": {
+          "description": "`MaterialFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ofs": {
+          "description": "`Ofs`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "parent_no": {
+          "description": "`ParentNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "particle_num": {
+          "description": "`ParticleNum`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "random_no": {
+          "description": "`RandomNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "range": {
+          "description": "`Range`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "range_dir_blend_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`RangeDirBlendRate`."
+        },
+        "range_divide_num": {
+          "description": "`RangeDivideNum`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_modes": {
+          "$ref": "#/$defs/RangeModes",
+          "description": "`RangeType`, `RangeDirType`, `RangeOptionFlag` and `Generator0853`."
+        },
+        "set_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`SetFrame`."
+        },
+        "set_frame_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`SetFrameDist`."
+        },
+        "set_num": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`SetNum`."
+        },
+        "set_num_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The block `KeyframeSetNumParamOffset` names, read by `calcKeyframeU32`\n(`cParticle2DGenerator::updateGenerator`)."
+        },
+        "wait_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`WaitFrame`."
+        }
+      },
+      "required": [
+        "group_flag",
+        "material_flag",
+        "particle_num",
+        "random_no",
+        "ofs",
+        "wait_frame",
+        "set_num",
+        "loop_num",
+        "set_frame",
+        "interval_frame",
+        "set_frame_dist",
+        "interval_frame_dist",
+        "generator_option_flag",
+        "parent_no",
+        "range",
+        "range_modes",
+        "range_divide_num",
+        "range_dir_blend_rate",
+        "keyframe_range_param_offset",
+        "angle"
+      ],
+      "type": "object"
+    },
+    "GeneratorRecord": {
+      "description": "A unit's generator: `E2D_GENERATOR` by its `GENERATOR_TYPE`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`GENERATOR_TYPE_SINGLE`.",
+          "properties": {
+            "Single": {
+              "$ref": "#/$defs/Generator"
+            }
+          },
+          "required": [
+            "Single"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`GENERATOR_TYPE_LOOP`.",
+          "properties": {
+            "Loop": {
+              "$ref": "#/$defs/Generator"
+            }
+          },
+          "required": [
+            "Loop"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Header": {
       "additionalProperties": false,
       "description": "Version 0x20120306's header after `Version`, and its parameter buffer.",
@@ -85,25 +481,200 @@
           "minimum": 0,
           "type": "integer"
         },
-        "list_num": {
-          "description": "`ListNum`: the effect's units.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "params": {
-          "contentEncoding": "base64",
-          "description": "`mpParamBuff`, `ParamBuffSize` bytes.",
-          "type": "string"
+          "$ref": "#/$defs/Params",
+          "description": "`mpParamBuff`: the unit, the index and the records, `ParamBuffSize` bytes."
         }
       },
       "required": [
-        "list_num",
         "base_fps",
         "header_3214",
         "header_3218",
         "header_321c",
         "params"
+      ],
+      "type": "object"
+    },
+    "KeyframeFlags": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_INDEX` after `KeyframeNum`, which the writer computes from the keys.",
+      "properties": {
+        "fix_angle_flag": {
+          "description": "`FixAngleFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_only_flag": {
+          "description": "`InitOnlyFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inp_type": {
+          "description": "`InpType`: linear, Hermite, spline or stepped between keys.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_flag": {
+          "description": "`LoopFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ref_type": {
+          "description": "`RefType`: the timer the keys' frames count.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_0601": {
+          "description": "`Reserved0601`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_0802": {
+          "description": "`Reserved0802`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_param_flag": {
+          "description": "`SingleParamFlag`: a colour key's second colour is not read.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fix_angle_flag",
+        "single_param_flag",
+        "reserved_0601",
+        "reserved_0802",
+        "ref_type",
+        "inp_type",
+        "loop_flag",
+        "init_only_flag"
+      ],
+      "type": "object"
+    },
+    "Keyframes": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/U32Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes2": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/F32Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes3": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/ColorKey"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes4": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/Vector2Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes5": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/Vector3Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
       ],
       "type": "object"
     },
@@ -119,6 +690,631 @@
           "const": "ps4",
           "description": "The PlayStation 4 client.",
           "type": "string"
+        }
+      ]
+    },
+    "LevelCorrection": {
+      "additionalProperties": false,
+      "description": "`E2D_PARAM_LEVEL_CORRECTION`, 0x20 bytes, and the range keys after it.",
+      "properties": {
+        "attenuation": {
+          "description": "`Attenuation`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "color": {
+          "description": "`Color`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "kind": {
+          "description": "`Type`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "level_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`LevelMax`."
+        },
+        "level_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`LevelMin`."
+        },
+        "range_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeRangeParamOffset`'s block, read by `calcKeyframeF32`\n(`cParticle2DGenerator::updateLevelCorrection`)."
+        }
+      },
+      "required": [
+        "kind",
+        "attenuation",
+        "level_min",
+        "level_max",
+        "color"
+      ],
+      "type": "object"
+    },
+    "Life": {
+      "description": "A unit's life, by its `LIFE_TYPE`.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "`LIFE_TYPE_NONE`: no record.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`LIFE_TYPE_FRAME_ALPHA`.",
+          "properties": {
+            "FrameAlpha": {
+              "$ref": "#/$defs/LifeFrame"
+            }
+          },
+          "required": [
+            "FrameAlpha"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`LIFE_TYPE_FRAME_COLOR`.",
+          "properties": {
+            "FrameColor": {
+              "$ref": "#/$defs/LifeFrame"
+            }
+          },
+          "required": [
+            "FrameColor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`LIFE_TYPE_CURVEFRAME_ALPHA`.",
+          "properties": {
+            "CurveframeAlpha": {
+              "$ref": "#/$defs/LifeCurveframe"
+            }
+          },
+          "required": [
+            "CurveframeAlpha"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`LIFE_TYPE_CURVEFRAME_COLOR`.",
+          "properties": {
+            "CurveframeColor": {
+              "$ref": "#/$defs/LifeCurveframe"
+            }
+          },
+          "required": [
+            "CurveframeColor"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LifeCurveframe": {
+      "additionalProperties": false,
+      "description": "`E2D_LIFE_CURVEFRAME`: a particle's life rate along a curve, 0x30 bytes.",
+      "properties": {
+        "l_curve_frame_3228": {
+          "description": "`LCurveFrame3228`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "l_curve_frame_322c": {
+          "description": "`LCurveFrame322c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_rate_curve": {
+          "$ref": "#/$defs/SimpleCurve",
+          "description": "`LifeRateCurve`."
+        },
+        "life_rate_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`LifeRateFrame`."
+        },
+        "vanish_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`VanishFrame`."
+        }
+      },
+      "required": [
+        "life_rate_curve",
+        "life_rate_frame",
+        "vanish_frame",
+        "l_curve_frame_3228",
+        "l_curve_frame_322c"
+      ],
+      "type": "object"
+    },
+    "LifeFrame": {
+      "additionalProperties": false,
+      "description": "`E2D_LIFE_FRAME`: a particle's appear, keep and vanish frames, 16 bytes.",
+      "properties": {
+        "appear_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`AppearFrame`."
+        },
+        "keep_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`KeepFrame`."
+        },
+        "keep_frame_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The block `KeyframeKeepFrameParamOffset` names, read by `calcKeyframeU32`\n(`cParticle2DGenerator::initParticleLifeFrame`)."
+        },
+        "keep_hold_flag": {
+          "description": "`KeepHoldFlag`, a bit.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keep_hold_frame": {
+          "description": "`KeepHoldFrame`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vanish_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`VanishFrame`."
+        }
+      },
+      "required": [
+        "appear_frame",
+        "keep_frame",
+        "vanish_frame",
+        "keep_hold_flag",
+        "keep_hold_frame"
+      ],
+      "type": "object"
+    },
+    "ModelFields": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_MODEL` after `E2D_PARTICLE_COMMON`, up to its rotation offset.",
+      "properties": {
+        "anim_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`AnimSpeed`."
+        },
+        "env_map_power": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`EnvMapPower`."
+        },
+        "light_group_flag": {
+          "description": "`LightGroupFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model_path": {
+          "$ref": "#/$defs/Path64",
+          "description": "`ModelPath`."
+        },
+        "model_scale": {
+          "description": "`ModelScale`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "model_scale_add": {
+          "description": "`ModelScaleAdd`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "modes": {
+          "$ref": "#/$defs/ModelModes",
+          "description": "`RotOrder` to `AnimFlag`."
+        },
+        "parts_no": {
+          "$ref": "#/$defs/PartsNo",
+          "description": "`PartsNoMin` and `PartsNoRange`."
+        },
+        "parts_no_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`PartsNoMax`."
+        },
+        "rot": {
+          "description": "`Rot`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rot_add": {
+          "description": "`RotAdd`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "model_path",
+        "model_scale",
+        "model_scale_add",
+        "rot",
+        "rot_add",
+        "modes",
+        "anim_speed",
+        "parts_no_max",
+        "parts_no",
+        "light_group_flag",
+        "env_map_power"
+      ],
+      "type": "object"
+    },
+    "ModelModes": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_MODEL`'s word at 0xf0.",
+      "properties": {
+        "anim_flag": {
+          "description": "`AnimFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_model_01f0": {
+          "description": "`PModel01f0`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_model_08f1": {
+          "description": "`PModel08f1`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_add_enable": {
+          "description": "`RotAddEnable`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_add_random_reverse": {
+          "description": "`RotAddRandomReverse`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_order": {
+          "description": "`RotOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "z_clear_flag": {
+          "description": "`ZClearFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rot_order",
+        "z_clear_flag",
+        "rot_add_enable",
+        "rot_add_random_reverse",
+        "p_model_01f0",
+        "p_model_08f1",
+        "anim_flag"
+      ],
+      "type": "object"
+    },
+    "ModelParticle": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_MODEL`: a model particle, 0x120 bytes and its blocks.",
+      "properties": {
+        "common": {
+          "$ref": "#/$defs/ParticleCommon",
+          "description": "`E2D_PARTICLE_COMMON`'s fields."
+        },
+        "common_keys": {
+          "$ref": "#/$defs/CommonKeys",
+          "description": "`E2D_PARTICLE_COMMON`'s blocks."
+        },
+        "fields": {
+          "$ref": "#/$defs/ModelFields",
+          "description": "The model's own fields up to its offsets."
+        },
+        "model_scale_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeModelScaleParamOffset`'s block, read by `calcKeyframeVector3`."
+        },
+        "p_model_3211c": {
+          "description": "`PModel3211c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes5"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeRotParamOffset`'s block, read by `calcKeyframeVector3`\n(`cParticle2DGenerator::initParticleModel`)."
+        },
+        "tail": {
+          "$ref": "#/$defs/ModelTail",
+          "description": "`DrawRectSize` and `RotAddCoef`."
+        },
+        "tex_scroll": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TexScroll"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`TexScrollParamOffset`'s block."
+        }
+      },
+      "required": [
+        "common",
+        "common_keys",
+        "fields",
+        "tail",
+        "p_model_3211c"
+      ],
+      "type": "object"
+    },
+    "ModelTail": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_MODEL`'s fields after its scale offset.",
+      "properties": {
+        "draw_rect_size": {
+          "description": "`DrawRectSize`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "rot_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`RotAddCoef`."
+        }
+      },
+      "required": [
+        "draw_rect_size",
+        "rot_add_coef"
+      ],
+      "type": "object"
+    },
+    "Move": {
+      "additionalProperties": false,
+      "description": "`E2D_MOVE_COMMON` with `E2D_MOVE_ADD`'s `Acceleration` or `E2D_MOVE_MUL`'s `SpeedCoef`,\n0x40 bytes.",
+      "properties": {
+        "fall_speed_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes4"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The block `KeyframeFallSpeedParamOffset` names, read by `calcKeyframeVector2`."
+        },
+        "gravity_x": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`GravityX`."
+        },
+        "gravity_y": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`GravityY`."
+        },
+        "m_common_322c": {
+          "description": "`MCommon322c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "move_3238": {
+          "description": "`MoveAdd3238` or `MoveMul3238`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "move_323c": {
+          "description": "`MoveAdd323c` or `MoveMul323c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Acceleration` (`MOVE_TYPE_ADD`) or `SpeedCoef` (`MOVE_TYPE_MUL`)."
+        },
+        "rot": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Rot`."
+        },
+        "rot_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The block `KeyframeRotParamOffset` names, read by `calcKeyframeF32`\n(`cParticle2DGenerator::initParticleMoveAdd`)."
+        },
+        "speed": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Speed`."
+        },
+        "speed_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The block `KeyframeSpeedParamOffset` names, read by `calcKeyframeF32`."
+        }
+      },
+      "required": [
+        "rot",
+        "speed",
+        "gravity_x",
+        "gravity_y",
+        "m_common_322c",
+        "rate",
+        "move_3238",
+        "move_323c"
+      ],
+      "type": "object"
+    },
+    "MoveRecord": {
+      "description": "A unit's move, by its `MOVE_TYPE`.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "`MOVE_TYPE_NONE`: no record.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`MOVE_TYPE_ADD`: `E2D_MOVE_ADD`.",
+          "properties": {
+            "Add": {
+              "$ref": "#/$defs/Move"
+            }
+          },
+          "required": [
+            "Add"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`MOVE_TYPE_MUL`: `E2D_MOVE_MUL`.",
+          "properties": {
+            "Mul": {
+              "$ref": "#/$defs/Move"
+            }
+          },
+          "required": [
+            "Mul"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -299,10 +1495,819 @@
       ],
       "type": "object"
     },
+    "ParamDraw": {
+      "additionalProperties": false,
+      "description": "`E2D_PARAM_DRAW`: a draw target's options.",
+      "properties": {
+        "blend_state": {
+          "description": "`BlendState`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "particle_option_flag": {
+          "description": "`ParticleOptionFlag`, `PARTICLE_OPTION_FLAG` bits.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "particle_option_flag",
+        "blend_state"
+      ],
+      "type": "object"
+    },
+    "Params": {
+      "additionalProperties": false,
+      "description": "`mpParamBuff`: `E2D_UNIT`, then each unit's index entry and records.",
+      "properties": {
+        "entries": {
+          "description": "The units, `ListNum` of them.",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": "array"
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit",
+          "description": "`E2D_UNIT`."
+        }
+      },
+      "required": [
+        "unit",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "Particle": {
+      "description": "A unit's particle, by its `PARTICLE_TYPE`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`PARTICLE_TYPE_SPRITE`.",
+          "properties": {
+            "Sprite": {
+              "$ref": "#/$defs/Sprite"
+            }
+          },
+          "required": [
+            "Sprite"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`PARTICLE_TYPE_MODEL`.",
+          "properties": {
+            "Model": {
+              "$ref": "#/$defs/ModelParticle"
+            }
+          },
+          "required": [
+            "Model"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ParticleCommon": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_COMMON` up to its offsets.",
+      "properties": {
+        "color": {
+          "description": "`Color`.",
+          "items": {
+            "$ref": "#/$defs/Color"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "draw_target_param": {
+          "description": "`DrawTargetParam`.",
+          "items": {
+            "$ref": "#/$defs/ParamDraw"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "intensity": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Intensity`."
+        },
+        "modes": {
+          "$ref": "#/$defs/ParticleModes",
+          "description": "`ColorFlag` to `PCommon081b`."
+        },
+        "scale": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Scale`."
+        },
+        "scale_add": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ScaleAdd`."
+        },
+        "scale_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`ScaleAddCoef`."
+        }
+      },
+      "required": [
+        "draw_target_param",
+        "modes",
+        "scale_add_coef",
+        "color",
+        "intensity",
+        "scale",
+        "scale_add"
+      ],
+      "type": "object"
+    },
+    "ParticleModes": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_COMMON`'s word at 0x18.",
+      "properties": {
+        "color_correct_type": {
+          "description": "`ColorCorrectType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "color_flag": {
+          "description": "`ColorFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "extract_line_pos_flag": {
+          "description": "`ExtractLinePosFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_pat_speed_param_flag": {
+          "description": "`KeyframePatSpeedParamFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_common_051a": {
+          "description": "`PCommon051a`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_common_081b": {
+          "description": "`PCommon081b`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_scale_adapted_flag": {
+          "description": "`PScaleAdaptedFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shader_type": {
+          "description": "`ShaderType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color_flag",
+        "color_correct_type",
+        "shader_type",
+        "keyframe_pat_speed_param_flag",
+        "extract_line_pos_flag",
+        "p_scale_adapted_flag",
+        "p_common_051a",
+        "p_common_081b"
+      ],
+      "type": "object"
+    },
+    "PartsNo": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_MODEL`'s `PartsNoMin` and `PartsNoRange`.",
+      "properties": {
+        "parts_no_min": {
+          "description": "`PartsNoMin`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parts_no_range": {
+          "description": "`PartsNoRange`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "parts_no_min",
+        "parts_no_range"
+      ],
+      "type": "object"
+    },
+    "PatAnim": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_PAT_COMMON`'s word at 0x54.",
+      "properties": {
+        "anim_flag": {
+          "description": "`AnimFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_pat_common_1656": {
+          "description": "`PPatCommon1656`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "anim_flag",
+        "p_pat_common_1656"
+      ],
+      "type": "object"
+    },
+    "PatRanges": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_PAT_COMMON`'s word at 0x50.",
+      "properties": {
+        "pat_no_min": {
+          "description": "`PatNoMin`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pat_no_range": {
+          "description": "`PatNoRange`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seq_no_min": {
+          "description": "`SeqNoMin`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seq_no_range": {
+          "description": "`SeqNoRange`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq_no_min",
+        "seq_no_range",
+        "pat_no_min",
+        "pat_no_range"
+      ],
+      "type": "object"
+    },
+    "Path64": {
+      "$ref": "#/$defs/Text",
+      "description": "`MT_CHAR[64]`: a path to its NUL, the bytes after it zeros."
+    },
+    "PathOffsets": {
+      "additionalProperties": false,
+      "description": "Two of `E2D_UNIT`'s path offsets, which no reader reads: the load and the resource\nset-up read the paths themselves. Kept as the file holds them, zero in every unit of\nthe client.",
+      "properties": {
+        "first": {
+          "description": "The first offset.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "second": {
+          "description": "The second offset.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "first",
+        "second"
+      ],
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "description": "`MtPoint`: a point in whole units.",
+      "properties": {
+        "x": {
+          "description": "`x`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "description": "`y`.",
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "RangeF": {
+      "additionalProperties": false,
+      "description": "`MtRangeF`: a value `s` and the random range `r` added to it.",
+      "properties": {
+        "r": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`r`."
+        },
+        "s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`s`."
+        }
+      },
+      "required": [
+        "s",
+        "r"
+      ],
+      "type": "object"
+    },
+    "RangeModes": {
+      "additionalProperties": false,
+      "description": "`E2D_GENERATOR`'s word at 0x50.",
+      "properties": {
+        "generator_0853": {
+          "description": "`Generator0853`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_dir_type": {
+          "description": "`RangeDirType`, a `RANGE_DIR_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_option_flag": {
+          "description": "`RangeOptionFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_type": {
+          "description": "`RangeType`, a `RANGE_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "range_type",
+        "range_dir_type",
+        "range_option_flag",
+        "generator_0853"
+      ],
+      "type": "object"
+    },
+    "RangeU16": {
+      "additionalProperties": false,
+      "description": "`MtRangeU16`: a value `s` and the random range `r` added to it.",
+      "properties": {
+        "r": {
+          "description": "`r`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "s": {
+          "description": "`s`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "s",
+        "r"
+      ],
+      "type": "object"
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "SceneSize": {
+      "additionalProperties": false,
+      "description": "`E2D_UNIT`'s `SceneW` and `SceneH`.",
+      "properties": {
+        "scene_h": {
+          "description": "`SceneH`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scene_w": {
+          "description": "`SceneW`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scene_w",
+        "scene_h"
+      ],
+      "type": "object"
+    },
+    "SimpleCurve": {
+      "additionalProperties": false,
+      "description": "`nEffect::SimpleCurve`: a curve through four points.",
+      "properties": {
+        "loop_flag": {
+          "description": "`mLoopFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "`mX`: the inner points' x.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "y": {
+          "description": "`mY`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "x",
+        "loop_flag",
+        "y"
+      ],
+      "type": "object"
+    },
+    "Sprite": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_SPRITE`: a sprite particle, 0x1b0 bytes and its blocks.",
+      "properties": {
+        "angle_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeAngleParamOffset`'s block, read by `calcKeyframeF32`."
+        },
+        "common": {
+          "$ref": "#/$defs/ParticleCommon",
+          "description": "`E2D_PARTICLE_COMMON`'s fields."
+        },
+        "common_keys": {
+          "$ref": "#/$defs/CommonKeys",
+          "description": "`E2D_PARTICLE_COMMON`'s blocks."
+        },
+        "fields": {
+          "$ref": "#/$defs/SpriteFields",
+          "description": "The sprite's own fields."
+        },
+        "scale_xy_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes4"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeScaleXYParamOffset`'s block, read by `calcKeyframeVector2`\n(`cParticle2DGenerator::initParticleSprite`)."
+        }
+      },
+      "required": [
+        "common",
+        "common_keys",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "SpriteFields": {
+      "additionalProperties": false,
+      "description": "`E2D_PARTICLE_SPRITE` after `E2D_PARTICLE_COMMON`, up to its offsets: the pattern\n(`E2D_PARTICLE_PAT_COMMON`), the textures (`E2D_PARTICLE_PRIM_COMMON`) and the scale and\nangle.",
+      "properties": {
+        "angle": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Angle`."
+        },
+        "angle_add": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`AngleAdd`."
+        },
+        "angle_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`AngleAddCoef`."
+        },
+        "angle_add_random_reverse": {
+          "description": "`AngleAddRandomReverse`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "anim_path": {
+          "$ref": "#/$defs/Path64",
+          "description": "`AnimPath`."
+        },
+        "p_prim_common_3268": {
+          "description": "`PPrimCommon3268` and `PPrimCommon326c`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "pat_anim": {
+          "$ref": "#/$defs/PatAnim",
+          "description": "`AnimFlag` and `PPatCommon1656`."
+        },
+        "pat_center": {
+          "$ref": "#/$defs/Point",
+          "description": "`PatCenter`."
+        },
+        "pat_no_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`PatNoMax`."
+        },
+        "pat_ranges": {
+          "$ref": "#/$defs/PatRanges",
+          "description": "`SeqNoMin`, `SeqNoRange`, `PatNoMin` and `PatNoRange`."
+        },
+        "pat_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`PatSpeed`."
+        },
+        "scale_add_x": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ScaleAddX`."
+        },
+        "scale_add_y": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ScaleAddY`."
+        },
+        "scale_x": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ScaleX`."
+        },
+        "scale_y": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ScaleY`."
+        },
+        "texture_path": {
+          "description": "`TexturePath`.",
+          "items": {
+            "$ref": "#/$defs/Path64"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "pat_ranges",
+        "pat_anim",
+        "pat_speed",
+        "pat_no_max",
+        "pat_center",
+        "p_prim_common_3268",
+        "texture_path",
+        "anim_path",
+        "scale_x",
+        "scale_add_x",
+        "scale_y",
+        "scale_add_y",
+        "angle",
+        "angle_add",
+        "angle_add_coef",
+        "angle_add_random_reverse"
+      ],
+      "type": "object"
+    },
+    "TexScroll": {
+      "additionalProperties": false,
+      "description": "`E2D_PARAM_TEX_SCROLL`, 0x40 bytes, and the U and V keys after it.",
+      "properties": {
+        "keyframe_tex_scroll_speed_u_param_flag": {
+          "description": "`KeyframeTexScrollSpeedUParamFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_tex_scroll_speed_v_param_flag": {
+          "description": "`KeyframeTexScrollSpeedVParamFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_tex_scroll_3224": {
+          "description": "`ParamTexScroll3224`, `ParamTexScroll3228` and `ParamTexScroll322c`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "tex_scroll_offset_u": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`TexScrollOffsetU`."
+        },
+        "tex_scroll_offset_v": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`TexScrollOffsetV`."
+        },
+        "tex_scroll_speed_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`TexScrollSpeedCoef`."
+        },
+        "tex_scroll_speed_u": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`TexScrollSpeedU`."
+        },
+        "tex_scroll_speed_v": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`TexScrollSpeedV`."
+        },
+        "u_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeTexScrollUParamOffset`'s block, read by `calcKeyframeF32`\n(`cParticle2DGenerator::initParticleModelTexScroll`)."
+        },
+        "v_keys": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyframes2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`KeyframeTexScrollVParamOffset`'s block, read by `calcKeyframeF32`."
+        }
+      },
+      "required": [
+        "tex_scroll_offset_u",
+        "tex_scroll_offset_v",
+        "tex_scroll_speed_u",
+        "tex_scroll_speed_v",
+        "tex_scroll_speed_coef",
+        "param_tex_scroll_3224",
+        "keyframe_tex_scroll_speed_u_param_flag",
+        "keyframe_tex_scroll_speed_v_param_flag"
+      ],
+      "type": "object"
     },
     "Text": {
       "anyOf": [
@@ -322,6 +2327,307 @@
         }
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "U32Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_U32`: a key of `calcKeyframeU32`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`Param`."
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
+    },
+    "Unit": {
+      "additionalProperties": false,
+      "description": "`E2D_UNIT`: the effect's render targets and back textures, 448 bytes at the buffer's start.",
+      "properties": {
+        "back_paths": {
+          "description": "`BackBaseMapPath`, `BackNormalMapPath` and `BackMaskMapPath`: the back textures'.",
+          "items": {
+            "$ref": "#/$defs/Path64"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "color": {
+          "$ref": "#/$defs/UnitColor",
+          "description": "`ColorBlendRate`, `ColorID`, `UScreenAdaptedFlag` and `Unit0723`."
+        },
+        "culling": {
+          "description": "`CullingDistNearStart`, `CullingDistNearEnd`, `CullingDistFarStart` and\n`CullingDistFarEnd`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "draw_priority": {
+          "description": "`DrawPriority`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "modes": {
+          "$ref": "#/$defs/UnitModes",
+          "description": "`DrawMode`, `EntryType` and `UnitOptionFlag`."
+        },
+        "path_offsets": {
+          "description": "`RTBaseMapPathOffset` and `RTNormalMapPathOffset`, `RTMaskMapPathOffset` and\n`BackBaseMapPathOffset`, `BackNormalMapPathOffset` and `BackMaskMapPathOffset`.",
+          "items": {
+            "$ref": "#/$defs/PathOffsets"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rt_base_map_color": {
+          "$ref": "#/$defs/Color",
+          "description": "`RTBaseMapColor`."
+        },
+        "rt_normal_map_color": {
+          "$ref": "#/$defs/Color",
+          "description": "`RTNormalMapColor`."
+        },
+        "rt_normal_mip_map_scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`RTNormalMipMapScale`."
+        },
+        "rt_normal_slope": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`RTNormalSlope`."
+        },
+        "rt_paths": {
+          "description": "`RTBaseMapPath`, `RTNormalMapPath` and `RTMaskMapPath`: the render targets'.",
+          "items": {
+            "$ref": "#/$defs/Path64"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "scene": {
+          "$ref": "#/$defs/SceneSize",
+          "description": "`SceneW` and `SceneH`."
+        },
+        "view": {
+          "$ref": "#/$defs/UnitView",
+          "description": "`RTNormalMapConvert`, `RTMaskMapAlpha` and `DrawView`."
+        }
+      },
+      "required": [
+        "modes",
+        "draw_priority",
+        "rt_base_map_color",
+        "rt_normal_map_color",
+        "rt_normal_slope",
+        "rt_normal_mip_map_scale",
+        "scene",
+        "view",
+        "color",
+        "path_offsets",
+        "culling",
+        "rt_paths",
+        "back_paths"
+      ],
+      "type": "object"
+    },
+    "UnitColor": {
+      "additionalProperties": false,
+      "description": "`E2D_UNIT`'s word at 0x20.",
+      "properties": {
+        "color_blend_rate": {
+          "description": "`ColorBlendRate`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "color_id": {
+          "description": "`ColorID`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "u_screen_adapted_flag": {
+          "description": "`UScreenAdaptedFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unit_0723": {
+          "description": "`Unit0723`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color_blend_rate",
+        "color_id",
+        "u_screen_adapted_flag",
+        "unit_0723"
+      ],
+      "type": "object"
+    },
+    "UnitModes": {
+      "additionalProperties": false,
+      "description": "`E2D_UNIT`'s first word.",
+      "properties": {
+        "draw_mode": {
+          "description": "`DrawMode`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "entry_type": {
+          "description": "`EntryType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unit_option_flag": {
+          "description": "`UnitOptionFlag`, `UNIT_OPTION_FLAG` bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "draw_mode",
+        "entry_type",
+        "unit_option_flag"
+      ],
+      "type": "object"
+    },
+    "UnitView": {
+      "additionalProperties": false,
+      "description": "`E2D_UNIT`'s word at 0x1c.",
+      "properties": {
+        "draw_view": {
+          "description": "`DrawView`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rt_mask_map_alpha": {
+          "description": "`RTMaskMapAlpha`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rt_normal_map_convert": {
+          "description": "`RTNormalMapConvert`, an `RT_NM_CONVERT`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rt_normal_map_convert",
+        "rt_mask_map_alpha",
+        "draw_view"
+      ],
+      "type": "object"
+    },
+    "Vector2Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_VECTOR2`: a key of `calcKeyframeVector2`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "description": "`Param`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
+    },
+    "Vector3Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_VECTOR3`: a key of `calcKeyframeVector3`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "description": "`Param`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

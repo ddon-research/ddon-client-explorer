@@ -4,8 +4,7 @@
 //! or the right button is held, Shift flying faster and Ctrl slower, and a double-click or F
 //! frames the mesh again.
 
-use crate::orbit::Orbit;
-use ddon_render::Bounds;
+use crate::orbit::{Framing, Orbit};
 use ddon_render::glam::{Vec2, Vec3};
 
 /// The button a drag is made with.
@@ -173,11 +172,11 @@ pub const WHEEL: f32 = 200.0;
 /// jump.
 pub const LONGEST_FRAME: f32 = 0.1;
 
-/// Applies `steer` to `orbit`: framing `bounds` again on a reset, then the drag, the wheel
+/// Applies `steer` to `orbit`: fitting `framing` again on a reset, then the drag, the wheel
 /// and the fly keys.
-pub fn apply(orbit: &mut Orbit, steer: &Steer, bounds: Bounds) -> Moving {
+pub fn apply(orbit: &mut Orbit, steer: &Steer, framing: Framing) -> Moving {
     if steer.reset == Reset::Asked {
-        *orbit = Orbit::framing(bounds);
+        *orbit = Orbit::fitting(framing);
         return Moving::Still;
     }
     if let Some(drag) = steer.drag {

@@ -29,7 +29,7 @@ fn rotation(angle: [f32; 3]) -> Quat {
 
 /// A record's place: `T(mPosition) · Ry · Rx · Rz · S(mScale)` (column-major), the angles of
 /// `mAngle` in radians.
-pub(super) fn placement(coord: &Coord) -> Mat4 {
+pub fn placement(coord: &Coord) -> Mat4 {
     Mat4::from_scale_rotation_translation(
         Vec3::from_array(coord.scale.0.map(|value| value.0)),
         rotation(coord.angle.0.map(|angle| angle.0)),
@@ -53,14 +53,18 @@ fn moved(translation: Vec3, position: Vec3) -> bool {
 
 /// What of a record's place a matrix changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Changed {
-    pub(super) position: bool,
-    pub(super) angle: bool,
-    pub(super) scale: bool,
+pub struct Changed {
+    /// The position moved past its tolerance.
+    pub position: bool,
+    /// The rotation turned past its tolerance.
+    pub angle: bool,
+    /// The scale changed past its tolerance.
+    pub scale: bool,
 }
 
 impl Changed {
-    pub(super) const fn any(self) -> bool {
+    /// Whether any of the three changed.
+    pub const fn any(self) -> bool {
         self.position || self.angle || self.scale
     }
 }
@@ -69,7 +73,7 @@ impl Changed {
 /// past its tolerance set from the matrix, the others kept as the record holds them, so a
 /// record the matrix does not move keeps its bytes. The angles come back in the order the
 /// placement turns them (`Ry · Rx · Rz`).
-pub(super) fn place_at(coord: &mut Coord, matrix: &Mat4) -> Changed {
+pub fn place_at(coord: &mut Coord, matrix: &Mat4) -> Changed {
     let (scale, turn, translation) = matrix.to_scale_rotation_translation();
     let position = Vec3::from_array(coord.position.0.map(|value| value.0));
     let kept_scale = Vec3::from_array(coord.scale.0.map(|value| value.0));

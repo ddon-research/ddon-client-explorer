@@ -2,8 +2,9 @@
 //! checkerboard, zoomed with the wheel and panned by dragging, a font's glyph boxes over it.
 //! The image is uploaded once and again only when what it shows changes.
 
+use crate::pick::{self, Choices};
 use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
-use crate::state::State;
+use crate::state::{Flat, State};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
     self, Color32, ColorImage, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
@@ -27,12 +28,14 @@ pub(crate) struct Upload {
     shown: Option<Shown>,
     handle: Option<TextureHandle>,
     count: usize,
+    /// The map's tiles.
+    tiles: crate::map2d::Tiles,
 }
 
 impl Upload {
     /// How many images were uploaded.
     pub(crate) const fn count(&self) -> usize {
-        self.count
+        self.count + self.tiles.count()
     }
 
     /// The texture of `image` as `shown` asks, uploaded where it is not yet.
@@ -60,6 +63,9 @@ impl Upload {
 
 /// The 2D tab.
 pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
+    if state.game.flat == Flat::Map && crate::map2d::tab(state, &mut upload.tiles, ui) {
+        return;
+    }
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
@@ -131,23 +137,17 @@ fn controls(
             let last = picture.levels().saturating_sub(1);
             ui.add(egui::Slider::new(&mut level, 0..=last).text("Frame"));
         } else if picture.levels() > 1 {
-            egui::ComboBox::from_label("Level")
-                .selected_text(level.to_string())
-                .show_ui(ui, |ui| {
-                    for at in 0..picture.levels() {
-                        ui.selectable_value(&mut level, at, at.to_string());
-                    }
-                });
+            let levels = Choices::new((0..picture.levels()).map(|at| at.to_string()).collect());
+            if let Some(at) = pick::combo(ui, "Level", &level.to_string(), &levels) {
+                level = u32::try_from(at).unwrap_or(level);
+            }
         }
         if layers > 1 {
             let view = &mut state.view;
-            egui::ComboBox::from_label("Layer")
-                .selected_text(picture.layer_name(view.layer))
-                .show_ui(ui, |ui| {
-                    for at in 0..layers {
-                        ui.selectable_value(&mut view.layer, at, picture.layer_name(at));
-                    }
-                });
+            let names = Choices::new((0..layers).map(|at| picture.layer_name(at)).collect());
+            if let Some(at) = pick::combo(ui, "Layer", &picture.layer_name(view.layer), &names) {
+                view.layer = at;
+            }
         }
         let view = &mut state.view;
         ui.selectable_value(&mut view.filtering, Filtering::Nearest, "Nearest");

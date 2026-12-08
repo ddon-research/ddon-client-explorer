@@ -48,6 +48,9 @@ pub enum RenderError {
     /// The device refused a command; its own message.
     #[error("the device refused the draw: {0}")]
     Device(String),
+    /// The device ran out of memory; its own message.
+    #[error("the device ran out of memory: {0}")]
+    OutOfMemory(String),
     /// Reading the image back from the device failed.
     #[error("reading the image back failed: {0}")]
     Readback(String),

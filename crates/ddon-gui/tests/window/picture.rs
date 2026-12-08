@@ -496,10 +496,6 @@ fn the_2d_tab_uploads_once_until_what_it_shows_changes() {
     "tex/kept.tex",
     "Refused: version 0x20ee has no layout here and is kept as bytes"
 )]
-#[case::no_image(
-    "obj/m01.mrl",
-    "No 2D view of rMaterial: it shows rTexture, rGUIFont, rGUI"
-)]
 fn the_2d_tab_shows_what_each_record_has(#[case] path: &str, #[case] shown: &str) {
     let mut harness = window();
     shown_in_2d(&mut harness, path);

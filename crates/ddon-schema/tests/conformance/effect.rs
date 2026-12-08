@@ -50,11 +50,11 @@ fn a_2d_effect_a_strip_and_a_vibration_give_their_headers_and_write_back() {
     let bytes = read("em_common/effect/rtt/cm/e_cm001_00.e2d");
     let model = Effect2D::read(&bytes, Layout::Pc).expect("reads");
     let header = match &model {
-        Effect2D::V20120306(header) => Some((header.list_num, header.params.len())),
+        Effect2D::V20120306(header) => Some((header.params.entries.len(), header.params.size())),
         Effect2D::Unknown { .. } => None,
     };
     // Three units in a buffer of 0x940 bytes.
-    assert_eq!(header, Some((3, 0x940)));
+    assert_eq!(header, Some((3, Ok(0x940))));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
     let bytes = read("job06_cs11/effect/efs/cm/r_cm000_10.efs");
     let model = EffectStrip::read(&bytes, Layout::Pc).expect("reads");

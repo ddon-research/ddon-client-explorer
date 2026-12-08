@@ -50,6 +50,9 @@ pub struct Tree {
     pub archives: Vec<String>,
     /// The records left out, counted by extension.
     pub skipped: BTreeMap<String, usize>,
+    /// Each record's place in `entries`, by its archive's place in `archives` and its place
+    /// in the archive's table.
+    records: BTreeMap<(usize, usize), usize>,
 }
 
 impl Tree {
@@ -82,11 +85,34 @@ impl Tree {
         entries.sort_by(|a, b| {
             (&a.path, &a.extension, a.archive).cmp(&(&b.path, &b.extension, b.archive))
         });
+        let records = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(at, entry)| match &entry.held {
+                Held::Record(holder) => Some(((holder.archive, holder.record), at)),
+                Held::Loose(_) => None,
+            })
+            .collect();
         Self {
             entries,
             archives,
             skipped: tree.skipped,
+            records,
         }
+    }
+
+    /// The place in [`Tree::entries`] of record `record` of the archive `archive`, where the
+    /// tree shows it.
+    pub fn record(&self, archive: &str, record: usize) -> Option<usize> {
+        let archive = self.archives.iter().position(|name| name == archive)?;
+        self.records.get(&(archive, record)).copied()
+    }
+
+    /// The place in [`Tree::entries`] of the loose file `file`, where the tree shows it.
+    pub fn loose(&self, file: &str) -> Option<usize> {
+        self.entries
+            .iter()
+            .position(|entry| matches!(&entry.held, Held::Loose(name) if name == file))
     }
 
     /// The classes of the tree's records, sorted.

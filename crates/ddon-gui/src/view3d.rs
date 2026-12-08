@@ -12,15 +12,59 @@ use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Whether the window has a graphics device to draw the 3D tab with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Drawing {
-    /// The window's device, by its adapter's name.
-    Device(String),
+    /// The window's device.
+    Device(Device),
     /// None, and why.
     Unavailable(String),
+}
+
+/// The window's graphics device, as the 3D tab sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Device {
+    /// Its adapter's name.
+    pub adapter: String,
+    /// The mesh the device did not take, and why.
+    refused: Refused,
+}
+
+/// The mesh the device did not take, by its allocation, and why: written by the paint
+/// callback that puts a mesh on the device, read by the 3D tab.
+#[derive(Debug, Clone, Default)]
+struct Refused(Arc<Mutex<Option<(usize, String)>>>);
+
+impl PartialEq for Refused {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Refused {}
+
+impl Refused {
+    /// Why the mesh at `key` was not taken, where it was not.
+    fn of(&self, key: usize) -> Option<String> {
+        let refused = self.0.lock().ok()?;
+        refused
+            .as_ref()
+            .filter(|(at, _)| *at == key)
+            .map(|(_, why)| why.clone())
+    }
+
+    fn set(&self, key: usize, why: String) {
+        if let Ok(mut refused) = self.0.lock() {
+            *refused = Some((key, why));
+        }
+    }
+}
+
+/// The key a mesh is put on the device by: its allocation.
+fn mesh_key(mesh: &Arc<Mesh>) -> usize {
+    Arc::as_ptr(mesh).addr()
 }
 
 impl Default for Drawing {
@@ -39,8 +83,9 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
         &info,
     ) {
         Ok(renderer) => {
-            let name = renderer.adapter().to_owned();
+            let adapter = renderer.adapter().to_owned();
             let blit = Blit::new(&renderer, render_state.target_format);
+            let refused = Refused::default();
             render_state
                 .renderer
                 .write()
@@ -51,8 +96,9 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
                     uploaded: None,
                     target: None,
                     source: None,
+                    refused: refused.clone(),
                 });
-            Drawing::Device(name)
+            Drawing::Device(Device { adapter, refused })
         }
         Err(why) => Drawing::Unavailable(why.to_string()),
     }
@@ -66,6 +112,7 @@ struct Viewport {
     uploaded: Option<(usize, Uploaded)>,
     target: Option<Target>,
     source: Option<wgpu::BindGroup>,
+    refused: Refused,
 }
 
 impl Viewport {
@@ -77,13 +124,22 @@ impl Viewport {
         pixels_per_point: f32,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        let key = Arc::as_ptr(&paint.mesh).addr();
+        let key = mesh_key(&paint.mesh);
+        if self.refused.of(key).is_some() {
+            self.source = None;
+            return;
+        }
         if self.uploaded.as_ref().is_none_or(|(at, _)| *at != key) {
-            self.uploaded = self
-                .renderer
-                .upload(&paint.mesh.scene)
-                .ok()
-                .map(|uploaded| (key, uploaded));
+            // The last mesh leaves the device before the next is put on it.
+            self.uploaded = None;
+            match self.renderer.upload(&paint.mesh.scene) {
+                Ok(uploaded) => self.uploaded = Some((key, uploaded)),
+                Err(why) => {
+                    self.refused.set(key, why.to_string());
+                    self.source = None;
+                    return;
+                }
+            }
         }
         let (width, height) = (
             pixels(paint.size.x, pixels_per_point),
@@ -94,7 +150,11 @@ impl Viewport {
             .as_ref()
             .is_none_or(|target| target.size() != (width, height))
         {
-            self.target = self.renderer.target(width, height).ok();
+            self.target = None;
+            match self.renderer.target(width, height) {
+                Ok(target) => self.target = Some(target),
+                Err(why) => self.refused.set(key, why.to_string()),
+            }
             self.source = self
                 .target
                 .as_ref()
@@ -162,6 +222,10 @@ impl CallbackTrait for Paint {
 
 /// The 3D tab.
 pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
+    if state.game.stage_shown().is_some() {
+        stage(state, drawing, ui);
+        return;
+    }
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
@@ -187,13 +251,80 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
     ui.label(&mesh.summary);
-    controls(state, &mesh, ui);
-    if let Drawing::Unavailable(why) = drawing {
-        ui.label(format!("Not drawn: {why}"));
+    if let Some(framed) = controls(&mut state.look, &mesh, ui) {
+        state.orbit = Some(framed);
     }
-    let Some(orbit) = state.orbit.as_mut() else {
+    if let Some(orbit) = state.orbit.as_mut() {
+        let _ = canvas(orbit, mesh, state.look, drawing, ui);
+    }
+}
+
+/// The stage chosen in the Objects pane, drawn whole; a click on the view picks the place
+/// under it.
+fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
+    let look = state.look;
+    let Some(stage) = state.game.stage.as_mut() else {
         return;
     };
+    let mesh = match &stage.mesh {
+        None => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("Building stage {}", stage.plan.number));
+            });
+            return;
+        }
+        Some(Err(why)) => {
+            ui.label(format!("Stage {}: {why}", stage.plan.number));
+            return;
+        }
+        Some(Ok(mesh)) => Arc::clone(mesh),
+    };
+    ui.label(&mesh.summary);
+    let mut new_look = look;
+    if let Some(framed) = controls(&mut new_look, &mesh, ui) {
+        stage.orbit = Some(framed);
+    }
+    let Some(orbit) = stage.orbit.as_mut() else {
+        return;
+    };
+    let clicked = canvas(orbit, mesh, look, drawing, ui);
+    if let Some(at) = clicked {
+        let orbit = *orbit;
+        let picked =
+            crate::stage_scene::pick(&stage.plan, &stage.showing, &orbit, at.aspect, at.cursor);
+        stage.picked = picked;
+    }
+    state.look = new_look;
+}
+
+/// A click on the view: the cursor's place (x and y from -1 to 1, y up) and the view's
+/// aspect.
+struct Click {
+    cursor: Vec2,
+    aspect: f32,
+}
+
+/// The view of `mesh` through `orbit`, steered by the frame's input; the click on it this
+/// frame, where there was one.
+fn canvas(
+    orbit: &mut Orbit,
+    mesh: Arc<Mesh>,
+    look: ddon_render::Look,
+    drawing: &Drawing,
+    ui: &mut Ui,
+) -> Option<Click> {
+    match drawing {
+        Drawing::Unavailable(why) => {
+            ui.label(format!("Not drawn: {why}"));
+        }
+        Drawing::Device(device) => {
+            if let Some(why) = device.refused.of(mesh_key(&mesh)) {
+                ui.label(format!("Refused: {why}"));
+                return None;
+            }
+        }
+    }
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D view"));
     if response.clicked() || response.drag_started() {
@@ -201,13 +332,20 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
     }
     let response = response.on_hover_text(CONTROLS);
     let steer = steer_of(ui, &response, rect);
-    if steer::apply(orbit, &steer, mesh.bounds) == Moving::Flying {
+    let click = steer
+        .cursor
+        .filter(|_| response.clicked() && rect.is_positive())
+        .map(|cursor| Click {
+            cursor,
+            aspect: rect.width() / rect.height(),
+        });
+    if steer::apply(orbit, &steer, mesh.framing()) == Moving::Flying {
         ui.ctx().request_repaint();
     }
     if matches!(drawing, Drawing::Device(_)) && rect.is_positive() {
         let shot = Shot {
             camera: orbit.camera(rect.width() / rect.height()),
-            look: state.look,
+            look,
             background: View::BACKGROUND,
         };
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
@@ -219,6 +357,7 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
             },
         ));
     }
+    click
 }
 
 /// The 3D view's controls, its tooltip.
@@ -305,27 +444,37 @@ const fn key_of(key: FlyKey) -> Key {
     }
 }
 
-/// The frame-all button and the wireframe and normal shading toggles.
-fn controls(state: &mut State, mesh: &Mesh, ui: &mut Ui) {
+/// The frame-all button and the wireframe and normal shading toggles; the orbit that frames
+/// the mesh, where the button was pressed.
+fn controls(look: &mut ddon_render::Look, mesh: &Mesh, ui: &mut Ui) -> Option<Orbit> {
+    let mut framed = None;
     ui.horizontal(|ui| {
         if ui.button("Frame all").clicked() {
-            state.orbit = Some(Orbit::framing(mesh.bounds));
+            framed = Some(Orbit::fitting(mesh.framing()));
         }
-        let mut wireframe = state.look.fill == Fill::Edges;
+        let mut wireframe = look.fill == Fill::Edges;
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {
-            state.look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
+            look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
         }
-        let mut normals = state.look.shading == Shading::Normals;
+        let mut normals = look.shading == Shading::Normals;
         if ui.checkbox(&mut normals, "Normal shading").changed() {
-            state.look.shading = if normals {
+            look.shading = if normals {
                 Shading::Normals
             } else {
                 Shading::Lit
             };
         }
-        if mesh.kind == Kind::Collision {
-            ui.separator();
-            ui.label("Each part in a colour of its own");
+        match mesh.kind {
+            Kind::Collision => {
+                ui.separator();
+                ui.label("Each part in a colour of its own");
+            }
+            Kind::Stage => {
+                ui.separator();
+                ui.label("Click a place to pick it");
+            }
+            Kind::Model => {}
         }
     });
+    framed
 }

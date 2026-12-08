@@ -4,12 +4,12 @@
 //! camera it is seen through.
 
 use crate::content::{Records, Selected};
-pub use crate::orbit::Orbit;
+pub use crate::orbit::{Framing, Orbit};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::index::SourceName;
 use ddon_client::model::ModelFile;
-use ddon_client::shader::Shader;
+use ddon_client::shader::{Effect, Shader};
 use ddon_export::collision;
 use ddon_export::model::resolved::{self, Dependencies, Lookups};
 use ddon_export::model::{Applied, Container};
@@ -34,6 +34,8 @@ pub enum Kind {
     Model,
     /// A collision mesh, each part in a colour of its own.
     Collision,
+    /// A stage's files, each drawn at its places ([`crate::stage_scene`]).
+    Stage,
 }
 
 /// A record's scene, ready to draw: what it was built from, the scene, its bounds, a line
@@ -46,8 +48,20 @@ pub struct Mesh {
     pub scene: Scene,
     /// The box holding every vertex.
     pub bounds: Bounds,
+    /// The box Frame all fits to the view: every vertex, or a stage's ground.
+    pub framed: Bounds,
     /// Its primitives, triangles, materials and images, or its parts.
     pub summary: String,
+}
+
+impl Mesh {
+    /// What Frame all fits: the framed box, within every vertex.
+    pub const fn framing(&self) -> Framing {
+        Framing {
+            framed: self.framed,
+            whole: self.bounds,
+        }
+    }
 }
 
 /// The selected record's mesh for the 3D tab; `None` for a class the tab does not show.
@@ -68,10 +82,30 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
     };
     let name = stem(selected);
     let built = match kind {
-        Kind::Model => model(bytes, selected, records),
-        Kind::Collision => collision(bytes, &name),
+        Kind::Model => effect(records).and_then(|effect| {
+            let file = Located {
+                path: &selected.entry.path,
+                archive: &selected.archive,
+            };
+            model_scene(bytes, file, records, &effect).map(|scene| Built { scene, parts: None })
+        }),
+        Kind::Collision | Kind::Stage => {
+            collision_scene(bytes, &name, collision::Kind::Mesh).map(|(scene, parts)| Built {
+                scene,
+                parts: Some(parts),
+            })
+        }
     };
     Some(built.and_then(|built| mesh(kind, built)))
+}
+
+/// Where a model is: its path, and the archive that holds it, looked in first for its files.
+#[derive(Debug, Clone, Copy)]
+pub struct Located<'a> {
+    /// The model's path, `\` between folders, without the extension.
+    pub path: &'a str,
+    /// The archive that holds it.
+    pub archive: &'a str,
 }
 
 /// The record's file name without its extension, which names a collision's layer.
@@ -116,20 +150,17 @@ fn mesh(kind: Kind, built: Built) -> Result<Mesh, String> {
         kind,
         scene,
         bounds,
+        framed: bounds,
         summary,
     })
 }
 
-/// A model exported to glTF in memory: its material file and textures found through the
-/// client's routes, its own archive first; its vertices read through the client's effect file.
-fn model(bytes: &[u8], selected: &Selected, records: &Records) -> Result<Built, String> {
-    let model = match ModelFile::read(bytes, Layout::Pc) {
-        Ok(ModelFile::V210(model)) => model,
-        Ok(ModelFile::Unknown { version, .. }) => {
-            return Err(format!("model version {version} has no layout here"));
-        }
-        Err(error) => return Err(error.to_string()),
-    };
+/// The client's effect file, whose input layouts a model's vertices are in.
+///
+/// # Errors
+///
+/// The client holds no effect file, or it does not read.
+pub fn effect(records: &Records) -> Result<Effect, String> {
     let effect_bytes = records
         .file(EFFECT_FILE)
         .or_else(|| {
@@ -141,16 +172,39 @@ fn model(bytes: &[u8], selected: &Selected, records: &Records) -> Result<Built, 
         .ok_or_else(|| format!("no effect file: the client holds no {EFFECT_FILE}"))?;
     let shader = Shader::read(&effect_bytes, Layout::Pc)
         .map_err(|error| format!("{EFFECT_FILE}: {error}"))?;
-    let effect = shader
+    shader
         .effect()
-        .ok_or_else(|| format!("{EFFECT_FILE}: an effect file version with no layout here"))?;
+        .cloned()
+        .ok_or_else(|| format!("{EFFECT_FILE}: an effect file version with no layout here"))
+}
+
+/// The model (rModel) `bytes` at `file` exported to glTF in memory and read as a scene: its
+/// material file and textures found through the client's routes, its own archive first; its
+/// vertices read through `effect`.
+///
+/// # Errors
+///
+/// The model does not read, or its export or the scene refuses it.
+pub fn model_scene(
+    bytes: &[u8],
+    file: Located<'_>,
+    records: &Records,
+    effect: &Effect,
+) -> Result<Scene, String> {
+    let model = match ModelFile::read(bytes, Layout::Pc) {
+        Ok(ModelFile::V210(model)) => model,
+        Ok(ModelFile::Unknown { version, .. }) => {
+            return Err(format!("model version {version} has no layout here"));
+        }
+        Err(error) => return Err(error.to_string()),
+    };
     let mut resolver = records.resolver();
     if let Some(archives) = &mut resolver.archives {
-        archives.own = Some(&selected.archive);
+        archives.own = Some(file.archive);
     }
     let lookups = Lookups {
         resolver: &resolver,
-        path: &selected.entry.path,
+        path: file.path,
         layout: Layout::Pc,
         effect,
     };
@@ -159,13 +213,13 @@ fn model(bytes: &[u8], selected: &Selected, records: &Records) -> Result<Built, 
         edit: None,
         set: &[],
     };
-    let name = stem(selected);
+    let name = file.path.rsplit('\\').next().unwrap_or(file.path);
     let exported = resolved::export(
         &lookups,
         &model,
         &applied,
         Container::Glb,
-        &name,
+        name,
         Dependencies::Direct,
     )
     .map_err(|error| error.0)?;
@@ -177,15 +231,23 @@ fn model(bytes: &[u8], selected: &Selected, records: &Records) -> Result<Built, 
             .map(|(_, bytes)| bytes.clone())
             .ok_or_else(|| format!("{uri}: the export wrote no such image"))
     };
-    let scene = read(&exported.document, &file)?;
-    Ok(Built { scene, parts: None })
+    read(&exported.document, &file)
 }
 
-/// A collision mesh exported to glTF in memory, each part given a colour of its own.
-fn collision(bytes: &[u8], name: &str) -> Result<Built, String> {
+/// The collision file `bytes`, of `kind`, exported to glTF in memory as the layer `name` and
+/// read as a scene, each part given a colour of its own; and its parts.
+///
+/// # Errors
+///
+/// The export or the scene refuses it.
+pub fn collision_scene(
+    bytes: &[u8],
+    name: &str,
+    kind: collision::Kind,
+) -> Result<(Scene, usize), String> {
     let exported = collision::export(&collision::ExportSource {
         bytes,
-        kind: collision::Kind::Mesh,
+        kind,
         layout: Layout::Pc,
         stem: name,
         container: collision::Container::Glb,
@@ -195,10 +257,7 @@ fn collision(bytes: &[u8], name: &str) -> Result<Built, String> {
     let none = |uri: &str| Err(format!("{uri}: a collision names no file"));
     let mut scene = read(&exported.document, &none)?;
     colour_parts(&mut scene);
-    Ok(Built {
-        scene,
-        parts: Some(exported.summary.parts),
-    })
+    Ok((scene, exported.summary.parts))
 }
 
 fn read(document: &[u8], file: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<Scene, String> {

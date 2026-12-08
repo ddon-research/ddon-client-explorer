@@ -195,6 +195,7 @@ fn a_folder_s_client_is_never_written_and_one_archive_reads_as_in_the_folder() {
         },
         version: dirs.version_list(|path| std::fs::read(path)),
         cache: Some(file_cache(cache_dir.join("index.idx"))),
+        rom: Some(dirs.rom.display().to_string()),
     };
     let mut state = opened(folder);
     assert_eq!(state.tree.entries.len(), 4);

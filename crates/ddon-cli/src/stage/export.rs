@@ -24,7 +24,6 @@
 //! scene's counts, then the tree's missing and not-applied lines and the `completeness` line.
 
 use super::groups;
-use super::place::placement;
 use super::resolve;
 use super::sidecar::{self, ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
 use crate::collision::{self as collision_export, ExportSource, Kind};
@@ -36,22 +35,15 @@ use crate::scene::{self, Frame, Instance, Part, Placement};
 use crate::{Context, Failure, inputs};
 use clap::Args;
 use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::deps::{Edge, ResourceKey};
-use ddon_client::dti::type_id_of_class;
-use ddon_client::model::ModelFile;
+use ddon_client::deps::ResourceKey;
 use ddon_client::montage::color::ItemColor;
-use ddon_client::stage_layout::{SetInfo, StageLayout};
 use ddon_client_fs::{Node, Origin, Resolver};
+use ddon_export::stage::{self as stage_plan, Drawn, Layer, LayoutRead, mark, stand_for};
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;
-use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// What the stage export marks a resource it does not place with.
-const NOT_PLACED: &str = "stage export does not place it";
 
 /// `stage export`'s arguments.
 #[derive(Args, Debug)]
@@ -69,58 +61,11 @@ pub(crate) struct ExportArgs {
     strict: StrictArgs,
 }
 
-/// A layer of the scene, in the order the scene lists them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Layer {
-    Scenery,
-    Objects,
-    ObjectCollision,
-    ScrollCollision,
-    EffectCollision,
-}
-
-impl Layer {
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Scenery => "scenery",
-            Self::Objects => "objects",
-            Self::ObjectCollision => "object collision",
-            Self::ScrollCollision => "scroll collision",
-            Self::EffectCollision => "effect collision",
-        }
-    }
-
-    const fn is_model(self) -> bool {
-        matches!(self, Self::Scenery | Self::Objects)
-    }
-}
-
-/// One file the scene draws: how the tree names it, and each place it is drawn at.
-struct Drawn {
-    edge: Edge,
-    instances: Vec<Instance>,
-}
-
-/// Every file the scene draws, by layer and by its key in the tree.
-type Plan = BTreeMap<(Layer, ResourceKey), Drawn>;
-
-/// What the scene draws, and each layout whose records the objects layer places.
-struct Planned {
-    drawn: Plan,
-    layouts: Vec<PlacedLayout>,
-}
-
 /// Each layout whose records the objects layer places, and each of them that is a parts
 /// layout, placed at a run-time offset the scene does not apply ([`groups`]).
 struct Placed {
     layouts: Vec<PlacedLayout>,
     parts_layouts: Vec<String>,
-}
-
-/// A layout's records, and its entry where an archive holds it.
-struct LayoutRead {
-    records: Vec<SetInfo>,
-    entry: Option<ClientEntry>,
 }
 
 /// A file written for the scene: its name, its folder from the scene, its document, and the
@@ -153,9 +98,9 @@ pub(super) fn export(
         Some(files.effect),
         args.number,
     )?;
-    resolved.line(out)?;
+    super::line(&resolved, out)?;
     let resolver = client::resolver(&files, Some(resolved.own.as_str()));
-    let layouts = |key: &ResourceKey| -> Result<LayoutRead, String> {
+    let layouts = |key: &ResourceKey| -> LayoutRead<Option<ClientEntry>> {
         let lookup = resolver.lookup(key);
         let bytes = lookup.bytes?;
         let entry = match &lookup.origin {
@@ -164,18 +109,20 @@ pub(super) fn export(
             }
             _ => None,
         };
-        match StageLayout::read(&bytes, Layout::Pc) {
-            Ok(StageLayout::V117(set_infos)) => Ok(LayoutRead {
-                records: set_infos.records,
-                entry,
-            }),
-            Ok(StageLayout::Unknown { version, .. }) => {
-                Err(format!("layout version {version} has no layout here"))
-            }
-            Err(error) => Err(error.to_string()),
-        }
+        Ok((stage_plan::records(&bytes)?, entry))
     };
-    let planned = plan(&mut resolved.tree, &layouts);
+    let planned = stage_plan::plan(&mut resolved.tree, &layouts);
+    let placed_layouts: Vec<PlacedLayout> = planned
+        .layouts
+        .into_iter()
+        .filter_map(|layout| {
+            Some(PlacedLayout {
+                file: layout.file,
+                entry: layout.held?,
+                placed: layout.placed,
+            })
+        })
+        .collect();
     let results: Vec<((Layer, ResourceKey), Result<Written, String>)> = planned
         .drawn
         .into_par_iter()
@@ -206,7 +153,7 @@ pub(super) fn export(
     }
     let name = resolved_name(args.number);
     write_scene(args, &name, &written, out)?;
-    let parts_layouts = groups::parts_layouts(&planned.layouts);
+    let parts_layouts = groups::parts_layouts(&placed_layouts);
     for layout in &parts_layouts {
         writeln!(
             out,
@@ -215,7 +162,7 @@ pub(super) fn export(
         )?;
     }
     let placed = Placed {
-        layouts: planned.layouts,
+        layouts: placed_layouts,
         parts_layouts,
     };
     write_sidecar(args, &name, placed, &written)?;
@@ -261,198 +208,6 @@ fn write_sidecar(
     let bytes = serde_json::to_vec_pretty(&stage)
         .map_err(|error| Failure::Refused(format!("the stage sidecar: {error}")))?;
     inputs::write(&path, &bytes).map_err(Failure::Output)
-}
-
-/// What the scene draws from `tree`, each layout's records read through `layouts`; every node
-/// the scene does not place marked not applied.
-fn plan(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> Result<LayoutRead, String>) -> Planned {
-    let mut plan = Plan::new();
-    let mut placed_layouts = Vec::new();
-    let model = type_id_of_class(ModelFile::CLASS);
-    for member in &mut tree.children {
-        if member.status().missing() {
-            continue;
-        }
-        match member.edge.clone() {
-            Some(Edge::Scheduler { role }) => {
-                let mut lines = Vec::new();
-                for unit in &mut member.children {
-                    let Some(Edge::SchedulerUnit { name, .. }) = unit.edge.clone() else {
-                        continue;
-                    };
-                    if unit.key.type_id() != model {
-                        unit.not_applied.push(NOT_PLACED.to_owned());
-                    } else if unit.status().missing() {
-                        lines.push(format!("unit {name}: not placed: {} is missing", unit.key));
-                    } else {
-                        let instance = Instance {
-                            name: name.clone(),
-                            matrix: Mat4::IDENTITY.to_cols_array(),
-                            extras: Some(json!({ "unit": name, "scheduler": role })),
-                        };
-                        draw(&mut plan, Layer::Scenery, unit, instance);
-                    }
-                }
-                member.not_applied.extend(lines);
-            }
-            Some(Edge::Collision { role, .. }) => {
-                let layer = if role == "eff" {
-                    Layer::EffectCollision
-                } else {
-                    Layer::ScrollCollision
-                };
-                let name = stem(&member.key);
-                let instance = Instance {
-                    name: name.clone(),
-                    matrix: Mat4::IDENTITY.to_cols_array(),
-                    extras: Some(json!({ "collision": role })),
-                };
-                draw(&mut plan, layer, member, instance);
-            }
-            Some(Edge::LayoutFile { .. }) => match layouts(&member.key) {
-                Ok(read) => {
-                    let placed = place_records(&mut plan, member, &read.records);
-                    if let Some(entry) = read.entry
-                        && !placed.is_empty()
-                    {
-                        placed_layouts.push(PlacedLayout {
-                            file: path_text(&member.key),
-                            entry,
-                            placed,
-                        });
-                    }
-                }
-                Err(why) => member.not_applied.push(format!("not placed: {why}")),
-            },
-            _ => member.not_applied.push(NOT_PLACED.to_owned()),
-        }
-    }
-    Planned {
-        drawn: plan,
-        layouts: placed_layouts,
-    }
-}
-
-/// `key`'s path, or its text for a key with no path.
-fn path_text(key: &ResourceKey) -> String {
-    match key {
-        ResourceKey::Path { path, .. } => path.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// `node`'s file drawn in `layer` at `instance`.
-fn draw(plan: &mut Plan, layer: Layer, node: &Node, instance: Instance) {
-    let Some(edge) = node.edge.clone() else {
-        return;
-    };
-    plan.entry((layer, node.key.clone()))
-        .or_insert_with(|| Drawn {
-            edge,
-            instances: Vec::new(),
-        })
-        .instances
-        .push(instance);
-}
-
-/// A layout unit's model and object collision, each its node's index among the unit's
-/// children, where the record names them.
-#[derive(Default)]
-struct Unit {
-    model: Option<usize>,
-    collision: Option<usize>,
-    /// The index of the unit's node among the layout's children.
-    at: usize,
-}
-
-/// The object records of the layout `layout` placed: each drawn with its unit's model and
-/// object collision; each other resource of a unit marked not applied. The `mID` of each
-/// record the objects layer draws.
-fn place_records(plan: &mut Plan, layout: &mut Node, records: &[SetInfo]) -> Vec<i32> {
-    let file = path_text(&layout.key);
-    let mut placed = Vec::new();
-    let mut units: BTreeMap<i32, Unit> = BTreeMap::new();
-    for (at, unit) in layout.children.iter_mut().enumerate() {
-        let Some(Edge::LayoutUnit { id }) = unit.edge else {
-            continue;
-        };
-        let mut found = Unit {
-            at,
-            ..Unit::default()
-        };
-        for (index, child) in unit.children.iter_mut().enumerate() {
-            match child.edge {
-                Some(Edge::OmModel) => found.model = Some(index),
-                Some(Edge::OmCollision) => found.collision = Some(index),
-                _ => child.not_applied.push(NOT_PLACED.to_owned()),
-            }
-        }
-        units.insert(id, found);
-    }
-    let mut lines = Vec::new();
-    for record in records {
-        let Some(om) = record.info.om() else {
-            continue;
-        };
-        let coord = &om.coord;
-        let unit_id = coord.unit_id;
-        let name = text_or(&coord.name, &format!("{}#{}", stem(&layout.key), record.id));
-        let instance = Instance {
-            name,
-            matrix: placement(coord).to_cols_array(),
-            extras: Some(json!({ "file": file, "id": record.id, "unit": unit_id })),
-        };
-        let Some(unit) = units.get(&unit_id) else {
-            continue;
-        };
-        let Some(unit_node) = layout.children.get(unit.at) else {
-            continue;
-        };
-        if unit_node.status().missing() {
-            lines.push(format!(
-                "record {}: not placed: object {unit_id} has no object parameter record",
-                record.id
-            ));
-            continue;
-        }
-        let child = |index: Option<usize>| index.and_then(|index| unit_node.children.get(index));
-        if let Some(model) = child(unit.model) {
-            if model.status().missing() {
-                lines.push(format!(
-                    "record {}: not placed: its model {} is missing",
-                    record.id, model.key
-                ));
-            } else {
-                draw(plan, Layer::Objects, model, instance.clone());
-                placed.push(record.id);
-            }
-        }
-        if let Some(collision) = child(unit.collision)
-            && !collision.status().missing()
-        {
-            draw(plan, Layer::ObjectCollision, collision, instance);
-        }
-    }
-    layout.not_applied.extend(lines);
-    placed
-}
-
-/// `text`, or `otherwise` where it is empty.
-fn text_or(text: &ddon_client::Text, otherwise: &str) -> String {
-    let shown = String::from_utf8_lossy(text.as_bytes()).into_owned();
-    if shown.is_empty() {
-        otherwise.to_owned()
-    } else {
-        shown
-    }
-}
-
-/// The last segment of `key`'s path; its text for a key with no path.
-fn stem(key: &ResourceKey) -> String {
-    match key {
-        ResourceKey::Path { path, .. } => path.rsplit('\\').next().unwrap_or(path).to_owned(),
-        other => other.to_string(),
-    }
 }
 
 /// The file of `key` exported into its folder under `--out`, drawn at `drawn`'s places.
@@ -570,26 +325,6 @@ fn export_collision(
         document: exported.document,
         buffer: exported.buffer,
     })
-}
-
-/// Every node of `tree` whose key is `key` given `why` as not applied.
-fn mark(tree: &mut Node, key: &ResourceKey, why: &str) {
-    tree.visit_mut(&mut |node: &mut Node| {
-        if &node.key == key && node.edge.is_some() {
-            node.not_applied.push(why.to_owned());
-        }
-    });
-}
-
-/// Every node of `tree` whose key is `key` given the children and not-applied lines of the
-/// tree its export found.
-fn stand_for(tree: &mut Node, key: &ResourceKey, found: &Node) {
-    tree.visit_mut(&mut |node: &mut Node| {
-        if &node.key == key && node.edge.is_some() {
-            node.children.clone_from(&found.children);
-            node.not_applied.extend(found.not_applied.iter().cloned());
-        }
-    });
 }
 
 /// The scene of `written` at `<out>/<name>.gltf`, then its counts.
