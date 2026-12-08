@@ -1,5 +1,5 @@
 //! rEffectList's line particles (`rEffectList.h`), each at its size in memory; a line's
-//! `LineType` selects the parameters after it ([`super::tails`]).
+//! `LineType` selects the parameters after it (`super::tails`).
 
 use crate::core::model;
 use crate::effect_buffer::{Color, RangeF, bit_word};

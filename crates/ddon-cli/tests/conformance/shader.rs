@@ -339,12 +339,11 @@ fn resolved_in(effect: &Effect, bytes: &[u8]) -> (usize, usize) {
 }
 
 /// Every function of the PC effect file writes as HLSL from its statement tree through
-/// `shader source`, none naming what the tree does not resolve: every one in the tree's
-/// dialect, and in Direct3D 9's all but the 5 that read a texture through `Load` or
-/// `SampleCmpLevelZero`.
+/// `shader source`, none naming what the tree does not resolve, in both the tree dialect and
+/// Direct3D 9.
 #[rstest]
 #[case::tree("tree", "1815 written (0 naming what the tree does not resolve), 0 refused\n")]
-#[case::direct3d9("d3d9", "1810 written (0 naming what the tree does not resolve), 5 refused\n")]
+#[case::direct3d9("d3d9", "1815 written (0 naming what the tree does not resolve), 0 refused\n")]
 fn every_function_of_the_effect_file_writes_as_hlsl(#[case] dialect: &str, #[case] counts: &str) {
     let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
         eprintln!("conformance: shader source unavailable (DDON_CLIENT_DIR names no folder)");

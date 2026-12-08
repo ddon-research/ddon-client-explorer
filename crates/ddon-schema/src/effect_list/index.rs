@@ -17,7 +17,7 @@
 //! back byte for byte.
 //!
 //! The regions are found from the index, the joint index and the header's four head offsets,
-//! each record followed by the offsets it holds ([`Ref`]). A place is typed only where every
+//! each record followed by the offsets it holds (`Ref`). A place is typed only where every
 //! reference to it names the same struct, the struct fits there without overlapping another or
 //! holding another reference inside it, its offsets name places inside the records, and its
 //! bytes read and write back through its type. Every other byte stays as read: the particles,
