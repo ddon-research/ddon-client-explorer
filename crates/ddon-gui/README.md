@@ -15,11 +15,13 @@ cargo run --release --locked -p ddon-gui
   (`ddon-client-explorer/index/<the folder's path>.idx`), and a later start reads it and checks
   the archives against it in the background. Each drop-down opens on a search field and
   draws only the rows in view.
-- **Objects:** the client's stages, items, NPCs, enemies, events, scenes and screens by their
-  names in the game, searchable, each kind with the reason where it is not named or its files
-  are not found; the chosen object's files open in the panes. A stage chosen is drawn whole
-  in the 3D pane, as `stage export` places it: a toggle per layer, a layout picker, a click
-  picking a place, and the completeness line with each part missing.
+- **Objects:** the client's stages, maps, quests, items, NPCs, dialogs, enemies, events, scenes
+  and screens by their names in the game, searchable, each kind with the reason where it is
+  not named or its files are not found; the chosen object's files open in the panes. A stage
+  chosen is drawn whole in the 3D pane, as `stage export` places it: a toggle per layer, a
+  layout picker, a click picking a place, and the completeness line with each part missing. A
+  map chosen is drawn whole in the 2D pane: its tiles, a floor picker, and its spots as marks
+  named by their messages, each showing its record and file.
 - **Text:** the selected record as a JSON document, its values named from the client's own
   files, and a shader package's programs as HLSL. **Copy text** puts the document on the
   clipboard.

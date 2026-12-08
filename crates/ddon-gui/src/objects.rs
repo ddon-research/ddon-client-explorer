@@ -1,43 +1,52 @@
-//! The client's game objects by their names in the game: its stages, items, NPCs, enemies,
-//! events, scenes and screens, each kind listed with the reason where its objects are not
-//! named or their files are not found; and the files of an object, each with the tree's record
-//! that holds it.
+//! The client's game objects by their names in the game: its stages and their maps, quests,
+//! items, NPCs and their talk, enemies, events, scenes and screens, each kind listed with the
+//! reason where its objects are not named or their files are not found; and the files of an
+//! object, each with the tree's record that holds it.
 //!
-//! - **Stages, items, NPCs and enemies** are the rows of the client's name tables
+//! - **Stages, quests, items, NPCs and enemies** are the rows of the client's name tables
 //!   ([`ddon_client::names`]), named by the message each row's id names.
-//! - **Events** are the records of the event register (`base/event/event_list.evp`), named
-//!   `stNNNNevMMM` by their stage and number: no message names an event.
+//! - **Maps** are each stage's map and each land's ([`crate::field_map`]), named by the stage
+//!   or the land.
+//! - **Dialogs** are the NPCs' talk: the archive the game loads for NPC `NNNN`'s talk, `nNNNN`,
+//!   holds its messages `ui\00_message\npc\base\nNNNN` (`cNpc`'s talk, which formats both with
+//!   the NPC's id), named by the NPC.
+//! - **Events** are the records of the event register (`base/event/event_list.evp`), listed as
+//!   `stNNNNevMMM` by their stage and number.
 //! - **Scenes and screens** have no name table, and are found in the tree by their paths.
-//!
-//! A stage's files are its whole dependency tree (`ddon_client::index::stage_tree`); an
-//! enemy's, the resources its archive list's tag names in the tag's archive; an event's, its
-//! archive's records.
+
+pub mod archived;
+mod files;
+
+pub(crate) use files::summed;
+pub use files::{File, Files, entry_of, files, stage, tree_files};
 
 use crate::content::Records;
+use crate::field_map;
 use crate::tree::Tree;
 use ddon_client::Layout;
-use ddon_client::archive_list::ArchiveListArray;
 use ddon_client::core::Resource;
-use ddon_client::deps::ResourceKey;
-use ddon_client::dti::ResPathId;
-use ddon_client::enemy;
-use ddon_client::event_list::{EVENT_LIST, EventList, EventName};
-use ddon_client::index::{StageTree, stage_tree};
-use ddon_client::names::{self, COLUMNS, Row, Space};
-use ddon_client::resolve::{Node, Origin};
-use ddon_client::shader::Effect;
+use ddon_client::event_list::{EVENT_LIST, EventList};
+use ddon_client::index::stage_infos;
+use ddon_client::names::{self, COLUMNS, Names, Row, Space};
+use ddon_client::stage_info::StageInfo;
 use ddon_client::tbl2::EventParam;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A kind of game object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     /// A stage, by its number in the stage list.
     Stage,
+    /// A map, by its name.
+    Map,
+    /// A quest, by its id.
+    Quest,
     /// An item, by its id in the item list.
     Item,
     /// A non-player character, by its id in the NPC ledger.
     Npc,
+    /// A non-player character's talk, by its archive's name.
+    Dialog,
     /// An enemy, by its id.
     Enemy,
     /// An event, by its stage and number.
@@ -50,10 +59,13 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the list shows them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::Stage,
+        Self::Map,
+        Self::Quest,
         Self::Item,
         Self::Npc,
+        Self::Dialog,
         Self::Enemy,
         Self::Event,
         Self::Scene,
@@ -64,8 +76,11 @@ impl Kind {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Stage => "Stages",
+            Self::Map => "Maps",
+            Self::Quest => "Quests",
             Self::Item => "Items",
             Self::Npc => "NPCs",
+            Self::Dialog => "Dialogs",
             Self::Enemy => "Enemies",
             Self::Event => "Events",
             Self::Scene => "Scenes",
@@ -77,15 +92,23 @@ impl Kind {
     /// so.
     pub const fn reason(self) -> Option<&'static str> {
         match self {
-            Self::Stage | Self::Enemy => None,
+            Self::Stage | Self::Map | Self::Quest | Self::Dialog | Self::Enemy => None,
             Self::Item => Some("an item's files are not resolved yet: no export follows an item"),
             Self::Npc => Some(
                 "an NPC's files are not resolved yet: its looks are resolved by `npc export` \
                  alone",
             ),
-            Self::Event => Some("no message names an event: each is listed as stNNNNevMMM"),
+            Self::Event => Some(
+                "no message names an event: an event's message file \
+                 (ui\\00_message\\event\\stNNNN\\evMMM, in its archive) holds its lines, not \
+                 its name, and no other message file has a key for one; each is listed as \
+                 stNNNNevMMM",
+            ),
             Self::Scene => Some("the client holds no name table for scenes"),
-            Self::Gui => Some("the client holds no name table for screens"),
+            Self::Gui => Some(
+                "no message names a screen: a screen's file holds no message key, its title is \
+                 set by its code; each is listed by its path",
+            ),
         }
     }
 
@@ -93,10 +116,11 @@ impl Kind {
     const fn space(self) -> Option<Space> {
         match self {
             Self::Stage => Some(Space::Stages),
+            Self::Quest => Some(Space::Quests),
             Self::Item => Some(Space::Items),
             Self::Npc => Some(Space::Npcs),
             Self::Enemy => Some(Space::Enemies),
-            Self::Event | Self::Scene | Self::Gui => None,
+            Self::Map | Self::Dialog | Self::Event | Self::Scene | Self::Gui => None,
         }
     }
 }
@@ -106,12 +130,13 @@ impl Kind {
 pub struct Object {
     /// Its kind.
     pub kind: Kind,
-    /// Its id, as its table writes it: a stage's number, an enemy's `0x` and six hexadecimal
-    /// digits, an event's `stNNNNevMMM`.
+    /// Its id, as its table writes it: a stage's number, a map's name, a quest's eight digits,
+    /// an enemy's `0x` and six hexadecimal digits, an event's `stNNNNevMMM`, a talk's
+    /// archive name.
     pub id: String,
     /// Its name in the game's messages; empty where no message names it.
     pub name: String,
-    /// What else the list shows beside it: a stage's area.
+    /// What else the list shows beside it: a stage's area, a map's stages or land.
     pub detail: String,
     /// Its id, name and detail in lower case, as a search matches them.
     search: String,
@@ -133,7 +158,8 @@ impl Object {
     /// The line the list shows: the name, then the id.
     pub fn label(&self) -> String {
         match (self.name.is_empty(), self.detail.is_empty()) {
-            (true, _) => self.id.clone(),
+            (true, true) => self.id.clone(),
+            (true, false) => format!("{} ({})", self.id, self.detail),
             (false, true) => format!("{} ({})", self.name, self.id),
             (false, false) => format!("{} ({}, {})", self.name, self.id, self.detail),
         }
@@ -145,6 +171,18 @@ impl Object {
     }
 }
 
+impl PartialOrd for Object {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Object {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (self.kind, &self.id).cmp(&(other.kind, &other.id))
+    }
+}
+
 /// The client's game objects, each kind in [`Kind::ALL`]'s order, and why a kind's table did
 /// not read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -153,14 +191,15 @@ pub struct Catalogue {
     pub objects: Vec<Object>,
     /// Each kind whose table did not read, and why.
     pub unread: Vec<(Kind, String)>,
+    /// The stages whose map each map is, by the map's name.
+    pub map_stages: BTreeMap<String, Vec<u32>>,
 }
 
-/// The game objects of the client `records` reads, its tree's records giving the scenes and
-/// screens.
+/// The game objects of the client `records` reads, its tree's records giving the quests,
+/// talk, scenes and screens.
 pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     let read = |path: &str| records.file(path);
-    let names = names::names(&read, &[]);
-    let detail = COLUMNS.iter().position(|column| *column == "area_en");
+    let names = names::names(&read, &unpacked_paths(tree, "quest/"));
     let mut catalogue = Catalogue::default();
     for kind in Kind::ALL {
         match kind {
@@ -184,6 +223,22 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
                         .collect::<BTreeSet<Object>>(),
                 );
             }
+            Kind::Map => {
+                let stages = stage_maps(records);
+                for (stage, map) in &stages {
+                    catalogue
+                        .map_stages
+                        .entry(map.clone())
+                        .or_default()
+                        .push(*stage);
+                }
+                catalogue.objects.extend(field_map::objects(
+                    &stages,
+                    &named_by_number(&names, Space::Stages),
+                    &named_by_number(&names, Space::Lands),
+                ));
+            }
+            Kind::Dialog => catalogue.objects.extend(talk(tree, &names)),
             _ => {
                 let Some(space) = kind.space() else {
                     continue;
@@ -196,7 +251,7 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
                         .rows
                         .iter()
                         .filter(|row| row.space() == space.name())
-                        .map(|row| named(kind, row, detail)),
+                        .map(|row| named(kind, row)),
                 );
             }
         }
@@ -204,32 +259,92 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     catalogue
 }
 
-impl PartialOrd for Object {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
+/// The paths of the tree's records in archives under `folder`, as an unpacked client folder
+/// lays them out, in lower case: the archive's path without `.arc`, then the record's.
+fn unpacked_paths(tree: &Tree, folder: &str) -> Vec<String> {
+    tree.entries
+        .iter()
+        .filter_map(|entry| {
+            let archive = tree.archives.get(entry.archive?)?;
+            let stem = archive.strip_prefix(folder)?.strip_suffix(".arc")?;
+            Some(format!("{folder}{stem}/{}", entry.slashed()).to_lowercase())
+        })
+        .collect()
 }
 
-impl Ord for Object {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.kind, &self.id).cmp(&(other.kind, &other.id))
-    }
+/// The English name of each row of `space` whose id is a number, by that number.
+fn named_by_number(names: &Names, space: Space) -> BTreeMap<u32, String> {
+    let en = COLUMNS.iter().position(|column| *column == "en");
+    names
+        .rows
+        .iter()
+        .filter(|row| row.space() == space.name())
+        .filter_map(|row| {
+            let name = en.and_then(|at| row.cells.get(at)).cloned()?;
+            Some((row.id().parse().ok()?, name))
+        })
+        .collect()
 }
 
-/// The object of `kind` a name table's `row` names, with the cell at `detail` beside it.
-fn named(kind: Kind, row: &Row, detail: Option<usize>) -> Object {
-    let cell = |at: Option<usize>| {
-        at.and_then(|at| row.cells.get(at))
+/// Each stage's number and the map its stage info names.
+fn stage_maps(records: &Records) -> Vec<(u32, String)> {
+    let mut maps: Vec<(u32, String)> = stage_infos(&records.index)
+        .into_iter()
+        .filter_map(|holder| {
+            let bytes = records.read(holder).ok()?;
+            let StageInfo::V81(info) = StageInfo::read(&bytes, Layout::Pc).ok()? else {
+                return None;
+            };
+            Some((
+                u32::try_from(info.stage_no).ok()?,
+                field_map::map_name(&info)?,
+            ))
+        })
+        .collect();
+    maps.sort();
+    maps.dedup();
+    maps
+}
+
+/// The NPCs' talk: each record whose path is `ui\00_message\npc\base\nNNNN`, named by NPC
+/// `NNNN`.
+fn talk(tree: &Tree, names: &Names) -> Vec<Object> {
+    let npcs = named_by_number(names, Space::Npcs);
+    tree.entries
+        .iter()
+        .filter(|entry| entry.class == "rGUIMessage")
+        .filter_map(|entry| {
+            let id = entry.path.strip_prefix(TALK_FOLDER)?;
+            let number: u32 = id.strip_prefix('n')?.parse().ok()?;
+            (id.len() == 5).then(|| {
+                let name = npcs.get(&number).cloned().unwrap_or_default();
+                Object::new(Kind::Dialog, id.to_owned(), name, String::new())
+            })
+        })
+        .collect::<BTreeSet<Object>>()
+        .into_iter()
+        .collect()
+}
+
+/// The folder of an NPC's talk messages.
+pub const TALK_FOLDER: &str = "ui\\00_message\\npc\\base\\";
+
+/// The object of `kind` a name table's `row` names, with a stage's area beside it.
+fn named(kind: Kind, row: &Row) -> Object {
+    let cell = |column: &str| {
+        COLUMNS
+            .iter()
+            .position(|each| *each == column)
+            .and_then(|at| row.cells.get(at))
             .cloned()
             .unwrap_or_default()
     };
-    let name = cell(COLUMNS.iter().position(|column| *column == "en"));
     let detail = if kind == Kind::Stage {
-        cell(detail)
+        cell("area_en")
     } else {
         String::new()
     };
-    Object::new(kind, row.id().to_owned(), name, detail)
+    Object::new(kind, row.id().to_owned(), cell("en"), detail)
 }
 
 /// The events of the client's event register.
@@ -251,196 +366,4 @@ fn events(records: &Records) -> Result<Vec<Object>, String> {
             )
         })
         .collect())
-}
-
-/// One file of an object: what it is to the object, and the tree's record that holds it,
-/// `None` where it is missing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct File {
-    /// What it is: the edge the object reaches it by, and its key.
-    pub label: String,
-    /// The record's place in [`Tree::entries`]; `None` for a file missing, or one the tree
-    /// does not show.
-    pub entry: Option<usize>,
-}
-
-/// An object's files, and a line that sums them up.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Files {
-    /// The files, each once.
-    pub files: Vec<File>,
-    /// How many are found, and how many missing.
-    pub summary: String,
-}
-
-/// The files of `object`.
-///
-/// # Errors
-///
-/// Its kind's files are not resolved yet, or its table does not read; each with its reason.
-pub fn files(records: &Records, tree: &Tree, object: &Object) -> Result<Files, String> {
-    match object.kind {
-        Kind::Stage => {
-            let effect = crate::model3d::effect(records).ok();
-            let stage = stage(records, effect.as_ref(), &object.id)?;
-            Ok(tree_files(tree, &stage.tree))
-        }
-        Kind::Enemy => enemy_files(records, tree, &object.id),
-        Kind::Event => {
-            let archive = EventName::parse(&object.id)
-                .ok_or_else(|| format!("{}: not an event's name", object.id))?
-                .archive();
-            Ok(archive_files(tree, &archive))
-        }
-        Kind::Scene | Kind::Gui => {
-            let found = tree
-                .entries
-                .iter()
-                .position(|entry| entry.slashed() == object.id);
-            Ok(summed(vec![File {
-                label: object.id.clone(),
-                entry: found,
-            }]))
-        }
-        Kind::Item | Kind::Npc => Err(object.kind.reason().unwrap_or_default().to_owned()),
-    }
-}
-
-/// The dependency tree of the stage numbered `id`, the textures' slots named where `effect`
-/// reads.
-///
-/// # Errors
-///
-/// The id is not a number, or the stage's tree does not resolve.
-pub fn stage(records: &Records, effect: Option<&Effect>, id: &str) -> Result<StageTree, String> {
-    let number: u32 = id
-        .parse()
-        .map_err(|_| format!("{id}: not a stage's number"))?;
-    let resolver = records.resolver();
-    let archives = resolver
-        .archives
-        .ok_or_else(|| "the client has no archives".to_owned())?;
-    stage_tree(archives, resolver.native, effect, number)
-}
-
-/// Every node of `root` but the root itself, each file once.
-pub fn tree_files(tree: &Tree, root: &Node) -> Files {
-    let mut files = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut visit = vec![root];
-    while let Some(node) = visit.pop() {
-        visit.extend(node.children.iter().rev());
-        let Some(edge) = &node.edge else {
-            continue;
-        };
-        if !seen.insert(node.key.to_string()) {
-            continue;
-        }
-        files.push(File {
-            label: format!("{edge} {}", node.key),
-            entry: entry_of(tree, &node.origin),
-        });
-    }
-    summed(files)
-}
-
-/// The tree's record an origin names.
-pub fn entry_of(tree: &Tree, origin: &Origin) -> Option<usize> {
-    match origin {
-        Origin::OwnArchive {
-            archive, record, ..
-        }
-        | Origin::Indexed {
-            archive, record, ..
-        } => tree.record(archive, *record),
-        Origin::Loose { file } => tree.loose(file),
-        _ => None,
-    }
-}
-
-/// The files of `files`, with the line that counts those found and those missing.
-fn summed(files: Vec<File>) -> Files {
-    let found = files.iter().filter(|file| file.entry.is_some()).count();
-    let summary = format!("{found} files found, {} missing", files.len() - found);
-    Files { files, summary }
-}
-
-/// Every record of the archive `archive` the tree shows.
-fn archive_files(tree: &Tree, archive: &str) -> Files {
-    let place = tree.archives.iter().position(|name| name == archive);
-    summed(
-        tree.entries
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| place.is_some() && entry.archive == place)
-            .map(|(at, entry)| File {
-                label: entry.slashed(),
-                entry: Some(at),
-            })
-            .collect(),
-    )
-}
-
-/// The resources of enemy `id` (`0x` and six hexadecimal digits): those its archive list's tag
-/// names in the tag's archive.
-fn enemy_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {
-    let number = id
-        .strip_prefix("0x")
-        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
-        .ok_or_else(|| format!("{id}: not an enemy's id"))?;
-    let name = enemy::archive_name(number);
-    let tag_id = enemy::tag(number);
-    let list_path = enemy::list_path(tag_id);
-    let key = ResourceKey::of_class(ArchiveListArray::CLASS, &list_path)
-        .ok_or_else(|| format!("{} has no DTI id", ArchiveListArray::CLASS))?;
-    let resolver = records.resolver();
-    let lookup = resolver.lookup(&key);
-    let list_file = File {
-        label: format!("archive list {key}"),
-        entry: lookup
-            .origin
-            .as_ref()
-            .and_then(|origin| entry_of(tree, origin)),
-    };
-    let bytes = lookup
-        .bytes
-        .map_err(|why| format!("{name}: its archive list {list_path}: {why}"))?;
-    let read = ArchiveListArray::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let list = read
-        .list()
-        .ok_or_else(|| format!("{list_path}: a version with no layout here"))?;
-    let tag = list
-        .tag(tag_id)
-        .ok_or_else(|| format!("{name}: {list_path} holds no tag 0x{tag_id:08x}"))?;
-    let arc_path = list
-        .arc_path(tag)
-        .map(|path| String::from_utf8_lossy(path.as_bytes()).into_owned())
-        .ok_or_else(|| format!("{name}: tag 0x{tag_id:08x} names no archive"))?;
-    let mut files = vec![list_file];
-    for resource in enemy::resources(list, tag) {
-        let holders = records
-            .index
-            .holders_of_key(ResPathId(resource.node.res_id));
-        let held = holders
-            .iter()
-            .find(|holder| same_archive(records.index.archive_of(holder), &arc_path));
-        files.push(File {
-            label: match held {
-                Some(holder) => format!("{} {}", resource.name(), holder.info.path_text()),
-                None => format!("{} 0x{:016x}", resource.name(), resource.node.res_id),
-            },
-            entry: held
-                .and_then(|holder| tree.record(records.index.archive_of(holder), holder.record)),
-        });
-    }
-    Ok(summed(files))
-}
-
-/// Whether the archive `archive` (its path under `rom`, with `.arc`) is the one an archive
-/// list names as `arc_path` (`\` or `/` between folders, without `.arc`).
-fn same_archive(archive: &str, arc_path: &str) -> bool {
-    let archive = archive.strip_suffix(".arc").unwrap_or(archive);
-    archive
-        .replace('\\', "/")
-        .eq_ignore_ascii_case(&arc_path.replace('\\', "/"))
 }

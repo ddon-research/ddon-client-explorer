@@ -12,8 +12,10 @@ use crate::sound::{self, Audio, Clip, Player};
 use crate::stage_scene::StagePlan;
 use crate::tree::{Filter, Folders, Row, Tree};
 pub use game::{Game, StageView, Viewing};
+pub use map::{Flat, MapView, TileImage};
 
 mod game;
+mod map;
 use ddon_client::container::Cipher;
 use ddon_client::deps::{self, Named, Reading};
 use ddon_client::enrich::Translation;
@@ -83,6 +85,10 @@ pub enum Message {
     StageBuilt(u64, usize, Result<Arc<ddon_render::Scene>, String>),
     /// The stage's mesh, combined from the places shown.
     StageMesh(u64, Result<Arc<Mesh>, String>),
+    /// What the map chosen draws.
+    MapPlanned(u64, Result<Box<crate::field_map::MapPlan>, String>),
+    /// One tile of the map chosen, by its floor's place and its own, decoded.
+    MapTile(u64, usize, usize, Result<Arc<picture::Rgba>, String>),
 }
 
 /// The translation the Text tab names messages with.
@@ -382,7 +388,9 @@ impl State {
     /// Takes in every result sent since the last frame.
     pub fn receive(&mut self) {
         while let Ok(message) = self.receiver.try_recv() {
-            if let Some(message) = self.take_game(message) {
+            if let Some(message) = self.take_game(message)
+                && let Some(message) = self.take_map(message)
+            {
                 self.take(message);
             }
         }
@@ -567,6 +575,7 @@ impl State {
         };
         self.clear_selection();
         self.game.viewing = Viewing::File;
+        self.game.flat = Flat::File;
         let selection = self.selection;
         let archive = found.archive.map_or_else(
             || LOOSE.to_owned(),

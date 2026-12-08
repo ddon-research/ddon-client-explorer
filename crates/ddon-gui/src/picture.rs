@@ -218,6 +218,19 @@ fn texture(bytes: &[u8]) -> Result<Picture, String> {
     }))
 }
 
+/// The first image of a texture's largest level, as RGBA.
+///
+/// # Errors
+///
+/// The texture does not read or decode, or its level holds no image.
+pub fn texture_rgba(bytes: &[u8]) -> Result<Rgba, String> {
+    texture(bytes)?
+        .images(0)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "the texture's largest level holds no image".to_owned())
+}
+
 /// Why a version kept as bytes shows no image.
 fn kept(texture: &Texture) -> String {
     match texture {

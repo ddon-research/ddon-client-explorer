@@ -11,6 +11,7 @@ mod common;
 mod drawn;
 mod driven;
 mod filters;
+mod maps;
 mod model3d;
 mod objects;
 mod opening;
