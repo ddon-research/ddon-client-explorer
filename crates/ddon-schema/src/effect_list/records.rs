@@ -2,7 +2,7 @@
 //! (`rEffectList.h`), each at its size in memory. A record's offsets are kept as the file holds
 //! them, from the record's start; [`REFS`](Generator::REFS) states what each names.
 
-use super::index::{Kind, Ref, Target};
+use super::index::{KeyKind, Kind, Ref, Target};
 use crate::core::model;
 use crate::effect_buffer::{Path64, RangeF, RangeU16, bit_word};
 use crate::tbl2::types::{Array, F32};
@@ -202,8 +202,20 @@ impl Generator {
 
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
-        Ref::new("KeyframeSetNumParamOffset", 0xb4, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeRangeParamOffset", 0xb4, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeSetNumParamOffset",
+            0xb4,
+            0,
+            16,
+            Target::Keyframes(KeyKind::U32),
+        ),
+        Ref::new(
+            "KeyframeRangeParamOffset",
+            0xb4,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
         Ref::new(
             "RangeStripPathOffset",
             0xb8,
@@ -338,8 +350,14 @@ impl LevelCorrection {
     /// The offsets it holds, from the start of the particle that names it
     /// (`cParticleManager::updateLevelCorrection` adds `KeyframeRangeParamOffset` to
     /// `mpParticleParam`).
-    pub(super) const REFS: &[Ref] =
-        &[Ref::new("KeyframeRangeParamOffset", 0x1c, 0, 32, Target::Keyframes).on_particle()];
+    pub(super) const REFS: &[Ref] = &[Ref::new(
+        "KeyframeRangeParamOffset",
+        0x1c,
+        0,
+        32,
+        Target::Keyframes(KeyKind::F32),
+    )
+    .on_particle()];
 }
 
 bit_word! {
@@ -565,9 +583,27 @@ impl Joint {
 
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
-        Ref::new("KeyframeScaleParamOffset", 0x68, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeOfsParamOffset", 0x68, 16, 16, Target::Keyframes),
-        Ref::new("KeyframeAngleParamOffset", 0x6c, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x68,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeOfsParamOffset",
+            0x68,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeAngleParamOffset",
+            0x6c,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
         Ref::new(
             "AngleRangeParamOffset",
             0x6c,

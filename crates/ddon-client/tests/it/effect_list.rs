@@ -86,7 +86,7 @@ fn regions(header: &Header) -> Vec<(u32, String)> {
         .iter()
         .map(|placed| {
             let name = match &placed.record {
-                Record::Bytes { bytes } => format!("{} bytes", bytes.len()),
+                Record::Unknown { bytes } => format!("{} bytes", bytes.len()),
                 record => format!("{record:?}")
                     .split('(')
                     .next()
@@ -321,9 +321,25 @@ fn particle_buffer(code: u32, len: usize, set: &[(usize, u8)]) -> Vec<u8> {
     particle_buffer(4, 0xe0, &[(0x50, 4)]),
     &[(0x30, "ParticleLine"), (0x90, "LineLength")]
 )]
-#[case::a_cloth_line_kept_as_bytes(
+#[case::a_cloth_chain(
     particle_buffer(14, 0x150, &[(0x50, 5)]),
-    &[(0x30, "ParticleLine"), (0x90, "192 bytes")]
+    &[(0x30, "ParticleLine"), (0x90, "ClothChain")]
+)]
+#[case::a_cloth_curve(
+    particle_buffer(14, 0x100, &[(0x50, 5), (0x53, 1 << 4)]),
+    &[(0x30, "ParticleLine"), (0x90, "ClothCurve")]
+)]
+#[case::a_cloth_zigzag(
+    particle_buffer(14, 0x150, &[(0x50, 5), (0x53, 2 << 4)]),
+    &[(0x30, "ParticleLine"), (0x90, "ClothZigzag")]
+)]
+#[case::a_cloth_straight(
+    particle_buffer(14, 0xb0, &[(0x50, 5), (0x53, 3 << 4)]),
+    &[(0x30, "ParticleLine"), (0x90, "ClothStraight")]
+)]
+#[case::a_model_with_sub_tex_scrolls(
+    particle_buffer(5, 0x1d0, &[(0x136, 0x40), (0x137, 0x01), (0x13b, 2)]),
+    &[(0x30, "ParticleModel"), (0x170, "TexScrollBase"), (0x1a0, "TexScrollBase")]
 )]
 #[case::a_bloom_filter(particle_buffer(9, 0xb0, &[(0x40, 3)]), &[(0x30, "ParticleBloomFilter")])]
 #[case::a_filter_of_no_struct(particle_buffer(9, 0x90, &[(0x40, 4)]), &[(0x30, "96 bytes")])]
@@ -365,6 +381,24 @@ fn an_effect_list_types_a_particle_by_its_selectors(
     },
     "LineType"
 )]
+#[case::another_cloth_type(
+    particle_buffer(14, 0x150, &[(0x50, 5)]),
+    |header: &mut Header| {
+        if let Record::ParticleLine(line) = &mut header.params.records[0].record {
+            line.word_50.cloth_type = 2;
+        }
+    },
+    "ClothType"
+)]
+#[case::more_sub_tex_scrolls(
+    particle_buffer(5, 0x1d0, &[(0x136, 0x40), (0x137, 0x01), (0x13b, 2)]),
+    |header: &mut Header| {
+        if let Record::ParticleModel(model) = &mut header.params.records[0].record {
+            model.word_138.sub_tex_scroll_num = 3;
+        }
+    },
+    "SubTexScrollParamOffset"
+)]
 fn an_effect_list_refuses_a_selector_its_regions_do_not_hold(
     #[case] params: Vec<u8>,
     #[case] spoil: fn(&mut Header),
@@ -376,6 +410,97 @@ fn an_effect_list_refuses_a_selector_its_regions_do_not_hold(
         EffectList::V20120306(header).write(Layout::Pc),
         Err(Error::Invalid {
             what,
+            why: "it names no region's start, or a region of another struct"
+        })
+    );
+}
+
+#[rstest]
+#[case::u32_and_vector3_on_generator(
+    {
+        let mut bytes = vec![0u8; 0x120];
+        bytes = set_word(bytes, 0x00, typed(0, 0x30));
+        bytes = set_word(bytes, 0x08, 1);
+        bytes = set_word(bytes, 0x30 + 0xb4, 0xc0 | (0xd0 << 16));
+        bytes = set_word(bytes, 0xf0, 1);
+        bytes = set_word(bytes, 0x100, 1);
+        bytes
+    },
+    &[(0x30, "Generator"), (0xf0, "KeyframesU32"), (0x100, "KeyframesVector3")]
+)]
+#[case::f32_and_color_on_particle_light(
+    {
+        let mut bytes = vec![0u8; 0xd0];
+        bytes = set_word(bytes, 0x04, typed(10, 0x30));
+        bytes = set_word(bytes, 0x30 + 0x38, 0x80);
+        bytes = set_word(bytes, 0x30 + 0x44, 0x90 << 16);
+        bytes = set_word(bytes, 0xb0, 1);
+        bytes = set_word(bytes, 0xc0, 1);
+        bytes
+    },
+    &[(0x30, "ParticleLight"), (0xb0, "KeyframesF32"), (0xc0, "KeyframesColor")]
+)]
+#[case::move_rot_vector3_without_fix_angle(
+    {
+        let mut bytes = vec![0u8; 0xa0];
+        bytes = set_word(bytes, 0x0c, typed(1, 0x30));
+        bytes = set_word(bytes, 0x30 + 0x38, 0x50);
+        bytes = set_word(bytes, 0x80, 1);
+        bytes
+    },
+    &[(0x30, "MoveAdd"), (0x80, "KeyframesVector3")]
+)]
+#[case::move_rot_fix_angle_vector3(
+    {
+        let mut bytes = vec![0u8; 0xa0];
+        bytes = set_word(bytes, 0x0c, typed(1, 0x30));
+        bytes = set_word(bytes, 0x30, 0x100);
+        bytes = set_word(bytes, 0x30 + 0x38, 0x50);
+        bytes = set_word(bytes, 0x80, 1);
+        bytes
+    },
+    &[(0x30, "MoveAdd"), (0x80, "KeyframesFixAngleVector3")]
+)]
+#[case::nonzero_padding_kept_as_unknown(
+    {
+        let mut bytes = vec![0u8; 0x90];
+        bytes = set_word(bytes, 0x0c, typed(1, 0x30));
+        bytes = set_word(bytes, 0x30 + 0x38, 0x50);
+        bytes[0x8f] = 1;
+        bytes
+    },
+    &[(0x30, "MoveAdd"), (0x80, "16 bytes")]
+)]
+fn an_effect_list_types_each_keyframe_evaluator(
+    #[case] params: Vec<u8>,
+    #[case] expected: &[(u32, &str)],
+) {
+    let header = header(&params);
+    let expected: Vec<_> = expected
+        .iter()
+        .map(|(at, name)| (*at, (*name).to_owned()))
+        .collect();
+    assert_eq!(regions(&header), expected);
+    assert_eq!(
+        EffectList::V20120306(header).write(Layout::Pc),
+        Ok(file(&params))
+    );
+}
+
+#[test]
+fn an_effect_list_refuses_toggling_fix_angle_flag_without_changing_keyframe_kind() {
+    let mut bytes = vec![0u8; 0xa0];
+    bytes = set_word(bytes, 0x0c, typed(1, 0x30));
+    bytes = set_word(bytes, 0x30 + 0x38, 0x50);
+    bytes = set_word(bytes, 0x80, 1);
+    let mut header = header(&bytes);
+    if let Record::MoveAdd(moves) = &mut header.params.records[0].record {
+        moves.base.base.move_option_flag |= 0x100;
+    }
+    assert_eq!(
+        EffectList::V20120306(header).write(Layout::Pc),
+        Err(Error::Invalid {
+            what: "KeyframeRotParamOffset",
             why: "it names no region's start, or a region of another struct"
         })
     );

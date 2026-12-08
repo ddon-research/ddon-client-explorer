@@ -1,6 +1,6 @@
 //! rEffectList's life records (`rEffectList.h`), each at its size in memory, by `LIFE_TYPE`.
 
-use super::index::{Ref, Target};
+use super::index::{KeyKind, Ref, Target};
 use crate::core::model;
 use crate::effect_buffer::{RangeU16, SimpleCurve, bit_word};
 use binrw::binrw;
@@ -43,7 +43,7 @@ impl LifeFrame {
         0xc,
         1,
         15,
-        Target::Keyframes,
+        Target::Keyframes(KeyKind::U32),
     )];
 }
 
@@ -73,7 +73,7 @@ impl LifeKeyframe {
         0x4,
         0,
         32,
-        Target::Keyframes,
+        Target::Keyframes(KeyKind::F32),
     )];
 }
 
@@ -105,7 +105,7 @@ impl LifeHideframe {
         0xc,
         1,
         15,
-        Target::Keyframes,
+        Target::Keyframes(KeyKind::U32),
     )];
 }
 

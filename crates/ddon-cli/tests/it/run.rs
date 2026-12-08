@@ -217,10 +217,12 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
 )]
 #[case::a_payload_counts(&["fields", "--edits", "rBrowserFont"], "classes editable 1 of 1")]
 #[case::an_opaque_field(
-    &["fields", "--edits", "rEffectList"],
-    "| rEffectList | no | `data.class.effect_list.V20120306.params.records[].record.Bytes.bytes` | opaque |  |"
+    &["fields", "--edits", "rShader2"],
+    "| rShader2 | no | `data.class.shader.V33.objects[].body.kept.bytes` | opaque |  |"
 )]
-#[case::an_opaque_field_counts(&["fields", "--edits", "rEffectList"], "classes editable 0 of 1")]
+#[case::an_opaque_field_counts(&["fields", "--edits", "rShader2"], "classes editable 0 of 1")]
+#[case::an_effect_list_is_editable(&["fields", "--edits", "rEffectList"], "| rEffectList | yes | | | |")]
+#[case::an_effect_list_counts(&["fields", "--edits", "rEffectList"], "classes editable 1 of 1")]
 #[case::a_buffer_typed_by_record(&["fields", "--edits", "rEffect2D"], "| rEffect2D | yes | | | |")]
 #[case::payloads_alone(
     &["fields", "--edits", "rShaderPackage"],
@@ -238,6 +240,10 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
 #[case::an_xfs_class_typed_whole(&["fields", "--edits", "rStartPos"], "| rStartPos | yes | | | |")]
 #[case::many(
     &["fields", "--edits", "rAchievement", "rBrowserFont", "rEffectList"],
+    "classes editable 3 of 3"
+)]
+#[case::many_with_opaque(
+    &["fields", "--edits", "rAchievement", "rBrowserFont", "rShader2"],
     "classes editable 2 of 3"
 )]
 #[case::the_json_form(

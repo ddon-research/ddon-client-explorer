@@ -3,7 +3,7 @@
 
 use crate::core::model;
 use crate::effect_buffer::{Color, Path64, RangeF, RangeU16, bit_word};
-use crate::effect_list::index::{Kind, Ref, Target};
+use crate::effect_list::index::{KeyKind, Kind, Ref, Target};
 use crate::effect_list::moves::EaseCurve;
 use crate::effect_list::particles::Range;
 use crate::effect_list::particles::common::{
@@ -49,9 +49,15 @@ impl ParticleBillboard {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -66,9 +72,27 @@ impl ParticleBillboard {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeAngleParamOffset", 0x198, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeAngleParamOffset",
+            0x198,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "ShadeLightParamOffset",
             0x19c,
@@ -130,9 +154,15 @@ impl ParticleBillboardStrip {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -147,9 +177,27 @@ impl ParticleBillboardStrip {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeAngleParamOffset", 0x198, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeAngleParamOffset",
+            0x198,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "ShadeLightParamOffset",
             0x19c,
@@ -162,7 +210,7 @@ impl ParticleBillboardStrip {
             0x1a4,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Color),
         ),
     ];
 }
@@ -228,9 +276,15 @@ impl ParticleSizeBillboard {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -245,8 +299,20 @@ impl ParticleSizeBillboard {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "ShadeLightParamOffset",
             0x1b0,
@@ -254,9 +320,27 @@ impl ParticleSizeBillboard {
             32,
             Target::Record(Kind::ShadeLight),
         ),
-        Ref::new("KeyframeAngleParamOffset", 0x1b4, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeWidthParamOffset", 0x1b8, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeHeightParamOffset", 0x1bc, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeAngleParamOffset",
+            0x1b4,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeWidthParamOffset",
+            0x1b8,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeHeightParamOffset",
+            0x1bc,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }
 
@@ -285,9 +369,15 @@ impl ParticleMassBillboard {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -302,8 +392,20 @@ impl ParticleMassBillboard {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }
 
@@ -368,9 +470,15 @@ impl ParticleNodeBillboard {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -385,8 +493,20 @@ impl ParticleNodeBillboard {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }
 
@@ -437,9 +557,15 @@ impl ParticleCustom {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -454,8 +580,20 @@ impl ParticleCustom {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }
 
@@ -480,9 +618,15 @@ impl ParticlePoint {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -497,8 +641,20 @@ impl ParticlePoint {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }
 
@@ -581,9 +737,15 @@ impl ParticleTrail {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -598,8 +760,20 @@ impl ParticleTrail {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "TexScrollParamOffset",
             0x174,

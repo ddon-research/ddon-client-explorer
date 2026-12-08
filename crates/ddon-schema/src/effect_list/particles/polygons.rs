@@ -2,7 +2,7 @@
 
 use crate::core::model;
 use crate::effect_buffer::{Color, RangeF, RangeU16, bit_word};
-use crate::effect_list::index::{Kind, Ref, Target};
+use crate::effect_list::index::{KeyKind, Kind, Ref, Target};
 use crate::effect_list::moves::Chain;
 use crate::effect_list::particles::common::ParticlePrimCommon;
 use crate::tbl2::types::{Array, F32};
@@ -85,9 +85,15 @@ impl ParticlePolygon {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -102,8 +108,20 @@ impl ParticlePolygon {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "TexScrollParamOffset",
             0x1a8,
@@ -111,15 +129,33 @@ impl ParticlePolygon {
             32,
             Target::Record(Kind::TexScroll),
         ),
-        Ref::new("KeyframeRotParamOffset", 0x1ac, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeWidthParamOffset", 0x1b0, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeHeightParamOffset", 0x1b4, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x1ac,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeWidthParamOffset",
+            0x1b0,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeHeightParamOffset",
+            0x1b4,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeModelScaleParamOffset",
             0x1bc,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Vector3),
         ),
     ];
 }
@@ -165,9 +201,15 @@ impl ParticleAdhesion {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -182,8 +224,20 @@ impl ParticleAdhesion {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "TexScrollParamOffset",
             0x1a8,
@@ -191,15 +245,33 @@ impl ParticleAdhesion {
             32,
             Target::Record(Kind::TexScroll),
         ),
-        Ref::new("KeyframeRotParamOffset", 0x1ac, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeWidthParamOffset", 0x1b0, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeHeightParamOffset", 0x1b4, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x1ac,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeWidthParamOffset",
+            0x1b0,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeHeightParamOffset",
+            0x1b4,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeModelScaleParamOffset",
             0x1bc,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Vector3),
         ),
     ];
 }
@@ -229,9 +301,15 @@ impl ParticleAxisPolygon {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -246,8 +324,20 @@ impl ParticleAxisPolygon {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "TexScrollParamOffset",
             0x1a8,
@@ -255,15 +345,33 @@ impl ParticleAxisPolygon {
             32,
             Target::Record(Kind::TexScroll),
         ),
-        Ref::new("KeyframeRotParamOffset", 0x1ac, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeWidthParamOffset", 0x1b0, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeHeightParamOffset", 0x1b4, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x1ac,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeWidthParamOffset",
+            0x1b0,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeHeightParamOffset",
+            0x1b4,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeModelScaleParamOffset",
             0x1bc,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Vector3),
         ),
     ];
 }
@@ -353,9 +461,15 @@ impl ParticlePolygonStrip {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -370,17 +484,41 @@ impl ParticlePolygonStrip {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframePlaceColorParamOffset",
             0x174,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Color),
         ),
-        Ref::new("KeyframeRotParamOffset", 0x178, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeWidthParamOffset", 0x178, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x178,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeWidthParamOffset",
+            0x178,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }
 
@@ -469,9 +607,15 @@ impl ParticleClothPolygon {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -486,9 +630,33 @@ impl ParticleClothPolygon {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeRotParamOffset", 0x1d8, 0, 32, Target::Keyframes),
-        Ref::new("KeyframeWidthParamOffset", 0x1dc, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x1d8,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
+        Ref::new(
+            "KeyframeWidthParamOffset",
+            0x1dc,
+            0,
+            32,
+            Target::Keyframes(KeyKind::F32),
+        ),
     ];
 }

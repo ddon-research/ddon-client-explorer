@@ -3,7 +3,7 @@
 
 use crate::core::model;
 use crate::effect_buffer::{Color, RangeF, bit_word};
-use crate::effect_list::index::{Kind, Ref, Target};
+use crate::effect_list::index::{KeyKind, Kind, Ref, Target};
 use crate::effect_list::particles::common::{ParticleDrawCommon, ParticlePrimCommon};
 use crate::tbl2::types::Array;
 use binrw::binrw;
@@ -99,9 +99,15 @@ impl ParticlePolyline {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -116,28 +122,40 @@ impl ParticlePolyline {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframePlaceColorParamOffset",
             0x1a8,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Color),
         ),
         Ref::new(
             "KeyframeHeadSizeParamOffset",
             0x1a8,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
         Ref::new(
             "KeyframePlaceSizeParamOffset",
             0x1ac,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
         Ref::new(
             "TexScrollParamOffset",
@@ -206,9 +224,15 @@ impl ParticleTexline {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -223,14 +247,26 @@ impl ParticleTexline {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframePlaceColorParamOffset",
             0x174,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Color),
         ),
     ];
 }
@@ -292,9 +328,15 @@ impl ParticleLine {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -309,14 +351,26 @@ impl ParticleLine {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x40, 16, 16, Target::Keyframes),
-        Ref::new("KeyframePatNoParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x40,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframePatNoParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframePlaceColorParamOffset",
             0x54,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Color),
         ),
     ];
 }

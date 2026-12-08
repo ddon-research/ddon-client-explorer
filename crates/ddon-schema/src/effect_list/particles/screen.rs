@@ -3,7 +3,7 @@
 
 use crate::core::model;
 use crate::effect_buffer::{Color, Path64, RangeF, bit_word};
-use crate::effect_list::index::{Kind, Ref, Target};
+use crate::effect_list::index::{KeyKind, Kind, Ref, Target};
 use crate::effect_list::particles::common::{ParticleCommon, ParticleForceCommon};
 use crate::tbl2::types::{Array, F32};
 use binrw::binrw;
@@ -125,9 +125,15 @@ impl ParticleRadialBlurFilter {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -142,7 +148,13 @@ impl ParticleRadialBlurFilter {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
     ];
 }
 
@@ -193,9 +205,15 @@ impl ParticleColorCorrectFilter {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -210,7 +228,13 @@ impl ParticleColorCorrectFilter {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
     ];
 }
 
@@ -279,9 +303,15 @@ impl ParticleGodRaysFilter {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -296,7 +326,13 @@ impl ParticleGodRaysFilter {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
     ];
 }
 
@@ -343,9 +379,15 @@ impl ParticleBloomFilter {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -360,7 +402,13 @@ impl ParticleBloomFilter {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x44, 0, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x44,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
     ];
 }
 
@@ -435,9 +483,15 @@ impl ParticleLight {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -452,8 +506,20 @@ impl ParticleLight {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x44, 16, 16, Target::Keyframes),
-        Ref::new("KeyframeRotParamOffset", 0x7c, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x44,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x7c,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
     ];
 }
 
@@ -490,9 +556,15 @@ impl ParticleSpotLight {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -507,8 +579,20 @@ impl ParticleSpotLight {
             16,
             Target::Record(Kind::Culling),
         ),
-        Ref::new("KeyframeColorParamOffset", 0x44, 16, 16, Target::Keyframes),
-        Ref::new("KeyframeRotParamOffset", 0x7c, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x44,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        ),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x7c,
+            16,
+            16,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
     ];
 }
 
@@ -539,9 +623,15 @@ impl ParticleHit {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -584,9 +674,15 @@ impl ParticleForce {
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,

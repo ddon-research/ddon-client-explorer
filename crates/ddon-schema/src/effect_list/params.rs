@@ -5,8 +5,8 @@
 
 use crate::core::model;
 use crate::effect_buffer::{Color, Path64, RangeF, RangeU16, bit_word};
-use crate::effect_list::index::{Ref, Target};
-use crate::effect_list::moves::EaseCurve;
+use crate::effect_list::index::{KeyKind, Ref, Target};
+use crate::effect_list::moves::{Chain, EaseCurve};
 use crate::tbl2::types::{Array, F32};
 use binrw::binrw;
 
@@ -68,7 +68,7 @@ impl TexScroll {
             0x30,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         )
         .on_particle(),
         Ref::new(
@@ -76,7 +76,7 @@ impl TexScroll {
             0x34,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         )
         .on_particle(),
     ];
@@ -166,9 +166,30 @@ impl ShadeLight {
 
     /// The offsets it holds, from the particle's start.
     pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new("KeyframeOfsParamOffset", 0x18, 0, 32, Target::Keyframes).on_particle(),
-        Ref::new("KeyframeColorParamOffset", 0x1c, 0, 16, Target::Keyframes).on_particle(),
-        Ref::new("KeyframeRangeParamOffset", 0x1c, 16, 16, Target::Keyframes).on_particle(),
+        Ref::new(
+            "KeyframeOfsParamOffset",
+            0x18,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeColorParamOffset",
+            0x1c,
+            0,
+            16,
+            Target::Keyframes(KeyKind::Color),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeRangeParamOffset",
+            0x1c,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        )
+        .on_particle(),
     ];
 }
 
@@ -291,10 +312,17 @@ impl LineFix {
             0x68,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Vector3),
         )
         .on_particle(),
-        Ref::new("KeyframeRotParamOffset", 0x6c, 0, 32, Target::Keyframes).on_particle(),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x6c,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
     ];
 }
 
@@ -366,8 +394,22 @@ impl LineLength {
 
     /// The offsets it holds, from the particle's start.
     pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new("KeyframeLengthParamOffset", 0x30, 16, 16, Target::Keyframes).on_particle(),
-        Ref::new("KeyframeRotParamOffset", 0x4c, 0, 32, Target::Keyframes).on_particle(),
+        Ref::new(
+            "KeyframeLengthParamOffset",
+            0x30,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x4c,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
     ];
 }
 
@@ -417,15 +459,209 @@ impl LineZigzag {
 
     /// The offsets it holds, from the particle's start.
     pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new("KeyframeLengthParamOffset", 0x30, 16, 16, Target::Keyframes).on_particle(),
-        Ref::new("KeyframeRotParamOffset", 0x4c, 0, 32, Target::Keyframes).on_particle(),
+        Ref::new(
+            "KeyframeLengthParamOffset",
+            0x30,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x4c,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
         Ref::new(
             "KeyframeModelScaleParamOffset",
             0x6c,
             0,
             32,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::Vector3),
         )
         .on_particle(),
     ];
+}
+
+bit_word! {
+    /// `EFL_PARAM_CLOTH_STRAIGHT`'s word at 0x1c: `SubRangeDivideNum` and `ParamClothStraight161e`.
+    pub struct ClothStraightWord1c {
+        /// `SubRangeDivideNum`.
+        sub_range_divide_num: u16 = 16,
+        /// `ParamClothStraight161e`.
+        param_cloth_straight_161e: u16 = 16,
+    }
+}
+
+/// `EFL_PARAM_CLOTH_STRAIGHT`, 0x20 bytes.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClothStraight {
+    /// `SubRange`.
+    pub sub_range: Array<RangeF, 3>,
+    /// `SubRangeType`.
+    pub sub_range_type: u32,
+    /// `SubRangeDivideNum` and `ParamClothStraight161e`.
+    pub word_1c: ClothStraightWord1c,
+}
+
+impl ClothStraight {
+    /// The struct's width.
+    pub const WIDTH: usize = 0x20;
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &[Ref] = &[];
+}
+
+bit_word! {
+    /// `EFL_PARAM_CLOTH_CURVE`'s word at 0x50: `RotAxisType`, `RotOrder`, `DirAxisType`, `CurveType` and `CurveOptionFlag`.
+    pub struct ClothCurveWord50 {
+        /// `RotAxisType`.
+        rot_axis_type: u8 = 4,
+        /// `RotOrder`.
+        rot_order: u8 = 4,
+        /// `DirAxisType`.
+        dir_axis_type: u8 = 4,
+        /// `CurveType`.
+        curve_type: u8 = 4,
+        /// `CurveOptionFlag`.
+        curve_option_flag: u16 = 16,
+    }
+}
+
+/// `EFL_PARAM_CLOTH_CURVE`, 0x70 bytes.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClothCurve {
+    /// `EFL_PARAM_CLOTH_STRAIGHT`, the struct this one extends.
+    pub base: ClothStraight,
+    /// `Rot`.
+    pub rot: Array<RangeF, 3>,
+    /// `RotAdd`.
+    pub rot_add: Array<RangeF, 3>,
+    /// `RotAxisType`, `RotOrder`, `DirAxisType`, `CurveType` and `CurveOptionFlag`.
+    pub word_50: ClothCurveWord50,
+    /// `KeyframeRotParamOffset`.
+    pub keyframe_rot_param_offset: u32,
+    /// `CurveCoef`.
+    pub curve_coef: RangeF,
+    /// `VertexAmpCurve`.
+    pub vertex_amp_curve: EaseCurve,
+    /// `RotAddCoef`.
+    pub rot_add_coef: F32,
+    /// `ParamLineFix326c`.
+    pub param_line_fix_326c: u32,
+}
+
+impl ClothCurve {
+    /// The struct's width.
+    pub const WIDTH: usize = 0x70;
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &[Ref] = &[Ref::new(
+        "KeyframeRotParamOffset",
+        0x54,
+        0,
+        32,
+        Target::Keyframes(KeyKind::Vector3),
+    )
+    .on_particle()];
+}
+
+/// `EFL_PARAM_CLOTH_ZIGZAG`, 0xc0 bytes.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClothZigzag {
+    /// `EFL_PARAM_CLOTH_CURVE`, the struct this one extends.
+    pub base: ClothCurve,
+    /// `VertexAmplitudeX`.
+    pub vertex_amplitude_x: RangeF,
+    /// `VertexAmplitudeY`.
+    pub vertex_amplitude_y: RangeF,
+    /// `VertexAmplitudeZ`.
+    pub vertex_amplitude_z: RangeF,
+    /// `VertexUpdateFrame`.
+    pub vertex_update_frame: RangeU16,
+    /// `KeyframeModelScaleParamOffset`.
+    pub keyframe_model_scale_param_offset: u32,
+    /// `ModelScale`.
+    pub model_scale: Array<RangeF, 3>,
+    /// `ModelScaleAdd`.
+    pub model_scale_add: Array<RangeF, 3>,
+}
+
+impl ClothZigzag {
+    /// The struct's width.
+    pub const WIDTH: usize = 0xc0;
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &[Ref] = &[
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x54,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeModelScaleParamOffset",
+            0x8c,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
+    ];
+}
+
+bit_word! {
+    /// `EFL_PARAM_CLOTH_CHAIN`'s word at 0xbc: `SubRangeDivideNum`, `ClothOptionFlag` and `ParamClothChain08bf`.
+    pub struct ClothChainWordbc {
+        /// `SubRangeDivideNum`.
+        sub_range_divide_num: u16 = 16,
+        /// `ClothOptionFlag`.
+        cloth_option_flag: u8 = 8,
+        /// `ParamClothChain08bf`.
+        param_cloth_chain_08bf: u8 = 8,
+    }
+}
+
+/// `EFL_PARAM_CLOTH_CHAIN`, 0xc0 bytes.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClothChain {
+    /// `EFL_PARAM_CHAIN`, the struct this one extends.
+    pub base: Chain,
+    /// `ConstOffFrame`.
+    pub const_off_frame: RangeU16,
+    /// `DistConvFrame`.
+    pub dist_conv_frame: RangeU16,
+    /// `DistExpansion`.
+    pub dist_expansion: RangeF,
+    /// `SubRange`.
+    pub sub_range: Array<RangeF, 3>,
+    /// `SubRangeType`.
+    pub sub_range_type: u32,
+    /// `SubRangeDivideNum`, `ClothOptionFlag` and `ParamClothChain08bf`.
+    pub word_bc: ClothChainWordbc,
+}
+
+impl ClothChain {
+    /// The struct's width.
+    pub const WIDTH: usize = 0xc0;
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &[Ref] = Chain::REFS;
 }
