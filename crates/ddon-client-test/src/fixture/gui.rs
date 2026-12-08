@@ -37,12 +37,11 @@ pub enum Named<'a> {
 /// A PC screen naming `named`, each record's id its place in its section.
 pub fn screen(named: &[Named<'_>]) -> Vec<u8> {
     let mut sections = Sections::default();
-    let offset = |path: Option<&str>, strings: &mut Vec<u8>| {
+    let offset = |path: Option<&str>, strings: &mut Vec<Text>| {
         path.map_or(u32::MAX, |path| {
-            let at = u32::try_from(strings.len()).expect("the pool is small");
-            strings.extend_from_slice(path.as_bytes());
-            strings.push(0);
-            at
+            let at: usize = strings.iter().map(|text| text.as_bytes().len() + 1).sum();
+            strings.push(Text::from(path));
+            u32::try_from(at).expect("the pool is small")
         })
     };
     let mut strings = Vec::new();

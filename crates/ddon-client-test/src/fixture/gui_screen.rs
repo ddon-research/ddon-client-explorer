@@ -6,8 +6,9 @@ use ddon_client::Layout;
 use ddon_client::Text;
 use ddon_client::core::Resource;
 use ddon_client::dti::class_id;
+use ddon_client::gui::extend::{ChildAnimationRoot, Extend, HermiteCurve, TextureSet, offsets};
 use ddon_client::gui::records::{
-    Animation, InitParam, Instance, Key, ObjSequence, Object, Param, Sequence,
+    Animation, InitParam, Instance, Key, ObjSequence, Object, Param, Sequence, Vertex,
 };
 use ddon_client::gui::resources::Texture;
 use ddon_client::gui::sections::Sections;
@@ -16,6 +17,7 @@ use ddon_client::gui::{Gui, Screen};
 use ddon_client::shader::{
     BlendDesc, Effect, Object as StateObject, ObjectBody, Shader, WriteMask,
 };
+use ddon_client::tbl2::types::{Array, Bool, F32};
 
 const NONE: u32 = u32::MAX;
 
@@ -76,38 +78,28 @@ impl ScreenBuilder {
 
     fn string(&mut self, text: &str) -> u32 {
         let strings = &mut self.sections.strings;
-        let at = u32::try_from(strings.len()).expect("the pool is small");
-        strings.extend_from_slice(text.as_bytes());
-        strings.push(0);
-        at
+        let at: usize = strings.iter().map(|text| text.as_bytes().len() + 1).sum();
+        strings.push(Text::from(text));
+        u32::try_from(at).expect("the pool is small")
     }
 
-    fn value(&mut self, value: P) -> (u8, Value) {
-        let pool = |pool: &mut Vec<u8>, bytes: &[u8]| {
-            let at = u32::try_from(pool.len()).expect("the pool is small");
-            pool.extend_from_slice(bytes);
-            at
-        };
-        let sections = &mut self.sections;
+    fn value(value: P) -> (u8, Value) {
         match value {
-            P::Int(value) => (
-                1,
-                Value::Pool32(pool(&mut sections.values32, &value.to_le_bytes())),
-            ),
-            P::Float(value) => (
-                2,
-                Value::Pool32(pool(&mut sections.values32, &value.to_le_bytes())),
-            ),
-            P::Bool(value) => (
-                3,
-                Value::Pool8(pool(&mut sections.values8, &[u8::from(value)])),
-            ),
-            P::Vector(value) => {
-                let bytes: Vec<u8> = value.iter().flat_map(|lane| lane.to_le_bytes()).collect();
-                (4, Value::Pool128(pool(&mut sections.values128, &bytes)))
-            }
+            P::Int(value) => (1, Value::Ints(vec![value])),
+            P::Float(value) => (2, Value::Floats(vec![F32(value)])),
+            P::Bool(value) => (3, Value::Bools(vec![Bool(value)])),
+            P::Vector(value) => (4, Value::Vectors(vec![Array(value.map(F32))])),
             P::InitInt(value) => (18, Value::Inline(value.cast_unsigned())),
         }
+    }
+
+    /// Appends `block` to the extend data: its offset.
+    fn extend(&mut self, block: Extend) -> u32 {
+        self.sections.extend_data.push(block);
+        *offsets(&self.sections.extend_data)
+            .expect("the extend data is small")
+            .last()
+            .expect("a block")
     }
 
     /// Appends `props` as init parameters: their first index and count.
@@ -115,7 +107,7 @@ impl ScreenBuilder {
         let first = u32::try_from(self.sections.init_params.len()).expect("few");
         for (name, value) in props {
             let prop_name_offset = self.string(name);
-            let (param_type, value) = self.value(*value);
+            let (param_type, value) = Self::value(*value);
             self.sections.init_params.push(InitParam {
                 param_type,
                 prop_name_offset,
@@ -243,10 +235,9 @@ impl ScreenBuilder {
         props: &[(&str, P)],
     ) -> usize {
         let animation = self.owner[parent];
-        let extend = u32::try_from(self.sections.extend_data.len()).expect("small");
-        self.sections
-            .extend_data
-            .extend_from_slice(&child.to_le_bytes());
+        let extend = self.extend(Extend::ChildAnimationRoot(ChildAnimationRoot {
+            animation_id: child,
+        }));
         let index = self.push_object(animation, name, "cGUIObjChildAnimationRoot", props, extend);
         self.adopt(parent, index);
         index
@@ -263,7 +254,7 @@ impl ScreenBuilder {
         quads: &[[[f32; 4]; 4]],
     ) -> usize {
         let animation = self.owner[parent];
-        let first = self.sections.vertices.len() / 24;
+        let first = self.sections.vertices.len();
         let mut strip: Vec<[f32; 4]> = Vec::new();
         for (at, quad) in quads.iter().enumerate() {
             if at > 0 {
@@ -273,29 +264,23 @@ impl ScreenBuilder {
             strip.extend_from_slice(quad);
         }
         for [x, y, u, v] in strip {
-            for value in [x, y, 0.0] {
-                self.sections
-                    .vertices
-                    .extend_from_slice(&value.to_le_bytes());
-            }
-            self.sections
-                .vertices
-                .extend_from_slice(&0_u32.to_le_bytes());
-            for value in [u, v] {
-                self.sections
-                    .vertices
-                    .extend_from_slice(&value.to_le_bytes());
-            }
+            self.sections.vertices.push(Vertex {
+                x: F32(x),
+                y: F32(y),
+                z: F32(0.0),
+                color: 0,
+                u: F32(u),
+                v: F32(v),
+            });
         }
-        let extend = u32::try_from(self.sections.extend_data.len()).expect("small");
-        let data = &mut self.sections.extend_data;
-        data.extend_from_slice(&u32::try_from(quads.len()).expect("few").to_le_bytes());
-        data.extend_from_slice(&u32::try_from(first).expect("few").to_le_bytes());
-        for quad in quads {
-            for value in [quad[0][0], quad[0][1], quad[3][0], quad[3][1]] {
-                data.extend_from_slice(&value.to_le_bytes());
-            }
-        }
+        let rects = quads
+            .iter()
+            .map(|quad| Array([quad[0][0], quad[0][1], quad[3][0], quad[3][1]].map(F32)))
+            .collect();
+        let extend = self.extend(Extend::TextureSet(TextureSet {
+            vertex_buffer_offset: u32::try_from(first).expect("few"),
+            rects,
+        }));
         let index = self.push_object(animation, name, "cGUIObjTextureSet", props, extend);
         self.adopt(parent, index);
         index
@@ -304,13 +289,11 @@ impl ScreenBuilder {
     /// An `MtHermiteCurve` (eight `x`, then eight `y`) in the extend data, for the keys
     /// [`Self::keyed_on_curve`] gives it: its offset.
     pub fn curve(&mut self, points: [f32; 16]) -> u32 {
-        let at = u32::try_from(self.sections.extend_data.len()).expect("small");
-        for point in points {
-            self.sections
-                .extend_data
-                .extend_from_slice(&point.to_le_bytes());
-        }
-        at
+        let lanes = |from: usize| Array(std::array::from_fn(|at| F32(points[from + at])));
+        self.extend(Extend::HermiteCurve(HermiteCurve {
+            x: lanes(0),
+            y: lanes(8),
+        }))
     }
 
     /// Makes the object `index` the last child of `parent`.
@@ -405,10 +388,17 @@ impl ScreenBuilder {
     fn param(&mut self, name: &str, keys: &[K], curve: u32) {
         let prop_name_offset = self.string(name);
         let frame_offset = u32::try_from(self.sections.keys.len()).expect("few");
-        let mut first = None;
+        let mut first: Option<(u8, Value)> = None;
         for key in keys {
-            let (param_type, value) = self.value(key.2);
-            first.get_or_insert((param_type, value));
+            let (param_type, value) = Self::value(key.2);
+            match (&mut first, value) {
+                (None, value) => first = Some((param_type, value)),
+                (Some((_, Value::Ints(all))), Value::Ints(one)) => all.extend(one),
+                (Some((_, Value::Floats(all))), Value::Floats(one)) => all.extend(one),
+                (Some((_, Value::Bools(all))), Value::Bools(one)) => all.extend(one),
+                (Some((_, Value::Vectors(all))), Value::Vectors(one)) => all.extend(one),
+                (Some(_), _) => {}
+            }
             self.sections.keys.push(Key {
                 frame: key.0,
                 mode: key.1,

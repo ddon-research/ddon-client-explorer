@@ -2,9 +2,11 @@
 //! each union of an offset and a pointer is the offset's `u32`, and each pointer the load
 //! fills in is zero. The member offsets are the PS4 build's.
 
-use super::values::Value;
+use super::values::{PoolBytes, Pools, Value};
+use crate::Error;
 use crate::core::model;
 use crate::core::{Bits, FieldTable, Zeros, bit_field, pack_bits};
+use crate::tbl2::types::F32;
 use binrw::binrw;
 
 /// `nGUI::ANIMATION`: one animation, its objects and sequences as ranges of the object and
@@ -125,17 +127,17 @@ pub struct ObjSequence {
     pub param_index: u32,
 }
 
-/// `nGUI::INIT_PARAM`: a property's value when its object, sequence or instance starts.
+/// `nGUI::INIT_PARAM` as the file holds it: a property's value when its object, sequence or
+/// instance starts, its word resolved by the sections' reader.
 #[derive(FieldTable)]
 #[field_table(record = "INIT_PARAM", layout = "pc")]
 #[binrw]
 #[brw(little)]
-#[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InitParam {
+pub(crate) struct RawInitParam {
     /// `paramType`, 8 bits: `nGUI::PARAM_TYPE`.
     #[field(name = "paramType", member_offset = 0)]
-    pub param_type: u8,
+    pub(crate) param_type: u8,
     #[field(name = "paramType's other bits", kind = "u24", member_offset = 0)]
     #[br(temp)]
     #[bw(calc = Zeros)]
@@ -144,29 +146,33 @@ pub struct InitParam {
     #[br(temp)]
     #[bw(calc = Zeros)]
     func: Zeros<4>,
-    /// `propNameOffset`: the property's name's offset in the string pool.
     #[field(name = "propNameOffset", member_offset = 0x10)]
-    pub prop_name_offset: u32,
+    pub(crate) prop_name_offset: u32,
+    /// `valueOffset`: a run's place in its pool, or the value itself.
     #[field(name = "valueOffset", member_offset = 0x18)]
-    #[br(temp)]
-    #[bw(try_calc = value.word(*param_type))]
-    value_offset: u32,
-    /// `valueOffset`, resolved by `paramType`.
-    #[field(skip)]
-    #[br(calc = Value::of(param_type, value_offset))]
-    #[bw(ignore)]
+    pub(crate) value_offset: u32,
+}
+
+/// `nGUI::INIT_PARAM`: a property's value when its object, sequence or instance starts.
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct InitParam {
+    /// `paramType`, 8 bits: `nGUI::PARAM_TYPE`.
+    pub param_type: u8,
+    /// `propNameOffset`: the property's name's offset in the string pool.
+    pub prop_name_offset: u32,
+    /// `valueOffset`'s value, by `paramType`: one value.
     pub value: Value,
 }
 
-/// `nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and
-/// its values a run in a value pool.
+/// `nGUI::PARAM` as the file holds it: a property animated through a sequence, its keys a
+/// range of the key list and its values a run in a value pool.
 #[derive(FieldTable)]
 #[field_table(record = "PARAM", layout = "pc")]
 #[binrw]
 #[brw(little)]
-#[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Param {
+pub(crate) struct RawParam {
     #[field(bits = "paramType:8, keyNum:9, padding:15", member_offset = 0)]
     #[br(temp, assert(bit_field::<u32>(word, 17, 15) == 0, crate::Error::Invalid {
         what: "PARAM's bits after keyNum", why: "they are not zero"
@@ -176,37 +182,95 @@ pub struct Param {
         Bits { name: "keyNum", value: (*key_num).into(), width: 9 },
     ]))]
     word: u32,
-    /// `paramType`, 8 bits: `nGUI::PARAM_TYPE`.
     #[field(skip)]
     #[br(calc = bit_field(word, 0, 8))]
     #[bw(ignore)]
-    pub param_type: u8,
-    /// `keyNum`, 9 bits.
+    pub(crate) param_type: u8,
     #[field(skip)]
     #[br(calc = bit_field(word, 8, 9))]
     #[bw(ignore)]
-    pub key_num: u16,
+    pub(crate) key_num: u16,
     #[field(name = "pFunc", kind = "u32", member_offset = 8)]
     #[br(temp)]
     #[bw(calc = Zeros)]
     func: Zeros<4>,
     #[field(name = "parentId", member_offset = 0x10)]
+    pub(crate) parent_id: u32,
+    #[field(name = "propNameOffset", member_offset = 0x18)]
+    pub(crate) prop_name_offset: u32,
+    #[field(name = "frameOffset", member_offset = 0x20)]
+    pub(crate) frame_offset: u32,
+    /// `valueOffset`: the first key's value's place in its pool, or the value itself.
+    #[field(name = "valueOffset", member_offset = 0x28)]
+    pub(crate) value_offset: u32,
+}
+
+/// `nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and
+/// a value a key.
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Param {
+    /// `paramType`, 8 bits: `nGUI::PARAM_TYPE`.
+    pub param_type: u8,
+    /// `keyNum`, 9 bits.
+    pub key_num: u16,
+    /// `parentId`.
     pub parent_id: u32,
     /// `propNameOffset`: the property's name's offset in the string pool.
-    #[field(name = "propNameOffset", member_offset = 0x18)]
     pub prop_name_offset: u32,
     /// `frameOffset`: the first key's index in the key list.
-    #[field(name = "frameOffset", member_offset = 0x20)]
     pub frame_offset: u32,
-    #[field(name = "valueOffset", member_offset = 0x28)]
-    #[br(temp)]
-    #[bw(try_calc = value.word(*param_type))]
-    value_offset: u32,
-    /// `valueOffset`, resolved by `paramType`: the first key's value.
-    #[field(skip)]
-    #[br(calc = Value::of(param_type, value_offset))]
-    #[bw(ignore)]
+    /// `valueOffset`'s values, by `paramType`: one a key, `keyNum` of them for a type whose
+    /// values are in a pool.
     pub value: Value,
+}
+
+impl InitParam {
+    /// The parameter `raw` holds, its value read from `pools`.
+    pub(crate) fn read(raw: &RawInitParam, pools: PoolBytes<'_>) -> Result<Self, Error> {
+        Ok(Self {
+            param_type: raw.param_type,
+            prop_name_offset: raw.prop_name_offset,
+            value: Value::read(raw.param_type, raw.value_offset, 1, pools)?,
+        })
+    }
+
+    /// The record the file holds, its value placed in `pools`.
+    pub(crate) fn raw(&self, pools: &mut Pools) -> Result<RawInitParam, Error> {
+        Ok(RawInitParam {
+            param_type: self.param_type,
+            prop_name_offset: self.prop_name_offset,
+            value_offset: pools.place(self.param_type, &self.value, 1)?,
+        })
+    }
+}
+
+impl Param {
+    /// The parameter `raw` holds, its values read from `pools`.
+    pub(crate) fn read(raw: &RawParam, pools: PoolBytes<'_>) -> Result<Self, Error> {
+        let count = usize::from(raw.key_num);
+        Ok(Self {
+            param_type: raw.param_type,
+            key_num: raw.key_num,
+            parent_id: raw.parent_id,
+            prop_name_offset: raw.prop_name_offset,
+            frame_offset: raw.frame_offset,
+            value: Value::read(raw.param_type, raw.value_offset, count, pools)?,
+        })
+    }
+
+    /// The record the file holds, its values placed in `pools`.
+    pub(crate) fn raw(&self, pools: &mut Pools) -> Result<RawParam, Error> {
+        let count = usize::from(self.key_num);
+        Ok(RawParam {
+            param_type: self.param_type,
+            key_num: self.key_num,
+            parent_id: self.parent_id,
+            prop_name_offset: self.prop_name_offset,
+            frame_offset: self.frame_offset,
+            value_offset: pools.place(self.param_type, &self.value, count)?,
+        })
+    }
 }
 
 /// `nGUI::INSTANCE`: a placed animation or group, its siblings and children by index.
@@ -269,4 +333,19 @@ pub struct Key {
     /// `curveOffset`: a `MODE_HERMITE2` key's curve in the extend data.
     #[field(name = "curveOffset", member_offset = 8)]
     pub curve_offset: u32,
+}
+
+/// `nGUI::VERTEX`: a vertex of a quad, its place, colour and texture coordinates.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vertex {
+    pub x: F32,
+    pub y: F32,
+    pub z: F32,
+    /// The colour.
+    pub color: u32,
+    pub u: F32,
+    pub v: F32,
 }

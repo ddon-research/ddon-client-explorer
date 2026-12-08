@@ -2,20 +2,17 @@
 //! parameter's value at the frame, as `nGUI::initProperty` sets them and the sequence's play
 //! interpolates them.
 //!
-//! A value is read where `rGUI::setData` points it ([`Value`]): the 32-bit pool for the
-//! integers, floats and ids (a `PARAM_TYPE_FLOAT` read as a float), the 8-bit pool for a
-//! bool, the 128-bit pool for a vector, the word itself for `INIT_INT` and `INIT_BOOL`. A
-//! keyed parameter's values are its keys' run in the pool from its `valueOffset`, one value
-//! each.
+//! A value is the one `rGUI::setData` points to ([`Value`]): an integer, float or id of the
+//! 32-bit pool, a bool of the 8-bit pool, a vector of the 128-bit pool, or the word itself for
+//! `INIT_INT` and `INIT_BOOL`. A keyed parameter holds one value for each key.
 
 use super::curve::{HermiteCurve, ease_in, ease_out, hermite};
+use crate::gui::extend::Extend;
 use crate::gui::records::{InitParam, Key, Param};
 use crate::gui::sections::Sections;
 use crate::gui::values::{ControlPoint, Horizontal, Value, Vertical};
 use std::collections::BTreeMap;
 
-/// `nGUI::PARAM_TYPE_FLOAT`.
-const FLOAT: u8 = 2;
 /// `nGUI::PARAM_TYPE_BOOL`.
 const BOOL: u8 = 3;
 /// `nGUI::KEY::MODE_OFFSET`.
@@ -132,7 +129,7 @@ pub fn apply_init(sections: &Sections, params: &[InitParam], props: &mut Props) 
         let Some(name) = sections.string(param.prop_name_offset) else {
             continue;
         };
-        if let Some(value) = value_at(sections, param.param_type, param.value, 0) {
+        if let Some(value) = value_at(&param.value, 0) {
             props.set(&String::from_utf8_lossy(name), value);
         }
     }
@@ -177,7 +174,7 @@ fn keyed(
     frame: f32,
     unread: &mut Unread,
 ) -> Option<Prop> {
-    let value = |at: usize| value_at(sections, param.param_type, param.value, at);
+    let value = |at: usize| value_at(&param.value, at);
     let whole = frame.max(0.0).floor();
     let current = keys
         .iter()
@@ -207,10 +204,10 @@ fn keyed(
         MODE_EASEOUT => ease_out(t),
         MODE_HERMITE2 if integer => return None,
         MODE_HERMITE2 => {
-            let curve = usize::try_from(key.curve_offset)
-                .ok()
-                .and_then(|at| sections.extend_data.get(at..))
-                .and_then(HermiteCurve::read);
+            let curve = match sections.extend(key.curve_offset) {
+                Some(Extend::HermiteCurve(curve)) => Some(HermiteCurve::of(curve)),
+                _ => None,
+            };
             let Some(curve) = curve else {
                 unread
                     .0
@@ -297,41 +294,18 @@ fn lanes(values: [Prop; 4], curve: impl Fn([f32; 4]) -> f32) -> Prop {
     }
 }
 
-/// The `at`th value of a parameter of type `param_type` whose value is `value`.
-fn value_at(sections: &Sections, param_type: u8, value: Value, at: usize) -> Option<Prop> {
-    let offset = |base: u32, width: usize| {
-        usize::try_from(base)
-            .ok()?
-            .checked_add(at.checked_mul(width)?)
-    };
+/// The `at`th value of a parameter whose value is `value`; a word held in the record is every
+/// key's.
+fn value_at(value: &Value, at: usize) -> Option<Prop> {
     match value {
-        Value::Pool8(base) => sections
-            .values8
-            .get(offset(base, 1)?)
-            .map(|byte| Prop::Int(i64::from(*byte))),
-        Value::Pool32(base) => {
-            let start = offset(base, 4)?;
-            let bytes = *sections
-                .values32
-                .get(start..start + 4)?
-                .first_chunk::<4>()?;
-            Some(if param_type == FLOAT {
-                Prop::Float(f32::from_le_bytes(bytes))
-            } else {
-                Prop::Int(i64::from(i32::from_le_bytes(bytes)))
-            })
-        }
-        Value::Pool128(base) => {
-            let start = offset(base, 16)?;
-            let bytes = sections.values128.get(start..start + 16)?;
-            let mut vector = [0.0; 4];
-            for (lane, chunk) in vector.iter_mut().zip(bytes.as_chunks::<4>().0) {
-                *lane = f32::from_le_bytes(*chunk);
-            }
-            Some(Prop::Vector(vector))
-        }
+        Value::Bools(bools) => bools.get(at).map(|b| Prop::Int(i64::from(b.0))),
+        Value::Floats(floats) => floats.get(at).map(|f| Prop::Float(f.0)),
+        Value::Ints(ints) => ints.get(at).map(|i| Prop::Int(i64::from(*i))),
+        Value::Vectors(vectors) => vectors
+            .get(at)
+            .map(|v| Prop::Vector(v.0.map(|lane| lane.0))),
         Value::Inline(word) => Some(Prop::Int(i64::from(word.cast_signed()))),
-        Value::ControlPoint(point) => Some(Prop::Int(control_point_word(point))),
+        Value::ControlPoint(point) => Some(Prop::Int(control_point_word(*point))),
         Value::TextLayout(layout) => Some(Prop::Int(
             horizontal(layout.horizontal) | (vertical(layout.vertical) << 4),
         )),

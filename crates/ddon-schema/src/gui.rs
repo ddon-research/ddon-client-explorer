@@ -9,19 +9,22 @@
 //! 4 bytes, so its sections start at 0x130, the next multiple of 16.
 //!
 //! The sections follow in a fixed order ([`sections`]): the records of `nGUI.h`, each section
-//! followed by zeros to the next multiple of 16, and the font filters, the three value pools,
-//! the extend data, the strings and the vertices as bytes, the last ending the file, whose
-//! length is `HEADER::size`. The writer computes every count, offset and the size from the
-//! model; a section away from where the one before it ends, a padding byte that is not zero,
-//! and a size that is not the file's length are refused by name.
+//! followed by zeros to the next multiple of 16, then the font filters, the three value pools
+//! (derived from the parameters, [`values`]), the extend data ([`extend`]), the strings and the
+//! vertices, the last ending the file, whose length is `HEADER::size`. The writer computes
+//! every count, offset and the size from the model; a section away from where the one before
+//! it ends, a padding byte that is not zero, and a size that is not the file's length are
+//! refused by name.
 //!
 //! A parameter's value is resolved as `setData` resolves it ([`values::Value`]), and the PS4
 //! layout is the PC image with every slot widened to 8 bytes (`crate::pc32`'s rGUI rules).
 
+pub mod extend;
 pub mod flow;
 pub mod records;
 pub mod resources;
 pub mod sections;
+mod strings;
 pub mod values;
 
 use crate::core::model;
@@ -228,7 +231,7 @@ pub struct Screen {
     pub inst_exe_param_offset: u32,
     /// The sections after the header.
     #[field(elements = "records::Animation, records::Sequence, records::Object, \
-                    records::ObjSequence, records::InitParam, records::Param, \
+                    records::ObjSequence, records::RawInitParam, records::RawParam, \
                     records::Instance, flow::Flow, flow::FlowProcess, flow::FlowConditions, \
                     flow::FlowFunction, flow::Action, flow::InputCondition, \
                     flow::SwitchOperator, flow::SwitchCondition, flow::Variable, \

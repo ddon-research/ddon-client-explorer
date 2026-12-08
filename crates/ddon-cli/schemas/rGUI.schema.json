@@ -102,6 +102,10 @@
       ],
       "type": "object"
     },
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
       "pattern": "^[0-9]{8}$",
@@ -203,6 +207,22 @@
       ],
       "type": "object"
     },
+    "ChildAnimationRoot": {
+      "additionalProperties": false,
+      "description": "`cGUIObjChildAnimationRoot`'s extend data.",
+      "properties": {
+        "animation_id": {
+          "description": "The id of the animation it plays.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "animation_id"
+      ],
+      "type": "object"
+    },
     "ControlPoint": {
       "additionalProperties": false,
       "description": "`cGUIObj2D::mControlPoint` (4 bits): the point of the object its position places,\n`getControlPointH` in bits 0-1 and `getControlPointV` in bits 2-3, each left (top), centre\nor right (bottom).",
@@ -219,6 +239,64 @@
         "vertical"
       ],
       "type": "object"
+    },
+    "Extend": {
+      "description": "One block of the extend data.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A `cGUIObjTextureSet`'s quads.",
+          "properties": {
+            "TextureSet": {
+              "$ref": "#/$defs/TextureSet"
+            }
+          },
+          "required": [
+            "TextureSet"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A `cGUIObjChildAnimationRoot`'s animation.",
+          "properties": {
+            "ChildAnimationRoot": {
+              "$ref": "#/$defs/ChildAnimationRoot"
+            }
+          },
+          "required": [
+            "ChildAnimationRoot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A `MODE_HERMITE2` key's `MtHermiteCurve`.",
+          "properties": {
+            "HermiteCurve": {
+              "$ref": "#/$defs/HermiteCurve"
+            }
+          },
+          "required": [
+            "HermiteCurve"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A block of a record with no layout here: its bytes up to the next block. No client file\nholds one.",
+          "properties": {
+            "Unknown": {
+              "contentEncoding": "base64",
+              "type": "string"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Flow": {
       "additionalProperties": false,
@@ -452,6 +530,51 @@
         }
       ]
     },
+    "HermiteCurve": {
+      "additionalProperties": false,
+      "description": "`MtHermiteCurve`: eight `x`, then eight `y`.",
+      "properties": {
+        "x": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "y": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
     "Horizontal": {
       "description": "A horizontal alignment: `nGUI::LETTER_HALIGN`'s order, left, centre, right.",
       "enum": [
@@ -480,7 +603,7 @@
         },
         "value": {
           "$ref": "#/$defs/Value",
-          "description": "`valueOffset`, resolved by `paramType`."
+          "description": "`valueOffset`'s value, by `paramType`: one value."
         }
       },
       "required": [
@@ -956,7 +1079,7 @@
     },
     "Param": {
       "additionalProperties": false,
-      "description": "`nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and\nits values a run in a value pool.",
+      "description": "`nGUI::PARAM`: a property animated through a sequence, its keys a range of the key list and\na value a key.",
       "properties": {
         "frame_offset": {
           "description": "`frameOffset`: the first key's index in the key list.",
@@ -979,6 +1102,7 @@
           "type": "integer"
         },
         "parent_id": {
+          "description": "`parentId`.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -991,7 +1115,7 @@
         },
         "value": {
           "$ref": "#/$defs/Value",
-          "description": "`valueOffset`, resolved by `paramType`: the first key's value."
+          "description": "`valueOffset`'s values, by `paramType`: one a key, `keyNum` of them for a type whose\nvalues are in a pool."
         }
       },
       "required": [
@@ -1196,9 +1320,11 @@
           "type": "array"
         },
         "extend_data": {
-          "contentEncoding": "base64",
-          "description": "The classes' own data (`pExtendData`), each object's and instance's at its offset.",
-          "type": "string"
+          "description": "The classes' own data (`pExtendData`): the blocks the objects and keys name, in the\norder of their offsets.",
+          "items": {
+            "$ref": "#/$defs/Extend"
+          },
+          "type": "array"
         },
         "flow_functions": {
           "items": {
@@ -1231,9 +1357,13 @@
           "type": "array"
         },
         "font_filters": {
-          "contentEncoding": "base64",
-          "description": "The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them as a stream of\nwords whose layout each filter's class reads.",
-          "type": "string"
+          "description": "The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them as the stream\nof words it reads: each filter's DTI id, its `mId`, then its class's properties; then\nzeros to the next multiple of 16 bytes.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "fonts": {
           "items": {
@@ -1308,9 +1438,11 @@
           "type": "array"
         },
         "strings": {
-          "contentEncoding": "base64",
-          "description": "The names and paths, NUL-terminated, at the offsets the records hold (`pString`).",
-          "type": "string"
+          "description": "The names and paths (`pString`), in the pool's order; a record names one by the offset\nit starts at.",
+          "items": {
+            "$ref": "#/$defs/Text"
+          },
+          "type": "array"
         },
         "switch_conditions": {
           "items": {
@@ -1330,21 +1462,6 @@
           },
           "type": "array"
         },
-        "values128": {
-          "contentEncoding": "base64",
-          "description": "The 128-bit values (`pKeyValue128`).",
-          "type": "string"
-        },
-        "values32": {
-          "contentEncoding": "base64",
-          "description": "The 32-bit values (`pKeyValue32`).",
-          "type": "string"
-        },
-        "values8": {
-          "contentEncoding": "base64",
-          "description": "The 8-bit values (`pKeyValue8`).",
-          "type": "string"
-        },
         "variables": {
           "items": {
             "$ref": "#/$defs/Variable"
@@ -1352,9 +1469,11 @@
           "type": "array"
         },
         "vertices": {
-          "contentEncoding": "base64",
           "description": "The `nGUI::VERTEX`es (`pVertex`).",
-          "type": "string"
+          "items": {
+            "$ref": "#/$defs/Vertex"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -1383,9 +1502,6 @@
         "general_resources",
         "camera_settings",
         "keys",
-        "values8",
-        "values32",
-        "values128",
         "extend_data",
         "strings",
         "vertices"
@@ -1623,51 +1739,132 @@
       ],
       "type": "object"
     },
+    "TextureSet": {
+      "additionalProperties": false,
+      "description": "`cGUIObjTextureSet`'s extend data.",
+      "properties": {
+        "rects": {
+          "description": "The quads' bounding rectangles, `mDataNum` of them.",
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                  "type": "string"
+                }
+              ],
+              "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "vertex_buffer_offset": {
+          "description": "`mVertexBufferOffset`: the first vertex of the quads, by index.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vertex_buffer_offset",
+        "rects"
+      ],
+      "type": "object"
+    },
     "Value": {
-      "description": "The value of a parameter: where `setData` points `pValue` (`INIT_PARAM`) or `keyValue`\n(`PARAM`), by the parameter's `paramType`.",
+      "description": "The values of a parameter: what `setData` points `pValue` (`INIT_PARAM`) or `keyValue`\n(`PARAM`) at, by the parameter's `paramType`, one a key.",
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "An offset into the 8-bit values (`PARAM_TYPE_BOOL`).",
+          "description": "`PARAM_TYPE_BOOL`'s values, in the 8-bit pool.",
           "properties": {
-            "pool8": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
+            "bools": {
+              "items": {
+                "$ref": "#/$defs/Bool"
+              },
+              "type": "array"
             }
           },
           "required": [
-            "pool8"
+            "bools"
           ],
           "type": "object"
         },
         {
           "additionalProperties": false,
-          "description": "An offset into the 32-bit values (the integers, floats and ids).",
+          "description": "`PARAM_TYPE_FLOAT`'s values, in the 32-bit pool.",
           "properties": {
-            "pool32": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
+            "floats": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                    "type": "string"
+                  }
+                ],
+                "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+              },
+              "type": "array"
             }
           },
           "required": [
-            "pool32"
+            "floats"
           ],
           "type": "object"
         },
         {
           "additionalProperties": false,
-          "description": "An offset into the 128-bit values (`PARAM_TYPE_VECTOR`).",
+          "description": "The other 32-bit types' values (`PARAM_TYPE_INT`, and the ids, indices and string\noffsets of the others), in the 32-bit pool.",
           "properties": {
-            "pool128": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
+            "ints": {
+              "items": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "type": "array"
             }
           },
           "required": [
-            "pool128"
+            "ints"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`PARAM_TYPE_VECTOR`'s values, four floats each, in the 128-bit pool.",
+          "properties": {
+            "vectors": {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "vectors"
           ],
           "type": "object"
         },
@@ -1766,6 +1963,87 @@
         "init",
         "min",
         "max"
+      ],
+      "type": "object"
+    },
+    "Vertex": {
+      "additionalProperties": false,
+      "description": "`nGUI::VERTEX`: a vertex of a quad, its place, colour and texture coordinates.",
+      "properties": {
+        "color": {
+          "description": "The colour.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "u": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z",
+        "color",
+        "u",
+        "v"
       ],
       "type": "object"
     },
