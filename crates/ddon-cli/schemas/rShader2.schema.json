@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "Attribute": {
+      "additionalProperties": false,
+      "description": "A statement's attribute: `attrtype` (`nDraw::STATEMENT_ATTRIBUTE_TYPE`, 0 for none) and\n`attrcount`, its argument (`[unroll(4)]`).",
+      "properties": {
+        "count": {
+          "description": "`attrcount`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`attrtype`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ],
+      "type": "object"
+    },
     "BlendDesc": {
       "additionalProperties": false,
       "description": "`nDraw::BLEND_DESC`.",
@@ -276,6 +301,133 @@
       ],
       "type": "object"
     },
+    "Expression": {
+      "additionalProperties": false,
+      "description": "An expression: its sequence words in postfix order.",
+      "properties": {
+        "sequences": {
+          "items": {
+            "$ref": "#/$defs/Sequence"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sequences"
+      ],
+      "type": "object"
+    },
+    "FunctionBody": {
+      "additionalProperties": false,
+      "description": "What a function computes: its arguments, locals, return value, immediates and statements.",
+      "properties": {
+        "arguments": {
+          "description": "`argument_num`: the first locals are the arguments.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "immediates": {
+          "description": "`immediates`, `immediate_num` 32-bit words the expressions' constants are read from.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "locals": {
+          "description": "`locals`, `local_num` of them, the arguments first.",
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "ret": {
+          "$ref": "#/$defs/Variable",
+          "description": "`ret`, the return value's type."
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Statement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`pstatement`: the body, `None` where the pointer is 0."
+        }
+      },
+      "required": [
+        "arguments",
+        "ret",
+        "locals",
+        "immediates"
+      ],
+      "type": "object"
+    },
+    "FunctionObject": {
+      "additionalProperties": false,
+      "description": "A function (`nDraw::FUNCTION`) read field by field in the PC layout.",
+      "properties": {
+        "annotations": {
+          "description": "The object's annotations.",
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "attribute": {
+          "$ref": "#/$defs/Attribute",
+          "description": "`attrtype:4` and `attrcount:8`."
+        },
+        "body": {
+          "$ref": "#/$defs/FunctionBody"
+        },
+        "depends": {
+          "description": "`depends`, `depend_num` of them.",
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "direct_call": {
+          "description": "`direct_call`, 1 bit.",
+          "type": "boolean"
+        },
+        "objects": {
+          "description": "`objects`, `object_num` of them.",
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "tessellation": {
+          "description": "The tessellation header word (`nDraw::FUNCTION`), as read.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "direct_call",
+        "attribute",
+        "tessellation",
+        "body",
+        "objects",
+        "depends",
+        "annotations"
+      ],
+      "type": "object"
+    },
     "InputElement": {
       "additionalProperties": false,
       "description": "`nDraw::INPUT_ELEMENT`: a vertex attribute's semantic and where and how it is stored.",
@@ -362,48 +514,6 @@
       "required": [
         "stride",
         "elements"
-      ],
-      "type": "object"
-    },
-    "Kept": {
-      "additionalProperties": false,
-      "description": "An object kept as bytes, with the place and layout its offsets hold for.",
-      "properties": {
-        "annotation_num": {
-          "description": "`annotation_num`, 10 bits.",
-          "format": "uint16",
-          "maximum": 65535,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "annotations": {
-          "description": "`annotations`: the file offset of its annotations, 0 for none.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "at": {
-          "description": "Its offset in the file.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "bytes": {
-          "contentEncoding": "base64",
-          "description": "The bytes after its `nDraw::OBJECT`, to the next object.",
-          "type": "string"
-        },
-        "layout": {
-          "$ref": "#/$defs/Layout",
-          "description": "The layout it was read in."
-        }
-      },
-      "required": [
-        "layout",
-        "at",
-        "annotation_num",
-        "annotations",
-        "bytes"
       ],
       "type": "object"
     },
@@ -803,14 +913,14 @@
         },
         {
           "additionalProperties": false,
-          "description": "A kind read as bytes.",
+          "description": "A function (`OT_FUNCTION`) in the PC layout.",
           "properties": {
-            "kept": {
-              "$ref": "#/$defs/Kept"
+            "function": {
+              "$ref": "#/$defs/FunctionObject"
             }
           },
           "required": [
-            "kept"
+            "function"
           ],
           "type": "object"
         }
@@ -1072,6 +1182,463 @@
       ],
       "type": "object"
     },
+    "Sequence": {
+      "description": "One word of an expression (`nDraw::SQ_*`), by its `nDraw::SEQUENCE_TYPE`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`SQT_VARIABLE` (`SQ_VARIABLE`): `cbuffer:16`, the effect's object index of the\nconstant buffer, 0 for the function's own locals; `variable:12`, the variable's index\nin it.",
+          "properties": {
+            "variable": {
+              "additionalProperties": false,
+              "properties": {
+                "cbuffer": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "variable": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "cbuffer",
+                "variable"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "variable"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_OPERATOR` (`SQ_OPERATOR`): `argument_num:12` operands and `optype:16`\n(`nDraw::OPERATOR_TYPE`).",
+          "properties": {
+            "operator": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "operator": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "arguments",
+                "operator"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "operator"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_SUBSCRIPT` (`SQ_SUBSCRIPT`): `ss_num:4` components `x`, `y`, `z`, `w` (4 bits\neach) of a value of `col_num` columns and `row_num` rows.",
+          "properties": {
+            "subscript": {
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "components": {
+                  "items": {
+                    "maximum": 255,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "count": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "rows": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "count",
+                "components",
+                "cols",
+                "rows"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "subscript"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_IMMEDIATE` (`SQ_IMMEDIATE`): a value of its type at word `offset:12` of the\nfunction's immediates.",
+          "properties": {
+            "immediate": {
+              "additionalProperties": false,
+              "properties": {
+                "offset": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "$ref": "#/$defs/ValueType"
+                }
+              },
+              "required": [
+                "value",
+                "offset"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "immediate"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_FUNCTION` (`SQ_FUNCTION`): a call of `argument_num:12` arguments to `function:16`,\nan index into the function's depends.",
+          "properties": {
+            "function": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "function": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "arguments",
+                "function"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "function"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_MFUNCTION` (`SQ_MFUNCTION`): a method call (`argument_num:12`, `mfunction:16`,\na `nDraw::FUNCTION_TYPE`), its object first.",
+          "properties": {
+            "method": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "function": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "arguments",
+                "function"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_INTRINSIC` (`SQ_INTRINSIC`): `argument_num:12` and `intrinsic:16` (a\n`nDraw::FUNCTION_TYPE`).",
+          "properties": {
+            "intrinsic": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "intrinsic": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "arguments",
+                "intrinsic"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "intrinsic"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_CAST` (`SQ_CAST`): a cast to the type.",
+          "properties": {
+            "cast": {
+              "$ref": "#/$defs/ValueType"
+            }
+          },
+          "required": [
+            "cast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_STRUCTCAST` (`SQ_STRUCTCAST`): `ctype:4` and `hstruct:16`, an effect object index.",
+          "properties": {
+            "struct_cast": {
+              "additionalProperties": false,
+              "properties": {
+                "class": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "hstruct": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "class",
+                "hstruct"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "struct_cast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_CONSTRUCT` (`SQ_CONSTRUCT`): a value of the type from `argument_num:12` operands.",
+          "properties": {
+            "construct": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "$ref": "#/$defs/ValueType"
+                }
+              },
+              "required": [
+                "arguments",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "construct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_MEMBER` (`SQ_MEMBER`): `member:12` of the structure `hstruct:16`.",
+          "properties": {
+            "member": {
+              "additionalProperties": false,
+              "properties": {
+                "hstruct": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "member": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "member",
+                "hstruct"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "member"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_SYSTEM` (`SQ_SYSTEM`): `sstype:8` (`nDraw::SYSTEM_SEQUENCE_TYPE`), `hobject:10`\nand `htexture:10`.",
+          "properties": {
+            "system": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "object": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "texture": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "kind",
+                "object",
+                "texture"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "system"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_DEFAULTARG` (`SQ_DEFAULTARG`): argument `arg_index:12` of `function:16`'s default\nvalues.",
+          "properties": {
+            "default_argument": {
+              "additionalProperties": false,
+              "properties": {
+                "argument": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "function": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "function",
+                "argument"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "default_argument"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`SQT_IMMEDIATECONSTRUCT` (`SQ_IMMEDIATECONSTRUCT`): `argument_num:4`, `array_num:8`\nand the type, with `hstruct` in the top 12 bits for a structure.",
+          "properties": {
+            "immediate_construct": {
+              "additionalProperties": false,
+              "properties": {
+                "arguments": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "array": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "$ref": "#/$defs/ValueType"
+                }
+              },
+              "required": [
+                "arguments",
+                "array",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "immediate_construct"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Shader": {
       "description": "An effect file: `magic`, then `major_version` and `minor_version`, which together select\nits layout.",
       "oneOf": [
@@ -1123,6 +1690,325 @@
             "Unknown"
           ],
           "type": "object"
+        }
+      ]
+    },
+    "Statement": {
+      "description": "One statement (`nDraw::ST_*`), by its `nDraw::STATEMENT_TYPE`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`STT_BLOCK`.",
+          "properties": {
+            "block": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "$ref": "#/$defs/Attribute"
+                },
+                "statements": {
+                  "items": {
+                    "$ref": "#/$defs/Statement"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "attribute",
+                "statements"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "block"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_DECLARATION`: a local and its initializer.",
+          "properties": {
+            "declaration": {
+              "additionalProperties": false,
+              "properties": {
+                "initializer": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Expression"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "variable": {
+                  "format": "uint16",
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "variable"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "declaration"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_EXPRESSION`.",
+          "properties": {
+            "expression": {
+              "$ref": "#/$defs/Expression"
+            }
+          },
+          "required": [
+            "expression"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_IF`.",
+          "properties": {
+            "if": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "$ref": "#/$defs/Attribute"
+                },
+                "condition": {
+                  "$ref": "#/$defs/Expression"
+                },
+                "otherwise": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Statement"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "then": {
+                  "$ref": "#/$defs/Statement"
+                }
+              },
+              "required": [
+                "attribute",
+                "condition",
+                "then"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "if"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_WHILE`.",
+          "properties": {
+            "while": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "$ref": "#/$defs/Attribute"
+                },
+                "body": {
+                  "$ref": "#/$defs/Statement"
+                },
+                "condition": {
+                  "$ref": "#/$defs/Expression"
+                }
+              },
+              "required": [
+                "attribute",
+                "condition",
+                "body"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "while"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_FOR`.",
+          "properties": {
+            "for": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "$ref": "#/$defs/Attribute"
+                },
+                "body": {
+                  "$ref": "#/$defs/Statement"
+                },
+                "condition": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Expression"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "initializers": {
+                  "items": {
+                    "$ref": "#/$defs/Statement"
+                  },
+                  "type": "array"
+                },
+                "iterators": {
+                  "items": {
+                    "$ref": "#/$defs/Statement"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "attribute",
+                "initializers",
+                "iterators",
+                "body"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "for"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_DO`.",
+          "properties": {
+            "do": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "$ref": "#/$defs/Attribute"
+                },
+                "body": {
+                  "$ref": "#/$defs/Statement"
+                },
+                "condition": {
+                  "$ref": "#/$defs/Expression"
+                }
+              },
+              "required": [
+                "attribute",
+                "condition",
+                "body"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "do"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_SWITCH`.",
+          "properties": {
+            "switch": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "$ref": "#/$defs/Attribute"
+                },
+                "body": {
+                  "$ref": "#/$defs/Statement"
+                },
+                "selector": {
+                  "$ref": "#/$defs/Expression"
+                }
+              },
+              "required": [
+                "attribute",
+                "selector",
+                "body"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "switch"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_CASE`: the value, `None` for `default`.",
+          "properties": {
+            "case": {
+              "format": "int32",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "case"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "break",
+          "description": "`STT_BREAK`.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`STT_RETURN`.",
+          "properties": {
+            "return": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Expression"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "return"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "continue",
+          "description": "`STT_CONTINUE`.",
+          "type": "string"
+        },
+        {
+          "const": "discard",
+          "description": "`STT_DISCARD`.",
+          "type": "string"
+        },
+        {
+          "const": "empty",
+          "description": "A statement pointer of 0, where a block, a loop or a branch holds nothing.",
+          "type": "string"
         }
       ]
     },
@@ -1291,6 +2177,47 @@
         "bits",
         "values",
         "annotations"
+      ],
+      "type": "object"
+    },
+    "ValueType": {
+      "additionalProperties": false,
+      "description": "The type a value has: `ctype` (`nDraw::CLASS_TYPE`), `dtype` (`nDraw::DATA_TYPE`) and its\ncolumns and rows.",
+      "properties": {
+        "class": {
+          "description": "`ctype`, 4 bits: scalar 2, vector 3, matrix 4, structure 5.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cols": {
+          "description": "`col_num`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data": {
+          "description": "`dtype`, 4 bits: float 1, half 2, bool 3, int 4, uint 5, double 6.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rows": {
+          "description": "`row_num`, 4 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "class",
+        "data",
+        "cols",
+        "rows"
       ],
       "type": "object"
     },

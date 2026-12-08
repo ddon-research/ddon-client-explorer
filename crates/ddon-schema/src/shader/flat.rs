@@ -20,11 +20,14 @@
 //! An object of these kinds in the PS4 layout, or one whose bytes do not read this way, is kept
 //! as bytes.
 
+use super::function::FunctionObject;
 use super::pool::Builder;
 use super::records::{Out, Place, Variable};
 use super::structure::Structure;
 use super::technique::Technique;
-use super::{RASTERIZER, SAMPLER, SAMPLERCMP, STRUCT, TECHNIQUE, TEXTURE, position, seek};
+use super::{
+    FUNCTION, RASTERIZER, SAMPLER, SAMPLERCMP, STRUCT, TECHNIQUE, TEXTURE, position, seek,
+};
 use crate::Layout;
 use crate::core::{Bits, bit_field, model, pack_bits, refused};
 use binrw::{BinRead, BinResult, BinWrite, binrw};
@@ -181,7 +184,7 @@ pub(super) fn read_flat<R: Read + Seek>(
     if place.ctx.layout() != Layout::Pc
         || !matches!(
             kind,
-            TEXTURE | SAMPLER | SAMPLERCMP | RASTERIZER | STRUCT | TECHNIQUE
+            FUNCTION | TEXTURE | SAMPLER | SAMPLERCMP | RASTERIZER | STRUCT | TECHNIQUE
         )
     {
         return Ok(None);
@@ -217,6 +220,13 @@ fn read_body<R: Read + Seek>(
                 annotations,
                 place,
             )?));
+        }
+        FUNCTION => {
+            return Ok(super::ObjectBody::Function(Box::new(FunctionObject::read(
+                reader,
+                annotations,
+                place,
+            )?)));
         }
         _ => {}
     }
