@@ -7938,6 +7938,12 @@ pub ddon_schema::shader::ObjectBody::ConstantBuffer(ddon_schema::shader::Constan
 pub ddon_schema::shader::ObjectBody::DepthStencil(ddon_schema::shader::DepthStencilDesc)
 pub ddon_schema::shader::ObjectBody::InputLayout(ddon_schema::shader::InputLayout)
 pub ddon_schema::shader::ObjectBody::Kept(ddon_schema::shader::Kept)
+pub ddon_schema::shader::ObjectBody::Rasterizer(ddon_schema::shader::Rasterizer)
+pub ddon_schema::shader::ObjectBody::Sampler(ddon_schema::shader::Sampler)
+pub ddon_schema::shader::ObjectBody::SamplerCmp(ddon_schema::shader::Sampler)
+pub ddon_schema::shader::ObjectBody::Structure(ddon_schema::shader::Structure)
+pub ddon_schema::shader::ObjectBody::Technique(ddon_schema::shader::Technique)
+pub ddon_schema::shader::ObjectBody::Texture(ddon_schema::shader::Texture)
 pub enum ddon_schema::shader::Owner
 pub ddon_schema::shader::Owner::ConstantBuffer
 pub ddon_schema::shader::Owner::Texture
@@ -8070,7 +8076,7 @@ pub ddon_schema::shader::BlendDesc::blend_dest: u8
 pub ddon_schema::shader::BlendDesc::blend_enable: u8
 pub ddon_schema::shader::BlendDesc::blend_op: u8
 pub ddon_schema::shader::BlendDesc::blend_src: u8
-pub ddon_schema::shader::BlendDesc::wmask: [u8; 8]
+pub ddon_schema::shader::BlendDesc::wmask: [ddon_schema::shader::WriteMask; 8]
 impl ddon_schema::shader::BlendDesc
 pub const fn ddon_schema::shader::BlendDesc::alpha(&self) -> ddon_schema::shader::BlendEquation
 pub fn ddon_schema::shader::BlendDesc::blends(&self, u32) -> bool
@@ -8110,7 +8116,7 @@ pub struct ddon_schema::shader::Effect
 pub ddon_schema::shader::Effect::fill: u32
 pub ddon_schema::shader::Effect::objects: alloc::vec::Vec<core::option::Option<ddon_schema::shader::Object>>
 pub ddon_schema::shader::Effect::shader_version: u32
-pub ddon_schema::shader::Effect::string_pool: alloc::vec::Vec<u8>
+pub ddon_schema::shader::Effect::string_pool: alloc::vec::Vec<ddon_schema_api::Text>
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::effect_source(&self, ddon_schema::shader::Dialect) -> ddon_schema::shader::EffectSource
 pub fn ddon_schema::shader::Effect::function_source(&self, usize, &ddon_schema::shader::FunctionBody, ddon_schema::shader::Dialect) -> core::result::Result<ddon_schema::shader::FunctionSource, ddon_schema_api::Error>
@@ -8213,8 +8219,8 @@ pub ddon_schema::shader::Pass::ds_handle: u32
 pub ddon_schema::shader::Pass::gs_handle: u32
 pub ddon_schema::shader::Pass::hs_handle: u32
 pub ddon_schema::shader::Pass::ps_handle: u32
-pub ddon_schema::shader::Pass::rest: [u32; 3]
 pub ddon_schema::shader::Pass::states: u32
+pub ddon_schema::shader::Pass::technique: u16
 pub ddon_schema::shader::Pass::vs_handle: u32
 impl ddon_schema::shader::Pass
 pub const fn ddon_schema::shader::Pass::stages(&self) -> [u32; 6]
@@ -8235,6 +8241,53 @@ pub ddon_schema::shader::ProgramSource::unresolved: alloc::vec::Vec<alloc::strin
 pub struct ddon_schema::shader::ProgramWriter<'e>
 impl ddon_schema::shader::ProgramWriter<'_>
 pub fn ddon_schema::shader::ProgramWriter<'_>::program(&self, usize, &ddon_schema::shader_package::key::States) -> core::result::Result<ddon_schema::shader::ProgramSource, ddon_schema_api::Error>
+pub struct ddon_schema::shader::Rasterizer
+pub ddon_schema::shader::Rasterizer::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::Rasterizer::cull_mode: u8
+pub ddon_schema::shader::Rasterizer::dbias: i32
+pub ddon_schema::shader::Rasterizer::dbias_clamp: f32
+pub ddon_schema::shader::Rasterizer::dbias_slope: f32
+pub ddon_schema::shader::Rasterizer::fill_mode: u8
+pub ddon_schema::shader::Rasterizer::reserved: u32
+pub ddon_schema::shader::Rasterizer::switches: ddon_schema::shader::RasterizerSwitches
+pub struct ddon_schema::shader::RasterizerSwitches
+pub ddon_schema::shader::RasterizerSwitches::aline_enable: bool
+pub ddon_schema::shader::RasterizerSwitches::dclip_enable: bool
+pub ddon_schema::shader::RasterizerSwitches::front_counter: bool
+pub ddon_schema::shader::RasterizerSwitches::msaa_enable: bool
+pub ddon_schema::shader::RasterizerSwitches::scissor_enable: bool
+pub struct ddon_schema::shader::Sampler
+pub ddon_schema::shader::Sampler::address_u: u8
+pub ddon_schema::shader::Sampler::address_v: u8
+pub ddon_schema::shader::Sampler::address_w: u8
+pub ddon_schema::shader::Sampler::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::Sampler::border_color: [f32; 4]
+pub ddon_schema::shader::Sampler::cmp_func: u8
+pub ddon_schema::shader::Sampler::filter: u8
+pub ddon_schema::shader::Sampler::lod_bias: f32
+pub ddon_schema::shader::Sampler::lod_max: f32
+pub ddon_schema::shader::Sampler::lod_min: f32
+pub ddon_schema::shader::Sampler::max_aniso: u8
+pub ddon_schema::shader::Sampler::reserved: u8
+pub struct ddon_schema::shader::Structure
+pub ddon_schema::shader::Structure::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::Structure::members: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::Structure::rcount: u16
+pub ddon_schema::shader::Structure::size: u16
+pub struct ddon_schema::shader::Technique
+pub ddon_schema::shader::Technique::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::Technique::passes: alloc::vec::Vec<ddon_schema::shader::TechniquePass>
+pub ddon_schema::shader::Technique::reserved: u16
+pub ddon_schema::shader::Technique::segmentation: bool
+pub struct ddon_schema::shader::TechniquePass
+pub ddon_schema::shader::TechniquePass::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::TechniquePass::name: core::option::Option<ddon_schema_api::Text>
+pub ddon_schema::shader::TechniquePass::pass: ddon_schema::shader::Pass
+pub struct ddon_schema::shader::Texture
+pub ddon_schema::shader::Texture::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
+pub ddon_schema::shader::Texture::bits: u32
+pub ddon_schema::shader::Texture::ttype: u8
+pub ddon_schema::shader::Texture::values: [f32; 4]
 pub struct ddon_schema::shader::ValueType
 pub ddon_schema::shader::ValueType::class: u8
 pub ddon_schema::shader::ValueType::cols: u8
@@ -8252,6 +8305,17 @@ pub ddon_schema::shader::Variable::size: u16
 pub ddon_schema::shader::Variable::sname: core::option::Option<ddon_schema_api::Text>
 pub ddon_schema::shader::Variable::svalue: u8
 pub ddon_schema::shader::Variable::type_info: u32
+pub struct ddon_schema::shader::WriteMask
+pub ddon_schema::shader::WriteMask::alpha: bool
+pub ddon_schema::shader::WriteMask::blue: bool
+pub ddon_schema::shader::WriteMask::green: bool
+pub ddon_schema::shader::WriteMask::other: u8
+pub ddon_schema::shader::WriteMask::red: bool
+impl ddon_schema::shader::WriteMask
+pub const ddon_schema::shader::WriteMask::ALL: Self
+pub fn ddon_schema::shader::WriteMask::bits(self) -> core::option::Option<u8>
+pub const fn ddon_schema::shader::WriteMask::from_bits(u8) -> Self
+pub const fn ddon_schema::shader::WriteMask::writes(self, usize) -> bool
 pub const ddon_schema::shader::BLEND: u8
 pub const ddon_schema::shader::BLEND_DESC_SIZE: usize
 pub const ddon_schema::shader::CALL_CYCLE: ddon_schema_api::Error
@@ -8273,14 +8337,23 @@ pub const ddon_schema::shader::NOT_A_TECHNIQUE: ddon_schema_api::Error
 pub const ddon_schema::shader::PASSES_PAST_THE_OBJECT: ddon_schema_api::Error
 pub const ddon_schema::shader::PASS_COUNT: ddon_schema_api::Error
 pub const ddon_schema::shader::PASS_TYPES: [&str; 25]
+pub const ddon_schema::shader::PC_ALONE_IN_PS4: ddon_schema_api::Error
+pub const ddon_schema::shader::POOL_UNENDED: ddon_schema_api::Error
+pub const ddon_schema::shader::RASTERIZER: u8
+pub const ddon_schema::shader::RASTERIZER_DESC_SIZE: u64
 pub const ddon_schema::shader::RESERVED_C0: &str
 pub const ddon_schema::shader::SAMPLER: u8
+pub const ddon_schema::shader::SAMPLERCMP: u8
+pub const ddon_schema::shader::SAMPLER_DESC_SIZE: u64
 pub const ddon_schema::shader::STRUCT: u8
 pub const ddon_schema::shader::TECHNIQUE: u8
 pub const ddon_schema::shader::TEXTURE: u8
+pub const ddon_schema::shader::TEXTURE_DESC_SIZE: u64
 pub const ddon_schema::shader::UNRESOLVED_HANDLE: ddon_schema_api::Error
 pub fn ddon_schema::shader::intrinsic_name(u16) -> core::option::Option<&'static str>
 pub fn ddon_schema::shader::object_id(&[u8]) -> u32
+pub fn ddon_schema::shader::pool_bytes(&[ddon_schema_api::Text]) -> alloc::vec::Vec<u8>
+pub fn ddon_schema::shader::pool_texts(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema_api::Text>, ddon_schema_api::Error>
 pub mod ddon_schema::shader_package
 pub mod ddon_schema::shader_package::hlsl
 pub enum ddon_schema::shader_package::hlsl::Comparison

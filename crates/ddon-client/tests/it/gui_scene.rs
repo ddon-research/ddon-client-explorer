@@ -9,7 +9,7 @@ use ddon_client::gui::Gui;
 use ddon_client::gui_font::{Font, FontChar};
 use ddon_client::gui_scene::blend::BlendStates;
 use ddon_client::gui_scene::{Assets, FontFace, Request, Scene, Step, TextureSource, scene};
-use ddon_client::shader::BlendDesc;
+use ddon_client::shader::{BlendDesc, WriteMask};
 use ddon_client::tbl2::types::F32;
 use ddon_client_test::fixture::gui_screen::{K, P, ScreenBuilder};
 use rstest::rstest;
@@ -25,7 +25,7 @@ const BLEND_ALPHA: BlendDesc = BlendDesc {
     blend_asrc: 1,
     blend_adest: 0,
     blend_aop: 0,
-    wmask: [15; 8],
+    wmask: [WriteMask::ALL; 8],
 };
 
 /// Every mode's state read but 3 (`BSAdd`).

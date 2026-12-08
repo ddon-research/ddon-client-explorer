@@ -502,7 +502,7 @@ impl Variable {
         .write_le_args(writer, out.ctx)
     }
 
-    fn write_list<W: Write + Seek>(
+    pub(super) fn write_list<W: Write + Seek>(
         variables: &[Self],
         writer: &mut W,
         out: Out,

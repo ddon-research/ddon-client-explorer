@@ -58,12 +58,9 @@
           "type": "integer"
         },
         "wmask": {
-          "description": "`wmask`: a render target's written channels, a byte each.",
+          "description": "`wmask`: each render target's written channels, a byte each.",
           "items": {
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/WriteMask"
           },
           "maxItems": 8,
           "minItems": 8,
@@ -264,9 +261,11 @@
           "type": "integer"
         },
         "string_pool": {
-          "contentEncoding": "base64",
-          "description": "The string pool as read: the names a kept object's bytes refer to are offsets into it.",
-          "type": "string"
+          "description": "The string pool's texts as read, in order, each followed by a NUL in the file: the names\na kept object's bytes refer to are offsets into it.",
+          "items": {
+            "$ref": "#/$defs/Text"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -726,6 +725,84 @@
         },
         {
           "additionalProperties": false,
+          "description": "A structure (`OT_STRUCT`) in the PC layout.",
+          "properties": {
+            "structure": {
+              "$ref": "#/$defs/Structure"
+            }
+          },
+          "required": [
+            "structure"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A technique (`OT_TECHNIQUE`) in the PC layout.",
+          "properties": {
+            "technique": {
+              "$ref": "#/$defs/Technique"
+            }
+          },
+          "required": [
+            "technique"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A texture (`OT_TEXTURE`) in the PC layout.",
+          "properties": {
+            "texture": {
+              "$ref": "#/$defs/Texture"
+            }
+          },
+          "required": [
+            "texture"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A sampler (`OT_SAMPLER`) in the PC layout.",
+          "properties": {
+            "sampler": {
+              "$ref": "#/$defs/Sampler"
+            }
+          },
+          "required": [
+            "sampler"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A comparison sampler (`OT_SAMPLERCMP`) in the PC layout.",
+          "properties": {
+            "sampler_cmp": {
+              "$ref": "#/$defs/Sampler"
+            }
+          },
+          "required": [
+            "sampler_cmp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rasterizer state (`OT_RASTERIZER`) in the PC layout.",
+          "properties": {
+            "rasterizer": {
+              "$ref": "#/$defs/Rasterizer"
+            }
+          },
+          "required": [
+            "rasterizer"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A kind read as bytes.",
           "properties": {
             "kept": {
@@ -739,10 +816,261 @@
         }
       ]
     },
+    "Pass": {
+      "additionalProperties": false,
+      "description": "The stages and states of an `nDraw::PASS`.",
+      "properties": {
+        "cs_handle": {
+          "description": "`cs_handle`: the compute stage's function.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ds_handle": {
+          "description": "`ds_handle`: the domain stage's function.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gs_handle": {
+          "description": "`gs_handle`: the geometry stage's function.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hs_handle": {
+          "description": "`hs_handle`: the hull stage's function.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ps_handle": {
+          "description": "`ps_handle`: the pixel stage's function.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "states": {
+          "description": "`blend:10`, `rasterizer:10`, `depthstencil:12`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "technique": {
+          "description": "`technique`, 16 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vs_handle": {
+          "description": "`vs_handle`: the vertex stage's function.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vs_handle",
+        "ps_handle",
+        "gs_handle",
+        "hs_handle",
+        "ds_handle",
+        "cs_handle",
+        "states",
+        "technique"
+      ],
+      "type": "object"
+    },
+    "Rasterizer": {
+      "additionalProperties": false,
+      "description": "A rasterizer state: `nDraw::RASTERIZER_DESC` and the object's annotations.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "cull_mode": {
+          "description": "`cull_mode`, 3 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dbias": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "dbias_clamp": {
+          "format": "float",
+          "type": "number"
+        },
+        "dbias_slope": {
+          "format": "float",
+          "type": "number"
+        },
+        "fill_mode": {
+          "description": "`fill_mode`, 3 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "description": "The word's top 21 bits, which no field takes.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "switches": {
+          "$ref": "#/$defs/RasterizerSwitches",
+          "description": "`front_counter`, `dclip_enable`, `scissor_enable`, `msaa_enable` and `aline_enable`, a\nbit each from bit 6, in that order."
+        }
+      },
+      "required": [
+        "fill_mode",
+        "cull_mode",
+        "switches",
+        "reserved",
+        "dbias",
+        "dbias_clamp",
+        "dbias_slope",
+        "annotations"
+      ],
+      "type": "object"
+    },
+    "RasterizerSwitches": {
+      "additionalProperties": false,
+      "description": "A rasterizer state's switches, a bit each.",
+      "properties": {
+        "aline_enable": {
+          "type": "boolean"
+        },
+        "dclip_enable": {
+          "type": "boolean"
+        },
+        "front_counter": {
+          "type": "boolean"
+        },
+        "msaa_enable": {
+          "type": "boolean"
+        },
+        "scissor_enable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "front_counter",
+        "dclip_enable",
+        "scissor_enable",
+        "msaa_enable",
+        "aline_enable"
+      ],
+      "type": "object"
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "Sampler": {
+      "additionalProperties": false,
+      "description": "A sampler or a comparison sampler: `nDraw::SAMPLER_DESC` and the object's annotations.",
+      "properties": {
+        "address_u": {
+          "description": "`address_u`, 3 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "address_v": {
+          "description": "`address_v`, 3 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "address_w": {
+          "description": "`address_w`, 3 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "border_color": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "cmp_func": {
+          "description": "`cmp_func`, 4 bits: an `nDraw::COMPARISON_FUNC`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "description": "`filter`, 8 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lod_bias": {
+          "format": "float",
+          "type": "number"
+        },
+        "lod_max": {
+          "format": "float",
+          "type": "number"
+        },
+        "lod_min": {
+          "format": "float",
+          "type": "number"
+        },
+        "max_aniso": {
+          "description": "`max_aniso`, 5 bits.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "description": "The word's top 6 bits, which no field takes.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filter",
+        "address_u",
+        "address_v",
+        "address_w",
+        "max_aniso",
+        "cmp_func",
+        "reserved",
+        "lod_bias",
+        "lod_min",
+        "lod_max",
+        "border_color",
+        "annotations"
+      ],
+      "type": "object"
     },
     "Shader": {
       "description": "An effect file: `magic`, then `major_version` and `minor_version`, which together select\nits layout.",
@@ -798,6 +1126,113 @@
         }
       ]
     },
+    "Structure": {
+      "additionalProperties": false,
+      "description": "A structure read field by field.",
+      "properties": {
+        "annotations": {
+          "description": "The object's annotations.",
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "rcount": {
+          "description": "`rcount`, 10 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "description": "`size`, 10 bits: the structure's size in 32-bit words.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "size",
+        "rcount",
+        "members",
+        "annotations"
+      ],
+      "type": "object"
+    },
+    "Technique": {
+      "additionalProperties": false,
+      "description": "A technique read field by field.",
+      "properties": {
+        "annotations": {
+          "description": "The object's annotations.",
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "passes": {
+          "items": {
+            "$ref": "#/$defs/TechniquePass"
+          },
+          "type": "array"
+        },
+        "reserved": {
+          "description": "`reserved2`, 15 bits.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "segmentation": {
+          "description": "`segmentation`, 1 bit.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "segmentation",
+        "reserved",
+        "passes",
+        "annotations"
+      ],
+      "type": "object"
+    },
+    "TechniquePass": {
+      "additionalProperties": false,
+      "description": "An `nDraw::PASS`: its stages and states, its name and its annotations.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pass": {
+          "$ref": "#/$defs/Pass"
+        }
+      },
+      "required": [
+        "pass",
+        "annotations"
+      ],
+      "type": "object"
+    },
     "Text": {
       "anyOf": [
         {
@@ -816,6 +1251,48 @@
         }
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "Texture": {
+      "additionalProperties": false,
+      "description": "A texture: its type, the rest of its word, its four floats and the object's annotations.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "type": "array"
+        },
+        "bits": {
+          "description": "The word's top 28 bits, as read.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ttype": {
+          "description": "The word's low 4 bits: an `nDraw::TEXTURE_TYPE` (`TT_2D` 2, `TT_CUBE` 6…).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "values": {
+          "description": "The four floats after the word, as read.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ttype",
+        "bits",
+        "values",
+        "annotations"
+      ],
+      "type": "object"
     },
     "Variable": {
       "additionalProperties": false,
@@ -916,6 +1393,39 @@
         "offset",
         "svalue",
         "annotations"
+      ],
+      "type": "object"
+    },
+    "WriteMask": {
+      "additionalProperties": false,
+      "description": "A render target's written channels: a `wmask` byte, red in bit 0, green in bit 1, blue in\nbit 2 and alpha in bit 3, as the render state the byte sets takes them\n(`D3D11_COLOR_WRITE_ENABLE`).",
+      "properties": {
+        "alpha": {
+          "type": "boolean"
+        },
+        "blue": {
+          "type": "boolean"
+        },
+        "green": {
+          "type": "boolean"
+        },
+        "other": {
+          "description": "Bits 4 to 7, which no channel takes.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "red": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "red",
+        "green",
+        "blue",
+        "alpha",
+        "other"
       ],
       "type": "object"
     }

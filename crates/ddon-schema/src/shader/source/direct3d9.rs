@@ -182,16 +182,15 @@ impl Names<'_> {
     pub(super) fn texture(&self, text: &str) -> Option<Texture> {
         let index = *self.objects.borrow().get(text)?;
         let object = self.effect.object(usize::from(index))?;
-        let ObjectBody::Kept(kept) = &object.body else {
-            return None;
+        let ttype = match &object.body {
+            ObjectBody::Texture(texture) => texture.ttype,
+            ObjectBody::Kept(kept) if object.kind == TEXTURE => *kept.bytes.first()? & 0xf,
+            _ => return None,
         };
-        if object.kind != TEXTURE {
-            return None;
-        }
         Some(Texture {
             index,
             name: object.name.as_ref().map(text_of)?,
-            dimension: Dimension::of(*kept.bytes.first()?)?,
+            dimension: Dimension::of(ttype)?,
         })
     }
 

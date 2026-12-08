@@ -91,7 +91,7 @@ fn effect() -> Shader {
                 ObjectBody::ConstantBuffer(buffer),
             )),
         ],
-        string_pool: POOL.to_vec(),
+        string_pool: shader::pool_texts(POOL).expect("ends in a NUL"),
         fill: 0,
     })
 }
@@ -105,7 +105,8 @@ fn an_effect_file_round_trips_in_both_layouts_with_new_names_added_to_its_pool()
     let pc = round_trip(&model);
     // From a pool with `IATest` alone, each new name is added once, in the order written.
     let mut short = model;
-    short.effect_mut().expect("version 33").string_pool = b"\0IATest\0".to_vec();
+    short.effect_mut().expect("version 33").string_pool =
+        shader::pool_texts(b"\0IATest\0").expect("ends in a NUL");
     assert_eq!(short.write(Layout::Pc), Ok(pc.clone()));
     let read = Shader::read(&pc, Layout::Pc).expect("reads");
     let effect = read.effect().expect("version 33");
@@ -158,7 +159,7 @@ fn an_input_element_refuses_a_value_one_past_its_width(
 fn with_kept() -> (Shader, Vec<u8>) {
     let mut model = effect();
     let effect = model.effect_mut().expect("version 33");
-    effect.string_pool = [POOL, b"FTest\0"].concat();
+    effect.string_pool = shader::pool_texts(&[POOL, b"FTest\0"].concat()).expect("ends in a NUL");
     // Where an empty input layout in its slot starts: after the constant buffer.
     let empty = InputLayout {
         stride: 0,

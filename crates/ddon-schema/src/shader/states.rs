@@ -215,8 +215,8 @@ pub struct BlendDesc {
     pub blend_adest: u8,
     /// `blend_aop`, 7 bits.
     pub blend_aop: u8,
-    /// `wmask`: a render target's written channels, a byte each.
-    pub wmask: [u8; 8],
+    /// `wmask`: each render target's written channels, a byte each.
+    pub wmask: [WriteMask; 8],
 }
 
 impl BlendDesc {
@@ -226,9 +226,9 @@ impl BlendDesc {
         let [a0, a1, a2, a3, b0, b1, b2, b3, ..] = *bytes;
         let first = u32::from_le_bytes([a0, a1, a2, a3]);
         let second = u32::from_le_bytes([b0, b1, b2, b3]);
-        let mut wmask = [0; 8];
         let at = wmask_at(layout);
-        wmask.copy_from_slice(bytes.get(at..at + 8)?);
+        let masks: [u8; 8] = bytes.get(at..at + 8)?.try_into().ok()?;
+        let wmask = masks.map(WriteMask::from_bits);
         let desc = Self {
             atc_enable: bit_field::<u8>(first, 0, 1) != 0,
             blend_enable: bit_field(first, 1, 8),
@@ -293,7 +293,12 @@ impl BlendDesc {
         bytes[..4].copy_from_slice(&first.to_le_bytes());
         bytes[4..8].copy_from_slice(&second.to_le_bytes());
         let at = wmask_at(layout);
-        bytes[at..at + 8].copy_from_slice(&self.wmask);
+        for (byte, mask) in bytes[at..at + 8].iter_mut().zip(self.wmask) {
+            *byte = mask.bits().ok_or(Error::Invalid {
+                what: "wmask",
+                why: "a mask's other bits do not fit their 4",
+            })?;
+        }
         Ok(bytes)
     }
 
@@ -484,5 +489,68 @@ impl Effect {
                     .is_some_and(|name| object_id(name.as_bytes()) == id)
             })
             .ok_or(UNRESOLVED_HANDLE)
+    }
+}
+
+/// A render target's written channels: a `wmask` byte, red in bit 0, green in bit 1, blue in
+/// bit 2 and alpha in bit 3, as the render state the byte sets takes them
+/// (`D3D11_COLOR_WRITE_ENABLE`).
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is one channel's bit of the mask"
+)]
+pub struct WriteMask {
+    pub red: bool,
+    pub green: bool,
+    pub blue: bool,
+    pub alpha: bool,
+    /// Bits 4 to 7, which no channel takes.
+    pub other: u8,
+}
+
+impl WriteMask {
+    /// Every channel written.
+    pub const ALL: Self = Self {
+        red: true,
+        green: true,
+        blue: true,
+        alpha: true,
+        other: 0,
+    };
+
+    /// The mask of the byte `bits`.
+    pub const fn from_bits(bits: u8) -> Self {
+        Self {
+            red: bits & 1 != 0,
+            green: bits & 2 != 0,
+            blue: bits & 4 != 0,
+            alpha: bits & 8 != 0,
+            other: bits >> 4,
+        }
+    }
+
+    /// The byte of the mask, `None` where `other` does not fit its 4 bits.
+    pub fn bits(self) -> Option<u8> {
+        if self.other > 0xf {
+            return None;
+        }
+        let channels = [self.red, self.green, self.blue, self.alpha];
+        let low = (0..)
+            .zip(channels)
+            .fold(0, |bits, (at, set)| bits | (u8::from(set) << at));
+        Some(low | self.other << 4)
+    }
+
+    /// Whether channel `channel` (red 0, green 1, blue 2, alpha 3) is written.
+    pub const fn writes(self, channel: usize) -> bool {
+        match channel {
+            0 => self.red,
+            1 => self.green,
+            2 => self.blue,
+            3 => self.alpha,
+            _ => false,
+        }
     }
 }

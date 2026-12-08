@@ -310,7 +310,7 @@ fn effect(layout: Layout, sequences: &[u32], immediates: &[u32]) -> Effect {
             Some(kept_object("SSPoint", SAMPLER, layout, &[0, 0, 0, 0])),
             Some(buffer("CBView", &[matrix("fViewProj")])),
         ],
-        string_pool: pool(),
+        string_pool: ddon_schema::shader::pool_texts(&pool()).unwrap_or_default(),
         fill: 0,
     }
 }

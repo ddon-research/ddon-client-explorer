@@ -13,7 +13,9 @@ use ddon_client::gui::resources::Texture;
 use ddon_client::gui::sections::Sections;
 use ddon_client::gui::values::Value;
 use ddon_client::gui::{Gui, Screen};
-use ddon_client::shader::{BlendDesc, Effect, Object as StateObject, ObjectBody, Shader};
+use ddon_client::shader::{
+    BlendDesc, Effect, Object as StateObject, ObjectBody, Shader, WriteMask,
+};
 
 const NONE: u32 = u32::MAX;
 
@@ -445,7 +447,7 @@ pub fn blend_alpha_effect() -> Vec<u8> {
         blend_asrc: 1,
         blend_adest: 0,
         blend_aop: 0,
-        wmask: [15; 8],
+        wmask: [WriteMask::ALL; 8],
     };
     Shader::V33(Effect {
         shader_version: 0,
@@ -459,7 +461,7 @@ pub fn blend_alpha_effect() -> Vec<u8> {
             hash: u32::MAX,
             body: ObjectBody::Blend(desc),
         })],
-        string_pool: b"\0BSBlendAlpha\0".to_vec(),
+        string_pool: vec![Text::default(), Text::from("BSBlendAlpha")],
         fill: 0,
     })
     .write(Layout::Pc)
