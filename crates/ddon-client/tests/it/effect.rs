@@ -1,13 +1,12 @@
-//! The effect classes: rEffectList, rEffectAnim and rEffectProvider read, write back, refuse
+//! The effect classes: rEffectAnim and rEffectProvider read, write back, refuse
 //! what their writes would not give back, and keep another version as bytes.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
+use ddon_client::core::{FieldTable, Resource, VersionStatus};
 use ddon_client::effect_anim::{self, Anim, EffectAnim, SeqIndex, SeqPat, Sequence};
-use ddon_client::effect_list::{EffectList, Header};
 use ddon_client::effect_provider::{
     EffectElement, EffectEventParam, EffectIndex, EffectMotSyncParam, EffectProvider, Info,
 };
@@ -20,7 +19,7 @@ use std::fmt::Debug;
 
 /// The model written in each layout reads back as itself, the same bytes in both, and through
 /// JSON; the bytes in the PC layout.
-fn round_trip<T>(model: &T) -> Vec<u8>
+pub(crate) fn round_trip<T>(model: &T) -> Vec<u8>
 where
     T: Resource + PartialEq + Debug + Serialize + DeserializeOwned,
 {
@@ -34,134 +33,13 @@ where
     pc
 }
 
-fn word(bytes: &[u8], at: usize) -> u32 {
+pub(crate) fn word(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }
 
-fn set_word(mut bytes: Vec<u8>, at: usize, value: u32) -> Vec<u8> {
+pub(crate) fn set_word(mut bytes: Vec<u8>, at: usize, value: u32) -> Vec<u8> {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
     bytes
-}
-
-fn header(params: usize) -> Header {
-    Header {
-        base_fps: 30.0,
-        list_num: 2,
-        joint_num: 0xffff,
-        unit_generator_type: 1,
-        unit_move_type: 2,
-        joint_share: 3,
-        header_0415: 0xf,
-        header_1616: 0xabcd,
-        header_3218: 7,
-        header_321c: 8,
-        offsets: [0, 0x10, 0x20, 0x30],
-        params: (0..=250).cycle().take(params).collect(),
-    }
-}
-
-fn list(params: usize) -> EffectList {
-    EffectList::V20120306(header(params))
-}
-
-#[rstest]
-#[case::no_parameters(0)]
-#[case::one_byte(1)]
-#[case::many(0x400)]
-fn an_effect_list_round_trips(#[case] params: usize) {
-    let bytes = round_trip(&list(params));
-    assert_eq!(bytes.len(), 0x30 + params);
-    assert_eq!(
-        list(params).version_status(&ddon_client::Layout::Pc.into()),
-        VersionStatus::Expected
-    );
-}
-
-#[test]
-fn an_effect_list_packs_its_bit_fields() {
-    let bytes = list(2).write(Layout::Pc).expect("writes");
-    let words = [0, 4, 8, 0x10, 0x14, 0x2c].map(|at| word(&bytes, at));
-    assert_eq!(
-        words,
-        [0x004c_4645, 0x2012_0306, 2, 0xffff_0002, 0xabcd_f321, 0x30]
-    );
-}
-
-#[rstest]
-#[case::another_version(
-    |bytes: Vec<u8>| set_word(bytes, 4, 0x2012_0224),
-    Ok(EffectList::Unknown { version: 0x2012_0224, bytes: Rest(vec![]) })
-)]
-#[case::a_short_header(
-    |mut bytes: Vec<u8>| { bytes.truncate(0x2e); bytes },
-    Err(Error::Truncated { what: "rEffectList", at: 0 })
-)]
-#[case::a_size_past_the_end(
-    |bytes: Vec<u8>| set_word(bytes, 8, 5),
-    Err(Error::Truncated { what: "rEffectList", at: 0 })
-)]
-#[case::a_byte_after_the_buffer(
-    |mut bytes: Vec<u8>| { bytes.push(0); bytes },
-    Err(Error::Trailing { at: 0x34, count: 1 })
-)]
-fn an_effect_list_s_other_bytes(
-    #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
-    #[case] expected: Result<EffectList, Error>,
-) {
-    let bytes = list(4).write(Layout::Pc).expect("writes");
-    let spoiled = spoil(bytes);
-    let expected = expected.map(|model| match model {
-        EffectList::Unknown { version, .. } => EffectList::Unknown {
-            version,
-            bytes: Rest(spoiled[8..].to_vec()),
-        },
-        model @ EffectList::V20120306(_) => model,
-    });
-    let read = EffectList::read(&spoiled, Layout::Pc);
-    assert_eq!(read, expected);
-    if let Ok(model) = read {
-        assert_eq!(model.write(Layout::Pc), Ok(spoiled));
-        assert!(matches!(
-            model.version_status(&ddon_client::Layout::Pc.into()),
-            VersionStatus::Uncited(_)
-        ));
-    }
-}
-
-#[rstest]
-#[case::a_type_past_4_bits(|header: &mut Header| header.unit_move_type = 0x10, "UnitMoveType")]
-#[case::reserved_bits_past_4(|header: &mut Header| header.header_0415 = 0x10, "EFLHeader0415")]
-fn an_effect_list_the_header_cannot_hold_is_refused(
-    #[case] spoil: fn(&mut Header),
-    #[case] what: &'static str,
-) {
-    let mut header = header(1);
-    spoil(&mut header);
-    let model = EffectList::V20120306(header);
-    assert_eq!(model.write(Layout::Pc), Err(Error::Overflow { what }));
-}
-
-#[test]
-fn an_effect_list_s_field_table_names_each_bit_field() {
-    let rows = EffectList::field_table(Layout::Pc);
-    let at_0x14: Vec<_> = rows
-        .iter()
-        .filter(|row| row.offset == Some(0x14))
-        .map(|row| (row.name, row.kind, row.width))
-        .collect();
-    assert_eq!(
-        at_0x14,
-        [
-            ("UnitGeneratorType", "u32 : 4", Some(4)),
-            ("UnitMoveType", "u32 : 4", Some(4)),
-            ("JointShare", "u32 : 4", Some(4)),
-            ("EFLHeader0415", "u32 : 4", Some(4)),
-            ("EFLHeader1616", "u32 : 16", Some(4)),
-        ]
-    );
-    let after: Vec<_> = rows.iter().map(|row| (row.name, row.offset)).collect();
-    assert!(after.contains(&("EFLHeader3218", Some(0x18))), "{after:?}");
-    assert!(after.contains(&("mpParamBuff", Some(0x30))), "{after:?}");
 }
 
 fn pat(seed: i16) -> SeqPat {

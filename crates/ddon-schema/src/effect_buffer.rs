@@ -559,6 +559,20 @@ where
     }
 }
 
+/// `nEffect::SimpleCurve`: a curve through four points.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SimpleCurve {
+    /// `mX`: the inner points' x.
+    pub x: Array<F32, 3>,
+    /// `mLoopFlag`.
+    pub loop_flag: u32,
+    /// `mY`.
+    pub y: Array<F32, 4>,
+}
+
 /// `MT_CHAR[64]`: a path to its NUL, the bytes after it zeros.
 #[model]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

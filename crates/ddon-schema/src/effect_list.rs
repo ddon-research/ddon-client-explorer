@@ -10,16 +10,21 @@
 //! `EFLHeader1616`, `EFLHeader3218`, `EFLHeader321c`); the model keeps the file's, so the round
 //! trip gives them back.
 //!
-//! The parameter buffer is kept as its bytes, and the offsets as the header holds them: the
-//! load copies it whole and walks none of it, so no load body states its layout. Its records
-//! are some 75 `EFL_*` structs (`rEffectList.h`), chosen per unit by type codes and linked by
-//! offsets that the effect's run-time code (`cEffect*`, `cParticle*`) follows; decoding them by
-//! fields needs those readers. The PC client loads its files in the PS4 layout, untranslated,
-//! so the two layouts are the same bytes.
+//! The parameter buffer ([`Params`]) holds the index, the joint index and the records, each
+//! at the offset the file gives it ([`index`] states the layout and what is typed). The PC
+//! client loads its files in the PS4 layout, untranslated, so the two layouts are the same
+//! bytes.
 
 use crate::core::model;
 use crate::core::{Bits, FieldTable, Ps4Route, Rest, bit_field, count, pack_bits, resource};
+
+pub mod index;
+pub mod life;
+pub mod moves;
+pub mod records;
+
 use binrw::binrw;
+pub use index::{Heads, Index, Params, ParamsArgs, Placed, Record};
 
 /// An effect list file: `Magic`, then the version that selects its layout.
 #[resource(
@@ -49,18 +54,22 @@ pub enum EffectList {
 pub struct Header {
     #[field(name = "ParamBuffSize", member_offset = 8)]
     #[br(temp)]
-    #[bw(try_calc = count(params.len(), "ParamBuffSize"))]
+    #[bw(try_calc = params.to_bytes(&heads(*unit_move_type, offsets)).and_then(|bytes| count(bytes.len(), "ParamBuffSize")))]
     param_buff_size: u32,
     /// `BaseFps`.
     #[field(name = "BaseFps", member_offset = 0xc)]
     #[serde(with = "crate::float")]
     pub base_fps: f32,
-    /// `ListNum`, the low 16 bits of the word at 0x10.
+    /// `ListNum`, the low 16 bits of the word at 0x10: the index's entries.
     #[field(name = "ListNum", kind = "u32 : 16", member_offset = 0x10)]
-    pub list_num: u16,
-    /// `JointNum`, its high 16 bits.
+    #[br(temp)]
+    #[bw(try_calc = count(params.index.len(), "ListNum"))]
+    list_num: u16,
+    /// `JointNum`, its high 16 bits: the joint index's words.
     #[field(name = "JointNum", kind = "u32 : 16", member_offset = 0x10)]
-    pub joint_num: u16,
+    #[br(temp)]
+    #[bw(try_calc = count(params.joints.len(), "JointNum"))]
+    joint_num: u16,
     #[field(
         bits = "UnitGeneratorType:4, UnitMoveType:4, JointShare:4, EFLHeader0415:4, EFLHeader1616:16",
         member_offset = 0x14
@@ -109,9 +118,17 @@ pub struct Header {
     /// `UnitParamOffset`: offsets into the parameter buffer.
     #[field(name = "UnitParamOffsets", kind = "u32[4]", member_offset = 0x20)]
     pub offsets: [u32; 4],
-    /// `mpParamBuff`, `ParamBuffSize` bytes.
+    /// `mpParamBuff`, `ParamBuffSize` bytes: the index, the joint index and the records.
     #[field(name = "mpParamBuff", kind = "u8[ParamBuffSize]")]
-    #[br(count = param_buff_size)]
-    #[serde(with = "crate::bytes")]
-    pub params: Vec<u8>,
+    #[br(args_raw = ParamsArgs { list_num, joint_num, buff_size: param_buff_size, heads: heads(unit_move_type, &offsets) })]
+    #[bw(args_raw = heads(*unit_move_type, offsets))]
+    pub params: Params,
+}
+
+/// The heads the buffer's offsets are checked with.
+fn heads(unit_move_type: u8, offsets: &[u32; 4]) -> Heads {
+    Heads {
+        unit_move_type,
+        offsets: *offsets,
+    }
 }

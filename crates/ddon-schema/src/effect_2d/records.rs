@@ -4,8 +4,9 @@ use crate::Error;
 use crate::core::model;
 use crate::core::{position, refused};
 use crate::effect_buffer::{
-    Block, Color, F32Key, Keyframes, Named, Path64, RangeF, RangeU16, U32Key, Vector2Key, bit_word,
-    blocks_width, nth, parse_block, place, put_block, read_block, take, width_of, write_block,
+    Block, Color, F32Key, Keyframes, Named, Path64, RangeF, RangeU16, SimpleCurve, U32Key,
+    Vector2Key, bit_word, blocks_width, nth, parse_block, place, put_block, read_block, take,
+    width_of, write_block,
 };
 use crate::tbl2::types::{Array, F32};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
@@ -293,20 +294,6 @@ impl BinWrite for LifeFrame {
         word.write_options(writer, endian, ())?;
         write_block(self.keep_frame_keys.as_ref(), writer, endian)
     }
-}
-
-/// `nEffect::SimpleCurve`: a curve through four points.
-#[binrw]
-#[brw(little)]
-#[model]
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SimpleCurve {
-    /// `mX`: the inner points' x.
-    pub x: Array<F32, 3>,
-    /// `mLoopFlag`.
-    pub loop_flag: u32,
-    /// `mY`.
-    pub y: Array<F32, 4>,
 }
 
 /// `E2D_LIFE_CURVEFRAME`: a particle's life rate along a curve, 0x30 bytes.

@@ -1,6 +1,7 @@
 //! rEffectList's reach census: which bytes of a parameter buffer the typed records reach.
 //!
-//! The walk starts at the index (`ListNum` `EFL_INDEX` entries, 16 bytes each) and the header's
+//! The walk starts at the index (`ListNum` `EFL_INDEX` entries, 16 bytes each), the joint index
+//! (`JointNum` words) and the header's
 //! four head offsets, types each record the index names at its DWARF size
 //! ([`STRUCTS`](super::table::STRUCTS)), and follows the offsets each record holds, from the
 //! record's start: keyframe blocks (`nEffect::KEYFRAME_INDEX`), paths (`EFL_PARAM_RPATH`, 64
@@ -60,6 +61,8 @@ pub(crate) struct Buffer<'a> {
     pub params: &'a [u8],
     /// `ListNum`.
     pub list_num: u16,
+    /// `JointNum`.
+    pub joint_num: u16,
     /// `UnitGeneratorType`.
     pub unit_generator_type: u8,
     /// `UnitMoveType`.
@@ -106,6 +109,13 @@ pub(crate) struct Census {
     /// The unreached bytes after a record that a selector chooses the layout of, by struct, the
     /// selector's value and the length.
     pub after_selected: BTreeMap<(&'static str, u32, usize), usize>,
+    /// The model's bytes: the index, the joint index with its fill, and the typed regions.
+    pub model_typed: usize,
+    /// The model's typed regions, by struct.
+    pub model_records: BTreeMap<String, usize>,
+    /// The model's regions of bytes by place (the struct the walk types there, or the region
+    /// before it): count and bytes.
+    pub model_bytes: BTreeMap<String, (usize, usize)>,
 }
 
 /// What reaches a byte.
@@ -295,8 +305,8 @@ impl Walk<'_> {
     }
 }
 
-/// Walks `buffer` into `census`.
-pub(crate) fn walk(buffer: &Buffer<'_>, census: &mut Census) {
+/// Walks `buffer` into `census`; each record's start and its struct.
+pub(crate) fn walk(buffer: &Buffer<'_>, census: &mut Census) -> BTreeMap<usize, &'static str> {
     let params = buffer.params;
     let mut walk = Walk {
         params,
@@ -312,6 +322,7 @@ pub(crate) fn walk(buffer: &Buffer<'_>, census: &mut Census) {
     walk.keys(census);
     walk.count(census);
     walk.unreached(census, joints_end);
+    walk.records.into_iter().map(|(at, (name, _))| (at, name)).collect()
 }
 
 impl Walk<'_> {
@@ -322,13 +333,14 @@ impl Walk<'_> {
         let index_end = LINE * list;
         self.mark(0, index_end, Reach::Typed);
         self.ends.insert(index_end, "EFL_INDEX[ListNum]");
-        // After the index, `EFL_JOINT_INDEX[ListNum]`: each entry's joint, from the buffer's
-        // start.
-        let joints_end = index_end + 4 * list;
+        // After the index, `EFL_JOINT_INDEX[JointNum]`: each joint's `EFL_JOINT`, from the
+        // buffer's start.
+        let joints = usize::from(buffer.joint_num);
+        let joints_end = index_end + 4 * joints;
         self.mark(index_end, joints_end - index_end, Reach::Typed);
-        self.ends.insert(joints_end, "EFL_JOINT_INDEX[ListNum]");
-        for entry in 0..list {
-            let at = word(params, index_end + 4 * entry).unwrap_or(0) as usize;
+        self.ends.insert(joints_end, "EFL_JOINT_INDEX[JointNum]");
+        for joint in 0..joints {
+            let at = word(params, index_end + 4 * joint).unwrap_or(0) as usize;
             if at >= params.len() {
                 *census.past_end.entry("JointParamOffset").or_default() += 1;
             } else if at != 0 {
