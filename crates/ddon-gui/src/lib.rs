@@ -8,6 +8,7 @@
 //! the cache file and the environment.
 //!
 //! - [`client`]: a client to open, and its index from the cache or the source.
+//! - [`field_map`]: a map as the map screen draws it: its tiles a floor and its spots.
 //! - [`tree`]: the tree's records, filters and rows.
 //! - [`content`]: what the tabs show of a record.
 //! - [`palette`]: the command palette's matches.
@@ -23,6 +24,8 @@
 
 pub mod client;
 pub mod content;
+pub mod field_map;
+mod map2d;
 pub mod model3d;
 pub mod objects;
 mod objects_view;

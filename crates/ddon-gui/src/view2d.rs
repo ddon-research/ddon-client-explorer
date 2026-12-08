@@ -4,7 +4,7 @@
 
 use crate::pick::{self, Choices};
 use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
-use crate::state::State;
+use crate::state::{Flat, State};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
     self, Color32, ColorImage, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
@@ -28,12 +28,14 @@ pub(crate) struct Upload {
     shown: Option<Shown>,
     handle: Option<TextureHandle>,
     count: usize,
+    /// The map's tiles.
+    tiles: crate::map2d::Tiles,
 }
 
 impl Upload {
     /// How many images were uploaded.
     pub(crate) const fn count(&self) -> usize {
-        self.count
+        self.count + self.tiles.count()
     }
 
     /// The texture of `image` as `shown` asks, uploaded where it is not yet.
@@ -61,6 +63,9 @@ impl Upload {
 
 /// The 2D tab.
 pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
+    if state.game.flat == Flat::Map && crate::map2d::tab(state, &mut upload.tiles, ui) {
+        return;
+    }
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;

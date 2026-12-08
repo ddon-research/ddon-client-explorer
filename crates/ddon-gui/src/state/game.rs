@@ -61,7 +61,7 @@ pub struct Game {
     listed: Option<(Kind, String, Arc<Vec<usize>>)>,
     /// The object chosen, by its place in the catalogue.
     pub chosen: Option<usize>,
-    choice: u64,
+    pub(super) choice: u64,
     /// Its files, once found, or why they are not.
     pub files: Option<Result<Files, String>>,
     /// The stage chosen.
@@ -70,6 +70,12 @@ pub struct Game {
     pub stage_refused: Option<String>,
     /// What the 3D tab shows.
     pub viewing: Viewing,
+    /// The map chosen.
+    pub map: Option<super::map::MapView>,
+    /// Why the map chosen is not drawn, where it is not.
+    pub map_refused: Option<String>,
+    /// What the 2D tab shows.
+    pub flat: super::map::Flat,
 }
 
 impl Game {
@@ -142,8 +148,19 @@ impl State {
         self.game.files = None;
         self.game.stage = None;
         self.game.stage_refused = None;
+        self.game.map = None;
+        self.game.map_refused = None;
         let choice = self.game.choice;
         let tree = Arc::clone(&self.tree);
+        if object.kind == Kind::Map {
+            let stages = catalogue
+                .map_stages
+                .get(&object.id)
+                .cloned()
+                .unwrap_or_default();
+            self.plan_map(object.id, stages);
+            return;
+        }
         if object.kind != Kind::Stage {
             self.run(move |sender| {
                 let files = objects::files(&records, &tree, &object);

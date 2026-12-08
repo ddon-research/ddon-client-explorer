@@ -7,7 +7,7 @@
 use crate::objects::{File, Kind};
 use crate::pick;
 use crate::stage_scene;
-use crate::state::{Opening, State, Viewing};
+use crate::state::{Flat, Opening, State, Viewing};
 use ddon_export::stage::Layer;
 use eframe::egui::{self, ScrollArea, TextEdit, Ui};
 
@@ -94,6 +94,9 @@ fn chosen_object(state: &mut State, ui: &mut Ui) {
     ui.strong(object.label());
     if object.kind == Kind::Stage {
         stage_controls(state, ui);
+    }
+    if object.kind == Kind::Map {
+        map_controls(state, ui);
     }
     let mut open = None;
     match &state.game.files {
@@ -226,4 +229,27 @@ fn picked(stage: &crate::state::StageView, ui: &mut Ui) -> Option<usize> {
         })
         .collect();
     file_list(&files, "picked files", ui)
+}
+
+/// The map's floors and marks, and the button that shows it in the 2D tab again.
+fn map_controls(state: &mut State, ui: &mut Ui) {
+    if let Some(why) = &state.game.map_refused {
+        ui.label(format!("Not drawn: {why}"));
+        return;
+    }
+    let Some(map) = &state.game.map else {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label("Planning the map");
+        });
+        return;
+    };
+    ui.label(format!(
+        "{}, {}; drawn in the 2D tab",
+        crate::field_map::counted(map.plan.floors.len(), "floor"),
+        crate::field_map::counted(map.plan.marks.len(), "mark")
+    ));
+    if state.game.flat == Flat::File && ui.button("Show the map in 2D").clicked() {
+        state.view_map();
+    }
 }
