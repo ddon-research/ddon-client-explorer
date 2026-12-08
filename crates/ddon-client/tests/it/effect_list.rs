@@ -40,22 +40,24 @@ fn typed(code: u32, offset: u32) -> u32 {
 }
 
 /// A buffer of two units and a joint. Both units share the generator (0x30, whose boundary is
-/// at 0x230), the particle (0xf0, its culling at 0x130) and the life (0x160); the second unit
-/// moves by `EFL_MOVE_ADD` (0x170). The joint (0x1c0) names a keyframe block (0x260).
+/// at 0x230), the particle (0xf0, an `EFL_PARTICLE_HIT` whose level correction is at 0x140) and
+/// the life (0x160); the second unit moves by `EFL_MOVE_ADD` (0x170). The joint (0x1c0) and
+/// the level correction, from the particle's start, name a keyframe block (0x260).
 fn buffer() -> Vec<u8> {
     let mut bytes = vec![0u8; 0x270];
     for (at, value) in [
         (0x00, typed(0, 0x30)),
-        (0x04, typed(0, 0xf0)),
+        (0x04, typed(11, 0xf0)),
         (0x08, typed(0x11, 0x160)),
         (0x0c, 0),
         (0x10, typed(0, 0x30)),
-        (0x14, typed(0, 0xf0)),
+        (0x14, typed(11, 0xf0)),
         (0x18, typed(0x11, 0x160)),
         (0x1c, typed(1, 0x170)),
         (0x20, 0x1c0),
         (0x30 + 0xbc, 0x200 << 16),
-        (0xf0 + 0x3c, 0x40 << 16),
+        (0xf0 + 0x3c, 0x50),
+        (0x140 + 0x1c, 0x170),
         (0x1c0 + 0x68, 0xa0),
         (0x260, 1),
     ] {
@@ -103,8 +105,8 @@ fn an_effect_list_types_its_records_where_they_are() {
     assert_eq!(header.params.joints, [0x1c0]);
     let expected = [
         (0x30, "Generator"),
-        (0xf0, "64 bytes"),
-        (0x130, "Culling"),
+        (0xf0, "ParticleHit"),
+        (0x140, "LevelCorrection"),
         (0x160, "LifeFrame"),
         (0x170, "MoveAdd"),
         (0x1c0, "Joint"),
@@ -292,4 +294,89 @@ fn an_effect_list_s_field_table_names_each_bit_field() {
     let after: Vec<_> = rows.iter().map(|row| (row.name, row.offset)).collect();
     assert!(after.contains(&("EFLHeader3218", Some(0x18))), "{after:?}");
     assert!(after.contains(&("mpParamBuff", Some(0x30))), "{after:?}");
+}
+
+/// A buffer whose two units share one particle of type `code` at 0x30, `len` bytes long, with
+/// the bytes `set` gives it.
+fn particle_buffer(code: u32, len: usize, set: &[(usize, u8)]) -> Vec<u8> {
+    let mut bytes = vec![0u8; len];
+    bytes = set_word(bytes, 0x04, typed(code, 0x30));
+    bytes = set_word(bytes, 0x14, typed(code, 0x30));
+    for (at, value) in set {
+        bytes[0x30 + at] = *value;
+    }
+    bytes
+}
+
+#[rstest]
+#[case::a_lens_flare_and_its_elements(
+    particle_buffer(7, 0x190, &[(0x40, 2)]),
+    &[(0x30, "ParticleLensFlare"), (0x150, "LensFlareParam"), (0x170, "LensFlareParam")]
+)]
+#[case::a_fixed_line_and_its_offsets(
+    particle_buffer(4, 0x110, &[(0x50, 1), (0x51, 1)]),
+    &[(0x30, "ParticleLine"), (0x90, "LineFix"), (0x100, "LineOfs")]
+)]
+#[case::a_line_of_length(
+    particle_buffer(4, 0xe0, &[(0x50, 4)]),
+    &[(0x30, "ParticleLine"), (0x90, "LineLength")]
+)]
+#[case::a_cloth_line_kept_as_bytes(
+    particle_buffer(14, 0x150, &[(0x50, 5)]),
+    &[(0x30, "ParticleLine"), (0x90, "192 bytes")]
+)]
+#[case::a_bloom_filter(particle_buffer(9, 0xb0, &[(0x40, 3)]), &[(0x30, "ParticleBloomFilter")])]
+#[case::a_filter_of_no_struct(particle_buffer(9, 0x90, &[(0x40, 4)]), &[(0x30, "96 bytes")])]
+#[case::a_spot_light(particle_buffer(10, 0x100, &[(0x45, 1)]), &[(0x30, "ParticleSpotLight")])]
+#[case::a_point_light(particle_buffer(10, 0xb0, &[]), &[(0x30, "ParticleLight")])]
+#[case::a_particle_past_the_buffer(particle_buffer(0, 0x80, &[]), &[(0x30, "80 bytes")])]
+fn an_effect_list_types_a_particle_by_its_selectors(
+    #[case] params: Vec<u8>,
+    #[case] expected: &[(u32, &str)],
+) {
+    let header = header(&params);
+    let expected: Vec<_> = expected
+        .iter()
+        .map(|(at, name)| (*at, (*name).to_owned()))
+        .collect();
+    assert_eq!(regions(&header), expected);
+    assert_eq!(
+        EffectList::V20120306(header).write(Layout::Pc),
+        Ok(file(&params))
+    );
+}
+
+#[rstest]
+#[case::more_lens_flare_elements(
+    particle_buffer(7, 0x190, &[(0x40, 2)]),
+    |header: &mut Header| {
+        if let Record::ParticleLensFlare(flare) = &mut header.params.records[0].record {
+            flare.word_40.lens_flare_num = 3;
+        }
+    },
+    "LensFlareNum"
+)]
+#[case::another_line_type(
+    particle_buffer(4, 0xe0, &[(0x50, 4)]),
+    |header: &mut Header| {
+        if let Record::ParticleLine(line) = &mut header.params.records[0].record {
+            line.word_50.line_type = 2;
+        }
+    },
+    "LineType"
+)]
+fn an_effect_list_refuses_a_selector_its_regions_do_not_hold(
+    #[case] params: Vec<u8>,
+    #[case] spoil: fn(&mut Header),
+    #[case] what: &'static str,
+) {
+    let mut header = header(&params);
+    spoil(&mut header);
+    assert_eq!(
+        EffectList::V20120306(header).write(Layout::Pc),
+        Err(Error::Invalid {
+            what,
+            why: "it names no region's start, or a region of another struct"
+        })
+    );
 }
