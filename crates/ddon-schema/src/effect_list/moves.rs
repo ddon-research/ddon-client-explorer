@@ -2,7 +2,7 @@
 //! `EFL_MOVE_COMMON` for `MOVE_TYPE_NONE` with an offset, and each struct extending the one
 //! before it as its `base`.
 
-use super::index::{Kind, Ref, Target};
+use super::index::{KeyKind, Kind, Ref, Target};
 use crate::core::model;
 use crate::effect_buffer::{Path64, RangeF, RangeU16, bit_word};
 use crate::tbl2::types::{Array, F32};
@@ -130,14 +130,26 @@ impl MoveAdd {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
     ];
 }
@@ -165,14 +177,26 @@ impl MoveMul {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
     ];
 }
@@ -238,14 +262,26 @@ impl MoveSpin {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
     ];
 }
@@ -334,21 +370,33 @@ impl MovePathStrip {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
         Ref::new(
             "KeyframeReleaseFrameParamOffset",
             0x40,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::U32),
         ),
     ];
 }
@@ -438,6 +486,42 @@ pub struct Chain {
 impl Chain {
     /// The struct's width.
     pub const WIDTH: usize = 0x90;
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &[Ref] = &[
+        Ref::new(
+            "KeyframeLengthParamOffset",
+            0x84,
+            0,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeBlendRateParamOffset",
+            0x84,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x88,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
+        Ref::new(
+            "KeyframeBlendRotParamOffset",
+            0x8c,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        )
+        .on_particle(),
+    ];
 }
 
 bit_word! {
@@ -479,21 +563,33 @@ impl MovePathChain {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
         Ref::new(
             "KeyframeReleaseFrameParamOffset",
             0x40,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::U32),
         ),
     ];
 }
@@ -523,23 +619,41 @@ impl MovePathKeyframe {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
         Ref::new(
             "KeyframeReleaseFrameParamOffset",
             0x40,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::U32),
         ),
-        Ref::new("KeyframeOfsParamOffset", 0x70, 0, 32, Target::Keyframes),
+        Ref::new(
+            "KeyframeOfsParamOffset",
+            0x70,
+            0,
+            32,
+            Target::Keyframes(KeyKind::Vector3),
+        ),
     ];
 }
 
@@ -566,21 +680,33 @@ impl MovePathLine {
     /// The offsets it holds, from its start.
     pub(super) const REFS: &[Ref] = &[
         Ref::new("CollParamOffset", 0x4, 16, 16, Target::Record(Kind::Coll)),
-        Ref::new("KeyframeRotParamOffset", 0x38, 0, 16, Target::Keyframes),
-        Ref::new("KeyframeSpeedParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeRotParamOffset",
+            0x38,
+            0,
+            16,
+            Target::Keyframes(KeyKind::MoveRot),
+        ),
+        Ref::new(
+            "KeyframeSpeedParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "KeyframeFallSpeedParamOffset",
             0x3c,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
         Ref::new(
             "KeyframeReleaseFrameParamOffset",
             0x40,
             16,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::U32),
         ),
     ];
 }

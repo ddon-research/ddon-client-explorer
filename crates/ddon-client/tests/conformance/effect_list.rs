@@ -45,7 +45,7 @@ fn census_of(bytes: &[u8], census: &mut Census) -> bool {
     for (n, placed) in records.iter().enumerate() {
         let start = placed.offset as usize;
         let end = records.get(n + 1).map_or(params.len(), |next| next.offset as usize);
-        let name = if let Record::Bytes { .. } = &placed.record {
+        let name = if let Record::Unknown { .. } = &placed.record {
             let place = walked
                 .get(&start)
                 .map_or_else(|| format!("after {before}"), |name| (*name).to_owned());
@@ -156,4 +156,6 @@ fn every_effect_list_buffer_is_walked_by_its_records() {
     report("archive entries", &entries);
     assert_eq!(loose.files, 17_181);
     assert_eq!(entries.files, 17_181);
+    assert_eq!(loose.model_typed, loose.bytes);
+    assert_eq!(entries.model_typed, entries.bytes);
 }

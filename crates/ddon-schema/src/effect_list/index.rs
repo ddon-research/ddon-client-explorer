@@ -108,13 +108,48 @@ pub struct Placed {
     pub record: Record,
 }
 
+/// A keyframe evaluator's key type (`nEffect::calcKeyframe*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum KeyKind {
+    /// `calcKeyframeU32`.
+    U32,
+    /// `calcKeyframeF32`.
+    F32,
+    /// `calcKeyframeColor`.
+    Color,
+    /// `calcKeyframeVector3`.
+    Vector3,
+    /// `calcKeyframeFixAngleVector3` when `MoveCommon::move_option_flag` has `FixAngleFlag` (bit 8),
+    /// else `calcKeyframeVector3`.
+    MoveRot,
+}
+
+impl KeyKind {
+    /// The keyframe record kind for this reference on `record`.
+    fn record(self, record: &[u8]) -> Kind {
+        match self {
+            Self::U32 => Kind::KeyframesU32,
+            Self::F32 => Kind::KeyframesF32,
+            Self::Color => Kind::KeyframesColor,
+            Self::Vector3 => Kind::KeyframesVector3,
+            Self::MoveRot => {
+                if record.get(1).is_some_and(|byte| byte & 1 != 0) {
+                    Kind::KeyframesFixAngleVector3
+                } else {
+                    Kind::KeyframesVector3
+                }
+            }
+        }
+    }
+}
+
 /// What a reference names: a struct, or bytes with no struct here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Target {
     /// A record of the kind.
     Record(Kind),
     /// A keyframe block (`nEffect::KEYFRAME_INDEX` and its keys).
-    Keyframes,
+    Keyframes(KeyKind),
 }
 
 /// Where an offset counts from.
@@ -278,9 +313,15 @@ const PARTICLE_COMMON: (usize, &[Ref]) = (
             0x38,
             0,
             16,
-            Target::Keyframes,
+            Target::Keyframes(KeyKind::F32),
         ),
-        Ref::new("KeyframeScaleParamOffset", 0x38, 16, 16, Target::Keyframes),
+        Ref::new(
+            "KeyframeScaleParamOffset",
+            0x38,
+            16,
+            16,
+            Target::Keyframes(KeyKind::F32),
+        ),
         Ref::new(
             "LevelCorrectionParamOffset",
             0x3c,
@@ -458,6 +499,9 @@ fn record_claims(
     origin: u64,
     bytes: &[u8],
 ) -> Vec<Claim> {
+    if refs.is_empty() {
+        return Vec::new();
+    }
     let Some(record) = bytes.get(start..start + width) else {
         return Vec::new();
     };
@@ -473,7 +517,7 @@ fn record_claims(
                 what: r.field,
                 names: match r.target {
                     Target::Record(kind) => Names::Record(kind),
-                    Target::Keyframes => Names::Bytes,
+                    Target::Keyframes(key) => Names::Record(key.record(record)),
                 },
                 origin,
             })
@@ -539,21 +583,27 @@ impl Placement {
         // A place every reference names as one struct, inside the records.
         let mut typed: BTreeMap<usize, Kind> = named
             .iter()
-            .filter_map(|(at, kinds)| match kinds.iter().collect::<Vec<_>>()[..] {
-                [Names::Record(kind)] if *at >= start && at + kind.width() <= len => {
-                    Some((*at, *kind))
-                }
+            .filter_map(|(&at, kinds)| match kinds.iter().collect::<Vec<_>>()[..] {
+                [Names::Record(kind)] if at >= start => bytes
+                    .get(at..)
+                    .and_then(|rest| kind.span(rest))
+                    .map(|_| (at, *kind)),
                 _ => None,
             })
             .collect();
         // Records that overlap another, or hold a named place inside them, or whose offsets
         // name a place outside the records, stay bytes.
-        let spans: Vec<(usize, usize)> =
-            typed.iter().map(|(at, k)| (*at, at + k.width())).collect();
+        let spans: Vec<(usize, usize)> = typed
+            .iter()
+            .filter_map(|(&at, &kind)| kind.span(&bytes[at..]).map(|width| (at, at + width)))
+            .collect();
         let dropped: BTreeSet<usize> = typed
             .iter()
             .filter(|&(&at, &kind)| {
-                let end = at + kind.width();
+                let Some(width) = kind.span(&bytes[at..]) else {
+                    return true;
+                };
+                let end = at + width;
                 let overlaps = spans
                     .iter()
                     .any(|&(other, other_end)| other != at && other < end && at < other_end);
@@ -590,9 +640,11 @@ impl Placement {
             .copied()
             .filter(|at| (start..len).contains(at))
             .collect();
-        for (at, kind) in &self.typed {
-            points.insert(*at);
-            points.insert(at + kind.width());
+        for (&at, &kind) in &self.typed {
+            if let Some(width) = kind.span(&bytes[at..]) {
+                points.insert(at);
+                points.insert(at + width);
+            }
         }
         points.insert(start);
         points.insert(len);
@@ -608,7 +660,7 @@ impl Placement {
                     .typed
                     .get(&from)
                     .and_then(|kind| kind.parse(&bytes[from..to]))
-                    .unwrap_or_else(|| Record::Bytes {
+                    .unwrap_or_else(|| Record::Unknown {
                         bytes: bytes[from..to].to_vec(),
                     });
                 Some(Placed {

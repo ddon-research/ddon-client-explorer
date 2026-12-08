@@ -123,6 +123,18 @@ bit_word! {
     }
 }
 
+/// `MtRange`: a value `s` and the random range `r` added to it.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Range {
+    /// `s`.
+    pub s: i32,
+    /// `r`.
+    pub r: u32,
+}
+
 bit_word! {
     /// `MtRangeU16`: a value `s` and the random range `r` added to it.
     pub struct RangeU16 {
@@ -448,6 +460,18 @@ pub struct Vector3Key {
     pub param: Array<RangeF, 3>,
 }
 
+/// `nEffect::KEYFRAME_VECTOR3` with fixed-point angles: a key of `calcKeyframeFixAngleVector3`.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FixAngleVector3Key {
+    /// `Frame`.
+    pub frame: u32,
+    /// `Param`.
+    pub param: Array<Range, 3>,
+}
+
 impl Key for U32Key {
     const WIDTH: usize = 8;
 }
@@ -465,6 +489,10 @@ impl Key for Vector2Key {
 }
 
 impl Key for Vector3Key {
+    const WIDTH: usize = 28;
+}
+
+impl Key for FixAngleVector3Key {
     const WIDTH: usize = 28;
 }
 

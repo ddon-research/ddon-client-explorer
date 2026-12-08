@@ -15,14 +15,12 @@
 //!   `EFL_PARAM_LINE_FIX` and its `LineOfsNum` offsets (`getLineOfs`, the struct's end, as
 //!   `cParticleGenerator::calcParticleLineFixOfs` reads them), `LINE_TYPE_FIX_END` an
 //!   `EFL_PARAM_LINE_FIX_END`, `LINE_TYPE_CHAIN` an `EFL_PARAM_CHAIN`, `LINE_TYPE_LENGTH` an
-//!   `EFL_PARAM_LINE_LENGTH` and `LINE_TYPE_ZIGZAG` an `EFL_PARAM_LINE_ZIGZAG`;
-//! - `FilterType`, which selects the filter's whole struct (above).
-//!
-//! `LINE_TYPE_CLOTH`'s parameters stay as read: its `ClothType` selects one of four cloth
-//! structs this module does not hold.
-
-use crate::core::model;
-use binrw::binrw;
+//!   `EFL_PARAM_LINE_LENGTH`, `LINE_TYPE_CLOTH` (`ClothType` selecting `EFL_PARAM_CLOTH_CHAIN`,
+//!   `EFL_PARAM_CLOTH_CURVE`, `EFL_PARAM_CLOTH_ZIGZAG` or `EFL_PARAM_CLOTH_STRAIGHT`) and
+//!   `LINE_TYPE_ZIGZAG` an `EFL_PARAM_LINE_ZIGZAG`;
+//! - `FilterType`, which selects the filter's whole struct (above);
+//! - `EFL_PARTICLE_MODEL`'s `SubTexScrollNum` `EFL_PARAM_TEX_SCROLL_BASE` structs from
+//!   `SubTexScrollParamOffset` (`cParticleGeneratorModel::initParticleModelTexScroll`).
 
 pub mod billboards;
 pub mod common;
@@ -32,18 +30,7 @@ pub mod polygons;
 pub mod screen;
 
 use super::index::{Claim, Kind, Names};
-
-/// `MtRange`: a value `s` and the random range `r` added to it.
-#[binrw]
-#[brw(little)]
-#[model]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Range {
-    /// `s`.
-    pub s: i32,
-    /// `r`.
-    pub r: u32,
-}
+pub use crate::effect_buffer::Range;
 
 impl Kind {
     /// Whether the struct is a particle's: its particle offsets count from its own start.
@@ -144,6 +131,29 @@ fn line_word(kind: Kind) -> Option<usize> {
     }
 }
 
+/// A line's `ClothType` selector (`EFL_PARTICLE_LINE::word_50`, `EFL_PARTICLE_TEXLINE::word_170`,
+/// `EFL_PARTICLE_POLYLINE::word_174`).
+fn cloth_type(kind: Kind, bytes: &[u8], at: usize) -> Option<Kind> {
+    let code = match kind {
+        Kind::ParticleLine => byte(bytes, at + 0x53) >> 4,
+        Kind::ParticleTexline => byte(bytes, at + 0x173) >> 4,
+        Kind::ParticlePolyline => byte(bytes, at + 0x175) & 0xf,
+        _ => return None,
+    };
+    Some(match code {
+        0 => Kind::ClothChain,
+        1 => Kind::ClothCurve,
+        2 => Kind::ClothZigzag,
+        3 => Kind::ClothStraight,
+        _ => return None,
+    })
+}
+
+/// `EFL_PARTICLE_MODEL`'s `SubTexScrollParamOffset` (0x136, `u16`) and `SubTexScrollNum` (low 4 bits
+/// at 0x13b).
+const MODEL_SUB_TEX_SCROLL_OFFSET: usize = 0x136;
+const MODEL_SUB_TEX_SCROLL_NUM: usize = 0x13b;
+
 /// The places the selectors of the particle `kind` at `at` name right after it, each with the
 /// particle as its origin.
 pub(super) fn tails(kind: Kind, at: usize, bytes: &[u8]) -> Vec<Claim> {
@@ -154,6 +164,27 @@ pub(super) fn tails(kind: Kind, at: usize, bytes: &[u8]) -> Vec<Claim> {
         names: Names::Record(tail),
         origin: at as u64,
     };
+    if kind == Kind::ParticleModel {
+        let offset = u16::from_le_bytes([
+            byte(bytes, at + MODEL_SUB_TEX_SCROLL_OFFSET),
+            byte(bytes, at + MODEL_SUB_TEX_SCROLL_OFFSET + 1),
+        ]);
+        if offset == 0 {
+            return Vec::new();
+        }
+        let start = at + usize::from(offset);
+        let width = Kind::TexScrollBase.width();
+        let count = usize::from(byte(bytes, at + MODEL_SUB_TEX_SCROLL_NUM) & 0xf);
+        return (0..count)
+            .map(|n| {
+                claim(
+                    start + width * n,
+                    "SubTexScrollParamOffset",
+                    Kind::TexScrollBase,
+                )
+            })
+            .collect();
+    }
     if kind == Kind::ParticleLensFlare {
         let width = Kind::LensFlareParam.width();
         return (0..usize::from(byte(bytes, at + LENS_FLARE_NUM)))
@@ -163,15 +194,21 @@ pub(super) fn tails(kind: Kind, at: usize, bytes: &[u8]) -> Vec<Claim> {
     let Some(word) = line_word(kind) else {
         return Vec::new();
     };
-    let tail = match byte(bytes, at + word) {
-        1 => Kind::LineFix,
-        2 => Kind::LineFixEnd,
-        3 => Kind::Chain,
-        4 => Kind::LineLength,
-        6 => Kind::LineZigzag,
+    let (what, tail) = match byte(bytes, at + word) {
+        1 => ("LineType", Kind::LineFix),
+        2 => ("LineType", Kind::LineFixEnd),
+        3 => ("LineType", Kind::Chain),
+        4 => ("LineType", Kind::LineLength),
+        5 => {
+            let Some(cloth) = cloth_type(kind, bytes, at) else {
+                return Vec::new();
+            };
+            ("ClothType", cloth)
+        }
+        6 => ("LineType", Kind::LineZigzag),
         _ => return Vec::new(),
     };
-    let mut claims = vec![claim(end, "LineType", tail)];
+    let mut claims = vec![claim(end, what, tail)];
     if tail == Kind::LineFix {
         let offsets = end + tail.width();
         let width = Kind::LineOfs.width();

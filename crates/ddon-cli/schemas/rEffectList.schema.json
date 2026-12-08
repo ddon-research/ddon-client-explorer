@@ -385,6 +385,332 @@
       ],
       "type": "object"
     },
+    "ClothChain": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_CHAIN`, 0xc0 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Chain",
+          "description": "`EFL_PARAM_CHAIN`, the struct this one extends."
+        },
+        "const_off_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`ConstOffFrame`."
+        },
+        "dist_conv_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`DistConvFrame`."
+        },
+        "dist_expansion": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`DistExpansion`."
+        },
+        "sub_range": {
+          "description": "`SubRange`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sub_range_type": {
+          "description": "`SubRangeType`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_bc": {
+          "$ref": "#/$defs/ClothChainWordbc",
+          "description": "`SubRangeDivideNum`, `ClothOptionFlag` and `ParamClothChain08bf`."
+        }
+      },
+      "required": [
+        "base",
+        "const_off_frame",
+        "dist_conv_frame",
+        "dist_expansion",
+        "sub_range",
+        "sub_range_type",
+        "word_bc"
+      ],
+      "type": "object"
+    },
+    "ClothChainWordbc": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_CHAIN`'s word at 0xbc: `SubRangeDivideNum`, `ClothOptionFlag` and `ParamClothChain08bf`.",
+      "properties": {
+        "cloth_option_flag": {
+          "description": "`ClothOptionFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_cloth_chain_08bf": {
+          "description": "`ParamClothChain08bf`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_range_divide_num": {
+          "description": "`SubRangeDivideNum`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sub_range_divide_num",
+        "cloth_option_flag",
+        "param_cloth_chain_08bf"
+      ],
+      "type": "object"
+    },
+    "ClothCurve": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_CURVE`, 0x70 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/ClothStraight",
+          "description": "`EFL_PARAM_CLOTH_STRAIGHT`, the struct this one extends."
+        },
+        "curve_coef": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`CurveCoef`."
+        },
+        "keyframe_rot_param_offset": {
+          "description": "`KeyframeRotParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_line_fix_326c": {
+          "description": "`ParamLineFix326c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot": {
+          "description": "`Rot`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rot_add": {
+          "description": "`RotAdd`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rot_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`RotAddCoef`."
+        },
+        "vertex_amp_curve": {
+          "$ref": "#/$defs/EaseCurve",
+          "description": "`VertexAmpCurve`."
+        },
+        "word_50": {
+          "$ref": "#/$defs/ClothCurveWord50",
+          "description": "`RotAxisType`, `RotOrder`, `DirAxisType`, `CurveType` and `CurveOptionFlag`."
+        }
+      },
+      "required": [
+        "base",
+        "rot",
+        "rot_add",
+        "word_50",
+        "keyframe_rot_param_offset",
+        "curve_coef",
+        "vertex_amp_curve",
+        "rot_add_coef",
+        "param_line_fix_326c"
+      ],
+      "type": "object"
+    },
+    "ClothCurveWord50": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_CURVE`'s word at 0x50: `RotAxisType`, `RotOrder`, `DirAxisType`, `CurveType` and `CurveOptionFlag`.",
+      "properties": {
+        "curve_option_flag": {
+          "description": "`CurveOptionFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "curve_type": {
+          "description": "`CurveType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dir_axis_type": {
+          "description": "`DirAxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_axis_type": {
+          "description": "`RotAxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_order": {
+          "description": "`RotOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rot_axis_type",
+        "rot_order",
+        "dir_axis_type",
+        "curve_type",
+        "curve_option_flag"
+      ],
+      "type": "object"
+    },
+    "ClothStraight": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_STRAIGHT`, 0x20 bytes.",
+      "properties": {
+        "sub_range": {
+          "description": "`SubRange`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sub_range_type": {
+          "description": "`SubRangeType`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_1c": {
+          "$ref": "#/$defs/ClothStraightWord1c",
+          "description": "`SubRangeDivideNum` and `ParamClothStraight161e`."
+        }
+      },
+      "required": [
+        "sub_range",
+        "sub_range_type",
+        "word_1c"
+      ],
+      "type": "object"
+    },
+    "ClothStraightWord1c": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_STRAIGHT`'s word at 0x1c: `SubRangeDivideNum` and `ParamClothStraight161e`.",
+      "properties": {
+        "param_cloth_straight_161e": {
+          "description": "`ParamClothStraight161e`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_range_divide_num": {
+          "description": "`SubRangeDivideNum`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sub_range_divide_num",
+        "param_cloth_straight_161e"
+      ],
+      "type": "object"
+    },
+    "ClothZigzag": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CLOTH_ZIGZAG`, 0xc0 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/ClothCurve",
+          "description": "`EFL_PARAM_CLOTH_CURVE`, the struct this one extends."
+        },
+        "keyframe_model_scale_param_offset": {
+          "description": "`KeyframeModelScaleParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model_scale": {
+          "description": "`ModelScale`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "model_scale_add": {
+          "description": "`ModelScaleAdd`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "vertex_amplitude_x": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`VertexAmplitudeX`."
+        },
+        "vertex_amplitude_y": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`VertexAmplitudeY`."
+        },
+        "vertex_amplitude_z": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`VertexAmplitudeZ`."
+        },
+        "vertex_update_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`VertexUpdateFrame`."
+        }
+      },
+      "required": [
+        "base",
+        "vertex_amplitude_x",
+        "vertex_amplitude_y",
+        "vertex_amplitude_z",
+        "vertex_update_frame",
+        "keyframe_model_scale_param_offset",
+        "model_scale",
+        "model_scale_add"
+      ],
+      "type": "object"
+    },
     "Coll": {
       "additionalProperties": false,
       "description": "`EFL_PARAM_COLL`, 0x30 bytes.",
@@ -578,6 +904,32 @@
         "g",
         "b",
         "a"
+      ],
+      "type": "object"
+    },
+    "ColorKey": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_COLOR`: a key of `calcKeyframeColor`, a colour and the colour its\nrandom rate blends to.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "description": "`Param`.",
+          "items": {
+            "$ref": "#/$defs/Color"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "param"
       ],
       "type": "object"
     },
@@ -839,6 +1191,53 @@
           "type": "object"
         }
       ]
+    },
+    "F32Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_F32`: a key of `calcKeyframeF32`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Param`."
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
+    },
+    "FixAngleVector3Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_VECTOR3` with fixed-point angles: a key of `calcKeyframeFixAngleVector3`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "description": "`Param`.",
+          "items": {
+            "$ref": "#/$defs/Range"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
     },
     "Generator": {
       "additionalProperties": false,
@@ -1950,6 +2349,189 @@
       "required": [
         "keyframe_angle_param_offset",
         "angle_range_param_offset"
+      ],
+      "type": "object"
+    },
+    "KeyframeFlags": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_INDEX` after `KeyframeNum`, which the writer computes from the keys.",
+      "properties": {
+        "fix_angle_flag": {
+          "description": "`FixAngleFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "init_only_flag": {
+          "description": "`InitOnlyFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inp_type": {
+          "description": "`InpType`: linear, Hermite, spline or stepped between keys.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_flag": {
+          "description": "`LoopFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ref_type": {
+          "description": "`RefType`: the timer the keys' frames count.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_0601": {
+          "description": "`Reserved0601`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_0802": {
+          "description": "`Reserved0802`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "single_param_flag": {
+          "description": "`SingleParamFlag`: a colour key's second colour is not read.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fix_angle_flag",
+        "single_param_flag",
+        "reserved_0601",
+        "reserved_0802",
+        "ref_type",
+        "inp_type",
+        "loop_flag",
+        "init_only_flag"
+      ],
+      "type": "object"
+    },
+    "Keyframes": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/U32Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes2": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/F32Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes3": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/ColorKey"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes4": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/Vector3Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "Keyframes5": {
+      "additionalProperties": false,
+      "description": "A keyframe block: `nEffect::KEYFRAME_INDEX` and its `KeyframeNum` keys.",
+      "properties": {
+        "flags": {
+          "$ref": "#/$defs/KeyframeFlags",
+          "description": "The index's fields after `KeyframeNum`."
+        },
+        "keys": {
+          "description": "The keys, `KeyframeNum` of them.",
+          "items": {
+            "$ref": "#/$defs/FixAngleVector3Key"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "flags",
+        "keys"
       ],
       "type": "object"
     },
@@ -10041,9 +10623,126 @@
         },
         {
           "additionalProperties": false,
-          "description": "Bytes no struct here reaches, kept as read.",
+          "description": "`EFL_PARAM_CLOTH_STRAIGHT`: `LINE_TYPE_CLOTH` `ClothType` 3 parameters.",
           "properties": {
-            "Bytes": {
+            "ClothStraight": {
+              "$ref": "#/$defs/ClothStraight"
+            }
+          },
+          "required": [
+            "ClothStraight"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_CURVE`: `LINE_TYPE_CLOTH` `ClothType` 1 parameters.",
+          "properties": {
+            "ClothCurve": {
+              "$ref": "#/$defs/ClothCurve"
+            }
+          },
+          "required": [
+            "ClothCurve"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_ZIGZAG`: `LINE_TYPE_CLOTH` `ClothType` 2 parameters.",
+          "properties": {
+            "ClothZigzag": {
+              "$ref": "#/$defs/ClothZigzag"
+            }
+          },
+          "required": [
+            "ClothZigzag"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_CHAIN`: `LINE_TYPE_CLOTH` `ClothType` 0 parameters.",
+          "properties": {
+            "ClothChain": {
+              "$ref": "#/$defs/ClothChain"
+            }
+          },
+          "required": [
+            "ClothChain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`nEffect::KEYFRAME_INDEX` with [`U32Key`] keys (`calcKeyframeU32`).",
+          "properties": {
+            "KeyframesU32": {
+              "$ref": "#/$defs/Keyframes"
+            }
+          },
+          "required": [
+            "KeyframesU32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`nEffect::KEYFRAME_INDEX` with [`F32Key`] keys (`calcKeyframeF32`).",
+          "properties": {
+            "KeyframesF32": {
+              "$ref": "#/$defs/Keyframes2"
+            }
+          },
+          "required": [
+            "KeyframesF32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`nEffect::KEYFRAME_INDEX` with [`ColorKey`] keys (`calcKeyframeColor`).",
+          "properties": {
+            "KeyframesColor": {
+              "$ref": "#/$defs/Keyframes3"
+            }
+          },
+          "required": [
+            "KeyframesColor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`nEffect::KEYFRAME_INDEX` with [`Vector3Key`] keys (`calcKeyframeVector3`).",
+          "properties": {
+            "KeyframesVector3": {
+              "$ref": "#/$defs/Keyframes4"
+            }
+          },
+          "required": [
+            "KeyframesVector3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`nEffect::KEYFRAME_INDEX` with [`FixAngleVector3Key`] keys (`calcKeyframeFixAngleVector3`).",
+          "properties": {
+            "KeyframesFixAngleVector3": {
+              "$ref": "#/$defs/Keyframes5"
+            }
+          },
+          "required": [
+            "KeyframesFixAngleVector3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Bytes no struct here reaches, or whose offsets do not hold, kept as read.",
+          "properties": {
+            "Unknown": {
               "additionalProperties": false,
               "properties": {
                 "bytes": {
@@ -10059,7 +10758,7 @@
             }
           },
           "required": [
-            "Bytes"
+            "Unknown"
           ],
           "type": "object"
         }
@@ -10450,6 +11149,27 @@
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
     },
+    "U32Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_U32`: a key of `calcKeyframeU32`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`Param`."
+        }
+      },
+      "required": [
+        "frame",
+        "param"
+      ],
+      "type": "object"
+    },
     "Unit": {
       "additionalProperties": false,
       "description": "`EFL_UNIT`, 0x10 bytes.",
@@ -10577,6 +11297,32 @@
         "color_blend_rate",
         "color_id",
         "unit_080f"
+      ],
+      "type": "object"
+    },
+    "Vector3Key": {
+      "additionalProperties": false,
+      "description": "`nEffect::KEYFRAME_VECTOR3`: a key of `calcKeyframeVector3`.",
+      "properties": {
+        "frame": {
+          "description": "`Frame`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param": {
+          "description": "`Param`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "param"
       ],
       "type": "object"
     }

@@ -9,8 +9,8 @@ use super::moves::{
     MoveSpin,
 };
 use super::params::{
-    LensFlareParam, LineFix, LineFixEnd, LineLength, LineZigzag, PatAnim, ShadeLight, TexScroll,
-    TexScrollBase,
+    ClothChain, ClothCurve, ClothStraight, ClothZigzag, LensFlareParam, LineFix, LineFixEnd,
+    LineLength, LineZigzag, PatAnim, ShadeLight, TexScroll, TexScrollBase,
 };
 use super::particles::billboards::{
     ParticleBillboard, ParticleBillboardStrip, ParticleCustom, ParticleMassBillboard,
@@ -32,21 +32,52 @@ use super::records::{
     AngleRange, Boundary, Coll, Culling, Generator, Joint, LevelCorrection, SubEffect, Unit,
 };
 use crate::core::model;
-use crate::effect_buffer::Path64;
+use crate::effect_buffer::{
+    Block, ColorKey, F32Key, FixAngleVector3Key, Key, Keyframes, Path64, U32Key, Vector3Key,
+    padded, read_padding, write_block,
+};
 use crate::tbl2::types::{Array, F32};
-use binrw::{BinRead, BinResult, BinWrite};
+use binrw::{BinRead, BinResult, BinWrite, Endian};
 use std::io::Cursor;
+
+/// A keyframe block's byte span in `bytes`, `None` when truncated.
+fn keyframes_span<K: Key>(bytes: &[u8]) -> Option<usize> {
+    let count = usize::from(*bytes.first()?);
+    let span = padded(4 + count * K::WIDTH);
+    (bytes.len() >= span).then_some(span)
+}
+
+/// A padded keyframe block in `bytes`, `None` when its padding is non-zero or it does not
+/// round-trip.
+fn keyframes_parse<K>(bytes: &[u8]) -> Option<Keyframes<K>>
+where
+    K: Key + for<'a> BinRead<Args<'a> = ()> + for<'a> BinWrite<Args<'a> = ()>,
+{
+    let mut cursor = Cursor::new(bytes);
+    let read = Keyframes::<K>::read_le(&mut cursor).ok()?;
+    read_padding(&mut cursor, read.width(), "KEYFRAME_INDEX").ok()?;
+    if cursor.position() != u64::try_from(bytes.len()).ok()? {
+        return None;
+    }
+    let mut back = Cursor::new(Vec::new());
+    write_block(Some(&read), &mut back, Endian::Little).ok()?;
+    (back.into_inner() == bytes).then_some(read)
+}
 
 /// The records a region may hold, each by its struct, and their kinds.
 macro_rules! records {
-    ($( $(#[$meta:meta])* $variant:ident($ty:ty) = $width:expr, $refs:expr; )+) => {
+    (
+        fixed { $( $(#[$meta:meta])* $variant:ident($ty:ty) = $width:expr, $refs:expr; )+ }
+        keyframes { $( $(#[$kmeta:meta])* $kvariant:ident($key:ty); )+ }
+    ) => {
         /// A region of the buffer.
         #[model]
         #[derive(Clone, Debug, PartialEq)]
         pub enum Record {
             $( $(#[$meta])* $variant(Box<$ty>), )+
-            /// Bytes no struct here reaches, kept as read.
-            Bytes {
+            $( $(#[$kmeta])* $kvariant(Box<Keyframes<$key>>), )+
+            /// Bytes no struct here reaches, or whose offsets do not hold, kept as read.
+            Unknown {
                 /// The bytes.
                 #[serde(with = "crate::bytes")]
                 bytes: Vec<u8>,
@@ -57,13 +88,23 @@ macro_rules! records {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
         pub(super) enum Kind {
             $( $variant, )+
+            $( $kvariant, )+
         }
 
         impl Kind {
-            /// The struct's width.
+            /// A fixed-size struct's width (0 for variable-length keyframe blocks).
             pub(super) fn width(self) -> usize {
                 match self {
                     $( Self::$variant => $width, )+
+                    $( Self::$kvariant => 0, )+
+                }
+            }
+
+            /// The span of bytes this record takes at the start of `bytes`, `None` if truncated.
+            pub(super) fn span(self, bytes: &[u8]) -> Option<usize> {
+                match self {
+                    $( Self::$variant => ($width <= bytes.len()).then_some($width), )+
+                    $( Self::$kvariant => keyframes_span::<$key>(bytes), )+
                 }
             }
 
@@ -71,6 +112,7 @@ macro_rules! records {
             pub(super) fn refs(self) -> &'static [Ref] {
                 match self {
                     $( Self::$variant => $refs, )+
+                    $( Self::$kvariant => &[], )+
                 }
             }
 
@@ -84,6 +126,9 @@ macro_rules! records {
                         read.write_le(&mut back).ok()?;
                         (back.into_inner() == bytes).then(|| Record::$variant(Box::new(read)))
                     } )+
+                    $( Self::$kvariant => {
+                        keyframes_parse::<$key>(bytes).map(|read| Record::$kvariant(Box::new(read)))
+                    } )+
                 }
             }
         }
@@ -93,7 +138,8 @@ macro_rules! records {
             pub(super) fn kind(&self) -> Option<Kind> {
                 match self {
                     $( Self::$variant(_) => Some(Kind::$variant), )+
-                    Self::Bytes { .. } => None,
+                    $( Self::$kvariant(_) => Some(Kind::$kvariant), )+
+                    Self::Unknown { .. } => None,
                 }
             }
 
@@ -102,7 +148,10 @@ macro_rules! records {
                 let mut out = Cursor::new(Vec::new());
                 match self {
                     $( Self::$variant(record) => record.write_le(&mut out)?, )+
-                    Self::Bytes { bytes } => return Ok(bytes.clone()),
+                    $( Self::$kvariant(record) => {
+                        write_block(Some(record.as_ref()), &mut out, Endian::Little)?;
+                    } )+
+                    Self::Unknown { bytes } => return Ok(bytes.clone()),
                 }
                 Ok(out.into_inner())
             }
@@ -111,6 +160,7 @@ macro_rules! records {
 }
 
 records! {
+    fixed {
     /// `EFL_GENERATOR`.
     Generator(Generator) = Generator::WIDTH, Generator::REFS;
     /// `EFL_LIFE_FRAME`: `LIFE_TYPE` 1 and 2.
@@ -239,9 +289,30 @@ records! {
     /// `EFL_PARAM_LINE_FIX_END`: `LINE_TYPE_FIX_END`'s parameters.
     LineFixEnd(LineFixEnd) = LineFixEnd::WIDTH, LineFixEnd::REFS;
     /// `EFL_PARAM_CHAIN`: `LINE_TYPE_CHAIN`'s parameters.
-    Chain(Chain) = Chain::WIDTH, &[];
+    Chain(Chain) = Chain::WIDTH, Chain::REFS;
     /// `EFL_PARAM_LINE_LENGTH`: `LINE_TYPE_LENGTH`'s parameters.
     LineLength(LineLength) = LineLength::WIDTH, LineLength::REFS;
     /// `EFL_PARAM_LINE_ZIGZAG`: `LINE_TYPE_ZIGZAG`'s parameters.
     LineZigzag(LineZigzag) = LineZigzag::WIDTH, LineZigzag::REFS;
+    /// `EFL_PARAM_CLOTH_STRAIGHT`: `LINE_TYPE_CLOTH` `ClothType` 3 parameters.
+    ClothStraight(ClothStraight) = ClothStraight::WIDTH, ClothStraight::REFS;
+    /// `EFL_PARAM_CLOTH_CURVE`: `LINE_TYPE_CLOTH` `ClothType` 1 parameters.
+    ClothCurve(ClothCurve) = ClothCurve::WIDTH, ClothCurve::REFS;
+    /// `EFL_PARAM_CLOTH_ZIGZAG`: `LINE_TYPE_CLOTH` `ClothType` 2 parameters.
+    ClothZigzag(ClothZigzag) = ClothZigzag::WIDTH, ClothZigzag::REFS;
+    /// `EFL_PARAM_CLOTH_CHAIN`: `LINE_TYPE_CLOTH` `ClothType` 0 parameters.
+    ClothChain(ClothChain) = ClothChain::WIDTH, ClothChain::REFS;
+    }
+    keyframes {
+        /// `nEffect::KEYFRAME_INDEX` with [`U32Key`] keys (`calcKeyframeU32`).
+        KeyframesU32(U32Key);
+        /// `nEffect::KEYFRAME_INDEX` with [`F32Key`] keys (`calcKeyframeF32`).
+        KeyframesF32(F32Key);
+        /// `nEffect::KEYFRAME_INDEX` with [`ColorKey`] keys (`calcKeyframeColor`).
+        KeyframesColor(ColorKey);
+        /// `nEffect::KEYFRAME_INDEX` with [`Vector3Key`] keys (`calcKeyframeVector3`).
+        KeyframesVector3(Vector3Key);
+        /// `nEffect::KEYFRAME_INDEX` with [`FixAngleVector3Key`] keys (`calcKeyframeFixAngleVector3`).
+        KeyframesFixAngleVector3(FixAngleVector3Key);
+    }
 }
