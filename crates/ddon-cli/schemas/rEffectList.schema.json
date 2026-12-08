@@ -1,9 +1,757 @@
 {
   "$defs": {
+    "AngleRange": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_ANGLE_RANGE`, 0x40 bytes.",
+      "properties": {
+        "angle": {
+          "description": "`Angle`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "angle_add": {
+          "description": "`AngleAdd`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "angle_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`AngleAddCoef`."
+        },
+        "angle_random_no": {
+          "description": "`AngleRandomNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "param_angle_3238": {
+          "description": "`ParamAngle3238`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_angle_323c": {
+          "description": "`ParamAngle323c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "angle",
+        "angle_add",
+        "angle_add_coef",
+        "angle_random_no",
+        "param_angle_3238",
+        "param_angle_323c"
+      ],
+      "type": "object"
+    },
+    "Boundary": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_BOUNDARY`, 0x30 bytes.",
+      "properties": {
+        "boundary": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`Boundary`."
+        },
+        "bounding_box": {
+          "description": "`BoundingBox`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "bounding_distance_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`BoundingDistanceSQ`."
+        },
+        "bounding_radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`BoundingRadius`."
+        },
+        "param_boundary_322c": {
+          "description": "`ParamBoundary322c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bounding_box",
+        "bounding_radius",
+        "bounding_distance_sq",
+        "boundary",
+        "param_boundary_322c"
+      ],
+      "type": "object"
+    },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
       "pattern": "^[0-9]{8}$",
       "type": "string"
+    },
+    "Chain": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CHAIN`, 0x90 bytes.",
+      "properties": {
+        "acceleration": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Acceleration`."
+        },
+        "blend_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`BlendRate`."
+        },
+        "blend_rot": {
+          "description": "`BlendRot`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "force_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ForceRate`."
+        },
+        "force_vertex_attenuate_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ForceVertexAttenuateRate`."
+        },
+        "frame_inf": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`FrameInf`."
+        },
+        "keyframe_blend_rot_param_offset": {
+          "description": "`KeyframeBlendRotParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_rot_param_offset": {
+          "description": "`KeyframeRotParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "length": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Length`."
+        },
+        "length_add": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`LengthAdd`."
+        },
+        "length_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`LengthAddCoef`."
+        },
+        "rot": {
+          "description": "`Rot`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "shrink_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`ShrinkCoef`."
+        },
+        "stretch_scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`StretchScale`."
+        },
+        "vertex_inf": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`VertexInf`."
+        },
+        "word_00": {
+          "$ref": "#/$defs/ChainWord00",
+          "description": "`OptionFlag` and `PreUpdateLoopNum`."
+        },
+        "word_04": {
+          "$ref": "#/$defs/ChainWord04",
+          "description": "`RotAxisType`, `RotOrder`, `BlendRotAxisType`, `BlendRotOrder`, `HoldPosNum` and `ParamChain0807`."
+        },
+        "word_84": {
+          "$ref": "#/$defs/ChainWord84",
+          "description": "`KeyframeLengthParamOffset` and `KeyframeBlendRateParamOffset`."
+        }
+      },
+      "required": [
+        "word_00",
+        "word_04",
+        "length",
+        "length_add",
+        "blend_rate",
+        "acceleration",
+        "frame_inf",
+        "vertex_inf",
+        "rot",
+        "blend_rot",
+        "force_rate",
+        "force_vertex_attenuate_rate",
+        "stretch_scale",
+        "shrink_coef",
+        "length_add_coef",
+        "word_84",
+        "keyframe_rot_param_offset",
+        "keyframe_blend_rot_param_offset"
+      ],
+      "type": "object"
+    },
+    "ChainWord00": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CHAIN`'s word at 0x0: `OptionFlag` and `PreUpdateLoopNum`.",
+      "properties": {
+        "option_flag": {
+          "description": "`OptionFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pre_update_loop_num": {
+          "description": "`PreUpdateLoopNum`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "option_flag",
+        "pre_update_loop_num"
+      ],
+      "type": "object"
+    },
+    "ChainWord04": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CHAIN`'s word at 0x4: `RotAxisType`, `RotOrder`, `BlendRotAxisType`, `BlendRotOrder`, `HoldPosNum` and `ParamChain0807`.",
+      "properties": {
+        "blend_rot_axis_type": {
+          "description": "`BlendRotAxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blend_rot_order": {
+          "description": "`BlendRotOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hold_pos_num": {
+          "description": "`HoldPosNum`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_chain_0807": {
+          "description": "`ParamChain0807`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_axis_type": {
+          "description": "`RotAxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_order": {
+          "description": "`RotOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rot_axis_type",
+        "rot_order",
+        "blend_rot_axis_type",
+        "blend_rot_order",
+        "hold_pos_num",
+        "param_chain_0807"
+      ],
+      "type": "object"
+    },
+    "ChainWord84": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CHAIN`'s word at 0x84: `KeyframeLengthParamOffset` and `KeyframeBlendRateParamOffset`.",
+      "properties": {
+        "keyframe_blend_rate_param_offset": {
+          "description": "`KeyframeBlendRateParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_length_param_offset": {
+          "description": "`KeyframeLengthParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyframe_length_param_offset",
+        "keyframe_blend_rate_param_offset"
+      ],
+      "type": "object"
+    },
+    "Coll": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_COLL`, 0x30 bytes.",
+      "properties": {
+        "bounce_num": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`BounceNum`."
+        },
+        "bounce_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`BounceRate`."
+        },
+        "coll_radius": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`CollRadius`."
+        },
+        "coll_radius_add": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CollRadiusAdd`."
+        },
+        "height_offset": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`HeightOffset`."
+        },
+        "param_coll_3224": {
+          "description": "`ParamColl3224`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_coll_3228": {
+          "description": "`ParamColl3228`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_coll_322c": {
+          "description": "`ParamColl322c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_00": {
+          "$ref": "#/$defs/CollWord00",
+          "description": "`CollType`, `CollFlag`, `CollCancelFrame`, `BounceReactionType` and `FinishReactionType`."
+        },
+        "word_1c": {
+          "$ref": "#/$defs/CollWord1c",
+          "description": "`BounceEffectParamOffset` and `FinishEffectParamOffset`."
+        }
+      },
+      "required": [
+        "word_00",
+        "coll_radius_add",
+        "coll_radius",
+        "bounce_rate",
+        "bounce_num",
+        "word_1c",
+        "height_offset",
+        "param_coll_3224",
+        "param_coll_3228",
+        "param_coll_322c"
+      ],
+      "type": "object"
+    },
+    "CollWord00": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_COLL`'s word at 0x0: `CollType`, `CollFlag`, `CollCancelFrame`, `BounceReactionType` and `FinishReactionType`.",
+      "properties": {
+        "bounce_reaction_type": {
+          "description": "`BounceReactionType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coll_cancel_frame": {
+          "description": "`CollCancelFrame`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coll_flag": {
+          "description": "`CollFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coll_type": {
+          "description": "`CollType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "finish_reaction_type": {
+          "description": "`FinishReactionType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "coll_type",
+        "coll_flag",
+        "coll_cancel_frame",
+        "bounce_reaction_type",
+        "finish_reaction_type"
+      ],
+      "type": "object"
+    },
+    "CollWord1c": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_COLL`'s word at 0x1c: `BounceEffectParamOffset` and `FinishEffectParamOffset`.",
+      "properties": {
+        "bounce_effect_param_offset": {
+          "description": "`BounceEffectParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "finish_effect_param_offset": {
+          "description": "`FinishEffectParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bounce_effect_param_offset",
+        "finish_effect_param_offset"
+      ],
+      "type": "object"
+    },
+    "Culling": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CULLING`, 0x30 bytes.",
+      "properties": {
+        "culling_angle_end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingAngleEnd`."
+        },
+        "culling_angle_start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingAngleStart`."
+        },
+        "culling_dist_far_end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingDistFarEnd`."
+        },
+        "culling_dist_far_start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingDistFarStart`."
+        },
+        "culling_dist_near_end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingDistNearEnd`."
+        },
+        "culling_dist_near_start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingDistNearStart`."
+        },
+        "culling_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CullingRate`."
+        },
+        "culling_rot": {
+          "description": "`CullingRot`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "occlusion_radius": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`OcclusionRadius`."
+        },
+        "word_00": {
+          "$ref": "#/$defs/CullingWord00",
+          "description": "`CullingFlag`, `CullingRotAxisType`, `CullingRotOrder` and `CullingOptionFlag`."
+        }
+      },
+      "required": [
+        "word_00",
+        "culling_rot",
+        "culling_dist_near_start",
+        "culling_dist_near_end",
+        "culling_dist_far_start",
+        "culling_dist_far_end",
+        "culling_angle_start",
+        "culling_angle_end",
+        "culling_rate",
+        "occlusion_radius"
+      ],
+      "type": "object"
+    },
+    "CullingWord00": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_CULLING`'s word at 0x0: `CullingFlag`, `CullingRotAxisType`, `CullingRotOrder` and `CullingOptionFlag`.",
+      "properties": {
+        "culling_flag": {
+          "description": "`CullingFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "culling_option_flag": {
+          "description": "`CullingOptionFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "culling_rot_axis_type": {
+          "description": "`CullingRotAxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "culling_rot_order": {
+          "description": "`CullingRotOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "culling_flag",
+        "culling_rot_axis_type",
+        "culling_rot_order",
+        "culling_option_flag"
+      ],
+      "type": "object"
+    },
+    "EaseCurve": {
+      "additionalProperties": false,
+      "description": "`MtEaseCurve`: an easing curve's two control values.",
+      "properties": {
+        "p1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`p1`."
+        },
+        "p2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`p2`."
+        }
+      },
+      "required": [
+        "p1",
+        "p2"
+      ],
+      "type": "object"
     },
     "EffectList": {
       "description": "An effect list file: `Magic`, then the version that selects its layout.",
@@ -51,6 +799,551 @@
         }
       ]
     },
+    "Generator": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`, 0xc0 bytes.",
+      "properties": {
+        "generator_option_flag": {
+          "description": "`GeneratorOptionFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_flag": {
+          "description": "`GroupFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`IntervalFrame`."
+        },
+        "interval_frame_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`IntervalFrameDist`."
+        },
+        "loop_num": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`LoopNum`."
+        },
+        "material_flag": {
+          "description": "`MaterialFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "particle_scale": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ParticleScale`."
+        },
+        "random_no": {
+          "description": "`RandomNo`.",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "range": {
+          "description": "`Range`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "range_coll_correct_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`RangeCollCorrectDist`."
+        },
+        "range_collision_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`RangeCollisionDist`."
+        },
+        "range_dir_blend_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`RangeDirBlendRate`."
+        },
+        "range_scale_x": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`RangeScaleX`."
+        },
+        "range_scale_y": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`RangeScaleY`."
+        },
+        "range_scale_z": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`RangeScaleZ`."
+        },
+        "revival_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`RevivalFrame`."
+        },
+        "set_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`SetFrame`."
+        },
+        "set_frame_dist": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`SetFrameDist`."
+        },
+        "set_num": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`SetNum`."
+        },
+        "set_num_correct_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`SetNumCorrectCoef`."
+        },
+        "vib_priority": {
+          "description": "`VibPriority`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_0c": {
+          "$ref": "#/$defs/GeneratorWord0c",
+          "description": "`ParticleNum`, `UnitEndType` and `RandomNoNum`."
+        },
+        "word_30": {
+          "$ref": "#/$defs/GeneratorWord30",
+          "description": "`AxisType`, `LODType`, `VibReqType`, `VibPad` and `VibCamera`."
+        },
+        "word_38": {
+          "$ref": "#/$defs/GeneratorWord38",
+          "description": "`VibListNo` and `VibOptionFlag`."
+        },
+        "word_3c": {
+          "$ref": "#/$defs/GeneratorWord3c",
+          "description": "`SeReqNo` and `SeOptionFlag`."
+        },
+        "word_78": {
+          "$ref": "#/$defs/GeneratorWord78",
+          "description": "`RangeType`, `RangeDirType`, `RangeOptionFlag` and `RangeDisperseType`."
+        },
+        "word_7c": {
+          "$ref": "#/$defs/GeneratorWord7c",
+          "description": "`RangeStripType`, `RangeStripFlag` and `RangeStripPartsNo`."
+        },
+        "word_a0": {
+          "$ref": "#/$defs/GeneratorWorda0",
+          "description": "`RangeDivideNum`, `BoundaryFlag`, `Generator04a2` and `Generator08a3`."
+        },
+        "word_b4": {
+          "$ref": "#/$defs/GeneratorWordb4",
+          "description": "`KeyframeSetNumParamOffset` and `KeyframeRangeParamOffset`."
+        },
+        "word_b8": {
+          "$ref": "#/$defs/GeneratorWordb8",
+          "description": "`RangeStripPathOffset` and `ExtVibrationPathOffset`."
+        },
+        "word_bc": {
+          "$ref": "#/$defs/GeneratorWordbc",
+          "description": "`SoundRequestPathOffset` and `BoundaryParamOffset`."
+        }
+      },
+      "required": [
+        "group_flag",
+        "material_flag",
+        "generator_option_flag",
+        "word_0c",
+        "random_no",
+        "word_30",
+        "vib_priority",
+        "word_38",
+        "word_3c",
+        "particle_scale",
+        "set_num",
+        "loop_num",
+        "set_frame",
+        "interval_frame",
+        "set_frame_dist",
+        "interval_frame_dist",
+        "range",
+        "word_78",
+        "word_7c",
+        "range_dir_blend_rate",
+        "range_scale_x",
+        "range_scale_y",
+        "range_scale_z",
+        "word_a0",
+        "range_collision_dist",
+        "range_coll_correct_dist",
+        "revival_frame",
+        "set_num_correct_coef",
+        "word_b4",
+        "word_b8",
+        "word_bc"
+      ],
+      "type": "object"
+    },
+    "GeneratorWord0c": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0xc: `ParticleNum`, `UnitEndType` and `RandomNoNum`.",
+      "properties": {
+        "particle_num": {
+          "description": "`ParticleNum`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "random_no_num": {
+          "description": "`RandomNoNum`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unit_end_type": {
+          "description": "`UnitEndType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "particle_num",
+        "unit_end_type",
+        "random_no_num"
+      ],
+      "type": "object"
+    },
+    "GeneratorWord30": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0x30: `AxisType`, `LODType`, `VibReqType`, `VibPad` and `VibCamera`.",
+      "properties": {
+        "axis_type": {
+          "description": "`AxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lod_type": {
+          "description": "`LODType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vib_camera": {
+          "description": "`VibCamera`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vib_pad": {
+          "description": "`VibPad`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vib_req_type": {
+          "description": "`VibReqType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "axis_type",
+        "lod_type",
+        "vib_req_type",
+        "vib_pad",
+        "vib_camera"
+      ],
+      "type": "object"
+    },
+    "GeneratorWord38": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0x38: `VibListNo` and `VibOptionFlag`.",
+      "properties": {
+        "vib_list_no": {
+          "description": "`VibListNo`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vib_option_flag": {
+          "description": "`VibOptionFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vib_list_no",
+        "vib_option_flag"
+      ],
+      "type": "object"
+    },
+    "GeneratorWord3c": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0x3c: `SeReqNo` and `SeOptionFlag`.",
+      "properties": {
+        "se_option_flag": {
+          "description": "`SeOptionFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "se_req_no": {
+          "description": "`SeReqNo`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "se_req_no",
+        "se_option_flag"
+      ],
+      "type": "object"
+    },
+    "GeneratorWord78": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0x78: `RangeType`, `RangeDirType`, `RangeOptionFlag` and `RangeDisperseType`.",
+      "properties": {
+        "range_dir_type": {
+          "description": "`RangeDirType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_disperse_type": {
+          "description": "`RangeDisperseType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_option_flag": {
+          "description": "`RangeOptionFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_type": {
+          "description": "`RangeType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "range_type",
+        "range_dir_type",
+        "range_option_flag",
+        "range_disperse_type"
+      ],
+      "type": "object"
+    },
+    "GeneratorWord7c": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0x7c: `RangeStripType`, `RangeStripFlag` and `RangeStripPartsNo`.",
+      "properties": {
+        "range_strip_flag": {
+          "description": "`RangeStripFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_strip_parts_no": {
+          "description": "`RangeStripPartsNo`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_strip_type": {
+          "description": "`RangeStripType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "range_strip_type",
+        "range_strip_flag",
+        "range_strip_parts_no"
+      ],
+      "type": "object"
+    },
+    "GeneratorWorda0": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0xa0: `RangeDivideNum`, `BoundaryFlag`, `Generator04a2` and `Generator08a3`.",
+      "properties": {
+        "boundary_flag": {
+          "description": "`BoundaryFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "generator_04a_2": {
+          "description": "`Generator04a2`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "generator_08a_3": {
+          "description": "`Generator08a3`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_divide_num": {
+          "description": "`RangeDivideNum`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "range_divide_num",
+        "boundary_flag",
+        "generator_04a_2",
+        "generator_08a_3"
+      ],
+      "type": "object"
+    },
+    "GeneratorWordb4": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0xb4: `KeyframeSetNumParamOffset` and `KeyframeRangeParamOffset`.",
+      "properties": {
+        "keyframe_range_param_offset": {
+          "description": "`KeyframeRangeParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_set_num_param_offset": {
+          "description": "`KeyframeSetNumParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyframe_set_num_param_offset",
+        "keyframe_range_param_offset"
+      ],
+      "type": "object"
+    },
+    "GeneratorWordb8": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0xb8: `RangeStripPathOffset` and `ExtVibrationPathOffset`.",
+      "properties": {
+        "ext_vibration_path_offset": {
+          "description": "`ExtVibrationPathOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "range_strip_path_offset": {
+          "description": "`RangeStripPathOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "range_strip_path_offset",
+        "ext_vibration_path_offset"
+      ],
+      "type": "object"
+    },
+    "GeneratorWordbc": {
+      "additionalProperties": false,
+      "description": "`EFL_GENERATOR`'s word at 0xbc: `SoundRequestPathOffset` and `BoundaryParamOffset`.",
+      "properties": {
+        "boundary_param_offset": {
+          "description": "`BoundaryParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sound_request_path_offset": {
+          "description": "`SoundRequestPathOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sound_request_path_offset",
+        "boundary_param_offset"
+      ],
+      "type": "object"
+    },
     "Header": {
       "additionalProperties": false,
       "description": "Version 0x20120306's header after `Version`, and its parameter buffer.",
@@ -93,24 +1386,10 @@
           "minimum": 0,
           "type": "integer"
         },
-        "joint_num": {
-          "description": "`JointNum`, its high 16 bits.",
-          "format": "uint16",
-          "maximum": 65535,
-          "minimum": 0,
-          "type": "integer"
-        },
         "joint_share": {
           "description": "`JointShare`, 4 bits.",
           "format": "uint8",
           "maximum": 255,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "list_num": {
-          "description": "`ListNum`, the low 16 bits of the word at 0x10.",
-          "format": "uint16",
-          "maximum": 65535,
           "minimum": 0,
           "type": "integer"
         },
@@ -126,9 +1405,8 @@
           "type": "array"
         },
         "params": {
-          "contentEncoding": "base64",
-          "description": "`mpParamBuff`, `ParamBuffSize` bytes.",
-          "type": "string"
+          "$ref": "#/$defs/Params",
+          "description": "`mpParamBuff`, `ParamBuffSize` bytes: the index, the joint index and the records."
         },
         "unit_generator_type": {
           "description": "`UnitGeneratorType`, 4 bits.",
@@ -147,8 +1425,6 @@
       },
       "required": [
         "base_fps",
-        "list_num",
-        "joint_num",
         "unit_generator_type",
         "unit_move_type",
         "joint_share",
@@ -158,6 +1434,481 @@
         "header_321c",
         "offsets",
         "params"
+      ],
+      "type": "object"
+    },
+    "Index": {
+      "additionalProperties": false,
+      "description": "`EFL_INDEX`: a unit's joint and its four records, each offset from the buffer's start, zero\nfor a record that is absent.",
+      "properties": {
+        "generator": {
+          "$ref": "#/$defs/IndexGenerator",
+          "description": "`JointIndex` and `GeneratorParamOffset`."
+        },
+        "life": {
+          "$ref": "#/$defs/IndexLife",
+          "description": "`GeneratorType`, `LifeType` and `LifeParamOffset`."
+        },
+        "moves": {
+          "$ref": "#/$defs/IndexMove",
+          "description": "`MoveType`, `ParticleAlternativeFlag` and `MoveParamOffset`."
+        },
+        "particle": {
+          "$ref": "#/$defs/IndexParticle",
+          "description": "`ParticleType` and `ParticleParamOffset`."
+        }
+      },
+      "required": [
+        "generator",
+        "particle",
+        "life",
+        "moves"
+      ],
+      "type": "object"
+    },
+    "IndexGenerator": {
+      "additionalProperties": false,
+      "description": "`EFL_INDEX`'s first word.",
+      "properties": {
+        "joint_index": {
+          "description": "`JointIndex`: the joint index word of the entry's joint.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "description": "`GeneratorParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "joint_index",
+        "offset"
+      ],
+      "type": "object"
+    },
+    "IndexLife": {
+      "additionalProperties": false,
+      "description": "`EFL_INDEX`'s third word.",
+      "properties": {
+        "generator_type": {
+          "description": "`GeneratorType`, a `GENERATOR_TYPE`; `GENERATOR_TYPE_NONE` (0) has no generator.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_type": {
+          "description": "`LifeType`, a `LIFE_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "description": "`LifeParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generator_type",
+        "life_type",
+        "offset"
+      ],
+      "type": "object"
+    },
+    "IndexMove": {
+      "additionalProperties": false,
+      "description": "`EFL_INDEX`'s fourth word.",
+      "properties": {
+        "move_type": {
+          "description": "`MoveType`, a `MOVE_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "description": "`MoveParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "particle_alternative_flag": {
+          "description": "`ParticleAlternativeFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "move_type",
+        "particle_alternative_flag",
+        "offset"
+      ],
+      "type": "object"
+    },
+    "IndexParticle": {
+      "additionalProperties": false,
+      "description": "`EFL_INDEX`'s second word.",
+      "properties": {
+        "offset": {
+          "description": "`ParticleParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "particle_type": {
+          "description": "`ParticleType`, a `PARTICLE_TYPE`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "particle_type",
+        "offset"
+      ],
+      "type": "object"
+    },
+    "Joint": {
+      "additionalProperties": false,
+      "description": "`EFL_JOINT`, 0x70 bytes.",
+      "properties": {
+        "ofs": {
+          "description": "`Ofs`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "parent_no": {
+          "description": "`ParentNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "quat": {
+          "description": "`Quat`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "random_no": {
+          "description": "`RandomNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "scale": {
+          "description": "`Scale`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sub_ofs": {
+          "description": "`SubOfs`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sub_parent_no": {
+          "description": "`SubParentNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "sub_quat": {
+          "description": "`SubQuat`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "wait_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`WaitFrame`."
+        },
+        "word_00": {
+          "$ref": "#/$defs/JointWord00",
+          "description": "`JointIndex`, `Order`, `RelationType`, `RelationScaleType`, `SubOrder`, `SubRelationType` and `SubRelationScaleType`."
+        },
+        "word_04": {
+          "$ref": "#/$defs/JointWord04",
+          "description": "`ParentSymmetry`, `ParentSymmetryScale`, `ConstUpdateFlag`, `MoveConstUpdateFlag`, `SubWmatFlag`, `OfsScaleFlag`, `Joint0204`, `Joint0805` and `JointOptionFlag`."
+        },
+        "word_68": {
+          "$ref": "#/$defs/JointWord68",
+          "description": "`KeyframeScaleParamOffset` and `KeyframeOfsParamOffset`."
+        },
+        "word_6c": {
+          "$ref": "#/$defs/JointWord6c",
+          "description": "`KeyframeAngleParamOffset` and `AngleRangeParamOffset`."
+        }
+      },
+      "required": [
+        "word_00",
+        "word_04",
+        "scale",
+        "ofs",
+        "parent_no",
+        "quat",
+        "sub_ofs",
+        "sub_parent_no",
+        "sub_quat",
+        "random_no",
+        "wait_frame",
+        "word_68",
+        "word_6c"
+      ],
+      "type": "object"
+    },
+    "JointWord00": {
+      "additionalProperties": false,
+      "description": "`EFL_JOINT`'s word at 0x0: `JointIndex`, `Order`, `RelationType`, `RelationScaleType`, `SubOrder`, `SubRelationType` and `SubRelationScaleType`.",
+      "properties": {
+        "joint_index": {
+          "description": "`JointIndex`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order": {
+          "description": "`Order`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "relation_scale_type": {
+          "description": "`RelationScaleType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "relation_type": {
+          "description": "`RelationType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_order": {
+          "description": "`SubOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_relation_scale_type": {
+          "description": "`SubRelationScaleType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_relation_type": {
+          "description": "`SubRelationType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "joint_index",
+        "order",
+        "relation_type",
+        "relation_scale_type",
+        "sub_order",
+        "sub_relation_type",
+        "sub_relation_scale_type"
+      ],
+      "type": "object"
+    },
+    "JointWord04": {
+      "additionalProperties": false,
+      "description": "`EFL_JOINT`'s word at 0x4: `ParentSymmetry`, `ParentSymmetryScale`, `ConstUpdateFlag`, `MoveConstUpdateFlag`, `SubWmatFlag`, `OfsScaleFlag`, `Joint0204`, `Joint0805` and `JointOptionFlag`.",
+      "properties": {
+        "const_update_flag": {
+          "description": "`ConstUpdateFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "joint_0204": {
+          "description": "`Joint0204`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "joint_0805": {
+          "description": "`Joint0805`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "joint_option_flag": {
+          "description": "`JointOptionFlag`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "move_const_update_flag": {
+          "description": "`MoveConstUpdateFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ofs_scale_flag": {
+          "description": "`OfsScaleFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_symmetry": {
+          "description": "`ParentSymmetry`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_symmetry_scale": {
+          "description": "`ParentSymmetryScale`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_wmat_flag": {
+          "description": "`SubWmatFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "parent_symmetry",
+        "parent_symmetry_scale",
+        "const_update_flag",
+        "move_const_update_flag",
+        "sub_wmat_flag",
+        "ofs_scale_flag",
+        "joint_0204",
+        "joint_0805",
+        "joint_option_flag"
+      ],
+      "type": "object"
+    },
+    "JointWord68": {
+      "additionalProperties": false,
+      "description": "`EFL_JOINT`'s word at 0x68: `KeyframeScaleParamOffset` and `KeyframeOfsParamOffset`.",
+      "properties": {
+        "keyframe_ofs_param_offset": {
+          "description": "`KeyframeOfsParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_scale_param_offset": {
+          "description": "`KeyframeScaleParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyframe_scale_param_offset",
+        "keyframe_ofs_param_offset"
+      ],
+      "type": "object"
+    },
+    "JointWord6c": {
+      "additionalProperties": false,
+      "description": "`EFL_JOINT`'s word at 0x6c: `KeyframeAngleParamOffset` and `AngleRangeParamOffset`.",
+      "properties": {
+        "angle_range_param_offset": {
+          "description": "`AngleRangeParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_angle_param_offset": {
+          "description": "`KeyframeAngleParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyframe_angle_param_offset",
+        "angle_range_param_offset"
       ],
       "type": "object"
     },
@@ -175,6 +1926,988 @@
           "type": "string"
         }
       ]
+    },
+    "LevelCorrection": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_LEVEL_CORRECTION`, 0x20 bytes.",
+      "properties": {
+        "attenuation": {
+          "description": "`Attenuation`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "color": {
+          "description": "`Color`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "correction_type": {
+          "description": "`Type`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_range_param_offset": {
+          "description": "`KeyframeRangeParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "level_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`LevelMax`."
+        },
+        "level_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`LevelMin`."
+        }
+      },
+      "required": [
+        "correction_type",
+        "attenuation",
+        "level_min",
+        "level_max",
+        "color",
+        "keyframe_range_param_offset"
+      ],
+      "type": "object"
+    },
+    "LifeCurveframe": {
+      "additionalProperties": false,
+      "description": "`EFL_LIFE_CURVEFRAME`, 0x30 bytes.",
+      "properties": {
+        "l_curve_frame_3228": {
+          "description": "`LCurveFrame3228`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "l_curve_frame_322c": {
+          "description": "`LCurveFrame322c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_rate_curve": {
+          "$ref": "#/$defs/SimpleCurve",
+          "description": "`LifeRateCurve`."
+        },
+        "life_rate_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`LifeRateFrame`."
+        },
+        "vanish_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`VanishFrame`."
+        }
+      },
+      "required": [
+        "life_rate_curve",
+        "life_rate_frame",
+        "vanish_frame",
+        "l_curve_frame_3228",
+        "l_curve_frame_322c"
+      ],
+      "type": "object"
+    },
+    "LifeFrame": {
+      "additionalProperties": false,
+      "description": "`EFL_LIFE_FRAME`, 0x10 bytes.",
+      "properties": {
+        "appear_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`AppearFrame`."
+        },
+        "keep_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`KeepFrame`."
+        },
+        "vanish_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`VanishFrame`."
+        },
+        "word_0c": {
+          "$ref": "#/$defs/LifeFrameWord0c",
+          "description": "`KeepHoldFlag`, `KeyframeKeepFrameParamOffset` and `KeepHoldFrame`."
+        }
+      },
+      "required": [
+        "appear_frame",
+        "keep_frame",
+        "vanish_frame",
+        "word_0c"
+      ],
+      "type": "object"
+    },
+    "LifeFrameWord0c": {
+      "additionalProperties": false,
+      "description": "`EFL_LIFE_FRAME`'s word at 0xc: `KeepHoldFlag`, `KeyframeKeepFrameParamOffset` and `KeepHoldFrame`.",
+      "properties": {
+        "keep_hold_flag": {
+          "description": "`KeepHoldFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keep_hold_frame": {
+          "description": "`KeepHoldFrame`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_keep_frame_param_offset": {
+          "description": "`KeyframeKeepFrameParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keep_hold_flag",
+        "keyframe_keep_frame_param_offset",
+        "keep_hold_frame"
+      ],
+      "type": "object"
+    },
+    "LifeHideframe": {
+      "additionalProperties": false,
+      "description": "`EFL_LIFE_HIDEFRAME`, 0x20 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/LifeFrame",
+          "description": "`EFL_LIFE_FRAME`, the struct this one extends."
+        },
+        "hide_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`HideFrame`."
+        },
+        "l_hide_frame_3214": {
+          "description": "`LHideFrame3214`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "l_hide_frame_3218": {
+          "description": "`LHideFrame3218`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "l_hide_frame_321c": {
+          "description": "`LHideFrame321c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base",
+        "hide_frame",
+        "l_hide_frame_3214",
+        "l_hide_frame_3218",
+        "l_hide_frame_321c"
+      ],
+      "type": "object"
+    },
+    "LifeKeyframe": {
+      "additionalProperties": false,
+      "description": "`EFL_LIFE_KEYFRAME`, 0x10 bytes.",
+      "properties": {
+        "keyframe_life_rate_param_offset": {
+          "description": "`KeyframeLifeRateParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "l_keyframe_3208": {
+          "description": "`LKeyframe3208`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "l_keyframe_320c": {
+          "description": "`LKeyframe320c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vanish_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`VanishFrame`."
+        }
+      },
+      "required": [
+        "vanish_frame",
+        "keyframe_life_rate_param_offset",
+        "l_keyframe_3208",
+        "l_keyframe_320c"
+      ],
+      "type": "object"
+    },
+    "MoveAdd": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_ADD`, 0x50 bytes.",
+      "properties": {
+        "acceleration": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Acceleration`."
+        },
+        "always_correct_release_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`AlwaysCorrectReleaseFrame`."
+        },
+        "base": {
+          "$ref": "#/$defs/MoveBase",
+          "description": "`EFL_MOVE_BASE`, the struct this one extends."
+        },
+        "m_add_324c": {
+          "description": "`MAdd324c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base",
+        "acceleration",
+        "always_correct_release_frame",
+        "m_add_324c"
+      ],
+      "type": "object"
+    },
+    "MoveBase": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_BASE`, 0x40 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/MoveCommon",
+          "description": "`EFL_MOVE_COMMON`, the struct this one extends."
+        },
+        "gravity": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Gravity`."
+        },
+        "rot": {
+          "description": "`Rot`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "speed": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Speed`."
+        },
+        "word_38": {
+          "$ref": "#/$defs/MoveBaseWord38",
+          "description": "`KeyframeRotParamOffset` and `KeyframeSpeedParamOffset`."
+        },
+        "word_3c": {
+          "$ref": "#/$defs/MoveBaseWord3c",
+          "description": "`KeyframeFallSpeedParamOffset` and `MBase163e`."
+        }
+      },
+      "required": [
+        "base",
+        "rot",
+        "speed",
+        "gravity",
+        "word_38",
+        "word_3c"
+      ],
+      "type": "object"
+    },
+    "MoveBaseWord38": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_BASE`'s word at 0x38: `KeyframeRotParamOffset` and `KeyframeSpeedParamOffset`.",
+      "properties": {
+        "keyframe_rot_param_offset": {
+          "description": "`KeyframeRotParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keyframe_speed_param_offset": {
+          "description": "`KeyframeSpeedParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyframe_rot_param_offset",
+        "keyframe_speed_param_offset"
+      ],
+      "type": "object"
+    },
+    "MoveBaseWord3c": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_BASE`'s word at 0x3c: `KeyframeFallSpeedParamOffset` and `MBase163e`.",
+      "properties": {
+        "keyframe_fall_speed_param_offset": {
+          "description": "`KeyframeFallSpeedParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_base_163e": {
+          "description": "`MBase163e`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyframe_fall_speed_param_offset",
+        "m_base_163e"
+      ],
+      "type": "object"
+    },
+    "MoveCommon": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_COMMON`, 0x10 bytes.",
+      "properties": {
+        "force_rate": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`ForceRate`."
+        },
+        "move_option_flag": {
+          "description": "`MoveOptionFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_04": {
+          "$ref": "#/$defs/MoveCommonWord04",
+          "description": "`ForceType`, `RotAxisType`, `RotOrder` and `CollParamOffset`."
+        }
+      },
+      "required": [
+        "move_option_flag",
+        "word_04",
+        "force_rate"
+      ],
+      "type": "object"
+    },
+    "MoveCommonWord04": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_COMMON`'s word at 0x4: `ForceType`, `RotAxisType`, `RotOrder` and `CollParamOffset`.",
+      "properties": {
+        "coll_param_offset": {
+          "description": "`CollParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "force_type": {
+          "description": "`ForceType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_axis_type": {
+          "description": "`RotAxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_order": {
+          "description": "`RotOrder`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "force_type",
+        "rot_axis_type",
+        "rot_order",
+        "coll_param_offset"
+      ],
+      "type": "object"
+    },
+    "MoveMul": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_MUL`, 0x50 bytes.",
+      "properties": {
+        "always_correct_release_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`AlwaysCorrectReleaseFrame`."
+        },
+        "base": {
+          "$ref": "#/$defs/MoveBase",
+          "description": "`EFL_MOVE_BASE`, the struct this one extends."
+        },
+        "m_mul_324c": {
+          "description": "`MMul324c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "speed_coef": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`SpeedCoef`."
+        }
+      },
+      "required": [
+        "base",
+        "speed_coef",
+        "always_correct_release_frame",
+        "m_mul_324c"
+      ],
+      "type": "object"
+    },
+    "MovePathChain": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_CHAIN`, 0x110 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/MovePathCommon",
+          "description": "`EFL_MOVE_PATH_COMMON`, the struct this one extends."
+        },
+        "chain_param": {
+          "$ref": "#/$defs/Chain",
+          "description": "`ChainParam`."
+        },
+        "distance": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Distance`."
+        },
+        "m_path_chain_327c": {
+          "description": "`MPathChain327c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_78": {
+          "$ref": "#/$defs/MovePathChainWord78",
+          "description": "`ChainPosNum`, `MPathChain0879`, `MPathChain087a` and `MPathChain087b`."
+        }
+      },
+      "required": [
+        "base",
+        "distance",
+        "word_78",
+        "m_path_chain_327c",
+        "chain_param"
+      ],
+      "type": "object"
+    },
+    "MovePathChainWord78": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_CHAIN`'s word at 0x78: `ChainPosNum`, `MPathChain0879`, `MPathChain087a` and `MPathChain087b`.",
+      "properties": {
+        "chain_pos_num": {
+          "description": "`ChainPosNum`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_path_chain_0879": {
+          "description": "`MPathChain0879`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_path_chain_087a": {
+          "description": "`MPathChain087a`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_path_chain_087b": {
+          "description": "`MPathChain087b`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "chain_pos_num",
+        "m_path_chain_0879",
+        "m_path_chain_087a",
+        "m_path_chain_087b"
+      ],
+      "type": "object"
+    },
+    "MovePathCommon": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_COMMON`, 0x70 bytes.",
+      "properties": {
+        "acceleration": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Acceleration`."
+        },
+        "base": {
+          "$ref": "#/$defs/MoveBase",
+          "description": "`EFL_MOVE_BASE`, the struct this one extends."
+        },
+        "path_3d_scale_x": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Path3DScaleX`."
+        },
+        "path_3d_scale_y": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Path3DScaleY`."
+        },
+        "path_3d_scale_z": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Path3DScaleZ`."
+        },
+        "path_length_scale": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`PathLengthScale`."
+        },
+        "release_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`ReleaseFrame`."
+        },
+        "word_40": {
+          "$ref": "#/$defs/MovePathCommonWord40",
+          "description": "`ReleaseType`, `OptionFlag` and `KeyframeReleaseFrameParamOffset`."
+        }
+      },
+      "required": [
+        "base",
+        "word_40",
+        "release_frame",
+        "acceleration",
+        "path_3d_scale_x",
+        "path_3d_scale_y",
+        "path_3d_scale_z",
+        "path_length_scale"
+      ],
+      "type": "object"
+    },
+    "MovePathCommonWord40": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_COMMON`'s word at 0x40: `ReleaseType`, `OptionFlag` and `KeyframeReleaseFrameParamOffset`.",
+      "properties": {
+        "keyframe_release_frame_param_offset": {
+          "description": "`KeyframeReleaseFrameParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "option_flag": {
+          "description": "`OptionFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "release_type": {
+          "description": "`ReleaseType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "release_type",
+        "option_flag",
+        "keyframe_release_frame_param_offset"
+      ],
+      "type": "object"
+    },
+    "MovePathKeyframe": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_KEYFRAME`, 0x80 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/MovePathCommon",
+          "description": "`EFL_MOVE_PATH_COMMON`, the struct this one extends."
+        },
+        "keyframe_ofs_param_offset": {
+          "description": "`KeyframeOfsParamOffset`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_path_keyframe_3274": {
+          "description": "`MPathKeyframe3274`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_path_keyframe_3278": {
+          "description": "`MPathKeyframe3278`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_path_keyframe_327c": {
+          "description": "`MPathKeyframe327c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base",
+        "keyframe_ofs_param_offset",
+        "m_path_keyframe_3274",
+        "m_path_keyframe_3278",
+        "m_path_keyframe_327c"
+      ],
+      "type": "object"
+    },
+    "MovePathLine": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_LINE`, 0x80 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/MovePathCommon",
+          "description": "`EFL_MOVE_PATH_COMMON`, the struct this one extends."
+        },
+        "distance": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Distance`."
+        },
+        "m_path_line_327c": {
+          "description": "`MPathLine327c`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`PathLength`."
+        }
+      },
+      "required": [
+        "base",
+        "distance",
+        "path_length",
+        "m_path_line_327c"
+      ],
+      "type": "object"
+    },
+    "MovePathStrip": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_STRIP`, 0xd0 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/MovePathCommon",
+          "description": "`EFL_MOVE_PATH_COMMON`, the struct this one extends."
+        },
+        "distance": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`Distance`."
+        },
+        "m_path_strip_32cc": {
+          "description": "`MPathStrip32cc`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_curve_divide_num": {
+          "description": "`PathCurveDivideNum`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_strip_path": {
+          "$ref": "#/$defs/Path64",
+          "description": "`PathStripPath`."
+        },
+        "reach_curve": {
+          "$ref": "#/$defs/EaseCurve",
+          "description": "`ReachCurve`."
+        },
+        "reach_frame": {
+          "$ref": "#/$defs/RangeU16",
+          "description": "`ReachFrame`."
+        },
+        "word_78": {
+          "$ref": "#/$defs/MovePathStripWord78",
+          "description": "`PathStripType`, `PathStripFlag` and `PathStripPartsNo`."
+        }
+      },
+      "required": [
+        "base",
+        "distance",
+        "word_78",
+        "path_curve_divide_num",
+        "path_strip_path",
+        "reach_curve",
+        "reach_frame",
+        "m_path_strip_32cc"
+      ],
+      "type": "object"
+    },
+    "MovePathStripWord78": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_PATH_STRIP`'s word at 0x78: `PathStripType`, `PathStripFlag` and `PathStripPartsNo`.",
+      "properties": {
+        "path_strip_flag": {
+          "description": "`PathStripFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_strip_parts_no": {
+          "description": "`PathStripPartsNo`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_strip_type": {
+          "description": "`PathStripType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path_strip_type",
+        "path_strip_flag",
+        "path_strip_parts_no"
+      ],
+      "type": "object"
+    },
+    "MoveSpin": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_SPIN`, 0xc0 bytes.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/MoveMul",
+          "description": "`EFL_MOVE_MUL`, the struct this one extends."
+        },
+        "circle_angle": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`CircleAngle`."
+        },
+        "circle_angle_add": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`CircleAngleAdd`."
+        },
+        "circle_angle_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CircleAngleAddCoef`."
+        },
+        "circle_radius": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`CircleRadius`."
+        },
+        "circle_radius_add": {
+          "$ref": "#/$defs/RangeF",
+          "description": "`CircleRadiusAdd`."
+        },
+        "circle_radius_add_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`CircleRadiusAddCoef`."
+        },
+        "circle_rot": {
+          "description": "`CircleRot`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "circle_rot_add": {
+          "description": "`CircleRotAdd`.",
+          "items": {
+            "$ref": "#/$defs/RangeF"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "circle_rot_add_coef": {
+          "description": "`CircleRotAddCoef`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "m_spin_32bc": {
+          "description": "`MSpin32bc`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_a4": {
+          "$ref": "#/$defs/MoveSpinWorda4",
+          "description": "`CircleRotAddRandomReverse`, `CircleRadiusAddRandomReverse`, `CircleAngleAddRandomReverse`, `ApplyGeneratorRotation`, `MSpin04a4`, `MSpin08a5`, `MSpin08a6` and `MSpin08a7`."
+        }
+      },
+      "required": [
+        "base",
+        "circle_rot",
+        "circle_rot_add",
+        "circle_rot_add_coef",
+        "circle_radius",
+        "circle_radius_add",
+        "circle_radius_add_coef",
+        "word_a4",
+        "circle_angle",
+        "circle_angle_add",
+        "circle_angle_add_coef",
+        "m_spin_32bc"
+      ],
+      "type": "object"
+    },
+    "MoveSpinWorda4": {
+      "additionalProperties": false,
+      "description": "`EFL_MOVE_SPIN`'s word at 0xa4: `CircleRotAddRandomReverse`, `CircleRadiusAddRandomReverse`, `CircleAngleAddRandomReverse`, `ApplyGeneratorRotation`, `MSpin04a4`, `MSpin08a5`, `MSpin08a6` and `MSpin08a7`.",
+      "properties": {
+        "apply_generator_rotation": {
+          "description": "`ApplyGeneratorRotation`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "circle_angle_add_random_reverse": {
+          "description": "`CircleAngleAddRandomReverse`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "circle_radius_add_random_reverse": {
+          "description": "`CircleRadiusAddRandomReverse`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "circle_rot_add_random_reverse": {
+          "description": "`CircleRotAddRandomReverse`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_spin_04a_4": {
+          "description": "`MSpin04a4`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_spin_08a_5": {
+          "description": "`MSpin08a5`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_spin_08a_6": {
+          "description": "`MSpin08a6`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_spin_08a_7": {
+          "description": "`MSpin08a7`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "circle_rot_add_random_reverse",
+        "circle_radius_add_random_reverse",
+        "circle_angle_add_random_reverse",
+        "apply_generator_rotation",
+        "m_spin_04a_4",
+        "m_spin_08a_5",
+        "m_spin_08a_6",
+        "m_spin_08a_7"
+      ],
+      "type": "object"
     },
     "NameKind": {
       "description": "What a raw value stands for, and where its name is.",
@@ -353,10 +3086,587 @@
       ],
       "type": "object"
     },
+    "Params": {
+      "additionalProperties": false,
+      "description": "`mpParamBuff`: the index, the joint index and the records' regions.",
+      "properties": {
+        "index": {
+          "description": "The units' `EFL_INDEX`, `ListNum` of them.",
+          "items": {
+            "$ref": "#/$defs/Index"
+          },
+          "type": "array"
+        },
+        "joints": {
+          "description": "`EFL_JOINT_INDEX`: each joint's `JointParamOffset`, `JointNum` of them.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "records": {
+          "description": "The regions after the joint index's line, in buffer order.",
+          "items": {
+            "$ref": "#/$defs/Placed"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "index",
+        "joints",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Path64": {
+      "$ref": "#/$defs/Text",
+      "description": "`MT_CHAR[64]`: a path to its NUL, the bytes after it zeros."
+    },
+    "Placed": {
+      "additionalProperties": false,
+      "description": "A region of the buffer at its offset.",
+      "properties": {
+        "offset": {
+          "description": "The region's offset from the buffer's start.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "record": {
+          "$ref": "#/$defs/Record",
+          "description": "What it holds."
+        }
+      },
+      "required": [
+        "offset",
+        "record"
+      ],
+      "type": "object"
+    },
+    "RangeF": {
+      "additionalProperties": false,
+      "description": "`MtRangeF`: a value `s` and the random range `r` added to it.",
+      "properties": {
+        "r": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`r`."
+        },
+        "s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`s`."
+        }
+      },
+      "required": [
+        "s",
+        "r"
+      ],
+      "type": "object"
+    },
+    "RangeU16": {
+      "additionalProperties": false,
+      "description": "`MtRangeU16`: a value `s` and the random range `r` added to it.",
+      "properties": {
+        "r": {
+          "description": "`r`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "s": {
+          "description": "`s`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "s",
+        "r"
+      ],
+      "type": "object"
+    },
+    "Record": {
+      "description": "A region of the buffer.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`EFL_GENERATOR`.",
+          "properties": {
+            "Generator": {
+              "$ref": "#/$defs/Generator"
+            }
+          },
+          "required": [
+            "Generator"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_LIFE_FRAME`: `LIFE_TYPE` 1 and 2.",
+          "properties": {
+            "LifeFrame": {
+              "$ref": "#/$defs/LifeFrame"
+            }
+          },
+          "required": [
+            "LifeFrame"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_LIFE_KEYFRAME`: `LIFE_TYPE` 3 and 4.",
+          "properties": {
+            "LifeKeyframe": {
+              "$ref": "#/$defs/LifeKeyframe"
+            }
+          },
+          "required": [
+            "LifeKeyframe"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_LIFE_HIDEFRAME`: `LIFE_TYPE` 5 and 6.",
+          "properties": {
+            "LifeHideframe": {
+              "$ref": "#/$defs/LifeHideframe"
+            }
+          },
+          "required": [
+            "LifeHideframe"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_LIFE_CURVEFRAME`: `LIFE_TYPE` 7 and 8.",
+          "properties": {
+            "LifeCurveframe": {
+              "$ref": "#/$defs/LifeCurveframe"
+            }
+          },
+          "required": [
+            "LifeCurveframe"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_COMMON`: `MOVE_TYPE_NONE` with an offset.",
+          "properties": {
+            "MoveCommon": {
+              "$ref": "#/$defs/MoveCommon"
+            }
+          },
+          "required": [
+            "MoveCommon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_ADD`.",
+          "properties": {
+            "MoveAdd": {
+              "$ref": "#/$defs/MoveAdd"
+            }
+          },
+          "required": [
+            "MoveAdd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_MUL`.",
+          "properties": {
+            "MoveMul": {
+              "$ref": "#/$defs/MoveMul"
+            }
+          },
+          "required": [
+            "MoveMul"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_PATH_STRIP`.",
+          "properties": {
+            "MovePathStrip": {
+              "$ref": "#/$defs/MovePathStrip"
+            }
+          },
+          "required": [
+            "MovePathStrip"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_PATH_CHAIN`.",
+          "properties": {
+            "MovePathChain": {
+              "$ref": "#/$defs/MovePathChain"
+            }
+          },
+          "required": [
+            "MovePathChain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_PATH_KEYFRAME`.",
+          "properties": {
+            "MovePathKeyframe": {
+              "$ref": "#/$defs/MovePathKeyframe"
+            }
+          },
+          "required": [
+            "MovePathKeyframe"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_PATH_LINE`.",
+          "properties": {
+            "MovePathLine": {
+              "$ref": "#/$defs/MovePathLine"
+            }
+          },
+          "required": [
+            "MovePathLine"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_MOVE_SPIN`.",
+          "properties": {
+            "MoveSpin": {
+              "$ref": "#/$defs/MoveSpin"
+            }
+          },
+          "required": [
+            "MoveSpin"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_JOINT`.",
+          "properties": {
+            "Joint": {
+              "$ref": "#/$defs/Joint"
+            }
+          },
+          "required": [
+            "Joint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_UNIT`.",
+          "properties": {
+            "Unit": {
+              "$ref": "#/$defs/Unit"
+            }
+          },
+          "required": [
+            "Unit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_BOUNDARY`.",
+          "properties": {
+            "Boundary": {
+              "$ref": "#/$defs/Boundary"
+            }
+          },
+          "required": [
+            "Boundary"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CULLING`.",
+          "properties": {
+            "Culling": {
+              "$ref": "#/$defs/Culling"
+            }
+          },
+          "required": [
+            "Culling"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_LEVEL_CORRECTION`.",
+          "properties": {
+            "LevelCorrection": {
+              "$ref": "#/$defs/LevelCorrection"
+            }
+          },
+          "required": [
+            "LevelCorrection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_COLL`.",
+          "properties": {
+            "Coll": {
+              "$ref": "#/$defs/Coll"
+            }
+          },
+          "required": [
+            "Coll"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_SUB_EFFECT`.",
+          "properties": {
+            "SubEffect": {
+              "$ref": "#/$defs/SubEffect"
+            }
+          },
+          "required": [
+            "SubEffect"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_ANGLE_RANGE`.",
+          "properties": {
+            "AngleRange": {
+              "$ref": "#/$defs/AngleRange"
+            }
+          },
+          "required": [
+            "AngleRange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_RPATH`: a resource path.",
+          "properties": {
+            "Path": {
+              "$ref": "#/$defs/Path64"
+            }
+          },
+          "required": [
+            "Path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Bytes no struct here reaches, kept as read.",
+          "properties": {
+            "Bytes": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "contentEncoding": "base64",
+                  "description": "The bytes.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Bytes"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
+    },
+    "SimpleCurve": {
+      "additionalProperties": false,
+      "description": "`nEffect::SimpleCurve`: a curve through four points.",
+      "properties": {
+        "loop_flag": {
+          "description": "`mLoopFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "description": "`mX`: the inner points' x.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "y": {
+          "description": "`mY`.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "x",
+        "loop_flag",
+        "y"
+      ],
+      "type": "object"
+    },
+    "SubEffect": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_SUB_EFFECT`, 0x50 bytes.",
+      "properties": {
+        "effect_path": {
+          "$ref": "#/$defs/Path64",
+          "description": "`EffectPath`."
+        },
+        "group_flag": {
+          "description": "`GroupFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "material_flag": {
+          "description": "`MaterialFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "serial_effect_parent_list_no": {
+          "description": "`SerialEffectParentListNo`.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "word_48": {
+          "$ref": "#/$defs/SubEffectWord48",
+          "description": "`AxisType`, `Order`, `SerialEffectType`, `SerialEffectOptionFlag` and `SerialEffectWaitFrame`."
+        }
+      },
+      "required": [
+        "effect_path",
+        "group_flag",
+        "material_flag",
+        "word_48",
+        "serial_effect_parent_list_no"
+      ],
+      "type": "object"
+    },
+    "SubEffectWord48": {
+      "additionalProperties": false,
+      "description": "`EFL_PARAM_SUB_EFFECT`'s word at 0x48: `AxisType`, `Order`, `SerialEffectType`, `SerialEffectOptionFlag` and `SerialEffectWaitFrame`.",
+      "properties": {
+        "axis_type": {
+          "description": "`AxisType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order": {
+          "description": "`Order`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "serial_effect_option_flag": {
+          "description": "`SerialEffectOptionFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "serial_effect_type": {
+          "description": "`SerialEffectType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "serial_effect_wait_frame": {
+          "description": "`SerialEffectWaitFrame`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "axis_type",
+        "order",
+        "serial_effect_type",
+        "serial_effect_option_flag",
+        "serial_effect_wait_frame"
+      ],
+      "type": "object"
     },
     "Text": {
       "anyOf": [
@@ -376,6 +3686,136 @@
         }
       ],
       "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    },
+    "Unit": {
+      "additionalProperties": false,
+      "description": "`EFL_UNIT`, 0x10 bytes.",
+      "properties": {
+        "unit_option_flag": {
+          "description": "`UnitOptionFlag`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "word_04": {
+          "$ref": "#/$defs/UnitWord04",
+          "description": "`DrawView`, `BoundaryType`, `BoundaryFlag` and `Unit0807`."
+        },
+        "word_08": {
+          "$ref": "#/$defs/UnitWord08",
+          "description": "`BoundaryParamOffset` and `SerialEffectParamOffset`."
+        },
+        "word_0c": {
+          "$ref": "#/$defs/UnitWord0c",
+          "description": "`ColorBlendRate`, `ColorID` and `Unit080f`."
+        }
+      },
+      "required": [
+        "unit_option_flag",
+        "word_04",
+        "word_08",
+        "word_0c"
+      ],
+      "type": "object"
+    },
+    "UnitWord04": {
+      "additionalProperties": false,
+      "description": "`EFL_UNIT`'s word at 0x4: `DrawView`, `BoundaryType`, `BoundaryFlag` and `Unit0807`.",
+      "properties": {
+        "boundary_flag": {
+          "description": "`BoundaryFlag`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "boundary_type": {
+          "description": "`BoundaryType`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "draw_view": {
+          "description": "`DrawView`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unit_0807": {
+          "description": "`Unit0807`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "draw_view",
+        "boundary_type",
+        "boundary_flag",
+        "unit_0807"
+      ],
+      "type": "object"
+    },
+    "UnitWord08": {
+      "additionalProperties": false,
+      "description": "`EFL_UNIT`'s word at 0x8: `BoundaryParamOffset` and `SerialEffectParamOffset`.",
+      "properties": {
+        "boundary_param_offset": {
+          "description": "`BoundaryParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "serial_effect_param_offset": {
+          "description": "`SerialEffectParamOffset`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "boundary_param_offset",
+        "serial_effect_param_offset"
+      ],
+      "type": "object"
+    },
+    "UnitWord0c": {
+      "additionalProperties": false,
+      "description": "`EFL_UNIT`'s word at 0xc: `ColorBlendRate`, `ColorID` and `Unit080f`.",
+      "properties": {
+        "color_blend_rate": {
+          "description": "`ColorBlendRate`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "color_id": {
+          "description": "`ColorID`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unit_080f": {
+          "description": "`Unit080f`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color_blend_rate",
+        "color_id",
+        "unit_080f"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

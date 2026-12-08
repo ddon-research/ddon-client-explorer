@@ -218,7 +218,7 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
 #[case::a_payload_counts(&["fields", "--edits", "rBrowserFont"], "classes editable 1 of 1")]
 #[case::an_opaque_field(
     &["fields", "--edits", "rEffectList"],
-    "| rEffectList | no | `data.class.effect_list.V20120306.params` | opaque |  |"
+    "| rEffectList | no | `data.class.effect_list.V20120306.params.records[].record.Bytes.bytes` | opaque |  |"
 )]
 #[case::an_opaque_field_counts(&["fields", "--edits", "rEffectList"], "classes editable 0 of 1")]
 #[case::a_buffer_typed_by_record(&["fields", "--edits", "rEffect2D"], "| rEffect2D | yes | | | |")]

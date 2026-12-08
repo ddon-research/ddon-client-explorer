@@ -34,6 +34,7 @@ mod deps;
 mod edit_stage;
 mod effect;
 mod effect_2d;
+mod effect_list;
 mod effect_strip;
 mod enemy;
 mod enrich;

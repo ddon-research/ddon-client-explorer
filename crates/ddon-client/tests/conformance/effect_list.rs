@@ -10,26 +10,58 @@ use crate::support::{archive_names, dti_id, read, walked};
 use ddon_client::Layout;
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::Resource;
-use ddon_client::effect_list::EffectList;
+use ddon_client::effect_list::{EffectList, Heads, Record};
 use crate::support::ddon_client_fs::FsSource;
 use reach::{Buffer, Census};
 use std::path::Path;
 
-/// Walks one file's buffer into `census`; `false` for another version.
+/// Walks one file's buffer into `census` and checks that the model writes the file back;
+/// `false` for another version.
 fn census_of(bytes: &[u8], census: &mut Census) -> bool {
-    let EffectList::V20120306(header) = EffectList::read(bytes, Layout::Pc).expect("reads") else {
+    let model = EffectList::read(bytes, Layout::Pc).expect("reads");
+    assert_eq!(model.write(Layout::Pc).as_deref(), Ok(bytes), "writes back");
+    let EffectList::V20120306(header) = model else {
         return false;
     };
-    reach::walk(
+    let heads = Heads {
+        unit_move_type: header.unit_move_type,
+        offsets: header.offsets,
+    };
+    let params = header.params.to_bytes(&heads).expect("writes");
+    let walked = reach::walk(
         &Buffer {
-            params: &header.params,
-            list_num: header.list_num,
+            params: &params,
+            list_num: u16::try_from(header.params.index.len()).expect("ListNum"),
+            joint_num: u16::try_from(header.params.joints.len()).expect("JointNum"),
             unit_generator_type: header.unit_generator_type,
             unit_move_type: header.unit_move_type,
             heads: header.offsets,
         },
         census,
     );
+    let records = &header.params.records;
+    census.model_typed += records.first().map_or(params.len(), |first| first.offset as usize);
+    let mut before = "the joint index".to_owned();
+    for (n, placed) in records.iter().enumerate() {
+        let start = placed.offset as usize;
+        let end = records.get(n + 1).map_or(params.len(), |next| next.offset as usize);
+        let name = if let Record::Bytes { .. } = &placed.record {
+            let place = walked
+                .get(&start)
+                .map_or_else(|| format!("after {before}"), |name| (*name).to_owned());
+            let entry = census.model_bytes.entry(place).or_default();
+            entry.0 += 1;
+            entry.1 += end - start;
+            "bytes".to_owned()
+        } else {
+            census.model_typed += end - start;
+            let name = format!("{:?}", placed.record);
+            let name = name.split('(').next().unwrap_or_default().to_owned();
+            *census.model_records.entry(name.clone()).or_default() += 1;
+            name
+        };
+        before = name;
+    }
     true
 }
 
@@ -72,6 +104,17 @@ fn report(set: &str, census: &Census) {
     for ((place, zero), (regions, bytes)) in &census.unreached {
         let zero = if *zero { "zeros" } else { "non-zero" };
         line(format!("unreached {place} ({zero}): {regions} regions, {bytes} bytes"));
+    }
+    line(format!(
+        "model: {} typed, {} kept as bytes",
+        census.model_typed,
+        census.bytes - census.model_typed
+    ));
+    for (name, count) in &census.model_records {
+        line(format!("model record {name}: {count}"));
+    }
+    for (place, (regions, bytes)) in &census.model_bytes {
+        line(format!("model bytes at {place}: {regions} regions, {bytes} bytes"));
     }
     for (len, count) in &census.after_index {
         line(format!("after the index: {len} bytes in {count} files"));

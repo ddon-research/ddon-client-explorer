@@ -37,10 +37,11 @@ use std::io::{Read, Seek, Write};
 pub mod particle;
 mod records;
 
+pub use crate::effect_buffer::SimpleCurve;
 pub use particle::{ModelParticle, Sprite};
 pub use records::{
-    Generator, LifeCurveframe, LifeFrame, Move, PathOffsets, RangeModes, SceneSize, SimpleCurve,
-    Unit, UnitColor, UnitModes, UnitView,
+    Generator, LifeCurveframe, LifeFrame, Move, PathOffsets, RangeModes, SceneSize, Unit,
+    UnitColor, UnitModes, UnitView,
 };
 
 /// A 2D effect file: `Magic`, then the version that selects its layout.
