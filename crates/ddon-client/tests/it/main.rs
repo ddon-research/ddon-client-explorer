@@ -96,6 +96,7 @@ mod scheduler_tracks;
 mod server_catalog;
 mod shader;
 mod shader_hlsl;
+mod shader_kinds;
 mod shader_package;
 mod shader_pick;
 mod shader_states;

@@ -8,7 +8,7 @@ use ddon_client::gui_scene::blend::BlendStates;
 use ddon_client::gui_scene::{
     Assets, ColorAdjust, MessageRef, Request, Scene, Step, message_of, scene,
 };
-use ddon_client::shader::BlendDesc;
+use ddon_client::shader::{BlendDesc, WriteMask};
 use ddon_client::{Text, gui::Screen};
 use ddon_client_test::fixture::gui_screen::{P, ScreenBuilder};
 use rstest::rstest;
@@ -24,7 +24,7 @@ const BLEND_ALPHA: BlendDesc = BlendDesc {
     blend_asrc: 1,
     blend_adest: 0,
     blend_aop: 0,
-    wmask: [15; 8],
+    wmask: [WriteMask::ALL; 8],
 };
 
 fn blends() -> BlendStates {

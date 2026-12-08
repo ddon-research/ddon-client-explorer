@@ -19,7 +19,7 @@ pub(super) fn blend(desc: &BlendDesc, source: [f32; 4], destination: [f32; 4]) -
     };
     let mask = desc.wmask[0];
     std::array::from_fn(|channel| {
-        if mask & (1 << channel) != 0 {
+        if mask.writes(channel) {
             blended[channel].clamp(0.0, 1.0)
         } else {
             destination[channel]

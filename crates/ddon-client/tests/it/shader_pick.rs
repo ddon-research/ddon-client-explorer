@@ -109,7 +109,11 @@ fn technique_bytes(passes: &[Pass]) -> Vec<u8> {
             bytes.extend(word.to_le_bytes());
         }
         bytes.extend(pass.states.to_le_bytes());
-        bytes.extend(pass.rest.iter().flat_map(|word| word.to_le_bytes()));
+        bytes.extend(pass.technique.to_le_bytes());
+        // annotation_num 0, a name's pool offset, no annotations.
+        bytes.extend(0_u16.to_le_bytes());
+        bytes.extend(0x3256_u32.to_le_bytes());
+        bytes.extend(0_u32.to_le_bytes());
     }
     bytes
 }
@@ -120,7 +124,7 @@ fn pass(vs: u32, ps: u32) -> Pass {
         vs_handle: vs,
         ps_handle: ps,
         states: 0x0040_1002,
-        rest: [0xb56, 0x3256, 0],
+        technique: 0xb56,
         ..Pass::default()
     }
 }

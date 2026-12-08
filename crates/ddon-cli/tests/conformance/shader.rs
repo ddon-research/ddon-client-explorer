@@ -405,3 +405,54 @@ fn every_pass_stage_writes_as_a_program() {
     let listing = std::fs::read_to_string(folder.path().join("programs.tsv")).expect("the list");
     assert_eq!(listing.lines().count(), 496);
 }
+
+/// The PC effect file reads and writes back byte for byte, with every object other than a
+/// function read field by field.
+#[test]
+fn the_effect_file_round_trips_with_every_non_function_object_typed() {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: rShader2 unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let path = rom
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf)
+        .join(EFFECT);
+    let bytes = std::fs::read(path).expect("the PC effect file reads");
+    let effect = read_effect(&bytes, Layout::Pc);
+    let mut bodies: std::collections::BTreeMap<&'static str, usize> =
+        std::collections::BTreeMap::new();
+    let mut kept_non_function: std::collections::BTreeMap<&'static str, usize> =
+        std::collections::BTreeMap::new();
+    for object in effect.objects.iter().flatten() {
+        let name = match &object.body {
+            ObjectBody::InputLayout(_) => "input_layout",
+            ObjectBody::ConstantBuffer(_) => "constant_buffer",
+            ObjectBody::Blend(_) => "blend",
+            ObjectBody::DepthStencil(_) => "depth_stencil",
+            ObjectBody::Structure(_) => "structure",
+            ObjectBody::Technique(_) => "technique",
+            ObjectBody::Texture(_) => "texture",
+            ObjectBody::Sampler(_) => "sampler",
+            ObjectBody::SamplerCmp(_) => "sampler_cmp",
+            ObjectBody::Rasterizer(_) => "rasterizer",
+            ObjectBody::Kept(_) => {
+                if object.kind != ddon_client::shader::FUNCTION {
+                    let kind = object.kind_name().unwrap_or("other");
+                    *kept_non_function.entry(kind).or_default() += 1;
+                }
+                "kept"
+            }
+        };
+        *bodies.entry(name).or_default() += 1;
+    }
+    eprintln!(
+        "conformance: rShader2 (pc): bodies {bodies:?}, string_pool {} texts, kept non-function \
+         {kept_non_function:?}",
+        effect.string_pool.len()
+    );
+    assert!(
+        kept_non_function.is_empty(),
+        "non-function objects kept as bytes: {kept_non_function:?}"
+    );
+}

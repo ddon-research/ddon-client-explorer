@@ -11,7 +11,7 @@ use ddon_client_test::round_trip as support;
 use ddon_client::core::Resource;
 use ddon_client::shader::{
     self, BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect,
-    Object, ObjectBody, Shader, UNRESOLVED_HANDLE, object_id,
+    Object, ObjectBody, Shader, UNRESOLVED_HANDLE, WriteMask, object_id,
 };
 use ddon_client::{Error, Layout, Text};
 use rstest::rstest;
@@ -70,7 +70,7 @@ fn a_blend_desc_reads_its_equations_and_writes_back(
     assert!(!desc.blends(1));
     assert_eq!(desc.color(), color);
     assert_eq!(desc.alpha(), alpha);
-    assert_eq!(desc.wmask, [15; 8]);
+    assert_eq!(desc.wmask, [WriteMask::ALL; 8]);
     assert_eq!(desc.bytes(Layout::Pc), Ok(bytes));
 }
 
@@ -218,7 +218,7 @@ fn effect() -> Shader {
                 ObjectBody::DepthStencil(depth),
             )),
         ],
-        string_pool: b"\0BSBlendAlpha\0DSZTest\0".to_vec(),
+        string_pool: shader::pool_texts(b"\0BSBlendAlpha\0DSZTest\0").expect("ends in a NUL"),
         fill: 0,
     })
 }

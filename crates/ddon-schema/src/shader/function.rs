@@ -11,7 +11,7 @@
 //! `sShader2::initObjectTable` splits a function's `depends` into the functions among them and
 //! the other objects, each in the list's order.
 
-use super::pool::Pool;
+use super::pool::{self, Pool};
 use super::records::Place;
 use super::statement::{Reader, Statement};
 use super::{Effect, FUNCTION, Kept, Object, ObjectBody, STRUCT, Variable};
@@ -197,7 +197,8 @@ impl Effect {
     /// Every function's body, by its index in the object table; each one refused alone where
     /// its bytes do not read.
     pub fn function_bodies(&self) -> BTreeMap<usize, Result<FunctionBody, Error>> {
-        let pool = Pool::new(&self.string_pool);
+        let bytes = pool::bytes(&self.string_pool);
+        let pool = Pool::new(&bytes);
         let index = pool.index();
         let mut bodies = BTreeMap::new();
         for (slot, object) in self.objects.iter().enumerate() {
@@ -221,11 +222,16 @@ impl Effect {
     /// the PS4 a word of padding, then `members`), by the structure's index in the object
     /// table; a structure whose members do not read is left out.
     pub(super) fn struct_members(&self) -> BTreeMap<usize, Vec<Variable>> {
-        let pool = Pool::new(&self.string_pool);
+        let bytes = pool::bytes(&self.string_pool);
+        let pool = Pool::new(&bytes);
         let index = pool.index();
         let mut structures = BTreeMap::new();
         for (slot, object) in self.objects.iter().enumerate() {
             let Some(object) = object else { continue };
+            if let ObjectBody::Structure(structure) = &object.body {
+                structures.insert(slot, structure.members.clone());
+                continue;
+            }
             let ObjectBody::Kept(kept) = &object.body else {
                 continue;
             };

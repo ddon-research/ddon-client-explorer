@@ -4,7 +4,7 @@
 
 use ddon_client::gui_scene::blend::BlendStates;
 use ddon_client::gui_scene::{Assets, Request, scene};
-use ddon_client::shader::BlendDesc;
+use ddon_client::shader::{BlendDesc, WriteMask};
 use ddon_client_test::fixture::gui_screen::{P, ScreenBuilder};
 use ddon_export::gui_raster::rasterise;
 use rstest::rstest;
@@ -49,7 +49,7 @@ fn blends() -> BlendStates {
                     blend_asrc: asrc,
                     blend_adest: adest,
                     blend_aop: aop,
-                    wmask: [15; 8],
+                    wmask: [WriteMask::ALL; 8],
                 })
             })
             .collect(),

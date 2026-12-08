@@ -33,12 +33,15 @@
 //!   in words, at the next multiple of 16 bytes from the file's start, after zeros.
 //!
 //! A blend state and a depth and stencil state without annotations are read field by field
-//! where their desc holds every bit of them (`states`).
+//! where their desc holds every bit of them (`states`). In the PC layout, a texture, a sampler,
+//! a comparison sampler, a rasterizer state (`flat`), a structure (`structure`) and a technique
+//! (`technique`) are read field by field with their annotations.
 //!
-//! Every other kind (functions, structures, textures, samplers, the other states, techniques),
-//! and an object of the kinds above with annotations of its own, is kept as the bytes after its
-//! `nDraw::OBJECT`; a function's object and dependency lists (`function`) and a technique's
-//! passes (`technique`) are read from and written back into those bytes. Those bytes hold file offsets for their own place, so the writer puts such
+//! Every other kind (functions, streams and patches), an object whose kind is read field by
+//! field in the PC layout alone when read in the PS4 layout, or an object whose bytes do not
+//! read so, is kept as the bytes after its `nDraw::OBJECT`; a function's object and dependency
+//! lists (`function`) and a kept technique's passes (`technique`) are read from and written back
+//! into those bytes. Those bytes hold file offsets for their own place, so the writer puts such
 //! an object back where it was read, in the layout it was read in, and refuses to move it.
 //!
 //! A file of another `major_version` or `minor_version` is kept as bytes
@@ -49,26 +52,33 @@
 //! the first place in the pool that holds its text and a NUL, where the reader also requires it.
 
 pub(crate) mod fields;
+mod flat;
 mod function;
+mod object;
 mod pool;
 mod records;
 mod source;
 mod statement;
 mod states;
+mod structure;
 mod technique;
 
 use crate::core::model;
 use crate::core::{
-    Bits, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, ReadContext, Resource, Rest, VersionStatus,
-    Word, at, bit_field, count, emit_binrw, pack_bits, parse_binrw, position, refused, stream_end,
-    version16,
+    FieldTable, KNOWN_VERSION, Parsed, Ps4Route, ReadContext, Resource, Rest, VersionStatus, Word,
+    at, count, emit_binrw, parse_binrw, position, refused, stream_end, version16,
 };
 use crate::{Error, FieldRow, Layout, SEASON2, Text, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+pub use flat::{
+    RASTERIZER_DESC_SIZE, Rasterizer, RasterizerSwitches, SAMPLER_DESC_SIZE, Sampler,
+    TEXTURE_DESC_SIZE, Texture,
+};
 pub use function::{
     FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, FunctionBody, NOT_A_FUNCTION,
 };
 use pool::Pool;
+pub use pool::{POOL_UNENDED, bytes as pool_bytes, texts as pool_texts};
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
 pub use source::{
     CALL_CYCLE, Dialect, EffectSource, FunctionSource, Global, Owner, PassStage, ProgramSource,
@@ -78,10 +88,13 @@ pub use statement::{Attribute, Expression, Sequence, Statement, ValueType};
 pub use states::{
     BLEND_DESC_SIZE, BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc,
     DEPTHSTENCIL_DESC_SIZE, DepthStencilDesc, HANDLE_ID_SHIFT, PASS_TYPES, UNRESOLVED_HANDLE,
-    object_id,
+    WriteMask, object_id,
 };
 use std::io::{Read, Seek, SeekFrom, Write};
-pub use technique::{NOT_A_TECHNIQUE, PASS_COUNT, PASSES_PAST_THE_OBJECT, Pass};
+pub use structure::Structure;
+pub use technique::{
+    NOT_A_TECHNIQUE, PASS_COUNT, PASSES_PAST_THE_OBJECT, Pass, Technique, TechniquePass,
+};
 
 /// `magic`, `MFX\0`.
 pub const MAGIC: u32 = 0x0058_464d;
@@ -121,12 +134,23 @@ pub const SAMPLER: u8 = 3;
 pub const BLEND: u8 = 4;
 /// `OT_DEPTHSTENCIL`.
 pub const DEPTHSTENCIL: u8 = 5;
+/// `OT_RASTERIZER`.
+pub const RASTERIZER: u8 = 6;
 /// `OT_TECHNIQUE`.
 pub const TECHNIQUE: u8 = 7;
 /// `OT_STRUCT`.
 pub const STRUCT: u8 = 8;
 /// `OT_INPUTLAYOUT`.
 pub const INPUTLAYOUT: u8 = 9;
+/// `OT_SAMPLERCMP`.
+pub const SAMPLERCMP: u8 = 10;
+
+/// The refusal of a structure, a technique, a texture, a sampler or a rasterizer state written
+/// in the PS4 layout.
+pub const PC_ALONE_IN_PS4: Error = Error::Invalid {
+    what: "a structure, a technique, a texture, a sampler or a rasterizer state",
+    why: "it is read field by field in the PC layout alone",
+};
 
 /// The refusal of an object kept as bytes at another place or in another layout.
 pub const KEPT_MOVED: Error = Error::Invalid {
@@ -190,9 +214,9 @@ pub struct Effect {
     pub shader_version: u32,
     /// The objects, `None` where the table's offset is 0.
     pub objects: Vec<Option<Object>>,
-    /// The string pool as read: the names a kept object's bytes refer to are offsets into it.
-    #[serde(with = "crate::bytes")]
-    pub string_pool: Vec<u8>,
+    /// The string pool's texts as read, in order, each followed by a NUL in the file: the names
+    /// a kept object's bytes refer to are offsets into it.
+    pub string_pool: Vec<Text>,
     /// The value of `nDraw::OBJECT::padding1`, the word after an object's `hash` in the PS4
     /// layout, the same in every object; 0 in a PC file, which has no such word.
     pub fill: u32,
@@ -227,6 +251,18 @@ pub enum ObjectBody {
     Blend(BlendDesc),
     /// A depth and stencil state (`OT_DEPTHSTENCIL`) whose desc holds its bytes whole.
     DepthStencil(DepthStencilDesc),
+    /// A structure (`OT_STRUCT`) in the PC layout.
+    Structure(Structure),
+    /// A technique (`OT_TECHNIQUE`) in the PC layout.
+    Technique(Technique),
+    /// A texture (`OT_TEXTURE`) in the PC layout.
+    Texture(Texture),
+    /// A sampler (`OT_SAMPLER`) in the PC layout.
+    Sampler(Sampler),
+    /// A comparison sampler (`OT_SAMPLERCMP`) in the PC layout.
+    SamplerCmp(Sampler),
+    /// A rasterizer state (`OT_RASTERIZER`) in the PC layout.
+    Rasterizer(Rasterizer),
     /// A kind read as bytes.
     Kept(Kept),
 }
@@ -372,6 +408,7 @@ impl BinRead for Effect {
         }
         seek(reader, pool_at)?;
         let bytes = read_bytes(reader, end - pool_at, "the string pool")?;
+        let texts = pool::texts(&bytes).map_err(|error| refused(pool_at, error))?;
         seek(reader, objects_at)?;
         let pool = Pool::new(&bytes);
         let index = pool.index();
@@ -392,7 +429,7 @@ impl BinRead for Effect {
             }
             let here = position(reader)?;
             expect_at("an object's offset", table + width * slot, *offset, here)?;
-            objects.push(Some(read_object(reader, end, place)?));
+            objects.push(Some(object::read_object(reader, end, place)?));
         }
         let here = position(reader)?;
         expect_at("string_pool", 0x10, pool_at, here)?;
@@ -400,7 +437,7 @@ impl BinRead for Effect {
         Ok(Self {
             shader_version,
             objects,
-            string_pool: bytes,
+            string_pool: texts,
             fill,
         })
     }
@@ -434,7 +471,7 @@ impl BinWrite for Effect {
                 None => offsets.push(0),
                 Some(object) => {
                     offsets.push(position(writer)?);
-                    write_object(writer, object, out, &mut pool)?;
+                    object::write_object(writer, object, out, &mut pool)?;
                 }
             }
         }
@@ -461,176 +498,6 @@ fn object_ends(offsets: &[u64], pool_at: u64) -> Vec<u64> {
         }
     }
     ends
-}
-
-/// `nDraw::OBJECT` as the file holds it: names and annotations as offsets, the bit fields as
-/// words.
-#[binrw]
-#[brw(little, import_raw(ctx: ReadContext))]
-struct ObjectRecord {
-    #[brw(args_raw = ctx)]
-    name: Word,
-    #[brw(args_raw = ctx)]
-    sname: Word,
-    /// `type:6`, `attr:16`, `annotation_num:10`.
-    bits: u32,
-    /// `sindex:16`, `index:16`.
-    slots: u32,
-    hash: u32,
-    /// `padding1`, in the PS4 layout only.
-    #[brw(if(ctx.layout() == Layout::Ps4))]
-    padding: u32,
-    #[brw(args_raw = ctx)]
-    annotations: Word,
-}
-
-fn read_object<R: Read + Seek>(
-    reader: &mut R,
-    end: u64,
-    place: records::Place<'_, '_>,
-) -> BinResult<Object> {
-    let ctx = place.ctx;
-    let at_object = position(reader)?;
-    let record = ObjectRecord::read_le_args(reader, ctx)?;
-    let width = wide(ctx.pointer_width());
-    let name = place.name(record.name.0, at_object, "an object's name")?;
-    let sname = place.name(record.sname.0, at_object + width, "an object's sname")?;
-    if ctx.layout() == Layout::Ps4 {
-        expect_at(
-            "an object's padding",
-            at_object + 2 * width + 12,
-            record.padding.into(),
-            place.fill.into(),
-        )?;
-    }
-    let annotation_num: u16 = bit_field(record.bits, 22, 10);
-    let plain = annotation_num == 0 && record.annotations.0 == 0;
-    let kind: u8 = bit_field(record.bits, 0, 6);
-    let body = match kind {
-        INPUTLAYOUT if plain => ObjectBody::InputLayout(InputLayout::read(reader, place)?),
-        CBUFFER if plain => ObjectBody::ConstantBuffer(ConstantBuffer::read(reader, place)?),
-        _ => {
-            let here = position(reader)?;
-            if end < here {
-                return Err(refused(
-                    at_object,
-                    Error::Truncated {
-                        what: "an object",
-                        at: at(at_object),
-                    },
-                ));
-            }
-            let bytes = read_bytes(reader, end - here, "an object")?;
-            match states::read_state(kind, &bytes, ctx.layout()).filter(|_| plain) {
-                Some(state) => state,
-                None => ObjectBody::Kept(Kept {
-                    layout: ctx.layout(),
-                    at: at_object,
-                    annotation_num,
-                    annotations: record.annotations.0,
-                    bytes,
-                }),
-            }
-        }
-    };
-    if position(reader)? != end {
-        return Err(refused(
-            at_object,
-            Error::Invalid {
-                what: "an object",
-                why: "it ends before the next object starts",
-            },
-        ));
-    }
-    Ok(Object {
-        name,
-        sname,
-        kind,
-        attr: bit_field(record.bits, 6, 16),
-        sindex: bit_field(record.slots, 0, 16),
-        index: bit_field(record.slots, 16, 16),
-        hash: record.hash,
-        body,
-    })
-}
-
-fn write_object<W: Write + Seek>(
-    writer: &mut W,
-    object: &Object,
-    out: records::Out,
-    pool: &mut pool::Builder,
-) -> BinResult<()> {
-    let at_object = position(writer)?;
-    let (annotation_num, annotations, expected) = match &object.body {
-        ObjectBody::Kept(kept) => {
-            if kept.at != at_object || kept.layout != out.ctx.layout() {
-                return Err(refused(at_object, KEPT_MOVED));
-            }
-            (kept.annotation_num, kept.annotations, None)
-        }
-        ObjectBody::InputLayout(_) => (0, 0, Some(INPUTLAYOUT)),
-        ObjectBody::ConstantBuffer(_) => (0, 0, Some(CBUFFER)),
-        ObjectBody::Blend(_) => (0, 0, Some(BLEND)),
-        ObjectBody::DepthStencil(_) => (0, 0, Some(DEPTHSTENCIL)),
-    };
-    if expected.is_some_and(|kind| kind != object.kind) {
-        return Err(refused(
-            at_object,
-            Error::Invalid {
-                what: "an object's type",
-                why: "it is not the kind its body is",
-            },
-        ));
-    }
-    let bits = pack_bits(&[
-        Bits {
-            name: "an object's type",
-            value: object.kind.into(),
-            width: 6,
-        },
-        Bits {
-            name: "an object's attr",
-            value: object.attr.into(),
-            width: 16,
-        },
-        Bits {
-            name: "an object's annotation_num",
-            value: annotation_num.into(),
-            width: 10,
-        },
-    ])
-    .map_err(|error| refused(at_object, error))?;
-    let record = ObjectRecord {
-        name: Word(
-            pool.offset(object.name.as_ref(), "an object's name")
-                .map_err(|error| refused(at_object, error))?,
-        ),
-        sname: Word(
-            pool.offset(object.sname.as_ref(), "an object's sname")
-                .map_err(|error| refused(at_object, error))?,
-        ),
-        bits,
-        slots: u32::from(object.sindex) | (u32::from(object.index) << 16),
-        hash: object.hash,
-        padding: out.fill,
-        annotations: Word(annotations),
-    };
-    record.write_le_args(writer, out.ctx)?;
-    match &object.body {
-        ObjectBody::InputLayout(input) => input.write(writer, out, pool),
-        ObjectBody::ConstantBuffer(buffer) => buffer.write(writer, out, pool),
-        ObjectBody::Blend(desc) => {
-            let bytes = desc
-                .bytes(out.ctx.layout())
-                .map_err(|error| refused(at_object, error))?;
-            writer.write_all(&bytes).map_err(binrw::Error::Io)
-        }
-        ObjectBody::DepthStencil(desc) => {
-            let bytes = desc.bytes().map_err(|error| refused(at_object, error))?;
-            writer.write_all(&bytes).map_err(binrw::Error::Io)
-        }
-        ObjectBody::Kept(kept) => writer.write_all(&kept.bytes).map_err(binrw::Error::Io),
-    }
 }
 
 /// The refusal at `at` unless `found` is `expected`.
