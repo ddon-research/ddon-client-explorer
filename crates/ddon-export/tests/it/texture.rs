@@ -2,8 +2,12 @@
 //! level, and the PNG codec a renderer decodes them with.
 
 use ddon_client::Layout;
-use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE};
-use ddon_export::texture::{ConvertError, PixelHash, Pixels, decode_png, encode_png};
+use ddon_client::texture::{Header, Image, ShFactor, TYPE_CUBE, Texture};
+use ddon_export::texture::{
+    self, ConvertError, Coverage, Fidelity, MtFormat, Picture, PixelHash, Pixels, Pngs, Transform,
+    decode_png, encode_png,
+};
+use image::RgbaImage;
 use rstest::rstest;
 
 /// A BC1 block whose sixteen pixels are all `color` (RGB 5:6:5).
@@ -93,4 +97,111 @@ fn a_png_decodes_to_the_pixels_it_was_encoded_from() {
         .and_then(|png| decode_png(&png));
     assert_eq!(back.as_ref().map(PixelHash::of), Ok(PixelHash::of(&image)));
     assert_eq!(back.map(|back| back.dimensions()), Ok((8, 4)));
+}
+
+/// A BC3 block whose sixteen pixels share `alpha` and RGB565 `color`.
+fn bc3(alpha: u8, color: u16) -> Vec<u8> {
+    let mut block = vec![alpha, alpha, 0, 0, 0, 0, 0, 0];
+    block.extend(bc1(color));
+    block
+}
+
+/// A 4×4 `format` texture holding one BC3 `block`.
+fn ycca_texture(format: u8, block: Vec<u8>) -> Texture {
+    Texture::V209d(Image {
+        header: Header {
+            attr: 0,
+            prebias: 0,
+            kind: 2,
+            level_count: 1,
+            width: 4,
+            height: 4,
+            array_count: 1,
+            format,
+            depth: 1,
+            auto_resize: false,
+            render_target: false,
+            use_vtf: false,
+        },
+        sh_factor: None,
+        subresources: vec![block],
+    })
+}
+
+#[rstest]
+#[case::linear(42)]
+#[case::srgb(43)]
+fn ycca_formats_use_ycbcr_transform(#[case] code: u8) {
+    assert_eq!(
+        MtFormat::of(code).map(|format| format.transform),
+        Some(Transform::YCbCr)
+    );
+}
+
+#[rstest]
+#[case::neutral_chroma_white_alpha_zero(43, bc3(255, 0x780f), Coverage::Colour, [255, 255, 255, 0])]
+#[case::neutral_chroma_mid_y_full_alpha(42, bc3(128, 0x7fef), Coverage::Colour, [128, 128, 128, 255])]
+#[case::neutral_chroma_black_half_alpha(43, bc3(0, 0x7c0f), Coverage::Colour, [0, 0, 0, 130])]
+#[case::saturated_cr_and_clamped_cb(43, bc3(200, RED | GREEN), Coverage::Colour, [255, 148, 0, 255])]
+#[case::saturated_cb_and_clamped_cr(43, bc3(100, GREEN | BLUE), Coverage::Colour, [0, 142, 255, 255])]
+#[case::coverage_alpha_uses_stored_green_and_ignores_chroma(43, bc3(200, 0x8410), Coverage::Alpha, [255, 255, 255, 130])]
+fn ycca_decodes_with_ycbcr_and_coverage(
+    #[case] format: u8,
+    #[case] block: Vec<u8>,
+    #[case] coverage: Coverage,
+    #[case] expected: [u8; 4],
+) {
+    let texture = ycca_texture(format, block);
+    let image = texture::image_of(&texture).expect("has layout");
+    let images = Pixels::of(image, Layout::Pc)
+        .and_then(|pixels| pixels.images_as(0, coverage))
+        .expect("decodes");
+    assert_eq!(images[0].get_pixel(0, 0).0, expected);
+}
+
+#[rstest]
+#[case::white_with_alpha(43, [255, 255, 255, 200], Coverage::Colour)]
+#[case::black_with_alpha(42, [0, 0, 0, 50], Coverage::Colour)]
+#[case::pure_red(43, [255, 0, 0, 255], Coverage::Colour)]
+#[case::pure_green(43, [0, 255, 0, 255], Coverage::Colour)]
+#[case::pure_blue(43, [0, 0, 255, 255], Coverage::Colour)]
+#[case::warm_gold(43, [199, 177, 119, 250], Coverage::Colour)]
+#[case::coverage_alpha_writes_neutral_123_chroma(43, [255, 255, 255, 130], Coverage::Alpha)]
+fn ycca_round_trips_through_png_with_encoded_fidelity(
+    #[case] format: u8,
+    #[case] pixel: [u8; 4],
+    #[case] coverage: Coverage,
+) {
+    let like = ycca_texture(format, bc3(0, 0x7c0f));
+    let png = encode_png(&RgbaImage::from_pixel(4, 4, image::Rgba(pixel))).expect("encodes png");
+    let imported = texture::import(
+        Picture::Png(Pngs {
+            files: &[png],
+            recorded: &[],
+            coverage,
+        }),
+        &like,
+        Layout::Pc,
+    )
+    .expect("imports");
+    assert_eq!(imported.fidelity, Fidelity::Encoded);
+
+    let redecoded = Pixels::of(
+        texture::image_of(&imported.texture).expect("has layout"),
+        Layout::Pc,
+    )
+    .and_then(|pixels| pixels.images_as(0, Coverage::Colour))
+    .expect("redecodes");
+    let actual = redecoded[0].get_pixel(0, 0).0;
+    let max_diff = pixel
+        .into_iter()
+        .zip(actual)
+        .map(|(a, b)| a.abs_diff(b))
+        .max()
+        .unwrap_or(0);
+    let limit = if coverage == Coverage::Alpha { 0 } else { 8 };
+    assert!(
+        max_diff <= limit,
+        "pixel {pixel:?} -> {actual:?} (max diff {max_diff}, limit {limit})"
+    );
 }

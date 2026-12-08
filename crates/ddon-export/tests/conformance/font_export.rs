@@ -225,7 +225,7 @@ fn the_named_fonts_show_their_pages_and_metrics() {
             .map(|page| {
                 let file = page.file.replace(".png", ".tex");
                 let texture = Texture::read(&loaded.pages[&file], Layout::Pc).expect("a page");
-                let png = texture::to_png(&texture, Layout::Pc, 0, Coverage::Alpha).expect("shown");
+                let png = texture::to_png(&texture, Layout::Pc, 0, Coverage::Colour).expect("shown");
                 let image = image::load_from_memory(&png[0]).expect("a PNG");
                 (image.width(), image.height())
             })
@@ -295,7 +295,7 @@ fn a_glyph_added_on_a_new_page_writes_a_font_and_a_page_that_read_back() {
     assert_eq!((new.code, usize::from(new.texture_index)), (code, back.pages.len() - 1));
     let page = back.pages.last().expect("the new page");
     let texture = Texture::read(&page.bytes, Layout::Pc).expect("the new page reads");
-    let shown = texture::to_png(&texture, Layout::Pc, 0, Coverage::Alpha).expect("it shows");
+    let shown = texture::to_png(&texture, Layout::Pc, 0, Coverage::Colour).expect("it shows");
     let image = image::load_from_memory(&shown[0]).expect("a PNG").to_rgba8();
     eprintln!(
         "conformance: font export: {} with character {code} added on page {} ({}, {}): {} \

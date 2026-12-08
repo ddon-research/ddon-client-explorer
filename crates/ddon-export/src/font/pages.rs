@@ -1,9 +1,8 @@
 //! A font's texture pages as PNG images and back.
 //!
-//! Out, each page's mip 0 is shown with its coverage in alpha over white where its format
-//! holds the coverage in luma (`BCX_YCCA`), in its colours otherwise, and padded to the
-//! largest page's size, since a descriptor has one page size. The sidecar records each page's
-//! own size and its pixels' hash.
+//! Out, each page's mip 0 is shown in its decoded colours and padded to the largest page's
+//! size, since a descriptor has one page size. The sidecar records each page's own size and
+//! its pixels' hash.
 //!
 //! Back, each PNG is cut to its page's recorded size and goes through `texture`'s PNG import
 //! with the recorded hash: an unchanged page keeps its texture's bytes, a changed one is
@@ -16,7 +15,7 @@
 use super::FontError;
 use super::sidecar::{CoverageName, PageRecord};
 use crate::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs, image_of};
-use crate::texture::{MtFormat, Pixels, Transform, codec};
+use crate::texture::{Pixels, codec};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::{Image, Texture};
@@ -28,12 +27,11 @@ pub(super) struct Shown {
     pub(super) coverage: Coverage,
 }
 
-/// Mip 0 of `page`, with its coverage in alpha where its format holds it in luma.
+/// Mip 0 of `page`, in its decoded colours.
 pub(super) fn shown(page: &Texture, file: &str, layout: Layout) -> Result<Shown, FontError> {
     let error = |error| FontError::page(file, error);
     let image = image_of(page).map_err(error)?;
-    let format = MtFormat::of_header(&image.header, layout).map_err(error)?;
-    let coverage = coverage_of(format);
+    let coverage = Coverage::Colour;
     let mut images = Pixels::of(image, layout)
         .and_then(|pixels| pixels.images_as(0, coverage))
         .map_err(error)?;
@@ -45,15 +43,6 @@ pub(super) fn shown(page: &Texture, file: &str, layout: Layout) -> Result<Shown,
     }
     let image = images.remove(0);
     Ok(Shown { image, coverage })
-}
-
-/// Where a page in `format` shows its coverage.
-fn coverage_of(format: MtFormat) -> Coverage {
-    if format.transform == Transform::YCoCg {
-        Coverage::Alpha
-    } else {
-        Coverage::Colour
-    }
 }
 
 /// `shown` padded to `width` by `height` with clear pixels, as a PNG file.
@@ -180,9 +169,7 @@ pub(super) fn page(input: &PageInput<'_>, layout: Layout) -> Result<ImportedPage
                 .first
                 .ok_or_else(|| FontError::MissingTexture(file.to_owned()))?;
             let like = sized_like(first, decoded.width(), decoded.height(), file)?;
-            let format = MtFormat::of_header(&image_of(&like).map_err(error)?.header, layout)
-                .map_err(error)?;
-            (like, None, coverage_of(format))
+            (like, None, Coverage::Colour)
         }
     };
     let png = match &cut {

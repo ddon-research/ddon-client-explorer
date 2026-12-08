@@ -944,7 +944,7 @@ pub enum ddon_export::texture::Transform
 pub ddon_export::texture::Transform::Grayscale
 pub ddon_export::texture::Transform::None
 pub ddon_export::texture::Transform::NormalXy
-pub ddon_export::texture::Transform::YCoCg
+pub ddon_export::texture::Transform::YCbCr
 pub struct ddon_export::texture::Extent
 pub ddon_export::texture::Extent::height: u32
 pub ddon_export::texture::Extent::width: u32

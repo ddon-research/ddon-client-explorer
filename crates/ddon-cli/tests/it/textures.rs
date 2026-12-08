@@ -133,7 +133,7 @@ fn png_pixels(texture: &Texture, mip: &str) -> (Result<(), Failure>, String, Vec
 #[case::grayscale_from_green(25, bc1(GREEN), [255, 255, 255, 255], "BCX_GRAYSCALE")]
 #[case::nm2_x_in_alpha_y_in_green(31, bc3(255, RED | BLUE), [255, 0, 128, 255], "BCX_NM2")]
 #[case::nh_kept_as_decoded(37, bc3(9, BLUE), [0, 0, 255, 9], "BCX_NH")]
-#[case::ycca_y_in_green(43, bc3(200, RED | GREEN), [255, 127, 255, 200], "BCX_YCCA_SRGB")]
+#[case::ycca_y_in_alpha(43, bc3(200, RED | GREEN), [255, 148, 0, 255], "BCX_YCCA_SRGB")]
 #[case::bgra8(40, [1, 2, 3, 4].repeat(16), [3, 2, 1, 4], "B8G8R8A8_UNORM_SRGB")]
 #[case::r32_float(14, 1.0f32.to_le_bytes().repeat(16), [255, 255, 255, 255], "R32_FLOAT")]
 fn each_format_class_converts_to_png(
@@ -415,7 +415,7 @@ fn a_texture_comes_back_from_its_dds_byte_for_byte(#[case] source: Texture, #[ca
 #[case::grayscale_grey_in_every_channel(texture(25, 1, 1, &bc1(GREEN)), "inferred")]
 #[case::nm2_x_and_y_back_to_alpha_and_green(texture(31, 1, 3, &bc3(200, RED | BLUE)), "inferred")]
 #[case::nh_as_decoded(texture(37, 1, 1, &bc3(9, BLUE)), "encoded: lossy")]
-#[case::ycca_luma_and_chroma_in_gamut(texture(43, 1, 1, &bc3(200, 0x8410)), "inferred")]
+#[case::ycca_luma_and_chroma_in_gamut(texture(43, 1, 1, &bc3(200, 0x8410)), "encoded: lossy")]
 #[case::a_cube_map(texture(19, 6, 3, &bc1(BLUE)), "encoded: lossy")]
 #[case::bgra8(texture(40, 1, 1, &[1, 2, 3, 4].repeat(16)), "encoded: lossy")]
 #[case::bgra4(texture(10, 1, 1, &[0x21, 0x43].repeat(16)), "encoded: lossy")]
@@ -538,8 +538,8 @@ fn sidecar(png: &Path) -> std::path::PathBuf {
 /// A BC1 block of two colours, red and blue, mixed by its indices.
 const MIXED_BC1: [u8; 8] = [0x00, 0xf8, 0x1f, 0x00, 0x1b, 0xe4, 0x1b, 0xe4];
 
-/// A YCCA page: a constant alpha of 240, and every pixel at the colour block's second
-/// endpoint, whose luma (green) is 130.
+/// A YCCA page: luma 240 in alpha, and every pixel at the colour block's second endpoint,
+/// whose stored alpha (green) is 130.
 fn ycca_page() -> Texture {
     let mut block = vec![240, 240, 0, 0, 0, 0, 0, 0];
     block.extend([0x10, 0x7c, 0x00, 0x7c, 0x55, 0x55, 0x55, 0x55]);
@@ -565,7 +565,7 @@ fn ycca_page() -> Texture {
     "encoded"
 )]
 #[case::a_ycca_page_with_its_coverage_in_alpha(ycca_page(), "alpha", |_: &Path| {}, "unchanged")]
-#[case::a_changed_ycca_page_in_alpha(ycca_page(), "alpha", one_pixel_changed, "encoded through")]
+#[case::a_changed_ycca_page_in_alpha(ycca_page(), "alpha", one_pixel_changed, "encoded: lossy")]
 fn a_png_with_its_recorded_hash_keeps_the_texture_s_bytes(
     #[case] like: Texture,
     #[case] coverage: &str,
@@ -585,7 +585,7 @@ fn a_png_with_its_recorded_hash_keeps_the_texture_s_bytes(
 }
 
 #[test]
-fn coverage_in_alpha_shows_white_with_the_luma_as_alpha() {
+fn coverage_in_alpha_shows_white_with_stored_alpha() {
     let root = TempDir::new().expect("a temporary folder");
     write_tex(root.path(), "page.tex", &ycca_page());
     let (page, out) = (root.path().join("page.tex"), root.path().join("out"));
@@ -625,7 +625,7 @@ fn coverage_in_alpha_on_a_format_without_luma_coverage_is_refused(#[case] direct
     let (result, output) = run_args(&args);
     assert!(matches!(result, Err(Failure::Findings(1))), "{output}");
     assert!(
-        output.contains("BC1_UNORM_SRGB does not hold a coverage in its luma"),
+        output.contains("BC1_UNORM_SRGB is not a BCX_YCCA format"),
         "{output}"
     );
 }
