@@ -93,7 +93,6 @@ pub fn screen(named: &[Named<'_>]) -> Vec<u8> {
         flow_id: 0,
         variable_id: 0,
         start_instance_index: 0,
-        font_filter_num: 0,
         inst_exe_param_num: 0,
         vertex_buffer_size: 0,
         base_z: 0,

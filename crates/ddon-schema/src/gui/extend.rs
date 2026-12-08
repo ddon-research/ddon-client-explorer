@@ -5,17 +5,17 @@
 //! - `cGUIObjTextureSet::setExtendData`: `mDataNum`, the first vertex `mVertexBufferOffset`,
 //!   then `mDataNum` bounding rectangles (`MtFloat4`).
 //! - `cGUIObjChildAnimationRoot::setExtendData`: the id of the animation it plays.
+//! - `cGUIInstAnimControl::setExtendData`: `count`, then `count` `nGUI::ANIM_SECTION` records.
 //! - A `MODE_HERMITE2` key's curve (`nGUI::KEY::curveOffset`): an `MtHermiteCurve`, eight `x`,
 //!   then eight `y`.
 //!
-//! A block another record names (an instance's, another object class's) has no layout here and
-//! is kept as its bytes up to the next block; none of the client's files holds one. The writer
-//! places the blocks in order, and refuses an object's or key's offset that does not start a
-//! block of its kind.
+//! A block another record names has no layout here and is kept as its bytes up to the next block.
+//! The writer places the blocks in order, and refuses an object's, instance's or key's offset
+//! that does not start a block of its kind.
 
 use super::records::{Instance, Key, Object};
 use crate::Error;
-use crate::core::model;
+use crate::core::{Zeros, model};
 use crate::tbl2::types::{Array, F32};
 use binrw::{BinRead, BinWrite, binrw};
 use std::collections::BTreeMap;
@@ -25,6 +25,8 @@ use std::io::Cursor;
 pub const CHILD_ANIMATION_ROOT: u32 = 0x2787_db24;
 /// `cGUIObjTextureSet`'s DTI id.
 pub const TEXTURE_SET: u32 = 0x4f72_28fc;
+/// `cGUIInstAnimControl`'s DTI id.
+pub const ANIM_CONTROL: u32 = 0x7c43_1e8a;
 /// `nGUI::KEY::MODE_HERMITE2`: a key whose curve is in the extend data.
 pub const MODE_HERMITE2: u8 = 8;
 /// A record's offset that names no block.
@@ -40,10 +42,11 @@ pub enum Extend {
     TextureSet(TextureSet),
     /// A `cGUIObjChildAnimationRoot`'s animation.
     ChildAnimationRoot(ChildAnimationRoot),
+    /// A `cGUIInstAnimControl`'s animation sections.
+    AnimControl(AnimControl),
     /// A `MODE_HERMITE2` key's `MtHermiteCurve`.
     HermiteCurve(HermiteCurve),
-    /// A block of a record with no layout here: its bytes up to the next block. No client file
-    /// holds one.
+    /// A block of a record with no layout here: its bytes up to the next block.
     Unknown(#[serde(with = "crate::bytes")] Vec<u8>),
 }
 
@@ -73,6 +76,41 @@ pub struct ChildAnimationRoot {
     pub animation_id: u32,
 }
 
+/// `cGUIInstAnimControl`'s extend data (`cGUIInstAnimControl::setExtendData`).
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimControl {
+    #[br(temp)]
+    #[bw(try_calc = crate::core::count(sections.len(), "cGUIInstAnimControl's section count"))]
+    count: u32,
+    /// The `nGUI::ANIM_SECTION` records, `count` of them.
+    #[br(count = count)]
+    pub sections: Vec<AnimSection>,
+}
+
+/// `nGUI::ANIM_SECTION`: one animation section of a `cGUIInstAnimControl` instance.
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnimSection {
+    /// `id`.
+    pub id: u32,
+    /// `attr`, 16 bits: `ATTR_LOOP` 1, `ATTR_REVERSE` 2.
+    pub attr: u16,
+    #[br(temp)]
+    #[bw(calc = Zeros)]
+    padding: Zeros<2>,
+    /// `value`.
+    pub value: i32,
+    /// Union of `startFrame` (`f32` bits) and `sequenceId` (`u32`).
+    pub start_frame_or_sequence_id: u32,
+    /// `endFrame`.
+    pub end_frame: F32,
+}
+
 /// `MtHermiteCurve`: eight `x`, then eight `y`.
 #[binrw]
 #[brw(little)]
@@ -88,6 +126,7 @@ pub struct HermiteCurve {
 enum Kind {
     TextureSet,
     ChildAnimationRoot,
+    AnimControl,
     HermiteCurve,
     Unknown,
 }
@@ -101,10 +140,18 @@ impl Kind {
         }
     }
 
+    fn of_instance(dti_id: u32) -> Self {
+        match dti_id {
+            ANIM_CONTROL => Self::AnimControl,
+            _ => Self::Unknown,
+        }
+    }
+
     fn of(block: &Extend) -> Self {
         match block {
             Extend::TextureSet(_) => Self::TextureSet,
             Extend::ChildAnimationRoot(_) => Self::ChildAnimationRoot,
+            Extend::AnimControl(_) => Self::AnimControl,
             Extend::HermiteCurve(_) => Self::HermiteCurve,
             Extend::Unknown(_) => Self::Unknown,
         }
@@ -116,11 +163,12 @@ fn owners(objects: &[Object], instances: &[Instance], keys: &[Key]) -> Vec<(u32,
     let mut owners: Vec<(u32, Kind)> = objects
         .iter()
         .map(|object| (object.extend_data_offset, Kind::of_object(object.dti_id)))
-        .chain(
-            instances
-                .iter()
-                .map(|instance| (instance.extend_data_offset, Kind::Unknown)),
-        )
+        .chain(instances.iter().map(|instance| {
+            (
+                instance.extend_data_offset,
+                Kind::of_instance(instance.dti_id),
+            )
+        }))
         .filter(|(offset, _)| *offset != NONE)
         .chain(
             keys.iter()
@@ -181,6 +229,7 @@ pub(crate) fn read(
             Kind::ChildAnimationRoot => {
                 ChildAnimationRoot::read(&mut cursor).map(Extend::ChildAnimationRoot)
             }
+            Kind::AnimControl => AnimControl::read(&mut cursor).map(Extend::AnimControl),
             Kind::HermiteCurve => HermiteCurve::read(&mut cursor).map(Extend::HermiteCurve),
             Kind::Unknown => {
                 cursor.set_position(crate::wide(span.len()));
@@ -228,6 +277,7 @@ pub(crate) fn lay_out(blocks: &[Extend]) -> Result<(Vec<u8>, Vec<u32>), Error> {
         match block {
             Extend::TextureSet(set) => set.write(&mut cursor),
             Extend::ChildAnimationRoot(root) => root.write(&mut cursor),
+            Extend::AnimControl(control) => control.write(&mut cursor),
             Extend::HermiteCurve(curve) => curve.write(&mut cursor),
             Extend::Unknown(bytes) => bytes.write(&mut cursor),
         }?;

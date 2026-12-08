@@ -11,6 +11,7 @@ use ddon_client_test::round_trip as support;
 use ddon_client::core::{FieldTable, Resource, VersionStatus};
 use ddon_client::gui::extend::Extend;
 use ddon_client::gui::flow::{Flow, Variable};
+use ddon_client::gui::font_filters::{FontFilter, GradationOverlay, TextureRef};
 use ddon_client::gui::records::{
     Animation, InitParam, Instance, Key, ObjSequence, Object, Param, Sequence, Vertex,
 };
@@ -40,7 +41,6 @@ fn screen(sections: Sections) -> Gui {
         flow_id: 3,
         variable_id: 4,
         start_instance_index: 0,
-        font_filter_num: 0,
         inst_exe_param_num: 0,
         vertex_buffer_size: 0,
         base_z: 1,
@@ -152,7 +152,13 @@ fn flow_and_resources() -> Sections {
             id: 0,
             path_offset: 0,
         }],
-        font_filters: vec![1],
+        font_filters: vec![FontFilter::GradationOverlay(GradationOverlay {
+            id: 1,
+            texture: TextureRef {
+                dti_id: 0x241f_5deb,
+                path_offset: 0,
+            },
+        })],
         messages: vec![Linked {
             id: 1,
             path_offset: 13,
@@ -225,7 +231,7 @@ fn sections(model: &Gui) -> &Sections {
 
 #[rstest]
 #[case::empty_sections(Sections::default(), PC_SECTIONS)]
-#[case::one_record_per_section(full(), 0x346)]
+#[case::one_record_per_section(full(), 0x356)]
 #[case::an_absent_section(
     Sections { absent: vec![SectionName::CameraSettings], ..Sections::default() },
     PC_SECTIONS
@@ -468,7 +474,7 @@ fn the_ps4_layout_widens_every_slot() {
         "animationOffset"
     );
     assert_eq!(word(&ps4, 0xa0 + 8 + 4), 0, "its high half");
-    assert_eq!(ps4.len(), 0x466);
+    assert_eq!(ps4.len(), 0x476);
 }
 
 #[rstest]

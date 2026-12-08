@@ -8,6 +8,7 @@ use super::flow::{
     Action, Flow, FlowConditions, FlowFunction, FlowProcess, InputCondition, SwitchCondition,
     SwitchOperator, Variable,
 };
+use super::font_filters::{self, FontFilter};
 use super::records::{
     Animation, InitParam, Instance, Key, ObjSequence, Object, Param, RawInitParam, RawParam,
     Sequence, Vertex,
@@ -29,6 +30,8 @@ pub(crate) const SLOT_COUNT: usize = 33;
 pub(crate) const INST_EXE_PARAM: usize = 31;
 /// `HEADER::size`'s offset.
 const SIZE_AT: usize = 8;
+/// `HEADER::fontFilterNum`'s offset.
+const FONT_FILTER_NUM: usize = 0x78;
 /// The sections' alignment.
 const ALIGN: usize = 16;
 
@@ -157,10 +160,8 @@ pub struct Sections {
     pub variables: Vec<Variable>,
     pub textures: Vec<Texture>,
     pub fonts: Vec<Linked>,
-    /// The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them as the stream
-    /// of words it reads: each filter's DTI id, its `mId`, then its class's properties; then
-    /// zeros to the next multiple of 16 bytes.
-    pub font_filters: Vec<u32>,
+    /// The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them.
+    pub font_filters: Vec<FontFilter>,
     pub messages: Vec<Linked>,
     pub gui_resources: Vec<Linked>,
     pub general_resources: Vec<GeneralResource>,
@@ -230,6 +231,7 @@ impl Sections {
                 .iter()
                 .map(|g| ("GENERAL_RESOURCE", g.path_offset)),
         );
+        named.extend(font_filters::texture_path_offsets(&self.font_filters));
         named.extend(
             self.camera_settings
                 .iter()
@@ -320,7 +322,7 @@ pub(crate) fn read(image: &[u8]) -> Result<Sections, Error> {
         variables: reader.records()?,
         textures: reader.records()?,
         fonts: reader.records()?,
-        font_filters: words(&reader.bytes()?)?,
+        font_filters: reader.font_filters()?,
         messages: reader.records()?,
         gui_resources: reader.records()?,
         general_resources: reader.records()?,
@@ -331,22 +333,7 @@ pub(crate) fn read(image: &[u8]) -> Result<Sections, Error> {
         vertices: Vec::new(),
         absent: Vec::new(),
     };
-    let values8 = reader.bytes()?;
-    let values32 = reader.bytes()?;
-    let values128 = reader.bytes()?;
-    let pools = PoolBytes {
-        values8: &values8,
-        values32: &values32,
-        values128: &values128,
-    };
-    sections.init_params = raw_init_params
-        .iter()
-        .map(|raw| InitParam::read(raw, pools))
-        .collect::<Result<_, _>>()?;
-    sections.params = raw_params
-        .iter()
-        .map(|raw| Param::read(raw, pools))
-        .collect::<Result<_, _>>()?;
+    sections.values(&mut reader, &raw_init_params, &raw_params)?;
     sections.extend_data = extend::read(
         &reader.bytes()?,
         &sections.objects,
@@ -366,16 +353,33 @@ pub(crate) fn read(image: &[u8]) -> Result<Sections, Error> {
     Ok(sections)
 }
 
-/// The little-endian words of `bytes`, whole words.
-fn words(bytes: &[u8]) -> Result<Vec<u32>, Error> {
-    let (words, rest) = bytes.as_chunks::<4>();
-    if !rest.is_empty() {
-        return Err(Error::Truncated {
-            what: "the font filters' words",
-            at: bytes.len() - rest.len(),
-        });
+impl Sections {
+    /// The parameters `init_params` and `params` hold, their values read from the three pools,
+    /// the reader's next sections.
+    fn values(
+        &mut self,
+        reader: &mut Reader<'_>,
+        init_params: &[RawInitParam],
+        params: &[RawParam],
+    ) -> Result<(), Error> {
+        let values8 = reader.bytes()?;
+        let values32 = reader.bytes()?;
+        let values128 = reader.bytes()?;
+        let pools = PoolBytes {
+            values8: &values8,
+            values32: &values32,
+            values128: &values128,
+        };
+        self.init_params = init_params
+            .iter()
+            .map(|raw| InitParam::read(raw, pools))
+            .collect::<Result<_, _>>()?;
+        self.params = params
+            .iter()
+            .map(|raw| Param::read(raw, pools))
+            .collect::<Result<_, _>>()?;
+        Ok(())
     }
-    Ok(words.iter().map(|word| u32::from_le_bytes(*word)).collect())
 }
 
 /// The vertices of `bytes`, whole `nGUI::VERTEX`es.
@@ -465,12 +469,36 @@ impl Reader<'_> {
         Ok(list)
     }
 
+    /// The font filters' section: `HEADER::fontFilterNum` filters in the section's bytes.
+    fn font_filters(&mut self) -> Result<Vec<FontFilter>, Error> {
+        let count = word(self.image, FONT_FILTER_NUM, "HEADER::fontFilterNum")?;
+        let (spec, present) = self.next()?;
+        if !present {
+            return if count == 0 {
+                Ok(Vec::new())
+            } else {
+                Err(Error::Field {
+                    record: "HEADER".to_owned(),
+                    field: "a section's offset",
+                    why: format!("{:?} has {count} records and no offset", spec.name),
+                })
+            };
+        }
+        let bytes = self.raw_bytes(spec)?;
+        font_filters::read(&bytes, count)
+    }
+
     /// The next section's bytes, up to the next section the file has or the file's end.
     fn bytes(&mut self) -> Result<Vec<u8>, Error> {
         let (spec, present) = self.next()?;
         if !present {
             return Ok(Vec::new());
         }
+        self.raw_bytes(spec)
+    }
+
+    /// The current present section's bytes, up to the next section the file has or the file's end.
+    fn raw_bytes(&mut self, spec: &Spec) -> Result<Vec<u8>, Error> {
         let end = ORDER[self.at..]
             .iter()
             .map(|next| self.slots[next.slot])
@@ -559,12 +587,7 @@ impl Sections {
         writer.records(&self.variables)?;
         writer.records(&self.textures)?;
         writer.records(&self.fonts)?;
-        let font_filters: Vec<u8> = self
-            .font_filters
-            .iter()
-            .flat_map(|word| word.to_le_bytes())
-            .collect();
-        writer.bytes(&font_filters)?;
+        writer.bytes(&font_filters::lay_out(&self.font_filters))?;
         writer.records(&self.messages)?;
         writer.records(&self.gui_resources)?;
         writer.records(&self.general_resources)?;
@@ -606,18 +629,13 @@ impl Sections {
             S::Variables => self.variables.len(),
             S::Textures => self.textures.len(),
             S::Fonts => self.fonts.len(),
+            S::FontFilters => self.font_filters.len(),
             S::Messages => self.messages.len(),
             S::GuiResources => self.gui_resources.len(),
             S::GeneralResources => self.general_resources.len(),
             S::CameraSettings => self.camera_settings.len(),
             S::Keys => self.keys.len(),
-            S::FontFilters
-            | S::Values8
-            | S::Values32
-            | S::Values128
-            | S::ExtendData
-            | S::Strings
-            | S::Vertices => 0,
+            S::Values8 | S::Values32 | S::Values128 | S::ExtendData | S::Strings | S::Vertices => 0,
         };
         u32::try_from(len).map_err(|_| Error::Overflow {
             what: "a section's count",

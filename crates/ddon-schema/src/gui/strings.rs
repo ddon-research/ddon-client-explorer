@@ -63,9 +63,8 @@ pub(crate) fn check(
         if offset == NONE {
             continue;
         }
-        let found = usize::try_from(offset)
-            .ok()
-            .is_some_and(|offset| starts.binary_search(&offset).is_ok());
+        let found =
+            usize::try_from(offset).is_ok_and(|offset| starts.binary_search(&offset).is_ok());
         if !found {
             return Err(Error::Field {
                 record: record.to_owned(),

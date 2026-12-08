@@ -36,6 +36,73 @@
       ],
       "type": "object"
     },
+    "AnimControl": {
+      "additionalProperties": false,
+      "description": "`cGUIInstAnimControl`'s extend data (`cGUIInstAnimControl::setExtendData`).",
+      "properties": {
+        "sections": {
+          "description": "The `nGUI::ANIM_SECTION` records, `count` of them.",
+          "items": {
+            "$ref": "#/$defs/AnimSection"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sections"
+      ],
+      "type": "object"
+    },
+    "AnimSection": {
+      "additionalProperties": false,
+      "description": "`nGUI::ANIM_SECTION`: one animation section of a `cGUIInstAnimControl` instance.",
+      "properties": {
+        "attr": {
+          "description": "`attr`, 16 bits: `ATTR_LOOP` 1, `ATTR_REVERSE` 2.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "end_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "`endFrame`."
+        },
+        "id": {
+          "description": "`id`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_frame_or_sequence_id": {
+          "description": "Union of `startFrame` (`f32` bits) and `sequenceId` (`u32`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "description": "`value`.",
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "attr",
+        "value",
+        "start_frame_or_sequence_id",
+        "end_frame"
+      ],
+      "type": "object"
+    },
     "Animation": {
       "additionalProperties": false,
       "description": "`nGUI::ANIMATION`: one animation, its objects and sequences as ranges of the object and\nsequence lists.",
@@ -105,6 +172,42 @@
     "Bool": {
       "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
       "type": "boolean"
+    },
+    "Border": {
+      "additionalProperties": false,
+      "description": "`cGUIFontFilterBorder`: an outline around the glyphs.",
+      "properties": {
+        "border_type": {
+          "description": "`Type` (`TYPE_U32`, 4-bit raw word).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "color": {
+          "description": "`Color` (`TYPE_COLOR`, RGBA `MtColor`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "distance": {
+          "description": "`Distance` (`TYPE_S32`, signed 12-bit raw word).",
+          "format": "int32",
+          "type": "integer"
+        },
+        "id": {
+          "description": "`mId`: the filter's id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "border_type",
+        "distance",
+        "color"
+      ],
+      "type": "object"
     },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
@@ -271,6 +374,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A `cGUIInstAnimControl`'s animation sections.",
+          "properties": {
+            "AnimControl": {
+              "$ref": "#/$defs/AnimControl"
+            }
+          },
+          "required": [
+            "AnimControl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A `MODE_HERMITE2` key's `MtHermiteCurve`.",
           "properties": {
             "HermiteCurve": {
@@ -284,7 +400,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A block of a record with no layout here: its bytes up to the next block. No client file\nholds one.",
+          "description": "A block of a record with no layout here: its bytes up to the next block.",
           "properties": {
             "Unknown": {
               "contentEncoding": "base64",
@@ -455,6 +571,87 @@
       ],
       "type": "object"
     },
+    "FontFilter": {
+      "description": "One font filter record in `rGUI::createFontFilter`'s word stream.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`cGUIFontFilterBorder`.",
+          "properties": {
+            "Border": {
+              "$ref": "#/$defs/Border"
+            }
+          },
+          "required": [
+            "Border"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cGUIFontFilterGradationOverlay`.",
+          "properties": {
+            "GradationOverlay": {
+              "$ref": "#/$defs/GradationOverlay"
+            }
+          },
+          "required": [
+            "GradationOverlay"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cGUIFontFilterShadow`.",
+          "properties": {
+            "Shadow": {
+              "$ref": "#/$defs/Shadow"
+            }
+          },
+          "required": [
+            "Shadow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cGUIFontFilterTextureBlend`.",
+          "properties": {
+            "TextureBlend": {
+              "$ref": "#/$defs/TextureBlend"
+            }
+          },
+          "required": [
+            "TextureBlend"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A zero `dtiId` slot: the zero id and one padding word.",
+          "properties": {
+            "Empty": {
+              "additionalProperties": false,
+              "properties": {
+                "padding": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "padding"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Empty"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "GeneralResource": {
       "additionalProperties": false,
       "description": "`nGUI::GENERALRESOURCE`: a resource of any class the screen loads, by id, class and path.",
@@ -481,6 +678,27 @@
         "id",
         "dti_id",
         "path_offset"
+      ],
+      "type": "object"
+    },
+    "GradationOverlay": {
+      "additionalProperties": false,
+      "description": "`cGUIFontFilterGradationOverlay`: a gradient texture overlaid on the glyphs.",
+      "properties": {
+        "id": {
+          "description": "`mId`: the filter's id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "texture": {
+          "$ref": "#/$defs/TextureRef",
+          "description": "`Texture`: the gradient texture."
+        }
+      },
+      "required": [
+        "id",
+        "texture"
       ],
       "type": "object"
     },
@@ -1154,12 +1372,6 @@
           "minimum": 0,
           "type": "integer"
         },
-        "font_filter_num": {
-          "description": "`fontFilterNum`: the filters the font filter bytes hold.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "framerate_mode": {
           "description": "`framerateMode`, 1 bit: `nGUI::FRAMERATE_MODE`.",
           "format": "uint8",
@@ -1240,7 +1452,6 @@
         "flow_id",
         "variable_id",
         "start_instance_index",
-        "font_filter_num",
         "inst_exe_param_num",
         "vertex_buffer_size",
         "base_z",
@@ -1357,11 +1568,9 @@
           "type": "array"
         },
         "font_filters": {
-          "description": "The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them as the stream\nof words it reads: each filter's DTI id, its `mId`, then its class's properties; then\nzeros to the next multiple of 16 bytes.",
+          "description": "The font filters `rGUI::createFontFilter` builds, `fontFilterNum` of them.",
           "items": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/$defs/FontFilter"
           },
           "type": "array"
         },
@@ -1533,6 +1742,43 @@
         "id",
         "frame_count",
         "name_offset"
+      ],
+      "type": "object"
+    },
+    "Shadow": {
+      "additionalProperties": false,
+      "description": "`cGUIFontFilterShadow`: a drop shadow behind the glyphs.",
+      "properties": {
+        "color": {
+          "description": "`Color` (`TYPE_COLOR`, RGBA `MtColor`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "distance": {
+          "description": "`Distance` (`TYPE_U32`, 12-bit raw word).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "`mId`: the filter's id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rotation": {
+          "description": "`Rotation` (`TYPE_U32`, 10-bit raw word).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "distance",
+        "rotation",
+        "color"
       ],
       "type": "object"
     },
@@ -1736,6 +1982,57 @@
         "inv_size",
         "path_offset",
         "name_offset"
+      ],
+      "type": "object"
+    },
+    "TextureBlend": {
+      "additionalProperties": false,
+      "description": "`cGUIFontFilterTextureBlend`: a texture blended over the glyphs.",
+      "properties": {
+        "blend_type": {
+          "description": "`Type` (`TYPE_U32`, 4-bit raw word).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "`mId`: the filter's id.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "texture": {
+          "$ref": "#/$defs/TextureRef",
+          "description": "`Texture`: the blended texture."
+        }
+      },
+      "required": [
+        "id",
+        "blend_type",
+        "texture"
+      ],
+      "type": "object"
+    },
+    "TextureRef": {
+      "additionalProperties": false,
+      "description": "A font filter's texture property: a resource DTI id and a string-pool offset, each\n`0xffffffff` for none.",
+      "properties": {
+        "dti_id": {
+          "description": "The texture resource's DTI id, `0xffffffff` for none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path_offset": {
+          "description": "The texture path's offset in the string pool, `0xffffffff` for none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dti_id",
+        "path_offset"
       ],
       "type": "object"
     },

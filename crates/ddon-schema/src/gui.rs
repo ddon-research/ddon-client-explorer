@@ -21,6 +21,7 @@
 
 pub mod extend;
 pub mod flow;
+pub mod font_filters;
 pub mod records;
 pub mod resources;
 pub mod sections;
@@ -159,9 +160,10 @@ pub struct Screen {
     #[br(temp)]
     #[bw(try_calc = sections.count(S::Fonts))]
     font_num: u32,
-    /// `fontFilterNum`: the filters the font filter bytes hold.
     #[field(name = "fontFilterNum", member_offset = 0x78)]
-    pub font_filter_num: u32,
+    #[br(temp)]
+    #[bw(try_calc = sections.count(S::FontFilters))]
+    font_filter_num: u32,
     #[field(name = "messageNum", member_offset = 0x7c)]
     #[br(temp)]
     #[bw(try_calc = sections.count(S::Messages))]
