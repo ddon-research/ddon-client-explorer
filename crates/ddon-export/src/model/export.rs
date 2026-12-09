@@ -26,7 +26,7 @@ use super::sidecar::{
     digest,
 };
 use super::textures::{self, Images};
-use super::{Container, ExportError, Exported, Source};
+use super::{Container, ExportError, Exported, Source, ViewerExported};
 use super::{colors, edit_variants, materials};
 use crate::gltf_builder::{Builder, Stored, Use, extras};
 use ddon_client::model::vertex::{self};
@@ -121,11 +121,59 @@ pub(super) fn export(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
+    let (written, images, named, sidecar) =
+        build_export(source, applied, container, name, Images::new(name))?;
+    Ok(Exported {
+        document: written.document,
+        buffer: written.buffer,
+        images: images.into_files(&named),
+        sidecar,
+    })
+}
+
+pub(super) fn export_viewer(
+    source: &Source<'_>,
+    applied: &Applied<'_, '_>,
+    container: Container,
+    name: &str,
+    max_texture_side: Option<u32>,
+) -> Result<ViewerExported, ExportError> {
+    let (written, images, named, sidecar) = build_export(
+        source,
+        applied,
+        container,
+        name,
+        Images::new_gpu(name, max_texture_side),
+    )?;
+    let viewer = images.into_viewer(&named);
+    Ok(ViewerExported {
+        document: written.document,
+        buffer: written.buffer,
+        textures: viewer.textures,
+        images: viewer.files,
+        sidecar,
+    })
+}
+
+fn build_export(
+    source: &Source<'_>,
+    applied: &Applied<'_, '_>,
+    container: Container,
+    name: &str,
+    mut images: Images,
+) -> Result<
+    (
+        crate::gltf_builder::Written,
+        Images,
+        BTreeSet<String>,
+        Sidecar,
+    ),
+    ExportError,
+> {
     let model = source.model;
     let mut builder = Builder::new();
     let joint_nodes = joints(&mut builder, &model.joints);
     let skin = (!model.joints.is_empty()).then(|| skin(&mut builder, model));
-    let mut images = Images::new(name);
     let mut materials: Vec<MaterialMap> = model
         .materials
         .iter()
@@ -200,12 +248,7 @@ pub(super) fn export(
     let written = builder
         .write(container, name)
         .map_err(|why| ExportError(format!("the glTF document does not write: {why}")))?;
-    Ok(Exported {
-        document: written.document,
-        buffer: written.buffer,
-        images: images.into_files(&named),
-        sidecar,
-    })
+    Ok((written, images, named, sidecar))
 }
 
 /// The image files the document's images and the sidecar's materials name.

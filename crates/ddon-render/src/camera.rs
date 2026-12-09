@@ -1,6 +1,6 @@
 //! The bounds of what is drawn and the camera that frames them.
 
-use glam::{Mat4, Vec3};
+use glam::{Mat3, Mat4, Vec3, Vec4};
 
 /// An axis-aligned box in world space.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +38,27 @@ impl Bounds {
         }
     }
 
+    /// The tight axis-aligned box holding `self` after transforming by `matrix`.
+    #[must_use]
+    pub fn transformed(self, matrix: Mat4) -> Self {
+        let center = (self.min + self.max) * 0.5;
+        let half = (self.max - self.min) * 0.5;
+        let world_center = matrix.transform_point3(center);
+        let abs_mat = Mat3::from_cols(
+            matrix.x_axis.truncate().abs(),
+            matrix.y_axis.truncate().abs(),
+            matrix.z_axis.truncate().abs(),
+        );
+        let world_half = abs_mat * half;
+        let min = world_center - world_half;
+        let max = world_center + world_half;
+        if min.is_finite() && max.is_finite() {
+            Self { min, max }
+        } else {
+            self
+        }
+    }
+
     /// The box's centre.
     pub fn center(self) -> Vec3 {
         (self.min + self.max) * 0.5
@@ -46,6 +67,70 @@ impl Bounds {
     /// The radius of the sphere around the centre that holds the box.
     pub fn radius(self) -> f32 {
         (self.max - self.min).length() * 0.5
+    }
+}
+
+/// Six half-space planes `(nx, ny, nz, d)` extracted from a reversed-Z `[0, 1]` depth
+/// view-projection matrix (`dot(n, p) + d >= 0` inside the frustum).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frustum {
+    planes: [Vec4; 6],
+}
+
+impl Frustum {
+    /// Extracts the six Gribb-Hartmann frustum planes for DirectX/wgpu clip space (`x, y in [-w, w]`,
+    /// reversed-Z `z in [0, w]`).
+    #[must_use]
+    pub fn from_view_projection(vp: Mat4) -> Self {
+        let r0 = vp.row(0);
+        let r1 = vp.row(1);
+        let r2 = vp.row(2);
+        let r3 = vp.row(3);
+        Self {
+            planes: [
+                r3 + r0, // left: x >= -w
+                r3 - r0, // right: x <= w
+                r3 + r1, // bottom: y >= -w
+                r3 - r1, // top: y <= w
+                r2,      // far (reversed-Z): z >= 0
+                r3 - r2, // near (reversed-Z): z <= w
+            ],
+        }
+    }
+
+    /// The six plane equations `(nx, ny, nz, d)`.
+    #[must_use]
+    pub const fn planes(&self) -> [Vec4; 6] {
+        self.planes
+    }
+
+    /// Whether `bounds` intersects or lies inside the frustum; non-finite bounds are kept.
+    #[must_use]
+    pub fn intersects_bounds(&self, bounds: Bounds) -> bool {
+        if !bounds.min.is_finite() || !bounds.max.is_finite() {
+            return true;
+        }
+        for plane in self.planes {
+            let px = if plane.x >= 0.0 {
+                bounds.max.x
+            } else {
+                bounds.min.x
+            };
+            let py = if plane.y >= 0.0 {
+                bounds.max.y
+            } else {
+                bounds.min.y
+            };
+            let pz = if plane.z >= 0.0 {
+                bounds.max.z
+            } else {
+                bounds.min.z
+            };
+            if plane.x * px + plane.y * py + plane.z * pz + plane.w < 0.0 {
+                return false;
+            }
+        }
+        true
     }
 }
 

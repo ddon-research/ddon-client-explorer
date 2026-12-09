@@ -3,16 +3,37 @@
 
 pub use crate::plan::Shot;
 
-use super::upload::extent;
+use super::upload::{TextureCache, extent};
 use super::{COLOR, DEPTH, Renderer, SAMPLES, View, now};
 use crate::RenderError;
+use crate::camera::Frustum;
 use crate::plan::{
-    BatchLimits, DrawList, DrawPass, ReadbackLayout, ScenePlan, fitted_shot, image_kinds,
-    validate_size,
+    BatchLimits, DrawList, DrawPass, INSTANCE_BYTES, InstanceInput, InstancedDrawList,
+    InstancedPlan, MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
 };
 use crate::scene::{Image, Scene};
 use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
+
+/// Reusable GPU vertex buffer holding packed per-instance transforms for slot 1.
+pub struct InstanceBuffer {
+    buffer: Buffer,
+    capacity: u64,
+}
+
+impl InstanceBuffer {
+    /// Allocates an instance buffer with initial capacity for at least `min_bytes`.
+    fn new(device: &wgpu::Device, min_bytes: u64) -> Self {
+        let capacity = min_bytes.max(INSTANCE_BYTES * 64).next_multiple_of(256);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ddon-render instances"),
+            size: capacity,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        Self { buffer, capacity }
+    }
+}
 
 /// A scene's resources on the device, made once and drawn in any number of frames: each
 /// material's bind group by its index, merged geometry batches, and the planned draw slices.
@@ -31,6 +52,12 @@ impl Uploaded {
     /// How many merged GPU geometry batches hold this scene's meshes.
     pub fn batch_count(&self) -> usize {
         self.batches.len()
+    }
+
+    /// Planned mesh slices uploaded on this prototype.
+    #[must_use]
+    pub fn meshes(&self) -> &[MeshSlice] {
+        &self.plan.meshes
     }
 }
 
@@ -73,6 +100,29 @@ impl Renderer {
     /// The device refused the one-pixel texture a material without one reads, or ran out of
     /// memory.
     pub fn upload(&self, scene: &Scene) -> Result<Uploaded, RenderError> {
+        self.upload_internal(scene, None)
+    }
+
+    /// `scene`'s materials, images and triangles as device resources, reusing texture views in
+    /// `cache` across scenes.
+    ///
+    /// # Errors
+    ///
+    /// The device refused the one-pixel texture a material without one reads, or ran out of
+    /// memory.
+    pub fn upload_cached(
+        &self,
+        scene: &Scene,
+        cache: &mut TextureCache,
+    ) -> Result<Uploaded, RenderError> {
+        self.upload_internal(scene, Some(cache))
+    }
+
+    fn upload_internal(
+        &self,
+        scene: &Scene,
+        mut cache: Option<&mut TextureCache>,
+    ) -> Result<Uploaded, RenderError> {
         // The images go first, the largest part: where they leave the device short of memory,
         // the triangles are not put on it.
         let kinds = image_kinds(&scene.materials, scene.images.len());
@@ -80,11 +130,21 @@ impl Renderer {
             Ok(scene
                 .images
                 .iter()
+                .enumerate()
                 .zip(&kinds)
-                .map(|(image, &kind)| self.texture(image, kind))
+                .map(|((idx, image), &kind)| {
+                    let compressed = scene.compressed_images.get(idx).and_then(Option::as_ref);
+                    self.upload_image(image, compressed, kind, cache.as_deref_mut())
+                })
                 .collect::<Vec<_>>())
         })?;
         self.within_memory(|| self.upload_with(scene, &textures))
+    }
+
+    /// Allocates a reusable per-frame instance vertex buffer on the device.
+    #[must_use]
+    pub fn create_instance_buffer(&self) -> InstanceBuffer {
+        InstanceBuffer::new(&self.device, INSTANCE_BYTES * 64)
     }
 
     /// `make`'s result, or the device's error where it ran out of memory while `make` ran.
@@ -202,7 +262,171 @@ impl Renderer {
             multiview_mask: None,
         });
         pass.set_bind_group(0, &frame, &[]);
+        pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
         self.encode_steps(uploaded, &draw_list, &mut pass);
+    }
+
+    /// Encodes an instanced frame over `prototypes` with `instances`, applying reversed-Z frustum
+    /// culling against `shot.camera` and reusing `instance_buffer`.
+    pub fn encode_instanced(
+        &self,
+        prototypes: &[Option<&Uploaded>],
+        instances: &[InstanceInput],
+        shot: &Shot,
+        target: &Target,
+        instance_buffer: &mut InstanceBuffer,
+        encoder: &mut CommandEncoder,
+    ) -> InstancedPlan {
+        let frustum = Frustum::from_view_projection(shot.camera.view_projection());
+        let instanced = InstancedPlan::build(instances, Some(&frustum));
+        let mut proto_meshes: Vec<&[MeshSlice]> = Vec::with_capacity(prototypes.len());
+        let mut proto_surfaces: Vec<usize> = Vec::with_capacity(prototypes.len());
+        let mut proto_batches: Vec<usize> = Vec::with_capacity(prototypes.len());
+        for proto in prototypes {
+            if let Some(uploaded) = proto {
+                proto_meshes.push(&uploaded.plan.meshes);
+                proto_surfaces.push(uploaded.surfaces.len());
+                proto_batches.push(uploaded.batches.len());
+            } else {
+                proto_meshes.push(&[]);
+                proto_surfaces.push(0);
+                proto_batches.push(0);
+            }
+        }
+        let draw_list = InstancedDrawList::build(
+            &proto_meshes,
+            &proto_surfaces,
+            &proto_batches,
+            &instanced,
+            shot,
+        );
+        if !instanced.instance_bytes.is_empty() {
+            let needed = u64::try_from(instanced.instance_bytes.len()).unwrap_or(u64::MAX);
+            if needed > instance_buffer.capacity {
+                *instance_buffer = InstanceBuffer::new(&self.device, needed.saturating_mul(2));
+            }
+            self.queue
+                .write_buffer(&instance_buffer.buffer, 0, &instanced.instance_bytes);
+        }
+        let frame = self.frame(&draw_list.frame_uniform);
+        let [r, g, b, a] = draw_list.background;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("ddon-render instanced"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.color,
+                depth_slice: None,
+                resolve_target: Some(&target.resolved_view),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
+                    store: wgpu::StoreOp::Discard,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &target.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_bind_group(0, &frame, &[]);
+        pass.set_vertex_buffer(1, instance_buffer.buffer.slice(..));
+        self.encode_instanced_steps(prototypes, &draw_list, &mut pass);
+        instanced
+    }
+
+    fn encode_instanced_steps(
+        &self,
+        prototypes: &[Option<&Uploaded>],
+        draw_list: &InstancedDrawList,
+        pass: &mut wgpu::RenderPass<'_>,
+    ) {
+        for step in &draw_list.steps {
+            let Some(Some(uploaded)) = prototypes.get(step.prototype) else {
+                continue;
+            };
+            let Some(batch) = uploaded.batches.get(step.batch) else {
+                continue;
+            };
+            let index_buf = match step.pass {
+                DrawPass::Opaque | DrawPass::Blend => &batch.triangles,
+                DrawPass::Edges => {
+                    let Some(edges) = batch.edges.get_or_init(|| {
+                        uploaded
+                            .plan
+                            .batches
+                            .get(step.batch)
+                            .and_then(|planned| self.edges_buffer(&planned.edge_source))
+                    }) else {
+                        continue;
+                    };
+                    edges
+                }
+            };
+            if let Some(pipeline) = step.set_pipeline {
+                pass.set_pipeline(self.pipeline(pipeline));
+            }
+            if step.set_surface
+                && let Some(surface) = uploaded.surfaces.get(step.material)
+            {
+                pass.set_bind_group(1, surface, &[]);
+            }
+            if step.set_batch {
+                pass.set_vertex_buffer(0, batch.vertices.slice(..));
+                pass.set_index_buffer(index_buf.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            pass.draw_indexed(
+                step.first_index..step.first_index + step.index_count,
+                step.base_vertex,
+                step.first_instance..step.first_instance + step.instance_count,
+            );
+        }
+    }
+
+    /// Draws an instanced scene (`prototypes` and `instances`) into an offscreen image of `width`
+    /// by `height` pixels through `shot`.
+    pub fn draw_instanced_shot(
+        &self,
+        prototypes: &[&Scene],
+        instances: &[InstanceInput],
+        shot: &Shot,
+        width: u32,
+        height: u32,
+    ) -> Result<Image, RenderError> {
+        validate_size(width, height, self.device.limits().max_texture_dimension_2d)?;
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut cache = TextureCache::new();
+        let mut uploaded = Vec::with_capacity(prototypes.len());
+        for proto in prototypes {
+            uploaded.push(self.upload_cached(proto, &mut cache)?);
+        }
+        let refs: Vec<Option<&Uploaded>> = uploaded.iter().map(Some).collect();
+        let mut instance_buffer = self.create_instance_buffer();
+        let target = self.target(width, height)?;
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("ddon-render instanced"),
+            });
+        self.encode_instanced(
+            &refs,
+            instances,
+            shot,
+            &target,
+            &mut instance_buffer,
+            &mut encoder,
+        );
+        let layout = ReadbackLayout::new(width, height, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let readback = copy(self, &target.resolved, layout, &mut encoder);
+        self.queue.submit([encoder.finish()]);
+        if let Some(error) = now(scope.pop()).flatten() {
+            return Err(RenderError::Device(error.to_string()));
+        }
+        read_back(self, &readback, layout)
     }
 
     fn encode_steps(

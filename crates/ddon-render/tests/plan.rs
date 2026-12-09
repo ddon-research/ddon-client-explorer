@@ -350,6 +350,7 @@ fn scene_plan_splits_batches_and_omits_out_of_range_materials() {
         ],
         images: Vec::new(),
         notes: Vec::new(),
+        ..Scene::default()
     };
 
     // Single-batch limits merge all 3 valid draws into one batch.
@@ -459,6 +460,7 @@ fn draw_list_orders_opaque_before_blend_deduplicates_state_and_snapshots() {
         ],
         images: Vec::new(),
         notes: Vec::new(),
+        ..Scene::default()
     };
     let plan = ScenePlan::build(&scene, BatchLimits::from_max_buffer(1 << 20));
     let base_shot = fitted_shot(&scene, &View::square(64));
@@ -518,6 +520,7 @@ fn draw_list_hides_helper_meshes_by_default_and_shows_when_requested() {
         ],
         images: Vec::new(),
         notes: Vec::new(),
+        ..Scene::default()
     };
     let plan = ScenePlan::build(&scene, BatchLimits::from_max_buffer(1 << 20));
     let hidden_shot = fitted_shot(&scene, &View::square(64));
@@ -595,4 +598,82 @@ fn frame_uniform_encodes_all_shading_modes(#[case] shading: Shading, #[case] fla
     let shot = fitted_shot(&Scene::default(), &view);
     let values = f32s(&frame_uniform_bytes(&shot));
     assert_eq!(values[19], flag);
+}
+
+#[rstest]
+#[case::inside_center(Vec3::new(0.0, 0.0, -5.0), Vec3::splat(1.0), true)]
+#[case::behind_camera(Vec3::new(0.0, 0.0, 5.0), Vec3::splat(1.0), false)]
+#[case::far_right_outside(Vec3::new(50.0, 0.0, -5.0), Vec3::splat(1.0), false)]
+#[case::far_top_outside(Vec3::new(0.0, 50.0, -5.0), Vec3::splat(1.0), false)]
+#[case::partial_overlap_left(Vec3::new(-4.0, 0.0, -5.0), Vec3::new(3.0, 1.0, 1.0), true)]
+#[case::distant_perspective_infinite_far(Vec3::new(0.0, 0.0, -5000.0), Vec3::splat(10.0), true)]
+fn reversed_z_perspective_frustum_culls_bounds(
+    #[case] center: Vec3,
+    #[case] half: Vec3,
+    #[case] expected: bool,
+) {
+    use ddon_render::{Bounds, Camera, Frustum, Projection};
+
+    let camera = Camera {
+        eye: Vec3::ZERO,
+        target: Vec3::new(0.0, 0.0, -1.0),
+        up: Vec3::Y,
+        fov_y: std::f32::consts::FRAC_PI_4,
+        aspect: 1.0,
+        near: 0.5,
+        far: 100.0,
+        projection: Projection::Perspective,
+    };
+    let frustum = Frustum::from_view_projection(camera.view_projection());
+    let bounds = Bounds {
+        min: center - half,
+        max: center + half,
+    };
+    assert_eq!(frustum.intersects_bounds(bounds), expected);
+}
+
+#[rstest]
+#[case::inside(Vec3::new(0.0, 0.0, -5.0), true)]
+#[case::in_front_of_near(Vec3::new(0.0, 0.0, -0.2), false)]
+#[case::beyond_far(Vec3::new(0.0, 0.0, -25.0), false)]
+fn reversed_z_orthographic_frustum_culls_near_and_far(
+    #[case] center: Vec3,
+    #[case] expected: bool,
+) {
+    use ddon_render::{Bounds, Camera, Frustum, Projection};
+
+    let camera = Camera {
+        eye: Vec3::ZERO,
+        target: Vec3::new(0.0, 0.0, -1.0),
+        up: Vec3::Y,
+        fov_y: std::f32::consts::FRAC_PI_2,
+        aspect: 1.0,
+        near: 1.0,
+        far: 10.0,
+        projection: Projection::Orthographic,
+    };
+    let frustum = Frustum::from_view_projection(camera.view_projection());
+    let bounds = Bounds {
+        min: center - Vec3::splat(0.25),
+        max: center + Vec3::splat(0.25),
+    };
+    assert_eq!(frustum.intersects_bounds(bounds), expected);
+}
+
+#[test]
+fn bounds_transformed_encloses_rotated_and_translated_box() {
+    use ddon_render::Bounds;
+    use ddon_render::glam::Mat4;
+
+    let local = Bounds {
+        min: Vec3::new(-1.0, -2.0, -0.5),
+        max: Vec3::new(1.0, 2.0, 0.5),
+    };
+    let mat = Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))
+        * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    let world = local.transformed(mat);
+    assert!((world.min.x - 8.0).abs() < 1.0e-5);
+    assert!((world.max.x - 12.0).abs() < 1.0e-5);
+    assert!((world.min.y - -1.0).abs() < 1.0e-5);
+    assert!((world.max.y - 1.0).abs() < 1.0e-5);
 }

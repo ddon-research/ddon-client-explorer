@@ -2,12 +2,17 @@
 //! surface uniforms, merged geometry batches, frame uniforms and ordered draw steps.
 
 mod batches;
+mod instanced;
 mod surface;
 
 pub use batches::{BatchData, BatchLimits, MeshSlice, ScenePlan, edges_bytes};
+pub use instanced::{
+    INSTANCE_BYTES, InstanceInput, InstanceRange, InstancedDrawList, InstancedDrawStep,
+    InstancedPlan,
+};
 pub use surface::{
-    ImageKind, ImagePlan, MipLevel, SAMPLER_SLOTS, SURFACE_BYTES, SurfaceBinding, SurfacePlan,
-    image_kinds, sampler_index,
+    CompressedImagePlan, CompressedMipPlan, ImageKind, ImagePlan, MipLevel, SAMPLER_SLOTS,
+    SURFACE_BYTES, SurfaceBinding, SurfacePlan, image_kinds, sampler_index,
 };
 
 use crate::RenderError;
@@ -286,7 +291,7 @@ pub fn frame_uniform_bytes(shot: &Shot) -> [u8; FRAME_BYTES] {
     )
 }
 
-fn frame_uniform_from_parts(
+pub(crate) fn frame_uniform_from_parts(
     view_projection: Mat4,
     camera_eye: Vec3,
     shading: Shading,

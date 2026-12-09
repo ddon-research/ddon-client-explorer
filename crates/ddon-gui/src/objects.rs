@@ -23,7 +23,10 @@ pub(crate) use domains::audio::first_playable as first_audio_entry;
 pub(crate) use domains::equipment::model_entries as equipment_models;
 pub(super) use domains::{append_stage_extras, warp_location_count};
 pub(crate) use files::summed;
-pub use files::{File, Files, ObjectLink, entry_of, files, npc_files, stage, tree_files};
+pub use files::{
+    File, Files, ObjectLink, entry_of, files, npc_files, stage, stage_files_from_tree, stage_with,
+    tree_files,
+};
 pub(crate) use preview_mesh::{build_enemy_mesh, build_entry_mesh, build_npc_mesh};
 
 use crate::content::Records;

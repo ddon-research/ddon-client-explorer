@@ -255,6 +255,7 @@ fn multi_material_scene() -> Scene {
             solid_image(4, 4, [255, 255, 0, 255]),
         ],
         notes: Vec::new(),
+        ..Scene::default()
     }
 }
 
@@ -327,6 +328,7 @@ fn unlit_and_shaded_modes_and_helper_proxy_toggle_render_distinctly() {
         // Tilted tangent-space normal pointing toward +X/+Z.
         images: vec![solid_image(2, 2, [220, 128, 200, 255])],
         notes: Vec::new(),
+        ..Scene::default()
     };
     let unlit = renderer
         .draw(
@@ -375,4 +377,187 @@ fn unlit_and_shaded_modes_and_helper_proxy_toggle_render_distinctly() {
         )
         .expect("shown draws");
     assert_ne!(center(&shown), Some(BLUE));
+}
+
+#[test]
+fn instanced_draw_renders_placed_instances_and_skips_culled() {
+    use ddon_render::glam::{Mat4, Vec3};
+    use ddon_render::{Camera, InstanceInput, Projection, Shot};
+
+    let Some(renderer) = renderer() else { return };
+    let v = |x: f32, y: f32| Vertex {
+        position: [x, y, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
+        uv: [0.0, 0.0],
+        color: [1.0, 0.0, 0.0, 1.0],
+    };
+    let proto = Scene {
+        draws: vec![Draw {
+            vertices: vec![
+                v(-0.55, -0.55),
+                v(0.55, -0.55),
+                v(0.55, 0.55),
+                v(-0.55, 0.55),
+            ],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            material: 0,
+            mesh: 0,
+        }],
+        materials: vec![Material::default()],
+        ..Scene::default()
+    };
+    let local = proto.bounds().expect("bounds");
+    let left_m = Mat4::from_translation(Vec3::new(-0.9, 0.0, 0.0));
+    let right_m = Mat4::from_translation(Vec3::new(0.9, 0.0, 0.0));
+    let behind_m = Mat4::from_translation(Vec3::new(0.0, 0.0, 20.0));
+    let instances = [
+        InstanceInput {
+            prototype: 0,
+            model: left_m,
+            world_bounds: Some(local.transformed(left_m)),
+        },
+        InstanceInput {
+            prototype: 0,
+            model: right_m,
+            world_bounds: Some(local.transformed(right_m)),
+        },
+        InstanceInput {
+            prototype: 0,
+            model: behind_m,
+            world_bounds: Some(local.transformed(behind_m)),
+        },
+    ];
+    let shot = Shot {
+        camera: Camera {
+            eye: Vec3::new(0.0, 0.0, 4.0),
+            target: Vec3::ZERO,
+            up: Vec3::Y,
+            fov_y: std::f32::consts::FRAC_PI_3,
+            aspect: 1.0,
+            near: 0.5,
+            far: 20.0,
+            projection: Projection::Perspective,
+        },
+        look: Look {
+            shading: Shading::Unlit,
+            ..Look::default()
+        },
+        background: [0.0, 0.0, 1.0, 1.0],
+    };
+    let rendered = renderer
+        .draw_instanced_shot(&[&proto], &instances, &shot, SIZE, SIZE)
+        .expect("instanced renders");
+    let left_px = rendered.pixel(SIZE * 3 / 10, SIZE / 2).expect("left");
+    let mid_px = center(&rendered).expect("mid");
+    let right_px = rendered.pixel(SIZE * 7 / 10, SIZE / 2).expect("right");
+    assert!(
+        left_px[0] > 220 && left_px[1] < 20 && left_px[2] < 20,
+        "left hit: {left_px:?}"
+    );
+    assert_eq!(mid_px, BLUE, "center gap shows background");
+    assert!(
+        right_px[0] > 220 && right_px[1] < 20 && right_px[2] < 20,
+        "right hit: {right_px:?}"
+    );
+}
+
+fn bc1_red_quad_scene(fallback_called: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Scene {
+    use ddon_render::{CompressedFormat, CompressedImage};
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+
+    // Solid bright red in BC1: color0 = 0xF800 (red), color1 = 0xF800, indices = 0.
+    let mut bc1_red_block = [0u8; 8];
+    bc1_red_block[0..2].copy_from_slice(&0xF800_u16.to_le_bytes());
+    bc1_red_block[2..4].copy_from_slice(&0xF800_u16.to_le_bytes());
+    let v = |position: [f32; 3], uv: [f32; 2]| Vertex {
+        position,
+        normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
+        uv,
+        color: [1.0; 4],
+    };
+    Scene {
+        draws: vec![Draw {
+            vertices: vec![
+                v([-1.0, -1.0, 0.0], [0.0, 0.0]),
+                v([1.0, -1.0, 0.0], [1.0, 0.0]),
+                v([1.0, 1.0, 0.0], [1.0, 1.0]),
+                v([-1.0, 1.0, 0.0], [0.0, 1.0]),
+            ],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            material: 0,
+            mesh: 0,
+        }],
+        materials: vec![Material {
+            texture: Some(Texture {
+                image: 0,
+                sampler: Sampler {
+                    wrap_u: Wrap::Repeat,
+                    wrap_v: Wrap::Repeat,
+                    linear: true,
+                },
+                transform: UvTransform::IDENTITY,
+            }),
+            ..Material::default()
+        }],
+        images: vec![Image {
+            width: 8,
+            height: 8,
+            pixels: Vec::new(),
+        }],
+        compressed_images: vec![Some(CompressedImage {
+            width: 8,
+            height: 8,
+            format: CompressedFormat::Bc1UnormSrgb,
+            mips: vec![
+                bc1_red_block.repeat(4),
+                bc1_red_block.to_vec(),
+                bc1_red_block.to_vec(),
+                bc1_red_block.to_vec(),
+            ],
+            fallback: Some(Arc::new(move || {
+                fallback_called.store(true, Ordering::SeqCst);
+                Ok(Image {
+                    width: 8,
+                    height: 8,
+                    pixels: [0, 255, 0, 255].repeat(64),
+                })
+            })),
+        })],
+        notes: Vec::new(),
+    }
+}
+
+#[test]
+fn bcn_compressed_texture_uploads_directly_with_mips_and_srgb() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let Some(renderer) = renderer() else { return };
+    if !renderer.supports_bc() {
+        eprintln!("draw: BCn passthrough skipped (adapter lacks TEXTURE_COMPRESSION_BC)");
+        return;
+    }
+    let fallback_called = Arc::new(AtomicBool::new(false));
+    let scene = bc1_red_quad_scene(Arc::clone(&fallback_called));
+    let rendered = renderer
+        .draw(
+            &scene,
+            &View {
+                look: Look {
+                    shading: Shading::Unlit,
+                    ..Look::default()
+                },
+                ..view()
+            },
+        )
+        .expect("bcn draws");
+    assert!(
+        !fallback_called.load(Ordering::SeqCst),
+        "native BCn path must not invoke software fallback"
+    );
+    let px = center(&rendered).expect("center");
+    assert!(px[0] > 220 && px[1] < 20 && px[2] < 20, "red BC1: {px:?}");
 }

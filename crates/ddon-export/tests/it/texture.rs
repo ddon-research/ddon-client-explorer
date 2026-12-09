@@ -303,3 +303,93 @@ fn streaming_pixel_hash_matches_known_digest_and_tracks_dimensions() {
     let tall = RgbaImage::from_raw(1, 2, vec![10, 20, 30, 40, 50, 60, 70, 80]).unwrap_or_default();
     assert_ne!(PixelHash::of(&wide), PixelHash::of(&tall));
 }
+
+#[test]
+fn gpu_texture_passes_native_bcn_through_and_decodes_channel_transforms() {
+    use ddon_client::texture::Texture;
+    use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8, gpu_texture};
+
+    // 8x8 BC1_UNORM_SRGB (format 20) with 4 mips (8x8, 4x4, 2x2, 1x1).
+    let mut red_block = [0u8; 8];
+    red_block[0..2].copy_from_slice(&0xF800_u16.to_le_bytes());
+    red_block[2..4].copy_from_slice(&0xF800_u16.to_le_bytes());
+    let bc1_tex = Texture::V209d(Image {
+        header: Header {
+            attr: 0,
+            prebias: 0,
+            kind: 2,
+            level_count: 4,
+            width: 8,
+            height: 8,
+            array_count: 1,
+            format: 20,
+            depth: 1,
+            auto_resize: false,
+            render_target: false,
+            use_vtf: false,
+        },
+        sh_factor: None,
+        subresources: vec![
+            red_block.repeat(4),
+            red_block.to_vec(),
+            red_block.to_vec(),
+            red_block.to_vec(),
+        ],
+    });
+    let full = gpu_texture(&bc1_tex, Layout::Pc, None).expect("full bc1");
+    assert!(matches!(
+        full,
+        GpuTexture::Compressed {
+            width: 8,
+            height: 8,
+            format: BcFormat::Bc1,
+            srgb: true,
+            ref mips,
+        } if mips.len() == 4
+    ));
+    let capped = gpu_texture(&bc1_tex, Layout::Pc, Some(4)).expect("capped bc1");
+    assert!(matches!(capped, GpuTexture::Compressed { .. }));
+    if let GpuTexture::Compressed {
+        width,
+        height,
+        format,
+        srgb,
+        mips,
+    } = capped
+    {
+        assert_eq!((width, height, format, srgb), (4, 4, BcFormat::Bc1, true));
+        assert_eq!(mips.len(), 3);
+        let rgba = decode_bc_to_rgba8(width, height, format, &mips[0]).expect("decodes");
+        assert_eq!(&rgba[0..4], &[255, 0, 0, 255]);
+    }
+
+    // BCX_GRAYSCALE (format 25) requires channel transform -> decodes to Rgba8.
+    let grayscale_tex = Texture::V209d(Image {
+        header: Header {
+            attr: 0,
+            prebias: 0,
+            kind: 2,
+            level_count: 1,
+            width: 4,
+            height: 4,
+            array_count: 1,
+            format: 25,
+            depth: 1,
+            auto_resize: false,
+            render_target: false,
+            use_vtf: false,
+        },
+        sh_factor: None,
+        subresources: vec![red_block.to_vec()],
+    });
+    let transformed = gpu_texture(&grayscale_tex, Layout::Pc, None).expect("grayscale decodes");
+    assert!(matches!(
+        transformed,
+        GpuTexture::Rgba8 {
+            width: 4,
+            height: 4,
+            srgb: false,
+            ..
+        }
+    ));
+}

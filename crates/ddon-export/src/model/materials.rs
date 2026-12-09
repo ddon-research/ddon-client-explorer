@@ -36,7 +36,6 @@ use super::sidecar::{MaterialMap, TextureMap};
 use super::textures::{Images, rgba};
 use super::{Colors, Source};
 use crate::gltf_builder::{Builder, extras};
-use crate::texture::encode_png;
 use ddon_client::Text;
 use ddon_client::character_edit::colors::ALBEDO_COLOR;
 use ddon_client::material::EffectNames;
@@ -501,15 +500,16 @@ pub(super) fn specular(
     };
     let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
     let stem = path.rsplit(['\\', '/']).next().unwrap_or(&path);
-    let made = images.made(
+    let made = images.made_rgba(
         &format!("specular {path}"),
         &format!("{stem}.specular"),
         || {
             let map = rgba(source, &path)?;
-            let alpha = image::RgbaImage::from_fn(map.width(), map.height(), |x, y| {
-                image::Rgba([255, 255, 255, map.get_pixel(x, y).0[1]])
-            });
-            encode_png(&alpha)
+            Ok(image::RgbaImage::from_fn(
+                map.width(),
+                map.height(),
+                |x, y| image::Rgba([255, 255, 255, map.get_pixel(x, y).0[1]]),
+            ))
         },
     );
     let file = match made {

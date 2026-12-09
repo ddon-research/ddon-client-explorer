@@ -11,27 +11,28 @@
 
 use crate::content::Records;
 use crate::model3d::{self, Kind as MeshKind, Located, Mesh};
-use crate::objects::{self, Files};
-use crate::tree::Tree;
-use ddon_client::Layout;
-use ddon_client::deps::{ResourceKey, scheduler_unit_draw_modes};
-use ddon_client::resolve::{Origin, Status};
+use ddon_client::deps::ResourceKey;
+use ddon_client::resolve::Origin;
 use ddon_client::shader::Effect;
 use ddon_export::collision;
 use ddon_export::stage::{self, Layer};
 use ddon_render::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use ddon_render::{Bounds, Scene, Texture};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 mod images;
+mod instanced;
 mod pick;
+mod plan;
 
 use images::Images;
 pub use images::{STAGE_IMAGE_SIDE, fit_images, fitted};
+pub use instanced::{InstancedStage, StageInstance};
 pub use pick::pick;
+pub use plan::{load_layouts, plan, plan_with};
 
 /// The stage's frame: its centimetres scaled to metres.
 pub const FRAME: f32 = 0.01;
@@ -146,6 +147,19 @@ pub struct Placed {
     pub record: Option<i64>,
 }
 
+/// Whether a stage's layout placement archives (`lot`) are resolved or deferred on demand.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum StageLayoutsState {
+    /// Layout archives are already included in [`StagePlan::files`] and [`StagePlan::placed`].
+    #[default]
+    Loaded,
+    /// Layout archives were skipped on initial open and can be loaded on demand.
+    Deferred {
+        /// Number of layout entries available in the archive index.
+        available: usize,
+    },
+}
+
 /// What the stage draws: its files, their places, its layouts, and each part of its tree that
 /// is missing or not applied.
 #[derive(Debug, Clone)]
@@ -160,93 +174,12 @@ pub struct StagePlan {
     pub placed: Vec<Placed>,
     /// The layouts that place objects, by path.
     pub layouts: Vec<String>,
+    /// Whether layout archives are loaded or deferred.
+    pub layouts_state: StageLayoutsState,
     /// A line per node of the tree missing or not applied.
     pub lines: Vec<String>,
     /// The tree's completeness line.
     pub completeness: String,
-}
-
-/// The stage `id`'s plan, and the files of its tree.
-///
-/// # Errors
-///
-/// The stage's tree does not resolve.
-pub fn plan(
-    records: &Records,
-    tree: &Tree,
-    effect: Option<&Effect>,
-    id: &str,
-) -> Result<(StagePlan, Files), String> {
-    let mut found = objects::stage(records, effect, id)?;
-    let resolver = records.resolver_for(Some(&found.own));
-    let layouts = |key: &ResourceKey| -> stage::LayoutRead<()> {
-        let bytes = resolver.lookup(key).bytes?;
-        Ok((stage::records(&bytes)?, ()))
-    };
-    let draw_modes = |key: &ResourceKey| -> BTreeMap<String, u32> {
-        let Ok(bytes) = resolver.lookup(key).bytes else {
-            return BTreeMap::new();
-        };
-        scheduler_unit_draw_modes(&bytes, Layout::Pc).unwrap_or_default()
-    };
-    let planned = stage::plan_with_draw_modes(&mut found.tree, &layouts, &draw_modes);
-    let mut files = Vec::new();
-    let mut placed = Vec::new();
-    let frame = Mat4::from_scale(Vec3::splat(FRAME));
-    for ((layer, key), drawn) in planned.drawn {
-        let file = files.len();
-        let entry = objects::entry_of(tree, &resolver.locate(&key));
-        files.push(StageFile::new(layer, key, entry));
-        for instance in drawn.instances {
-            let extras = instance.extras.as_ref();
-            placed.push(Placed {
-                file,
-                layer,
-                matrix: frame * Mat4::from_cols_array(&instance.matrix),
-                name: instance.name,
-                layout: extras
-                    .and_then(|extras| extras.get("file")?.as_str())
-                    .map(str::to_owned),
-                record: extras.and_then(|extras| extras.get("id")?.as_i64()),
-            });
-        }
-    }
-    let layouts = planned
-        .layouts
-        .into_iter()
-        .map(|layout| layout.file)
-        .collect();
-    let plan = StagePlan {
-        number: found.number,
-        own: found.own.clone(),
-        files,
-        placed,
-        layouts,
-        lines: lines(&found.tree),
-        completeness: found.tree.completeness().to_string(),
-    };
-    Ok((plan, objects::tree_files(tree, &found.tree)))
-}
-
-/// A line per node of `tree` missing or not applied: its path of edges, and why.
-fn lines(tree: &ddon_client::resolve::Node) -> Vec<String> {
-    let mut lines = Vec::new();
-    for placed in tree.walk() {
-        let node = placed.node;
-        match node.status() {
-            Status::Resolved => {}
-            Status::NotApplied => {
-                for what in &node.not_applied {
-                    lines.push(format!("not applied: {}: {what}", placed.path));
-                }
-            }
-            Status::RunTimeOnly | Status::Absent | Status::Unreadable => {
-                let why = node.why().unwrap_or_default();
-                lines.push(format!("missing: {} {}: {why}", placed.path, node.key));
-            }
-        }
-    }
-    lines
 }
 
 /// The scene of `file`, read through the client's routes, the stage's own archive `own` first.
@@ -281,7 +214,7 @@ pub fn build(
             path: &path,
             archive,
         };
-        model3d::model_scene(&bytes, located, records, effect)
+        model3d::model_scene_with(&bytes, located, records, effect, Some(STAGE_IMAGE_SIDE))
             .map(|scene| fit_images(scene, STAGE_IMAGE_SIDE))
     } else {
         let kind = if file.layer == Layer::ObjectCollision {
@@ -376,6 +309,7 @@ pub(crate) fn preview_plan(
         files: Vec::new(),
         placed: Vec::new(),
         layouts,
+        layouts_state: StageLayoutsState::Loaded,
         lines,
         completeness,
     }
@@ -468,6 +402,19 @@ pub fn placed_with<'a>(
     files.into_iter().filter_map(|file| plan.files.get(file))
 }
 
+/// Builds an [`InstancedStage`] and lightweight summary [`Mesh`] without vertex merging.
+///
+/// # Errors
+///
+/// Nothing is drawn yet for `showing`.
+pub fn build_instanced(
+    stage_id: u64,
+    plan: &StagePlan,
+    showing: &Showing,
+) -> Result<(InstancedStage, Mesh), String> {
+    InstancedStage::build(stage_id, plan, showing)
+}
+
 /// The stage's mesh as `showing` draws it: each shown place's built file at its place, and a
 /// line that counts what is drawn and what is still to build.
 ///
@@ -535,12 +482,18 @@ fn add_file_materials<'a>(
         .images
         .iter()
         .enumerate()
-        .map(
-            |(at, image)| match cached.and_then(|hashes| hashes.get(at).copied()) {
-                Some(hash) => images.add_with_hash(scene, image, hash),
-                None => images.add(scene, image),
-            },
-        )
+        .map(|(at, image)| {
+            let compressed = part.compressed_images.get(at).and_then(Option::as_ref);
+            match cached.and_then(|hashes| hashes.get(at).copied()) {
+                Some(hash) => images.add_with_hash(scene, image, compressed, hash),
+                None => images.add_with_hash(
+                    scene,
+                    image,
+                    compressed,
+                    images::hash_scene_image(part, at),
+                ),
+            }
+        })
         .collect();
     let remap = |slot: &mut Option<Texture>| {
         if let Some(texture) = slot {

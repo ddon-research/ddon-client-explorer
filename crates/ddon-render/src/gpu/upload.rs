@@ -2,11 +2,165 @@
 
 use super::Renderer;
 use crate::RenderError;
-use crate::plan::{FRAME_BYTES, ImageKind, ImagePlan, SURFACE_BYTES, SurfacePlan, edges_bytes};
-use crate::scene::{Image, Material, Sampler, Wrap};
+use crate::plan::{
+    CompressedImagePlan, FRAME_BYTES, ImageKind, ImagePlan, SURFACE_BYTES, SurfacePlan, edges_bytes,
+};
+use crate::scene::{CompressedFormat, CompressedImage, Image, Material, Sampler, Wrap};
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureFormat, TextureView};
 
+/// Reusable GPU texture cache keyed by `(content_hash, ImageKind)` so repeated stage models
+/// share uploaded textures.
+#[derive(Default)]
+pub struct TextureCache {
+    views: HashMap<(u64, u8), TextureView>,
+    shared: usize,
+}
+
+impl TextureCache {
+    /// Creates an empty texture cache.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Number of distinct texture views stored in the cache.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.views.len()
+    }
+
+    /// Whether the cache stores no texture views.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.views.is_empty()
+    }
+
+    /// How many texture uploads were satisfied by a cache hit.
+    #[must_use]
+    pub const fn hits(&self) -> usize {
+        self.shared
+    }
+
+    /// Drops every cached texture view.
+    pub fn clear(&mut self) {
+        self.views.clear();
+        self.shared = 0;
+    }
+}
+
+fn kind_tag(kind: ImageKind) -> u8 {
+    match kind {
+        ImageKind::ColorSrgb => 0,
+        ImageKind::DataLinear => 1,
+    }
+}
+
+fn hash_rgba_image(image: &Image) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (image.width, image.height, &image.pixels).hash(&mut hasher);
+    hasher.finish()
+}
+
+fn hash_compressed_image(image: &CompressedImage) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (image.width, image.height, image.format, &image.mips).hash(&mut hasher);
+    hasher.finish()
+}
+
+const fn wgpu_bc_format(format: CompressedFormat) -> TextureFormat {
+    match format {
+        CompressedFormat::Bc1Unorm => TextureFormat::Bc1RgbaUnorm,
+        CompressedFormat::Bc1UnormSrgb => TextureFormat::Bc1RgbaUnormSrgb,
+        CompressedFormat::Bc2Unorm => TextureFormat::Bc2RgbaUnorm,
+        CompressedFormat::Bc2UnormSrgb => TextureFormat::Bc2RgbaUnormSrgb,
+        CompressedFormat::Bc3Unorm => TextureFormat::Bc3RgbaUnorm,
+        CompressedFormat::Bc3UnormSrgb => TextureFormat::Bc3RgbaUnormSrgb,
+        CompressedFormat::Bc4Unorm => TextureFormat::Bc4RUnorm,
+        CompressedFormat::Bc5Unorm => TextureFormat::Bc5RgUnorm,
+        CompressedFormat::Bc5Snorm => TextureFormat::Bc5RgSnorm,
+        CompressedFormat::Bc7Unorm => TextureFormat::Bc7RgbaUnorm,
+        CompressedFormat::Bc7UnormSrgb => TextureFormat::Bc7RgbaUnormSrgb,
+    }
+}
+
 impl Renderer {
+    /// Uploads either `compressed` (direct BCn when supported, else software RGBA8 fallback) or
+    /// `image` into a GPU [`TextureView`], reusing `cache` when provided.
+    pub(super) fn upload_image(
+        &self,
+        image: &Image,
+        compressed: Option<&CompressedImage>,
+        kind: ImageKind,
+        mut cache: Option<&mut TextureCache>,
+    ) -> Option<TextureView> {
+        let hash = compressed.map_or_else(|| hash_rgba_image(image), hash_compressed_image);
+        let key = (hash, kind_tag(kind));
+        if let Some(cache) = cache.as_deref_mut()
+            && let Some(view) = cache.views.get(&key)
+        {
+            cache.shared += 1;
+            return Some(view.clone());
+        }
+        let view = match compressed {
+            Some(comp) => self.compressed_texture(comp, kind),
+            None => self.texture(image, kind),
+        }?;
+        if let Some(cache) = cache {
+            cache.views.insert(key, view.clone());
+        }
+        Some(view)
+    }
+
+    /// `compressed` as a sampled BCn texture when the device supports `TEXTURE_COMPRESSION_BC`,
+    /// falling back to `compressed.fallback` RGBA8 upload otherwise.
+    pub(super) fn compressed_texture(
+        &self,
+        image: &CompressedImage,
+        kind: ImageKind,
+    ) -> Option<TextureView> {
+        if self.supports_bc()
+            && let Some(plan) = CompressedImagePlan::build(
+                image,
+                kind,
+                self.device.limits().max_texture_dimension_2d,
+            )
+        {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("ddon-render compressed image"),
+                size: extent(plan.width, plan.height),
+                mip_level_count: u32::try_from(plan.mips.len()).unwrap_or(1),
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu_bc_format(plan.format),
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            for (mip, bytes) in plan.mips.iter().zip(&image.mips) {
+                self.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &texture,
+                        mip_level: mip.level,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    bytes,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(mip.bytes_per_row),
+                        rows_per_image: Some(mip.blocks_y),
+                    },
+                    extent(mip.physical_width, mip.physical_height),
+                );
+            }
+            return Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
+        }
+        let fallback = image.fallback.as_ref()?;
+        let rgba = fallback().ok()?;
+        self.texture(&rgba, kind)
+    }
+
     /// `image` as a sampled texture with its mips in `kind`'s color space; `None` for one of
     /// no pixels, past the device's largest texture, or whose pixels do not fill it.
     pub(super) fn texture(&self, image: &Image, kind: ImageKind) -> Option<TextureView> {

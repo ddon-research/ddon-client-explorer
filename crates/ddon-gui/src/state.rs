@@ -16,9 +16,13 @@ pub use crate::ux::{Asked, Translating};
 use crate::ux::{CancelToken, History, JobProgress, ViewState};
 pub use game::{Game, StageView, Viewing};
 pub use map::{Flat, MapView, TileImage};
+pub use opener::Opener;
+pub use stage::StageLayoutBundle;
 
 mod game;
 mod map;
+mod opener;
+mod stage;
 use ddon_client::Platform;
 use ddon_client::container::Cipher;
 use ddon_client::index::ClientBuild;
@@ -71,10 +75,22 @@ pub enum Message {
     ObjectFiles(u64, Result<Files, String>),
     /// What the stage chosen draws.
     StagePlanned(u64, Result<Box<StagePlan>, String>),
+    /// A stage plan paired with its dependency tree for on-demand layout loading.
+    StageTreePlanned(
+        u64,
+        Result<(Box<StagePlan>, Box<ddon_client::index::StageTree>), String>,
+    ),
+    /// Deferred stage layout archives resolved on demand.
+    StageLayoutsLoaded(u64, Result<StageLayoutBundle, String>),
     /// One file of the stage chosen, by its place in the plan, built.
     StageBuilt(u64, usize, Result<crate::stage_scene::BuiltScene, String>),
     /// The stage's mesh, combined from the places shown.
     StageMesh(u64, Result<Arc<Mesh>, String>),
+    /// The stage's instanced scene and summary mesh.
+    StageInstanced(
+        u64,
+        Result<(Arc<Mesh>, Arc<crate::stage_scene::InstancedStage>), String>,
+    ),
     /// What the map chosen draws.
     MapPlanned(u64, Result<Box<crate::field_map::MapPlan>, String>),
     /// One tile of the map chosen, by its floor's place and its own, decoded.
@@ -763,31 +779,5 @@ impl State {
             let children = content::expand_node(&records, &key, slice, own.as_deref(), layout);
             let _ = sender.send(Message::Children(selection, path, children));
         });
-    }
-}
-
-/// Sends a client to open into the window, from any thread.
-#[derive(Clone)]
-pub struct Opener {
-    pub(crate) sender: Sender<Message>,
-    pub(crate) repaint: Repaint,
-}
-
-impl Opener {
-    fn send(&self, message: Message) {
-        let _ = self.sender.send(message);
-        (self.repaint)();
-    }
-    /// Opens `client` in the window.
-    pub fn open(&self, client: Client) {
-        self.send(Message::Open(Box::new(client)));
-    }
-    /// Reports a failure to open a client path in the window.
-    pub fn fail(&self, why: String) {
-        self.send(Message::OpenFailed(why));
-    }
-    /// Names the Text tab's messages with `translating`.
-    pub fn translate(&self, translating: Translating) {
-        self.send(Message::Translation(translating));
     }
 }

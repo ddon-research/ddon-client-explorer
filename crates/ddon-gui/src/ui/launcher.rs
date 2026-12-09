@@ -11,6 +11,7 @@ use crate::palette::{
 use crate::state::{Asked, State};
 use ddon_export::document::TextForm;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
+use std::sync::Arc;
 
 /// How many lines the palette lists.
 const LISTED: usize = 50;
@@ -500,8 +501,22 @@ fn active_3d_screenshot(state: &State) -> Result<export_io::ExportPayload, Strin
         && let (Some(Ok(mesh)), Some(orbit)) = (&stage.mesh, &stage.orbit)
     {
         let stem = format!("st{:04}", stage.plan.number);
+        let combined = if mesh.scene.draws.is_empty() && stage.instanced.is_some() {
+            Some(Arc::new(crate::stage_scene::combine(
+                &stage.plan,
+                &stage.showing,
+            )?))
+        } else {
+            None
+        };
+        let target_mesh = combined.as_deref().unwrap_or(mesh);
         return Ok(export_io::screenshot_3d(
-            mesh, orbit, state.look, 1280, 720, &stem,
+            target_mesh,
+            orbit,
+            state.look,
+            1280,
+            720,
+            &stem,
         ));
     }
     if let (Asked::Built(Some(Ok(mesh))), Some(orbit)) = (&state.mesh, &state.orbit) {
@@ -615,15 +630,23 @@ pub(crate) fn export_bar_3d(
     } else if screenshot && let Some(orbit) = orbit {
         let ppp = ui.ctx().pixels_per_point();
         let (width, height) = viewport_pixels(size, ppp);
-        let stem = if let Some(stage) = state.game.stage_shown() {
-            format!("st{:04}", stage.plan.number)
+        let (stem, combined) = if let Some(stage) = state.game.stage_shown() {
+            let combined = if mesh.scene.draws.is_empty() && stage.instanced.is_some() {
+                crate::stage_scene::combine(&stage.plan, &stage.showing).ok()
+            } else {
+                None
+            };
+            (format!("st{:04}", stage.plan.number), combined)
         } else {
-            state.selected.as_ref().map_or_else(
+            let stem = state.selected.as_ref().map_or_else(
                 || "viewport".to_owned(),
                 |sel| export_io::stem_of(&sel.entry.path),
-            )
+            );
+            (stem, None)
         };
-        let payload = export_io::screenshot_3d(mesh, &orbit, state.look, width, height, &stem);
+        let target_mesh = combined.as_ref().unwrap_or(mesh);
+        let payload =
+            export_io::screenshot_3d(target_mesh, &orbit, state.look, width, height, &stem);
         *request = Some(Request::Export(payload));
     }
 }

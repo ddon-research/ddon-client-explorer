@@ -16,7 +16,6 @@
 use super::Source;
 use super::textures::{Images, rgba};
 use crate::gltf_builder::Builder;
-use crate::texture::encode_png;
 use ddon_client::character_edit::colors::{DETAIL_NORMAL_POWER, EditConstant};
 use ddon_client::material::{NamedMaterial, TextureRef};
 use gltf::json::{Index, Texture};
@@ -113,14 +112,14 @@ pub(super) fn bake(
     let normal = path(named, "tNormalMap")?;
     let detail = path(named, "tDetailNormalMap")?;
     let stem = normal.rsplit(['\\', '/']).next().unwrap_or(&normal);
-    let file = images.made(
+    let file = images.made_rgba(
         &format!("{DETAIL_BUMP} {normal} {detail} {power} {scale}"),
         &format!("{stem}.detail"),
         || {
             let normal = rgba(source, &normal)?;
             let detail =
                 rgba(source, &detail).map_err(|why| format!("tDetailNormalMap {detail}: {why}"))?;
-            encode_png(&baked(&normal, &detail, power, scale))
+            Ok(baked(&normal, &detail, power, scale))
         },
     )?;
     Ok(Some(images.texture(builder, &file)))

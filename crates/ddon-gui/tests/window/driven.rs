@@ -308,8 +308,10 @@ fn combine_stage_debounces_while_shown_layers_remain_pending() {
 
     state.show_layout(0);
     state.receive();
-    pop("show_layout immediate")();
-    state.receive();
+    assert!(
+        queue.lock().expect("lock").is_empty(),
+        "show_layout updates instanced visibility synchronously without rebuild"
+    );
 
     ground();
     state.receive();

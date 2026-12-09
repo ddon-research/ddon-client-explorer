@@ -11,10 +11,14 @@ use ddon_client::index::SourceName;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{Effect, Shader};
 use ddon_export::collision;
-use ddon_export::model::resolved::{self, Dependencies, Lookups};
+use ddon_export::model::resolved::{self, Lookups};
 use ddon_export::model::{Applied, Container};
-use ddon_render::{Alpha, Bounds, Image, Input, Material, Scene};
+use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
+use ddon_render::{
+    Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material, Scene,
+};
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 /// The classes the 3D tab shows.
 pub const CLASSES: [&str; 6] = [
@@ -234,6 +238,22 @@ pub fn model_scene(
     records: &Records,
     effect: &Effect,
 ) -> Result<Scene, String> {
+    model_scene_with(bytes, file, records, effect, None)
+}
+
+/// Like [`model_scene`], passing native BCn textures directly without PNG round-tripping and
+/// selecting the highest mip level within `max_texture_side` when given.
+///
+/// # Errors
+///
+/// The model does not read, or its export or the scene refuses it.
+pub fn model_scene_with(
+    bytes: &[u8],
+    file: Located<'_>,
+    records: &Records,
+    effect: &Effect,
+    max_texture_side: Option<u32>,
+) -> Result<Scene, String> {
     let model = match ModelFile::read(bytes, Layout::Pc) {
         Ok(ModelFile::V210(model)) => model,
         Ok(ModelFile::Unknown { version, .. }) => {
@@ -257,24 +277,87 @@ pub fn model_scene(
         set: &[],
     };
     let name = file.path.rsplit('\\').next().unwrap_or(file.path);
-    let exported = resolved::export(
+    let exported = resolved::export_viewer(
         &lookups,
         &model,
         &applied,
         Container::Glb,
         name,
-        Dependencies::Direct,
+        max_texture_side,
     )
     .map_err(|error| error.0)?;
-    let file = |uri: &str| {
-        exported
-            .images
-            .iter()
-            .find(|(name, _)| name == uri)
-            .map(|(_, bytes)| bytes.clone())
-            .ok_or_else(|| format!("{uri}: the export wrote no such image"))
-    };
-    read(&exported.document, &file)
+    let no_external = |uri: &str| Err(format!("{uri}: unexpected external buffer"));
+    let decode_image =
+        |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, String> {
+            if let Some(uri) = uri {
+                if let Some(gpu) = exported.textures.get(uri) {
+                    return Ok(gpu_to_decoded(gpu));
+                }
+                if let Some((_, png)) = exported.images.iter().find(|(n, _)| n == uri) {
+                    return decode(png).map(DecodedImage::Rgba8);
+                }
+                return Err(format!("{uri}: the export wrote no such image"));
+            }
+            if let Some(bytes) = embedded {
+                return decode(bytes).map(DecodedImage::Rgba8);
+            }
+            Err("image has neither URI nor buffer view".to_owned())
+        };
+    Scene::read_decoded(&exported.document, &no_external, &decode_image)
+        .map_err(|error| error.to_string())
+}
+
+fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
+    match gpu {
+        GpuTexture::Compressed {
+            width,
+            height,
+            format,
+            srgb,
+            mips,
+        } => {
+            let (w, h, fmt) = (*width, *height, *format);
+            let comp_fmt = match (fmt, *srgb) {
+                (BcFormat::Bc1, false) => CompressedFormat::Bc1Unorm,
+                (BcFormat::Bc1, true) => CompressedFormat::Bc1UnormSrgb,
+                (BcFormat::Bc2, false) => CompressedFormat::Bc2Unorm,
+                (BcFormat::Bc2, true) => CompressedFormat::Bc2UnormSrgb,
+                (BcFormat::Bc3, false) => CompressedFormat::Bc3Unorm,
+                (BcFormat::Bc3, true) => CompressedFormat::Bc3UnormSrgb,
+                (BcFormat::Bc4, _) => CompressedFormat::Bc4Unorm,
+                (BcFormat::Bc5Unorm, _) => CompressedFormat::Bc5Unorm,
+                (BcFormat::Bc5Snorm, _) => CompressedFormat::Bc5Snorm,
+                (BcFormat::Bc7, false) => CompressedFormat::Bc7Unorm,
+                (BcFormat::Bc7, true) => CompressedFormat::Bc7UnormSrgb,
+            };
+            let mip0 = mips.first().cloned().unwrap_or_default();
+            let fallback = Arc::new(move || {
+                let pixels = decode_bc_to_rgba8(w, h, fmt, &mip0).map_err(|e| e.to_string())?;
+                Ok(Image {
+                    width: w,
+                    height: h,
+                    pixels,
+                })
+            });
+            DecodedImage::Compressed(CompressedImage {
+                width: w,
+                height: h,
+                format: comp_fmt,
+                mips: mips.clone(),
+                fallback: Some(fallback),
+            })
+        }
+        GpuTexture::Rgba8 {
+            width,
+            height,
+            pixels,
+            ..
+        } => DecodedImage::Rgba8(Image {
+            width: *width,
+            height: *height,
+            pixels: pixels.clone(),
+        }),
+    }
 }
 
 /// The collision file `bytes`, of `kind`, exported to glTF in memory as the layer `name` and

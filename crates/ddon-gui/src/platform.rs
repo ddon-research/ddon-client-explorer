@@ -41,6 +41,12 @@ pub(crate) fn options(settings: &Settings) -> eframe::NativeOptions {
             WgpuBackend::Dx12 => wgpu::Backends::DX12,
             WgpuBackend::Vulkan => wgpu::Backends::VULKAN,
         };
+        let base_descriptor = Arc::clone(&create_new.device_descriptor);
+        create_new.device_descriptor = Arc::new(move |adapter| {
+            let mut desc = base_descriptor(adapter);
+            desc.required_features |= adapter.features() & wgpu::Features::TEXTURE_COMPRESSION_BC;
+            desc
+        });
     }
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([settings.window.width, settings.window.height]);

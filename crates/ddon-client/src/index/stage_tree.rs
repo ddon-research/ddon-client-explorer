@@ -7,10 +7,10 @@
 //! entry of the archives in the `lot` folder beside the stage's archive: its layouts.
 
 use super::stage::{layouts, object_table, stage_infos};
-use super::{ByteSource, Holder};
+use super::{ArchiveIndex, ByteSource, Holder};
 use crate::Layout;
 use crate::core::Resource;
-use crate::deps::{Reading, ResourceKey};
+use crate::deps::{Edge, Reading, ResourceKey};
 use crate::gui_message::GuiMessage;
 use crate::resolve::{ClientArchives, Node, Resolver};
 use crate::shader::Effect;
@@ -21,6 +21,16 @@ use crate::stage_list::{Info, StageList};
 pub const STAGE_LIST: &str = "scr\\stage_list";
 /// The stage names' message file's path in the archives.
 pub const STAGE_NAMES: &str = "ui\\00_message\\common\\stage_list";
+
+/// Whether [`stage_tree_with`] resolves a stage's layout archives (`lot`) and object table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StageLayouts {
+    /// Resolve every layout archive beside the stage's archive (`lot`) and the object table.
+    #[default]
+    Include,
+    /// Defer layout archives and object table resolution for fast scenery-first loading.
+    Skip,
+}
 
 /// A stage's dependency tree: its number, its name, its stage info's key, its own archive and
 /// the tree.
@@ -38,6 +48,12 @@ pub struct StageTree {
     pub tree: Node,
 }
 
+/// Counts layout entries in the `lot` folder beside `own` using the archive index alone (no I/O).
+#[must_use]
+pub fn stage_layout_count(index: &ArchiveIndex, own: &str) -> usize {
+    layouts(index, own).len()
+}
+
 /// The dependency tree of stage `number`, its archives read through `archives` (whose own
 /// archive this sets) and loose files through `native`; the textures' slots named where
 /// `effect` reads.
@@ -47,10 +63,27 @@ pub struct StageTree {
 /// The stage list or the stage's record in it, its stage info or the object parameter table
 /// does not read.
 pub fn stage_tree(
+    archives: ClientArchives<'_>,
+    native: Option<&dyn ByteSource>,
+    effect: Option<&Effect>,
+    number: u32,
+) -> Result<StageTree, String> {
+    stage_tree_with(archives, native, effect, number, StageLayouts::Include)
+}
+
+/// The dependency tree of stage `number`, optionally deferring layout archives (`lot`) and
+/// object parameter resolution when `layouts_mode` is [`StageLayouts::Skip`].
+///
+/// # Errors
+///
+/// The stage list, the stage's record in it, its stage info, or (when `layouts_mode` is
+/// [`StageLayouts::Include`]) the object parameter table does not read.
+pub fn stage_tree_with(
     mut archives: ClientArchives<'_>,
     native: Option<&dyn ByteSource>,
     effect: Option<&Effect>,
     number: u32,
+    layouts_mode: StageLayouts,
 ) -> Result<StageTree, String> {
     archives.own = None;
     let (index, source, cipher) = (archives.index, archives.source, archives.cipher);
@@ -66,20 +99,26 @@ pub fn stage_tree(
         .find(|holder| is_stage(holder, index, source, cipher, number))
         .ok_or_else(|| format!("no stage info of stage {number}"))?;
     let own = index.archive_of(info);
-    let layouts = layouts(index, own);
-    let objects =
-        object_table(&resolver).map_err(|why| format!("the object parameter table: {why}"))?;
+    let (layout_refs, objects) = match layouts_mode {
+        StageLayouts::Include => {
+            let refs = layouts(index, own);
+            let table = object_table(&resolver)
+                .map_err(|why| format!("the object parameter table: {why}"))?;
+            (refs, Some(table))
+        }
+        StageLayouts::Skip => (Vec::new(), None),
+    };
     if let Some(archives) = &mut resolver.archives {
         archives.own = Some(own);
     }
     let reading = Reading {
         layout: Layout::Pc,
         effect,
-        objects: Some(&objects),
+        objects: objects.as_ref(),
     };
     let root = ResourceKey::of_class(StageInfo::CLASS, &info.info.path_text())
         .ok_or_else(|| format!("{} has no DTI id", StageInfo::CLASS))?;
-    let tree = resolver.tree_with(&root, layouts, &reading);
+    let tree = resolver.tree_with(&root, layout_refs, &reading);
     Ok(StageTree {
         number,
         name,
@@ -87,6 +126,51 @@ pub fn stage_tree(
         own: own.to_owned(),
         tree,
     })
+}
+
+/// Resolves and appends the stage's layout archives (`lot`) onto an existing [`StageTree`] built
+/// with [`StageLayouts::Skip`]; idempotent if layouts are already present.
+///
+/// # Errors
+///
+/// The object parameter table (`obj\om\pmparam`) does not read.
+pub fn resolve_stage_layouts(
+    mut archives: ClientArchives<'_>,
+    native: Option<&dyn ByteSource>,
+    effect: Option<&Effect>,
+    tree: &mut StageTree,
+) -> Result<(), String> {
+    archives.own = None;
+    let index = archives.index;
+    let mut resolver = Resolver {
+        native,
+        archives: Some(archives),
+        ..Resolver::default()
+    };
+    let objects =
+        object_table(&resolver).map_err(|why| format!("the object parameter table: {why}"))?;
+    if let Some(archives) = &mut resolver.archives {
+        archives.own = Some(&tree.own);
+    }
+    let pending: Vec<_> = layouts(index, &tree.own)
+        .into_iter()
+        .filter(|reference| {
+            !tree.tree.children.iter().any(|existing| {
+                matches!(existing.edge, Some(Edge::LayoutFile { .. }))
+                    && existing.key == reference.key
+            })
+        })
+        .collect();
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect,
+        objects: Some(&objects),
+    };
+    resolver.append_children(&mut tree.tree, pending, &reading);
+    Ok(())
 }
 
 /// Whether `holder` is the stage info of stage `number`.

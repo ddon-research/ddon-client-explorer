@@ -6,20 +6,23 @@ mod upload;
 
 pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
 pub use blit::Blit;
-pub use frame::{Shot, Target, Uploaded};
+pub use frame::{InstanceBuffer, Shot, Target, Uploaded};
+pub use upload::TextureCache;
 
 use crate::RenderError;
-use crate::plan::{PipelineKey, SAMPLER_SLOTS, VERTEX_BYTES};
+use crate::plan::{INSTANCE_BYTES, PipelineKey, SAMPLER_SLOTS, VERTEX_BYTES};
 use crate::scene::{Image, Scene};
+use glam::Mat4;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::OnceLock;
 use std::task::{Context, Poll, Waker};
 use wgpu::{
-    BindGroupLayout, BindGroupLayoutEntry, BindingType, BlendState, ColorTargetState, ColorWrites,
-    CompareFunction, DepthStencilState, Device, Face, FragmentState, FrontFace, MultisampleState,
-    PipelineLayout, PrimitiveState, PrimitiveTopology, Queue, RenderPipeline, ShaderModule,
-    ShaderStages, TextureFormat, VertexBufferLayout, VertexState, VertexStepMode,
+    BindGroupLayout, BindGroupLayoutEntry, BindingType, BlendState, Buffer, BufferUsages,
+    ColorTargetState, ColorWrites, CompareFunction, DepthStencilState, Device, Face, FragmentState,
+    FrontFace, MultisampleState, PipelineLayout, PrimitiveState, PrimitiveTopology, Queue,
+    RenderPipeline, ShaderModule, ShaderStages, TextureFormat, VertexBufferLayout, VertexState,
+    VertexStepMode,
 };
 
 /// No usable graphics adapter to draw with: none, or one whose device did not open or
@@ -55,6 +58,8 @@ pub struct Renderer {
     white: OnceLock<wgpu::TextureView>,
     /// A one-pixel flat tangent-space normal texture `[128, 128, 255, 255]`, made on first use.
     flat_normal: OnceLock<wgpu::TextureView>,
+    /// Shared one-element identity transform buffer for non-instanced `Scene` draws.
+    identity_instance: OnceLock<Buffer>,
 }
 
 impl Renderer {
@@ -72,8 +77,10 @@ impl Renderer {
         let adapter =
             request().ok_or_else(|| Unavailable("none on Direct3D 12 or Vulkan".to_owned()))?;
         let info = adapter.get_info();
+        let required_features = adapter.features() & wgpu::Features::TEXTURE_COMPRESSION_BC;
         let (device, queue) = now(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("ddon-render"),
+            required_features,
             ..Default::default()
         }))
         .ok_or_else(|| Unavailable(format!("{}: the device did not open at once", info.name)))?
@@ -130,6 +137,7 @@ impl Renderer {
             samplers: [const { OnceLock::new() }; SAMPLER_SLOTS],
             white: OnceLock::new(),
             flat_normal: OnceLock::new(),
+            identity_instance: OnceLock::new(),
         })
     }
 
@@ -151,6 +159,30 @@ impl Renderer {
     /// The adapter's name and backend.
     pub fn adapter(&self) -> &str {
         &self.adapter
+    }
+
+    /// Whether the open device enables hardware block-compressed (`BC1`..`BC7`) textures.
+    #[must_use]
+    pub fn supports_bc(&self) -> bool {
+        self.device
+            .features()
+            .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
+    }
+
+    /// Shared 1-element identity transform buffer for non-instanced [`Scene`] draws.
+    pub(super) fn identity_instance_buffer(&self) -> &Buffer {
+        self.identity_instance.get_or_init(|| {
+            let mut bytes = [0u8; 64];
+            for (dst, value) in bytes
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(Mat4::IDENTITY.to_cols_array())
+            {
+                *dst = value.to_le_bytes();
+            }
+            self.buffer_aligned(&bytes, BufferUsages::VERTEX)
+        })
     }
 
     /// The number of distinct samplers allocated on the device so far.
@@ -260,12 +292,18 @@ fn create_pipeline(
     layout: &PipelineLayout,
     key: PipelineKey,
 ) -> RenderPipeline {
-    let attributes = wgpu::vertex_attr_array![
+    let vertex_attributes = wgpu::vertex_attr_array![
         0 => Float32x3,
         1 => Float32x3,
         2 => Float32x4,
         3 => Float32x2,
         4 => Float32x4
+    ];
+    let instance_attributes = wgpu::vertex_attr_array![
+        5 => Float32x4,
+        6 => Float32x4,
+        7 => Float32x4,
+        8 => Float32x4
     ];
     let is_edges = key == PipelineKey::Edges;
     let topology = if is_edges {
@@ -287,11 +325,18 @@ fn create_pipeline(
             module,
             entry_point: Some("vs_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(VertexBufferLayout {
-                array_stride: VERTEX_BYTES,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            })],
+            buffers: &[
+                Some(VertexBufferLayout {
+                    array_stride: VERTEX_BYTES,
+                    step_mode: VertexStepMode::Vertex,
+                    attributes: &vertex_attributes,
+                }),
+                Some(VertexBufferLayout {
+                    array_stride: INSTANCE_BYTES,
+                    step_mode: VertexStepMode::Instance,
+                    attributes: &instance_attributes,
+                }),
+            ],
         },
         primitive: PrimitiveState {
             topology,

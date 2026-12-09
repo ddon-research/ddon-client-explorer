@@ -4,10 +4,13 @@
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
+mod stage;
+
 use crate::handlers::motion3d::Scene3dState;
 use crate::handlers::motion3d_ui::{camera_controls, paint_selection_box};
 use crate::model3d::{self, Kind, Mesh, Orbit};
 use crate::orbit::{AxisView, CameraPrefs, valid_aspect};
+use crate::stage_scene::InstancedStage;
 use crate::state::{Asked, State};
 use crate::steer::{
     self, Alt, Button, Drag, FlyKey, FlyMode, Keyboard, Moving, Pace, Reset, Steer,
@@ -21,6 +24,7 @@ use ddon_render::{
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
+use stage::StageGpuCache;
 use std::sync::{Arc, Mutex, Weak};
 
 /// Whether the window has a graphics device to draw the 3D tab with.
@@ -103,6 +107,7 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
                     renderer,
                     blit,
                     uploaded: None,
+                    stage_cache: None,
                     target: None,
                     source: None,
                     refused: refused.clone(),
@@ -119,6 +124,7 @@ struct Viewport {
     renderer: Renderer,
     blit: Blit,
     uploaded: Option<(usize, Uploaded)>,
+    stage_cache: Option<StageGpuCache>,
     target: Option<Target>,
     source: Option<wgpu::BindGroup>,
     refused: Refused,
@@ -138,6 +144,13 @@ impl Viewport {
             self.source = None;
             return;
         }
+        if let Some(instanced) = &paint.instanced
+            && paint.mesh.scene.draws.is_empty()
+        {
+            self.prepare_instanced(instanced, paint, key, pixels_per_point, encoder);
+            return;
+        }
+        self.stage_cache = None;
         if self.uploaded.as_ref().is_none_or(|(at, _)| *at != key) {
             // The last mesh leaves the device before the next is put on it.
             self.uploaded = None;
@@ -193,9 +206,11 @@ fn pixels(points: f32, pixels_per_point: f32) -> u32 {
     }
 }
 
-/// One frame of the 3D tab: the mesh, what it is seen through and the canvas's size.
+/// One frame of the 3D tab: the mesh, optional instanced stage data, what it is seen
+/// through, and the canvas's size.
 struct Paint {
     mesh: Arc<Mesh>,
+    instanced: Option<Arc<InstancedStage>>,
     shot: Shot,
     size: egui::Vec2,
 }
@@ -271,6 +286,7 @@ pub(crate) fn tab(
     let (outcome, _) = show_mesh(
         &mut state.orbit,
         &shown_mesh,
+        None,
         &mut state.look,
         drawing,
         (None, None),
@@ -291,7 +307,12 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
     let Some(stage) = state.game.stage.as_ref() else {
         return;
     };
-    let (number, orbit_before, mesh) = (stage.plan.number, stage.orbit, stage.mesh.clone());
+    let (number, orbit_before, mesh, instanced) = (
+        stage.plan.number,
+        stage.orbit,
+        stage.mesh.clone(),
+        stage.instanced.clone(),
+    );
     let mesh = match mesh {
         None => {
             ui.horizontal(|ui| {
@@ -324,6 +345,7 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
     let (outcome, bar_moved) = show_mesh(
         &mut stage.orbit,
         &mesh,
+        instanced,
         &mut new_look,
         drawing,
         (bounds, corners),
@@ -352,6 +374,7 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
 fn show_mesh(
     orbit_slot: &mut Option<Orbit>,
     mesh: &Arc<Mesh>,
+    instanced: Option<Arc<InstancedStage>>,
     look: &mut ddon_render::Look,
     drawing: &Drawing,
     selection: (Option<Bounds>, Option<[ddon_render::glam::Vec3; 8]>),
@@ -388,6 +411,7 @@ fn show_mesh(
     let outcome = canvas(
         orbit,
         Arc::clone(mesh),
+        instanced,
         canvas_look,
         drawing,
         selection.1,
@@ -418,9 +442,14 @@ enum FrameAction {
 }
 
 /// The view of `mesh` through `orbit`, steered by input.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "3D viewport rendering parameters and optional overlay"
+)]
 fn canvas(
     orbit: &mut Orbit,
     mesh: Arc<Mesh>,
+    instanced: Option<Arc<InstancedStage>>,
     look: ddon_render::Look,
     drawing: &Drawing,
     selection_corners: Option<[ddon_render::glam::Vec3; 8]>,
@@ -489,6 +518,7 @@ fn canvas(
                 rect,
                 Paint {
                     mesh,
+                    instanced,
                     shot,
                     size: rect.size(),
                 },
