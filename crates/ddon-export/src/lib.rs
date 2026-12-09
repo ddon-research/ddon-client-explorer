@@ -44,6 +44,8 @@ pub mod collision;
 pub mod document;
 #[cfg(feature = "document")]
 pub mod edit_ledger;
+#[cfg(feature = "model")]
+pub mod enemy;
 #[cfg(feature = "font")]
 pub mod font;
 #[cfg(feature = "model")]
@@ -61,6 +63,8 @@ pub mod model;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod motion;
+#[cfg(feature = "model")]
+pub mod npc;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod scene;

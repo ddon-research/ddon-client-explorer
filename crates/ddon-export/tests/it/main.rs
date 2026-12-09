@@ -10,6 +10,8 @@ mod camera;
 mod document;
 #[cfg(feature = "document")]
 mod edit_ledger;
+#[cfg(feature = "model")]
+mod enemy;
 #[cfg(feature = "document")]
 mod enrich;
 #[cfg(feature = "font")]
@@ -36,6 +38,8 @@ mod model_skin;
 mod models;
 #[cfg(feature = "model")]
 mod motion;
+#[cfg(feature = "model")]
+mod npc;
 #[cfg(feature = "shader")]
 mod shader;
 #[cfg(feature = "sound")]

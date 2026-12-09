@@ -138,6 +138,35 @@ pub ddon_export::edit_ledger::ClassLedger::editable: bool
 pub ddon_export::edit_ledger::ClassLedger::fields: alloc::vec::Vec<ddon_export::edit_ledger::ByteField>
 pub fn ddon_export::edit_ledger::count_line(&[&ddon_export::edit_ledger::ClassLedger]) -> alloc::string::String
 pub fn ddon_export::edit_ledger::ledger(&alloc::collections::btree::map::BTreeMap<&'static str, serde_json::value::Value>, &dyn core::ops::function::Fn(&str) -> bool) -> alloc::vec::Vec<ddon_export::edit_ledger::ClassLedger>
+pub mod ddon_export::enemy
+pub struct ddon_export::enemy::EnemyError(pub alloc::string::String)
+pub struct ddon_export::enemy::Exported
+pub ddon_export::enemy::Exported::colours_applied: core::option::Option<(alloc::string::String, alloc::vec::Vec<u32>)>
+pub ddon_export::enemy::Exported::drawn: core::option::Option<alloc::collections::btree::set::BTreeSet<u16>>
+pub ddon_export::enemy::Exported::label: alloc::string::String
+pub ddon_export::enemy::Exported::lists: alloc::vec::Vec<ddon_export::motion::ListSummary>
+pub ddon_export::enemy::Exported::model: ddon_export::model::Exported
+pub ddon_export::enemy::Exported::model_shown: alloc::string::String
+pub ddon_export::enemy::Exported::motion_sidecar: core::option::Option<ddon_export::motion::Sidecar>
+pub ddon_export::enemy::Exported::name: alloc::string::String
+pub ddon_export::enemy::Exported::report: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::enemy::Exported::scene: alloc::vec::Vec<u8>
+pub ddon_export::enemy::Exported::scene_buffer: core::option::Option<alloc::vec::Vec<u8>>
+pub ddon_export::enemy::Exported::scene_name: alloc::string::String
+pub ddon_export::enemy::Exported::tree: ddon_client::resolve::node::Node
+pub struct ddon_export::enemy::MontageSummary
+pub ddon_export::enemy::MontageSummary::has_montage: bool
+pub ddon_export::enemy::MontageSummary::motion_lists: usize
+pub ddon_export::enemy::MontageSummary::motions: usize
+pub ddon_export::enemy::MontageSummary::spawn_count: u32
+pub struct ddon_export::enemy::Source<'a>
+pub ddon_export::enemy::Source::cipher: &'a ddon_client::container::cipher::Cipher
+pub ddon_export::enemy::Source::effect: &'a ddon_schema::shader::Effect
+pub ddon_export::enemy::Source::index: &'a ddon_client::index::ArchiveIndex
+pub ddon_export::enemy::Source::layout: ddon_schema_api::Layout
+pub ddon_export::enemy::Source::source: &'a dyn ddon_client_api::ByteSource
+pub fn ddon_export::enemy::export(&ddon_export::enemy::Source<'_>, u32, u32) -> core::result::Result<ddon_export::enemy::Exported, ddon_export::enemy::EnemyError>
+pub fn ddon_export::enemy::inspect(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32) -> core::result::Result<ddon_export::enemy::MontageSummary, ddon_export::enemy::EnemyError>
 pub mod ddon_export::font
 pub mod ddon_export::font::browser
 pub enum ddon_export::font::browser::PageChange
@@ -720,6 +749,33 @@ pub fn ddon_export::motion::distance(&ddon_export::motion::ImportSource<'_>, &st
 pub fn ddon_export::motion::export(&[ddon_export::motion::ListSource<'_>], &ddon_export::motion::RigSource<'_>, &ddon_export::motion::ExportOptions) -> core::result::Result<ddon_export::motion::Exported, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::import(&ddon_export::motion::ImportSource<'_>) -> core::result::Result<ddon_export::motion::Imported, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::sha256(&[u8]) -> alloc::string::String
+pub mod ddon_export::npc
+pub struct ddon_export::npc::Exported
+pub ddon_export::npc::Exported::name: alloc::string::String
+pub ddon_export::npc::Exported::notes: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::npc::Exported::parts: alloc::vec::Vec<ddon_export::npc::ExportedPart>
+pub ddon_export::npc::Exported::report: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::npc::Exported::scene: alloc::vec::Vec<u8>
+pub ddon_export::npc::Exported::tree: ddon_client::resolve::node::Node
+pub struct ddon_export::npc::ExportedPart
+pub ddon_export::npc::ExportedPart::drawn: core::option::Option<alloc::collections::btree::set::BTreeSet<u16>>
+pub ddon_export::npc::ExportedPart::label: alloc::string::String
+pub ddon_export::npc::ExportedPart::model: ddon_export::model::Exported
+pub ddon_export::npc::ExportedPart::shown: alloc::string::String
+pub struct ddon_export::npc::NpcError(pub alloc::string::String)
+pub struct ddon_export::npc::ResolvedLook
+pub ddon_export::npc::ResolvedLook::name: alloc::string::String
+pub ddon_export::npc::ResolvedLook::notes: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::npc::ResolvedLook::tree: ddon_client::resolve::node::Node
+pub struct ddon_export::npc::Source<'a>
+pub ddon_export::npc::Source::cipher: &'a ddon_client::container::cipher::Cipher
+pub ddon_export::npc::Source::effect: &'a ddon_schema::shader::Effect
+pub ddon_export::npc::Source::index: &'a ddon_client::index::ArchiveIndex
+pub ddon_export::npc::Source::layout: ddon_schema_api::Layout
+pub ddon_export::npc::Source::source: &'a dyn ddon_client_api::ByteSource
+pub fn ddon_export::npc::export(&ddon_export::npc::Source<'_>, u32, u32) -> core::result::Result<ddon_export::npc::Exported, ddon_export::npc::NpcError>
+pub fn ddon_export::npc::inspect(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32, u32) -> core::result::Result<ddon_export::npc::ResolvedLook, ddon_export::npc::NpcError>
+pub fn ddon_export::npc::looks(&ddon_client::index::ArchiveIndex, u32) -> alloc::vec::Vec<u32>
 pub mod ddon_export::scene
 pub enum ddon_export::scene::Placement<'a>
 pub ddon_export::scene::Placement::Attached

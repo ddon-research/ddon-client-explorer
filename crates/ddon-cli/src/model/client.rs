@@ -176,32 +176,15 @@ impl Opened {
     }
 }
 
-/// A file found through the client's archives: its edge and key, where it was found, its
-/// path as shown and its bytes.
+/// A file found through the client's archives: its key, its path as shown and its bytes.
 pub(crate) struct Found {
-    pub(crate) edge: Edge,
     pub(crate) key: ResourceKey,
-    pub(crate) origin: Origin,
     /// The path in the archives, without the extension.
     pub(crate) path: String,
     /// The archive, relative to `rom`.
     pub(crate) archive: Option<String>,
     pub(crate) shown: String,
     pub(crate) bytes: Vec<u8>,
-}
-
-impl Found {
-    /// The file's node of the dependency tree.
-    pub(crate) fn node(&self) -> Node {
-        Node {
-            edge: Some(self.edge.clone()),
-            key: self.key.clone(),
-            origin: self.origin.clone(),
-            unreadable: None,
-            not_applied: Vec::new(),
-            children: Vec::new(),
-        }
-    }
 }
 
 /// The file of `key` as `resolver` finds it, an id key first made the path its entry has;
@@ -259,9 +242,7 @@ pub(crate) fn fetch(
         _ => String::new(),
     };
     Ok(Found {
-        edge: edge.clone(),
         key,
-        origin,
         path,
         archive,
         shown,
