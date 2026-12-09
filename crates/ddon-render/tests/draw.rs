@@ -5,7 +5,7 @@ mod support;
 
 use ddon_render::{
     Alpha, Draw, Fill, Image, Look, Material, RenderError, Renderer, Sampler, Scene, Shading,
-    Texture, UvTransform, Vertex, View, Wrap,
+    ShadowProxies, Texture, UvTransform, Vertex, View, Wrap,
 };
 use rstest::rstest;
 use std::sync::OnceLock;
@@ -88,7 +88,7 @@ fn normal_coloured([r, g, b, _]: [u8; 4]) -> bool {
 }
 
 #[rstest]
-#[case::normals_as_colours(Look { shading: Shading::Normals, fill: Fill::Faces })]
+#[case::normals_as_colours(Look { shading: Shading::Normals, fill: Fill::Faces, proxies: ShadowProxies::Hide })]
 fn a_quad_is_drawn_with_its_normals_as_colours(#[case] look: Look) {
     let Some(renderer) = renderer() else { return };
     let scene = support::read(&Quad::default().document()).expect("the document reads");
@@ -106,6 +106,7 @@ fn a_quad_drawn_by_its_edges_shows_the_edges_over_the_background() {
     let look = Look {
         shading: Shading::Lit,
         fill: Fill::Edges,
+        proxies: ShadowProxies::Hide,
     };
     let image = renderer
         .draw(&scene, &View { look, ..view() })
@@ -169,6 +170,7 @@ fn sub_quad(x0: f32, y0: f32, x1: f32, y1: f32, material: usize) -> Draw {
     let vertex = |x: f32, y: f32, u: f32, v: f32| Vertex {
         position: [x, y, 0.0],
         normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [u, v],
         color: [1.0; 4],
     };
@@ -297,4 +299,80 @@ fn merged_batches_and_deduplicated_samplers_render_multi_material_scene() {
         bottom_right[0] > 180 && bottom_right[1] > 180 && bottom_right[2] < 20,
         "bottom-right yellow: {bottom_right:?}"
     );
+}
+
+#[test]
+fn unlit_and_shaded_modes_and_helper_proxy_toggle_render_distinctly() {
+    let Some(renderer) = renderer() else { return };
+    let mut scene = Scene {
+        draws: vec![sub_quad(-0.9, -0.9, 0.9, 0.9, 0)],
+        materials: vec![Material {
+            name: Some("shaded".to_owned()),
+            base_color: [0.8, 0.2, 0.2, 1.0],
+            normal_texture: Some(Texture {
+                image: 0,
+                sampler: Sampler {
+                    wrap_u: Wrap::Repeat,
+                    wrap_v: Wrap::Repeat,
+                    linear: true,
+                },
+                transform: UvTransform::IDENTITY,
+            }),
+            normal_scale: 1.0,
+            specular_color: [1.0, 1.0, 1.0],
+            roughness: 0.2,
+            emissive_factor: [0.0, 0.25, 0.0],
+            ..Material::default()
+        }],
+        // Tilted tangent-space normal pointing toward +X/+Z.
+        images: vec![solid_image(2, 2, [220, 128, 200, 255])],
+        notes: Vec::new(),
+    };
+    let unlit = renderer
+        .draw(
+            &scene,
+            &View {
+                look: Look {
+                    shading: Shading::Unlit,
+                    ..Look::default()
+                },
+                ..view()
+            },
+        )
+        .expect("unlit draws");
+    let shaded = renderer
+        .draw(
+            &scene,
+            &View {
+                look: Look {
+                    shading: Shading::Shaded,
+                    ..Look::default()
+                },
+                ..view()
+            },
+        )
+        .expect("shaded draws");
+    let u_px = center(&unlit).expect("center");
+    let s_px = center(&shaded).expect("center");
+    assert_ne!(u_px, BLUE);
+    assert_ne!(s_px, BLUE);
+    assert_ne!(u_px, s_px);
+
+    // Marking the only material as a helper hides it under Hide and draws it under Show.
+    scene.materials[0].is_helper = true;
+    let hidden = renderer.draw(&scene, &view()).expect("hidden draws");
+    assert_eq!(center(&hidden), Some(BLUE));
+    let shown = renderer
+        .draw(
+            &scene,
+            &View {
+                look: Look {
+                    proxies: ShadowProxies::Show,
+                    ..Look::default()
+                },
+                ..view()
+            },
+        )
+        .expect("shown draws");
+    assert_ne!(center(&shown), Some(BLUE));
 }

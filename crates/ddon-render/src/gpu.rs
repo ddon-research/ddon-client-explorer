@@ -4,7 +4,7 @@ mod blit;
 mod frame;
 mod upload;
 
-pub use crate::plan::{Fill, Look, Shading, View};
+pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
 pub use blit::Blit;
 pub use frame::{Shot, Target, Uploaded};
 
@@ -53,6 +53,8 @@ pub struct Renderer {
     samplers: [OnceLock<wgpu::Sampler>; SAMPLER_SLOTS],
     /// A one-pixel white texture read by untextured materials, made on first use.
     white: OnceLock<wgpu::TextureView>,
+    /// A one-pixel flat tangent-space normal texture `[128, 128, 255, 255]`, made on first use.
+    flat_normal: OnceLock<wgpu::TextureView>,
 }
 
 impl Renderer {
@@ -92,22 +94,14 @@ impl Renderer {
             &device,
             &[
                 uniform(0),
-                BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: ShaderStages::FRAGMENT,
-                    ty: BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: ShaderStages::FRAGMENT,
-                    ty: BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
+                texture_entry(1),
+                sampler_entry(2),
+                texture_entry(3),
+                sampler_entry(4),
+                texture_entry(5),
+                sampler_entry(6),
+                texture_entry(7),
+                sampler_entry(8),
             ],
         );
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -135,6 +129,7 @@ impl Renderer {
             edges: OnceLock::new(),
             samplers: [const { OnceLock::new() }; SAMPLER_SLOTS],
             white: OnceLock::new(),
+            flat_normal: OnceLock::new(),
         })
     }
 
@@ -230,6 +225,28 @@ fn uniform(binding: u32) -> BindGroupLayoutEntry {
     }
 }
 
+fn texture_entry(binding: u32) -> BindGroupLayoutEntry {
+    BindGroupLayoutEntry {
+        binding,
+        visibility: ShaderStages::FRAGMENT,
+        ty: BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn sampler_entry(binding: u32) -> BindGroupLayoutEntry {
+    BindGroupLayoutEntry {
+        binding,
+        visibility: ShaderStages::FRAGMENT,
+        ty: BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    }
+}
+
 fn layout(device: &Device, entries: &[BindGroupLayoutEntry]) -> BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("ddon-render"),
@@ -244,7 +261,11 @@ fn create_pipeline(
     key: PipelineKey,
 ) -> RenderPipeline {
     let attributes = wgpu::vertex_attr_array![
-        0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x4
+        0 => Float32x3,
+        1 => Float32x3,
+        2 => Float32x4,
+        3 => Float32x2,
+        4 => Float32x4
     ];
     let is_edges = key == PipelineKey::Edges;
     let topology = if is_edges {

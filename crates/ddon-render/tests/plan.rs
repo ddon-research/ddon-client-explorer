@@ -9,8 +9,8 @@ use ddon_render::plan::{
     validate_size,
 };
 use ddon_render::{
-    Alpha, Draw, Fill, Image, Look, Material, RenderError, Sampler, Scene, Shading, Shot, Texture,
-    UvTransform, Vertex, View, Wrap,
+    Alpha, Draw, Fill, Image, Look, Material, RenderError, Sampler, Scene, Shading, ShadowProxies,
+    Shot, Texture, UvTransform, Vertex, View, Wrap,
 };
 use rstest::rstest;
 use std::collections::BTreeSet;
@@ -19,6 +19,7 @@ fn vertex(pos: [f32; 3], uv: [f32; 2], color: [f32; 4]) -> Vertex {
     Vertex {
         position: pos,
         normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
         uv,
         color,
     }
@@ -408,7 +409,7 @@ fn fitted_shot_and_frame_uniform_encode_camera_light_and_shading() {
 
     let lit_bytes = frame_uniform_bytes(&shot);
     let lit = f32s(&lit_bytes);
-    assert_eq!(lit.len(), 20);
+    assert_eq!(lit.len(), 24);
     let expected_vp = shot.camera.view_projection().to_cols_array();
     assert_eq!(&lit[0..16], &expected_vp);
     let expected_light = LIGHT.normalize();
@@ -416,11 +417,13 @@ fn fitted_shot_and_frame_uniform_encode_camera_light_and_shading() {
     assert!((lit[17] - expected_light.y).abs() < 1.0e-6);
     assert!((lit[18] - expected_light.z).abs() < 1.0e-6);
     assert_eq!(lit[19], 0.0);
+    assert_eq!(&lit[20..23], &shot.camera.eye.to_array());
 
     let normals_shot = Shot {
         look: Look {
             shading: Shading::Normals,
             fill: Fill::Edges,
+            proxies: ShadowProxies::Hide,
         },
         ..shot
     };
@@ -480,6 +483,7 @@ frame shading=lit fill=faces bg=[0.180,0.180,0.200,1.000] steps=3
         look: Look {
             shading: Shading::Normals,
             fill: Fill::Edges,
+            proxies: ShadowProxies::Hide,
         },
         background: [0.0, 0.0, 1.0, 1.0],
         ..base_shot
@@ -499,4 +503,96 @@ frame shading=normals fill=edges bg=[0.000,0.000,1.000,1.000] steps=3
   #2 pass=edges pipe=edges +mat(2) draw(12..18, base=6)
 "
     );
+}
+
+#[test]
+fn draw_list_hides_helper_meshes_by_default_and_shows_when_requested() {
+    let scene = Scene {
+        draws: vec![triangle_draw(0, 0, 0.0), triangle_draw(1, 1, 2.0)],
+        materials: vec![
+            Material::default(),
+            Material {
+                is_helper: true,
+                ..Material::default()
+            },
+        ],
+        images: Vec::new(),
+        notes: Vec::new(),
+    };
+    let plan = ScenePlan::build(&scene, BatchLimits::from_max_buffer(1 << 20));
+    let hidden_shot = fitted_shot(&scene, &View::square(64));
+    let hidden = DrawList::build(
+        &plan.meshes,
+        scene.materials.len(),
+        plan.batches.len(),
+        &hidden_shot,
+    );
+    assert_eq!(hidden.steps.len(), 1);
+    assert_eq!(hidden.steps[0].material, 0);
+
+    let shown_shot = Shot {
+        look: Look {
+            proxies: ShadowProxies::Show,
+            ..Look::default()
+        },
+        ..hidden_shot
+    };
+    let shown = DrawList::build(
+        &plan.meshes,
+        scene.materials.len(),
+        plan.batches.len(),
+        &shown_shot,
+    );
+    assert_eq!(shown.steps.len(), 2);
+}
+
+#[test]
+fn image_kinds_marks_normal_and_specular_only_images_as_linear() {
+    use ddon_render::plan::{ImageKind, image_kinds};
+
+    let tex = |image: usize| {
+        Some(Texture {
+            image,
+            sampler: Sampler {
+                wrap_u: Wrap::Repeat,
+                wrap_v: Wrap::Repeat,
+                linear: true,
+            },
+            transform: UvTransform::IDENTITY,
+        })
+    };
+    let materials = vec![Material {
+        texture: tex(0),
+        normal_texture: tex(1),
+        specular_texture: tex(2),
+        emissive_texture: tex(3),
+        ..Material::default()
+    }];
+    assert_eq!(
+        image_kinds(&materials, 4),
+        vec![
+            ImageKind::ColorSrgb,
+            ImageKind::DataLinear,
+            ImageKind::DataLinear,
+            ImageKind::ColorSrgb,
+        ]
+    );
+}
+
+#[rstest]
+#[case::lit(Shading::Lit, 0.0)]
+#[case::normals(Shading::Normals, 1.0)]
+#[case::unlit(Shading::Unlit, 2.0)]
+#[case::shaded(Shading::Shaded, 3.0)]
+fn frame_uniform_encodes_all_shading_modes(#[case] shading: Shading, #[case] flag: f32) {
+    let view = View {
+        look: Look {
+            shading,
+            ..Look::default()
+        },
+        ..View::square(64)
+    };
+    let shot = fitted_shot(&Scene::default(), &view);
+    let values = f32s(&frame_uniform_bytes(&shot));
+    assert_eq!(values[19], flag);
 }

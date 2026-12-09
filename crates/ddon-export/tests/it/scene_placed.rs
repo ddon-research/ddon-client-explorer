@@ -218,3 +218,69 @@ fn stage_assemble_combines_all_five_layers_under_one_gltf_scene() {
         ]
     );
 }
+
+#[test]
+fn plan_with_draw_modes_separates_shadow_proxies_from_scenery() {
+    use ddon_client::core::Resource;
+    use ddon_client::deps::{Edge, ResourceKey};
+    use ddon_client::model::ModelFile;
+    use ddon_client::resolve::{Node, Origin};
+    use ddon_client::scheduler::Scheduler;
+    use ddon_export::stage::{self, Layer};
+    use std::collections::BTreeMap;
+
+    let origin = Origin::Loose {
+        file: "test".to_owned(),
+    };
+    let node = |edge: Edge, key: ResourceKey, children: Vec<Node>| Node {
+        edge: Some(edge),
+        key,
+        origin: origin.clone(),
+        unreadable: None,
+        not_applied: Vec::new(),
+        children,
+    };
+    let sched_key = ResourceKey::of_class(Scheduler::CLASS, "scr\\test").expect("scheduler");
+    let visible_key = ResourceKey::of_class(ModelFile::CLASS, "scr\\vis").expect("model");
+    let proxy_key = ResourceKey::of_class(ModelFile::CLASS, "scr\\proxy").expect("model");
+    let mut tree = Node {
+        edge: None,
+        key: ResourceKey::File("stage".to_owned()),
+        origin: origin.clone(),
+        unreadable: None,
+        not_applied: Vec::new(),
+        children: vec![node(
+            Edge::Scheduler {
+                role: "model".to_owned(),
+            },
+            sched_key,
+            vec![
+                node(
+                    Edge::SchedulerUnit {
+                        name: "vis_unit".to_owned(),
+                        prop: "mpModel".to_owned(),
+                    },
+                    visible_key.clone(),
+                    Vec::new(),
+                ),
+                node(
+                    Edge::SchedulerUnit {
+                        name: "shadow_unit".to_owned(),
+                        prop: "mpModel".to_owned(),
+                    },
+                    proxy_key.clone(),
+                    Vec::new(),
+                ),
+            ],
+        )],
+    };
+    let planned = stage::plan_with_draw_modes(
+        &mut tree,
+        &|_| -> stage::LayoutRead<()> { Err("no layout".to_owned()) },
+        &|_| BTreeMap::from([("shadow_unit".to_owned(), 0x2008)]),
+    );
+    assert!(planned.drawn.contains_key(&(Layer::Scenery, visible_key)));
+    assert!(planned.drawn.contains_key(&(Layer::ShadowProxy, proxy_key)));
+    assert!(!Layer::ALL.contains(&Layer::ShadowProxy));
+    assert!(Layer::ALL_WITH_PROXIES.contains(&Layer::ShadowProxy));
+}

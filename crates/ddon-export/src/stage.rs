@@ -19,7 +19,7 @@ pub mod place;
 use crate::scene::{Frame, Instance, Part, Pose, SceneError};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::deps::{Edge, ResourceKey};
+use ddon_client::deps::{Edge, MODE_DEFAULT, ResourceKey};
 use ddon_client::dti::type_id_of_class;
 use ddon_client::model::ModelFile;
 use ddon_client::resolve::Node;
@@ -36,6 +36,8 @@ pub const NOT_PLACED: &str = "stage export does not place it";
 pub enum Layer {
     /// The scheduler units' models.
     Scenery,
+    /// Scheduler units whose `mDrawMode` lacks `nDraw::MODE_DEFAULT` (shadow-only proxies).
+    ShadowProxy,
     /// The models the layouts' object records place.
     Objects,
     /// Those objects' collision.
@@ -47,9 +49,19 @@ pub enum Layer {
 }
 
 impl Layer {
-    /// Every layer, in the scene's order.
+    /// The five primary layers, in the scene's order.
     pub const ALL: [Self; 5] = [
         Self::Scenery,
+        Self::Objects,
+        Self::ObjectCollision,
+        Self::ScrollCollision,
+        Self::EffectCollision,
+    ];
+
+    /// Every layer including [`Self::ShadowProxy`], in display order.
+    pub const ALL_WITH_PROXIES: [Self; 6] = [
+        Self::Scenery,
+        Self::ShadowProxy,
         Self::Objects,
         Self::ObjectCollision,
         Self::ScrollCollision,
@@ -60,6 +72,7 @@ impl Layer {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Scenery => "scenery",
+            Self::ShadowProxy => "shadow proxy",
             Self::Objects => "objects",
             Self::ObjectCollision => "object collision",
             Self::ScrollCollision => "scroll collision",
@@ -69,7 +82,7 @@ impl Layer {
 
     /// Whether the layer draws models (the others draw collision files).
     pub const fn is_model(self) -> bool {
-        matches!(self, Self::Scenery | Self::Objects)
+        matches!(self, Self::Scenery | Self::ShadowProxy | Self::Objects)
     }
 }
 
@@ -112,6 +125,17 @@ pub type LayoutRead<T> = Result<(Vec<SetInfo>, T), String>;
 /// What the scene draws from the stage's `tree`, each layout's records read through
 /// `layouts`; every node the scene does not place marked not applied.
 pub fn plan<T>(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> LayoutRead<T>) -> Planned<T> {
+    plan_with_draw_modes(tree, layouts, &|_| BTreeMap::new())
+}
+
+/// What the scene draws from the stage's `tree`, reading each layout through `layouts` and each
+/// scheduler's unit `mDrawMode` overrides through `scheduler_draw_modes`; units whose `mDrawMode`
+/// lacks `nDraw::MODE_DEFAULT` are placed in [`Layer::ShadowProxy`].
+pub fn plan_with_draw_modes<T>(
+    tree: &mut Node,
+    layouts: &dyn Fn(&ResourceKey) -> LayoutRead<T>,
+    scheduler_draw_modes: &dyn Fn(&ResourceKey) -> BTreeMap<String, u32>,
+) -> Planned<T> {
     let mut plan = Plan::new();
     let mut placed_layouts = Vec::new();
     let model = type_id_of_class(ModelFile::CLASS);
@@ -121,6 +145,7 @@ pub fn plan<T>(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> LayoutRead<T>)
         }
         match member.edge.clone() {
             Some(Edge::Scheduler { role }) => {
+                let draw_modes = scheduler_draw_modes(&member.key);
                 let mut lines = Vec::new();
                 for unit in &mut member.children {
                     let Some(Edge::SchedulerUnit { name, .. }) = unit.edge.clone() else {
@@ -131,12 +156,19 @@ pub fn plan<T>(tree: &mut Node, layouts: &dyn Fn(&ResourceKey) -> LayoutRead<T>)
                     } else if unit.status().missing() {
                         lines.push(format!("unit {name}: not placed: {} is missing", unit.key));
                     } else {
+                        // `uBaseModel::uBaseModel` defaults `mDrawMode` to 7 (`MODE_DEFAULT` set).
+                        let draw_mode = draw_modes.get(&name).copied().unwrap_or(7);
+                        let layer = if draw_mode & MODE_DEFAULT == 0 {
+                            Layer::ShadowProxy
+                        } else {
+                            Layer::Scenery
+                        };
                         let instance = Instance {
                             name: name.clone(),
                             matrix: Mat4::IDENTITY.to_cols_array(),
                             extras: Some(json!({ "unit": name, "scheduler": role })),
                         };
-                        draw(&mut plan, Layer::Scenery, unit, instance);
+                        draw(&mut plan, layer, unit, instance);
                     }
                 }
                 member.not_applied.extend(lines);

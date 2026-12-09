@@ -29,7 +29,7 @@ impl BatchLimits {
 /// Packed CPU-side buffers for one merged geometry batch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BatchData {
-    /// Packed vertex attributes (48 bytes per vertex).
+    /// Packed vertex attributes (64 bytes per vertex).
     pub vertices: Vec<u8>,
     /// Packed `u32` triangle list indices.
     pub triangle_indices: Vec<u8>,
@@ -58,6 +58,8 @@ pub struct MeshSlice {
     pub blend: bool,
     /// Whether the material is double-sided.
     pub double_sided: bool,
+    /// Whether the material is a helper or shadow-proxy material hidden by default.
+    pub is_helper: bool,
 }
 
 /// Merged geometry batches and per-draw ranges planned from a [`Scene`].
@@ -125,7 +127,7 @@ fn flush_batch(
         .iter()
         .map(|(d, _)| d.indices.as_chunks::<3>().0.len() * 3)
         .sum();
-    let mut vertices = Vec::with_capacity(total_v * usize::try_from(VERTEX_BYTES).unwrap_or(48));
+    let mut vertices = Vec::with_capacity(total_v * usize::try_from(VERTEX_BYTES).unwrap_or(64));
     let mut triangle_indices = Vec::with_capacity(total_i * 4);
     let mut edge_source = Vec::with_capacity(total_tris);
     let (mut v_cursor, mut i_cursor) = (0usize, 0usize);
@@ -154,6 +156,7 @@ fn flush_batch(
             material: draw.material,
             blend: material.alpha == Alpha::Blend,
             double_sided: material.double_sided,
+            is_helper: material.is_helper,
         });
     }
     BatchData {
@@ -171,6 +174,10 @@ fn push_vertex(dst: &mut Vec<u8>, vertex: &Vertex) {
         vertex.normal[0],
         vertex.normal[1],
         vertex.normal[2],
+        vertex.tangent[0],
+        vertex.tangent[1],
+        vertex.tangent[2],
+        vertex.tangent[3],
         vertex.uv[0],
         vertex.uv[1],
         vertex.color[0],

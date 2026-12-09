@@ -44,7 +44,7 @@ use ddon_client::material::{MaterialInfo, NamedMaterial, TextureRef};
 use ddon_client::montage::color::MaterialColor;
 use ddon_client::shader::{
     BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect,
-    Object, PASS_TYPES,
+    Object, ObjectBody, PASS_TYPES,
 };
 use gltf::json::extensions::material::SpecularColorFactor;
 use gltf::json::material::{AlphaCutoff, AlphaMode, EmissiveFactor, StrengthFactor};
@@ -104,6 +104,9 @@ struct BlendExtras<'a> {
     color: Option<BlendEquation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     alpha: Option<BlendEquation>,
+    /// `Some(false)` when `wmask[0]` writes none of red, green, or blue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color_write: Option<bool>,
 }
 
 /// A depth state: its name, its depth test's function (`None` without the test) and whether it
@@ -167,10 +170,13 @@ impl<'a> DrawStates<'a> {
             pass: PASS_TYPES.get(usize::from(self.draw_pass)).copied(),
             blend: self.blend.as_ref().ok().map(|(object, desc)| {
                 let blends = desc.blends(0);
+                let wm = desc.wmask[0];
+                let color_write = (!(wm.red || wm.green || wm.blue)).then_some(false);
                 BlendExtras {
                     state: object.name.as_ref(),
                     color: blends.then(|| desc.color()),
                     alpha: blends.then(|| desc.alpha()),
+                    color_write,
                 }
             }),
             depth: self.depth.as_ref().ok().map(|(object, desc)| DepthExtras {
@@ -603,6 +609,7 @@ pub(super) fn build(
             edited.as_ref(),
             images,
         );
+        gltf_material.double_sided = is_double_sided(source.effect, info);
         baked.set(&mut gltf_material);
         if uv_offset.is_some_and(|offset| set_uv_offset(&mut gltf_material, offset)) {
             uses(&mut builder.root, "KHR_texture_transform");
@@ -643,6 +650,16 @@ pub(super) fn build(
     }
     uses_specular(&mut builder.root);
     built
+}
+
+fn is_double_sided(effect: &Effect, info: Option<&MaterialInfo>) -> bool {
+    let Some(info) = info.filter(|info| info.rsstate != 0) else {
+        return false;
+    };
+    let Ok(object) = effect.object_by_handle(info.rsstate) else {
+        return false;
+    };
+    matches!(&object.body, ObjectBody::Rasterizer(rast) if rast.cull_mode == 0)
 }
 
 /// `KHR_materials_specular` listed where a material of `root` holds it.

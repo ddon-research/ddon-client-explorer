@@ -26,7 +26,9 @@ mod scene;
 
 pub use camera::{Bounds, Camera, Projection};
 pub use glam;
-pub use gpu::{Blit, Fill, Look, Renderer, Shading, Shot, Target, Unavailable, Uploaded, View};
+pub use gpu::{
+    Blit, Fill, Look, Renderer, Shading, ShadowProxies, Shot, Target, Unavailable, Uploaded, View,
+};
 pub use scene::{
     Alpha, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex,
     Wrap,

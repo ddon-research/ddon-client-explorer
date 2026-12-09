@@ -133,9 +133,15 @@ impl Builder<'_> {
         }
         let material = self.material(&primitive.material());
         let tex_coord = self.scene.materials.get(material).map_or(0, |material| {
-            material
-                .texture
-                .map_or(0, |_| texture_coordinate(primitive))
+            if material.texture.is_some()
+                || material.normal_texture.is_some()
+                || material.specular_texture.is_some()
+                || material.emissive_texture.is_some()
+            {
+                texture_coordinate(primitive)
+            } else {
+                0
+            }
         });
         let vertices = build_vertices(positions, &reader, &indices, tex_coord, transform);
         Ok(Some(Draw {
@@ -151,13 +157,40 @@ impl Builder<'_> {
         if let Some(index) = self.materials.get(&material.index()) {
             return *index;
         }
+        let pbr = material.pbr_metallic_roughness();
+        let base_color = pbr.base_color_factor();
+        let texture = pbr
+            .base_color_texture()
+            .and_then(|info| self.texture(material, &info, "base colour"));
+        let normal = material.normal_texture();
+        let normal_scale = normal
+            .as_ref()
+            .map_or(1.0, gltf::material::NormalTexture::scale);
+        let normal_texture = normal.and_then(|nt| {
+            self.texture_from(material, &nt.texture(), UvTransform::IDENTITY, "normal")
+        });
+        let specular = material.specular();
+        let specular_color = specular
+            .as_ref()
+            .map_or([0.04; 3], gltf::material::Specular::specular_color_factor);
+        let specular_texture = specular
+            .and_then(|spec| spec.specular_texture())
+            .and_then(|info| self.texture(material, &info, "specular"));
+        let emissive_factor = material.emissive_factor();
+        let emissive_texture = material
+            .emissive_texture()
+            .and_then(|info| self.texture(material, &info, "emissive"));
         let converted = Material {
             name: material.name().map(str::to_owned),
-            base_color: material.pbr_metallic_roughness().base_color_factor(),
-            texture: material
-                .pbr_metallic_roughness()
-                .base_color_texture()
-                .and_then(|info| self.texture(material, &info)),
+            base_color,
+            texture,
+            normal_texture,
+            normal_scale,
+            specular_color,
+            specular_texture,
+            roughness: pbr.roughness_factor(),
+            emissive_factor,
+            emissive_texture,
             alpha: match material.alpha_mode() {
                 gltf::material::AlphaMode::Opaque => Alpha::Opaque,
                 gltf::material::AlphaMode::Mask => {
@@ -166,6 +199,7 @@ impl Builder<'_> {
                 gltf::material::AlphaMode::Blend => Alpha::Blend,
             },
             double_sided: material.double_sided(),
+            is_helper: is_helper_material(material, base_color),
         };
         let index = self.scene.materials.len();
         self.scene.materials.push(converted);
@@ -173,26 +207,36 @@ impl Builder<'_> {
         index
     }
 
-    /// A material's base colour texture; `None`, with a note, when its image is missing.
+    /// A material's texture; `None`, with a note, when its image is missing.
     fn texture(
         &mut self,
         material: &gltf::Material<'_>,
         info: &gltf::texture::Info<'_>,
+        slot: &str,
     ) -> Option<Texture> {
-        let texture = info.texture();
-        let image = self.image(&texture.source());
-        if image.is_none() {
-            let name = material.name().unwrap_or("(unnamed)");
-            self.scene.notes.push(format!(
-                "material {name}: its base colour texture is drawn without its image"
-            ));
-        }
-        let sampler = texture.sampler();
         let transform = info
             .texture_transform()
             .map_or(UvTransform::IDENTITY, |transform| {
                 UvTransform::new(transform.offset(), transform.rotation(), transform.scale())
             });
+        self.texture_from(material, &info.texture(), transform, slot)
+    }
+
+    fn texture_from(
+        &mut self,
+        material: &gltf::Material<'_>,
+        texture: &gltf::Texture<'_>,
+        transform: UvTransform,
+        slot: &str,
+    ) -> Option<Texture> {
+        let image = self.image(&texture.source());
+        if image.is_none() {
+            let name = material.name().unwrap_or("(unnamed)");
+            self.scene.notes.push(format!(
+                "material {name}: its {slot} texture is drawn without its image"
+            ));
+        }
+        let sampler = texture.sampler();
         Some(Texture {
             image: image?,
             sampler: Sampler {
@@ -246,6 +290,36 @@ impl Builder<'_> {
             }
         }
     }
+}
+
+/// Whether `material` is a helper/proxy material (`nDraw::Material::setDrawState` skips alpha
+/// below 0.001, `TMaterialNull` renders a diagnostic checker, and non-RGB `wmask` writes no color).
+fn is_helper_material(material: &gltf::Material<'_>, base_color: [f32; 4]) -> bool {
+    if base_color[3] < 0.001 {
+        return true;
+    }
+    let Some(raw) = material.extras() else {
+        return false;
+    };
+    let Ok(extras) = gltf::json::deserialize::from_str::<gltf::json::Value>(raw.get()) else {
+        return false;
+    };
+    let technique = extras
+        .get("ddon")
+        .and_then(|v| v.get("states"))
+        .and_then(|v| v.get("class"))
+        .and_then(|v| v.get("named"))
+        .and_then(|v| v.get("technique"))
+        .and_then(gltf::json::Value::as_str);
+    if technique == Some("TMaterialNull") {
+        return true;
+    }
+    let color_write = extras
+        .get("draw")
+        .and_then(|v| v.get("blend"))
+        .and_then(|v| v.get("color_write"))
+        .and_then(gltf::json::Value::as_bool);
+    color_write == Some(false)
 }
 
 /// The coordinate set the primitive's base colour texture is read at, the texture transform's
@@ -315,15 +389,45 @@ fn build_vertices<'a, 's, F>(
 where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
 {
-    let count = positions.len();
-    let mut vertices = Vec::with_capacity(count);
     let identity = transform == Mat4::IDENTITY;
+    let mut vertices = build_positions_and_normals(
+        positions,
+        reader.read_normals(),
+        indices,
+        transform,
+        identity,
+    );
+    if let Some(tangents) = reader.read_tangents() {
+        apply_tangents(&mut vertices, tangents, transform, identity);
+    }
+    if let Some(uvs) = reader.read_tex_coords(tex_coord) {
+        for (vertex, uv) in vertices.iter_mut().zip(uvs.into_f32()) {
+            vertex.uv = uv;
+        }
+    }
+    if let Some(colors) = reader.read_colors(0) {
+        for (vertex, color) in vertices.iter_mut().zip(colors.into_rgba_f32()) {
+            vertex.color = color;
+        }
+    }
+    vertices
+}
+
+fn build_positions_and_normals<'s>(
+    positions: gltf::mesh::util::ReadPositions<'s>,
+    normals: Option<gltf::mesh::util::ReadNormals<'s>>,
+    indices: &[u32],
+    transform: Mat4,
+    identity: bool,
+) -> Vec<Vertex> {
+    let mut vertices = Vec::with_capacity(positions.len());
     let normal_matrix = if identity {
         Mat3::IDENTITY
     } else {
         Mat3::from_mat4(transform).inverse().transpose()
     };
-    if let Some(normals) = reader.read_normals() {
+    let default_tangent = [1.0, 0.0, 0.0, 1.0];
+    if let Some(normals) = normals {
         let default_normal = (normal_matrix * Vec3::Y).normalize_or(Vec3::Y).to_array();
         for position in positions {
             vertices.push(Vertex {
@@ -333,6 +437,7 @@ where
                     transform.transform_point3(Vec3::from(position)).to_array()
                 },
                 normal: default_normal,
+                tangent: default_tangent,
                 uv: [0.0; 2],
                 color: [1.0; 4],
             });
@@ -350,6 +455,7 @@ where
             vertices.push(Vertex {
                 position,
                 normal: [0.0; 3],
+                tangent: default_tangent,
                 uv: [0.0; 2],
                 color: [1.0; 4],
             });
@@ -369,17 +475,30 @@ where
             vertex.normal = n.normalize_or(Vec3::Y).to_array();
         }
     }
-    if let Some(uvs) = reader.read_tex_coords(tex_coord) {
-        for (vertex, uv) in vertices.iter_mut().zip(uvs.into_f32()) {
-            vertex.uv = uv;
-        }
-    }
-    if let Some(colors) = reader.read_colors(0) {
-        for (vertex, color) in vertices.iter_mut().zip(colors.into_rgba_f32()) {
-            vertex.color = color;
-        }
-    }
     vertices
+}
+
+fn apply_tangents(
+    vertices: &mut [Vertex],
+    tangents: impl Iterator<Item = [f32; 4]>,
+    transform: Mat4,
+    identity: bool,
+) {
+    let tangent_matrix = Mat3::from_mat4(transform);
+    let det_sign = if identity || tangent_matrix.determinant() >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    for (vertex, tangent) in vertices.iter_mut().zip(tangents) {
+        let t = if identity {
+            Vec3::new(tangent[0], tangent[1], tangent[2])
+        } else {
+            tangent_matrix * Vec3::new(tangent[0], tangent[1], tangent[2])
+        }
+        .normalize_or(Vec3::X);
+        vertex.tangent = [t.x, t.y, t.z, tangent[3] * det_sign];
+    }
 }
 
 /// Each vertex's normal as the sum of its triangles' faces, for a primitive with none.

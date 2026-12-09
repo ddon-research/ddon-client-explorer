@@ -93,6 +93,7 @@ fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
     let vertex = |position: [f32; 3]| Vertex {
         position,
         normal: [0.0, 1.0, 0.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
         color: [1.0; 4],
     };
@@ -266,6 +267,7 @@ fn ray_picking_picks_interior_prop_inside_enclosing_outer_room() {
     let v = |position: [f32; 3]| Vertex {
         position,
         normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
         color: [1.0; 4],
     };

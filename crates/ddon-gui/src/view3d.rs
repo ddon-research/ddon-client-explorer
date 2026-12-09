@@ -15,7 +15,9 @@ use crate::steer::{
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
-use ddon_render::{Blit, Bounds, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
+use ddon_render::{
+    Blit, Bounds, Fill, Renderer, Shading, ShadowProxies, Shot, Target, Uploaded, View,
+};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
@@ -684,9 +686,19 @@ fn controls(
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {
             look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
         }
-        let mut normals = look.shading == Shading::Normals;
-        if ui.checkbox(&mut normals, "Normal shading").changed() {
-            look.shading = pick_flag(normals, Shading::Normals, Shading::Lit);
+        ui.separator();
+        ui.selectable_value(&mut look.shading, Shading::Unlit, "Unlit");
+        ui.selectable_value(&mut look.shading, Shading::Lit, "Lit");
+        ui.selectable_value(&mut look.shading, Shading::Shaded, "Shaded");
+        ui.selectable_value(&mut look.shading, Shading::Normals, "Normals");
+        ui.separator();
+        let mut show_proxies = look.proxies == ShadowProxies::Show;
+        if ui
+            .checkbox(&mut show_proxies, "Show helper proxies")
+            .on_hover_text("Show TMaterialNull, near-zero alpha, and non-RGB write-mask primitives")
+            .changed()
+        {
+            look.proxies = pick_flag(show_proxies, ShadowProxies::Show, ShadowProxies::Hide);
         }
         if let Some(orbit) = orbit {
             camera_moved = camera_controls(orbit, ui);

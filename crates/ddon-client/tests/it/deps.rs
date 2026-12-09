@@ -189,3 +189,74 @@ fn a_class_names_references_or_not(#[case] type_id: u32, #[case] names: bool) {
 fn a_key_shows_its_path_and_class(#[case] key: ResourceKey, #[case] shown: &str) {
     assert_eq!(key.to_string(), shown);
 }
+
+#[test]
+fn scheduler_unit_draw_modes_reads_mdrawmode_and_omits_default_units() {
+    use ddon_client::core::RelOffset;
+    use ddon_client::deps::{MODE_DEFAULT, scheduler_unit_draw_modes};
+    use ddon_client::scheduler::{
+        Key, MetaText, Name, Schedule, Scheduler, Track, TrackType, Value,
+    };
+
+    let unit_track = |name: &str| Track {
+        track_type: 2,
+        prop_type: 2,
+        key_num: Some(0),
+        parent_index: 0,
+        name: Name::Meta(MetaText {
+            at: None,
+            text: Text::from(name),
+        }),
+        prop_index: 0,
+        unit_group: 0,
+        key_frame: RelOffset(None),
+        key_value: RelOffset(None),
+        keys: Vec::new(),
+    };
+    let int_prop = |parent: u32, name: &str, value: i32, offset: u32| Track {
+        track_type: 6,
+        prop_type: 6,
+        key_num: Some(1),
+        parent_index: parent,
+        name: Name::Meta(MetaText {
+            at: None,
+            text: Text::from(name),
+        }),
+        prop_index: 0,
+        unit_group: 0,
+        key_frame: RelOffset(None),
+        key_value: RelOffset(Some(offset)),
+        keys: vec![Key {
+            frame: None,
+            mode: None,
+            value: Value::Int(value),
+        }],
+    };
+    assert_eq!(TrackType::of(2), TrackType::Unit);
+    let schedule = Schedule {
+        crc: 0,
+        frame_max: 0,
+        floor_frame: false,
+        reserved: 0,
+        base_track: 0,
+        meta_data: RelOffset(Some(8)),
+        tracks: vec![
+            unit_track("proxy_unit"),
+            int_prop(0, "mDrawMode", 8200, 0),
+            unit_track("default_unit"),
+            int_prop(2, "mDrawMode", 7, 4),
+            unit_track("implicit_unit"),
+        ],
+    };
+    let bytes = Scheduler::V22(schedule)
+        .write(Layout::Pc)
+        .expect("scheduler writes");
+    let modes = scheduler_unit_draw_modes(&bytes, Layout::Pc).expect("draw modes read");
+    assert_eq!(modes.get("proxy_unit"), Some(&8200));
+    assert_eq!(
+        modes.get("proxy_unit").copied().unwrap_or(7) & MODE_DEFAULT,
+        0
+    );
+    assert_eq!(modes.get("default_unit"), Some(&7));
+    assert!(!modes.contains_key("implicit_unit"));
+}

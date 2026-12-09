@@ -7,7 +7,8 @@ use super::upload::extent;
 use super::{COLOR, DEPTH, Renderer, SAMPLES, View, now};
 use crate::RenderError;
 use crate::plan::{
-    BatchLimits, DrawList, DrawPass, ReadbackLayout, ScenePlan, fitted_shot, validate_size,
+    BatchLimits, DrawList, DrawPass, ReadbackLayout, ScenePlan, fitted_shot, image_kinds,
+    validate_size,
 };
 use crate::scene::{Image, Scene};
 use std::sync::OnceLock;
@@ -74,11 +75,13 @@ impl Renderer {
     pub fn upload(&self, scene: &Scene) -> Result<Uploaded, RenderError> {
         // The images go first, the largest part: where they leave the device short of memory,
         // the triangles are not put on it.
+        let kinds = image_kinds(&scene.materials, scene.images.len());
         let textures = self.within_memory(|| {
             Ok(scene
                 .images
                 .iter()
-                .map(|image| self.texture(image))
+                .zip(&kinds)
+                .map(|(image, &kind)| self.texture(image, kind))
                 .collect::<Vec<_>>())
         })?;
         self.within_memory(|| self.upload_with(scene, &textures))

@@ -335,6 +335,7 @@ fn colour_parts(scene: &mut Scene) {
             texture: None,
             alpha: Alpha::Opaque,
             double_sided: true,
+            ..Material::default()
         })
         .collect();
     for draw in &mut scene.draws {

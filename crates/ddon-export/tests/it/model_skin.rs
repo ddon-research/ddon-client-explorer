@@ -431,18 +431,21 @@ fn a_material_s_transparency_is_its_base_colour_s_alpha(#[case] transparency: f3
 }
 
 #[rstest]
-#[case::drawn(1, 0xff, None)]
-#[case::shadow_caster(0xe6c8, 0xff, Some(Hidden::NotInDefaultPass))]
-#[case::no_pass(0, 0xff, Some(Hidden::NotInDefaultPass))]
-#[case::lower_lod(1, 0x0e, Some(Hidden::LowerLod))]
+#[case::drawn(1, 0xff, true, None)]
+#[case::shadow_caster(0xe6c8, 0xff, true, Some(Hidden::NotInDefaultPass))]
+#[case::no_pass(0, 0xff, true, Some(Hidden::NotInDefaultPass))]
+#[case::lower_lod(1, 0x0e, true, Some(Hidden::LowerLod))]
+#[case::not_displayed(1, 0xff, false, Some(Hidden::NotDisplayed))]
 fn a_primitive_the_normal_view_does_not_draw_has_no_node_and_imports_back(
     #[case] draw_mode: u16,
     #[case] lod: u8,
+    #[case] disp: bool,
     #[case] hidden: Option<Hidden>,
 ) {
     let mut model = model(&extra(Vec::new(), &[]), 0);
     model.primitives[0].draw_mode = draw_mode;
     model.primitives[0].lod = lod;
+    model.primitives[0].disp = disp;
     let layouts = effect(&extra(Vec::new(), &[]));
     let exported = exported(&model, &layouts, None);
     let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
@@ -454,4 +457,66 @@ fn a_primitive_the_normal_view_does_not_draw_has_no_node_and_imports_back(
         .write(Layout::Pc)
         .expect("the model writes");
     assert_eq!(round_trip(&layouts, &exported), original);
+}
+
+#[rstest]
+#[case::no_rgb_write([0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], Some(false))]
+#[case::alpha_only_write([0, 2, 0, 0, 1, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8], Some(false))]
+#[case::rgb_write(SOLID, None)]
+fn blend_state_extras_records_non_rgb_write_mask(
+    #[case] desc: [u8; 16],
+    #[case] expected_color_write: Option<bool>,
+) {
+    let model = model(&extra(Vec::new(), &[]), 0);
+    let layouts = effect_with_states(desc);
+    let materials = materials(None, handle(BLEND), 1.0);
+    let exported = exported(&model, &layouts, Some(&materials));
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
+    let material = gltf.document.materials().next().expect("a material");
+    let extras = material.extras().as_ref().expect("extras");
+    let kept: serde_json::Value = serde_json::from_str(extras.get()).expect("JSON extras");
+    assert_eq!(
+        kept["draw"]["blend"]["color_write"].as_bool(),
+        expected_color_write
+    );
+}
+
+#[rstest]
+#[case::cull_none(0, true)]
+#[case::cull_back(2, false)]
+fn material_double_sided_follows_rasterizer_cull_mode(
+    #[case] cull_mode: u8,
+    #[case] expected: bool,
+) {
+    use ddon_client::shader::{Rasterizer, RasterizerSwitches};
+
+    let model = model(&extra(Vec::new(), &[]), 0);
+    let mut layouts = effect_with_states(SOLID);
+    let rs_index = layouts.objects.len();
+    let rs_name = "RSMeshTest";
+    layouts.objects.push(Some(Object {
+        name: Some(ddon_client::Text::from(rs_name)),
+        sname: None,
+        kind: shader::RASTERIZER,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Rasterizer(Rasterizer {
+            fill_mode: 1,
+            cull_mode,
+            switches: RasterizerSwitches::default(),
+            reserved: 0,
+            dbias: 0,
+            dbias_clamp: 0.0,
+            dbias_slope: 0.0,
+            annotations: Vec::new(),
+        }),
+    }));
+    let mut mats = materials(None, handle(BLEND), 1.0);
+    mats.materials[0].rsstate = handle((rs_name, u32::try_from(rs_index).expect("small index")));
+    let exported = exported(&model, &layouts, Some(&mats));
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("the document validates");
+    let material = gltf.document.materials().next().expect("a material");
+    assert_eq!(material.double_sided(), expected);
 }

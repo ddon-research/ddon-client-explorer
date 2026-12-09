@@ -20,7 +20,55 @@ use crate::scheduler::{Scheduler, TrackType, Value};
 use crate::stage_info::{Info, StageInfo};
 use crate::stage_layout::{self, StageLayout};
 use crate::tbl2::types::ResPtr;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// `nDraw::MODE_DEFAULT` (`nDraw.h`): a unit or primitive drawn in the default pass.
+pub const MODE_DEFAULT: u32 = 1;
+
+/// Each unit in the scheduler `bytes` whose `mDrawMode` track is set, keyed by the unit's
+/// track name; units without an `mDrawMode` property default to `7` (`uBaseModel::uBaseModel`).
+///
+/// # Errors
+///
+/// The scheduler does not read or has a version with no layout here.
+pub fn scheduler_unit_draw_modes(
+    bytes: &[u8],
+    layout: Layout,
+) -> Result<BTreeMap<String, u32>, ReferenceError> {
+    let schedule = match Scheduler::read(bytes, layout)? {
+        Scheduler::V22(schedule) => schedule,
+        Scheduler::Unknown { version, .. } => {
+            return Err(ReferenceError::Version {
+                class: Scheduler::CLASS,
+                version: version.into(),
+            });
+        }
+    };
+    let mut modes = BTreeMap::new();
+    for unit in schedule.units() {
+        let Some(name_text) = unit.track.track.name_text() else {
+            continue;
+        };
+        let Some(track) = unit.property("mDrawMode") else {
+            continue;
+        };
+        let mut combined: Option<u32> = None;
+        for key in &track.keys {
+            if let Value::Int(mode) = key.value {
+                let bits = u32::from_ne_bytes(mode.to_ne_bytes());
+                combined = Some(combined.map_or(bits, |acc| acc | bits));
+            }
+        }
+        if let Some(mode) = combined {
+            let name = String::from_utf8_lossy(name_text.as_bytes()).into_owned();
+            modes
+                .entry(name)
+                .and_modify(|existing| *existing |= mode)
+                .or_insert(mode);
+        }
+    }
+    Ok(modes)
+}
 
 /// The object parameter table's path in the archives: the records a layout's object units
 /// are looked up in.

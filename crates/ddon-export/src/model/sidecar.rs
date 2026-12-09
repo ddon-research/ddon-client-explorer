@@ -167,6 +167,8 @@ pub enum Hidden {
     NotInDefaultPass,
     /// Its `lod` mask lacks the first level of detail.
     LowerLod,
+    /// `PRIMITIVE_INFO::disp` is false.
+    NotDisplayed,
 }
 
 impl Hidden {
@@ -176,6 +178,7 @@ impl Hidden {
         match self {
             Self::NotInDefaultPass => "drawn in no default pass",
             Self::LowerLod => "a lower level of detail",
+            Self::NotDisplayed => "PRIMITIVE_INFO::disp is false",
         }
     }
 }

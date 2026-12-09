@@ -165,6 +165,7 @@ pub(crate) fn quad_scene(verts: [[f32; 3]; 4]) -> Arc<ddon_render::Scene> {
     let v = |position: [f32; 3]| ddon_render::Vertex {
         position,
         normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
         color: [1.0; 4],
     };

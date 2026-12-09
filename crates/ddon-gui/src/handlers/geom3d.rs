@@ -36,6 +36,7 @@ pub fn obj_collision_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
                 texture: None,
                 alpha: Alpha::Opaque,
                 double_sided: true,
+                ..Material::default()
             });
             idx
         });
@@ -97,6 +98,7 @@ pub fn navigation_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         texture: None,
         alpha: Alpha::Opaque,
         double_sided: true,
+        ..Material::default()
     });
     scene.materials.push(Material {
         name: Some("nav disconnected".to_owned()),
@@ -104,6 +106,7 @@ pub fn navigation_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         texture: None,
         alpha: Alpha::Opaque,
         double_sided: true,
+        ..Material::default()
     });
     let mut walkable_verts = Vec::new();
     let mut walkable_idx = Vec::new();
@@ -185,6 +188,7 @@ pub fn motion_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         texture: None,
         alpha: Alpha::Opaque,
         double_sided: true,
+        ..Material::default()
     });
     let (vertices, indices) = box_mesh(Vec3::new(0.0, -2.0, 0.0), Vec3::new(100.0, 2.0, 100.0));
     scene.draws.push(Draw {
@@ -223,6 +227,7 @@ pub fn camera_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         texture: None,
         alpha: Alpha::Opaque,
         double_sided: true,
+        ..Material::default()
     });
     scene.materials.push(Material {
         name: Some("camera target".to_owned()),
@@ -230,6 +235,7 @@ pub fn camera_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         texture: None,
         alpha: Alpha::Opaque,
         double_sided: true,
+        ..Material::default()
     });
     for (idx, cam) in cams.cameras.iter().enumerate() {
         let frames = cam.frame_num.max(1);
@@ -410,6 +416,7 @@ fn push_triangle(verts: &mut Vec<Vertex>, idxs: &mut Vec<u32>, a: Vec3, b: Vec3,
         verts.push(Vertex {
             position: p.to_array(),
             normal: n.to_array(),
+            tangent: [1.0, 0.0, 0.0, 1.0],
             uv: [0.0, 0.0],
             color: [1.0, 1.0, 1.0, 1.0],
         });
