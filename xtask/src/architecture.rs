@@ -360,7 +360,10 @@ pub const IMPURE: [&str; 4] = ["std::fs", "std::env", "std::process", "std::net"
 /// Every path a source names, in `use` declarations and in code (a macro's arguments aside),
 /// as `a::b::c`.
 #[derive(Default)]
-struct Paths(Vec<String>);
+struct Paths {
+    paths: Vec<String>,
+    aliases: Vec<(String, String)>,
+}
 
 impl Paths {
     fn use_tree(&mut self, prefix: &str, tree: &syn::UseTree) {
@@ -373,9 +376,26 @@ impl Paths {
         };
         match tree {
             syn::UseTree::Path(path) => self.use_tree(&join(&path.ident.to_string()), &path.tree),
-            syn::UseTree::Name(name) => self.0.push(join(&name.ident.to_string())),
-            syn::UseTree::Rename(rename) => self.0.push(join(&rename.ident.to_string())),
-            syn::UseTree::Glob(_) => self.0.push(join("*")),
+            syn::UseTree::Name(name) => {
+                let ident = name.ident.to_string();
+                let target = if ident == "self" && !prefix.is_empty() {
+                    prefix.to_owned()
+                } else {
+                    join(&ident)
+                };
+                self.paths.push(target);
+            }
+            syn::UseTree::Rename(rename) => {
+                let ident = rename.ident.to_string();
+                let target = if ident == "self" && !prefix.is_empty() {
+                    prefix.to_owned()
+                } else {
+                    join(&ident)
+                };
+                self.paths.push(target.clone());
+                self.aliases.push((rename.rename.to_string(), target));
+            }
+            syn::UseTree::Glob(_) => self.paths.push(join("*")),
             syn::UseTree::Group(group) => {
                 for tree in &group.items {
                     self.use_tree(prefix, tree);
@@ -386,6 +406,14 @@ impl Paths {
 }
 
 impl<'ast> Visit<'ast> for Paths {
+    fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+        let name = item.ident.to_string();
+        self.paths.push(name.clone());
+        if let Some((_, alias)) = &item.rename {
+            self.aliases.push((alias.to_string(), name));
+        }
+    }
+
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
         self.use_tree("", &item.tree);
     }
@@ -396,9 +424,53 @@ impl<'ast> Visit<'ast> for Paths {
             .iter()
             .map(|segment| segment.ident.to_string())
             .collect();
-        self.0.push(text.join("::"));
+        self.paths.push(text.join("::"));
         syn::visit::visit_path(self, path);
     }
+}
+
+fn expand_aliases(path: &str, aliases: &[(String, String)]) -> String {
+    let mut current = path.trim_start_matches("::").to_owned();
+    for _ in 0..4 {
+        let mut changed = false;
+        for (alias, target) in aliases {
+            let target = target.trim_start_matches("::");
+            if current == *alias {
+                target.clone_into(&mut current);
+                changed = true;
+                break;
+            }
+            if let Some(rest) = current.strip_prefix(alias.as_str())
+                && rest.starts_with("::")
+            {
+                current = format!("{target}{rest}");
+                changed = true;
+                break;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    current
+}
+
+fn matches_module_or_glob(path: &str, modules: &[&str]) -> bool {
+    if modules.iter().any(|module| {
+        path == *module
+            || path
+                .strip_prefix(module)
+                .is_some_and(|rest| rest.starts_with("::"))
+    }) {
+        return true;
+    }
+    path.strip_suffix("::*").is_some_and(|base| {
+        modules.iter().any(|module| {
+            module
+                .strip_prefix(base)
+                .is_some_and(|rest| rest.starts_with("::"))
+        })
+    })
 }
 
 /// The paths of the source `file` (its text `text`) that name one of `modules` or an item in
@@ -408,17 +480,10 @@ fn naming(rule: &'static str, modules: &[&str], file: &str, text: &str) -> Resul
     let mut paths = Paths::default();
     paths.visit_file(&parsed);
     let mut found: Vec<Violation> = paths
-        .0
+        .paths
         .iter()
-        .filter(|path| {
-            let path = path.trim_start_matches("::");
-            modules.iter().any(|module| {
-                path == *module
-                    || path
-                        .strip_prefix(module)
-                        .is_some_and(|rest| rest.starts_with("::"))
-            })
-        })
+        .map(|raw| expand_aliases(raw, &paths.aliases))
+        .filter(|path| matches_module_or_glob(path, modules))
         .map(|path| Violation {
             rule,
             what: format!("{file} names {path}"),
@@ -508,12 +573,29 @@ impl<'ast> Visit<'ast> for PublicApi {
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         let of_trait = item.trait_.is_some();
         for member in &item.items {
-            if let syn::ImplItem::Fn(method) = member
-                && (of_trait || matches!(method.vis, syn::Visibility::Public(_)))
-            {
-                self.add(format!("fn {}", method.sig.ident), |names| {
-                    names.visit_signature(&method.sig);
-                });
+            match member {
+                syn::ImplItem::Fn(method)
+                    if of_trait || matches!(method.vis, syn::Visibility::Public(_)) =>
+                {
+                    self.add(format!("fn {}", method.sig.ident), |names| {
+                        names.visit_signature(&method.sig);
+                    });
+                }
+                syn::ImplItem::Type(ty)
+                    if of_trait || matches!(ty.vis, syn::Visibility::Public(_)) =>
+                {
+                    self.add(format!("type {}", ty.ident), |names| {
+                        names.visit_type(&ty.ty);
+                    });
+                }
+                syn::ImplItem::Const(konst)
+                    if of_trait || matches!(konst.vis, syn::Visibility::Public(_)) =>
+                {
+                    self.add(format!("const {}", konst.ident), |names| {
+                        names.visit_type(&konst.ty);
+                    });
+                }
+                _ => {}
             }
         }
     }
@@ -521,12 +603,62 @@ impl<'ast> Visit<'ast> for PublicApi {
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
         if matches!(item.vis, syn::Visibility::Public(_)) {
             for member in &item.items {
-                if let syn::TraitItem::Fn(method) = member {
-                    self.add(format!("fn {}", method.sig.ident), |names| {
-                        names.visit_signature(&method.sig);
-                    });
+                match member {
+                    syn::TraitItem::Fn(method) => {
+                        self.add(format!("fn {}", method.sig.ident), |names| {
+                            names.visit_signature(&method.sig);
+                        });
+                    }
+                    syn::TraitItem::Type(ty) => {
+                        self.add(format!("type {}", ty.ident), |names| {
+                            for bound in &ty.bounds {
+                                names.visit_type_param_bound(bound);
+                            }
+                            if let Some((_, default)) = &ty.default {
+                                names.visit_type(default);
+                            }
+                        });
+                    }
+                    syn::TraitItem::Const(konst) => {
+                        self.add(format!("const {}", konst.ident), |names| {
+                            names.visit_type(&konst.ty);
+                        });
+                    }
+                    _ => {}
                 }
             }
+        }
+    }
+
+    fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            self.add(format!("type {}", item.ident), |names| {
+                names.visit_type(&item.ty);
+            });
+        }
+    }
+
+    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            self.add(format!("static {}", item.ident), |names| {
+                names.visit_type(&item.ty);
+            });
+        }
+    }
+
+    fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            self.add(format!("const {}", item.ident), |names| {
+                names.visit_type(&item.ty);
+            });
+        }
+    }
+
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        if matches!(item.vis, syn::Visibility::Public(_)) {
+            self.add("use".to_owned(), |names| {
+                collect_use_names(&item.tree, names);
+            });
         }
     }
 
@@ -556,6 +688,24 @@ impl<'ast> Visit<'ast> for PublicApi {
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
         if matches!(item.vis, syn::Visibility::Public(_)) {
             syn::visit::visit_item_mod(self, item);
+        }
+    }
+}
+
+fn collect_use_names(tree: &syn::UseTree, names: &mut TypeNames) {
+    match tree {
+        syn::UseTree::Path(path) => collect_use_names(&path.tree, names),
+        syn::UseTree::Name(name) => {
+            names.0.insert(name.ident.to_string());
+        }
+        syn::UseTree::Rename(rename) => {
+            names.0.insert(rename.ident.to_string());
+        }
+        syn::UseTree::Glob(_) => {}
+        syn::UseTree::Group(group) => {
+            for item in &group.items {
+                collect_use_names(item, names);
+            }
         }
     }
 }

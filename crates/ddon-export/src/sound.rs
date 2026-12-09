@@ -376,6 +376,17 @@ pub enum EncodeError {
     /// The sound has zero channels.
     #[error("sound has no channels")]
     NoChannels,
+    /// The sound has a zero sample rate.
+    #[error("sound has no sample rate")]
+    ZeroSampleRate,
+    /// The sample count is not a multiple of the channel count.
+    #[error("sample count {samples} is not a multiple of {channels} channels")]
+    MisalignedSamples {
+        /// Total interleaved samples provided.
+        samples: usize,
+        /// Declared channel count.
+        channels: u16,
+    },
     /// Writing the RIFF WAVE container failed.
     #[error("WAV: {0}")]
     Wav(String),
@@ -384,16 +395,33 @@ pub enum EncodeError {
     Flac(String),
 }
 
+fn validate_pcm(pcm: &Pcm) -> Result<usize, EncodeError> {
+    let channels = usize::from(pcm.channels);
+    if channels == 0 {
+        return Err(EncodeError::NoChannels);
+    }
+    if pcm.sample_rate == 0 {
+        return Err(EncodeError::ZeroSampleRate);
+    }
+    if !pcm.samples.len().is_multiple_of(channels) {
+        return Err(EncodeError::MisalignedSamples {
+            samples: pcm.samples.len(),
+            channels: pcm.channels,
+        });
+    }
+    Ok(channels)
+}
+
 /// Encodes `pcm` as a 16-bit PCM RIFF WAVE file.
 ///
 /// # Errors
 ///
-/// [`EncodeError::NoChannels`] when `pcm.channels` is zero, or [`EncodeError::Wav`] when the
-/// WAV writer refuses the specification or samples.
+/// [`EncodeError::NoChannels`] when `pcm.channels` is zero, [`EncodeError::ZeroSampleRate`]
+/// when `pcm.sample_rate` is zero, [`EncodeError::MisalignedSamples`] when `pcm.samples` is
+/// not a multiple of `pcm.channels`, or [`EncodeError::Wav`] when the WAV writer refuses the
+/// specification or samples.
 pub fn encode_wav(pcm: &Pcm) -> Result<Vec<u8>, EncodeError> {
-    if pcm.channels == 0 {
-        return Err(EncodeError::NoChannels);
-    }
+    validate_pcm(pcm)?;
     let spec = hound::WavSpec {
         channels: pcm.channels,
         sample_rate: pcm.sample_rate,
@@ -469,16 +497,15 @@ impl flacenc::source::Source for PcmSource<'_> {
 ///
 /// # Errors
 ///
-/// [`EncodeError::NoChannels`] when `pcm.channels` is zero, or [`EncodeError::Flac`] when the
-/// FLAC encoder refuses the stream parameters or fails to serialize.
+/// [`EncodeError::NoChannels`] when `pcm.channels` is zero, [`EncodeError::ZeroSampleRate`]
+/// when `pcm.sample_rate` is zero, [`EncodeError::MisalignedSamples`] when `pcm.samples` is
+/// not a multiple of `pcm.channels`, or [`EncodeError::Flac`] when the FLAC encoder refuses
+/// the stream parameters or fails to serialize.
 pub fn encode_flac(pcm: &Pcm) -> Result<Vec<u8>, EncodeError> {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
 
-    let channels = usize::from(pcm.channels);
-    if channels == 0 {
-        return Err(EncodeError::NoChannels);
-    }
+    let channels = validate_pcm(pcm)?;
     let config = flacenc::config::Encoder::default()
         .into_verified()
         .map_err(|(_, error)| EncodeError::Flac(format!("{error:?}")))?;

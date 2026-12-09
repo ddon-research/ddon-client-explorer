@@ -256,6 +256,41 @@ fn decode_mip_matches_pixels_images_as_for_layers_mips_and_padded_rows() {
 }
 
 #[test]
+fn decode_mip_decodes_volume_texture_mips_without_truncation() {
+    // 4x4x4 R8G8B8A8_UNORM volume texture (format 7) with 3 mips (4x4x4, 2x2x2, 1x1x1).
+    let volume = Image {
+        header: Header {
+            attr: 0,
+            prebias: 0,
+            kind: 3,
+            level_count: 3,
+            width: 4,
+            height: 4,
+            array_count: 1,
+            format: 7,
+            depth: 4,
+            auto_resize: false,
+            render_target: false,
+            use_vtf: false,
+        },
+        sh_factor: None,
+        subresources: vec![
+            vec![0xaa; 4 * 4 * 4 * 4],
+            vec![0xbb; 2 * 2 * 2 * 4],
+            vec![0xcc; 4],
+        ],
+    };
+    let pixels = Pixels::of(&volume, Layout::Pc).expect("volume pixels decode");
+    for mip in 0..3 {
+        let via_pixels = pixels.images(mip).expect("Pixels::images");
+        let (format, via_mip) =
+            Pixels::decode_mip(&volume, Layout::Pc, mip, Coverage::Colour).expect("decode_mip");
+        assert_eq!(format.name, "R8G8B8A8_UNORM");
+        assert_eq!(via_mip, via_pixels);
+    }
+}
+
+#[test]
 fn streaming_pixel_hash_matches_known_digest_and_tracks_dimensions() {
     let single = RgbaImage::from_raw(1, 1, vec![1, 2, 3, 4]).unwrap_or_default();
     // SHA-256 of 1u32.to_le_bytes() || 1u32.to_le_bytes() || [1, 2, 3, 4].

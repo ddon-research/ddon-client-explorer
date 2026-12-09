@@ -579,7 +579,7 @@ impl Pixels {
             .level_dims(spec.width, spec.height, spec.depth, mip)?;
         let mip_w = image_dds::mip_dimension(spec.width, mip);
         let mip_h = image_dds::mip_dimension(spec.height, mip);
-        let depth = usize::try_from(spec.depth).unwrap_or(1);
+        let depth = usize::try_from(image_dds::mip_dimension(spec.depth, mip)).unwrap_or(1);
         let mut images = Vec::with_capacity(usize::try_from(spec.layers).unwrap_or(0));
         for layer in 0..spec.layers {
             let index = usize::try_from(layer)

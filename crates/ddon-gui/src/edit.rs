@@ -84,23 +84,17 @@ pub struct IoNotice {
     pub message: String,
 }
 
-impl IoNotice {
-    const fn ok(message: String) -> Self {
-        Self {
-            is_error: false,
-            message,
-        }
-    }
-    const fn err(message: String) -> Self {
-        Self {
-            is_error: true,
-            message,
-        }
-    }
-    fn from_result(result: Result<String, String>) -> Self {
+impl From<Result<String, String>> for IoNotice {
+    fn from(result: Result<String, String>) -> Self {
         match result {
-            Ok(msg) => Self::ok(msg),
-            Err(msg) => Self::err(msg),
+            Ok(message) => Self {
+                is_error: false,
+                message,
+            },
+            Err(message) => Self {
+                is_error: true,
+                message,
+            },
         }
     }
 }
@@ -118,6 +112,7 @@ pub struct EditBuffer {
     pub last_io_notice: Option<IoNotice>,
     /// Currently inspected entry in the Changes tab.
     pub selected_change: Option<EditKey>,
+    pub(crate) pending_reselect: Option<EditKey>,
 }
 
 impl EditBuffer {
@@ -133,6 +128,15 @@ impl EditBuffer {
         self.stack.dirty_archives(Some(LOOSE))
     }
 
+    /// Staged edits for `archive` that differ from the base archive bytes.
+    fn dirty_for_archive(&self, archive: &str) -> Vec<&BufferedEdit> {
+        self.stack
+            .entries
+            .values()
+            .filter(|edit| edit.dirty && edit.key.archive == archive)
+            .collect()
+    }
+
     /// Clears all edits and history when switching clients.
     pub fn clear_all_untracked(&mut self) {
         self.stack.clear_untracked();
@@ -140,19 +144,18 @@ impl EditBuffer {
         self.pending_replace = None;
         self.last_io_notice = None;
         self.selected_change = None;
+        self.pending_reselect = None;
     }
 
     fn sync_selected_change(&mut self, preferred: Option<EditKey>) {
-        if let Some(key) = preferred
-            && self.stack.entries.contains_key(&key)
-        {
+        if let Some(key) = preferred.filter(|k| self.stack.entries.contains_key(k)) {
             self.selected_change = Some(key);
             return;
         }
         if self
             .selected_change
             .as_ref()
-            .is_none_or(|key| !self.stack.entries.contains_key(key))
+            .is_none_or(|k| !self.stack.entries.contains_key(k))
         {
             self.selected_change = self.stack.entries.keys().next().cloned();
         }
@@ -162,12 +165,19 @@ impl EditBuffer {
 impl Opener {
     /// Reports the result of saving a mod folder or building modded archives.
     pub fn edit_io(&self, result: Result<String, String>) {
-        self.send_edit(EditMessage::Io(result));
+        let _ = self.sender.send(Message::Edit(EditMessage::Io(result)));
+        (self.repaint)();
     }
 
     /// Reports the result of a confirmed direct-archive replacement.
     pub fn replace_completed(&self, archive: String, result: Result<ReplaceOutcome, String>) {
-        self.send_edit(EditMessage::ReplaceCompleted { archive, result });
+        let _ = self
+            .sender
+            .send(Message::Edit(EditMessage::ReplaceCompleted {
+                archive,
+                result,
+            }));
+        (self.repaint)();
     }
 
     /// Delivers bytes picked by the user to stage into the edit buffer for `key`.
@@ -178,15 +188,12 @@ impl Opener {
         file_name: String,
         bytes: Vec<u8>,
     ) {
-        self.send_edit(EditMessage::ImportedFile {
+        let msg = EditMessage::ImportedFile {
             key,
             class,
             file_name,
             bytes,
-        });
-    }
-
-    fn send_edit(&self, msg: EditMessage) {
+        };
         let _ = self.sender.send(Message::Edit(msg));
         (self.repaint)();
     }
@@ -200,28 +207,14 @@ impl State {
         };
         match edit_msg {
             EditMessage::Io(result) => {
-                self.edits.last_io_notice = Some(IoNotice::from_result(result));
+                self.edits.last_io_notice = Some(IoNotice::from(result));
             }
             EditMessage::ReplaceCompleted { archive, result } => {
-                let notice = match result {
-                    Ok(outcome) => {
-                        self.edits.stack.clear_archive(&archive);
-                        self.edits.pending_replace = None;
-                        self.edits.sync_selected_change(None);
-                        let bak = if outcome.backup_written {
-                            " (backup .bak written)"
-                        } else {
-                            ""
-                        };
-                        self.rescan();
-                        IoNotice::ok(format!(
-                            "Replaced {} entries in {}{bak}",
-                            outcome.entries_replaced, outcome.archive
-                        ))
-                    }
-                    Err(error) => IoNotice::err(format!("Replace in {archive} failed: {error}")),
-                };
-                self.edits.last_io_notice = Some(notice);
+                self.edits.last_io_notice = Some(IoNotice::from(
+                    result
+                        .map(|o| self.on_replace_completed(&archive, &o))
+                        .map_err(|e| format!("Replace in {archive} failed: {e}")),
+                ));
             }
             EditMessage::ImportedFile {
                 key,
@@ -233,6 +226,34 @@ impl State {
         None
     }
 
+    fn on_replace_completed(&mut self, archive: &str, outcome: &ReplaceOutcome) -> String {
+        self.edits.stack.clear_archive(archive);
+        if self
+            .edits
+            .draft
+            .as_ref()
+            .is_some_and(|d| d.key.archive == archive)
+        {
+            self.edits.draft = None;
+        }
+        if let Some(selected) = self.selected.as_ref().filter(|s| s.archive == archive) {
+            self.edits.pending_reselect = Some(key_of_selected(selected));
+            self.clear_selection();
+        }
+        self.edits.pending_replace = None;
+        self.edits.sync_selected_change(None);
+        let bak = if outcome.backup_written {
+            " (backup .bak written)"
+        } else {
+            ""
+        };
+        self.rescan();
+        format!(
+            "Replaced {} entries in {}{bak}",
+            outcome.entries_replaced, outcome.archive
+        )
+    }
+
     fn apply_imported_file(
         &mut self,
         key: &EditKey,
@@ -241,32 +262,22 @@ impl State {
         bytes: Vec<u8>,
     ) {
         let ext = file_name.rsplit('.').next().unwrap_or_default();
-        let notice = if let Some(form) = TextForm::of_extension(ext) {
+        let result = if let Some(form) = TextForm::of_extension(ext) {
             let text = String::from_utf8_lossy(&bytes).into_owned();
-            match self.stage_document_edit(key.clone(), class, &text, form) {
-                Ok(()) => IoNotice::ok(format!("Staged document `{file_name}` for {}", key.entry)),
-                Err(v) => IoNotice::err(format!(
-                    "Refused `{file_name}`: {}",
-                    v.errors
-                        .first()
-                        .map_or("validation failed", |e| e.message.as_str())
-                )),
-            }
+            self.stage_document_edit(key.clone(), class, &text, form)
+                .map(|()| format!("Staged document `{file_name}` for {}", key.entry))
+                .map_err(|v| format!("Refused `{file_name}`: {}", first_validation_failure(&v)))
         } else {
-            let meta = Some(InterchangeMetadata {
+            let meta = InterchangeMetadata {
                 document_name: file_name.to_owned(),
                 sidecar: None,
                 notes: Vec::new(),
-            });
-            match self.stage_raw_edit(key.clone(), class, bytes, meta) {
-                Ok(()) => IoNotice::ok(format!(
-                    "Staged raw bytes from `{file_name}` for {}",
-                    key.entry
-                )),
-                Err(error) => IoNotice::err(format!("Refused `{file_name}`: {error}")),
-            }
+            };
+            self.stage_raw_edit(key.clone(), class, bytes, Some(meta))
+                .map(|()| format!("Staged raw bytes from `{file_name}` for {}", key.entry))
+                .map_err(|e| format!("Refused `{file_name}`: {e}"))
         };
-        self.edits.last_io_notice = Some(notice);
+        self.edits.last_io_notice = Some(IoNotice::from(result));
     }
 
     /// Starts inline JSON editing for the currently selected entry.
@@ -311,12 +322,12 @@ impl State {
     pub fn validate_draft(&mut self) -> Option<EditValidation> {
         let draft = self.edits.draft.clone()?;
         let base_bytes = self.resolve_base_bytes(&draft.key).ok()?;
-        let (validation, _) = self.eval_doc(
+        let (validation, _) = self.eval_entry(
             &draft.key,
             draft.class,
             &base_bytes,
-            &draft.text,
-            draft.form,
+            Some((&draft.text, draft.form)),
+            &[],
         );
         if let Some(active) = &mut self.edits.draft {
             active.validation = Some(validation.clone());
@@ -351,7 +362,8 @@ impl State {
         form: TextForm,
     ) -> Result<(), EditValidation> {
         let base_bytes = self.resolve_base_bytes(&key).map_err(error_validation)?;
-        let (validation, compiled) = self.eval_doc(&key, class, &base_bytes, text, form);
+        let (validation, compiled) =
+            self.eval_entry(&key, class, &base_bytes, Some((text, form)), &[]);
         let Some(compiled_bytes) = compiled.filter(|_| validation.is_valid()) else {
             if let Some(draft) = &mut self.edits.draft
                 && draft.key == key
@@ -361,42 +373,45 @@ impl State {
             return Err(validation);
         };
         let layout = self.client_build().layout();
+        let px_name = format!(
+            "{}.pixels",
+            key.entry.rsplit('/').next().unwrap_or(&key.entry)
+        );
         let pixels = extract_texture_pixels(class, &compiled_bytes, layout)
             .ok()
-            .map(|px| {
-                let name = format!(
-                    "{}.pixels",
-                    key.entry.rsplit('/').next().unwrap_or(&key.entry)
-                );
-                (name, px)
-            });
+            .map(|px| (px_name, px));
+        let bytes = Arc::new(compiled_bytes);
         let payload = EditPayload::Document {
             text: text.to_owned(),
             form,
-            bytes: Arc::new(compiled_bytes),
+            bytes,
             pixels,
         };
-        self.finish_staging(key, class, base_bytes, payload, validation);
+        self.finish_staging(key, class, base_bytes, payload, Some(validation));
         Ok(())
     }
 
-    fn eval_doc(
+    fn eval_entry(
         &self,
         key: &EditKey,
         class: &'static str,
         base_bytes: &[u8],
-        text: &str,
-        form: TextForm,
+        doc: Option<(&str, TextForm)>,
+        bytes: &[u8],
     ) -> (EditValidation, Option<Vec<u8>>) {
         let resolver = self.records.as_ref().map(crate::content::Records::resolver);
+        let layout = self.client_build().layout();
         let ctx = EntryValidationContext {
             class,
             type_id: key.type_id,
             entry: &key.entry,
             base_bytes,
-            layout: self.client_build().layout(),
+            layout,
         };
-        validate_edited_document(&ctx, text, form, resolver.as_ref())
+        match doc {
+            Some((text, form)) => validate_edited_document(&ctx, text, form, resolver.as_ref()),
+            None => (validate_edited_bytes(&ctx, bytes, resolver.as_ref()), None),
+        }
     }
 
     /// Stages raw replacement bytes (with optional interchange metadata) for `key`.
@@ -412,12 +427,11 @@ impl State {
         metadata: Option<InterchangeMetadata>,
     ) -> Result<(), String> {
         let base_bytes = self.resolve_base_bytes(&key)?;
-        let validation = self.validate_bytes_for(&key, class, &base_bytes, &bytes);
         let payload = EditPayload::RawBytes {
             bytes: Arc::new(bytes),
             metadata,
         };
-        self.finish_staging(key, class, base_bytes, payload, validation);
+        self.finish_staging(key, class, base_bytes, payload, None);
         Ok(())
     }
 
@@ -435,31 +449,12 @@ impl State {
         let base_bytes = self.resolve_base_bytes(&key)?;
         let ctx = ddon_client::core::ReadContext::new(self.client_build());
         let bytes = resource.write(ctx).map_err(|error| error.to_string())?;
-        let validation = self.validate_bytes_for(&key, class, &base_bytes, &bytes);
         let payload = EditPayload::Resource {
             resource: Box::new(resource),
             bytes: Arc::new(bytes),
         };
-        self.finish_staging(key, class, base_bytes, payload, validation);
+        self.finish_staging(key, class, base_bytes, payload, None);
         Ok(())
-    }
-
-    fn validate_bytes_for(
-        &self,
-        key: &EditKey,
-        class: &'static str,
-        base_bytes: &[u8],
-        bytes: &[u8],
-    ) -> EditValidation {
-        let resolver = self.records.as_ref().map(crate::content::Records::resolver);
-        let ctx = EntryValidationContext {
-            class,
-            type_id: key.type_id,
-            entry: &key.entry,
-            base_bytes,
-            layout: self.client_build().layout(),
-        };
-        validate_edited_bytes(&ctx, bytes, resolver.as_ref())
     }
 
     fn finish_staging(
@@ -468,18 +463,22 @@ impl State {
         class: &'static str,
         base_bytes: Arc<Vec<u8>>,
         payload: EditPayload,
-        validation: EditValidation,
+        validation: Option<EditValidation>,
     ) {
         let layout = self.client_build().layout();
         let compiled = payload.bytes();
+        let validation = validation
+            .unwrap_or_else(|| self.eval_entry(&key, class, &base_bytes, None, &compiled).0);
         let field_diffs = catalog::by_class(class)
             .and_then(|info| diff_document_bytes(info, &base_bytes, &compiled, layout).ok())
             .unwrap_or_default();
+        let dirty = compiled.as_slice() != base_bytes.as_slice();
+        let base_sha256 = sha256_hex(&base_bytes);
         let edit = BufferedEdit {
             key: key.clone(),
             class,
-            base_sha256: sha256_hex(&base_bytes),
-            dirty: compiled.as_slice() != base_bytes.as_slice(),
+            base_sha256,
+            dirty,
             base_bytes,
             payload,
             validation,
@@ -495,11 +494,18 @@ impl State {
         let existing = self.edits.stack.entries.get(key)?.clone();
         let validation = match &existing.payload {
             EditPayload::Document { text, form, .. } => {
-                self.eval_doc(key, existing.class, &existing.base_bytes, text, *form)
-                    .0
+                self.eval_entry(
+                    key,
+                    existing.class,
+                    &existing.base_bytes,
+                    Some((text, *form)),
+                    &[],
+                )
+                .0
             }
             EditPayload::Resource { bytes, .. } | EditPayload::RawBytes { bytes, .. } => {
-                self.validate_bytes_for(key, existing.class, &existing.base_bytes, bytes)
+                self.eval_entry(key, existing.class, &existing.base_bytes, None, bytes)
+                    .0
             }
         };
         if let Some(entry) = self.edits.stack.entries.get_mut(key) {
@@ -510,18 +516,18 @@ impl State {
 
     /// Undoes the most recent edit-buffer mutation, refreshing any selected entry live.
     pub fn undo_edit(&mut self) -> bool {
-        let Some(affected) = self.edits.stack.undo() else {
-            return false;
-        };
-        self.edits.draft = None;
-        self.edits.sync_selected_change(None);
-        self.refresh_overlay_for(&affected);
-        true
+        let affected = self.edits.stack.undo();
+        self.apply_history_change(affected)
     }
 
     /// Redoes the most recently undone edit-buffer mutation, refreshing any selected entry live.
     pub fn redo_edit(&mut self) -> bool {
-        let Some(affected) = self.edits.stack.redo() else {
+        let affected = self.edits.stack.redo();
+        self.apply_history_change(affected)
+    }
+
+    fn apply_history_change(&mut self, affected: Option<Vec<EditKey>>) -> bool {
+        let Some(affected) = affected else {
             return false;
         };
         self.edits.draft = None;
@@ -535,25 +541,14 @@ impl State {
         if !self.edits.stack.entries.contains_key(key) {
             return false;
         }
-        if self.edits.draft.as_ref().is_some_and(|d| &d.key == key) {
-            self.edits.draft = None;
-        }
         self.edits.stack.apply_single(key.clone(), None);
-        self.edits.sync_selected_change(None);
-        self.refresh_overlay_for(std::slice::from_ref(key));
-        true
+        self.apply_history_change(Some(vec![key.clone()]))
     }
 
     /// Reverts every staged entry (undoable via `Ctrl+Z`).
     pub fn revert_all(&mut self) -> bool {
         let affected = self.edits.stack.revert_all();
-        if affected.is_empty() {
-            return false;
-        }
-        self.edits.draft = None;
-        self.edits.selected_change = None;
-        self.refresh_overlay_for(&affected);
-        true
+        (!affected.is_empty()) && self.apply_history_change(Some(affected))
     }
 
     /// Reveals and selects the tree entry matching `key`.
@@ -566,6 +561,15 @@ impl State {
         true
     }
 
+    pub(crate) fn finish_rescan_reselect(&mut self, rescanned: bool) {
+        if rescanned
+            && let Some(key) = self.edits.pending_reselect.take()
+            && let Some(index) = self.find_tree_entry(&key)
+        {
+            self.select_entry(index);
+        }
+    }
+
     /// Prepares an out-of-place mod folder bundle (`mod.json` + edited documents/sidecars)
     /// interoperable with `ddon-cli mod build` and `ddon-cli mod check`.
     ///
@@ -573,19 +577,14 @@ impl State {
     ///
     /// No dirty archive edits exist, an edit has validation errors, or document export fails.
     pub fn prepare_save_mod(&self) -> Result<ModFolderBundle, Vec<String>> {
-        let dirty: Vec<&BufferedEdit> = self
+        let dirty: Vec<_> = self
             .edits
-            .stack
-            .entries
+            .entries()
             .values()
-            .filter(|e| e.dirty)
+            .filter(|e| e.dirty && e.key.archive != LOOSE)
             .collect();
-        build_mod_folder_bundle(
-            &self.manifest_client_version(),
-            &dirty,
-            self.client_build().layout(),
-            Some(LOOSE),
-        )
+        let ver = self.manifest_client_version();
+        build_mod_folder_bundle(&ver, &dirty, self.client_build().layout(), Some(LOOSE))
     }
 
     /// Atomically patches and verifies every modified archive in memory.
@@ -605,19 +604,14 @@ impl State {
         let mut built = BTreeMap::new();
         let mut errors = Vec::new();
         for archive in archives {
-            let staged: Vec<&BufferedEdit> = self
-                .edits
-                .stack
-                .entries
-                .values()
-                .filter(|edit| edit.dirty && edit.key.archive == archive)
-                .collect();
-            let result = records
+            let staged = self.edits.dirty_for_archive(&archive);
+            let src = SourceName::Archive(archive.clone());
+            let res = records
                 .source
-                .read(&SourceName::Archive(archive.clone()))
+                .read(&src)
                 .map_err(|e| vec![e.to_string()])
                 .and_then(|bytes| patch_buffered_archive(&bytes, &staged, &records.cipher, layout));
-            match result {
+            match res {
                 Ok(patched) => {
                     built.insert(archive, patched);
                 }
@@ -649,29 +643,23 @@ impl State {
                 vec!["direct archive replacement requires an opened client folder".to_owned()]
             })?
             .to_owned();
-        let staged: Vec<&BufferedEdit> = self
-            .edits
-            .stack
-            .entries
-            .values()
-            .filter(|edit| edit.dirty && edit.key.archive == archive)
-            .collect();
+        let staged = self.edits.dirty_for_archive(archive);
         if staged.is_empty() {
             return Err(vec![format!("no dirty edits target `{archive}`")]);
         }
-        let archive_bytes = records
+        let bytes = records
             .source
             .read(&SourceName::Archive(archive.to_owned()))
             .map_err(|e| e.to_string());
-        let confirmation = build_replace_confirmation(
+        let layout = self.client_build().layout();
+        self.edits.pending_replace = Some(build_replace_confirmation(
             archive,
             &rom,
             &staged,
-            archive_bytes,
+            bytes,
             &records.cipher,
-            self.client_build().layout(),
-        );
-        self.edits.pending_replace = Some(confirmation);
+            layout,
+        ));
         Ok(())
     }
 
@@ -703,12 +691,10 @@ impl State {
         if let Some(number) = self.client_build().number {
             return number.to_string();
         }
-        if let BuildShown::Absent(name) = &self.build
-            && !name.trim().is_empty()
-        {
-            return name.trim().to_owned();
+        match &self.build {
+            BuildShown::Absent(name) if !name.trim().is_empty() => name.trim().to_owned(),
+            _ => "02030004".to_owned(),
         }
-        "02030004".to_owned()
     }
 
     fn resolve_base_bytes(&self, key: &EditKey) -> Result<Arc<Vec<u8>>, String> {
@@ -735,7 +721,7 @@ impl State {
         ))
     }
 
-    fn find_tree_entry(&self, key: &EditKey) -> Option<usize> {
+    pub(crate) fn find_tree_entry(&self, key: &EditKey) -> Option<usize> {
         self.tree.entries.iter().position(|entry| {
             let archive = entry.archive.map_or_else(
                 || LOOSE.to_owned(),
@@ -749,19 +735,15 @@ impl State {
         let Some(selected) = self.selected.as_ref() else {
             return;
         };
-        let current_key = key_of_selected(selected);
-        if !affected.contains(&current_key) {
+        let k = key_of_selected(selected);
+        if !affected.contains(&k) {
             return;
         }
-        let overlaid = self.edits.stack.overlay_bytes(
-            &current_key.archive,
-            &current_key.entry,
-            current_key.type_id,
-        );
-        let new_bytes = match overlaid {
-            Some(bytes) => Ok(bytes),
-            None => self.resolve_base_bytes(&current_key),
-        };
+        let overlaid = self
+            .edits
+            .stack
+            .overlay_bytes(&k.archive, &k.entry, k.type_id);
+        let new_bytes = overlaid.map_or_else(|| self.resolve_base_bytes(&k), Ok);
         if let Some(selected) = self.selected.as_mut() {
             selected.bytes = new_bytes;
         }
@@ -772,16 +754,29 @@ impl State {
         self.mesh = crate::ux::Asked::No;
         self.orbit = None;
         self.sounds = crate::ux::Asked::No;
-        if let (Some(records), Some(selected)) = (self.records.as_ref(), self.selected.as_ref()) {
-            let root_key = crate::content::key_of(&selected.entry);
+        if let (Some(records), Some(sel)) = (self.records.as_ref(), self.selected.as_ref()) {
+            let root = crate::content::key_of(&sel.entry);
             self.dependencies = Some(crate::content::Dependency::root(
                 records,
-                root_key,
-                selected.own_archive(),
+                root,
+                sel.own_archive(),
             ));
             self.expand(&[]);
         }
     }
+}
+
+/// Returns the first blocking failure reason from `validation`: an error message, then a
+/// class load finding, then a round-trip tolerance failure, falling back to `"validation failed"`.
+#[must_use]
+pub(crate) fn first_validation_failure(validation: &EditValidation) -> &str {
+    validation
+        .errors
+        .first()
+        .map(|e| e.message.as_str())
+        .or_else(|| validation.findings.first().map(String::as_str))
+        .or(validation.round_trip_exceeded.as_deref())
+        .unwrap_or("validation failed")
 }
 
 fn error_validation(message: String) -> EditValidation {

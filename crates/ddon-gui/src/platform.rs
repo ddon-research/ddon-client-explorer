@@ -5,7 +5,9 @@
 use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
-use ddon_gui::edit::{BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan};
+use ddon_gui::edit::{
+    BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan, ReplaceOutcome,
+};
 use ddon_gui::export_io::{self, ExportPayload, ImportRequest};
 use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
@@ -14,9 +16,11 @@ use ddon_gui::ux::{CancelToken, JobQueue, Settings, WgpuBackend};
 use eframe::egui;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
 use rodio::buffer::SamplesBuffer;
+use std::io::Write as _;
 use std::num::NonZero;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The window: wgpu with the configured backend, geometry from `settings`, and the system's
 /// fonts behind egui's own so Japanese text shows.
@@ -185,27 +189,86 @@ fn replace_archive_on_disk(plan: ReplaceArchivePlan, opener: Opener, queue: &Job
         CancelToken::new(),
         Box::new(move || {
             let archive = plan.archive.clone();
-            let target = PathBuf::from(&plan.target_path);
-            let backup = PathBuf::from(format!("{}.bak", plan.target_path));
-            let result = Cipher::pc()
-                .map_err(|error| error.to_string())
-                .and_then(|cipher| {
-                    plan.apply_with(
-                        || std::fs::read(&target).map_err(|e| format!("{}: {e}", target.display())),
-                        |orig| {
-                            std::fs::write(&backup, orig)
-                                .map_err(|e| format!("{}: {e}", backup.display()))
-                        },
-                        |patched| {
-                            std::fs::write(&target, patched)
-                                .map_err(|e| format!("{}: {e}", target.display()))
-                        },
-                        &cipher,
-                    )
-                });
+            let result = replace_archive_plan_on_disk(&plan);
             opener.replace_completed(archive, result);
         }),
     );
+}
+
+pub(crate) fn replace_archive_plan_on_disk(
+    plan: &ReplaceArchivePlan,
+) -> Result<ReplaceOutcome, String> {
+    let target = PathBuf::from(&plan.target_path);
+    let backup = PathBuf::from(format!("{}.bak", plan.target_path));
+    let cipher = Cipher::pc().map_err(|error| error.to_string())?;
+    plan.apply_with(
+        || std::fs::read(&target).map_err(|e| format!("{}: {e}", target.display())),
+        |orig| write_backup_if_absent(&backup, orig),
+        |patched| write_atomic(&target, patched),
+        &cipher,
+    )
+}
+
+fn write_backup_if_absent(backup: &Path, orig: &[u8]) -> Result<(), String> {
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(backup)
+    {
+        Ok(mut file) => {
+            if let Err(error) = file.write_all(orig).and_then(|()| file.flush()) {
+                drop(file);
+                let _ = std::fs::remove_file(backup);
+                return Err(format!("{}: {error}", backup.display()));
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(format!("{}: {error}", backup.display())),
+    }
+}
+
+fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    let parent = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("archive");
+    let pid = std::process::id();
+
+    let (temp_path, mut file) = (0..64)
+        .find_map(|_| {
+            let seq = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+            let candidate = parent.join(format!(".{file_name}.tmp.{pid}.{seq}"));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(file) => Some(Ok((candidate, file))),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(error) => Some(Err(format!("{}: {error}", candidate.display()))),
+            }
+        })
+        .ok_or_else(|| format!("{}: failed to allocate temporary file", target.display()))??;
+
+    if let Err(error) = file.write_all(bytes).and_then(|()| file.flush()) {
+        drop(file);
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("{}: {error}", temp_path.display()));
+    }
+    drop(file);
+
+    if let Err(error) = std::fs::rename(&temp_path, target) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("{}: {error}", target.display()));
+    }
+    Ok(())
 }
 
 fn import_edit_dialog(key: EditKey, class: &'static str, opener: Opener, picker: &JobQueue) {
@@ -230,8 +293,26 @@ fn import_edit_dialog(key: EditKey, class: &'static str, opener: Opener, picker:
     );
 }
 
-fn write_relative(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
-    let dest = root.join(relative);
+fn safe_relative_path(relative: &str) -> Result<PathBuf, String> {
+    if relative.starts_with(['/', '\\'])
+        || Path::new(relative).components().any(|component| {
+            matches!(
+                component,
+                Component::Prefix(_) | Component::RootDir | Component::ParentDir
+            )
+        })
+        || relative
+            .split(['\\', '/'])
+            .any(|part| part == ".." || part.contains(':'))
+    {
+        return Err(format!("refusing escaping relative path `{relative}`"));
+    }
+    ddon_client_fs::relative_path(relative).map_err(|error| error.to_string())
+}
+
+pub(crate) fn write_relative(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
+    let clean = safe_relative_path(relative)?;
+    let dest = root.join(clean);
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }

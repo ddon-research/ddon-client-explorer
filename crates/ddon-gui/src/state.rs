@@ -301,11 +301,9 @@ impl State {
 
     /// The client open, as the palette's actions see it.
     pub fn client_shown(&self) -> Option<crate::palette::ClientShown<'_>> {
-        self.client
-            .as_ref()
-            .map(|client| crate::palette::ClientShown {
-                rom: client.rom.as_deref(),
-            })
+        self.client.as_ref().map(|c| crate::palette::ClientShown {
+            rom: c.rom.as_deref(),
+        })
     }
 
     /// Where a client to open is sent from, a thread of the composition root's included.
@@ -376,7 +374,7 @@ impl State {
         let Some(client) = self.client.clone() else {
             return;
         };
-        if self.records.is_none() || client.cache.is_none() || self.rescanning {
+        if self.records.is_none() || client.rom.is_none() || self.rescanning {
             return;
         }
         self.start_rescan(client, None);
@@ -387,10 +385,8 @@ impl State {
         let generation = self.generation;
         let cipher = Arc::clone(&self.cipher);
         self.run(move |sender| {
-            let _ = sender.send(Message::Rescanned(
-                generation,
-                client::rescan(&client, &cipher, cache),
-            ));
+            let res = client::rescan(&client, &cipher, cache);
+            let _ = sender.send(Message::Rescanned(generation, res));
         });
     }
 
@@ -486,7 +482,9 @@ impl State {
         let indexed = match indexed {
             Ok(indexed) => indexed,
             Err(error) => {
-                if !rescanned {
+                if rescanned {
+                    self.edits.pending_reselect = None;
+                } else {
                     self.opening = Opening::Failed(format!("{}: {error}", client.name));
                 }
                 return;
@@ -495,9 +493,9 @@ impl State {
         self.opening = Opening::Open(client.name.clone());
         self.tree = Arc::new(Tree::of(&indexed.index));
         self.records = Some(Records::new(
-            Arc::clone(&indexed.index),
-            Arc::clone(&client.source),
-            Arc::clone(&self.cipher),
+            indexed.index,
+            client.source.clone(),
+            self.cipher.clone(),
         ));
         self.cache = Some(indexed.state);
         self.cache_warning = indexed.unwritten;
@@ -512,6 +510,7 @@ impl State {
             self.read_catalogue();
         }
         self.lay_out();
+        self.finish_rescan_reselect(rescanned);
         if let Some(cache) = indexed.rescan_from {
             self.start_rescan(client, Some(cache));
         }
@@ -560,7 +559,7 @@ impl State {
         self.lay_out();
     }
 
-    fn clear_selection(&mut self) {
+    pub(crate) fn clear_selection(&mut self) {
         self.selection += 1;
         self.selected = None;
         self.forget_text();
@@ -590,6 +589,7 @@ impl State {
         if self.records.is_none() || self.tree.entries.get(entry).is_none() {
             return;
         }
+        self.edits.pending_reselect = None;
         self.history.visit(entry);
         self.select_entry(entry);
     }
@@ -610,7 +610,7 @@ impl State {
         }
     }
 
-    fn select_entry(&mut self, entry: usize) {
+    pub(crate) fn select_entry(&mut self, entry: usize) {
         let (Some(records), Some(found)) =
             (self.records.clone(), self.tree.entries.get(entry).cloned())
         else {
@@ -759,13 +759,8 @@ impl State {
             .then(|| self.selected.as_ref().and_then(|s| s.bytes.clone().ok()))
             .flatten();
         self.run(move |sender| {
-            let children = content::expand_node(
-                &records,
-                &key,
-                bytes.as_deref().map(Vec::as_slice),
-                own.as_deref(),
-                layout,
-            );
+            let slice = bytes.as_deref().map(Vec::as_slice);
+            let children = content::expand_node(&records, &key, slice, own.as_deref(), layout);
             let _ = sender.send(Message::Children(selection, path, children));
         });
     }
@@ -779,21 +774,20 @@ pub struct Opener {
 }
 
 impl Opener {
+    fn send(&self, message: Message) {
+        let _ = self.sender.send(message);
+        (self.repaint)();
+    }
     /// Opens `client` in the window.
     pub fn open(&self, client: Client) {
-        let _ = self.sender.send(Message::Open(Box::new(client)));
-        (self.repaint)();
+        self.send(Message::Open(Box::new(client)));
     }
-
     /// Reports a failure to open a client path in the window.
     pub fn fail(&self, why: String) {
-        let _ = self.sender.send(Message::OpenFailed(why));
-        (self.repaint)();
+        self.send(Message::OpenFailed(why));
     }
-
     /// Names the Text tab's messages with `translating`.
     pub fn translate(&self, translating: Translating) {
-        let _ = self.sender.send(Message::Translation(translating));
-        (self.repaint)();
+        self.send(Message::Translation(translating));
     }
 }

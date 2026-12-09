@@ -4,7 +4,9 @@
 
 use ddon_client::sound_source_ogg::{self, OggVorbis};
 use ddon_client::wave::{Chunk, Wave};
-use ddon_export::sound::{self, DecodeError, SngwReader, WaveBlocks};
+use ddon_export::sound::{
+    self, DecodeError, EncodeError, Pcm, SngwReader, WaveBlocks, encode_flac, encode_wav,
+};
 use rstest::rstest;
 use std::io::{self, Read};
 
@@ -178,4 +180,44 @@ fn a_sngw_file_shorter_than_its_key_fails_the_first_read() {
     let mut reader = SngwReader::new(&b"shY"[..]);
     let read = reader.read(&mut [0; 8]).map_err(|error| error.kind());
     assert_eq!(read, Err(io::ErrorKind::UnexpectedEof));
+}
+
+#[rstest]
+#[case::zero_channels(
+    Pcm { encoding: "PCM16", channels: 0, sample_rate: 48_000, samples: vec![] },
+    EncodeError::NoChannels
+)]
+#[case::zero_sample_rate(
+    Pcm { encoding: "PCM16", channels: 1, sample_rate: 0, samples: vec![100, -100] },
+    EncodeError::ZeroSampleRate
+)]
+#[case::trailing_odd_sample(
+    Pcm { encoding: "PCM16", channels: 2, sample_rate: 48_000, samples: vec![100, -100, 50] },
+    EncodeError::MisalignedSamples { samples: 3, channels: 2 }
+)]
+fn encode_wav_and_flac_reject_invalid_pcm_specs(#[case] pcm: Pcm, #[case] expected: EncodeError) {
+    assert_eq!(encode_wav(&pcm), Err(expected.clone()));
+    assert_eq!(encode_flac(&pcm), Err(expected));
+}
+
+#[test]
+fn encode_wav_and_flac_round_trip_valid_stereo_pcm() {
+    let pcm = Pcm {
+        encoding: "PCM16",
+        channels: 2,
+        sample_rate: 48_000,
+        samples: vec![100, -100, 200, -200],
+    };
+    let wav = encode_wav(&pcm).expect("wav encodes");
+    assert_eq!(&wav[..4], b"RIFF");
+    let flac = encode_flac(&pcm).expect("flac encodes");
+    assert_eq!(&flac[..4], b"fLaC");
+    assert_eq!(
+        sound::read_source(&wav).expect("wav decodes").samples,
+        pcm.samples
+    );
+    assert_eq!(
+        sound::read_source(&flac).expect("flac decodes").samples,
+        pcm.samples
+    );
 }

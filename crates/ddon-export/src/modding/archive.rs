@@ -432,12 +432,27 @@ pub struct ExportedModEntry {
     pub emitted: Vec<(String, Vec<u8>)>,
 }
 
+fn validate_mod_relative_path(label: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() || value.starts_with(['/', '\\']) {
+        return Err(format!("invalid {label} path `{value}`: must be relative"));
+    }
+    for part in value.split(['/', '\\']) {
+        if part.is_empty() || part == "." || part == ".." || part.contains(':') {
+            return Err(format!(
+                "invalid {label} path `{value}`: escaping or empty segment `{part}`"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Exports one edited entry into an [`ExportedModEntry`] (`<archive_stem>/<entry>.<ext>` plus
 /// optional `.pixels` sidecar).
 ///
 /// # Errors
 ///
-/// No catalog document form handles `class`, or document export fails.
+/// `archive` or `entry` is not a clean relative path, no catalog document form handles `class`,
+/// or document export fails.
 pub fn export_mod_document_entry(
     archive: &str,
     entry: &str,
@@ -447,6 +462,8 @@ pub fn export_mod_document_entry(
     layout: Layout,
     form: crate::document::TextForm,
 ) -> Result<ExportedModEntry, String> {
+    validate_mod_relative_path("archive", archive)?;
+    validate_mod_relative_path("entry", entry)?;
     let class_info =
         catalog::by_class(class).ok_or_else(|| format!("no document form reads `{class}`"))?;
     let archive_stem = archive.strip_suffix(".arc").unwrap_or(archive);
