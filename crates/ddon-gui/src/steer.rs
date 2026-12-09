@@ -1,8 +1,9 @@
-//! What one frame of input does to the 3D tab's camera ([`Orbit`]): a left drag turns it, a
-//! right or middle drag or a Shift+left drag pans it, the wheel zooms toward the cursor, W, A,
-//! S, D, Q and E fly it (forward, left, back, right, down, up) while the view has the keyboard
-//! or the right button is held, Shift flying faster and Ctrl slower, and a double-click or F
-//! frames the mesh again.
+//! What one frame of input does to the 3D tab's camera ([`Orbit`]): a left drag orbits around the
+//! target, a right drag turns in place about the eye (first-person look), a middle drag or
+//! Alt+left drag pans, the wheel zooms toward the cursor (or tunes fly speed while in right-button
+//! fly mode), W, A, S, D, Q and E fly freely (forward, left, back, right, down, up) while the view
+//! has the keyboard or the right button is held, Shift flying faster and Ctrl slower, and a
+//! double-click or F frames the mesh again.
 
 use crate::orbit::{Framing, Orbit};
 use ddon_render::glam::{Vec2, Vec3};
@@ -18,22 +19,23 @@ pub enum Button {
     Middle,
 }
 
-/// Whether Shift was held through a drag.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shift {
-    /// Shift held.
+/// Whether Alt was held through a drag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Alt {
+    /// Alt held.
     Held,
-    /// Shift not held.
+    /// Alt not held.
+    #[default]
     Up,
 }
 
-/// A drag this frame: its button, Shift, and how far it moved in points (y down).
+/// A drag this frame: its button, Alt modifier, and how far it moved in points (y down).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drag {
     /// The button dragging.
     pub button: Button,
-    /// Shift through the drag.
-    pub shift: Shift,
+    /// Alt through the drag.
+    pub alt: Alt,
     /// The movement this frame, in points, y down.
     pub delta: Vec2,
 }
@@ -51,7 +53,7 @@ pub enum Pace {
 }
 
 impl Pace {
-    /// The pace's speed, in framed radii a second.
+    /// The pace's multiplier on the camera's fly speed.
     pub const fn speed(self) -> f32 {
         match self {
             Self::Normal => 1.0,
@@ -123,6 +125,17 @@ pub enum Keyboard {
     Ignored,
 }
 
+/// Whether the right button fly mode is active: the mouse wheel scales fly speed instead of
+/// zooming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FlyMode {
+    /// Right mouse button held over the view.
+    Active,
+    /// Right mouse button not held.
+    #[default]
+    Inactive,
+}
+
 /// Whether the mesh is framed again this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Reset {
@@ -146,6 +159,8 @@ pub struct Steer {
     pub keys: Vec<FlyKey>,
     /// Whether the fly keys reach the camera.
     pub keyboard: Keyboard,
+    /// Whether right-button fly mode is active.
+    pub fly_mode: FlyMode,
     /// How fast they fly.
     pub pace: Pace,
     /// The frame's length, in seconds.
@@ -168,6 +183,9 @@ pub enum Moving {
 /// The wheel points that zoom the camera by a factor of e.
 pub const WHEEL: f32 = 200.0;
 
+/// The wheel points that scale the fly speed multiplier by a factor of e while in fly mode.
+pub const FLY_WHEEL: f32 = 200.0;
+
 /// The longest frame a fly key moves the camera for, in seconds, so a stalled frame does not
 /// jump.
 pub const LONGEST_FRAME: f32 = 0.1;
@@ -176,20 +194,38 @@ pub const LONGEST_FRAME: f32 = 0.1;
 /// and the fly keys.
 pub fn apply(orbit: &mut Orbit, steer: &Steer, framing: Framing) -> Moving {
     if steer.reset == Reset::Asked {
+        let fly_speed = orbit.fly_speed;
         *orbit = Orbit::fitting(framing);
+        orbit.set_fly_speed(fly_speed);
         return Moving::Still;
     }
     if let Some(drag) = steer.drag {
-        match (drag.button, drag.shift) {
-            (Button::Primary, Shift::Up) => orbit.rotate(drag.delta.x, drag.delta.y),
-            _ => orbit.pan(drag.delta.x, drag.delta.y, steer.size.y),
+        match (drag.button, drag.alt) {
+            (Button::Primary, Alt::Up) => orbit.rotate(drag.delta.x, drag.delta.y),
+            (Button::Secondary, _) => orbit.look(drag.delta.x, drag.delta.y),
+            (Button::Middle, _) | (Button::Primary, Alt::Held) => {
+                orbit.pan(drag.delta.x, drag.delta.y, steer.size.y);
+            }
         }
     }
-    if steer.wheel != 0.0 {
-        let factor = (-steer.wheel / WHEEL).exp();
-        match steer.cursor {
-            Some(at) => orbit.zoom_toward(factor, at, steer.size.x / steer.size.y),
-            None => orbit.zoom(factor),
+    let in_fly_mode = steer.fly_mode == FlyMode::Active
+        || matches!(
+            steer.drag,
+            Some(Drag {
+                button: Button::Secondary,
+                ..
+            })
+        );
+    if steer.wheel.is_finite() && steer.wheel != 0.0 {
+        if in_fly_mode {
+            let exponent = (steer.wheel / FLY_WHEEL).clamp(-20.0, 20.0);
+            orbit.scale_fly_speed(exponent.exp());
+        } else {
+            let factor = (-steer.wheel / WHEEL).exp();
+            match steer.cursor {
+                Some(at) => orbit.zoom_toward(factor, at, steer.size.x / steer.size.y),
+                None => orbit.zoom(factor),
+            }
         }
     }
     let way = direction(&steer.keys);
@@ -201,7 +237,7 @@ pub fn apply(orbit: &mut Orbit, steer: &Steer, framing: Framing) -> Moving {
     } else {
         0.0
     };
-    let step = orbit.radius * steer.pace.speed() * seconds;
+    let step = orbit.fly_units_per_second() * steer.pace.speed() * seconds;
     orbit.fly(way.normalize_or_zero() * step);
     Moving::Flying
 }

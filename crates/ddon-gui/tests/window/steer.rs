@@ -1,11 +1,13 @@
-//! The 3D view's camera steered by frames of input: a left drag turns it, a right, middle or
-//! Shift+left drag pans it, the wheel zooms toward the cursor, the fly keys move it at their
-//! pace while the view listens, a reset frames the mesh again, and the target stays within
-//! the box around the mesh.
+//! The 3D view's camera steered by frames of input: a left drag orbits around the target, a right
+//! drag turns in place about the eye (first-person look), a middle drag or Alt+left drag pans,
+//! the wheel zooms toward the cursor (or tunes fly speed in right-button fly mode), the fly keys
+//! move it freely at a distance-adaptive pace while the view listens, Shift only selects fast fly
+//! pace, and a reset frames the mesh again.
 
 use ddon_gui::model3d::{Framing, Orbit};
 use ddon_gui::steer::{
-    self, Button, Drag, FlyKey, Keyboard, LONGEST_FRAME, Moving, Pace, Reset, Shift, Steer,
+    self, Alt, Button, Drag, FLY_WHEEL, FlyKey, FlyMode, Keyboard, LONGEST_FRAME, Moving, Pace,
+    Reset, Steer,
 };
 use ddon_render::Bounds;
 use ddon_render::glam::{Vec2, Vec3};
@@ -28,13 +30,9 @@ fn close(a: Vec3, b: Vec3, within: f32) -> bool {
     (a - b).abs().max_element() < within
 }
 
-fn drag(button: Button, shift: Shift, delta: Vec2) -> Steer {
+fn drag(button: Button, alt: Alt, delta: Vec2) -> Steer {
     Steer {
-        drag: Some(Drag {
-            button,
-            shift,
-            delta,
-        }),
+        drag: Some(Drag { button, alt, delta }),
         size: SIZE,
         ..Steer::default()
     }
@@ -46,22 +44,92 @@ fn steered(steer: &Steer) -> (Orbit, Moving) {
     (orbit, moving)
 }
 
-#[test]
-fn a_left_drag_turns_about_the_target() {
-    let (orbit, _) = steered(&drag(Button::Primary, Shift::Up, Vec2::new(40.0, 0.0)));
+#[rstest]
+#[case::bare(Pace::Normal)]
+#[case::with_shift_fast_pace(Pace::Fast)]
+fn a_left_drag_turns_about_the_target(#[case] pace: Pace) {
+    let steer = Steer {
+        pace,
+        ..drag(Button::Primary, Alt::Up, Vec2::new(40.0, 0.0))
+    };
+    let (orbit, _) = steered(&steer);
     let before = framed();
     assert_eq!(orbit.target, before.target);
     assert!((orbit.yaw - (before.yaw - 40.0 * Orbit::TURN)).abs() < 1.0e-6);
 }
 
 #[rstest]
-#[case::right(Button::Secondary, Shift::Up)]
-#[case::middle(Button::Middle, Shift::Up)]
-#[case::shift_left(Button::Primary, Shift::Held)]
-#[case::shift_right(Button::Secondary, Shift::Held)]
-fn a_pan_drag_moves_what_is_under_the_cursor_with_it(#[case] button: Button, #[case] shift: Shift) {
+#[case::look_right(Vec2::new(40.0, 0.0), Pace::Normal, None)]
+#[case::look_down(Vec2::new(0.0, 25.0), Pace::Normal, None)]
+#[case::look_up(Vec2::new(0.0, -25.0), Pace::Normal, None)]
+#[case::with_shift_fast_pace(Vec2::new(30.0, -15.0), Pace::Fast, None)]
+#[case::clamps_up_pitch(Vec2::new(0.0, -1.0e4), Pace::Normal, Some(-Orbit::MAX_PITCH))]
+#[case::clamps_down_pitch(Vec2::new(0.0, 1.0e4), Pace::Normal, Some(Orbit::MAX_PITCH))]
+fn a_right_drag_looks_in_place_keeping_the_eye_fixed(
+    #[case] delta: Vec2,
+    #[case] pace: Pace,
+    #[case] clamped_pitch: Option<f32>,
+) {
     let before = framed();
-    let (orbit, _) = steered(&drag(button, shift, Vec2::new(40.0, -20.0)));
+    let before_eye = before.eye();
+    let before_forward = (before.target - before_eye).normalize();
+    let steer = Steer {
+        pace,
+        fly_mode: FlyMode::Active,
+        ..drag(Button::Secondary, Alt::Up, delta)
+    };
+    let (orbit, _) = steered(&steer);
+    assert!(
+        close(orbit.eye(), before_eye, 1.0e-4),
+        "eye moved: {} -> {}",
+        before_eye,
+        orbit.eye()
+    );
+    assert!((orbit.distance - before.distance).abs() < 1.0e-6);
+    assert!((orbit.yaw - (before.yaw - delta.x * Orbit::TURN)).abs() < 1.0e-6);
+    if let Some(pitch) = clamped_pitch {
+        assert!((orbit.pitch - pitch).abs() < f32::EPSILON);
+    } else {
+        assert!((orbit.pitch - (before.pitch + delta.y * Orbit::TURN)).abs() < 1.0e-6);
+    }
+    let after_forward = (orbit.target - orbit.eye()).normalize();
+    assert_ne!(after_forward, before_forward);
+    if delta.x > 0.0 && delta.y == 0.0 {
+        let right = before_forward.cross(Vec3::Y).normalize();
+        assert!(
+            after_forward.dot(right) > 0.0,
+            "dragging right looks toward right"
+        );
+    }
+    if delta.y < 0.0 && delta.x == 0.0 {
+        assert!(
+            after_forward.y > before_forward.y,
+            "dragging up looks upward"
+        );
+    }
+    if delta.y > 0.0 && delta.x == 0.0 {
+        assert!(
+            after_forward.y < before_forward.y,
+            "dragging down looks downward"
+        );
+    }
+}
+
+#[rstest]
+#[case::middle(Button::Middle, Alt::Up, Pace::Normal)]
+#[case::shift_middle(Button::Middle, Alt::Up, Pace::Fast)]
+#[case::alt_left(Button::Primary, Alt::Held, Pace::Normal)]
+fn a_pan_drag_moves_what_is_under_the_cursor_with_it(
+    #[case] button: Button,
+    #[case] alt: Alt,
+    #[case] pace: Pace,
+) {
+    let before = framed();
+    let steer = Steer {
+        pace,
+        ..drag(button, alt, Vec2::new(40.0, -20.0))
+    };
+    let (orbit, _) = steered(&steer);
     assert_eq!((orbit.yaw, orbit.pitch), (before.yaw, before.pitch));
     assert!((orbit.distance - before.distance).abs() < 1.0e-6);
     // The old target is now 40 points right of the centre and 20 up: 0.2 and 0.1 across.
@@ -111,6 +179,45 @@ fn the_wheel_off_the_view_zooms_about_the_target() {
     assert!(orbit.distance > before.distance, "the wheel down goes back");
 }
 
+#[rstest]
+#[case::faster(100.0, FlyMode::Active, None, (100.0_f32 / FLY_WHEEL).exp())]
+#[case::slower(-100.0, FlyMode::Active, None, (-100.0_f32 / FLY_WHEEL).exp())]
+#[case::via_secondary_drag(
+    50.0,
+    FlyMode::Inactive,
+    Some(Drag { button: Button::Secondary, alt: Alt::Up, delta: Vec2::ZERO }),
+    (50.0_f32 / FLY_WHEEL).exp()
+)]
+#[case::clamps_high(1.0e5, FlyMode::Active, None, Orbit::FLY_SPEED.1)]
+#[case::clamps_low(-1.0e5, FlyMode::Active, None, Orbit::FLY_SPEED.0)]
+#[case::non_finite_ignored(f32::NAN, FlyMode::Active, None, Orbit::DEFAULT_FLY_SPEED)]
+fn the_wheel_in_fly_mode_adjusts_fly_speed_without_zooming(
+    #[case] wheel: f32,
+    #[case] fly_mode: FlyMode,
+    #[case] drag: Option<Drag>,
+    #[case] expected: f32,
+) {
+    let before = framed();
+    let steer = Steer {
+        drag,
+        wheel,
+        fly_mode,
+        cursor: Some(Vec2::ZERO),
+        size: SIZE,
+        ..Steer::default()
+    };
+    let (orbit, _) = steered(&steer);
+    assert!(
+        (orbit.distance - before.distance).abs() < 1.0e-6,
+        "wheel in fly mode does not zoom"
+    );
+    assert!(
+        (orbit.fly_speed - expected).abs() < 1.0e-4,
+        "{} != {expected}",
+        orbit.fly_speed
+    );
+}
+
 fn fly(keys: &[FlyKey], keyboard: Keyboard, pace: Pace, seconds: f32) -> Steer {
     Steer {
         keys: keys.to_vec(),
@@ -136,18 +243,103 @@ fn a_fly_key_moves_the_camera_at_its_pace(
     #[case] keys: &[FlyKey],
     #[case] pace: Pace,
     #[case] seconds: f32,
-    #[case] radii: Vec3,
+    #[case] step_seconds: Vec3,
 ) {
     let before = framed();
     let (orbit, moving) = steered(&fly(keys, Keyboard::Listening, pace, seconds));
     let forward = (before.target - before.eye()).normalize();
     let right = forward.cross(Vec3::Y).normalize();
-    let expected =
-        before.target + (right * radii.x + Vec3::Y * radii.y + forward * radii.z) * before.radius;
+    let speed = before.fly_units_per_second();
+    let expected = before.target
+        + (right * step_seconds.x + Vec3::Y * step_seconds.y + forward * step_seconds.z) * speed;
     assert!(close(orbit.target, expected, 1.0e-4), "{}", orbit.target);
     assert!((orbit.distance - before.distance).abs() < 1.0e-6);
-    let held = radii != Vec3::ZERO || seconds == 0.0;
+    let held = step_seconds != Vec3::ZERO || seconds == 0.0;
     assert_eq!(moving == Moving::Flying, held && keys.len() == 1);
+}
+
+#[rstest]
+#[case::large_stage_zoomed_in(175.6, 10.0, 1.0, 10.0 * Orbit::FLY_DISTANCE_SCALE)]
+#[case::large_stage_overview(175.6, 400.0, 1.0, 400.0 * Orbit::FLY_DISTANCE_SCALE)]
+#[case::huge_sky_reduced_multiplier(2_480_000.0, 500_000.0, 0.01, 5_000.0 * Orbit::FLY_DISTANCE_SCALE)]
+#[case::small_prop(0.5, 1.5, 1.0, 1.5 * Orbit::FLY_DISTANCE_SCALE)]
+#[case::tiny_near_zero_distance(0.01, 0.0005, 1.0, Orbit::MIN_FLY_DISTANCE * Orbit::FLY_DISTANCE_SCALE)]
+#[case::scaled_up_multiplier(10.0, 20.0, 3.0, 60.0 * Orbit::FLY_DISTANCE_SCALE)]
+fn fly_speed_adapts_to_distance_scale_and_multiplier(
+    #[case] half_extent: f32,
+    #[case] distance: f32,
+    #[case] multiplier: f32,
+    #[case] expected_units_per_second: f32,
+) {
+    let bounds = Bounds {
+        min: Vec3::splat(-half_extent),
+        max: Vec3::splat(half_extent),
+    };
+    let mut orbit = Orbit::framing(bounds);
+    orbit.distance = distance;
+    orbit.set_fly_speed(multiplier);
+    let dt = 0.1;
+    let before = orbit.target;
+    let moving = steer::apply(
+        &mut orbit,
+        &fly(&[FlyKey::Forward], Keyboard::Listening, Pace::Normal, dt),
+        Framing::whole(bounds),
+    );
+    assert_eq!(moving, Moving::Flying);
+    let moved = (orbit.target - before).length();
+    let expected = expected_units_per_second * dt;
+    assert!(
+        (moved - expected).abs() <= expected.abs().max(1.0) * 1.0e-4,
+        "moved {moved}, expected {expected}"
+    );
+}
+
+#[test]
+fn shift_fast_fly_coexists_with_lmb_orbit_and_rmb_look() {
+    let before = framed();
+    let lmb_fast = Steer {
+        drag: Some(Drag {
+            button: Button::Primary,
+            alt: Alt::Up,
+            delta: Vec2::new(30.0, 0.0),
+        }),
+        keys: vec![FlyKey::Forward],
+        keyboard: Keyboard::Listening,
+        pace: Pace::Fast,
+        seconds: 0.05,
+        size: SIZE,
+        ..Steer::default()
+    };
+    let (orbited, moving) = steered(&lmb_fast);
+    assert_eq!(moving, Moving::Flying);
+    assert!((orbited.yaw - (before.yaw - 30.0 * Orbit::TURN)).abs() < 1.0e-6);
+    let expected_step = before.fly_units_per_second() * Pace::Fast.speed() * 0.05;
+    assert!(((orbited.target - before.target).length() - expected_step).abs() < 1.0e-4);
+
+    let rmb_fast = Steer {
+        drag: Some(Drag {
+            button: Button::Secondary,
+            alt: Alt::Up,
+            delta: Vec2::new(30.0, -10.0),
+        }),
+        keys: vec![FlyKey::Forward],
+        keyboard: Keyboard::Listening,
+        fly_mode: FlyMode::Active,
+        pace: Pace::Fast,
+        seconds: 0.05,
+        size: SIZE,
+        ..Steer::default()
+    };
+    let (looked, moving) = steered(&rmb_fast);
+    assert_eq!(moving, Moving::Flying);
+    assert!((looked.yaw - (before.yaw - 30.0 * Orbit::TURN)).abs() < 1.0e-6);
+    assert!((looked.pitch - (before.pitch - 10.0 * Orbit::TURN)).abs() < 1.0e-6);
+    // Eye starts at `before.eye()`, rotates in place, then moves forward by `expected_step`.
+    let eye_moved = (looked.eye() - before.eye()).length();
+    assert!(
+        (eye_moved - expected_step).abs() < 1.0e-4,
+        "eye moved {eye_moved}, expected {expected_step}"
+    );
 }
 
 #[test]
@@ -162,11 +354,10 @@ fn the_fly_keys_do_nothing_while_the_view_does_not_listen() {
     assert_eq!(moving, Moving::Still);
 }
 
-#[rstest]
-#[case::a_long_pan(drag(Button::Secondary, Shift::Up, Vec2::new(-1.0e6, 1.0e6)))]
-#[case::a_long_flight(fly(&[FlyKey::Forward, FlyKey::Up, FlyKey::Left], Keyboard::Listening, Pace::Fast, LONGEST_FRAME))]
-fn the_target_stays_within_the_box_around_the_mesh(#[case] steer: Steer) {
+#[test]
+fn a_long_pan_keeps_the_target_within_the_box_around_the_mesh() {
     let mut orbit = framed();
+    let steer = drag(Button::Middle, Alt::Up, Vec2::new(-1.0e6, 1.0e6));
     for _ in 0..1000 {
         steer::apply(&mut orbit, &steer, Framing::whole(CUBE));
     }
@@ -186,22 +377,65 @@ fn the_target_stays_within_the_box_around_the_mesh(#[case] steer: Steer) {
 }
 
 #[test]
+fn flying_traverses_freely_past_initial_bounds() {
+    let mut orbit = framed();
+    let steer = fly(
+        &[FlyKey::Forward, FlyKey::Up, FlyKey::Left],
+        Keyboard::Listening,
+        Pace::Fast,
+        LONGEST_FRAME,
+    );
+    for _ in 0..200 {
+        steer::apply(&mut orbit, &steer, Framing::whole(CUBE));
+    }
+    let limit_reach = orbit.limit.max.abs().max(orbit.limit.min.abs());
+    assert!(
+        orbit.target.abs().cmpgt(limit_reach * 2.0).any(),
+        "target {} stalled near limit {:?}",
+        orbit.target,
+        orbit.limit
+    );
+    // Looking in place outside the initial bounds still keeps the eye anchored.
+    let eye_before_look = orbit.eye();
+    orbit.look(45.0, -20.0);
+    assert!(
+        close(orbit.eye(), eye_before_look, 1.0e-4),
+        "eye moved during look outside bounds"
+    );
+    // Zooming outside the initial bounds does not snap the target back inside `limit`.
+    let target_before_zoom = orbit.target;
+    orbit.zoom_toward(0.8, Vec2::new(0.2, -0.1), 1.0);
+    assert!(
+        (orbit.target - target_before_zoom).length() < orbit.distance,
+        "zoom snapped target back: {} -> {}",
+        target_before_zoom,
+        orbit.target
+    );
+    let camera = orbit.camera(1.0);
+    assert!(camera.near > 0.0 && camera.far > camera.near);
+}
+
+#[test]
 fn a_reset_frames_the_mesh_again() {
     let mut orbit = framed();
     steer::apply(
         &mut orbit,
-        &drag(Button::Secondary, Shift::Up, Vec2::new(90.0, 30.0)),
+        &drag(Button::Middle, Alt::Up, Vec2::new(90.0, 30.0)),
         Framing::whole(CUBE),
     );
     orbit.zoom(3.0);
+    orbit.fly(Vec3::new(10.0, 5.0, 20.0));
+    orbit.set_fly_speed(2.5);
     assert_ne!(orbit, framed());
     let reset = Steer {
         reset: Reset::Asked,
-        ..drag(Button::Primary, Shift::Up, Vec2::new(10.0, 0.0))
+        ..drag(Button::Primary, Alt::Up, Vec2::new(10.0, 0.0))
     };
     assert_eq!(
         steer::apply(&mut orbit, &reset, Framing::whole(CUBE)),
         Moving::Still
     );
-    assert_eq!(orbit, framed());
+    let mut expected = framed();
+    expected.set_fly_speed(2.5);
+    assert_eq!(orbit, expected);
 }
