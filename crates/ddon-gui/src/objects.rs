@@ -15,10 +15,16 @@
 //! - **Scenes and screens** have no name table, and are found in the tree by their paths.
 
 pub mod archived;
+mod domains;
 mod files;
+mod preview_mesh;
 
+pub(crate) use domains::audio::first_playable as first_audio_entry;
+pub(crate) use domains::equipment::model_entries as equipment_models;
+pub(super) use domains::{append_stage_extras, warp_location_count};
 pub(crate) use files::summed;
 pub use files::{File, Files, ObjectLink, entry_of, files, npc_files, stage, tree_files};
+pub(crate) use preview_mesh::{build_enemy_mesh, build_entry_mesh, build_npc_mesh};
 
 use crate::content::Records;
 use crate::field_map;
@@ -30,10 +36,8 @@ use ddon_client::framed::CycleQuestInfo;
 use ddon_client::gui_message::GuiMessage;
 use ddon_client::index::stage_infos;
 use ddon_client::names::{self, COLUMNS, Names, Row, Space};
-use ddon_client::stage_adjoin::StageAdjoinList;
 use ddon_client::stage_info::StageInfo;
-use ddon_client::tbl2::{EventParam, QuestSequenceList, WarpLocation};
-use ddon_client::xfs::{TypedClass, TypedValues};
+use ddon_client::tbl2::{EventParam, QuestSequenceList};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A kind of game object.
@@ -47,12 +51,26 @@ pub enum Kind {
     Quest,
     /// An item, by its id in the item list.
     Item,
+    /// An equipment piece (weapon or armor), with its model resources.
+    Equipment,
     /// A non-player character, by its id in the NPC ledger.
     Npc,
     /// A non-player character's talk, by its archive's name.
     Dialog,
     /// An enemy, by its id.
     Enemy,
+    /// A job, normal/custom skill, or ability.
+    JobSkill,
+    /// An area, land, field area, spot, or warp location.
+    Area,
+    /// A shop goods table or crafting parameter table.
+    ShopCraft,
+    /// An effect / VFX archive or group.
+    Effect,
+    /// An audio stream, voice archive, weapon sound bank, or sound effect group.
+    Audio,
+    /// An achievement, emote, or tutorial guide.
+    Achievement,
     /// An event, by its stage and number.
     Event,
     /// A scene.
@@ -63,14 +81,21 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the list shows them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 17] = [
         Self::Stage,
         Self::Map,
         Self::Quest,
         Self::Item,
+        Self::Equipment,
         Self::Npc,
         Self::Dialog,
         Self::Enemy,
+        Self::JobSkill,
+        Self::Area,
+        Self::ShopCraft,
+        Self::Effect,
+        Self::Audio,
+        Self::Achievement,
         Self::Event,
         Self::Scene,
         Self::Gui,
@@ -83,9 +108,16 @@ impl Kind {
             Self::Map => "Maps",
             Self::Quest => "Quests",
             Self::Item => "Items",
+            Self::Equipment => "Equipment",
             Self::Npc => "NPCs",
             Self::Dialog => "Dialogs",
             Self::Enemy => "Enemies",
+            Self::JobSkill => "Jobs & Skills",
+            Self::Area => "Areas & Warps",
+            Self::ShopCraft => "Shops & Craft",
+            Self::Effect => "Effects",
+            Self::Audio => "Audio",
+            Self::Achievement => "Awards & Guides",
             Self::Event => "Events",
             Self::Scene => "Scenes",
             Self::Gui => "Screens",
@@ -99,12 +131,19 @@ impl Kind {
             Self::Map => 1,
             Self::Quest => 2,
             Self::Item => 3,
-            Self::Npc => 4,
-            Self::Dialog => 5,
-            Self::Enemy => 6,
-            Self::Event => 7,
-            Self::Scene => 8,
-            Self::Gui => 9,
+            Self::Equipment => 4,
+            Self::Npc => 5,
+            Self::Dialog => 6,
+            Self::Enemy => 7,
+            Self::JobSkill => 8,
+            Self::Area => 9,
+            Self::ShopCraft => 10,
+            Self::Effect => 11,
+            Self::Audio => 12,
+            Self::Achievement => 13,
+            Self::Event => 14,
+            Self::Scene => 15,
+            Self::Gui => 16,
         }
     }
 
@@ -116,9 +155,22 @@ impl Kind {
             | Self::Map
             | Self::Quest
             | Self::Item
+            | Self::Equipment
             | Self::Npc
             | Self::Dialog
-            | Self::Enemy => None,
+            | Self::Enemy
+            | Self::JobSkill
+            | Self::Area
+            | Self::ShopCraft
+            | Self::Achievement => None,
+            Self::Effect => Some(
+                "the client holds no name table for effects; each is listed by its domain and \
+                 archive",
+            ),
+            Self::Audio => Some(
+                "the client holds no name table for audio; each is listed by its stream group or \
+                 archive",
+            ),
             Self::Event => Some(
                 "no message names an event: an event's message file \
                  (ui\\00_message\\event\\stNNNN\\evMMM, in its archive) holds its lines, not \
@@ -141,7 +193,18 @@ impl Kind {
             Self::Item => Some(Space::Items),
             Self::Npc => Some(Space::Npcs),
             Self::Enemy => Some(Space::Enemies),
-            Self::Map | Self::Dialog | Self::Event | Self::Scene | Self::Gui => None,
+            Self::Map
+            | Self::Equipment
+            | Self::Dialog
+            | Self::JobSkill
+            | Self::Area
+            | Self::ShopCraft
+            | Self::Effect
+            | Self::Audio
+            | Self::Achievement
+            | Self::Event
+            | Self::Scene
+            | Self::Gui => None,
         }
     }
 }
@@ -230,9 +293,17 @@ impl Catalogue {
 pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     let read = |path: &str| records.file(path);
     let names = names::names(&read, &unpacked_paths(tree, "quest/"));
+    let domains = domains::DomainContext::new(records, tree, &names);
     let mut catalogue = Catalogue::default();
     for kind in Kind::ALL {
         match kind {
+            Kind::Equipment
+            | Kind::JobSkill
+            | Kind::Effect
+            | Kind::Audio
+            | Kind::ShopCraft
+            | Kind::Area
+            | Kind::Achievement => domains.append_kind(kind, &mut catalogue),
             Kind::Event => match events(records, &names) {
                 Ok(events) => catalogue.objects.extend(events),
                 Err(why) => catalogue.unread.push((kind, why)),
@@ -652,134 +723,4 @@ fn events(records: &Records, names: &Names) -> Result<Vec<Object>, String> {
             )
         })
         .collect())
-}
-
-pub(super) fn start_pos_count(root: &TypedClass) -> usize {
-    let TypedClass::Instance { properties, .. } = root else {
-        return 0;
-    };
-    properties
-        .iter()
-        .filter_map(|p| match p {
-            TypedValues::Classes(v) => Some(v),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|l| match l {
-            TypedClass::Instance { properties, .. } => Some(properties),
-            _ => None,
-        })
-        .flatten()
-        .find_map(|sub| match sub {
-            TypedValues::Classes(v) if !v.is_empty() => Some(v.len()),
-            _ => None,
-        })
-        .unwrap_or(0)
-}
-
-pub(super) fn adjoin_summary(sal: &StageAdjoinList) -> (usize, usize, BTreeSet<u32>) {
-    let mut dests = BTreeSet::new();
-    match sal {
-        StageAdjoinList::V4(list) => {
-            for a in &list.adjoins.0 {
-                dests.insert(u32::from(a.destination_stage_no));
-            }
-            (list.adjoins.0.len(), list.jump_positions.0.len(), dests)
-        }
-        StageAdjoinList::V3(list) => {
-            let mut jumps = 0;
-            for a in &list.adjoins.0 {
-                jumps += a.jump_positions.0.len();
-                if let Ok(dest) = u32::try_from(a.destination_stage_no) {
-                    dests.insert(dest);
-                }
-            }
-            (list.adjoins.0.len(), jumps, dests)
-        }
-        StageAdjoinList::Unknown { .. } => (0, 0, dests),
-    }
-}
-
-pub(super) fn append_stage_extras(
-    records: &Records,
-    tree: &Tree,
-    stage_no: u32,
-    files: &mut Vec<File>,
-    details: &mut Vec<String>,
-    links: &mut Vec<ObjectLink>,
-) {
-    let own = format!("stage/st{stage_no:04}/st{stage_no:04}.arc");
-    let mut resolver = records.resolver();
-    if let Some(archives) = &mut resolver.archives {
-        archives.own = Some(&own);
-    }
-    let etc = format!("scr\\st{stage_no:04}\\etc\\st{stage_no:04}");
-    if let Some(k) =
-        ddon_client::deps::ResourceKey::of_class(ddon_client::xfs::StartPos::CLASS, &etc)
-        && let Ok(bytes) = resolver.lookup(&k).bytes
-        && let Ok(ddon_client::xfs::StartPos::V15(g)) =
-            ddon_client::xfs::StartPos::read(&bytes, Layout::Pc)
-    {
-        details.push(format!(
-            "Start positions (rStartPos): {}",
-            start_pos_count(&g.root)
-        ));
-    }
-    if let Some(k) = ddon_client::deps::ResourceKey::of_class(StageAdjoinList::CLASS, &etc) {
-        let lookup = resolver.lookup(&k);
-        let entry = lookup.origin.as_ref().and_then(|o| entry_of(tree, o));
-        if let Ok(bytes) = lookup.bytes
-            && let Ok(sal) = StageAdjoinList::read(&bytes, Layout::Pc)
-        {
-            let (routes, jumps, dests) = adjoin_summary(&sal);
-            details.push(format!(
-                "Stage adjoins (rStageAdjoinList): {routes} routes, {jumps} jumps"
-            ));
-            for dest in dests {
-                links.push(ObjectLink {
-                    kind: Kind::Stage,
-                    id: dest.to_string(),
-                    label: format!("Adjoin Stage st{dest:04}"),
-                });
-            }
-        }
-        if entry.is_some() && !files.iter().any(|f| f.entry == entry) {
-            files.push(File {
-                label: format!("adjoin {k}"),
-                entry,
-            });
-        }
-    }
-    let warps = warp_location_count(records, stage_no);
-    if warps > 0 {
-        details.push(format!("Warp locations (rWarpLocation): {warps}"));
-        for wal in [
-            "ui/03_warp/warpLocationList",
-            "ui/03_warp/lobbyWarpLocationList",
-        ] {
-            if let Some(idx) = files::find_entry(tree, wal, Some(WarpLocation::CLASS)) {
-                files.push(File {
-                    label: format!("warp {wal}.wal"),
-                    entry: Some(idx),
-                });
-            }
-        }
-    }
-}
-
-pub(super) fn warp_location_count(records: &Records, stage_no: u32) -> usize {
-    let Ok(target) = i32::try_from(stage_no) else {
-        return 0;
-    };
-    [
-        "ui/gui_cmn/ui/03_warp/warpLocationList.wal",
-        "ui/uGUIRimWarp/ui/03_warp/lobbyWarpLocationList.wal",
-    ]
-    .iter()
-    .filter_map(|p| records.file(p))
-    .filter_map(|bytes| match WarpLocation::read(&bytes, Layout::Pc).ok()? {
-        WarpLocation::V352(t) => Some(t.records.iter().filter(|r| r.stage_no == target).count()),
-        WarpLocation::Unknown { .. } => None,
-    })
-    .sum()
 }
