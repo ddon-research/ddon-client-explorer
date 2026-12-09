@@ -20,6 +20,7 @@
 //! - [`steer`]: what a frame of mouse and keyboard input does to the 3D tab's camera.
 //! - [`tabs`]: which content tabs a selected file shows.
 //! - [`ui`]: the window drawn.
+//! - [`ux`]: settings, selection history, bounded jobs, banners and shortcuts help.
 //! - [`view3d`]: the 3D tab drawn on the window's graphics device.
 
 pub mod client;
@@ -41,6 +42,7 @@ pub mod steer;
 pub mod tabs;
 pub mod tree;
 pub mod ui;
+pub mod ux;
 mod view2d;
 pub mod view3d;
 mod viewsound;

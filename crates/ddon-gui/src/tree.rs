@@ -245,6 +245,26 @@ pub enum Row {
     },
 }
 
+impl Row {
+    /// The nesting depth of this row.
+    pub const fn depth(&self) -> usize {
+        match self {
+            Self::Folder { depth, .. } | Self::Entry { depth, .. } => *depth,
+        }
+    }
+}
+
+/// The index in `rows` of the immediate parent folder of `rows[at]`, if any.
+pub fn parent_row(rows: &[Row], at: usize) -> Option<usize> {
+    let depth = rows.get(at)?.depth();
+    if depth == 0 {
+        return None;
+    }
+    rows[..at]
+        .iter()
+        .rposition(|row| matches!(row, Row::Folder { depth: d, .. } if *d < depth))
+}
+
 /// What the tree keeps: every part that is set must match.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {

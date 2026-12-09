@@ -5,9 +5,10 @@
 use crate::pick::{self, Choices};
 use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
 use crate::state::{Flat, State};
+use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
-    self, Color32, ColorImage, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
+    self, Color32, ColorImage, Key, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
     TextureOptions, Ui, Vec2, WidgetInfo,
 };
 use std::sync::Arc;
@@ -85,7 +86,7 @@ pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
             return;
         }
         Some(Some(Err(why))) => {
-            ui.label(format!("Refused: {why}"));
+            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
         Some(Some(Ok(picture))) => Arc::clone(picture),
@@ -96,7 +97,7 @@ pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
         Some((_, Err(why))) => {
             let why = why.clone();
             let _ = controls(state, &picture, 0, None, ui);
-            ui.label(format!("Refused: {why}"));
+            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
         None => None,
@@ -121,6 +122,9 @@ pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
     canvas(&mut state.view, &picture, image, &texture, fit, ui);
 }
 
+/// Screen playback frame interval (30 frames per second).
+const SCREEN_FRAME_DT: f32 = 1.0 / 30.0;
+
 /// The level and layer pickers, filtering, channels, glyph boxes, and the zoom's buttons;
 /// whether the image is to fit the canvas.
 fn controls(
@@ -132,9 +136,37 @@ fn controls(
 ) -> bool {
     let mut level = state.view.level;
     let mut fit = false;
+    if matches!(picture, Picture::Screen(_)) && picture.levels() > 1 {
+        if !ui.ctx().text_edit_focused()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Space))
+        {
+            state.view_state.screen_playing = !state.view_state.screen_playing;
+            state.view_state.screen_elapsed = 0.0;
+        }
+        if state.view_state.screen_playing {
+            let dt = ui.input(|input| input.stable_dt);
+            state.view_state.screen_elapsed += dt;
+            if state.view_state.screen_elapsed >= SCREEN_FRAME_DT {
+                state.view_state.screen_elapsed %= SCREEN_FRAME_DT;
+                level = (level + 1) % picture.levels();
+            }
+            ui.ctx().request_repaint();
+        }
+    }
     ui.horizontal(|ui| {
         if matches!(picture, Picture::Screen(_)) {
             let last = picture.levels().saturating_sub(1);
+            if picture.levels() > 1 {
+                let button = if state.view_state.screen_playing {
+                    "Pause"
+                } else {
+                    "Play"
+                };
+                if ui.button(button).clicked() {
+                    state.view_state.screen_playing = !state.view_state.screen_playing;
+                    state.view_state.screen_elapsed = 0.0;
+                }
+            }
             ui.add(egui::Slider::new(&mut level, 0..=last).text("Frame"));
         } else if picture.levels() > 1 {
             let levels = Choices::new((0..picture.levels()).map(|at| at.to_string()).collect());

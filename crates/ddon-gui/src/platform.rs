@@ -1,30 +1,50 @@
-//! The platform: the window's renderer and fonts, the pickers, the client folder's files, the
-//! index cache's place, the audio device and the environment. Nothing below the composition root touches them.
+//! The platform: the window's renderer and fonts, persisted settings, the pickers, the client
+//! folder's files, the index cache's place, the audio device and the environment. Nothing below
+//! the composition root touches them.
 
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
 use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
-use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use ddon_gui::ux::{CancelToken, JobQueue, Settings, WgpuBackend};
+use eframe::egui;
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
 use rodio::buffer::SamplesBuffer;
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The window: wgpu on Direct3D 12 on Windows, the system's fonts behind egui's own so a
-/// message's Japanese text shows.
-pub(crate) fn options() -> eframe::NativeOptions {
-    let wgpu_setup = WgpuSetup::without_display_handle();
-    #[cfg(windows)]
-    let wgpu_setup = {
-        let mut wgpu_setup = wgpu_setup;
-        if let WgpuSetup::CreateNew(create_new) = &mut wgpu_setup {
-            create_new.instance_descriptor.backends = eframe::egui_wgpu::wgpu::Backends::DX12;
-        }
-        wgpu_setup
-    };
+/// The window: wgpu with the configured backend, geometry from `settings`, and the system's
+/// fonts behind egui's own so Japanese text shows.
+pub(crate) fn options(settings: &Settings) -> eframe::NativeOptions {
+    let mut wgpu_setup = WgpuSetup::without_display_handle();
+    if let WgpuSetup::CreateNew(create_new) = &mut wgpu_setup {
+        create_new.instance_descriptor.backends = match settings.wgpu_backend {
+            WgpuBackend::Auto => {
+                #[cfg(windows)]
+                {
+                    wgpu::Backends::DX12 | wgpu::Backends::VULKAN
+                }
+                #[cfg(not(windows))]
+                {
+                    wgpu::Backends::PRIMARY
+                }
+            }
+            WgpuBackend::Dx12 => wgpu::Backends::DX12,
+            WgpuBackend::Vulkan => wgpu::Backends::VULKAN,
+        };
+    }
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([settings.window.width, settings.window.height]);
+    if let (Some(x), Some(y)) = (settings.window.x, settings.window.y) {
+        viewport = viewport.with_position([x, y]);
+    }
+    if settings.window.maximized {
+        viewport = viewport.with_maximized(true);
+    }
     eframe::NativeOptions {
+        viewport,
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: WgpuConfiguration {
             wgpu_setup,
@@ -35,6 +55,39 @@ pub(crate) fn options() -> eframe::NativeOptions {
     }
 }
 
+/// Loads persisted settings from the user's local application data, falling back to defaults.
+pub(crate) fn load_settings() -> Settings {
+    let Some(path) = settings_path() else {
+        return Settings::default();
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Settings::default();
+    };
+    Settings::from_json(&text).unwrap_or_default()
+}
+
+/// Persists `settings` to the user's local application data.
+pub(crate) fn save_settings(settings: &Settings) {
+    let Some(path) = settings_path() else {
+        return;
+    };
+    let Ok(json) = settings.to_json() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, json);
+}
+
+fn settings_path() -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+        .or_else(|| std::env::var_os("XDG_CACHE_HOME"))
+        .map(PathBuf::from)?;
+    Some(base.join("ddon-client-explorer").join("settings.json"))
+}
+
 /// The client folder `DDON_CLIENT_DIR` names, opened at start; `None` without one.
 pub(crate) fn client_from_env() -> Option<Client> {
     match ClientFolder::from_env() {
@@ -43,38 +96,56 @@ pub(crate) fn client_from_env() -> Option<Client> {
     }
 }
 
-/// Picks what `request` asks for and opens it, the picker and the reads on a thread of
-/// their own.
-pub(crate) fn pick(request: Request, opener: Opener) {
-    std::thread::spawn(move || {
-        let picked = match request {
-            Request::OpenFolder => rfd::FileDialog::new()
-                .set_title("Open a client folder")
-                .pick_folder(),
-            Request::OpenArchive => rfd::FileDialog::new()
-                .set_title("Open an archive")
-                .add_filter("Archive", &["arc"])
-                .pick_file(),
-            Request::OpenTranslation => {
-                if let Some(path) = rfd::FileDialog::new()
-                    .set_title("Open a translation")
-                    .add_filter("Translation CSV", &["csv"])
-                    .pick_file()
-                {
-                    translate(&path, &opener);
-                }
-                return;
-            }
-        };
-        if let Some(path) = picked {
-            open(&path, &opener);
+/// Picks or opens what `request` asks for on the bounded picker or worker queue.
+pub(crate) fn pick(request: Request, opener: Opener, queue: &JobQueue, picker: &JobQueue) {
+    match request {
+        Request::OpenPath(path) => {
+            open_path(PathBuf::from(path), opener, queue);
         }
-    });
+        Request::OpenFolder | Request::OpenArchive | Request::OpenTranslation => {
+            picker.submit(
+                CancelToken::new(),
+                Box::new(move || {
+                    let picked = match request {
+                        Request::OpenFolder => rfd::FileDialog::new()
+                            .set_title("Open a client folder")
+                            .pick_folder(),
+                        Request::OpenArchive => rfd::FileDialog::new()
+                            .set_title("Open an archive")
+                            .add_filter("Archive", &["arc"])
+                            .pick_file(),
+                        Request::OpenTranslation => {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .set_title("Open a translation")
+                                .add_filter("Translation CSV", &["csv"])
+                                .pick_file()
+                            {
+                                translate(&path, &opener);
+                            }
+                            return;
+                        }
+                        Request::OpenPath(_) => return,
+                    };
+                    if let Some(path) = picked {
+                        open(&path, &opener);
+                    }
+                }),
+            );
+        }
+    }
 }
 
-/// Opens the folder or archive dropped at `path`, on a thread of its own.
-pub(crate) fn open_path(path: PathBuf, opener: Opener) {
-    std::thread::spawn(move || open(&path, &opener));
+/// Opens the folder or archive at `path` on the bounded worker queue.
+pub(crate) fn open_path(path: PathBuf, opener: Opener, queue: &JobQueue) {
+    queue.submit(CancelToken::new(), Box::new(move || open(&path, &opener)));
+}
+
+/// Loads the translation CSV at `path` on the bounded worker queue.
+pub(crate) fn load_translation(path: PathBuf, opener: Opener, queue: &JobQueue) {
+    queue.submit(
+        CancelToken::new(),
+        Box::new(move || translate(&path, &opener)),
+    );
 }
 
 /// Names the window's messages with the translation CSV at `path`.
@@ -93,16 +164,35 @@ fn translate(path: &Path, opener: &Opener) {
 fn open(path: &Path, opener: &Opener) {
     if path.is_dir() {
         let resolved = ClientFolder::resolve(Some(path.as_os_str().to_owned()), Path::is_dir);
-        if let ClientFolder::Available(dirs) = resolved {
-            opener.open(folder(&dirs));
+        match resolved {
+            ClientFolder::Available(dirs) => opener.open(folder(&dirs)),
+            ClientFolder::Unavailable(why) => {
+                opener.fail(format!("{}: {why}", path.display()));
+            }
         }
+        return;
+    }
+    if !path.exists() {
+        opener.fail(format!("{}: path does not exist", path.display()));
+        return;
+    }
+    if path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| !ext.eq_ignore_ascii_case("arc"))
+    {
+        opener.fail(format!(
+            "{}: expected a client folder or .arc archive",
+            path.display()
+        ));
         return;
     }
     let name = path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    if let Ok(bytes) = std::fs::read(path) {
-        opener.open(Client::archive(&name, bytes));
+    match std::fs::read(path) {
+        Ok(bytes) => opener.open(Client::archive(&name, bytes)),
+        Err(error) => opener.fail(format!("{}: {error}", path.display())),
     }
 }
 
