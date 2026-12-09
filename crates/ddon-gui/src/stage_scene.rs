@@ -23,6 +23,8 @@ use ddon_render::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use ddon_render::{Bounds, Scene};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 mod images;
 
@@ -31,6 +33,26 @@ pub use images::{STAGE_IMAGE_SIDE, fit_images, fitted};
 
 /// The stage's frame: its centimetres scaled to metres.
 pub const FRAME: f32 = 0.01;
+
+/// A stage file's built scene and the precomputed hashes of its images.
+#[derive(Debug, Clone)]
+pub struct BuiltScene {
+    /// The scene.
+    pub scene: Arc<Scene>,
+    /// One content hash per image in `scene.images`, for stage image deduplication.
+    pub image_hashes: Vec<u64>,
+}
+
+impl BuiltScene {
+    /// Wraps `scene` and precomputes its image content hashes once.
+    pub fn new(scene: Arc<Scene>) -> Self {
+        let image_hashes = images::image_hashes(&scene);
+        Self {
+            scene,
+            image_hashes,
+        }
+    }
+}
 
 /// One file the stage draws, and its scene once built.
 #[derive(Debug, Clone)]
@@ -43,9 +65,59 @@ pub struct StageFile {
     pub entry: Option<usize>,
     /// Its scene, once built, or why it was refused.
     pub built: Option<Result<Arc<Scene>, String>>,
+    /// Cached image hashes for `built`, valid when `hashed_scene` matches `Arc::as_ptr`.
+    image_hashes: Vec<u64>,
+    hashed_scene: usize,
 }
 
 impl StageFile {
+    /// An unbuilt stage file.
+    pub const fn new(layer: Layer, key: ResourceKey, entry: Option<usize>) -> Self {
+        Self {
+            layer,
+            key,
+            entry,
+            built: None,
+            image_hashes: Vec::new(),
+            hashed_scene: 0,
+        }
+    }
+
+    /// A stage file with a pre-built scene and precomputed image hashes.
+    pub fn with_scene(
+        layer: Layer,
+        key: ResourceKey,
+        entry: Option<usize>,
+        scene: Arc<Scene>,
+    ) -> Self {
+        let mut file = Self::new(layer, key, entry);
+        file.set_built(Ok(BuiltScene::new(scene)));
+        file
+    }
+
+    /// Stores `built` and its precomputed image hashes on the file.
+    pub fn set_built(&mut self, built: Result<BuiltScene, String>) {
+        match built {
+            Ok(built) => {
+                self.hashed_scene = Arc::as_ptr(&built.scene).addr();
+                self.image_hashes = built.image_hashes;
+                self.built = Some(Ok(built.scene));
+            }
+            Err(why) => {
+                self.hashed_scene = 0;
+                self.image_hashes.clear();
+                self.built = Some(Err(why));
+            }
+        }
+    }
+
+    /// Cached image hashes for `scene`, if `scene` matches the allocation last hashed.
+    fn cached_image_hashes(&self, scene: &Arc<Scene>) -> Option<&[u64]> {
+        (self.hashed_scene == Arc::as_ptr(scene).addr()
+            && self.image_hashes.len() == scene.images.len())
+        .then_some(self.image_hashes.as_slice())
+    }
+
     /// The box holding its scene's vertices, once built.
     fn bounds(&self) -> Option<Bounds> {
         match &self.built {
@@ -119,12 +191,7 @@ pub fn plan(
     for ((layer, key), drawn) in planned.drawn {
         let file = files.len();
         let entry = objects::entry_of(tree, &resolver.locate(&key));
-        files.push(StageFile {
-            layer,
-            key,
-            entry,
-            built: None,
-        });
+        files.push(StageFile::new(layer, key, entry));
         for instance in drawn.instances {
             let extras = instance.extras.as_ref();
             placed.push(Placed {
@@ -234,6 +301,121 @@ pub fn build(
     }
 }
 
+/// Builds `files` in parallel using bounded scoped worker threads, reporting each built scene
+/// via `on_built` and periodic UI wakeups via `on_progress`.
+pub(crate) fn build_batch(
+    files: &[(usize, StageFile)],
+    records: &Records,
+    own: &str,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    on_built: &(dyn Fn(usize, Result<BuiltScene, String>) + Sync),
+    on_progress: &(dyn Fn() + Sync),
+) {
+    if files.is_empty() || cancelled() {
+        return;
+    }
+    let effect = model3d::effect(records).ok();
+    if files.len() == 1 {
+        let (at, file) = &files[0];
+        let built =
+            build(records, own, effect.as_ref(), file).map(|s| BuiltScene::new(Arc::new(s)));
+        on_built(*at, built);
+        return;
+    }
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(files.len())
+        .min(8);
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                while !cancelled() {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((at, file)) = files.get(index) else {
+                        break;
+                    };
+                    let built = build(records, own, effect.as_ref(), file)
+                        .map(|s| BuiltScene::new(Arc::new(s)));
+                    on_built(*at, built);
+                    let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
+                    if finished == 1 || finished.is_multiple_of(8) {
+                        on_progress();
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// Whether a debounced stage combine should run now instead of waiting for more files.
+pub(crate) fn debounced_ready(
+    plan: &StagePlan,
+    showing: &Showing,
+    has_mesh: bool,
+    last_combine: Option<Instant>,
+    interval: Duration,
+) -> bool {
+    let has_shown_pending = plan
+        .files
+        .iter()
+        .any(|file| showing.layers.contains(&file.layer) && file.built.is_none());
+    let has_shown_built = plan
+        .files
+        .iter()
+        .any(|file| showing.layers.contains(&file.layer) && matches!(&file.built, Some(Ok(_))));
+    let elapsed = last_combine.is_none_or(|last| last.elapsed() >= interval);
+    !has_shown_pending || (!has_mesh && has_shown_built) || elapsed
+}
+
+/// An empty stage plan used for NPC, enemy, and equipment 3D previews.
+pub(crate) fn preview_plan(
+    number: u32,
+    own: String,
+    layouts: Vec<String>,
+    lines: Vec<String>,
+    completeness: String,
+) -> StagePlan {
+    StagePlan {
+        number,
+        own,
+        files: Vec::new(),
+        placed: Vec::new(),
+        layouts,
+        lines,
+        completeness,
+    }
+}
+
+/// Collects unbuilt files for `showing` layers plus `Layer::ScrollCollision` not yet in `asked`.
+pub(crate) fn pending_layer_files(
+    plan: &StagePlan,
+    showing: &Showing,
+    asked: &mut BTreeSet<Layer>,
+) -> Vec<Vec<(usize, StageFile)>> {
+    let wanted: BTreeSet<Layer> = showing
+        .layers
+        .iter()
+        .copied()
+        .chain([Layer::ScrollCollision])
+        .filter(|layer| !asked.contains(layer))
+        .collect();
+    let mut jobs = Vec::with_capacity(wanted.len());
+    for layer in wanted {
+        asked.insert(layer);
+        let files: Vec<(usize, StageFile)> = plan
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(_, file)| file.layer == layer && file.built.is_none())
+            .map(|(at, file)| (at, file.clone()))
+            .collect();
+        jobs.push(files);
+    }
+    jobs
+}
+
 /// What the 3D tab shows of a stage: the layers drawn, and the one layout whose objects are
 /// drawn, every layout's with none.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,10 +506,17 @@ pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
         // added already is shared.
         let materials = *first[placed.file].get_or_insert_with(|| {
             let materials = scene.materials.len();
+            let cached = file.cached_image_hashes(part);
             let shared: Vec<usize> = part
                 .images
                 .iter()
-                .map(|image| images.add(&mut scene, image))
+                .enumerate()
+                .map(
+                    |(at, image)| match cached.and_then(|hashes| hashes.get(at).copied()) {
+                        Some(hash) => images.add_with_hash(&mut scene, image, hash),
+                        None => images.add(&mut scene, image),
+                    },
+                )
                 .collect();
             scene
                 .materials

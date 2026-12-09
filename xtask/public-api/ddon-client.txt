@@ -610,6 +610,7 @@ pub ddon_client::index::Held::Loose(alloc::string::String)
 pub ddon_client::index::Held::Record(ddon_client::index::Holder)
 pub struct ddon_client::index::ArchiveIndex
 impl ddon_client::index::ArchiveIndex
+pub fn ddon_client::index::ArchiveIndex::archive_count(&self) -> usize
 pub fn ddon_client::index::ArchiveIndex::archive_of(&self, &ddon_client::index::Holder) -> &str
 pub fn ddon_client::index::ArchiveIndex::archive_source(&self, &ddon_client::index::Holder) -> core::option::Option<&ddon_client_api::SourceName>
 pub fn ddon_client::index::ArchiveIndex::archives(&self) -> alloc::vec::Vec<&str>

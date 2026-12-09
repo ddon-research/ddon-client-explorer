@@ -135,6 +135,7 @@ pub struct ArchiveIndex {
     collisions: Vec<KeyCollision>,
     unindexed: Vec<Unindexed>,
     id_lists: usize,
+    record_count: usize,
 }
 
 impl ArchiveIndex {
@@ -200,6 +201,7 @@ impl ArchiveIndex {
             collisions: Vec::new(),
             unindexed: Vec::new(),
             id_lists: 0,
+            record_count: 0,
         }
     }
 
@@ -227,6 +229,7 @@ impl ArchiveIndex {
         let archive = self.archives.len();
         self.archives.push(Indexed { source, ciphering });
         for (record, info) in records.enumerate() {
+            self.record_count += 1;
             let holder = Holder {
                 archive,
                 record,
@@ -288,6 +291,11 @@ impl ArchiveIndex {
             .collect()
     }
 
+    /// How many archives the index holds.
+    pub fn archive_count(&self) -> usize {
+        self.archives.len()
+    }
+
     /// The loose files beside the archives, by their names under the native folder, sorted.
     pub fn loose(&self) -> &[String] {
         &self.loose
@@ -309,7 +317,7 @@ impl ArchiveIndex {
 
     /// How many records the index holds.
     pub fn records(&self) -> usize {
-        self.by_path.values().map(Vec::len).sum()
+        self.record_count
     }
 
     /// How many ARCS files the folder holds, which name no entry.

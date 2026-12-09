@@ -65,6 +65,18 @@ fn halved(image: &Image) -> Option<Image> {
     })
 }
 
+/// Content hash for `image`, used to deduplicate identical pixel buffers across stage files.
+pub(super) fn hash_image(image: &Image) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (image.width, image.height, &image.pixels).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Precomputed content hashes for every image in `scene`.
+pub(super) fn image_hashes(scene: &Scene) -> Vec<u64> {
+    scene.images.iter().map(hash_image).collect()
+}
+
 /// The images added to a stage's scene, by their pixels' hash, so an image two files hold is
 /// added once.
 #[derive(Default)]
@@ -77,9 +89,17 @@ pub(super) struct Images<'a> {
 impl<'a> Images<'a> {
     /// The place in `scene`'s images of `image`, added where no image of the same pixels is.
     pub(super) fn add(&mut self, scene: &mut Scene, image: &'a Image) -> usize {
-        let mut hasher = DefaultHasher::new();
-        (image.width, image.height, &image.pixels).hash(&mut hasher);
-        let found = self.seen.entry(hasher.finish()).or_default();
+        self.add_with_hash(scene, image, hash_image(image))
+    }
+
+    /// The place in `scene`'s images of `image`, using a precomputed `hash`.
+    pub(super) fn add_with_hash(
+        &mut self,
+        scene: &mut Scene,
+        image: &'a Image,
+        hash: u64,
+    ) -> usize {
+        let found = self.seen.entry(hash).or_default();
         if let Some((_, at)) = found.iter().find(|(seen, _)| *seen == image) {
             self.shared += 1;
             return *at;

@@ -218,3 +218,101 @@ fn the_hex_tab_pages_and_a_dependency_expands() {
     harness.run();
     assert_eq!(harness.query_all_by_label_contains("+ ").count(), 1);
 }
+
+fn step_until(
+    state: &mut ddon_gui::state::State,
+    queue: &std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<ddon_gui::state::Job>>>,
+    stop: impl Fn(&ddon_gui::state::State) -> bool,
+) {
+    for _ in 0..32 {
+        let Some(job) = queue.lock().expect("lock").pop_front() else {
+            break;
+        };
+        job();
+        state.receive();
+        if stop(state) {
+            break;
+        }
+    }
+}
+
+#[test]
+fn combine_stage_debounces_while_shown_layers_remain_pending() {
+    use crate::common::{client_of, no_repaint, stage_client};
+    use ddon_client::deps::ResourceKey;
+    use ddon_export::stage::Layer;
+    use ddon_gui::stage_scene::StageFile;
+    use ddon_gui::state::{Job, State};
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    let queue: Arc<Mutex<VecDeque<Job>>> = Arc::new(Mutex::new(VecDeque::new()));
+    let q_spawn = Arc::clone(&queue);
+    let spawn = Arc::new(move |job: Job| q_spawn.lock().expect("lock").push_back(job));
+    let mut state = State::new(spawn, no_repaint()).expect("keys");
+    state.open(client_of(
+        Arc::new(stage_client().source()),
+        VersionList::Absent,
+        None,
+    ));
+    step_until(&mut state, &queue, |s| s.game.catalogue.is_some());
+    let stage_pos = state
+        .game
+        .catalogue
+        .as_ref()
+        .expect("catalogue")
+        .objects
+        .iter()
+        .position(|o| o.kind == ddon_gui::objects::Kind::Stage)
+        .expect("stage");
+    state.choose(stage_pos);
+    step_until(&mut state, &queue, |s| s.game.stage.is_some());
+
+    let pop = |label| queue.lock().expect("lock").pop_front().expect(label);
+    let (scenery, objects, ground, initial) = (pop("s"), pop("o"), pop("g"), pop("init"));
+    assert!(queue.lock().expect("lock").is_empty());
+
+    let extra = StageFile::new(
+        Layer::Objects,
+        ResourceKey::Path {
+            type_id: 0,
+            path: "extra".to_owned(),
+        },
+        None,
+    );
+    state
+        .game
+        .stage
+        .as_mut()
+        .expect("stage")
+        .plan
+        .files
+        .push(extra);
+
+    initial();
+    scenery();
+    state.receive();
+    pop("first mesh")();
+    state.receive();
+    assert!(matches!(
+        state.game.stage.as_ref().expect("stage").mesh,
+        Some(Ok(_))
+    ));
+
+    objects();
+    state.receive();
+    assert!(
+        queue.lock().expect("lock").is_empty(),
+        "intermediate combine debounced"
+    );
+
+    state.show_layout(0);
+    state.receive();
+    pop("show_layout immediate")();
+    state.receive();
+
+    ground();
+    state.receive();
+    pop("ground immediate")();
+    state.receive();
+}

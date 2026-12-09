@@ -84,3 +84,90 @@ fn every_folder_opens_for_a_filter() {
     let rows = tree.rows(&all, &Folders::AllOpen);
     assert_eq!(rows.len(), 4 + 4, "four folders and four records");
 }
+
+#[test]
+fn tree_of_matches_tree_entries_order_and_skipped_counts() {
+    use ddon_client::dti::type_id_of_class;
+    use ddon_client::index::SourceName;
+    use ddon_client::source::MemorySource;
+    use ddon_client::{BuildNumber, ClientBuild, Platform};
+    use ddon_client_test::fixture::archive::{ArchiveEntry, archive_of, texture};
+
+    let tex_id = type_id_of_class("rTexture").expect("rTexture");
+    let arc_a = archive_of(&[
+        ArchiveEntry {
+            path: "obj\\Same",
+            class: "rTexture",
+            bytes: texture(),
+        },
+        ArchiveEntry {
+            path: "obj\\same",
+            class: "rTexture",
+            bytes: texture(),
+        },
+        ArchiveEntry {
+            path: "obj\\skip_arc",
+            class: "rArchive",
+            bytes: vec![0; 4],
+        },
+        ArchiveEntry {
+            path: "obj\\skip_arc_2",
+            class: "rArchive",
+            bytes: vec![0; 4],
+        },
+    ]);
+    let arc_b = archive_of(&[
+        ArchiveEntry {
+            path: "obj\\same",
+            class: "rTexture",
+            bytes: texture(),
+        },
+        ArchiveEntry {
+            path: "obj\\Alpha",
+            class: "rTexture",
+            bytes: texture(),
+        },
+    ]);
+    let build = ClientBuild {
+        platform: Platform::Pc,
+        number: BuildNumber::new(2_030_004),
+    };
+    let source = MemorySource::new(
+        build,
+        [
+            (SourceName::Archive("a.arc".to_owned()), arc_a),
+            (SourceName::Archive("b.arc".to_owned()), arc_b),
+            (SourceName::Loose("loose/extra.tex".to_owned()), texture()),
+        ],
+    );
+    let cipher = Cipher::pc().expect("cipher");
+    let index = source.index(&cipher);
+    let tree = Tree::of(&index);
+    let raw = index.tree_entries();
+
+    assert_eq!(tree.archives, ["a.arc", "b.arc"]);
+    assert_eq!(tree.skipped, raw.skipped);
+    assert_eq!(tree.entries.len(), raw.kept.len() + 1);
+    assert_eq!(
+        tree.entries
+            .iter()
+            .map(|e| (&e.path, e.extension.as_str(), e.archive))
+            .collect::<Vec<_>>(),
+        [
+            (&"loose\\extra".to_owned(), "tex", None),
+            (&"obj\\Alpha".to_owned(), "tex", Some(1)),
+            (&"obj\\Same".to_owned(), "tex", Some(0)),
+            (&"obj\\same".to_owned(), "tex", Some(0)),
+            (&"obj\\same".to_owned(), "tex", Some(1)),
+        ]
+    );
+    for holder in raw.kept {
+        let archive = index.archive_of(holder);
+        let at = tree
+            .record(archive, holder.record)
+            .expect("record lookup finds kept entry");
+        assert_eq!(tree.entries[at].type_id, tex_id);
+    }
+    let loose_at = tree.loose("loose/extra.tex").expect("loose lookup");
+    assert_eq!(tree.entries[loose_at].archive, None);
+}

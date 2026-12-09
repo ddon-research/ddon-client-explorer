@@ -241,10 +241,7 @@ fn build(
     cipher: &Cipher,
     cache: TableCache,
 ) -> ddon_client::index::CachedBuild {
-    let stamped: Vec<_> = names
-        .iter()
-        .filter_map(|name| Some((name.clone(), client.source.stamp(name)?)))
-        .collect();
+    let stamped = client.source.stamps(names);
     ArchiveIndex::build_cached(
         client.source.as_ref(),
         &stamped,

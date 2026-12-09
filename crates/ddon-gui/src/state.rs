@@ -72,7 +72,7 @@ pub enum Message {
     /// What the stage chosen draws.
     StagePlanned(u64, Result<Box<StagePlan>, String>),
     /// One file of the stage chosen, by its place in the plan, built.
-    StageBuilt(u64, usize, Result<Arc<ddon_render::Scene>, String>),
+    StageBuilt(u64, usize, Result<crate::stage_scene::BuiltScene, String>),
     /// The stage's mesh, combined from the places shown.
     StageMesh(u64, Result<Arc<Mesh>, String>),
     /// What the map chosen draws.

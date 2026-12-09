@@ -41,7 +41,7 @@ fn status_counts_and_cache(state: &State, ui: &mut Ui) {
         ui.label(format!(
             "{} records in {} archives",
             records.index.records(),
-            records.index.archives().len()
+            records.index.archive_count()
         ));
     }
     if let Some(cache) = &state.cache {
