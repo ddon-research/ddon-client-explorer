@@ -2,22 +2,26 @@
 
 use super::Renderer;
 use crate::RenderError;
-use crate::plan::{ImagePlan, SurfacePlan, edges_bytes};
+use crate::plan::{FRAME_BYTES, ImageKind, ImagePlan, SURFACE_BYTES, SurfacePlan, edges_bytes};
 use crate::scene::{Image, Material, Sampler, Wrap};
-use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureView};
+use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureFormat, TextureView};
 
 impl Renderer {
-    /// `image` as a sampled sRGB texture with its mips; `None` for one of no pixels, past the
-    /// device's largest texture, or whose pixels do not fill it.
-    pub(super) fn texture(&self, image: &Image) -> Option<TextureView> {
+    /// `image` as a sampled texture with its mips in `kind`'s color space; `None` for one of
+    /// no pixels, past the device's largest texture, or whose pixels do not fill it.
+    pub(super) fn texture(&self, image: &Image, kind: ImageKind) -> Option<TextureView> {
         let plan = ImagePlan::build(image, self.device.limits().max_texture_dimension_2d)?;
+        let format = match kind {
+            ImageKind::ColorSrgb => super::COLOR,
+            ImageKind::DataLinear => TextureFormat::Rgba8Unorm,
+        };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ddon-render image"),
             size: extent(plan.width, plan.height),
             mip_level_count: plan.mip_count,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: super::COLOR,
+            format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -52,16 +56,42 @@ impl Renderer {
             return Ok(view);
         }
         let view = self
-            .texture(&Image {
-                width: 1,
-                height: 1,
-                pixels: vec![u8::MAX; 4],
-            })
+            .texture(
+                &Image {
+                    width: 1,
+                    height: 1,
+                    pixels: vec![u8::MAX; 4],
+                },
+                ImageKind::ColorSrgb,
+            )
             .ok_or_else(|| RenderError::Device("a one-pixel texture was refused".to_owned()))?;
         let _ = self.white.set(view);
         self.white
             .get()
             .ok_or_else(|| RenderError::Device("a one-pixel texture was refused".to_owned()))
+    }
+
+    /// A one-pixel flat tangent-space normal `[128, 128, 255, 255]`, cached on the renderer.
+    fn flat_normal_view(&self) -> Result<&TextureView, RenderError> {
+        if let Some(view) = self.flat_normal.get() {
+            return Ok(view);
+        }
+        let view = self
+            .texture(
+                &Image {
+                    width: 1,
+                    height: 1,
+                    pixels: vec![128, 128, 255, 255],
+                },
+                ImageKind::DataLinear,
+            )
+            .ok_or_else(|| {
+                RenderError::Device("a one-pixel normal texture was refused".to_owned())
+            })?;
+        let _ = self.flat_normal.set(view);
+        self.flat_normal
+            .get()
+            .ok_or_else(|| RenderError::Device("a one-pixel normal texture was refused".to_owned()))
     }
 
     /// The bind group for each material in `materials`, sharing one packed uniform buffer and
@@ -85,47 +115,101 @@ impl Renderer {
         } else {
             None
         };
+        let flat_normal = if plan.needs_normal_fallback {
+            Some(self.flat_normal_view()?)
+        } else {
+            None
+        };
         let uniform_buffer = self.buffer_aligned(&plan.uniform_bytes, BufferUsages::UNIFORM);
-        let uniform_size = wgpu::BufferSize::new(64);
+        let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(96));
         plan.surfaces
             .iter()
             .map(|binding| {
-                let tex_view = binding
-                    .image
-                    .and_then(|idx| textures.get(idx).and_then(Option::as_ref))
-                    .or(white)
-                    .ok_or_else(|| {
-                        RenderError::Device("a one-pixel texture was refused".to_owned())
-                    })?;
-                let sampler = self.sampler(binding.sampler, binding.sampler_slot);
-                Ok(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("ddon-render material"),
-                    layout: &self.surface_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                                buffer: &uniform_buffer,
-                                offset: binding.uniform_offset,
-                                size: uniform_size,
-                            }),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(tex_view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::Sampler(sampler),
-                        },
-                    ],
-                }))
+                self.surface_bind_group(
+                    binding,
+                    &uniform_buffer,
+                    uniform_size,
+                    textures,
+                    white,
+                    flat_normal,
+                )
             })
             .collect()
     }
 
-    /// The bind group for the pre-packed 80-byte frame uniform buffer.
-    pub(super) fn frame(&self, bytes: &[u8; 80]) -> BindGroup {
+    fn surface_bind_group(
+        &self,
+        binding: &crate::plan::SurfaceBinding,
+        uniform_buffer: &Buffer,
+        uniform_size: Option<wgpu::BufferSize>,
+        textures: &[Option<TextureView>],
+        white: Option<&TextureView>,
+        flat_normal: Option<&TextureView>,
+    ) -> Result<BindGroup, RenderError> {
+        let base_view = resolve_view(textures, binding.image, white, "texture")?;
+        let normal_view = resolve_view(
+            textures,
+            binding.normal_image,
+            flat_normal,
+            "normal texture",
+        )?;
+        let spec_view = resolve_view(textures, binding.specular_image, white, "texture")?;
+        let emissive_view = resolve_view(textures, binding.emissive_image, white, "texture")?;
+        let base_sampler = self.sampler(binding.sampler, binding.sampler_slot);
+        let normal_sampler = self.sampler(binding.normal_sampler, binding.normal_sampler_slot);
+        let spec_sampler = self.sampler(binding.specular_sampler, binding.specular_sampler_slot);
+        let emissive_sampler =
+            self.sampler(binding.emissive_sampler, binding.emissive_sampler_slot);
+        Ok(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ddon-render material"),
+            layout: &self.surface_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: uniform_buffer,
+                        offset: binding.uniform_offset,
+                        size: uniform_size,
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(base_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(base_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(normal_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(normal_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(spec_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::Sampler(spec_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(emissive_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::Sampler(emissive_sampler),
+                },
+            ],
+        }))
+    }
+
+    /// The bind group for the pre-packed 96-byte frame uniform buffer.
+    pub(super) fn frame(&self, bytes: &[u8; FRAME_BYTES]) -> BindGroup {
         let buffer = self.buffer_aligned(bytes, BufferUsages::UNIFORM);
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ddon-render frame"),
@@ -212,6 +296,18 @@ impl Renderer {
             view_formats: &[],
         })
     }
+}
+
+fn resolve_view<'a>(
+    textures: &'a [Option<TextureView>],
+    image: Option<usize>,
+    fallback: Option<&'a TextureView>,
+    what: &str,
+) -> Result<&'a TextureView, RenderError> {
+    image
+        .and_then(|idx| textures.get(idx).and_then(Option::as_ref))
+        .or(fallback)
+        .ok_or_else(|| RenderError::Device(format!("a one-pixel {what} was refused")))
 }
 
 fn address(wrap: Wrap) -> wgpu::AddressMode {

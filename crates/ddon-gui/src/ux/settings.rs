@@ -5,7 +5,7 @@
 use crate::picture::{Channels, Filtering, View};
 use crate::tabs;
 use crate::ui::Pane;
-use ddon_render::{Fill, Look, Shading};
+use ddon_render::{Fill, Look, Shading, ShadowProxies};
 use eframe::egui::ThemePreference;
 use egui_dock::{DockState, Node, NodeIndex, TabIndex};
 use serde::{Deserialize, Serialize};
@@ -222,37 +222,112 @@ impl View2dSettings {
     }
 }
 
+/// Persisted surface shading mode for the 3D viewer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShadingMode {
+    /// Raw material and vertex colours without lighting.
+    Unlit,
+    /// Fixed key light + flat ambient.
+    Lit,
+    /// Tangent-space normal mapping, specular, hemisphere ambient, and emissive.
+    Shaded,
+    /// Surface normals as RGB colours.
+    Normals,
+}
+
+impl From<Shading> for ShadingMode {
+    fn from(shading: Shading) -> Self {
+        match shading {
+            Shading::Unlit => Self::Unlit,
+            Shading::Lit => Self::Lit,
+            Shading::Shaded => Self::Shaded,
+            Shading::Normals => Self::Normals,
+        }
+    }
+}
+
+impl From<ShadingMode> for Shading {
+    fn from(mode: ShadingMode) -> Self {
+        match mode {
+            ShadingMode::Unlit => Self::Unlit,
+            ShadingMode::Lit => Self::Lit,
+            ShadingMode::Shaded => Self::Shaded,
+            ShadingMode::Normals => Self::Normals,
+        }
+    }
+}
+
 /// Persisted 3D look preferences.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look3dSettings {
     /// Draw wireframe edges rather than filled faces.
     pub wireframe: bool,
-    /// Shade by surface normals rather than lit materials.
+    /// Legacy normal-shading flag; used only when `shading` is `None`.
     pub normal_shading: bool,
+    /// Surface shading mode; when `None`, falls back to `normal_shading`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading: Option<ShadingMode>,
+    /// Show helper and shadow-proxy primitives.
+    #[serde(default)]
+    pub show_helpers: bool,
+}
+
+impl Default for Look3dSettings {
+    fn default() -> Self {
+        Self {
+            wireframe: false,
+            normal_shading: false,
+            shading: Some(ShadingMode::Shaded),
+            show_helpers: false,
+        }
+    }
 }
 
 impl Look3dSettings {
     /// Captures preferences from a live 3D [`Look`].
     pub const fn from_look(look: Look) -> Self {
+        let shading = match look.shading {
+            Shading::Unlit => ShadingMode::Unlit,
+            Shading::Lit => ShadingMode::Lit,
+            Shading::Shaded => ShadingMode::Shaded,
+            Shading::Normals => ShadingMode::Normals,
+        };
         Self {
             wireframe: matches!(look.fill, Fill::Edges),
             normal_shading: matches!(look.shading, Shading::Normals),
+            shading: Some(shading),
+            show_helpers: matches!(look.proxies, ShadowProxies::Show),
         }
     }
 
     /// Converts into a live 3D [`Look`].
     pub const fn to_look(self) -> Look {
+        let shading = match self.shading {
+            Some(ShadingMode::Unlit) => Shading::Unlit,
+            Some(ShadingMode::Lit) => Shading::Lit,
+            Some(ShadingMode::Shaded) => Shading::Shaded,
+            Some(ShadingMode::Normals) => Shading::Normals,
+            None => {
+                if self.normal_shading {
+                    Shading::Normals
+                } else {
+                    Shading::Lit
+                }
+            }
+        };
         Look {
             fill: if self.wireframe {
                 Fill::Edges
             } else {
                 Fill::Faces
             },
-            shading: if self.normal_shading {
-                Shading::Normals
+            shading,
+            proxies: if self.show_helpers {
+                ShadowProxies::Show
             } else {
-                Shading::Lit
+                ShadowProxies::Hide
             },
         }
     }

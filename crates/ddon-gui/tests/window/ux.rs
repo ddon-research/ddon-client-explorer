@@ -153,6 +153,7 @@ fn settings_json_round_trip_and_clamping() {
         look_3d: Look3dSettings {
             wireframe: true,
             normal_shading: true,
+            ..Look3dSettings::default()
         },
         theme: ThemeMode::Dark,
         ui_scale: 1.25,
@@ -203,6 +204,8 @@ fn explorer_with_settings_injects_and_snapshots_session_state() {
         look_3d: Look3dSettings {
             wireframe: true,
             normal_shading: false,
+            shading: None,
+            show_helpers: false,
         },
         theme: ThemeMode::Light,
         ui_scale: 1.25,

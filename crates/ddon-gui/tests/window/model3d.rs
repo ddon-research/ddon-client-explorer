@@ -18,7 +18,7 @@ use ddon_gui::state::{Asked, State};
 use ddon_gui::ui::Explorer;
 use ddon_gui::view3d::Drawing;
 use ddon_render::glam::Vec3;
-use ddon_render::{Bounds, Fill, Projection, Renderer, Shading, View};
+use ddon_render::{Bounds, Fill, Renderer, Shading, View};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{Event, Key, Modifiers, PointerButton};
 use eframe::egui_wgpu::{RenderState, RendererOptions, ScreenDescriptor, WgpuConfiguration, wgpu};
@@ -332,7 +332,7 @@ fn the_zoom_stays_within_its_bounds(
 }
 
 /// The window over the meshes' client.
-fn window() -> Harness<'static, Explorer> {
+pub(super) fn window() -> Harness<'static, Explorer> {
     let mut explorer = Explorer::new(at_once(), no_repaint()).expect("the cipher keys");
     explorer.state.open(client_of(
         Arc::new(client(true).source()),
@@ -348,7 +348,7 @@ fn window() -> Harness<'static, Explorer> {
 }
 
 /// `path` selected through the state, then the 3D tab shown.
-fn shown_in_3d(harness: &mut Harness<'static, Explorer>, path: &str) {
+pub(super) fn shown_in_3d(harness: &mut Harness<'static, Explorer>, path: &str) {
     let entry = at(&harness.state().state, path);
     harness.state_mut().state.select(entry);
     harness.run();
@@ -365,9 +365,24 @@ fn the_3d_tab_is_driven_by_its_labels() {
     harness.get_by_label("Wireframe").click();
     harness.run();
     assert_eq!(harness.state().state.look.fill, Fill::Edges);
-    harness.get_by_label("Normal shading").click();
+    harness.get_by_label("Unlit").click();
+    harness.run();
+    assert_eq!(harness.state().state.look.shading, Shading::Unlit);
+    harness.get_by_label("Lit").click();
+    harness.run();
+    assert_eq!(harness.state().state.look.shading, Shading::Lit);
+    harness.get_by_label("Shaded").click();
+    harness.run();
+    assert_eq!(harness.state().state.look.shading, Shading::Shaded);
+    harness.get_by_label("Normals").click();
     harness.run();
     assert_eq!(harness.state().state.look.shading, Shading::Normals);
+    harness.get_by_label("Show helper proxies").click();
+    harness.run();
+    assert_eq!(
+        harness.state().state.look.proxies,
+        ddon_render::ShadowProxies::Show
+    );
     let framed = harness.state().state.orbit.expect("framed");
     harness.get_by_role_and_label(Role::Image, "3D view");
     harness.state_mut().state.orbit = Some(Orbit {
@@ -444,7 +459,11 @@ fn a_built_mesh_draws_on_the_device(
     let (_, mesh) = built(path, true);
     let mesh = mesh.expect("shown").expect("it builds");
     let view = View {
-        look: ddon_render::Look { shading, fill },
+        look: ddon_render::Look {
+            shading,
+            fill,
+            ..ddon_render::Look::default()
+        },
         ..View::square(32)
     };
     let image = renderer.draw(&mesh.scene, &view).expect("it draws");
@@ -623,7 +642,7 @@ fn the_3d_view_draws_into_the_window_s_pass() {
 }
 
 /// A press or release of `button` at `pos`.
-fn button(pos: eframe::egui::Pos2, button: PointerButton, pressed: bool) -> Event {
+pub(super) fn button(pos: eframe::egui::Pos2, button: PointerButton, pressed: bool) -> Event {
     Event::PointerButton {
         pos,
         button,
@@ -742,52 +761,4 @@ fn a_middle_drag_pans_a_fly_key_moves_and_f_frames_the_3d_view_again() {
         Some(framed),
         "F frames it again"
     );
-}
-
-#[test]
-fn camera_presets_orthographic_and_preferences_persist_without_blocking_alt_history() {
-    let mut harness = window();
-    shown_in_3d(&mut harness, "obj/m02/m02.mod");
-    harness.get_by_label("Orthographic").click();
-    harness.get_by_label("Invert Y").click();
-    harness.get_by_label("Top").click();
-    harness.run();
-    let top = harness.state().state.orbit.expect("orbit");
-    assert_eq!(top.projection, Projection::Orthographic);
-    assert!(top.invert_y);
-    assert!((top.pitch - Orbit::MAX_PITCH).abs() < 1.0e-5);
-
-    // Focus canvas and test keyboard presets (1/3/7, Ctrl+1, 5).
-    let centre = harness
-        .get_by_role_and_label(Role::Image, "3D view")
-        .rect()
-        .center();
-    harness.hover_at(centre);
-    harness.event(button(centre, PointerButton::Primary, true));
-    harness.event(button(centre, PointerButton::Primary, false));
-    harness.run();
-    harness.key_press(Key::Num1);
-    harness.run();
-    assert!(harness.state().state.orbit.expect("orbit").pitch.abs() < 1.0e-5);
-    harness.key_press(Key::Num5);
-    harness.run();
-    assert_eq!(
-        harness.state().state.orbit.expect("orbit").projection,
-        Projection::Perspective
-    );
-
-    // Preferences persist when switching to another mesh.
-    shown_in_3d(&mut harness, "stage/st02/st02_h00.sbc");
-    assert!(harness.state().state.orbit.expect("orbit").invert_y);
-
-    // Alt+ArrowLeft navigates selection history rather than being swallowed by 3D view.
-    harness.key_combination_modifiers(Modifiers::ALT, &[Key::ArrowLeft]);
-    harness.run();
-    let selected = harness
-        .state()
-        .state
-        .selected
-        .as_ref()
-        .map(|s| s.entry.slashed());
-    assert_eq!(selected.as_deref(), Some("obj/m02/m02.mod"));
 }

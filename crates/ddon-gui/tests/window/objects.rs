@@ -286,6 +286,7 @@ fn a_stage_chosen_in_the_objects_pane_is_drawn_whole_and_its_files_open() {
     harness.get_by_label_contains("completeness:");
     harness.get_by_label_contains("stage 7: 3 places drawn");
     harness.get_by_label_contains("scenery 1");
+    harness.get_by_label_contains("shadow proxy 0");
     harness
         .get_by_label_contains(&format!("unit md01 mpModel {SCENERY}"))
         .click();

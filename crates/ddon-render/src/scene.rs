@@ -128,6 +128,9 @@ pub struct Vertex {
     pub position: [f32; 3],
     /// The unit normal; the face's when the primitive has none.
     pub normal: [f32; 3],
+    /// Unit tangent (`xyz`) and bitangent handedness (`w`: `+1` or `-1`); `[1, 0, 0, 1]` when
+    /// absent.
+    pub tangent: [f32; 4],
     /// The coordinate the base colour texture is read at; zero without one.
     pub uv: [f32; 2],
     /// `COLOR_0` as linear RGBA; white without it.
@@ -227,9 +230,26 @@ pub struct Material {
     pub base_color: [f32; 4],
     /// The base colour texture; `None` without one, or when its image is missing.
     pub texture: Option<Texture>,
+    /// The tangent-space normal map; `None` without one, or when its image is missing.
+    pub normal_texture: Option<Texture>,
+    /// Tangent-space normal map scale factor (`1.0` default).
+    pub normal_scale: f32,
+    /// Specular colour factor (`KHR_materials_specular`), linear RGB.
+    pub specular_color: [f32; 3],
+    /// Specular mask texture (`KHR_materials_specular`, alpha channel); `None` without one.
+    pub specular_texture: Option<Texture>,
+    /// Microfacet roughness factor in `[0.0, 1.0]`.
+    pub roughness: f32,
+    /// Emissive colour factor, linear RGB.
+    pub emissive_factor: [f32; 3],
+    /// Emissive texture; `None` without one, or when its image is missing.
+    pub emissive_texture: Option<Texture>,
     pub alpha: Alpha,
     /// Both faces drawn, where a single-sided material's back faces are not.
     pub double_sided: bool,
+    /// Helper or shadow-proxy material (`TMaterialNull`, near-zero alpha, or non-RGB write mask)
+    /// hidden in default scene views.
+    pub is_helper: bool,
 }
 
 impl Default for Material {
@@ -239,8 +259,16 @@ impl Default for Material {
             name: None,
             base_color: [1.0; 4],
             texture: None,
+            normal_texture: None,
+            normal_scale: 1.0,
+            specular_color: [0.04; 3],
+            specular_texture: None,
+            roughness: 1.0,
+            emissive_factor: [0.0; 3],
+            emissive_texture: None,
             alpha: Alpha::Opaque,
             double_sided: false,
+            is_helper: false,
         }
     }
 }

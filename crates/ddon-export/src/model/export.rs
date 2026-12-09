@@ -51,6 +51,8 @@ pub(super) fn hidden(primitive: &Primitive) -> Option<Hidden> {
         Some(Hidden::NotInDefaultPass)
     } else if primitive.lod & FIRST_LOD == 0 {
         Some(Hidden::LowerLod)
+    } else if !primitive.disp {
+        Some(Hidden::NotDisplayed)
     } else {
         None
     }

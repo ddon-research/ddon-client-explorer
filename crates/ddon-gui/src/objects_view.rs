@@ -448,7 +448,7 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     });
     let mut toggled = None;
     ui.horizontal_wrapped(|ui| {
-        for layer in Layer::ALL {
+        for layer in Layer::ALL_WITH_PROXIES {
             let places = stage
                 .plan
                 .placed

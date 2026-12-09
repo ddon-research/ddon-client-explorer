@@ -328,3 +328,98 @@ fn downsample_matches_reference_across_dimensions(#[case] width: u32, #[case] he
 fn downsample_refuses_invalid_images(#[case] image: Image) {
     assert_eq!(image.downsample(), None);
 }
+
+#[rstest]
+#[case::normal_opaque(r#"{"name":"m"}"#, false)]
+#[case::alpha_half(
+    r#"{"name":"m","alphaMode":"BLEND","pbrMetallicRoughness":{"baseColorFactor":[1,1,1,0.5]}}"#,
+    false
+)]
+#[case::near_zero_alpha(
+    r#"{"name":"m","pbrMetallicRoughness":{"baseColorFactor":[1,1,1,0.0005]}}"#,
+    true
+)]
+#[case::material_null(
+    r#"{"name":"m","extras":{"ddon":{"states":{"class":{"named":{"class":"nDraw::MaterialNull","technique":"TMaterialNull"}}}}}}"#,
+    true
+)]
+#[case::non_rgb_wmask(
+    r#"{"name":"m","extras":{"draw":{"blend":{"state":"BSNoWrite","color_write":false}}}}"#,
+    true
+)]
+fn helper_material_classification(#[case] json: &str, #[case] expected: bool) {
+    let quad = Quad {
+        material: Some(json),
+        ..Quad::default()
+    };
+    let scene = support::read(quad.json().as_bytes()).expect("reads");
+    assert_eq!(scene.materials[0].is_helper, expected);
+}
+
+#[test]
+fn material_reads_normal_specular_roughness_and_emissive() {
+    let json = r#"{
+        "name":"pbr",
+        "pbrMetallicRoughness":{"baseColorTexture":{"index":0},"roughnessFactor":0.35},
+        "normalTexture":{"index":0,"scale":0.75},
+        "emissiveTexture":{"index":0},
+        "emissiveFactor":[0.5,0.25,0.1],
+        "extensions":{"KHR_materials_specular":{"specularColorFactor":[0.8,0.6,0.4],"specularTexture":{"index":0}}}
+    }"#;
+    let quad = Quad {
+        material: Some(json),
+        ..Quad::default()
+    };
+    let scene = support::read(quad.json().as_bytes()).expect("reads");
+    let mat = &scene.materials[0];
+    assert_eq!(mat.normal_texture, Some(RED));
+    assert!((mat.normal_scale - 0.75).abs() < 1e-6);
+    assert_eq!(mat.specular_texture, Some(RED));
+    assert_eq!(mat.specular_color, [0.8, 0.6, 0.4]);
+    assert!((mat.roughness - 0.35).abs() < 1e-6);
+    assert_eq!(mat.emissive_texture, Some(RED));
+    assert_eq!(mat.emissive_factor, [0.5, 0.25, 0.1]);
+}
+
+#[test]
+fn tangents_are_read_and_mirrored_determinant_flips_handedness() {
+    let mut bin = support::buffer();
+    let tangent_offset = bin.len();
+    for _ in 0..4 {
+        for v in [0.0f32, 1.0, 0.0, 1.0] {
+            bin.extend(v.to_le_bytes());
+        }
+    }
+    let json = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],
+"nodes":[{{"mesh":0,"scale":[-1,1,1]}}],
+"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1,"TANGENT":5}},"indices":4,"mode":4}}]}}],
+"buffers":[{{"byteLength":{},"uri":"mesh.bin"}}],
+"bufferViews":[
+ {{"buffer":0,"byteOffset":0,"byteLength":48}},
+ {{"buffer":0,"byteOffset":48,"byteLength":48}},
+ {{"buffer":0,"byteOffset":96,"byteLength":32}},
+ {{"buffer":0,"byteOffset":128,"byteLength":64}},
+ {{"buffer":0,"byteOffset":192,"byteLength":12}},
+ {{"buffer":0,"byteOffset":{tangent_offset},"byteLength":64}}],
+"accessors":[
+ {{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-1,-1,0],"max":[1,1,0]}},
+ {{"bufferView":1,"componentType":5126,"count":4,"type":"VEC3"}},
+ {{"bufferView":2,"componentType":5126,"count":4,"type":"VEC2"}},
+ {{"bufferView":3,"componentType":5126,"count":4,"type":"VEC4"}},
+ {{"bufferView":4,"componentType":5123,"count":6,"type":"SCALAR"}},
+ {{"bufferView":5,"componentType":5126,"count":4,"type":"VEC4"}}]}}"#,
+        bin.len()
+    );
+    let scene = ddon_render::Scene::read(&ddon_render::Input {
+        document: json.as_bytes(),
+        file: &|uri| match uri {
+            "mesh.bin" => Ok(bin.clone()),
+            other => Err(other.to_owned()),
+        },
+        decode: &support::decode,
+    })
+    .expect("reads");
+    let t = scene.draws[0].vertices[0].tangent;
+    assert_eq!(t, [0.0, 1.0, 0.0, -1.0]);
+}

@@ -1,10 +1,11 @@
-// One pass: each vertex already in world space, lit by a fixed key light and an ambient term.
+// One pass: each vertex already in world space, with Unlit, Lit, Shaded, and Normals modes.
 
 struct Frame {
     view_projection: mat4x4<f32>,
-    // The direction towards the key light, unit length; w the shading, 0 lit and 1 the
-    // normals as colours.
+    // xyz: unit direction towards the key light; w: 0 Lit, 1 Normals, 2 Unlit, 3 Shaded.
     light: vec4<f32>,
+    // xyz: world-space camera eye position.
+    camera_pos: vec4<f32>,
 }
 
 struct Surface {
@@ -12,34 +13,49 @@ struct Surface {
     // The texture coordinate's transform, two rows of (u, v, 1).
     uv_u: vec4<f32>,
     uv_v: vec4<f32>,
-    // x: the alpha cutoff, below 0 for none; y: 1 when the texture is read, else 0.
+    // x: alpha cutoff (< 0 for none), y: has_base_tex, z: normal_scale (0 if none), w: has_spec_tex.
     alpha: vec4<f32>,
+    // xyz: specular_color, w: roughness.
+    specular: vec4<f32>,
+    // xyz: emissive_factor, w: has_emissive_tex.
+    emissive: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(1) @binding(0) var<uniform> surface: Surface;
 @group(1) @binding(1) var base_texture: texture_2d<f32>;
 @group(1) @binding(2) var base_sampler: sampler;
+@group(1) @binding(3) var normal_texture: texture_2d<f32>;
+@group(1) @binding(4) var normal_sampler: sampler;
+@group(1) @binding(5) var specular_texture: texture_2d<f32>;
+@group(1) @binding(6) var specular_sampler: sampler;
+@group(1) @binding(7) var emissive_texture: texture_2d<f32>;
+@group(1) @binding(8) var emissive_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
-    @location(2) uv: vec2<f32>,
-    @location(3) color: vec4<f32>,
+    @location(2) tangent: vec4<f32>,
+    @location(3) uv: vec2<f32>,
+    @location(4) color: vec4<f32>,
 }
 
 struct VertexOut {
     @builtin(position) clip: vec4<f32>,
-    @location(0) normal: vec3<f32>,
-    @location(1) uv: vec2<f32>,
-    @location(2) color: vec4<f32>,
+    @location(0) world_pos: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) tangent: vec4<f32>,
+    @location(3) uv: vec2<f32>,
+    @location(4) color: vec4<f32>,
 }
 
 @vertex
 fn vs_main(in: VertexIn) -> VertexOut {
     var out: VertexOut;
+    out.world_pos = in.position;
     out.clip = frame.view_projection * vec4<f32>(in.position, 1.0);
     out.normal = in.normal;
+    out.tangent = in.tangent;
     let uv = vec3<f32>(in.uv, 1.0);
     out.uv = vec2<f32>(dot(surface.uv_u.xyz, uv), dot(surface.uv_v.xyz, uv));
     out.color = in.color;
@@ -48,6 +64,8 @@ fn vs_main(in: VertexIn) -> VertexOut {
 
 const AMBIENT: f32 = 0.35;
 const KEY: f32 = 0.75;
+const SKY_COLOR: vec3<f32> = vec3<f32>(0.55, 0.65, 0.85);
+const GROUND_COLOR: vec3<f32> = vec3<f32>(0.25, 0.22, 0.18);
 
 @fragment
 fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -55,16 +73,56 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     if surface.alpha.y > 0.5 {
         color = color * textureSample(base_texture, base_sampler, in.uv);
     }
+    var normal_sample = vec3<f32>(0.0, 0.0, 1.0);
+    if surface.alpha.z > 0.0 {
+        normal_sample = textureSample(normal_texture, normal_sampler, in.uv).xyz * 2.0 - 1.0;
+    }
+    var spec_mask = 1.0;
+    if surface.alpha.w > 0.5 {
+        spec_mask = textureSample(specular_texture, specular_sampler, in.uv).a;
+    }
+    var emissive = surface.emissive.rgb;
+    if surface.emissive.w > 0.5 {
+        emissive = emissive * textureSample(emissive_texture, emissive_sampler, in.uv).rgb;
+    }
     if surface.alpha.x >= 0.0 && color.a < surface.alpha.x {
         discard;
+    }
+    // Unlit (w == 2.0)
+    if frame.light.w > 1.5 && frame.light.w < 2.5 {
+        return vec4<f32>(color.rgb + emissive, color.a);
     }
     var normal = normalize(in.normal);
     if !front {
         normal = -normal;
     }
-    if frame.light.w > 0.5 {
+    if surface.alpha.z > 0.0 {
+        let n_ts = normalize(vec3<f32>(normal_sample.xy * surface.alpha.z, normal_sample.z));
+        let t_proj = in.tangent.xyz - normal * dot(normal, in.tangent.xyz);
+        if dot(t_proj, t_proj) > 1.0e-6 {
+            let tangent = normalize(t_proj);
+            let bitangent = cross(normal, tangent) * in.tangent.w;
+            normal = normalize(tangent * n_ts.x + bitangent * n_ts.y + normal * n_ts.z);
+        }
+    }
+    // Normals (w == 1.0)
+    if frame.light.w > 0.5 && frame.light.w < 1.5 {
         return vec4<f32>(normal * 0.5 + 0.5, 1.0);
     }
+    // Shaded (w == 3.0)
+    if frame.light.w > 2.5 {
+        let hemi = mix(GROUND_COLOR, SKY_COLOR, normal.y * 0.5 + 0.5) * 0.40;
+        let ndotl = max(dot(normal, frame.light.xyz), 0.0);
+        let view_dir = normalize(frame.camera_pos.xyz - in.world_pos);
+        let half_dir = normalize(frame.light.xyz + view_dir);
+        let roughness = clamp(surface.specular.w, 0.04, 1.0);
+        let shininess = clamp(2.0 / pow(roughness, 4.0) - 2.0, 1.0, 512.0);
+        let ndoth = max(dot(normal, half_dir), 0.0);
+        let spec_gate = select(0.0, 1.0, ndotl > 0.0);
+        let spec = pow(ndoth, shininess) * surface.specular.rgb * spec_mask * ((shininess + 8.0) / 25.132741) * spec_gate;
+        return vec4<f32>(color.rgb * (hemi + KEY * ndotl) + spec + emissive, color.a);
+    }
+    // Lit (w == 0.0)
     let light = AMBIENT + KEY * max(dot(normal, frame.light.xyz), 0.0);
     return vec4<f32>(color.rgb * light, color.a);
 }

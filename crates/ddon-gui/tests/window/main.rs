@@ -17,6 +17,7 @@ mod filters;
 mod handlers;
 mod maps;
 mod model3d;
+mod model3d_camera;
 mod objects;
 mod objects_domains;
 mod objects_domains_files;

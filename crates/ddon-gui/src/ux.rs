@@ -13,8 +13,8 @@ pub use banner::{ErrorBanner, Severity, format_bytes};
 pub use history::History;
 pub use jobs::{CancelToken, Debounce, JobProgress, JobQueue};
 pub use settings::{
-    DockNode, Look3dSettings, Settings, ThemeMode, View2dSettings, WgpuBackend, WindowGeometry,
-    capture_dock, restore_dock,
+    DockNode, Look3dSettings, Settings, ShadingMode, ThemeMode, View2dSettings, WgpuBackend,
+    WindowGeometry, capture_dock, restore_dock,
 };
 pub use shortcuts::{ShortcutEntry, ShortcutsHelp};
 

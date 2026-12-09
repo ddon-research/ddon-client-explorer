@@ -245,7 +245,7 @@ impl State {
             view: View::default(),
             mesh: Asked::No,
             orbit: None,
-            look: Look::default(),
+            look: crate::ux::Look3dSettings::default().to_look(),
             sounds: Asked::No,
             player: Player::default(),
             translating: Translating::None,

@@ -265,6 +265,7 @@ fn quad_at(z: f32, half: f32, color: [f32; 4]) -> Draw {
     let v = |x: f32, y: f32| Vertex {
         position: [x, y, z],
         normal: [0.0, 0.0, 1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
         color,
     };
@@ -348,6 +349,7 @@ fn lazy_edges_buffer_is_deferred_until_edges_are_drawn_and_preserves_output() {
         look: Look {
             shading: ddon_render::Shading::Lit,
             fill: Fill::Faces,
+            ..Look::default()
         },
         background: [0.0, 0.0, 1.0, 1.0],
     };
@@ -371,6 +373,7 @@ fn lazy_edges_buffer_is_deferred_until_edges_are_drawn_and_preserves_output() {
         look: Look {
             shading: ddon_render::Shading::Lit,
             fill: Fill::Edges,
+            ..Look::default()
         },
         ..faces_shot
     };

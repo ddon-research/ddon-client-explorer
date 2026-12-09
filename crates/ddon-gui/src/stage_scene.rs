@@ -12,24 +12,26 @@
 use crate::content::Records;
 use crate::model3d::{self, Kind as MeshKind, Located, Mesh};
 use crate::objects::{self, Files};
-use crate::orbit::Orbit;
 use crate::tree::Tree;
-use ddon_client::deps::ResourceKey;
+use ddon_client::Layout;
+use ddon_client::deps::{ResourceKey, scheduler_unit_draw_modes};
 use ddon_client::resolve::{Origin, Status};
 use ddon_client::shader::Effect;
 use ddon_export::collision;
 use ddon_export::stage::{self, Layer};
 use ddon_render::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
-use ddon_render::{Bounds, Scene};
-use std::collections::BTreeSet;
+use ddon_render::{Bounds, Scene, Texture};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 mod images;
+mod pick;
 
 use images::Images;
 pub use images::{STAGE_IMAGE_SIDE, fit_images, fitted};
+pub use pick::pick;
 
 /// The stage's frame: its centimetres scaled to metres.
 pub const FRAME: f32 = 0.01;
@@ -181,7 +183,13 @@ pub fn plan(
         let bytes = resolver.lookup(key).bytes?;
         Ok((stage::records(&bytes)?, ()))
     };
-    let planned = stage::plan(&mut found.tree, &layouts);
+    let draw_modes = |key: &ResourceKey| -> BTreeMap<String, u32> {
+        let Ok(bytes) = resolver.lookup(key).bytes else {
+            return BTreeMap::new();
+        };
+        scheduler_unit_draw_modes(&bytes, Layout::Pc).unwrap_or_default()
+    };
+    let planned = stage::plan_with_draw_modes(&mut found.tree, &layouts, &draw_modes);
     let mut files = Vec::new();
     let mut placed = Vec::new();
     let frame = Mat4::from_scale(Vec3::splat(FRAME));
@@ -489,48 +497,9 @@ pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
         };
         // A file's materials are added once, at its first place drawn; an image another file
         // added already is shared.
-        let materials = *first[placed.file].get_or_insert_with(|| {
-            let materials = scene.materials.len();
-            let cached = file.cached_image_hashes(part);
-            let shared: Vec<usize> = part
-                .images
-                .iter()
-                .enumerate()
-                .map(
-                    |(at, image)| match cached.and_then(|hashes| hashes.get(at).copied()) {
-                        Some(hash) => images.add_with_hash(&mut scene, image, hash),
-                        None => images.add(&mut scene, image),
-                    },
-                )
-                .collect();
-            scene
-                .materials
-                .extend(part.materials.iter().cloned().map(|mut material| {
-                    if let Some(texture) = &mut material.texture {
-                        match shared.get(texture.image) {
-                            Some(at) => texture.image = *at,
-                            None => material.texture = None,
-                        }
-                    }
-                    material
-                }));
-            materials
-        });
-        let normals = Mat3::from_mat4(placed.matrix).inverse().transpose();
-        for draw in &part.draws {
-            let mut draw = draw.clone();
-            draw.material += materials;
-            for vertex in &mut draw.vertices {
-                vertex.position = placed
-                    .matrix
-                    .transform_point3(Vec3::from(vertex.position))
-                    .into();
-                vertex.normal = (normals * Vec3::from(vertex.normal))
-                    .normalize_or_zero()
-                    .into();
-            }
-            scene.draws.push(draw);
-        }
+        let materials = *first[placed.file]
+            .get_or_insert_with(|| add_file_materials(&mut scene, &mut images, file, part));
+        append_placed_draws(&mut scene, part, placed.matrix, materials);
         drawn += 1;
     }
     let bounds = scene.bounds().ok_or_else(|| {
@@ -552,6 +521,69 @@ pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
         framed,
         summary,
     })
+}
+
+fn add_file_materials<'a>(
+    scene: &mut Scene,
+    images: &mut Images<'a>,
+    file: &StageFile,
+    part: &'a Arc<Scene>,
+) -> usize {
+    let materials = scene.materials.len();
+    let cached = file.cached_image_hashes(part);
+    let shared: Vec<usize> = part
+        .images
+        .iter()
+        .enumerate()
+        .map(
+            |(at, image)| match cached.and_then(|hashes| hashes.get(at).copied()) {
+                Some(hash) => images.add_with_hash(scene, image, hash),
+                None => images.add(scene, image),
+            },
+        )
+        .collect();
+    let remap = |slot: &mut Option<Texture>| {
+        if let Some(texture) = slot {
+            match shared.get(texture.image) {
+                Some(at) => texture.image = *at,
+                None => *slot = None,
+            }
+        }
+    };
+    scene
+        .materials
+        .extend(part.materials.iter().cloned().map(|mut material| {
+            remap(&mut material.texture);
+            remap(&mut material.normal_texture);
+            remap(&mut material.specular_texture);
+            remap(&mut material.emissive_texture);
+            material
+        }));
+    materials
+}
+
+fn append_placed_draws(scene: &mut Scene, part: &Scene, matrix: Mat4, material_offset: usize) {
+    let linear = Mat3::from_mat4(matrix);
+    let normals = linear.inverse().transpose();
+    let det_sign = if linear.determinant() < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    for draw in &part.draws {
+        let mut draw = draw.clone();
+        draw.material += material_offset;
+        for vertex in &mut draw.vertices {
+            vertex.position = matrix.transform_point3(Vec3::from(vertex.position)).into();
+            vertex.normal = (normals * Vec3::from(vertex.normal))
+                .normalize_or_zero()
+                .into();
+            let t = (linear * Vec3::new(vertex.tangent[0], vertex.tangent[1], vertex.tangent[2]))
+                .normalize_or(Vec3::X);
+            vertex.tangent = [t.x, t.y, t.z, vertex.tangent[3] * det_sign];
+        }
+        scene.draws.push(draw);
+    }
 }
 
 /// The box holding the stage's ground: its scroll collision's places, built whether shown or
@@ -652,133 +684,4 @@ fn clip_segment_ndc(vp: Mat4, a: Vec3, b: Vec3) -> Option<[Vec2; 2]> {
     }
     let to_ndc = |c: Vec4| Vec2::new(c.x / c.w, c.y / c.w);
     Some([to_ndc(c0.lerp(c1, t0)), to_ndc(c0.lerp(c1, t1))])
-}
-
-/// The shown place under `at` (the cursor's place in a view of `aspect`, x and y from -1 to 1,
-/// y up) as `orbit` sees the stage: the nearest triangle hit along the click ray, with a local
-/// bounding-box broadphase so partially behind-camera and enclosing geometry pick cleanly.
-pub fn pick(
-    plan: &StagePlan,
-    showing: &Showing,
-    orbit: &Orbit,
-    aspect: f32,
-    at: Vec2,
-) -> Option<usize> {
-    if !at.is_finite() {
-        return None;
-    }
-    let (ray_origin, ray_dir) = orbit.ray(at, aspect);
-    if ray_dir == Vec3::ZERO {
-        return None;
-    }
-    let mut best: Option<(f32, usize)> = None;
-    for index in shown(plan, showing) {
-        let placed = &plan.placed[index];
-        let Some(Some(Ok(scene))) = plan.files.get(placed.file).map(|file| &file.built) else {
-            continue;
-        };
-        let Some(local) = scene.bounds() else {
-            continue;
-        };
-        if placed.matrix.determinant().abs() <= 1.0e-12 {
-            continue;
-        }
-        let inv = placed.matrix.inverse();
-        let local_origin = inv.transform_point3(ray_origin);
-        let local_dir = inv.transform_vector3(ray_dir);
-        let max_t = best.map_or(f32::INFINITY, |(t, _)| t);
-        if !ray_hits_bounds(local_origin, local_dir, local, max_t) {
-            continue;
-        }
-        for draw in &scene.draws {
-            for &[i0, i1, i2] in draw.indices.as_chunks::<3>().0 {
-                let (Ok(i0), Ok(i1), Ok(i2)) = (
-                    usize::try_from(i0),
-                    usize::try_from(i1),
-                    usize::try_from(i2),
-                ) else {
-                    continue;
-                };
-                let (Some(v0), Some(v1), Some(v2)) = (
-                    draw.vertices.get(i0),
-                    draw.vertices.get(i1),
-                    draw.vertices.get(i2),
-                ) else {
-                    continue;
-                };
-                let Some(t) = ray_triangle(
-                    local_origin,
-                    local_dir,
-                    Vec3::from(v0.position),
-                    Vec3::from(v1.position),
-                    Vec3::from(v2.position),
-                ) else {
-                    continue;
-                };
-                if best.is_none_or(|(best_t, _)| t < best_t) {
-                    best = Some((t, index));
-                }
-            }
-        }
-    }
-    best.map(|(_, index)| index)
-}
-
-/// Slab intersection test for a ray `(origin, dir)` against `bounds` on `0 <= t <= max_t`.
-fn ray_hits_bounds(origin: Vec3, dir: Vec3, bounds: Bounds, max_t: f32) -> bool {
-    let pad = Vec3::splat((bounds.max - bounds.min).abs().max_element() * 1.0e-5 + 1.0e-4);
-    let min = bounds.min - pad;
-    let max = bounds.max + pad;
-    let mut t_min = 0.0_f32;
-    let mut t_max = max_t;
-    for axis in 0..3 {
-        let o = origin[axis];
-        let d = dir[axis];
-        let bmin = min[axis];
-        let bmax = max[axis];
-        if d.abs() <= 1.0e-12 {
-            if o < bmin || o > bmax {
-                return false;
-            }
-        } else {
-            let inv = 1.0 / d;
-            let mut t1 = (bmin - o) * inv;
-            let mut t2 = (bmax - o) * inv;
-            if t1 > t2 {
-                std::mem::swap(&mut t1, &mut t2);
-            }
-            t_min = t_min.max(t1);
-            t_max = t_max.min(t2);
-            if t_min > t_max {
-                return false;
-            }
-        }
-    }
-    t_max >= 0.0
-}
-
-/// Double-sided Möller-Trumbore ray-vs-triangle intersection returning positive ray `t`.
-fn ray_triangle(origin: Vec3, dir: Vec3, v0: Vec3, v1: Vec3, v2: Vec3) -> Option<f32> {
-    const BARY_EPS: f32 = 1.0e-6;
-    let e1 = v1 - v0;
-    let e2 = v2 - v0;
-    let pvec = dir.cross(e2);
-    let det = e1.dot(pvec);
-    let norm_sq = e1.length_squared() * e2.length_squared() * dir.length_squared();
-    if !norm_sq.is_finite() || norm_sq == 0.0 || det * det <= 1.0e-14 * norm_sq {
-        return None;
-    }
-    let inv_det = 1.0 / det;
-    let tvec = origin - v0;
-    let u = tvec.dot(pvec) * inv_det;
-    if !(-BARY_EPS..=1.0 + BARY_EPS).contains(&u) {
-        return None;
-    }
-    let qvec = tvec.cross(e1);
-    let v = dir.dot(qvec) * inv_det;
-    if v < -BARY_EPS || u + v > 1.0 + BARY_EPS {
-        return None;
-    }
-    let t = e2.dot(qvec) * inv_det;
-    (t.is_finite() && t > 0.0).then_some(t)
 }
