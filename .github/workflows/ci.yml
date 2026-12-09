@@ -1,8 +1,8 @@
 name: CI
 
-# One job on Windows with MSVC: the `cargo xtask` tasks a local `cargo xtask check` runs. The
-# runner has no GPU, so coverage skips the drawing tests by name and says they are
-# `unavailable`; a local `check` runs them.
+# One job on Windows with MSVC: the `cargo xtask check --no-gpu` gate. The runner has no GPU,
+# so coverage skips the drawing tests by name and says they are `unavailable`; a local
+# `cargo xtask check` runs them.
 on:
   push:
     branches: [main]
@@ -58,11 +58,5 @@ jobs:
       - name: Install ast-grep
         run: cargo install --locked ast-grep
 
-      - name: Lint (fmt, clippy -D warnings, ast-grep, the file-size pin)
-        run: cargo xtask lint
-
-      - name: Tests and doc tests with 80% line coverage, the drawing tests unavailable
-        run: cargo xtask coverage --no-gpu
-
-      - name: cargo-deny
-        run: cargo xtask deny
+      - name: Gate (schemas, lint, deny, xtask tests, coverage with the drawing tests unavailable)
+        run: cargo xtask check --no-gpu

@@ -59,6 +59,14 @@ pub enum Gpu {
     Absent,
 }
 
+impl Gpu {
+    /// Whether a graphics device is present from a `--no-gpu` flag.
+    #[must_use]
+    pub const fn of(no_gpu: bool) -> Self {
+        if no_gpu { Self::Absent } else { Self::Present }
+    }
+}
+
 /// What the test binaries are given for a run, and the line the run prints first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestRun {
@@ -99,6 +107,8 @@ pub enum Step {
     Doc,
     /// cargo-deny.
     Deny,
+    /// xtask's own unit and architecture tests.
+    XtaskTests,
     /// The tests, instrumented, without the client folder.
     Coverage,
     /// The published crates' packages judged, their dry-run publish, and their builds with
@@ -114,6 +124,7 @@ impl Step {
             Self::Lint => "lint",
             Self::Doc => "doc",
             Self::Deny => "deny",
+            Self::XtaskTests => "xtask-tests",
             Self::Coverage => "coverage",
             Self::Publish => "publish",
         }
@@ -139,7 +150,13 @@ pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
         ClientFolder::Unavailable(_) => format!(", with {CLIENT_DIR_VAR} naming the client folder"),
     };
     CheckPlan {
-        steps: vec![Step::Schemas, Step::Lint, Step::Deny, Step::Coverage],
+        steps: vec![
+            Step::Schemas,
+            Step::Lint,
+            Step::Deny,
+            Step::XtaskTests,
+            Step::Coverage,
+        ],
         closing: format!(
             "check ran no client suite: `cargo xtask conformance <family>...` runs the families \
              a change touched, and `cargo xtask conformance` alone every row, the milestone \

@@ -82,11 +82,17 @@ enum Task {
         /// module's tests alone) or a part of a test's name.
         filters: Vec<String>,
     },
-    /// `schemas --check`, `lint`, `deny` and `coverage` (which runs the tests without the client
-    /// folder): the gate. `doc` is `release-check`'s and the milestone run's. It runs no suite
-    /// that reads the client folder, whatever `DDON_CLIENT_DIR` says; its last line names
-    /// `conformance` for those. Each step's time is printed after it.
-    Check,
+    /// `schemas --check`, `lint`, `deny`, `xtask`'s tests (unit and architecture) and `coverage`
+    /// (which runs the workspace tests without the client folder): the gate. `doc` is
+    /// `release-check`'s and the milestone run's. It runs no suite that reads the client folder,
+    /// whatever `DDON_CLIENT_DIR` says; its last line names `conformance` for those. Each step's
+    /// time is printed after it.
+    Check {
+        /// The machine has no GPU: the drawing tests are skipped by name, and the run says
+        /// they are `unavailable`.
+        #[arg(long)]
+        no_gpu: bool,
+    },
     /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
     Tbl2 {
@@ -188,18 +194,17 @@ fn run(task: Task) -> Result<()> {
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
         Task::ReleaseCheck => {
             for planned in release_plan() {
-                run_step(&root, planned)?;
+                run_step(&root, planned, Gpu::Present)?;
             }
             Ok(())
         }
-        Task::Coverage { no_gpu } => {
-            coverage::run(&root, if no_gpu { Gpu::Absent } else { Gpu::Present })
-        }
+        Task::Coverage { no_gpu } => coverage::run(&root, Gpu::of(no_gpu)),
         Task::Conformance { filters } => conformance(&root, &filters),
-        Task::Check => {
+        Task::Check { no_gpu } => {
+            let gpu = Gpu::of(no_gpu);
             let plan = check_plan(&ddon_client_fs::ClientFolder::from_env());
             for planned in plan.steps {
-                run_step(&root, planned)?;
+                run_step(&root, planned, gpu)?;
             }
             eprintln!("xtask: {}", plan.closing);
             Ok(())
@@ -237,13 +242,19 @@ fn run(task: Task) -> Result<()> {
 
 /// Runs one step of `check`, `release-check` or the milestone run, then prints its time; a
 /// failure names the step.
-fn run_step(root: &Path, planned: Step) -> Result<()> {
+fn run_step(root: &Path, planned: Step, gpu: Gpu) -> Result<()> {
     timed(planned.name(), || match planned {
         Step::Schemas => run(Task::Schemas { check: true }),
         Step::Lint => run(Task::Lint),
         Step::Doc => run(Task::Doc),
         Step::Deny => run(Task::Deny),
-        Step::Coverage => run(Task::Coverage { no_gpu: false }),
+        Step::XtaskTests => tool(
+            root,
+            "cargo",
+            &["test", "--locked", "-p", "xtask"],
+            ClientEnv::Remove,
+        ),
+        Step::Coverage => coverage::run(root, gpu),
         Step::Publish => release_check(root),
     })
 }
@@ -267,7 +278,7 @@ fn timed(name: &str, work: impl FnOnce() -> Result<()>) -> Result<()> {
 /// the client folder, the line that says they are unavailable.
 fn conformance(root: &Path, filters: &[String]) -> Result<()> {
     for planned in conformance_steps(filters) {
-        run_step(root, planned)?;
+        run_step(root, planned, Gpu::Present)?;
     }
     let metadata = listed(
         root,
