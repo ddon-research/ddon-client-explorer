@@ -101,6 +101,10 @@ pub struct Renderer {
     pipelines: [OnceLock<RenderPipeline>; 4],
     /// The pipeline of triangles' edges, made when first drawn with.
     edges: OnceLock<RenderPipeline>,
+    /// Cached samplers keyed by wrapping modes and filter, each made on first use.
+    samplers: [OnceLock<wgpu::Sampler>; 18],
+    /// A one-pixel white texture read by untextured materials, made on first use.
+    white: OnceLock<wgpu::TextureView>,
 }
 
 /// Which pipeline draws a primitive's faces.
@@ -202,6 +206,8 @@ impl Renderer {
             pipeline_layout,
             pipelines: Default::default(),
             edges: OnceLock::new(),
+            samplers: [const { OnceLock::new() }; 18],
+            white: OnceLock::new(),
         })
     }
 
@@ -224,6 +230,14 @@ impl Renderer {
     /// The adapter's name and backend.
     pub fn adapter(&self) -> &str {
         &self.adapter
+    }
+
+    /// The number of distinct samplers allocated on the device so far.
+    pub fn sampler_count(&self) -> usize {
+        self.samplers
+            .iter()
+            .filter(|slot| slot.get().is_some())
+            .count()
     }
 
     /// `scene` drawn into an image of `view`'s size, through a camera fitted to its bounds.

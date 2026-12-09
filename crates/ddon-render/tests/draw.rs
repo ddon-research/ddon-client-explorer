@@ -3,7 +3,10 @@
 
 mod support;
 
-use ddon_render::{Fill, Image, Look, RenderError, Renderer, Scene, Shading, View};
+use ddon_render::{
+    Alpha, Draw, Fill, Image, Look, Material, RenderError, Renderer, Sampler, Scene, Shading,
+    Texture, UvTransform, Vertex, View, Wrap,
+};
 use rstest::rstest;
 use std::sync::OnceLock;
 use support::Quad;
@@ -160,4 +163,137 @@ fn a_renderer_without_a_usable_adapter_is_refused(
 ) {
     let refused = Renderer::with_adapter(request).err();
     assert_eq!(refused.map(|why| why.to_string()), Some(reason.to_owned()));
+}
+
+fn sub_quad(x0: f32, y0: f32, x1: f32, y1: f32, material: usize) -> Draw {
+    let vertex = |x: f32, y: f32, u: f32, v: f32| Vertex {
+        position: [x, y, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        uv: [u, v],
+        color: [1.0; 4],
+    };
+    Draw {
+        vertices: vec![
+            vertex(x0, y0, 0.0, 1.0),
+            vertex(x1, y0, 1.0, 1.0),
+            vertex(x1, y1, 1.0, 0.0),
+            vertex(x0, y1, 0.0, 0.0),
+        ],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        material,
+        mesh: material,
+    }
+}
+
+fn solid_image(width: u32, height: u32, rgba: [u8; 4]) -> Image {
+    let count = usize::try_from(width * height).unwrap_or(0);
+    Image {
+        width,
+        height,
+        pixels: rgba.repeat(count),
+    }
+}
+
+fn multi_material_scene() -> Scene {
+    let repeat_linear = Sampler {
+        wrap_u: Wrap::Repeat,
+        wrap_v: Wrap::Repeat,
+        linear: true,
+    };
+    let clamp_mirror_nearest = Sampler {
+        wrap_u: Wrap::ClampToEdge,
+        wrap_v: Wrap::MirroredRepeat,
+        linear: false,
+    };
+    Scene {
+        draws: vec![
+            sub_quad(-0.95, 0.05, -0.05, 0.95, 0),
+            sub_quad(0.05, 0.05, 0.95, 0.95, 1),
+            sub_quad(-0.95, -0.95, -0.05, -0.05, 2),
+            sub_quad(0.05, -0.95, 0.95, -0.05, 3),
+        ],
+        materials: vec![
+            Material {
+                name: Some("red-npot".to_owned()),
+                texture: Some(Texture {
+                    image: 0,
+                    sampler: repeat_linear,
+                    transform: UvTransform::IDENTITY,
+                }),
+                ..Material::default()
+            },
+            Material {
+                name: Some("green-odd".to_owned()),
+                texture: Some(Texture {
+                    image: 1,
+                    sampler: repeat_linear,
+                    transform: UvTransform::IDENTITY,
+                }),
+                ..Material::default()
+            },
+            Material {
+                name: Some("cyan-untextured".to_owned()),
+                base_color: [0.0, 1.0, 1.0, 1.0],
+                alpha: Alpha::Opaque,
+                ..Material::default()
+            },
+            Material {
+                name: Some("yellow-nearest".to_owned()),
+                texture: Some(Texture {
+                    image: 2,
+                    sampler: clamp_mirror_nearest,
+                    transform: UvTransform::IDENTITY,
+                }),
+                ..Material::default()
+            },
+        ],
+        images: vec![
+            solid_image(5, 7, [255, 0, 0, 255]),
+            solid_image(3, 3, [0, 255, 0, 255]),
+            solid_image(4, 4, [255, 255, 0, 255]),
+        ],
+        notes: Vec::new(),
+    }
+}
+
+#[test]
+fn merged_batches_and_deduplicated_samplers_render_multi_material_scene() {
+    let Ok(fresh) = Renderer::new() else { return };
+    assert_eq!(fresh.sampler_count(), 0);
+    let scene = multi_material_scene();
+
+    let uploaded = fresh.upload(&scene).expect("uploads");
+    assert_eq!(uploaded.batch_count(), 1);
+    assert_eq!(fresh.sampler_count(), 2);
+    let _uploaded_again = fresh.upload(&scene).expect("uploads again");
+    assert_eq!(fresh.sampler_count(), 2);
+
+    let first = fresh.draw(&scene, &view()).expect("draws first");
+    let second = fresh.draw(&scene, &view()).expect("draws second");
+    assert_eq!(first, second);
+
+    let top_left = first.pixel(SIZE * 3 / 8, SIZE * 3 / 8).expect("top-left");
+    let top_right = first.pixel(SIZE * 5 / 8, SIZE * 3 / 8).expect("top-right");
+    let bottom_left = first
+        .pixel(SIZE * 3 / 8, SIZE * 5 / 8)
+        .expect("bottom-left");
+    let bottom_right = first
+        .pixel(SIZE * 5 / 8, SIZE * 5 / 8)
+        .expect("bottom-right");
+    assert!(
+        top_left[0] > 180 && top_left[1] < 20 && top_left[2] < 20,
+        "top-left red: {top_left:?}"
+    );
+    assert!(
+        top_right[1] > 180 && top_right[0] < 20 && top_right[2] < 20,
+        "top-right green: {top_right:?}"
+    );
+    assert!(
+        bottom_left[1] > 180 && bottom_left[2] > 180 && bottom_left[0] < 20,
+        "bottom-left cyan: {bottom_left:?}"
+    );
+    assert!(
+        bottom_right[0] > 180 && bottom_right[1] > 180 && bottom_right[2] < 20,
+        "bottom-right yellow: {bottom_right:?}"
+    );
 }
