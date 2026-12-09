@@ -20,18 +20,43 @@ pub const ARCHIVE_EXTENSION: &str = "arc";
 /// Every `.arc` file under `root`, relative to it, sorted.
 pub fn archive_paths(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
-    for entry in walkdir::WalkDir::new(root).sort_by_file_name() {
-        let entry = entry.map_err(io::Error::other)?;
-        let is_archive = entry.file_type().is_file()
-            && entry
-                .path()
+    collect_archives(root, Path::new(""), &mut paths)?;
+    paths.sort();
+    Ok(paths)
+}
+
+fn collect_archives(dir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    let mut subdirs = Vec::new();
+    let entries = std::fs::read_dir(dir)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", dir.display())))?;
+    for entry in entries {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let name = entry.file_name();
+        if file_type.is_dir() {
+            subdirs.push((entry.path(), rel.join(&name)));
+        } else if file_type.is_file()
+            && Path::new(&name)
                 .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION));
-        if is_archive && let Ok(relative) = entry.path().strip_prefix(root) {
-            paths.push(relative.to_path_buf());
+                .is_some_and(|extension| extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION))
+        {
+            out.push(rel.join(&name));
         }
     }
-    Ok(paths)
+    if !subdirs.is_empty() {
+        let nested: io::Result<Vec<Vec<PathBuf>>> = subdirs
+            .par_iter()
+            .map(|(sub_dir, sub_rel)| {
+                let mut local = Vec::new();
+                collect_archives(sub_dir, sub_rel, &mut local)?;
+                Ok(local)
+            })
+            .collect();
+        for chunk in nested? {
+            out.extend(chunk);
+        }
+    }
+    Ok(())
 }
 
 /// An entry path that names no file inside the extraction folder: absolute, with `..`, or

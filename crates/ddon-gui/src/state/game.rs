@@ -4,14 +4,16 @@
 
 use super::{Message, State};
 use crate::content::Records;
-use crate::model3d::{self, Kind as MeshKind, Mesh};
-use crate::objects::{self, Catalogue, Files, Kind};
+use crate::model3d::{self, Mesh};
+use crate::objects::{
+    self, Catalogue, Files, Kind, build_enemy_mesh, build_entry_mesh, build_npc_mesh,
+};
 use crate::orbit::Orbit;
 use crate::pick::Choices;
 use crate::stage_scene::{self, Showing, StagePlan};
 use ddon_client::Layout;
 use ddon_export::{enemy, npc, stage::Layer};
-use ddon_render::{Image, Input, Scene};
+use ddon_render::Scene;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -35,6 +37,8 @@ pub enum PreviewKind {
     Npc,
     /// An enemy spawn montage preview ([`ddon_export::enemy`]).
     Enemy,
+    /// An equipment `.mod` preview ([`crate::model3d`]).
+    Equipment,
 }
 
 /// Interactive look state for a selected NPC.
@@ -101,6 +105,10 @@ pub struct Game {
     pub npc: Option<NpcPreview>,
     /// Selected spawn montage index when [`Kind::Enemy`] is chosen.
     pub enemy_montage: usize,
+    /// Linked `.mod` entries `(label, tree_entry)` when [`Kind::Equipment`] is chosen.
+    pub equipment_models: Vec<(String, usize)>,
+    /// Index into `equipment_models` currently previewed.
+    pub equipment_selected: usize,
     /// What the 3D tab shows.
     pub viewing: Viewing,
     /// The map chosen.
@@ -186,9 +194,12 @@ impl State {
         self.game.map_refused = None;
         self.game.npc = None;
         self.game.enemy_montage = 0;
+        self.game.equipment_models.clear();
+        self.game.equipment_selected = 0;
         self.game.preview_kind = match object.kind {
             Kind::Npc => PreviewKind::Npc,
             Kind::Enemy => PreviewKind::Enemy,
+            Kind::Equipment => PreviewKind::Equipment,
             _ => PreviewKind::Stage,
         };
         let choice = self.game.choice;
@@ -208,6 +219,14 @@ impl State {
         }
         if object.kind == Kind::Enemy {
             self.choose_enemy(records, tree, choice, &object);
+            return;
+        }
+        if object.kind == Kind::Equipment {
+            self.choose_equipment(records, tree, choice, &object);
+            return;
+        }
+        if object.kind == Kind::Audio {
+            self.choose_audio(records, tree, choice, &object);
             return;
         }
         if object.kind != Kind::Stage {
@@ -269,15 +288,13 @@ impl State {
                         .iter()
                         .map(|n| format!("n{npc_id:04}_{n:02}.ned"))
                         .collect();
-                    let plan = StagePlan {
-                        number: npc_id,
-                        own: format!("n{npc_id:04}_{look:02}"),
-                        files: Vec::new(),
-                        placed: Vec::new(),
-                        layouts: labels,
-                        lines: Vec::new(),
-                        completeness: format!("look n{npc_id:04}_{look:02}"),
-                    };
+                    let plan = preview_plan(
+                        npc_id,
+                        format!("n{npc_id:04}_{look:02}"),
+                        labels,
+                        Vec::new(),
+                        format!("look n{npc_id:04}_{look:02}"),
+                    );
                     let _ = sender.send(Message::StagePlanned(choice, Ok(Box::new(plan))));
                     let mesh = build_npc_mesh(&records, npc_id, look).map(Arc::new);
                     let _ = sender.send(Message::StageMesh(choice, mesh));
@@ -323,21 +340,19 @@ impl State {
                     let labels: Vec<String> = (0..summary.spawn_count)
                         .map(|m| format!("Montage {m}"))
                         .collect();
-                    let plan = StagePlan {
-                        number: enemy_id,
-                        own: format!("em{enemy_id:06x}"),
-                        files: Vec::new(),
-                        placed: Vec::new(),
-                        layouts: labels,
-                        lines: vec![format!(
+                    let plan = preview_plan(
+                        enemy_id,
+                        format!("em{enemy_id:06x}"),
+                        labels,
+                        vec![format!(
                             "spawn montages: {} (table present: {})",
                             summary.spawn_count, summary.has_montage
                         )],
-                        completeness: format!(
+                        format!(
                             "{} motion lists, {} motions",
                             summary.motion_lists, summary.motions
                         ),
-                    };
+                    );
                     let _ = sender.send(Message::StagePlanned(choice, Ok(Box::new(plan))));
                     let mesh = build_enemy_mesh(&records, enemy_id, 0).map(Arc::new);
                     let _ = sender.send(Message::StageMesh(choice, mesh));
@@ -406,6 +421,87 @@ impl State {
             let mesh = build_enemy_mesh(&records, enemy_id, montage).map(Arc::new);
             let _ = sender.send(Message::StageMesh(choice, mesh));
         });
+    }
+
+    fn choose_equipment(
+        &mut self,
+        records: Records,
+        tree: Arc<crate::tree::Tree>,
+        choice: u64,
+        object: &objects::Object,
+    ) {
+        let models = objects::equipment_models(&records, &tree, &object.id);
+        let first = models.first().cloned();
+        if models.is_empty() {
+            self.game.viewing = Viewing::File;
+        } else {
+            self.game.equipment_models.clone_from(&models);
+            self.game.viewing = Viewing::Stage;
+        }
+        let object = object.clone();
+        self.run(move |sender| {
+            let files_res = objects::files(&records, &tree, &object);
+            let _ = sender.send(Message::ObjectFiles(choice, files_res));
+            if let Some((_, first_idx)) = first {
+                let labels: Vec<String> = models.iter().map(|(l, _)| l.clone()).collect();
+                let item_id = object.id.parse::<u32>().unwrap_or(0);
+                let plan = preview_plan(
+                    item_id,
+                    format!("equip_{}", object.id),
+                    labels,
+                    Vec::new(),
+                    format!("equipment {}", object.id),
+                );
+                let _ = sender.send(Message::StagePlanned(choice, Ok(Box::new(plan))));
+                let mesh = build_entry_mesh(&records, &tree, first_idx).map(Arc::new);
+                let _ = sender.send(Message::StageMesh(choice, mesh));
+            }
+        });
+    }
+
+    /// Switches the chosen equipment to linked model index `at` and rebuilds its 3D preview.
+    pub fn select_equipment_model(&mut self, at: usize) {
+        let (Some(records), Some((_, entry_idx))) = (
+            self.records.clone(),
+            self.game.equipment_models.get(at).cloned(),
+        ) else {
+            return;
+        };
+        let Some(stage) = &mut self.game.stage else {
+            return;
+        };
+        self.game.equipment_selected = at;
+        self.game.choice += 1;
+        let choice = self.game.choice;
+        self.game.stage_refused = None;
+        self.game.viewing = Viewing::Stage;
+        stage.mesh = None;
+        stage.orbit = None;
+        stage.combining = true;
+        let tree = Arc::clone(&self.tree);
+        self.run(move |sender| {
+            let mesh = build_entry_mesh(&records, &tree, entry_idx).map(Arc::new);
+            let _ = sender.send(Message::StageMesh(choice, mesh));
+        });
+    }
+
+    fn choose_audio(
+        &mut self,
+        records: Records,
+        tree: Arc<crate::tree::Tree>,
+        choice: u64,
+        object: &objects::Object,
+    ) {
+        self.game.viewing = Viewing::File;
+        let first_sound = objects::first_audio_entry(&tree, &object.id);
+        let object = object.clone();
+        self.run(move |sender| {
+            let found = objects::files(&records, &tree, &object);
+            let _ = sender.send(Message::ObjectFiles(choice, found));
+        });
+        if let Some(entry_idx) = first_sound {
+            self.select(entry_idx);
+        }
     }
 
     /// Switches the Objects pane to the first object matching `(kind, id)` and selects it.
@@ -527,7 +623,7 @@ impl State {
                 labels.extend(plan.layouts.iter().cloned());
                 (Choices::new(labels), true, false)
             }
-            PreviewKind::Npc | PreviewKind::Enemy => {
+            PreviewKind::Npc | PreviewKind::Enemy | PreviewKind::Equipment => {
                 (Choices::new(plan.layouts.clone()), false, true)
             }
         };
@@ -618,132 +714,20 @@ impl State {
     }
 }
 
-fn build_npc_mesh(records: &Records, id: u32, look: u32) -> Result<Mesh, String> {
-    let effect = model3d::effect(records)?;
-    let source = npc::Source {
-        index: &records.index,
-        source: records.source.as_ref(),
-        cipher: &records.cipher,
-        effect: &effect,
-        layout: Layout::Pc,
-    };
-    let exported = npc::export(&source, id, look).map_err(|error| error.0)?;
-    let file = |uri: &str| {
-        let Some((folder, rest)) = uri.split_once('/') else {
-            return Err(format!("{uri}: unexpected NPC asset URI"));
-        };
-        let Some(part) = exported.parts.iter().find(|part| part.label == folder) else {
-            return Err(format!("{uri}: unknown NPC part {folder}"));
-        };
-        if is_bin(rest) {
-            return part
-                .model
-                .buffer
-                .clone()
-                .ok_or_else(|| format!("{uri}: part wrote no buffer"));
-        }
-        part.model
-            .images
-            .iter()
-            .find(|(name, _)| name == rest)
-            .map(|(_, bytes)| bytes.clone())
-            .ok_or_else(|| format!("{uri}: part wrote no such image"))
-    };
-    let scene = read_scene(&exported.scene, &file)?;
-    let summary = format!(
-        "NPC n{id:04}_{look:02}: {} parts, {} draws, {} images",
-        exported.parts.len(),
-        scene.draws.len(),
-        scene.images.len()
-    );
-    scene_to_mesh(scene, summary)
-}
-
-fn build_enemy_mesh(records: &Records, id: u32, montage: u32) -> Result<Mesh, String> {
-    let effect = model3d::effect(records)?;
-    let source = enemy::Source {
-        index: &records.index,
-        source: records.source.as_ref(),
-        cipher: &records.cipher,
-        effect: &effect,
-        layout: Layout::Pc,
-    };
-    let exported = enemy::export(&source, id, montage).map_err(|error| error.0)?;
-    let scene_bin = format!("{}.bin", exported.scene_name);
-    let file = |uri: &str| {
-        if uri == scene_bin {
-            return exported
-                .scene_buffer
-                .clone()
-                .ok_or_else(|| format!("{uri}: enemy scene wrote no buffer"));
-        }
-        let Some((folder, rest)) = uri.split_once('/') else {
-            return Err(format!("{uri}: unexpected enemy asset URI"));
-        };
-        if folder != exported.label {
-            return Err(format!("{uri}: unexpected folder {folder}"));
-        }
-        if is_bin(rest) {
-            return exported
-                .model
-                .buffer
-                .clone()
-                .ok_or_else(|| format!("{uri}: model wrote no buffer"));
-        }
-        exported
-            .model
-            .images
-            .iter()
-            .find(|(name, _)| name == rest)
-            .map(|(_, bytes)| bytes.clone())
-            .ok_or_else(|| format!("{uri}: model wrote no such image"))
-    };
-    let scene = read_scene(&exported.scene, &file)?;
-    let summary = format!(
-        "{} (montage {montage}): {} draws, {} images",
-        exported.name,
-        scene.draws.len(),
-        scene.images.len()
-    );
-    scene_to_mesh(scene, summary)
-}
-
-fn is_bin(rest: &str) -> bool {
-    std::path::Path::new(rest)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"))
-}
-
-fn read_scene(
-    document: &[u8],
-    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-) -> Result<Scene, String> {
-    Scene::read(&Input {
-        document,
-        file,
-        decode: &decode_png,
-    })
-    .map_err(|error| error.to_string())
-}
-
-fn decode_png(bytes: &[u8]) -> Result<Image, String> {
-    let decoded = ddon_export::texture::decode_png(bytes).map_err(|error| error.to_string())?;
-    Ok(Image {
-        width: decoded.width(),
-        height: decoded.height(),
-        pixels: decoded.into_raw(),
-    })
-}
-
-fn scene_to_mesh(scene: Scene, summary: String) -> Result<Mesh, String> {
-    let bounds = scene
-        .bounds()
-        .ok_or_else(|| "nothing drawn: scene has no triangle vertices".to_owned())?;
-    Ok(Mesh {
-        kind: MeshKind::Model,
-        scene,
-        bounds,
-        framed: bounds,
-        summary,
-    })
+fn preview_plan(
+    number: u32,
+    own: String,
+    layouts: Vec<String>,
+    lines: Vec<String>,
+    completeness: String,
+) -> StagePlan {
+    StagePlan {
+        number,
+        own,
+        files: Vec::new(),
+        placed: Vec::new(),
+        layouts,
+        lines,
+        completeness,
+    }
 }

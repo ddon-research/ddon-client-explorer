@@ -29,19 +29,8 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
         });
         return;
     };
+    kind_tabs(state, &catalogue, ui);
     let kind = state.game.kind();
-    ui.horizontal_wrapped(|ui| {
-        for each in Kind::ALL {
-            let count = catalogue.count(each);
-            if ui
-                .selectable_label(each == kind, format!("{} {count}", each.title()))
-                .clicked()
-            {
-                state.game.kind = Some(each);
-                state.game.cursor = None;
-            }
-        }
-    });
     if let Some(reason) = kind.reason() {
         ui.label(reason);
     }
@@ -102,6 +91,29 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
     }
     ui.separator();
     chosen_object(state, ui);
+}
+
+fn kind_tabs(state: &mut State, catalogue: &crate::objects::Catalogue, ui: &mut Ui) {
+    let kind = state.game.kind();
+    ScrollArea::vertical()
+        .id_salt("kind_tabs")
+        .max_height(84.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 2.0);
+                for each in Kind::ALL {
+                    let count = catalogue.count(each);
+                    if ui
+                        .selectable_label(each == kind, format!("{} {count}", each.title()))
+                        .clicked()
+                    {
+                        state.game.kind = Some(each);
+                        state.game.cursor = None;
+                    }
+                }
+            });
+        });
 }
 
 struct KeyboardAction {
@@ -185,6 +197,8 @@ fn chosen_object(state: &mut State, ui: &mut Ui) {
         Kind::Map => map_controls(state, &object.id, ui),
         Kind::Npc => npc_controls(state, ui),
         Kind::Enemy => enemy_controls(state, ui),
+        Kind::Equipment => equipment_controls(state, ui),
+        Kind::Audio => audio_controls(state, &object.id, ui),
         _ => {}
     }
     let mut open = None;
@@ -301,6 +315,46 @@ fn enemy_controls(state: &mut State, ui: &mut Ui) {
     }
     if let Some(at) = montage {
         state.select_enemy_montage(at);
+    }
+}
+
+/// Equipment 3D preview toggle and linked `.mod` variant selector.
+fn equipment_controls(state: &mut State, ui: &mut Ui) {
+    if let Some(why) = &state.game.stage_refused {
+        ui.label(format!("Not drawn: {why}"));
+        return;
+    }
+    let Some(stage) = &state.game.stage else {
+        return;
+    };
+    let view_model =
+        state.game.viewing == Viewing::File && ui.button("Show equipment in 3D").clicked();
+    let model = if state.game.equipment_models.len() > 1 {
+        let shown = state
+            .game
+            .equipment_models
+            .get(state.game.equipment_selected)
+            .map_or_else(String::new, |(lbl, _)| lbl.clone());
+        pick::combo(ui, "Model", &shown, &stage.layouts)
+    } else {
+        None
+    };
+    if view_model {
+        state.view_stage();
+    }
+    if let Some(at) = model {
+        state.select_equipment_model(at);
+    }
+}
+
+/// Button to open the first playable stream, wave, or bank in the Sound tab.
+fn audio_controls(state: &mut State, id: &str, ui: &mut Ui) {
+    let Some(entry) = crate::objects::first_audio_entry(&state.tree, id) else {
+        return;
+    };
+    if ui.button("Preview in Sound").clicked() {
+        state.reveal(entry);
+        state.select(entry);
     }
 }
 

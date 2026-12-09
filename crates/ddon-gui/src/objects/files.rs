@@ -2,21 +2,21 @@
 //! and screen dependency resolution.
 
 use super::archived::{ArchiveLists, same_archive};
+use super::domains::equipment::{item_craft, item_icon_and_info};
 use super::{
-    CYCLE_QUEST_INFO, Kind, Object, QUEST_SEQUENCE, TALK_FOLDER, append_stage_extras, read_gmd,
+    CYCLE_QUEST_INFO, Kind, Object, QUEST_SEQUENCE, TALK_FOLDER, append_stage_extras,
     summarize_gmd, warp_location_count,
 };
 use crate::{content::Records, field_map, tree::Tree};
 use ddon_client::core::{JAMCRC, Resource};
 use ddon_client::deps::{Reading, ResourceKey, names_references};
 use ddon_client::dti::{ResPathId, type_id_of_class};
-use ddon_client::enrich::{ITEM_INFO, ITEM_LIST};
+use ddon_client::enrich::ITEM_LIST;
 use ddon_client::framed::{CycleQuestInfo, QuestMarkerInfo};
 use ddon_client::index::{StageTree, stage_tree};
 use ddon_client::resolve::{Node, Origin};
 use ddon_client::tbl2::{
-    CraftCapPass, CraftQuality, EmBaseInfoSv, EventParam, HumanEnemyParam, NamedParam,
-    QuestSequenceList, WeaponResTable,
+    EmBaseInfoSv, EventParam, HumanEnemyParam, NamedParam, QuestSequenceList, WeaponResTable,
 };
 use ddon_client::{
     Layout, archive_list::ArchiveListArray, char_param_enemy::CharParamEnemy, enemy,
@@ -81,6 +81,13 @@ pub fn files(records: &Records, tree: &Tree, object: &Object) -> Result<Files, S
         Kind::Enemy => enemy_files(records, tree, &object.id),
         Kind::Event => event_files(records, tree, &object.id),
         Kind::Scene | Kind::Gui => Ok(deps_files(records, tree, object)),
+        Kind::Equipment
+        | Kind::JobSkill
+        | Kind::Effect
+        | Kind::Audio
+        | Kind::ShopCraft
+        | Kind::Area
+        | Kind::Achievement => super::domains::files(records, tree, object),
     }
 }
 
@@ -184,18 +191,18 @@ pub(crate) fn summed(files: Vec<File>) -> Files {
     out
 }
 
-fn file(label: impl Into<String>, entry: Option<usize>) -> File {
+pub(super) fn file(label: impl Into<String>, entry: Option<usize>) -> File {
     File {
         label: label.into(),
         entry,
     }
 }
 
-fn link(kind: Kind, id: String, label: String) -> ObjectLink {
+pub(super) fn link(kind: Kind, id: String, label: String) -> ObjectLink {
     ObjectLink { kind, id, label }
 }
 
-fn read_res<T: Resource>(records: &Records, path: &str) -> Option<T> {
+pub(super) fn read_res<T: Resource>(records: &Records, path: &str) -> Option<T> {
     T::read(&records.file(path)?, Layout::Pc).ok()
 }
 
@@ -206,7 +213,13 @@ pub(super) fn find_entry(tree: &Tree, path: &str, class: Option<&str>) -> Option
     })
 }
 
-fn push_entry(files: &mut Vec<File>, tree: &Tree, label: String, path: &str, cls: Option<&str>) {
+pub(super) fn push_entry(
+    files: &mut Vec<File>,
+    tree: &Tree,
+    label: String,
+    path: &str,
+    cls: Option<&str>,
+) {
     if let Some(at) = find_entry(tree, path, cls) {
         files.push(file(label, Some(at)));
     }
@@ -321,31 +334,19 @@ fn item_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String>
         item.stack_max,
         item.icon_no
     )];
-    if let Some(info_bytes) = records.file(ITEM_INFO) {
-        let idx = find_entry(
-            tree,
-            "ui/00_message/common/item_info",
-            Some(GuiMessage::CLASS),
-        );
-        files.push(file(ITEM_INFO, idx));
-        if let Some(msgs) = read_gmd(&info_bytes)
-            && let Some(desc) = usize::try_from(item.name_id).ok().and_then(|i| msgs.get(i))
-        {
-            let clean = desc.replace("\r\n", " ").replace('\n', " ");
-            if !clean.is_empty() {
-                details.push(format!("Description: {clean}"));
-            }
-        }
-    }
-    let icon_path = format!("ui/00_common/Item/icon_item{:06}_ID", item.icon_no);
-    let icon_entry = find_entry(tree, &icon_path, None)
-        .or_else(|| find_entry(tree, "ui/00_common/icon_item_ID", None));
-    files.push(file(format!("icon {icon_path}.tex"), icon_entry));
+    item_icon_and_info(records, tree, item, &mut files, &mut details);
     item_equipment(records, tree, &list, item_id, &mut files, &mut details);
     item_craft(records, tree, item_id, &mut files, &mut details);
 
     let mut out = summed(files);
     out.details = details;
+    if list.equipment(item_id).is_some() {
+        out.links.push(link(
+            Kind::Equipment,
+            item_id.to_string(),
+            format!("Equipment {item_id}"),
+        ));
+    }
     Ok(out)
 }
 
@@ -391,37 +392,6 @@ fn item_equipment(
                 }
             }
         }
-    }
-}
-
-fn item_craft(
-    records: &Records,
-    tree: &Tree,
-    item_id: u32,
-    files: &mut Vec<File>,
-    details: &mut Vec<String>,
-) {
-    let cqr_path = "game_common/craft/craft_quality.cqr";
-    let Some(CraftQuality::V1(cqr)) = read_res(records, cqr_path) else {
-        return;
-    };
-    let mut any = false;
-    for row in cqr.records.iter().filter(|r| r.item_no == item_id) {
-        any = true;
-        details.push(format!(
-            "Craft quality: lv {}, bonus {}, rank limit {}",
-            row.lv, row.bonus, row.rank_limit
-        ));
-    }
-    if any {
-        files.push(file(
-            cqr_path,
-            find_entry(tree, "craft/craft_quality", Some(CraftQuality::CLASS)),
-        ));
-        files.push(file(
-            "craft_common/craft/craf_cap.ccp",
-            find_entry(tree, "craft/craf_cap", Some(CraftCapPass::CLASS)),
-        ));
     }
 }
 
