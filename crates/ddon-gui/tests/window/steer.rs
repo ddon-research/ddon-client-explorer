@@ -439,3 +439,92 @@ fn a_reset_frames_the_mesh_again() {
     expected.set_fly_speed(2.5);
     assert_eq!(orbit, expected);
 }
+
+#[test]
+fn large_stage_zooms_down_to_one_centimetre_and_tiny_prop_scales_smoothly() {
+    // st0200 scale: radius ~ 175.6 m (half-extent ~ 101.4 m).
+    let st0200 = Bounds {
+        min: Vec3::splat(-101.4),
+        max: Vec3::splat(101.4),
+    };
+    let mut orbit = Orbit::framing(st0200);
+    assert!((orbit.radius - 175.6).abs() < 0.2, "{}", orbit.radius);
+    let steer_in = Steer {
+        wheel: 600.0,
+        cursor: Some(Vec2::ZERO),
+        size: SIZE,
+        ..Steer::default()
+    };
+    for _ in 0..10 {
+        steer::apply(&mut orbit, &steer_in, Framing::whole(st0200));
+    }
+    assert!(
+        (orbit.distance - Orbit::MIN_DISTANCE).abs() < 1.0e-5,
+        "large stage reached 0.01 m floor instead of old 8.78 m wall: {}",
+        orbit.distance
+    );
+    // Panning and ray direction remain well-conditioned at 0.01 m far from origin.
+    orbit.target = Vec3::new(500.0, 25.0, -300.0);
+    let (origin, dir) = orbit.ray(Vec2::ZERO, 1.0);
+    assert!((dir.length() - 1.0).abs() < 1.0e-5);
+    assert!((origin - orbit.eye()).length() < 1.0e-5);
+
+    // Tiny prop (radius ~ 0.05 m) scales smoothly below MIN_DISTANCE.
+    let tiny = Bounds {
+        min: Vec3::splat(-0.025),
+        max: Vec3::splat(0.025),
+    };
+    let mut tiny_orbit = Orbit::framing(tiny);
+    tiny_orbit.zoom(1.0e-6);
+    assert!(
+        tiny_orbit.distance < Orbit::MIN_DISTANCE,
+        "tiny prop scales below 0.01 m: {}",
+        tiny_orbit.distance
+    );
+}
+
+#[test]
+fn oblique_and_empty_sky_cursor_zoom_does_not_drift_across_limit() {
+    let stage = Bounds {
+        min: Vec3::new(-100.0, -10.0, -100.0),
+        max: Vec3::new(100.0, 10.0, 100.0),
+    };
+    let mut orbit = Orbit::framing(stage);
+    orbit.pitch = 0.12;
+    orbit.yaw = 0.7;
+    let pivot_before = orbit.target;
+
+    // Zooming out repeatedly with cursor over empty sky/corner must not push target away.
+    let zoom_out = Steer {
+        wheel: -240.0,
+        cursor: Some(Vec2::new(0.85, 0.9)),
+        size: SIZE,
+        ..Steer::default()
+    };
+    for _ in 0..8 {
+        steer::apply(&mut orbit, &zoom_out, Framing::whole(stage));
+    }
+    assert!(
+        close(orbit.target, pivot_before, 1.0e-5),
+        "zoom-out drifted pivot: {} -> {}",
+        pivot_before,
+        orbit.target
+    );
+
+    // Zooming in repeatedly at an oblique angle with off-centre cursor stays strictly within limit.
+    let zoom_in = Steer {
+        wheel: 120.0,
+        cursor: Some(Vec2::new(0.95, 0.95)),
+        size: SIZE,
+        ..Steer::default()
+    };
+    for _ in 0..16 {
+        steer::apply(&mut orbit, &zoom_in, Framing::whole(stage));
+        assert!(
+            orbit.target.cmpge(orbit.limit.min).all() && orbit.target.cmple(orbit.limit.max).all(),
+            "target {} left limit {:?}",
+            orbit.target,
+            orbit.limit
+        );
+    }
+}

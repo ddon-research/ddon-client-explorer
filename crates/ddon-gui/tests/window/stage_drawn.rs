@@ -2,17 +2,26 @@
 //! image two files hold added once, and the view framing the stage's ground, its scroll
 //! collision, within the whole stage.
 
+use crate::common::{at_once, client_of, no_repaint, quad_scene, stage_client};
 use ddon_client::deps::ResourceKey;
+use ddon_client_fs::VersionList;
+use ddon_client_test::fixture::stage::{STAGE, STAGE_NAME};
 use ddon_export::stage::Layer;
 use ddon_gui::model3d::{Framing, Orbit};
 use ddon_gui::stage_scene::{self, Placed, Showing, StageFile, StagePlan};
-use ddon_render::glam::{Mat4, Vec3};
+use ddon_gui::state::Job;
+use ddon_gui::ui::Explorer;
+use ddon_render::glam::{Mat4, Vec2, Vec3};
 use ddon_render::{
     Bounds, Draw, Image, Material, Sampler, Scene, Texture, UvTransform, Vertex, Wrap,
 };
+use eframe::egui::accesskit::Role;
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use rstest::rstest;
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::{Arc, Mutex};
 
 /// An image of `width` by `height` pixels, each pixel's channels `value`.
 fn image(width: u32, height: u32, value: u8) -> Image {
@@ -250,4 +259,444 @@ fn an_orbit_fits_the_framed_box_and_keeps_to_the_whole() {
         camera.far > orbit.distance + whole.radius(),
         "the far plane holds the whole stage"
     );
+}
+
+#[test]
+fn ray_picking_picks_interior_prop_inside_enclosing_outer_room() {
+    let v = |position: [f32; 3]| Vertex {
+        position,
+        normal: [0.0, 0.0, 1.0],
+        uv: [0.0, 0.0],
+        color: [1.0; 4],
+    };
+    // Outer room: back wall at z=-20 (y in [-5, 5]) and side walls at x=+-20 extending to z=+20,
+    // open in front so the camera at z=10 sees inside, with AABB enclosing the interior prop.
+    let room = Arc::new(Scene {
+        draws: vec![Draw {
+            vertices: vec![
+                // Back wall (indices 0..4)
+                v([-20.0, -5.0, -20.0]),
+                v([20.0, -5.0, -20.0]),
+                v([20.0, 5.0, -20.0]),
+                v([-20.0, 5.0, -20.0]),
+                // Left wall (indices 4..8)
+                v([-20.0, -20.0, -20.0]),
+                v([-20.0, -20.0, 20.0]),
+                v([-20.0, 20.0, 20.0]),
+                v([-20.0, 20.0, -20.0]),
+                // Right wall (indices 8..12)
+                v([20.0, -20.0, -20.0]),
+                v([20.0, -20.0, 20.0]),
+                v([20.0, 20.0, 20.0]),
+                v([20.0, 20.0, -20.0]),
+            ],
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11],
+            material: 0,
+            mesh: 0,
+        }],
+        materials: vec![Material::default()],
+        images: Vec::new(),
+        notes: Vec::new(),
+    });
+    let prop = quad_scene([
+        [-1.0, -1.0, 0.0],
+        [1.0, -1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+    ]);
+    let stage = plan(vec![file(Layer::Scenery, room), file(Layer::Objects, prop)]);
+    let mut orbit = Orbit::framing(Bounds {
+        min: Vec3::splat(-1.0),
+        max: Vec3::splat(1.0),
+    });
+    orbit.target = Vec3::ZERO;
+    orbit.yaw = 0.0;
+    orbit.pitch = 0.0;
+    orbit.distance = 10.0;
+
+    let showing = Showing::default();
+    assert_eq!(
+        stage_scene::pick(&stage, &showing, &orbit, 1.0, Vec2::ZERO),
+        Some(1),
+        "interior prop wins over enclosing room AABB and farther back wall"
+    );
+    // Aiming above the prop and above the back wall's y=5 top misses all triangles -> None.
+    assert_eq!(
+        stage_scene::pick(&stage, &showing, &orbit, 1.0, Vec2::new(0.0, 0.6)),
+        None
+    );
+    // Aiming at the back wall beside the prop picks the room.
+    assert_eq!(
+        stage_scene::pick(&stage, &showing, &orbit, 1.0, Vec2::new(0.5, 0.0)),
+        Some(0)
+    );
+}
+
+#[test]
+fn ray_picking_handles_partially_behind_camera_geometry() {
+    let floor = quad_scene([
+        [-50.0, 0.0, -50.0],
+        [50.0, 0.0, -50.0],
+        [50.0, 0.0, 50.0],
+        [-50.0, 0.0, 50.0],
+    ]);
+    let stage = plan(vec![file(Layer::Scenery, floor)]);
+    let mut orbit = Orbit::framing(Bounds {
+        min: Vec3::splat(-50.0),
+        max: Vec3::splat(50.0),
+    });
+    orbit.target = Vec3::ZERO;
+    orbit.yaw = 0.0;
+    orbit.pitch = 0.2;
+    orbit.distance = 10.0;
+    // Corners at z = +50 are behind the eye at z ≈ 9.8, so < 8 corners project in front.
+    assert_eq!(
+        stage_scene::pick(&stage, &Showing::default(), &orbit, 1.0, Vec2::ZERO),
+        Some(0)
+    );
+}
+
+#[test]
+fn placed_bounds_and_clipped_box_edges_cover_transformed_placement() {
+    let box_scene = quad_scene([
+        [-1.0, -1.0, -1.0],
+        [1.0, -1.0, -1.0],
+        [1.0, 1.0, 1.0],
+        [-1.0, 1.0, 1.0],
+    ]);
+    let mut stage = plan(vec![file(Layer::Objects, box_scene)]);
+    stage.placed[0].matrix = Mat4::from_translation(Vec3::new(10.0, 2.0, -5.0));
+    let bounds = stage_scene::placed_bounds(&stage, 0).expect("bounds");
+    assert_eq!(bounds.center(), Vec3::new(10.0, 2.0, -5.0));
+
+    let corners = stage_scene::placed_corners(&stage, 0).expect("corners");
+    let mut orbit = Orbit::framing(bounds);
+    orbit.target = Vec3::new(10.0, 2.0, -5.0);
+    orbit.yaw = 0.0;
+    orbit.pitch = 0.0;
+    orbit.distance = 0.5;
+    let camera = orbit.camera(1.0);
+    let edges = stage_scene::clip_box_edges(camera.view_projection(), corners);
+    assert!(!edges.is_empty(), "visible edges survive near-plane clip");
+    assert!(
+        edges
+            .iter()
+            .flatten()
+            .all(|p| p.x.is_finite() && p.y.is_finite())
+    );
+}
+
+fn click_pos(harness: &mut Harness<'static, Explorer>, pos: Pos2) {
+    let event = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.hover_at(pos);
+    harness.step();
+    harness.event(event(true));
+    harness.step();
+    harness.event(event(false));
+    harness.step();
+    harness.step();
+}
+
+fn drag_canvas(harness: &mut Harness<'static, Explorer>, from: Pos2, to: Pos2) {
+    harness.hover_at(from);
+    harness.drag_at(from);
+    harness.step();
+    harness.hover_at(to);
+    harness.step();
+    harness.drop_at(to);
+    harness.step();
+}
+
+fn stage_window_with_quad() -> (
+    Harness<'static, Explorer>,
+    usize,
+    Bounds,
+    Pos2,
+    eframe::egui::Rect,
+) {
+    let mut explorer = Explorer::new(at_once(), no_repaint()).expect("keys");
+    explorer.state.open(client_of(
+        Arc::new(stage_client().source()),
+        VersionList::Absent,
+        None,
+    ));
+    let mut harness = Harness::builder()
+        .with_size(vec2(1200.0, 900.0))
+        .with_accessibility_check(false)
+        .build_ui_state(|ui, explorer: &mut Explorer| explorer.ui(ui), explorer);
+    harness.run_steps(8);
+
+    harness.get_by_role_and_label(Role::Tab, "Objects").click();
+    harness.run_steps(4);
+    let btn = format!("{STAGE_NAME} ({STAGE})");
+    harness.get_by_role_and_label(Role::Button, &btn).click();
+    harness.run_steps(8);
+
+    let quad = quad_scene([
+        [-50.0, -50.0, 0.0],
+        [50.0, -50.0, 0.0],
+        [50.0, 50.0, 0.0],
+        [-50.0, 50.0, 0.0],
+    ]);
+    let (target_index, target_bounds) = {
+        let stage = harness
+            .state_mut()
+            .state
+            .game
+            .stage
+            .as_mut()
+            .expect("stage");
+        let idx = stage_scene::shown(
+            &stage.plan,
+            &Showing {
+                layers: BTreeSet::from([Layer::Objects]),
+                layout: None,
+            },
+        )
+        .next()
+        .expect("object place");
+        let file = stage.plan.placed[idx].file;
+        stage.plan.files[file].built = Some(Ok(quad));
+        let mesh = stage_scene::combine(&stage.plan, &stage.showing).expect("combined");
+        let bounds = stage_scene::placed_bounds(&stage.plan, idx).expect("bounds");
+        stage.orbit = Some(Orbit::framing(mesh.bounds));
+        stage.mesh = Some(Ok(Arc::new(mesh)));
+        (idx, bounds)
+    };
+    harness.run_steps(4);
+
+    let rect = harness.get_by_role_and_label(Role::Image, "3D view").rect();
+    let aspect = rect.width() / rect.height();
+    let orbit = harness
+        .state()
+        .state
+        .game
+        .stage
+        .as_ref()
+        .expect("stage")
+        .orbit
+        .expect("orbit");
+    let ndc = orbit
+        .project(aspect, target_bounds.center())
+        .expect("in front");
+    let screen_pos = Pos2::new(
+        rect.min.x + f32::midpoint(ndc.x, 1.0) * rect.width(),
+        rect.min.y + (1.0 - ndc.y) * 0.5 * rect.height(),
+    );
+    (harness, target_index, target_bounds, screen_pos, rect)
+}
+
+fn stage_ref<'a>(harness: &'a Harness<'static, Explorer>) -> &'a ddon_gui::state::StageView {
+    harness.state().state.game.stage.as_ref().expect("stage")
+}
+
+#[test]
+fn focus_click_does_not_pick_and_frame_selection_frames_picked_place() {
+    let (mut harness, target_index, target_bounds, screen_pos, rect) = stage_window_with_quad();
+
+    // First click focuses the unfocused canvas without picking.
+    click_pos(&mut harness, screen_pos);
+    assert_eq!(
+        stage_ref(&harness).picked,
+        None,
+        "focus-granting click must not pick"
+    );
+    harness.hover_at(Pos2::ZERO);
+    harness.run_steps(30);
+
+    // Second click on the already-focused canvas picks the placement.
+    click_pos(&mut harness, screen_pos);
+    assert_eq!(stage_ref(&harness).picked, Some(target_index));
+
+    // Frame selection button centers orbit.target on the picked placement and marks user control.
+    harness.get_by_label("Frame selection").click();
+    harness.run();
+    let framed_sel = stage_ref(&harness).orbit.expect("orbit");
+    assert!(
+        (framed_sel.target - target_bounds.center()).length() < 1.0e-4,
+        "{} vs {}",
+        framed_sel.target,
+        target_bounds.center()
+    );
+    assert!(stage_ref(&harness).is_user_controlled());
+
+    // Dragging to orbit must not clear or re-pick selection.
+    drag_canvas(
+        &mut harness,
+        rect.center(),
+        rect.center() + vec2(40.0, 15.0),
+    );
+    let after_drag = stage_ref(&harness).orbit.expect("orbit");
+    assert_ne!(after_drag.yaw, framed_sel.yaw);
+    assert_eq!(stage_ref(&harness).picked, Some(target_index));
+
+    // Shift+F frames the selection again without triggering bare F (Frame all).
+    harness.key_combination_modifiers(Modifiers::SHIFT, &[Key::F]);
+    harness.run();
+    let after_shift_f = stage_ref(&harness).orbit.expect("orbit");
+    assert!((after_shift_f.target - target_bounds.center()).length() < 1.0e-4);
+    assert!((after_shift_f.yaw - framed_sel.yaw).abs() < 1.0e-4);
+}
+
+#[rstest]
+#[case::user_moved_keeps_camera(true)]
+#[case::auto_camera_frames_late_ground(false)]
+fn late_scroll_collision_respects_user_camera_control(#[case] user_moves: bool) {
+    let queue: Arc<Mutex<VecDeque<Job>>> = Arc::new(Mutex::new(VecDeque::new()));
+    let q_spawn = Arc::clone(&queue);
+    let spawn = Arc::new(move |job: Job| {
+        q_spawn.lock().expect("lock").push_back(job);
+    });
+    let mut explorer = Explorer::new(spawn, no_repaint()).expect("keys");
+    explorer.state.open(client_of(
+        Arc::new(stage_client().source()),
+        VersionList::Absent,
+        None,
+    ));
+
+    let drain_all = |harness: &mut Harness<'static, Explorer>,
+                     queue: &Arc<Mutex<VecDeque<Job>>>| {
+        let mut drained = false;
+        for _ in 0..128 {
+            let next = queue.lock().expect("lock").pop_front();
+            let Some(job) = next else {
+                drained = true;
+                break;
+            };
+            job();
+            harness.step();
+        }
+        assert!(drained, "job queue did not drain within 128 steps");
+    };
+
+    let mut harness = Harness::builder()
+        .with_size(vec2(1200.0, 900.0))
+        .with_accessibility_check(false)
+        .build_ui_state(|ui, explorer: &mut Explorer| explorer.ui(ui), explorer);
+    drain_all(&mut harness, &queue);
+    harness.run_steps(2);
+
+    harness.get_by_role_and_label(Role::Tab, "Objects").click();
+    harness.step();
+    let btn = format!("{STAGE_NAME} ({STAGE})");
+    harness.get_by_role_and_label(Role::Button, &btn).click();
+    harness.step();
+
+    // Run StagePlanned (and ObjectFiles), calling `receive()` directly so `build_layers()`
+    // queues only the 3 layer jobs before `combine_stage()` runs.
+    let mut deferred = Vec::new();
+    for _ in 0..64 {
+        let next = queue.lock().expect("lock").pop_front();
+        let Some(job) = next else {
+            break;
+        };
+        job();
+        harness.state_mut().state.receive();
+        if harness.state().state.game.stage.is_some() {
+            loop {
+                let layer_job = queue.lock().expect("lock").pop_front();
+                let Some(layer_job) = layer_job else {
+                    break;
+                };
+                deferred.push(layer_job);
+            }
+            break;
+        }
+    }
+
+    // Run non-ground jobs (`Scenery`, `Objects`, and initial `StageMesh`), holding `ScrollCollision` (index 2).
+    assert_eq!(
+        deferred.len(),
+        4,
+        "expected Scenery, Objects, ScrollCollision, StageMesh"
+    );
+    let mut deferred_iter = deferred.into_iter();
+    let scenery_job = deferred_iter.next().expect("scenery");
+    let objects_job = deferred_iter.next().expect("objects");
+    let ground_job = deferred_iter.next().expect("ground");
+    let initial_combine = deferred_iter.next().expect("initial combine");
+    scenery_job();
+    objects_job();
+    initial_combine();
+    // Stepping drains `StageBuilt` and calls `combine_stage()` to queue `StageMesh`.
+    harness.step();
+    drain_all(&mut harness, &queue);
+    harness.run_steps(2);
+    assert!(
+        ddon_gui::stage_scene::ground(
+            &harness
+                .state()
+                .state
+                .game
+                .stage
+                .as_ref()
+                .expect("stage")
+                .plan
+        )
+        .is_none(),
+        "ground must still be unbuilt before late ScrollCollision arrives"
+    );
+
+    let initial = harness
+        .state()
+        .state
+        .game
+        .stage
+        .as_ref()
+        .expect("stage")
+        .orbit
+        .expect("initial orbit from scenery");
+
+    if user_moves {
+        let rect = harness.get_by_role_and_label(Role::Image, "3D view").rect();
+        drag_canvas(
+            &mut harness,
+            rect.center(),
+            rect.center() + vec2(60.0, 20.0),
+        );
+    }
+    let before_ground = harness
+        .state()
+        .state
+        .game
+        .stage
+        .as_ref()
+        .expect("stage")
+        .orbit
+        .expect("orbit before ground");
+    if user_moves {
+        assert_ne!(before_ground.yaw, initial.yaw);
+    }
+
+    // Now the late ScrollCollision job completes and triggers StageMesh with grounded=true.
+    ground_job();
+    harness.run();
+    drain_all(&mut harness, &queue);
+    harness.run();
+
+    let after_ground = harness
+        .state()
+        .state
+        .game
+        .stage
+        .as_ref()
+        .expect("stage")
+        .orbit
+        .expect("orbit after ground");
+    if user_moves {
+        assert_eq!(
+            after_ground, before_ground,
+            "late ScrollCollision must not yank a user-moved camera"
+        );
+    } else {
+        assert_ne!(
+            after_ground, before_ground,
+            "auto camera still frames ground when user has not moved it"
+        );
+    }
 }

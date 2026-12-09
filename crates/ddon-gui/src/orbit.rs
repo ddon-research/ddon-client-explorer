@@ -53,8 +53,12 @@ impl Orbit {
     pub const MAX_PITCH: f32 = 1.55;
     /// The radians a drag of one point turns the camera.
     pub const TURN: f32 = 0.01;
-    /// The closest and farthest zoom, in framed radii.
-    pub const ZOOM: (f32, f32) = (0.05, 50.0);
+    /// The closest zoom in framed radii (for tiny props) and the farthest zoom in whole-scene radii.
+    pub const ZOOM: (f32, f32) = (0.05, 100.0);
+    /// The scene-independent closest zoom floor in world units for normal and large scenes.
+    pub const MIN_DISTANCE: f32 = 0.01;
+    /// The minimum zoom floor even for tiny props.
+    pub const TINY_MIN_DISTANCE: f32 = 1.0e-5;
     /// How far past the framed bounds panning may go, in framed radii.
     pub const MARGIN: f32 = 1.0;
     /// The minimum distance, in world units, used when scaling fly speed, so zooming very
@@ -121,24 +125,45 @@ impl Orbit {
         self.target = eye - self.offset();
     }
 
-    /// Moves the camera `factor` times as far from the target, within [`Self::ZOOM`].
+    /// The closest and farthest camera distances allowed for the current framing and extent.
+    pub fn zoom_bounds(&self) -> (f32, f32) {
+        let near = (self.radius * Self::ZOOM.0).clamp(Self::TINY_MIN_DISTANCE, Self::MIN_DISTANCE);
+        let far = (self.extent.max(self.radius) * Self::ZOOM.1).max(near);
+        (near, far)
+    }
+
+    /// Moves the camera `factor` times as far from the target, within [`Self::zoom_bounds`].
     pub fn zoom(&mut self, factor: f32) {
         if !factor.is_finite() || factor <= 0.0 {
             return;
         }
-        let (near, far) = Self::ZOOM;
-        self.distance = (self.distance * factor).clamp(self.radius * near, self.radius * far);
+        let (near, far) = self.zoom_bounds();
+        self.distance = (self.distance * factor).clamp(near, far);
     }
 
     /// Zooms by `factor` toward the point under `at`, the cursor's place in a view of
-    /// `aspect` (x and y from -1 to 1, y up): that point, on the plane through the target
-    /// facing the camera, stays under the cursor.
+    /// `aspect` (x and y from -1 to 1, y up): when zooming in, that point on the plane through
+    /// the target facing the camera stays under the cursor within the target bounds; when
+    /// zooming out, the pivot stays fixed so off-centre or empty-sky zooming never drifts.
     pub fn zoom_toward(&mut self, factor: f32, at: Vec2, aspect: f32) {
+        if !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
         let before = self.distance;
-        let under = self.on_target_plane(at, aspect);
         self.zoom(factor);
+        if !at.is_finite() || !before.is_finite() || before <= 0.0 {
+            return;
+        }
         let scale = self.distance / before;
-        self.move_target(under + (self.target - under) * scale - self.target);
+        if !scale.is_finite() || scale >= 1.0 {
+            return;
+        }
+        let clamped_at = at.clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
+        let under = self.on_target_plane_at(clamped_at, aspect, before);
+        let min = self.limit.min.min(self.target);
+        let max = self.limit.max.max(self.target);
+        let bounded_under = under.clamp(min, max);
+        self.move_target((bounded_under - self.target) * (1.0 - scale));
     }
 
     /// Slides the target and the camera across the view by a drag of `dx` and `dy` points in a
@@ -155,7 +180,7 @@ impl Orbit {
     /// Moves the target and the camera together by `step`: x to the view's right, y up the
     /// world's vertical, z forward along the view. Flight traverses freely past [`Self::limit`].
     pub fn fly(&mut self, step: Vec3) {
-        let forward = (self.target - self.eye()).normalize_or_zero();
+        let forward = self.forward();
         let (right, _) = self.across();
         let delta = right * step.x + Vec3::Y * step.y + forward * step.z;
         if delta.is_finite() {
@@ -235,22 +260,40 @@ impl Orbit {
         (clip.w > 0.0).then(|| clip.truncate() / clip.w)
     }
 
+    /// The world-space ray `(origin, unit_direction)` from the camera through `at` (x and y
+    /// from -1 to 1, y up) in a view of `aspect` (width over height).
+    pub fn ray(&self, at: Vec2, aspect: f32) -> (Vec3, Vec3) {
+        let forward = self.forward();
+        let (right, up) = self.across();
+        let half_y = (Camera::FOV_Y * 0.5).tan();
+        let half_x = half_y * valid_aspect(aspect);
+        let dir = (forward + right * (at.x * half_x) + up * (at.y * half_y)).normalize_or_zero();
+        (self.eye(), dir)
+    }
+
+    /// The unit forward vector from [`Self::eye`] toward [`Self::target`].
+    fn forward(&self) -> Vec3 {
+        let (yaw_sin, yaw_cos) = self.yaw.sin_cos();
+        let (pitch_sin, pitch_cos) = self.pitch.sin_cos();
+        -Vec3::new(yaw_sin * pitch_cos, pitch_sin, yaw_cos * pitch_cos)
+    }
+
     /// The view's right and up, unit vectors across it.
     fn across(&self) -> (Vec3, Vec3) {
-        let forward = (self.target - self.eye()).normalize_or_zero();
+        let forward = self.forward();
         let right = forward.cross(Vec3::Y).normalize_or_zero();
         (right, right.cross(forward))
     }
 
     /// Half the view's height on the plane through the target.
     fn half_height(&self) -> f32 {
-        self.distance * (Camera::FOV_Y * 0.5).tan()
+        half_height_at(self.distance)
     }
 
-    /// The point under `at` on the plane through the target facing the camera.
-    fn on_target_plane(&self, at: Vec2, aspect: f32) -> Vec3 {
+    /// The point under `at` on the plane at `distance` from the eye facing the camera.
+    fn on_target_plane_at(&self, at: Vec2, aspect: f32, distance: f32) -> Vec3 {
         let (right, up) = self.across();
-        let half = self.half_height();
+        let half = half_height_at(distance);
         self.target + right * (at.x * half * valid_aspect(aspect)) + up * (at.y * half)
     }
 
@@ -264,6 +307,11 @@ impl Orbit {
             self.target = (self.target + step).clamp(min, max);
         }
     }
+}
+
+/// Half the view's height on a camera-facing plane at `distance` from the eye.
+fn half_height_at(distance: f32) -> f32 {
+    distance * (Camera::FOV_Y * 0.5).tan()
 }
 
 /// `aspect` when it is a positive number, 1 otherwise.
