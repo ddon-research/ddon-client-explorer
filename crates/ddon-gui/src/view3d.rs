@@ -6,7 +6,9 @@
 
 use crate::model3d::{self, Kind, Mesh, Orbit};
 use crate::state::{Asked, State};
-use crate::steer::{self, Button, Drag, FlyKey, Keyboard, Moving, Pace, Reset, Shift, Steer};
+use crate::steer::{
+    self, Alt, Button, Drag, FlyKey, FlyMode, Keyboard, Moving, Pace, Reset, Steer,
+};
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
 use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
@@ -252,11 +254,16 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
     ui.label(&mesh.summary);
-    if let Some(framed) = controls(&mut state.look, &mesh, ui) {
+    let key = mesh_key(&mesh);
+    if let Some(orbit) = state.orbit.as_mut() {
+        sync_fly_speed(ui.ctx(), key, orbit);
+    }
+    if let Some(framed) = controls(&mut state.look, state.orbit.as_mut(), &mesh, ui) {
         state.orbit = Some(framed);
     }
     if let Some(orbit) = state.orbit.as_mut() {
         let _ = canvas(orbit, mesh, state.look, drawing, ui);
+        store_fly_speed(ui.ctx(), key, orbit.fly_speed);
     }
 }
 
@@ -286,14 +293,19 @@ fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
         Some(Ok(mesh)) => Arc::clone(mesh),
     };
     ui.label(&mesh.summary);
+    let key = mesh_key(&mesh);
+    if let Some(orbit) = stage.orbit.as_mut() {
+        sync_fly_speed(ui.ctx(), key, orbit);
+    }
     let mut new_look = look;
-    if let Some(framed) = controls(&mut new_look, &mesh, ui) {
+    if let Some(framed) = controls(&mut new_look, stage.orbit.as_mut(), &mesh, ui) {
         stage.orbit = Some(framed);
     }
     let Some(orbit) = stage.orbit.as_mut() else {
         return;
     };
     let clicked = canvas(orbit, mesh, look, drawing, ui);
+    store_fly_speed(ui.ctx(), key, orbit.fly_speed);
     if let Some(at) = clicked {
         let orbit = *orbit;
         let picked =
@@ -366,9 +378,10 @@ fn canvas(
 }
 
 /// The 3D view's controls, its tooltip.
-pub const CONTROLS: &str = "Left drag: turn\n\
-Right drag, middle drag or Shift+left drag: pan\n\
-Wheel: zoom toward the cursor\n\
+pub const CONTROLS: &str = "Left drag: orbit around target\n\
+Right drag: look around in place (fly mode)\n\
+Middle drag, Shift+middle drag or Alt+left drag: pan\n\
+Wheel: zoom toward the cursor (or adjust fly speed while holding right button)\n\
 W A S D: fly forward, left, back, right; Q E: down, up \
 (after a click on the view, or with the right button held)\n\
 Shift: fly faster; Ctrl: fly slower\n\
@@ -385,10 +398,10 @@ fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
     .find(|&(pointer, _)| response.dragged_by(pointer))
     .map(|(_, button)| Drag {
         button,
-        shift: if ui.input(|input| input.modifiers.shift) {
-            Shift::Held
+        alt: if ui.input(|input| input.modifiers.alt) {
+            Alt::Held
         } else {
-            Shift::Up
+            Alt::Up
         },
         delta: Vec2::new(response.drag_delta().x, response.drag_delta().y),
     });
@@ -400,12 +413,15 @@ fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
             Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0)
         });
     let focused = response.has_focus();
-    let listening = focused || response.dragged_by(PointerButton::Secondary);
+    let rmb_held = response.dragged_by(PointerButton::Secondary)
+        || (response.is_pointer_button_down_on()
+            && ui.input(|input| input.pointer.secondary_down()));
+    let listening = focused || rmb_held;
     let hovered = response.hovered();
     let double_clicked = response.double_clicked();
     ui.input(|input| Steer {
         drag,
-        wheel: if hovered {
+        wheel: if hovered || rmb_held {
             input.smooth_scroll_delta.y
         } else {
             0.0
@@ -419,6 +435,11 @@ fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
             Keyboard::Listening
         } else {
             Keyboard::Ignored
+        },
+        fly_mode: if rmb_held {
+            FlyMode::Active
+        } else {
+            FlyMode::Inactive
         },
         pace: if input.modifiers.shift {
             Pace::Fast
@@ -449,13 +470,115 @@ const fn key_of(key: FlyKey) -> Key {
     }
 }
 
-/// The frame-all button and the wireframe and normal shading toggles; the orbit that frames
-/// the mesh, where the button was pressed.
-fn controls(look: &mut ddon_render::Look, mesh: &Mesh, ui: &mut Ui) -> Option<Orbit> {
+/// Session-scoped 3D fly speed multiplier kept in egui memory across meshes.
+#[derive(Debug, Clone, Copy)]
+struct FlyMemory {
+    mesh: usize,
+    fly_speed: f32,
+}
+
+fn fly_memory_id() -> egui::Id {
+    egui::Id::unique("ddon_gui_view3d_fly_speed")
+}
+
+/// Applies the session's remembered fly speed when switching to a newly shown mesh.
+fn sync_fly_speed(ctx: &egui::Context, mesh: usize, orbit: &mut Orbit) {
+    ctx.data_mut(|data| {
+        let id = fly_memory_id();
+        match data.get_temp::<FlyMemory>(id) {
+            Some(saved) if saved.mesh != mesh => {
+                orbit.set_fly_speed(saved.fly_speed);
+                data.insert_temp(
+                    id,
+                    FlyMemory {
+                        mesh,
+                        fly_speed: orbit.fly_speed,
+                    },
+                );
+            }
+            None => {
+                data.insert_temp(
+                    id,
+                    FlyMemory {
+                        mesh,
+                        fly_speed: orbit.fly_speed,
+                    },
+                );
+            }
+            Some(_) => {}
+        }
+    });
+}
+
+/// Records the current fly speed multiplier in egui memory for the session.
+fn store_fly_speed(ctx: &egui::Context, mesh: usize, fly_speed: f32) {
+    ctx.data_mut(|data| {
+        data.insert_temp(fly_memory_id(), FlyMemory { mesh, fly_speed });
+    });
+}
+
+/// Formats a fly speed in world units per second with scale-appropriate precision.
+fn format_fly_speed(units_per_second: f32) -> String {
+    if units_per_second >= 100.0 {
+        format!("{units_per_second:.0} u/s")
+    } else if units_per_second >= 10.0 {
+        format!("{units_per_second:.1} u/s")
+    } else if units_per_second >= 0.1 {
+        format!("{units_per_second:.2} u/s")
+    } else {
+        format!("{units_per_second:.3} u/s")
+    }
+}
+
+/// The fly speed multiplier control and live speed readout.
+fn fly_speed_controls(orbit: &mut Orbit, ui: &mut Ui) {
+    ui.separator();
+    ui.label("Fly speed");
+    let mut speed = orbit.fly_speed;
+    let response = ui
+        .add(
+            egui::DragValue::new(&mut speed)
+                .range(Orbit::FLY_SPEED.0..=Orbit::FLY_SPEED.1)
+                .speed(0.05)
+                .max_decimals(2)
+                .suffix("x"),
+        )
+        .on_hover_text(
+            "Fly speed multiplier (scroll wheel while holding right mouse button to adjust)",
+        );
+    if response.changed() {
+        orbit.set_fly_speed(speed);
+    }
+    ui.label(format!(
+        "({})",
+        format_fly_speed(orbit.fly_units_per_second())
+    ));
+    if (orbit.fly_speed - Orbit::DEFAULT_FLY_SPEED).abs() > 1.0e-3
+        && ui
+            .small_button("1x")
+            .on_hover_text("Reset fly speed multiplier to 1x")
+            .clicked()
+    {
+        orbit.set_fly_speed(Orbit::DEFAULT_FLY_SPEED);
+    }
+}
+
+/// The frame-all button, shading toggles, and fly speed readout; the orbit that frames the
+/// mesh, where the button was pressed.
+fn controls(
+    look: &mut ddon_render::Look,
+    orbit: Option<&mut Orbit>,
+    mesh: &Mesh,
+    ui: &mut Ui,
+) -> Option<Orbit> {
     let mut framed = None;
     ui.horizontal(|ui| {
         if ui.button("Frame all").clicked() {
-            framed = Some(Orbit::fitting(mesh.framing()));
+            let mut reset = Orbit::fitting(mesh.framing());
+            if let Some(current) = orbit.as_deref() {
+                reset.set_fly_speed(current.fly_speed);
+            }
+            framed = Some(reset);
         }
         let mut wireframe = look.fill == Fill::Edges;
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {
@@ -468,6 +591,9 @@ fn controls(look: &mut ddon_render::Look, mesh: &Mesh, ui: &mut Ui) -> Option<Or
             } else {
                 Shading::Lit
             };
+        }
+        if let Some(orbit) = orbit {
+            fly_speed_controls(orbit, ui);
         }
         match mesh.kind {
             Kind::Collision => {
