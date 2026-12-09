@@ -4,13 +4,12 @@
 use super::{Explorer, Pane, Request};
 use crate::palette::{self, Action, FileShown, Item, Line, Searched, Selection, StageShown};
 use crate::state::State;
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, TextEdit, Ui};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
 
 /// How many lines the palette lists.
-const LISTED: usize = 20;
+const LISTED: usize = 50;
 
 /// The palette's state while it is shown.
-#[derive(Default)]
 pub(super) struct PaletteShown {
     query: String,
     /// The lines listed, and what they were listed for: the query, the tree's and the
@@ -18,9 +17,21 @@ pub(super) struct PaletteShown {
     lines: Option<((String, usize, usize), Vec<Line>)>,
     /// The line Enter runs, by its place in the lines.
     highlight: usize,
+    /// Whether the query input should take focus on the next frame (set once on open).
+    needs_focus: bool,
 }
 
 impl PaletteShown {
+    /// A freshly opened palette requesting input focus once.
+    pub(super) const fn open() -> Self {
+        Self {
+            query: String::new(),
+            lines: None,
+            highlight: 0,
+            needs_focus: true,
+        }
+    }
+
     /// The lines of the query: listed again where the query, the tree or the catalogue
     /// changed, each action's refusal taken anew.
     fn list(&mut self, state: &State) {
@@ -106,12 +117,19 @@ fn keys(shortcut: palette::Shortcut) -> Option<KeyboardShortcut> {
 }
 
 impl Explorer {
-    /// Opens the palette on Ctrl+Shift+P, and runs the action whose shortcut is pressed where
-    /// it applies.
+    /// Toggles the palette on Ctrl+Shift+P, handles navigation and Escape shortcuts, and runs
+    /// any matching action shortcut where it applies.
     pub(super) fn shortcuts(&mut self, ui: &Ui) {
-        let open = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
-        if ui.input_mut(|input| input.consume_shortcut(&open)) {
-            self.show_palette();
+        let toggle_palette = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
+        if ui.input_mut(|input| input.consume_shortcut(&toggle_palette)) {
+            if self.palette.is_some() {
+                self.palette = None;
+            } else {
+                self.show_palette();
+            }
+        }
+        if self.palette.is_none() {
+            self.navigation_shortcuts(ui);
         }
         // A shortcut matches with more modifiers held than it names, so those naming more
         // are taken first.
@@ -131,8 +149,32 @@ impl Explorer {
         }
     }
 
+    fn navigation_shortcuts(&mut self, ui: &Ui) {
+        let back = KeyboardShortcut::new(Modifiers::ALT, Key::ArrowLeft);
+        if ui.input_mut(|input| input.consume_shortcut(&back)) {
+            self.state.select_back();
+        }
+        let forward = KeyboardShortcut::new(Modifiers::ALT, Key::ArrowRight);
+        if ui.input_mut(|input| input.consume_shortcut(&forward)) {
+            self.state.select_forward();
+        }
+        if ui.input(|input| input.key_pressed(Key::Escape)) {
+            if self.show_shortcuts_help {
+                self.show_shortcuts_help = false;
+            } else if !self.state.filter.is_empty() {
+                self.clear_filters();
+            }
+        }
+    }
+
     pub(super) fn show_palette(&mut self) {
-        self.palette = Some(PaletteShown::default());
+        self.palette = Some(PaletteShown::open());
+    }
+
+    pub(super) fn clear_filters(&mut self) {
+        self.state.filter = crate::tree::Filter::default();
+        self.search_debounce.cancel();
+        self.state.lay_out();
     }
 
     pub(super) fn palette_window(&mut self, ui: &Ui) {
@@ -146,6 +188,7 @@ impl Explorer {
             query,
             lines,
             highlight,
+            needs_focus,
         } = shown;
         let lines: &[Line] = lines.as_ref().map_or(&[], |(_, lines)| lines);
         let (up, down, enter, escape) = ui.input(|input| {
@@ -156,6 +199,7 @@ impl Explorer {
                 input.key_pressed(Key::Escape),
             )
         });
+        let moved = up || down;
         if down && *highlight + 1 < lines.len() {
             *highlight += 1;
         }
@@ -170,27 +214,38 @@ impl Explorer {
                     TextEdit::singleline(query).hint_text("A path, > an action, @ a game object"),
                 );
                 edit.clone().accessible_name("Palette query");
-                edit.request_focus();
+                if *needs_focus {
+                    edit.request_focus();
+                    *needs_focus = false;
+                }
                 if lines.is_empty() {
                     ui.label("Nothing matches");
-                }
-                for (at, line) in lines.iter().enumerate() {
-                    let mut name = line.name.clone();
-                    if let Some(shortcut) = &line.shortcut {
-                        name = format!("{name}    {shortcut}");
-                    }
-                    let clicked = ui
-                        .add_enabled_ui(line.refused.is_none(), |ui| {
-                            ui.selectable_label(at == highlight, name)
-                        })
-                        .inner
-                        .clicked();
-                    if let Some(why) = &line.refused {
-                        ui.weak(format!("    {why}"));
-                    }
-                    if clicked {
-                        chosen = Some(line.item);
-                    }
+                } else {
+                    ScrollArea::vertical()
+                        .id_salt("palette_results")
+                        .max_height(360.0)
+                        .show(ui, |ui| {
+                            for (at, line) in lines.iter().enumerate() {
+                                let mut name = line.name.clone();
+                                if let Some(shortcut) = &line.shortcut {
+                                    name = format!("{name}    {shortcut}");
+                                }
+                                let response = ui
+                                    .add_enabled_ui(line.refused.is_none(), |ui| {
+                                        ui.selectable_label(at == highlight, name)
+                                    })
+                                    .inner;
+                                if moved && at == highlight {
+                                    response.scroll_to_me(None);
+                                }
+                                if let Some(why) = &line.refused {
+                                    ui.weak(format!("    {why}"));
+                                }
+                                if response.clicked() {
+                                    chosen = Some(line.item);
+                                }
+                            }
+                        });
                 }
                 if enter
                     && chosen.is_none()
@@ -231,10 +286,7 @@ impl Explorer {
             Action::OpenArchive => self.request = Some(Request::OpenArchive),
             Action::OpenTranslation => self.request = Some(Request::OpenTranslation),
             Action::Rescan => self.state.rescan(),
-            Action::ClearFilters => {
-                self.state.filter = crate::tree::Filter::default();
-                self.state.lay_out();
-            }
+            Action::ClearFilters => self.clear_filters(),
             Action::FindPath => {
                 self.show_pane(Pane::Tree);
                 self.find_path = true;

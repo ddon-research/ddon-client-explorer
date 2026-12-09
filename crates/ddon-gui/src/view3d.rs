@@ -7,6 +7,7 @@
 use crate::model3d::{self, Kind, Mesh, Orbit};
 use crate::state::{Asked, State};
 use crate::steer::{self, Button, Drag, FlyKey, Keyboard, Moving, Pace, Reset, Shift, Steer};
+use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
 use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
@@ -245,7 +246,7 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
             return;
         }
         Asked::Built(Some(Err(why))) => {
-            ui.label(format!("Refused: {why}"));
+            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
@@ -275,7 +276,11 @@ fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
             return;
         }
         Some(Err(why)) => {
-            ui.label(format!("Stage {}: {why}", stage.plan.number));
+            ErrorBanner::show(
+                ui,
+                Severity::Error,
+                &format!("Stage {}: {why}", stage.plan.number),
+            );
             return;
         }
         Some(Ok(mesh)) => Arc::clone(mesh),
@@ -316,11 +321,11 @@ fn canvas(
 ) -> Option<Click> {
     match drawing {
         Drawing::Unavailable(why) => {
-            ui.label(format!("Not drawn: {why}"));
+            ErrorBanner::show(ui, Severity::Warning, &format!("Not drawn: {why}"));
         }
         Drawing::Device(device) => {
             if let Some(why) = device.refused.of(mesh_key(&mesh)) {
-                ui.label(format!("Refused: {why}"));
+                ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
                 return None;
             }
         }

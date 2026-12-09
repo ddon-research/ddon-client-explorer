@@ -4,8 +4,9 @@
 
 use crate::sound::{self, Clip, Sound, Status};
 use crate::state::{Asked, State};
+use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
-use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use eframe::egui::{self, Color32, Key, Pos2, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use std::sync::Arc;
 
 /// The sound tab.
@@ -29,7 +30,7 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
             return;
         }
         Asked::Built(Some(Err(why))) => {
-            ui.label(format!("Refused: {why}"));
+            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
         Asked::Built(Some(Ok(clips))) => Arc::clone(clips),
@@ -46,7 +47,7 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
     ui.strong(&clip.name);
     match &clip.sound {
         Err(why) => {
-            ui.label(format!("Refused: {why}"));
+            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
         }
         Ok(sound) => player(state, sound, ui),
     }
@@ -79,6 +80,15 @@ fn list(state: &mut State, clips: &[Clip], ui: &mut Ui) {
 fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
     let player = &mut state.player;
     player.tick(sound);
+    if !ui.ctx().text_edit_focused()
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Space))
+    {
+        if player.status == Status::Playing {
+            player.pause(sound);
+        } else {
+            player.play(sound);
+        }
+    }
     ui.horizontal(|ui| {
         if ui.button("Play").clicked() {
             player.play(sound);
@@ -106,7 +116,7 @@ fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
         });
     });
     if let Some(why) = &player.refused {
-        ui.label(format!("Not played: {why}"));
+        ErrorBanner::show(ui, Severity::Warning, &format!("Not played: {why}"));
     }
     if player.status == Status::Playing {
         ui.ctx().request_repaint();

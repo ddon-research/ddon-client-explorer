@@ -203,7 +203,68 @@ pub fn fields(selected: &Selected) -> Vec<FieldRow> {
         .map_or_else(Vec::new, |class| class.field_table(Layout::Pc))
 }
 
-/// The hex tab's page `page` of `bytes`: sixteen bytes a line, each line's offset first.
+/// One row of the Fields tab: the PC layout row paired with its PS4 offset and width.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedFieldRow {
+    /// The field in the PC layout.
+    pub pc: FieldRow,
+    /// Its offset in the PS4 layout, where fixed.
+    pub ps4_offset: Option<usize>,
+    /// Its width in the PS4 layout, where fixed.
+    pub ps4_width: Option<usize>,
+}
+
+/// The class's fields in the PC layout paired with their PS4 offsets and widths.
+pub fn paired_fields(selected: &Selected) -> Vec<PairedFieldRow> {
+    let Some(class) = selected.class() else {
+        return Vec::new();
+    };
+    let pc_rows = class.field_table(Layout::Pc);
+    let ps4_rows = class.field_table(Layout::Ps4);
+    let ps4_by_key: std::collections::BTreeMap<(&'static str, &'static str), &FieldRow> = ps4_rows
+        .iter()
+        .map(|row| ((row.record, row.name), row))
+        .collect();
+    pc_rows
+        .into_iter()
+        .enumerate()
+        .map(|(at, pc)| {
+            let ps4 = ps4_rows
+                .get(at)
+                .filter(|row| row.record == pc.record && row.name == pc.name)
+                .or_else(|| ps4_by_key.get(&(pc.record, pc.name)).copied());
+            PairedFieldRow {
+                pc,
+                ps4_offset: ps4.and_then(|row| row.offset),
+                ps4_width: ps4.and_then(|row| row.width),
+            }
+        })
+        .collect()
+}
+
+/// Keeps only field rows whose record, name or kind contain every whitespace-separated term
+/// of `query` (case-insensitive).
+pub fn filter_fields(rows: &[PairedFieldRow], query: &str) -> Vec<PairedFieldRow> {
+    let lower = query.to_lowercase();
+    let terms: Vec<&str> = lower.split_whitespace().collect();
+    if terms.is_empty() {
+        return rows.to_vec();
+    }
+    rows.iter()
+        .filter(|row| {
+            let record = row.pc.record.to_lowercase();
+            let name = row.pc.name.to_lowercase();
+            let kind = row.pc.kind.to_lowercase();
+            terms
+                .iter()
+                .all(|term| record.contains(term) || name.contains(term) || kind.contains(term))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The hex tab's page `page` of `bytes`: sixteen bytes a line, each line's offset first,
+/// followed by its hex bytes and a printable ASCII column.
 pub fn hex_page(bytes: &[u8], page: usize) -> String {
     let start = page.saturating_mul(PAGE).min(bytes.len());
     let end = start.saturating_add(PAGE).min(bytes.len());
@@ -213,14 +274,66 @@ pub fn hex_page(bytes: &[u8], page: usize) -> String {
         for byte in chunk {
             let _ = write!(text, " {byte:02x}");
         }
-        text.push('\n');
+        for _ in chunk.len()..16 {
+            text.push_str("   ");
+        }
+        text.push_str("  |");
+        for &byte in chunk {
+            if byte.is_ascii_graphic() || byte == b' ' {
+                text.push(char::from(byte));
+            } else {
+                text.push('.');
+            }
+        }
+        text.push_str("|\n");
     }
     text
+}
+
+/// Parses a hexadecimal byte offset, accepting an optional `0x` or `0X` prefix.
+///
+/// # Errors
+///
+/// The text is empty or contains non-hexadecimal characters or overflows `usize`.
+pub fn parse_hex_offset(input: &str) -> Result<usize, String> {
+    let trimmed = input.trim();
+    let hex = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed);
+    if hex.is_empty() {
+        return Err("enter a hex offset".to_owned());
+    }
+    usize::from_str_radix(hex, 16).map_err(|_| format!("invalid hex offset `{trimmed}`"))
+}
+
+/// The hex page holding byte `offset` in a buffer of `len` bytes.
+pub const fn page_of_offset(offset: usize, len: usize) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    let last = len - 1;
+    let clamped = if offset > last { last } else { offset };
+    clamped / PAGE
 }
 
 /// The pages of `len` bytes.
 pub const fn pages(len: usize) -> usize {
     len.div_ceil(PAGE)
+}
+
+/// The entry in `tree` that a resolved `dependency` points to, where the tree holds it.
+pub fn dependency_entry(tree: &crate::tree::Tree, dependency: &Dependency) -> Option<usize> {
+    match &dependency.node.origin {
+        Origin::Loose { file } => tree.loose(file),
+        Origin::OwnArchive {
+            archive, record, ..
+        }
+        | Origin::Indexed {
+            archive, record, ..
+        } => tree.record(archive, *record),
+        Origin::RunTimeOnly { .. } | Origin::Absent { .. } => None,
+    }
 }
 
 /// One resource of the dependencies tab: what names it and where it was found. Its own
@@ -332,4 +445,46 @@ pub fn expanded(dependency: &mut Dependency, children: Result<Vec<Dependency>, S
         dependency.node.children = children.iter().map(|child| child.node.clone()).collect();
     }
     dependency.children = Some(children);
+}
+
+/// The references of the root `key`, from its bytes already read, each looked up.
+pub(crate) fn root_references(
+    records: &Records,
+    key: &ResourceKey,
+    bytes: &[u8],
+) -> Result<Vec<Dependency>, String> {
+    let (Some(type_id), ResourceKey::Path { path, .. }) = (key.type_id(), key) else {
+        return Ok(Vec::new());
+    };
+    let named = ddon_client::deps::Named {
+        type_id,
+        path,
+        bytes,
+    };
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect: None,
+        objects: None,
+    };
+    let references =
+        ddon_client::deps::references(&named, &reading).map_err(|error| error.to_string())?;
+    Ok(located(records, references))
+}
+
+/// Mutable lookup of a dependency node by child index path from `root`.
+pub(crate) fn at_path<'a>(root: &'a mut Dependency, path: &[usize]) -> Option<&'a mut Dependency> {
+    let mut at = root;
+    for &child in path {
+        at = at.children.as_mut()?.as_mut().ok()?.get_mut(child)?;
+    }
+    Some(at)
+}
+
+/// Shared lookup of a dependency node by child index path from `root`.
+pub(crate) fn at_path_ref<'a>(root: &'a Dependency, path: &[usize]) -> Option<&'a Dependency> {
+    let mut at = root;
+    for &child in path {
+        at = at.children.as_ref()?.as_ref().ok()?.get(child)?;
+    }
+    Some(at)
 }

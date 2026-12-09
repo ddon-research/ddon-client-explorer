@@ -1,11 +1,12 @@
 //! Which content tabs a selected file shows, decided once by its class's family: a picture
 //! shows 2D, a mesh 3D, a sound Sound, and every file Text, Fields, Hex and Dependencies.
-//! When the selection changes, the dock keeps the tabs that apply in their order, and a
-//! focused tab that no longer applies gives the focus to the file's main tab.
+//! When the selection changes, the primary content leaf keeps the tabs that apply in their
+//! order while preserving any user-created dock splits and tab groups, and a focused tab that
+//! no longer applies gives the focus to the file's main tab.
 
 use crate::ui::Pane;
 use crate::{model3d, picture, sound};
-use egui_dock::{DockState, NodeIndex, SurfaceIndex};
+use egui_dock::{DockState, NodeIndex, SurfaceIndex, TabIndex};
 
 /// A class's family, by the tab that draws it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +57,15 @@ pub const CONTENT: [Pane; 7] = [
     Pane::Dependencies,
 ];
 
+/// Builds the default dock layout: Tree and Objects split on the left, all content tabs on
+/// the right.
+pub fn default_dock() -> DockState<Pane> {
+    let mut dock = DockState::new(CONTENT.to_vec());
+    let surface = dock.main_surface_mut();
+    surface.split_left(NodeIndex::root(), 0.35, vec![Pane::Tree, Pane::Objects]);
+    dock
+}
+
 /// Whether `pane` applies to a file of `family`; with no file selected, every content tab
 /// does.
 pub const fn applies(family: Option<Family>, pane: Pane) -> bool {
@@ -70,42 +80,67 @@ pub const fn applies(family: Option<Family>, pane: Pane) -> bool {
     }
 }
 
-/// Sets the dock's content tabs to those that apply to `family`: the others removed, the
-/// missing ones put back in the Text tab's place in [`CONTENT`]'s order, and a focused tab
-/// that no longer applies leaving the focus to the family's main tab.
+/// Sets the primary content leaf's tabs to those that apply to `family` without disturbing
+/// any other split leaf or tab group: non-applicable family tabs are removed from `Pane::Text`'s
+/// leaf only, missing applicable tabs (not already placed in any split) are inserted into
+/// `Pane::Text`'s leaf in [`CONTENT`]'s order, and a focused tab removed from that leaf hands
+/// focus to the family's main tab.
 pub fn arrange(dock: &mut DockState<Pane>, family: Option<Family>) {
-    let Some((node, _)) = dock.find_main_surface_tab(&Pane::Text) else {
+    let Some(path) = dock.find_tab(&Pane::Text) else {
         return;
     };
-    let focused = leaf_tabs(dock, node).and_then(|(tabs, active)| tabs.get(active).copied());
-    dock.retain_tabs(|pane| !CONTENT.contains(pane) || applies(family, *pane));
-    let Some((node, _)) = dock.find_main_surface_tab(&Pane::Text) else {
-        return;
-    };
+    let (surface, node) = (path.surface, path.node);
+    let leaf_focused = dock
+        .focused_leaf()
+        .is_none_or(|focused| focused.surface == surface && focused.node == node);
+    let focused =
+        leaf_tabs(dock, surface, node).and_then(|(tabs, active)| tabs.get(active).copied());
+    if let Some(leaf) = dock[surface][node].get_leaf_mut() {
+        leaf.tabs
+            .retain(|pane| !CONTENT.contains(pane) || applies(family, *pane));
+    }
     for (place, pane) in CONTENT.iter().enumerate() {
         if !applies(family, *pane) || dock.find_tab(pane).is_some() {
             continue;
         }
         let before = CONTENT[..place]
             .iter()
-            .filter(|earlier| leaf_tabs(dock, node).is_some_and(|(tabs, _)| tabs.contains(earlier)))
+            .filter(|earlier| {
+                leaf_tabs(dock, surface, node).is_some_and(|(tabs, _)| tabs.contains(earlier))
+            })
             .count();
-        if let Some(leaf) = dock[SurfaceIndex::main()][node].get_leaf_mut() {
+        if let Some(leaf) = dock[surface][node].get_leaf_mut() {
             leaf.insert_tab(before.min(leaf.tabs.len()), *pane);
         }
     }
-    let focus = match focused {
-        Some(pane) if applies(family, pane) => pane,
-        Some(_) => family.map_or(Pane::Text, Family::main),
-        None => return,
+    let Some(before) = focused else {
+        return;
     };
-    if let Some(path) = dock.find_tab(&focus) {
+    let target = if applies(family, before) {
+        before
+    } else {
+        family.map_or(Pane::Text, Family::main)
+    };
+    if let Some(leaf) = dock[surface][node].get_leaf_mut() {
+        let local = leaf
+            .tabs
+            .iter()
+            .position(|pane| *pane == target)
+            .or_else(|| leaf.tabs.iter().position(|pane| *pane == Pane::Text))
+            .unwrap_or(0);
+        leaf.active = TabIndex(local);
+    }
+    if leaf_focused && let Some(path) = dock.find_tab(&target) {
         let _ = dock.set_active_tab(path);
     }
 }
 
-/// The tabs of the leaf `node` on the main surface, and its active tab's index.
-fn leaf_tabs(dock: &DockState<Pane>, node: NodeIndex) -> Option<(Vec<Pane>, usize)> {
-    let leaf = dock[SurfaceIndex::main()][node].get_leaf()?;
+/// The tabs of the leaf `node` on `surface`, and its active tab's index.
+fn leaf_tabs(
+    dock: &DockState<Pane>,
+    surface: SurfaceIndex,
+    node: NodeIndex,
+) -> Option<(Vec<Pane>, usize)> {
+    let leaf = dock[surface][node].get_leaf()?;
     Some((leaf.tabs.clone(), leaf.active.0))
 }
