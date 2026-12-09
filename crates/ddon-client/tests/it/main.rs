@@ -32,6 +32,7 @@ mod container_verify;
 mod counted_lists;
 mod deform_weight_map;
 mod deps;
+mod deps_coverage;
 mod edit_stage;
 mod effect;
 mod effect_2d;

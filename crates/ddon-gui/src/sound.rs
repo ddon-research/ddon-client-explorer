@@ -1,28 +1,40 @@
-//! What the sound tab shows of a record and how it plays: a wave (rSoundSourceMSADPCM), a
-//! stream (rSoundSourceOggVorbis) or a bank's waves (rSoundBank), each decoded to 16-bit PCM
-//! through the library's decoders, with its waveform's overview; and the player, which plays
-//! one of them through a [`Speaker`] the composition root opens on the audio device.
+//! What the sound tab shows of a record and how it plays: a wave (`rSoundSourceMSADPCM`), a
+//! stream (`rSoundSourceOggVorbis`), a bank's waves (`rSoundBank`), a sound request's banks
+//! (`rSoundRequest`) or a stream request's streams (`rSoundStreamRequest`), each decoded to
+//! 16-bit PCM through the library's decoders, with its waveform's overview; and the player,
+//! which plays one of them through a [`Speaker`] the composition root opens on the audio device.
 
 use crate::content::{Records, Selected};
 use crate::state::LOOSE;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
+use ddon_client::deps::ResourceKey;
+use ddon_client::dti::class_of;
 use ddon_client::index::Held;
+use ddon_client::resolve::{Origin, Resolver};
 use ddon_client::sound_bank::SoundBank;
+use ddon_client::sound_request::SoundRequest;
 use ddon_client::sound_source_ogg::OggVorbis;
+use ddon_client::stream_request::SoundStreamRequest;
 use ddon_client::wave::Wave;
 use ddon_export::sound::{self as decode, Pcm};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The classes the sound tab plays.
-pub const CLASSES: [&str; 3] = [WAVE, STREAM, BANK];
+pub const CLASSES: [&str; 5] = [WAVE, STREAM, BANK, REQUEST, STREAM_REQUEST];
 /// A wave's class.
 const WAVE: &str = "rSoundSourceMSADPCM";
 /// A stream's class.
 const STREAM: &str = "rSoundSourceOggVorbis";
 /// A bank's class.
 const BANK: &str = "rSoundBank";
+/// A sound request's class.
+const REQUEST: &str = "rSoundRequest";
+/// A stream request's class.
+const STREAM_REQUEST: &str = "rSoundStreamRequest";
+/// `rSoundSourceOggVorbis`'s DTI id in `StreamInfo::mDTIID` (`rSoundStreamRequest.h`).
+const OGG_VORBIS_DTI: u32 = 0x255d_51cd;
 /// The columns of a waveform's overview.
 pub const COLUMNS: usize = 512;
 
@@ -133,13 +145,14 @@ pub struct Clip {
     pub sound: Result<Arc<Sound>, String>,
 }
 
-/// The sounds of the selected record: one for a wave or a stream, a bank's waves for a bank;
-/// `None` for a class the tab does not play.
+/// The sounds of the selected record: one for a wave or a stream, a bank's waves for a bank,
+/// each bank's waves for a sound request, or each stream for a stream request; `None` for a
+/// class the tab does not play.
 ///
 /// # Errors
 ///
-/// The library's refusal of the record, with its reason; a bank's wave that does not decode
-/// is listed with its own.
+/// The library's refusal of the record, with its reason; a referenced bank, wave or stream that
+/// does not resolve or decode is listed with its own.
 pub fn of(selected: &Selected, records: &Records) -> Option<Result<Vec<Clip>, String>> {
     let class = selected.entry.class;
     if !plays(class) {
@@ -150,8 +163,11 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Vec<Clip>, St
         Err(why) => return Some(Err(why.clone())),
     };
     let name = selected.entry.name();
+    let own = own_archive(selected);
     Some(match class {
-        BANK => bank(bytes, selected, records),
+        BANK => bank(bytes, own, records),
+        REQUEST => sound_request(bytes, own, records),
+        STREAM_REQUEST => stream_request(bytes, own, records),
         _ => decoded(class, bytes).map(|sound| {
             vec![Clip {
                 name,
@@ -159,6 +175,23 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Vec<Clip>, St
             }]
         }),
     })
+}
+
+/// The archive holding `selected`, or `None` when `selected` is a loose file.
+fn own_archive(selected: &Selected) -> Option<&str> {
+    match selected.entry.held {
+        Held::Record(_) if selected.archive != LOOSE => Some(selected.archive.as_str()),
+        Held::Record(_) | Held::Loose(_) => None,
+    }
+}
+
+/// A [`Resolver`] over `records` (native loose files first, then archives) with `own` prioritized.
+fn resolver_for<'a>(records: &'a Records, own: Option<&'a str>) -> Resolver<'a> {
+    let mut resolver = records.resolver();
+    if let Some(archives) = &mut resolver.archives {
+        archives.own = own;
+    }
+    resolver
 }
 
 /// The sound of a wave's or a stream's file `bytes`.
@@ -174,20 +207,26 @@ fn decoded(class: &str, bytes: &[u8]) -> Result<Arc<Sound>, String> {
     Ok(Arc::new(Sound::of(pcm)))
 }
 
-/// A bank's waves, each path once in the bank's order, each read where the index finds it
-/// (in the bank's own archive first) and decoded.
-fn bank(bytes: &[u8], selected: &Selected, records: &Records) -> Result<Vec<Clip>, String> {
+/// A bank's waves, each path once in the bank's order, each resolved through [`Resolver`]
+/// (loose native roots first, then `own`, then indexed archives) and decoded.
+fn bank(bytes: &[u8], own: Option<&str>, records: &Records) -> Result<Vec<Clip>, String> {
+    let mut seen = BTreeSet::new();
+    bank_clips(bytes, own, records, &mut seen)
+}
+
+/// Collects decoded clips for one bank, skipping wave `(path, dti_id)` pairs already in `seen`.
+fn bank_clips(
+    bytes: &[u8],
+    own: Option<&str>,
+    records: &Records,
+    seen: &mut BTreeSet<(String, u32)>,
+) -> Result<Vec<Clip>, String> {
     let bank = match SoundBank::read(bytes, Layout::Pc).map_err(|error| error.to_string())? {
         SoundBank::V4(bank) => bank,
         SoundBank::Unknown { version, .. } => {
             return Err(format!("a bank of version {version}, which has no layout"));
         }
     };
-    let own = match selected.entry.held {
-        Held::Record(_) if selected.archive != LOOSE => Some(selected.archive.as_str()),
-        Held::Record(_) | Held::Loose(_) => None,
-    };
-    let mut seen = BTreeSet::new();
     let mut clips = Vec::new();
     for element in &bank.elements {
         let path = String::from_utf8_lossy(element.path.as_bytes()).into_owned();
@@ -200,24 +239,142 @@ fn bank(bytes: &[u8], selected: &Selected, records: &Records) -> Result<Vec<Clip
     Ok(clips)
 }
 
-/// The sound of a bank element's wave at `path`, of the class `type_id`.
+/// A sound request's referenced banks resolved through [`Resolver`], yielding each bank's waves.
+fn sound_request(bytes: &[u8], own: Option<&str>, records: &Records) -> Result<Vec<Clip>, String> {
+    let request = match SoundRequest::read(bytes, Layout::Pc).map_err(|error| error.to_string())? {
+        SoundRequest::V3(request) => request,
+        SoundRequest::Unknown { version, .. } => {
+            return Err(format!(
+                "a sound request of version {version}, which has no layout"
+            ));
+        }
+    };
+    let resolver = resolver_for(records, own);
+    let mut seen_banks = BTreeSet::new();
+    let mut seen_waves = BTreeSet::new();
+    let mut clips = Vec::new();
+    for path in &request.bank_paths {
+        let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
+        if path.is_empty() || !seen_banks.insert(path.clone()) {
+            continue;
+        }
+        let Some(key) = ResourceKey::of_class(BANK, &path) else {
+            clips.push(Clip {
+                name: path,
+                sound: Err(format!("no class {BANK}")),
+            });
+            continue;
+        };
+        let lookup = resolver.lookup(&key);
+        let bank_own = match &lookup.origin {
+            Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => {
+                Some(archive.as_str())
+            }
+            _ => own,
+        };
+        let bank_bytes = match (&lookup.origin, lookup.bytes) {
+            (_, Ok(bytes)) => bytes,
+            (Some(Origin::Absent { .. }) | None, Err(_)) => {
+                clips.push(Clip {
+                    name: path,
+                    sound: Err("the client holds no such bank".to_owned()),
+                });
+                continue;
+            }
+            (_, Err(why)) => {
+                clips.push(Clip {
+                    name: path,
+                    sound: Err(why),
+                });
+                continue;
+            }
+        };
+        match bank_clips(&bank_bytes, bank_own, records, &mut seen_waves) {
+            Ok(more) => clips.extend(more),
+            Err(why) => clips.push(Clip {
+                name: path,
+                sound: Err(why),
+            }),
+        }
+    }
+    Ok(clips)
+}
+
+/// A stream request's referenced streams resolved through [`Resolver`] (including loose native
+/// roots) and decoded.
+fn stream_request(bytes: &[u8], own: Option<&str>, records: &Records) -> Result<Vec<Clip>, String> {
+    let request =
+        match SoundStreamRequest::read(bytes, Layout::Pc).map_err(|error| error.to_string())? {
+            SoundStreamRequest::V2(request) => request,
+            SoundStreamRequest::Unknown { version, .. } => {
+                return Err(format!(
+                    "a stream request of version {version}, which has no layout"
+                ));
+            }
+        };
+    let mut seen = BTreeSet::new();
+    let mut clips = Vec::new();
+    for stream in &request.streams {
+        let Some(path) = &stream.path else {
+            continue;
+        };
+        let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
+        let type_id = if stream.format.dti_id != 0 {
+            stream.format.dti_id
+        } else {
+            OGG_VORBIS_DTI
+        };
+        if path.is_empty() || !seen.insert((path.clone(), type_id)) {
+            continue;
+        }
+        let sound = element_sound(&path, type_id, own, records);
+        clips.push(Clip { name: path, sound });
+    }
+    Ok(clips)
+}
+
+/// The sound of a bank element's wave or stream request's stream at `path`, of class `type_id`,
+/// resolved through [`Resolver`] (loose native roots first, then `own`, then indexed archives).
 fn element_sound(
     path: &str,
     type_id: u32,
     own: Option<&str>,
     records: &Records,
 ) -> Result<Arc<Sound>, String> {
-    let class = ddon_client::catalog::by_extension(&ddon_client::dti::extension_of(type_id))
-        .map(|class| class.class)
-        .ok_or_else(|| format!("no class of type id {type_id:#010x}"))?;
-    if class != WAVE {
-        return Err(format!("{class} is not a class the sound tab plays"));
-    }
-    let holder = records
-        .index
-        .resolve(path, type_id, own)
-        .ok_or_else(|| "the client holds no such wave".to_owned())?;
-    let bytes = records.read(holder)?;
+    let (class, key) = if type_id == OGG_VORBIS_DTI {
+        (
+            STREAM,
+            ResourceKey::File(format!(
+                "{}.{}",
+                path.replace('\\', "/"),
+                OggVorbis::EXTENSION
+            )),
+        )
+    } else {
+        let class = class_of(type_id)
+            .map(|class| class.name)
+            .ok_or_else(|| format!("no class of type id {type_id:#010x}"))?;
+        if class != WAVE && class != STREAM {
+            return Err(format!("{class} is not a class the sound tab plays"));
+        }
+        (
+            class,
+            ResourceKey::Path {
+                type_id,
+                path: path.to_owned(),
+            },
+        )
+    };
+    let resolver = resolver_for(records, own);
+    let lookup = resolver.lookup(&key);
+    let bytes = match (&lookup.origin, lookup.bytes) {
+        (_, Ok(bytes)) => bytes,
+        (Some(Origin::Absent { .. }) | None, Err(_)) => {
+            let noun = if class == STREAM { "stream" } else { "wave" };
+            return Err(format!("the client holds no such {noun}"));
+        }
+        (_, Err(why)) => return Err(why),
+    };
     decoded(class, &bytes)
 }
 

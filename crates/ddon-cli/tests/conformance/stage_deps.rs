@@ -4,7 +4,7 @@
 //! its collision meshes, its model-less objects, its non-player characters and its one
 //! render target.
 
-use crate::support::{PC, archive_names, walked};
+use crate::support::{PC, archive_names, rom, walked};
 use ddon_client_fs::verify::Files;
 use ddon_cli::{Context, run};
 use ddon_client::Layout;
@@ -316,4 +316,143 @@ fn stage_200_resolves_its_models_and_marks_its_npcs() {
     );
     assert_eq!(npcs, 53);
     assert_eq!(run_time, ["scr\\sky\\DDCube4_CM.rtex"]);
+}
+
+/// Non-milestone real-client conformance over named fixtures: text/message chains (`q00000012`,
+/// `n0001`, `tutorial_guide_97`, `am_spot_07`), audio chains (`EM010100` `.srqr`->`.sbkr`->`.xsew`
+/// and loose native `id_start.stqr`->`.sngw`), and effect chains (`EM010100` `p_em0101.epv`->`.efl`
+/// ->`.tex`/`.ean`).
+#[test]
+fn named_text_audio_and_effect_chains_resolve_on_real_fixtures() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let source = FsSource::archives(&rom);
+    let native_source = FsSource::folder(&native);
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let named_archives = [
+        "EM/EM010100.arc",
+        "quest/q00000012.arc",
+        "npc/n0001.arc",
+        "tguide/tutorial_guide_97.arc",
+        "tutorial_guide.arc",
+        "ui/uGUIAreaMaster.arc",
+    ]
+    .map(|name| ddon_client::index::SourceName::Archive(name.to_owned()));
+    let index = ArchiveIndex::build(&source, &named_archives, &cipher, PC);
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect: None,
+        objects: None,
+    };
+    let resolver_for = |own: Option<&'static str>| Resolver {
+        native: Some(&native_source),
+        archives: Some(ClientArchives {
+            index: &index,
+            source: &source,
+            cipher: &cipher,
+            own,
+        }),
+        ..Resolver::default()
+    };
+
+    check_named_text_chains(&resolver_for, &reading);
+    check_named_audio_and_effect_chains(&resolver_for, &reading);
+}
+
+fn check_named_text_chains<'a>(
+    resolver_for: &dyn Fn(Option<&'static str>) -> Resolver<'a>,
+    reading: &Reading<'_>,
+) {
+    for (own, class, path, expected_children) in [
+        (
+            Some("quest/q00000012.arc"),
+            "rQuestTextData",
+            "ui\\00_param\\quest_text\\q00000012_00",
+            1usize,
+        ),
+        (
+            Some("npc/n0001.arc"),
+            "rMsgSet",
+            "ui\\00_message\\npc\\base\\n0001",
+            1,
+        ),
+        (
+            Some("tguide/tutorial_guide_97.arc"),
+            "rTutorialDialogMessage",
+            "ui\\00_param\\tutorial_guide\\tutorial_guide_97",
+            2,
+        ),
+        (
+            Some("ui/uGUIAreaMaster.arc"),
+            "rAreaMasterSpotData",
+            "ui\\00_param\\master\\am_spot_07",
+            1,
+        ),
+    ] {
+        let key = ResourceKey::of_class(class, path).expect("valid key");
+        let tree = resolver_for(own).tree(&key, reading);
+        assert_eq!(tree.status(), Status::Resolved, "{path}");
+        assert_eq!(tree.children.len(), expected_children, "{path}");
+        assert!(
+            tree.children
+                .iter()
+                .all(|child| child.status() == Status::Resolved),
+            "{path}: {:#?}",
+            tree.children
+        );
+    }
+}
+
+fn check_named_audio_and_effect_chains<'a>(
+    resolver_for: &dyn Fn(Option<&'static str>) -> Resolver<'a>,
+    reading: &Reading<'_>,
+) {
+    let srqr = ResourceKey::of_class("rSoundRequest", "sound\\se\\em\\em010100\\se\\em010100")
+        .expect("srqr key");
+    let srqr_tree = resolver_for(Some("EM/EM010100.arc")).tree(&srqr, reading);
+    assert_eq!(srqr_tree.status(), Status::Resolved);
+    assert_eq!(srqr_tree.children.len(), 1);
+    assert_eq!(srqr_tree.children[0].status(), Status::Resolved);
+    assert!(
+        !srqr_tree.children[0].children.is_empty()
+            && srqr_tree.children[0]
+                .children
+                .iter()
+                .all(|wave| wave.status() == Status::Resolved)
+    );
+
+    let stqr = ResourceKey::of_class(
+        "rSoundStreamRequest",
+        "sound\\stream\\sfx\\id_start\\id_start",
+    )
+    .expect("stqr key");
+    let stqr_tree = resolver_for(None).tree(&stqr, reading);
+    assert_eq!(stqr_tree.status(), Status::Resolved);
+    assert!(matches!(stqr_tree.origin, Origin::Loose { .. }));
+    assert!(stqr_tree.children.len() >= 2);
+    assert!(stqr_tree.children.iter().all(|stream| {
+        stream.status() == Status::Resolved && matches!(stream.origin, Origin::Loose { .. })
+    }));
+
+    let epv = ResourceKey::of_class("rEffectProvider", "effect\\epv\\em\\em0101\\p_em0101")
+        .expect("epv key");
+    let epv_tree = resolver_for(Some("EM/EM010100.arc")).tree(&epv, reading);
+    assert_eq!(epv_tree.status(), Status::Resolved);
+    let resolved_efls = epv_tree
+        .children
+        .iter()
+        .filter(|child| child.status() == Status::Resolved)
+        .count();
+    let resolved_resources = epv_tree
+        .walk()
+        .iter()
+        .filter(|placed| {
+            matches!(placed.node.edge, Some(Edge::EffectResource { .. }))
+                && placed.node.status() == Status::Resolved
+        })
+        .count();
+    assert!(resolved_efls > 0, "expected resolved .efl children");
+    assert!(resolved_resources > 0, "expected resolved .efl resources");
 }

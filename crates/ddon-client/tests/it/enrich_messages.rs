@@ -207,6 +207,35 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     Some("ui/uGUIAreaMaster/ui/00_param/master/am_spot_07.ams"),
     Ok(beside(SPOT_INFO))
 )]
+#[case::a_message_set_with_uppercase_suffix(
+    "rMsgSet", "MsgData", "gmd_index", 1,
+    Some("npc/n0001/ui/00_message/npc/base/n0001.MSS"),
+    Ok(beside(&format!("{MSG_SET}.gmd")))
+)]
+#[case::a_quest_text_with_uppercase_suffix(
+    "rQuestTextData",
+    "TextData",
+    "msg_gmd_idx",
+    1,
+    Some("quest/q00000015/UI/00_PARAM/QUEST_TEXT/q00000015_00.QTD"),
+    Ok(beside(QUEST_INFO))
+)]
+#[case::a_tutorial_with_uppercase_suffix(
+    "rTutorialDialogMessage",
+    "RTutorialDialogMessageCDialogPage",
+    "text_gmd_idx",
+    1,
+    Some("tguide/tutorial_guide_97/UI/00_PARAM/TUTORIAL_GUIDE/TUTORIAL_GUIDE_97.TDM"),
+    Ok(beside(TUTORIAL_STEPS))
+)]
+#[case::an_area_spot_with_uppercase_suffix(
+    "rAreaMasterSpotData",
+    "CAreaMasterSpotData",
+    "message_id",
+    1,
+    Some("ui/uGUIAreaMaster/ui/00_PARAM/MASTER/AM_SPOT_07.AMS"),
+    Ok(beside(SPOT_INFO))
+)]
 #[case::a_document_from_no_path(
     "rAcquirement-rNormalSkillData",
     "RAcquirementCNormalSkillData",

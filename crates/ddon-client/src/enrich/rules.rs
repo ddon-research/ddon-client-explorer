@@ -100,64 +100,37 @@ const fn resource(class: &'static str, record: &'static str, field: &'static str
     }
 }
 
-/// The last part of the path `file`.
-fn file_name(file: &str) -> &str {
-    file.rsplit_once('/').map_or(file, |(_, name)| name)
-}
-
 /// `normal_skill_data_<job>.nsd`'s skill names: `normal_skill_name_<job>.gmd`.
 fn normal_skill_names(file: &str) -> Option<String> {
-    let job = file_name(file)
-        .strip_prefix("normal_skill_data_")?
-        .strip_suffix(".nsd")?;
-    Some(format!(
-        "ui/gui_cmn/ui/00_message/skill/normal_skill_name_{job}.gmd"
-    ))
+    crate::deps::text::normal_skill_gmd(file)
 }
 
 /// `costom_skill_data_<job>.csd`'s skill names: `custom_skill_name_<job>.gmd`.
 fn custom_skill_names(file: &str) -> Option<String> {
-    let job = file_name(file)
-        .strip_prefix("costom_skill_data_")?
-        .strip_suffix(".csd")?;
-    Some(format!(
-        "ui/gui_cmn/ui/00_message/skill/custom_skill_name_{job}.gmd"
-    ))
+    crate::deps::text::custom_skill_gmd(file)
 }
 
 /// A message set's messages: the `.gmd` beside the `.mss`, of the same name.
 fn msg_set_messages(file: &str) -> Option<String> {
-    Some(format!("{}.gmd", file.strip_suffix(".mss")?))
+    crate::deps::text::msg_set_gmd(file)
 }
 
 /// A quest's text data's messages: `<quest>/ui/00_param/quest_text/<name>.qtd`'s are
 /// `<quest>/ui/00_message/quest_info/<name>.gmd`.
 fn quest_text_messages(file: &str) -> Option<String> {
-    let (quest, name) = file.split_once("/ui/00_param/quest_text/")?;
-    let name = name.strip_suffix(".qtd")?;
-    Some(format!("{quest}/ui/00_message/quest_info/{name}.gmd"))
+    crate::deps::text::quest_text_gmd(file)
 }
 
 /// A tutorial dialog's pages: `<guide>/ui/00_param/tutorial_guide/tutorial_guide_<n>.tdm`'s are
 /// `<guide>/ui/00_message/tutorial_guide/steps/tutorial_guide_step<n>.gmd`.
 fn tutorial_steps(file: &str) -> Option<String> {
-    let (guide, name) = file.split_once("/ui/00_param/tutorial_guide/")?;
-    let number = name.strip_prefix("tutorial_guide_")?.strip_suffix(".tdm")?;
-    Some(format!(
-        "{guide}/ui/00_message/tutorial_guide/steps/tutorial_guide_step{number}.gmd"
-    ))
+    crate::deps::text::tutorial_steps_gmd(file)
 }
 
 /// An area master's spots' texts: `<ui>/00_param/master/am_spot_<area>.ams`'s are
 /// `<ui>/00_message/master/area<area>_spot_info.gmd`, the area without leading zeros.
 fn spot_infos(file: &str) -> Option<String> {
-    let (ui, name) = file.split_once("/00_param/master/")?;
-    let area: u32 = name
-        .strip_prefix("am_spot_")?
-        .strip_suffix(".ams")?
-        .parse()
-        .ok()?;
-    Some(format!("{ui}/00_message/master/area{area}_spot_info.gmd"))
+    crate::deps::text::area_spot_gmd(file)
 }
 
 /// The fields named, each by its reader's member (`mStageNo`, `mQuestId`, …) under the
