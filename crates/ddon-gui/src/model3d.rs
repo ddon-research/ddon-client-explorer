@@ -17,7 +17,14 @@ use ddon_render::{Alpha, Bounds, Image, Input, Material, Scene};
 use std::fmt::Write as _;
 
 /// The classes the 3D tab shows.
-pub const CLASSES: [&str; 2] = ["rModel", "rCollision"];
+pub const CLASSES: [&str; 6] = [
+    "rModel",
+    "rCollision",
+    "rObjCollision",
+    "rNavigationMesh",
+    "rMotionList",
+    "rCameraList",
+];
 
 /// The effect file whose input layouts a model's vertices are in, under the native folder.
 pub const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
@@ -34,6 +41,14 @@ pub enum Kind {
     Model,
     /// A collision mesh, each part in a colour of its own.
     Collision,
+    /// An object collision's capsules, spheres, and boxes.
+    ObjCollision,
+    /// A navigation mesh's walkable polygons.
+    Navigation,
+    /// A motion list's animated skeleton preview.
+    Motion,
+    /// A camera list's cuts and animated frustum preview.
+    Camera,
     /// A stage's files, each drawn at its places ([`crate::stage_scene`]).
     Stage,
 }
@@ -74,6 +89,10 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
     let kind = match class {
         "rModel" => Kind::Model,
         "rCollision" => Kind::Collision,
+        "rObjCollision" => Kind::ObjCollision,
+        "rNavigationMesh" => Kind::Navigation,
+        "rMotionList" => Kind::Motion,
+        "rCameraList" => Kind::Camera,
         _ => return None,
     };
     let bytes = match &selected.bytes {
@@ -93,6 +112,30 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
             collision_scene(bytes, &name, collision::Kind::Mesh).map(|(scene, parts)| Built {
                 scene,
                 parts: Some(parts),
+            })
+        }
+        Kind::ObjCollision => {
+            crate::handlers::geom3d::obj_collision_scene(bytes).map(|(scene, shapes)| Built {
+                scene,
+                parts: Some(shapes),
+            })
+        }
+        Kind::Navigation => {
+            crate::handlers::geom3d::navigation_scene(bytes).map(|(scene, nodes)| Built {
+                scene,
+                parts: Some(nodes),
+            })
+        }
+        Kind::Motion => {
+            crate::handlers::geom3d::motion_preview_scene(bytes).map(|(scene, clips)| Built {
+                scene,
+                parts: Some(clips),
+            })
+        }
+        Kind::Camera => {
+            crate::handlers::geom3d::camera_preview_scene(bytes).map(|(scene, cuts)| Built {
+                scene,
+                parts: Some(cuts),
             })
         }
     };

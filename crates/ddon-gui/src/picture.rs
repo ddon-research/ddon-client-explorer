@@ -6,16 +6,19 @@
 
 use crate::content::{Records, Selected};
 use ddon_client::Layout;
+use ddon_client::browser_font::BrowserFont;
 use ddon_client::core::Resource;
 use ddon_client::dti;
 use ddon_client::gui_font::GuiFont;
 use ddon_client::texture::Texture;
 use ddon_export::font;
-use ddon_export::texture::Pixels;
+use ddon_export::font::browser::{self as browser_font, BrowserFile};
+use ddon_export::texture::{Pixels, decode_png};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The classes the 2D tab shows.
-pub const CLASSES: [&str; 3] = ["rTexture", "rGUIFont", "rGUI"];
+pub const CLASSES: [&str; 4] = ["rTexture", "rGUIFont", "rBrowserFont", "rGUI"];
 
 /// Whether the 2D tab shows records of `class`.
 pub fn shows(class: &str) -> bool {
@@ -91,6 +94,22 @@ pub struct Layered {
     pub decode: DecodeLevel,
 }
 
+/// Renders a GUI screen for a chosen `(sequence, frame, hidden_nodes)`.
+pub type RenderScreen = Arc<dyn Fn(&str, u32, &[String]) -> Result<Rgba, String> + Send + Sync>;
+
+/// Metadata and interactive renderer for an `rGUI` screen.
+#[derive(Clone)]
+pub struct ScreenView {
+    /// Default sequence frame shape and decoder.
+    pub layered: Layered,
+    /// Available sequences `(name, max_frame_count)` in file order.
+    pub sequences: Vec<(String, u32)>,
+    /// Instance/node names toggleable through `Request.hidden`.
+    pub nodes: Vec<String>,
+    /// On-demand renderer taking `(sequence, frame, hidden_nodes)`.
+    pub render: RenderScreen,
+}
+
 /// What the 2D tab shows of a record.
 #[derive(Clone)]
 pub enum Picture {
@@ -98,15 +117,16 @@ pub enum Picture {
     Texture(Layered),
     /// A font's pages.
     Font(Vec<Page>),
-    /// A screen, drawn a frame (a level) at a time.
-    Screen(Layered),
+    /// A screen, drawn a frame at a time with selectable sequences and node visibility.
+    Screen(ScreenView),
 }
 
 impl Picture {
     /// The levels the level picker offers.
     pub fn levels(&self) -> u32 {
         match self {
-            Self::Texture(layered) | Self::Screen(layered) => layered.levels,
+            Self::Texture(layered) => layered.levels,
+            Self::Screen(screen) => screen.layered.levels,
             Self::Font(_) => 1,
         }
     }
@@ -133,7 +153,8 @@ impl Picture {
     /// Why the level does not decode.
     pub fn images(&self, level: u32) -> Result<Vec<Rgba>, String> {
         match self {
-            Self::Texture(layered) | Self::Screen(layered) => (layered.decode)(level),
+            Self::Texture(layered) => (layered.decode)(level),
+            Self::Screen(screen) => (screen.layered.decode)(level),
             Self::Font(pages) => Ok(pages.iter().map(|page| page.image.clone()).collect()),
         }
     }
@@ -158,12 +179,12 @@ impl Picture {
                 layered.layers,
                 if layered.cube { "faces" } else { "layers" }
             ),
-            Self::Screen(layered) => format!(
+            Self::Screen(screen) => format!(
                 "{} {}×{}, frames 0 to {}",
-                layered.format,
-                layered.size.0,
-                layered.size.1,
-                layered.levels.saturating_sub(1)
+                screen.layered.format,
+                screen.layered.size.0,
+                screen.layered.size.1,
+                screen.layered.levels.saturating_sub(1)
             ),
             Self::Font(pages) => format!(
                 "{} pages, {} glyphs",
@@ -191,6 +212,15 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Picture, Stri
     match selected.entry.class {
         "rTexture" => Some(texture(bytes)),
         "rGUIFont" => Some(gui_font(bytes, records, &selected.archive)),
+        "rBrowserFont" => {
+            let stem = selected
+                .entry
+                .path
+                .rsplit('\\')
+                .next()
+                .unwrap_or(&selected.entry.path);
+            Some(decode_browser_font(bytes, stem))
+        }
         "rGUI" => Some(crate::screen2d::screen(selected, bytes, records)),
         _ => None,
     }
@@ -295,6 +325,146 @@ fn gui_font(bytes: &[u8], records: &Records, archive: &str) -> Result<Picture, S
             })
             .collect(),
     ))
+}
+
+/// A browser font (`rBrowserFont`, `.bft`) decoded through `ddon_export::font::browser` into
+/// RGBA coverage pages with their Shift-JIS-mapped Unicode [`GlyphBox`]es.
+///
+/// # Errors
+///
+/// Returns an explanation if the file fails to parse or decode.
+pub fn decode_browser_font(bytes: &[u8], stem: &str) -> Result<Picture, String> {
+    let parsed = BrowserFont::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
+    let index = browser_font::file_index(stem).unwrap_or(0);
+    let file = BrowserFile {
+        index,
+        name: stem,
+        font: &parsed,
+    };
+    let exported = browser_font::export(&[file], stem).map_err(|error| error.to_string())?;
+    let mut glyphs_by_page: BTreeMap<usize, Vec<GlyphBox>> = BTreeMap::new();
+    let text = String::from_utf8_lossy(&exported.text);
+    for line in text.lines() {
+        if let Some((page, glyph)) = parse_bmfont_char_line(line) {
+            glyphs_by_page.entry(page).or_default().push(glyph);
+        }
+    }
+    let mut pages = Vec::with_capacity(exported.pages.len());
+    for (page_idx, png_page) in exported.pages.iter().enumerate() {
+        let decoded = decode_png(&png_page.png).map_err(|error| error.to_string())?;
+        pages.push(Page {
+            name: png_page.file.clone(),
+            image: rgba!(decoded),
+            glyphs: glyphs_by_page.remove(&page_idx).unwrap_or_default(),
+        });
+    }
+    Ok(Picture::Font(pages))
+}
+
+fn parse_bmfont_char_line(line: &str) -> Option<(usize, GlyphBox)> {
+    let rest = line.strip_prefix("char ")?;
+    let mut code = None;
+    let mut x = None;
+    let mut y = None;
+    let mut width = None;
+    let mut height = None;
+    let mut page = None;
+    for token in rest.split_whitespace() {
+        let Some((key, val)) = token.split_once('=') else {
+            continue;
+        };
+        match key {
+            "id" => code = val.parse::<u32>().ok(),
+            "x" => x = val.parse::<u32>().ok(),
+            "y" => y = val.parse::<u32>().ok(),
+            "width" => width = val.parse::<u32>().ok(),
+            "height" => height = val.parse::<u32>().ok(),
+            "page" => page = val.parse::<usize>().ok(),
+            _ => {}
+        }
+    }
+    Some((
+        page?,
+        GlyphBox {
+            code: code?,
+            x: x?,
+            y: y?,
+            width: width?,
+            height: height?,
+        },
+    ))
+}
+
+/// Composites `sample` text from `pages`'s glyph bitmaps into an RGBA strip for live font
+/// preview; returns `None` when `sample` contains no glyph present in `pages`.
+#[must_use]
+pub fn render_sample_text(pages: &[Page], sample: &str) -> Option<Rgba> {
+    let mut lookup: BTreeMap<u32, (usize, GlyphBox)> = BTreeMap::new();
+    for (p_idx, page) in pages.iter().enumerate() {
+        for &glyph in &page.glyphs {
+            lookup.entry(glyph.code).or_insert((p_idx, glyph));
+        }
+    }
+    let mut drawn = Vec::new();
+    let mut total_w = 0u32;
+    let mut max_h = 0u32;
+    for ch in sample.chars() {
+        if ch == ' ' {
+            drawn.push(None);
+            total_w = total_w.saturating_add(10);
+            continue;
+        }
+        if let Some(&(p_idx, glyph)) = lookup.get(&u32::from(ch)) {
+            drawn.push(Some((p_idx, glyph)));
+            total_w = total_w.saturating_add(glyph.width.saturating_add(2));
+            max_h = max_h.max(glyph.height);
+        }
+    }
+    if total_w == 0 || max_h == 0 {
+        return None;
+    }
+    let width = total_w.min(2048);
+    let height = max_h.min(256);
+    let mut pixels = vec![0u8; usize::try_from(width * height * 4).ok()?];
+    let mut cursor_x = 0u32;
+    for item in drawn {
+        let Some((p_idx, glyph)) = item else {
+            cursor_x = cursor_x.saturating_add(10);
+            continue;
+        };
+        let Some(page) = pages.get(p_idx) else {
+            continue;
+        };
+        let y_off = height.saturating_sub(glyph.height) / 2;
+        for gy in 0..glyph.height {
+            let src_y = glyph.y.saturating_add(gy);
+            let dst_y = y_off.saturating_add(gy);
+            if src_y >= page.image.height || dst_y >= height {
+                continue;
+            }
+            for gx in 0..glyph.width {
+                let src_x = glyph.x.saturating_add(gx);
+                let dst_x = cursor_x.saturating_add(gx);
+                if src_x >= page.image.width || dst_x >= width {
+                    continue;
+                }
+                let src_at = usize::try_from((src_y * page.image.width + src_x) * 4).ok()?;
+                let dst_at = usize::try_from((dst_y * width + dst_x) * 4).ok()?;
+                if let (Some(src_px), Some(dst_px)) = (
+                    page.image.pixels.get(src_at..src_at + 4),
+                    pixels.get_mut(dst_at..dst_at + 4),
+                ) {
+                    dst_px.copy_from_slice(src_px);
+                }
+            }
+        }
+        cursor_x = cursor_x.saturating_add(glyph.width.saturating_add(2));
+    }
+    Some(Rgba {
+        width,
+        height,
+        pixels,
+    })
 }
 
 /// How the image is filtered when it is scaled.

@@ -16,13 +16,22 @@ use ddon_client::sound_bank::SoundBank;
 use ddon_client::sound_request::SoundRequest;
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::stream_request::SoundStreamRequest;
-use ddon_client::wave::Wave;
+use ddon_client::wave::{Chunk, Wave};
+use ddon_client::xfs::{SoundMotionSe, SoundSequenceSe};
 use ddon_export::sound::{self as decode, Pcm};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The classes the sound tab plays.
-pub const CLASSES: [&str; 5] = [WAVE, STREAM, BANK, REQUEST, STREAM_REQUEST];
+pub const CLASSES: [&str; 7] = [
+    WAVE,
+    STREAM,
+    BANK,
+    REQUEST,
+    STREAM_REQUEST,
+    MOTION_SE,
+    SEQUENCE_SE,
+];
 /// A wave's class.
 const WAVE: &str = "rSoundSourceMSADPCM";
 /// A stream's class.
@@ -33,6 +42,10 @@ const BANK: &str = "rSoundBank";
 const REQUEST: &str = "rSoundRequest";
 /// A stream request's class.
 const STREAM_REQUEST: &str = "rSoundStreamRequest";
+/// A motion sound-effect XFS class.
+const MOTION_SE: &str = "rSoundMotionSe";
+/// A sequence sound-effect XFS class.
+const SEQUENCE_SE: &str = "rSoundSequenceSe";
 /// `rSoundSourceOggVorbis`'s DTI id in `StreamInfo::mDTIID` (`rSoundStreamRequest.h`).
 const OGG_VORBIS_DTI: u32 = 0x255d_51cd;
 /// The columns of a waveform's overview.
@@ -43,7 +56,7 @@ pub fn plays(class: &str) -> bool {
     CLASSES.contains(&class)
 }
 
-/// One sound decoded: its samples and its waveform's overview.
+/// One sound decoded: its samples, optional loop markers, and its waveform's overview.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sound {
     /// The samples, interleaved.
@@ -51,13 +64,61 @@ pub struct Sound {
     /// The waveform: per column, the lowest and the highest sample of every channel, from -1
     /// to 1.
     pub waveform: Vec<[f32; 2]>,
+    /// Optional loop start/end frame range (`smpl` chunk or Vorbis loop tags).
+    pub loop_range: Option<(usize, usize)>,
 }
 
 impl Sound {
     /// `pcm` with its overview of [`COLUMNS`] columns.
     pub fn of(pcm: Pcm) -> Self {
         let waveform = overview(&pcm, COLUMNS);
-        Self { pcm, waveform }
+        Self {
+            pcm,
+            waveform,
+            loop_range: None,
+        }
+    }
+
+    /// `pcm` with explicit loop start and end frames.
+    pub fn with_loop(pcm: Pcm, loop_range: Option<(usize, usize)>) -> Self {
+        let mut sound = Self::of(pcm);
+        let total = sound.frames();
+        sound.loop_range = loop_range.and_then(|(start, end)| {
+            let clamped_end = end.min(total);
+            let clamped_start = start.min(clamped_end);
+            (clamped_end > clamped_start).then_some((clamped_start, clamped_end))
+        });
+        sound
+    }
+
+    /// Returns a copy of this sound whose PCM samples are scaled by `gain` (`0.0..=1.0`).
+    #[must_use]
+    pub fn scaled(&self, gain: f32) -> Self {
+        let clamped = gain.clamp(0.0, 1.0);
+        let samples = self
+            .pcm
+            .samples
+            .iter()
+            .map(|&sample| {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "clamped within i16::MIN..=i16::MAX"
+                )]
+                let scaled = (f32::from(sample) * clamped)
+                    .round()
+                    .clamp(f32::from(i16::MIN), f32::from(i16::MAX))
+                    as i16;
+                scaled
+            })
+            .collect();
+        Self {
+            pcm: Pcm {
+                samples,
+                ..self.pcm.clone()
+            },
+            waveform: self.waveform.clone(),
+            loop_range: self.loop_range,
+        }
     }
 
     /// The frames: a sample of each channel.
@@ -168,6 +229,7 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Vec<Clip>, St
         BANK => bank(bytes, own, records),
         REQUEST => sound_request(bytes, own, records),
         STREAM_REQUEST => stream_request(bytes, own, records),
+        MOTION_SE | SEQUENCE_SE => sound_xfs(class, bytes, own, records),
         _ => decoded(class, bytes).map(|sound| {
             vec![Clip {
                 name,
@@ -194,17 +256,26 @@ fn resolver_for<'a>(records: &'a Records, own: Option<&'a str>) -> Resolver<'a> 
     resolver
 }
 
-/// The sound of a wave's or a stream's file `bytes`.
+/// The sound of a wave's or a stream's file `bytes`, including loop markers where present.
 fn decoded(class: &str, bytes: &[u8]) -> Result<Arc<Sound>, String> {
-    let pcm = if class == STREAM {
+    let (pcm, loop_range) = if class == STREAM {
         let stream = OggVorbis::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
-        decode::decode_stream(&stream)
+        let loop_range = crate::handlers::ogg_loop_range(&stream.ogg());
+        let pcm = decode::decode_stream(&stream).map_err(|error| error.to_string())?;
+        (pcm, loop_range)
     } else {
         let wave = Wave::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
-        decode::decode(&wave)
-    }
-    .map_err(|error| error.to_string())?;
-    Ok(Arc::new(Sound::of(pcm)))
+        let loop_range = wave.chunks.iter().find_map(|chunk| match chunk {
+            Chunk::Sampler(s) => s.loops.first().and_then(|l| {
+                let (a, b) = (usize::try_from(l.start).ok()?, usize::try_from(l.end).ok()?);
+                (b > a).then_some((a, b))
+            }),
+            _ => None,
+        });
+        let pcm = decode::decode(&wave).map_err(|error| error.to_string())?;
+        (pcm, loop_range)
+    };
+    Ok(Arc::new(Sound::with_loop(pcm, loop_range)))
 }
 
 /// A bank's waves, each path once in the bank's order, each resolved through [`Resolver`]
@@ -333,7 +404,74 @@ fn stream_request(bytes: &[u8], own: Option<&str>, records: &Records) -> Result<
     Ok(clips)
 }
 
-/// The sound of a bank element's wave or stream request's stream at `path`, of class `type_id`,
+/// Resolves banks, requests, or waves referenced by an `rSoundMotionSe` (`.mser`) or
+/// `rSoundSequenceSe` (`.ssqr`) XFS graph.
+fn sound_xfs(
+    class: &str,
+    bytes: &[u8],
+    own: Option<&str>,
+    records: &Records,
+) -> Result<Vec<Clip>, String> {
+    let val = if class == MOTION_SE {
+        let parsed = SoundMotionSe::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
+        serde_json::to_value(&parsed).map_err(|error| error.to_string())?
+    } else {
+        let parsed = SoundSequenceSe::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
+        serde_json::to_value(&parsed).map_err(|error| error.to_string())?
+    };
+    let mut paths = BTreeSet::new();
+    crate::handlers::collect_xfs_sound_paths(&val, &mut paths);
+    let resolver = resolver_for(records, own);
+    let mut seen_waves = BTreeSet::new();
+    let mut clips = Vec::new();
+    for raw in paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let stem = trimmed
+            .rsplit_once('.')
+            .map_or(trimmed, |(before, _)| before)
+            .replace('/', "\\");
+        if let Some(key) = ResourceKey::of_class(BANK, &stem) {
+            let lookup = resolver.lookup(&key);
+            if let Ok(bank_bytes) = lookup.bytes {
+                let bank_own = match &lookup.origin {
+                    Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => {
+                        Some(archive.as_str())
+                    }
+                    _ => own,
+                };
+                match bank_clips(&bank_bytes, bank_own, records, &mut seen_waves) {
+                    Ok(more) => clips.extend(more),
+                    Err(why) => clips.push(Clip {
+                        name: stem,
+                        sound: Err(why),
+                    }),
+                }
+                continue;
+            }
+        }
+        if let Some(key) = ResourceKey::of_class(REQUEST, &stem)
+            && let Ok(req_bytes) = resolver.lookup(&key).bytes
+        {
+            if let Ok(more) = sound_request(&req_bytes, own, records) {
+                clips.extend(more);
+            }
+            continue;
+        }
+        if let Some(key) = ResourceKey::of_class(WAVE, &stem)
+            && let Ok(wave_bytes) = resolver.lookup(&key).bytes
+            && seen_waves.insert((stem.clone(), 0))
+        {
+            clips.push(Clip {
+                name: stem,
+                sound: decoded(WAVE, &wave_bytes),
+            });
+        }
+    }
+    Ok(clips)
+}
 /// resolved through [`Resolver`] (loose native roots first, then `own`, then indexed archives).
 fn element_sound(
     path: &str,
@@ -398,6 +536,9 @@ pub trait Speaker {
     /// Whether the output played what it was given to its end (a device may report its
     /// position a buffer short of it).
     fn ended(&self) -> bool;
+    /// Sets playback volume (`0.0` = silent, `1.0` = unity). Devices that do not support live
+    /// gain adjustment keep the default no-op while [`Player`] scales samples as needed.
+    fn set_volume(&mut self, _volume: f32) {}
 }
 
 /// Whether there is an audio output to play through.
@@ -426,8 +567,8 @@ pub enum Status {
     Paused,
 }
 
-/// The sound tab's player: which clip, where in it, and whether it plays.
-#[derive(Default)]
+/// The sound tab's player: which clip, where in it, volume/mute/loop settings, and whether it
+/// plays.
 pub struct Player {
     audio: Audio,
     /// The clip chosen, by its place in the record's clips.
@@ -438,11 +579,61 @@ pub struct Player {
     from: usize,
     /// The frame it stands at, while it does not play.
     at: usize,
+    /// Playback gain in `0.0..=1.0`.
+    pub volume: f32,
+    /// Whether playback is muted.
+    pub muted: bool,
+    /// Whether playback loops (between loop markers when present, or over the full clip).
+    pub looping: bool,
     /// Why the last play did not play: no output, or the output's refusal.
     pub refused: Option<String>,
 }
 
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            audio: Audio::default(),
+            clip: 0,
+            status: Status::Stopped,
+            from: 0,
+            at: 0,
+            volume: 1.0,
+            muted: false,
+            looping: false,
+            refused: None,
+        }
+    }
+}
+
 impl Player {
+    /// Effective playback gain (`0.0` when muted, otherwise `volume` clamped to `0.0..=1.0`).
+    #[must_use]
+    pub fn effective_volume(&self) -> f32 {
+        if self.muted {
+            0.0
+        } else {
+            self.volume.clamp(0.0, 1.0)
+        }
+    }
+
+    /// Sets playback volume in `0.0..=1.0` and notifies the audio device.
+    pub fn set_volume(&mut self, volume: f32) {
+        self.volume = volume.clamp(0.0, 1.0);
+        let gain = self.effective_volume();
+        if let Audio::Device(speaker) = &mut self.audio {
+            speaker.set_volume(gain);
+        }
+    }
+
+    /// Sets mute state and notifies the audio device.
+    pub fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+        let gain = self.effective_volume();
+        if let Audio::Device(speaker) = &mut self.audio {
+            speaker.set_volume(gain);
+        }
+    }
+
     /// Plays through `audio` from now on, what played stopped.
     pub fn set_audio(&mut self, audio: Audio) {
         self.stop();
@@ -458,6 +649,7 @@ impl Player {
 
     /// Plays `sound` from where the player stands; a paused sound plays on.
     pub fn play(&mut self, sound: &Sound) {
+        let gain = self.effective_volume();
         let speaker = match &mut self.audio {
             Audio::Device(speaker) => speaker,
             Audio::Unavailable(why) => {
@@ -465,6 +657,7 @@ impl Player {
                 return;
             }
         };
+        speaker.set_volume(gain);
         match self.status {
             Status::Playing => return,
             Status::Paused => speaker.resume(),
@@ -474,7 +667,13 @@ impl Player {
                 } else {
                     self.at
                 };
-                if let Err(why) = speaker.play(sound, from) {
+                let play_res = if (gain - 1.0).abs() > 1.0e-3 {
+                    let scaled = sound.scaled(gain);
+                    speaker.play(&scaled, from)
+                } else {
+                    speaker.play(sound, from)
+                };
+                if let Err(why) = play_res {
                     self.refused = Some(why);
                     return;
                 }
@@ -522,8 +721,16 @@ impl Player {
             self.at = frame;
             return;
         }
+        let gain = self.effective_volume();
         if let Audio::Device(speaker) = &mut self.audio {
-            match speaker.play(sound, frame) {
+            speaker.set_volume(gain);
+            let play_res = if (gain - 1.0).abs() > 1.0e-3 {
+                let scaled = sound.scaled(gain);
+                speaker.play(&scaled, frame)
+            } else {
+                speaker.play(sound, frame)
+            };
+            match play_res {
                 Ok(()) => self.from = frame,
                 Err(why) => {
                     self.refused = Some(why);
@@ -545,13 +752,25 @@ impl Player {
         }
     }
 
-    /// Takes in where the output stands: a sound played to its end stops there.
+    /// Takes in where the output stands: loops between loop markers (or full clip) when
+    /// [`Self::looping`] is enabled, otherwise stops at the end.
     pub fn tick(&mut self, sound: &Sound) {
         let ended = match &self.audio {
             Audio::Device(speaker) => speaker.ended(),
             Audio::Unavailable(_) => false,
         };
-        if self.status == Status::Playing && (ended || self.position(sound) >= sound.frames()) {
+        if self.status != Status::Playing {
+            return;
+        }
+        let pos = self.position(sound);
+        if self.looping {
+            let (loop_start, loop_end) = sound.loop_range.unwrap_or((0, sound.frames()));
+            if loop_end > loop_start && (ended || pos >= loop_end) {
+                self.seek(sound, loop_start);
+                return;
+            }
+        }
+        if ended || pos >= sound.frames() {
             self.stop();
             self.at = sound.frames();
         }
