@@ -333,3 +333,29 @@ fn index_includes_native_archives_and_general_loose_files() {
         "{output}"
     );
 }
+
+#[test]
+fn index_skips_rewriting_unchanged_cache_file() {
+    let root = client(false);
+    let rom = root.path().join("rom");
+    std::fs::create_dir(&rom).expect("rom");
+    for name in ["stage", "ids.arc"] {
+        std::fs::rename(root.path().join(name), rom.join(name)).expect("move");
+    }
+    let cache = root.path().join("index.cache");
+    let (first, out1) = run_args(&["index", "--dir", text(&rom), "--cache", text(&cache)]);
+    assert!(first.is_ok(), "{out1}");
+    assert!(out1.contains("tables\t0 cached\t2 read"), "{out1}");
+
+    let original_perms = std::fs::metadata(&cache).expect("meta").permissions();
+    let mut readonly_perms = original_perms.clone();
+    readonly_perms.set_readonly(true);
+    std::fs::set_permissions(&cache, readonly_perms).expect("readonly");
+
+    let (second, out2) = run_args(&["index", "--dir", text(&rom), "--cache", text(&cache)]);
+
+    std::fs::set_permissions(&cache, original_perms).expect("writable");
+
+    assert!(second.is_ok(), "{out2}");
+    assert!(out2.contains("tables\t2 cached\t0 read"), "{out2}");
+}

@@ -308,4 +308,41 @@ fn fs_source_discovers_native_archives_and_loose_resources_and_reads_case_insens
     )
     .expect("case-insensitive read");
     assert_eq!(read, b"cube");
+
+    let mut query = names.clone();
+    query.push(ddon_client::index::SourceName::Archive(
+        "missing.arc".to_owned(),
+    ));
+    let stamped = ddon_client_fs::stamps(&source, &query);
+    assert_eq!(stamped.len(), names.len());
+    assert_eq!(
+        stamped
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>(),
+        names
+    );
+}
+
+#[test]
+fn archive_paths_sorts_nested_subdirectories_deterministically() {
+    let root = tempfile::tempdir().expect("tempdir");
+    for dir in ["a/b", "z/y"] {
+        std::fs::create_dir_all(root.path().join(dir)).expect("dir");
+    }
+    for file in [
+        "z/y/x.arc",
+        "a/b/c.arc",
+        "a/b.arc",
+        "a.arc",
+        "a/b/ignore.txt",
+    ] {
+        std::fs::write(root.path().join(file), b"").expect("file");
+    }
+    assert_eq!(
+        archive_paths(root.path()).expect("lists"),
+        ["a/b/c.arc", "a/b.arc", "a.arc", "z/y/x.arc"]
+            .map(PathBuf::from)
+            .to_vec()
+    );
 }

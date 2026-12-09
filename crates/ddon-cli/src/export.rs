@@ -24,7 +24,6 @@ use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti;
 use ddon_client::enrich::{Enricher, NameKind, ResourceFile, Resources, Translation, Unnamed};
-use ddon_client::index::ByteSource;
 use ddon_client::shader::Shader;
 use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource, entry_file};
@@ -63,6 +62,12 @@ pub(crate) struct ExportArgs {
     /// A translation's CSV whose Japanese and English text go beside each name.
     #[arg(long, requires = "enrich")]
     translation: Option<PathBuf>,
+    /// With `--enrich`, bypass the shared index cache.
+    #[arg(long, requires = "enrich")]
+    no_cache: bool,
+    /// With `--enrich`, walk the folder to refresh the shared index cache with added archives.
+    #[arg(long, requires = "enrich")]
+    rescan: bool,
 }
 
 /// The arguments of `import`.
@@ -128,6 +133,7 @@ pub(crate) fn export(
             args.translation.as_deref(),
             args.to,
             build,
+            crate::index::CacheMode::from_flags(args.no_cache, args.rescan),
         )?),
         None => None,
     };
@@ -181,6 +187,7 @@ fn enricher(
     translation: Option<&Path>,
     form: TextForm,
     build: ClientBuild,
+    cache_mode: crate::index::CacheMode,
 ) -> Result<ClientEnricher, Failure> {
     let translation = match translation {
         Some(path) => {
@@ -190,7 +197,7 @@ fn enricher(
         }
         None => None,
     };
-    let resources = resources(folder, form, build);
+    let resources = resources(folder, form, build, cache_mode);
     let folder = folder.to_path_buf();
     let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
     Ok(Enricher::new(read, translation).with_resources(resources))
@@ -199,12 +206,17 @@ fn enricher(
 /// The resources of `folder`'s archives by resource key, through the index of every archive
 /// under it, built when a document first names one: the first holder in sorted archive order,
 /// and its document in `form` beside the entry's file in the archive's folder.
-fn resources(folder: &Path, form: TextForm, build: ClientBuild) -> Resources {
+fn resources(
+    folder: &Path,
+    form: TextForm,
+    build: ClientBuild,
+    cache_mode: crate::index::CacheMode,
+) -> Resources {
     let folder = folder.to_path_buf();
     let index: OnceLock<Option<ArchiveIndex>> = OnceLock::new();
     Box::new(move |id| {
         let index = index
-            .get_or_init(|| archive_index(&folder, build))
+            .get_or_init(|| archive_index(&folder, build, cache_mode))
             .as_ref()?;
         let holder = index.holders_of_key(id).first()?;
         let path = holder.info.path_text();
@@ -220,11 +232,22 @@ fn resources(folder: &Path, form: TextForm, build: ClientBuild) -> Resources {
 }
 
 /// The index of every archive under `folder`; `None` when the folder does not list.
-fn archive_index(folder: &Path, build: ClientBuild) -> Option<ArchiveIndex> {
+fn archive_index(
+    folder: &Path,
+    build: ClientBuild,
+    cache_mode: crate::index::CacheMode,
+) -> Option<ArchiveIndex> {
     let source = FsSource::archives(folder);
-    let names = source.names().ok()?;
     let cipher = Cipher::pc().ok()?;
-    Some(ArchiveIndex::build(&source, &names, &cipher, build))
+    crate::index::cached_index(
+        &source,
+        folder,
+        crate::index::CacheKind::Archives,
+        cache_mode,
+        &cipher,
+        build,
+    )
+    .ok()
 }
 
 /// `path`'s place in `folder`, with `/` separators; none for a path outside it.

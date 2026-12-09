@@ -5,9 +5,8 @@
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
 use ddon_client::container::Cipher;
-use ddon_client::index::ByteSource;
 use ddon_client::server_catalog::{self, Table};
-use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource};
+use ddon_client_fs::{ClientFolder, FsSource};
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -33,6 +32,12 @@ pub(crate) struct ExportArgs {
     /// writing nothing; exits 1 on any difference.
     #[arg(long)]
     check: bool,
+    /// Bypass the shared index cache.
+    #[arg(long)]
+    no_cache: bool,
+    /// Walk the client folder to refresh the shared index cache with added archives.
+    #[arg(long)]
+    rescan: bool,
 }
 
 /// The manifest's file name.
@@ -58,8 +63,19 @@ pub(crate) fn run(
     server_catalog::require_build(build).map_err(|error| Failure::Refused(error.to_string()))?;
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let source = FsSource::client(&dirs);
-    let names = source.names().map_err(Failure::Input)?;
-    let index = ArchiveIndex::build(&source, &names, &cipher, build);
+    let mode = if crate::index::is_real_fs(context) {
+        crate::index::CacheMode::from_flags(args.no_cache, args.rescan)
+    } else {
+        crate::index::CacheMode::Uncached
+    };
+    let index = crate::index::cached_index(
+        &source,
+        &dirs.rom,
+        crate::index::CacheKind::Client,
+        mode,
+        &cipher,
+        build,
+    )?;
     let reads = server_catalog::read_all(&index, &source, &cipher);
     let mut files = vec![(MANIFEST.to_owned(), server_catalog::manifest(build, &reads))];
     for read in &reads {
