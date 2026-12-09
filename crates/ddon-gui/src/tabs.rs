@@ -1,11 +1,12 @@
 //! Which content tabs a selected file shows, decided once by its class's family: a picture
-//! shows 2D, a mesh 3D, a sound Sound, and every file Text, Fields, Hex and Dependencies.
+//! shows 2D, a mesh 3D, a sound Sound, a message or parameter table Table, a shader, material
+//! or effect Inspector, and every file Text, Fields, Hex, Dependencies and Changes.
 //! When the selection changes, the primary content leaf keeps the tabs that apply in their
 //! order while preserving any user-created dock splits and tab groups, and a focused tab that
 //! no longer applies gives the focus to the file's main tab.
 
 use crate::ui::Pane;
-use crate::{model3d, picture, sound};
+use crate::{handlers, model3d, picture, sound};
 use egui_dock::{DockState, NodeIndex, SurfaceIndex, TabIndex};
 
 /// A class's family, by the tab that draws it.
@@ -13,10 +14,14 @@ use egui_dock::{DockState, NodeIndex, SurfaceIndex, TabIndex};
 pub enum Family {
     /// A texture, a font or a screen: the 2D tab.
     Picture,
-    /// A model or a collision: the 3D tab.
+    /// A model, collision, navigation mesh, motion list or camera list: the 3D tab.
     Mesh,
-    /// A wave, a stream or a bank: the Sound tab.
+    /// A wave, a stream, a bank or a sound request/SE table: the Sound tab.
     Sound,
+    /// A message table, parameter table or XFS graph: the Table tab.
+    Table,
+    /// A shader package, effect file or effect resource: the Inspector tab.
+    Inspector,
     /// Any other class.
     Other,
 }
@@ -30,6 +35,10 @@ impl Family {
             Self::Mesh
         } else if sound::plays(class) {
             Self::Sound
+        } else if handlers::shows_table(class) {
+            Self::Table
+        } else if class != "rMaterial" && handlers::shows_inspector(class) {
+            Self::Inspector
         } else {
             Self::Other
         }
@@ -41,14 +50,18 @@ impl Family {
             Self::Picture => Pane::Picture,
             Self::Mesh => Pane::Model,
             Self::Sound => Pane::Sound,
+            Self::Table => Pane::Table,
+            Self::Inspector => Pane::Inspector,
             Self::Other => Pane::Text,
         }
     }
 }
 
 /// The content tabs, in the order the dock shows them.
-pub const CONTENT: [Pane; 8] = [
+pub const CONTENT: [Pane; 10] = [
     Pane::Text,
+    Pane::Table,
+    Pane::Inspector,
     Pane::Picture,
     Pane::Model,
     Pane::Sound,
@@ -77,7 +90,37 @@ pub const fn applies(family: Option<Family>, pane: Pane) -> bool {
         Pane::Picture => matches!(family, Family::Picture),
         Pane::Model => matches!(family, Family::Mesh),
         Pane::Sound => matches!(family, Family::Sound),
+        Pane::Table => matches!(family, Family::Table),
+        Pane::Inspector => matches!(family, Family::Inspector),
         _ => true,
+    }
+}
+
+/// Whether `pane` applies to a selected file of `class` (handling multi-pane classes such as
+/// `rMaterial` and XFS sound resources).
+pub fn applies_class(class: Option<&str>, pane: Pane) -> bool {
+    let Some(class) = class else {
+        return true;
+    };
+    match pane {
+        Pane::Picture => picture::shows(class),
+        Pane::Model => model3d::shows(class),
+        Pane::Sound => sound::plays(class),
+        Pane::Table => handlers::shows_table(class),
+        Pane::Inspector => handlers::shows_inspector(class),
+        _ => true,
+    }
+}
+
+/// The main content tab for `class`, defaulting to `Pane::Text` when none is selected.
+pub fn main_for_class(class: Option<&str>) -> Pane {
+    let Some(class) = class else {
+        return Pane::Text;
+    };
+    if class == "rMaterial" {
+        Pane::Inspector
+    } else {
+        Family::of(class).main()
     }
 }
 
@@ -87,6 +130,18 @@ pub const fn applies(family: Option<Family>, pane: Pane) -> bool {
 /// `Pane::Text`'s leaf in [`CONTENT`]'s order, and a focused tab removed from that leaf hands
 /// focus to the family's main tab.
 pub fn arrange(dock: &mut DockState<Pane>, family: Option<Family>) {
+    let target = family.map_or(Pane::Text, Family::main);
+    arrange_with(dock, |pane| applies(family, pane), target);
+}
+
+/// Arranges the primary content leaf's tabs for a selected record of `class` (or all content
+/// tabs when `class` is `None`).
+pub fn arrange_for_class(dock: &mut DockState<Pane>, class: Option<&str>) {
+    let target = main_for_class(class);
+    arrange_with(dock, |pane| applies_class(class, pane), target);
+}
+
+fn arrange_with(dock: &mut DockState<Pane>, keeps: impl Fn(Pane) -> bool, fallback: Pane) {
     let Some(path) = dock.find_tab(&Pane::Text) else {
         return;
     };
@@ -98,10 +153,10 @@ pub fn arrange(dock: &mut DockState<Pane>, family: Option<Family>) {
         leaf_tabs(dock, surface, node).and_then(|(tabs, active)| tabs.get(active).copied());
     if let Some(leaf) = dock[surface][node].get_leaf_mut() {
         leaf.tabs
-            .retain(|pane| !CONTENT.contains(pane) || applies(family, *pane));
+            .retain(|pane| !CONTENT.contains(pane) || keeps(*pane));
     }
     for (place, pane) in CONTENT.iter().enumerate() {
-        if !applies(family, *pane) || dock.find_tab(pane).is_some() {
+        if !keeps(*pane) || dock.find_tab(pane).is_some() {
             continue;
         }
         let before = CONTENT[..place]
@@ -117,11 +172,7 @@ pub fn arrange(dock: &mut DockState<Pane>, family: Option<Family>) {
     let Some(before) = focused else {
         return;
     };
-    let target = if applies(family, before) {
-        before
-    } else {
-        family.map_or(Pane::Text, Family::main)
-    };
+    let target = if keeps(before) { before } else { fallback };
     if let Some(leaf) = dock[surface][node].get_leaf_mut() {
         let local = leaf
             .tabs

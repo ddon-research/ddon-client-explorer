@@ -13,6 +13,7 @@ mod driven;
 mod edit;
 mod export_io;
 mod filters;
+mod handlers;
 mod maps;
 mod model3d;
 mod objects;

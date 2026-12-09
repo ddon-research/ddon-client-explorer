@@ -154,7 +154,7 @@ fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
             player.play(sound);
         }
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Play").clicked() {
             player.play(sound);
         }
@@ -163,6 +163,32 @@ fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
         }
         if ui.button("Stop").clicked() {
             player.stop();
+        }
+        ui.checkbox(&mut player.looping, "Loop");
+        let mute_label = if player.muted { "Unmute" } else { "Mute" };
+        if ui.button(mute_label).clicked() {
+            let next = !player.muted;
+            player.set_muted(next);
+            if player.status == Status::Playing {
+                let pos = player.position(sound);
+                player.seek(sound, pos);
+            }
+        }
+        let mut vol_pct = player.volume * 100.0;
+        if ui
+            .add(
+                egui::Slider::new(&mut vol_pct, 0.0..=100.0)
+                    .suffix("%")
+                    .max_decimals(0)
+                    .text("Volume"),
+            )
+            .changed()
+        {
+            player.set_volume(vol_pct / 100.0);
+            if player.status == Status::Playing {
+                let pos = player.position(sound);
+                player.seek(sound, pos);
+            }
         }
         let length = sound.seconds(sound.frames());
         let mut seconds = sound.seconds(player.position(sound));
@@ -180,6 +206,13 @@ fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
             Status::Paused => "Paused",
         });
     });
+    if let Some((start, end)) = sound.loop_range {
+        ui.weak(format!(
+            "Loop markers: {:.2} s .. {:.2} s (frames {start}..{end})",
+            sound.seconds(start),
+            sound.seconds(end)
+        ));
+    }
     if let Some(why) = &player.refused {
         ErrorBanner::show(ui, Severity::Warning, &format!("Not played: {why}"));
     }
@@ -221,6 +254,21 @@ fn waveform(sound: &Sound, at: usize, ui: &mut Ui) -> Option<usize> {
         );
     }
     let length = sound.seconds(sound.frames());
+    if let Some((loop_start, loop_end)) = sound.loop_range {
+        let sx = rect.left() + rect.width() * fraction(sound.seconds(loop_start), length);
+        let ex = rect.left() + rect.width() * fraction(sound.seconds(loop_end), length);
+        let span =
+            egui::Rect::from_min_max(Pos2::new(sx, rect.top()), Pos2::new(ex, rect.bottom()));
+        painter.rect_filled(span, 0.0, Color32::from_rgba_unmultiplied(60, 200, 120, 32));
+        painter.line_segment(
+            [Pos2::new(sx, rect.top()), Pos2::new(sx, rect.bottom())],
+            Stroke::new(1.5, Color32::from_rgb(70, 220, 120)),
+        );
+        painter.line_segment(
+            [Pos2::new(ex, rect.top()), Pos2::new(ex, rect.bottom())],
+            Stroke::new(1.5, Color32::from_rgb(245, 185, 65)),
+        );
+    }
     let x = rect.left() + rect.width() * fraction(sound.seconds(at), length);
     painter.line_segment(
         [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],

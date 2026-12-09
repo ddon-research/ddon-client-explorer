@@ -12,6 +12,7 @@
 //! - [`tree`]: the tree's records, filters and rows.
 //! - [`content`]: what the tabs show of a record.
 //! - [`export_io`]: pure in-memory exporters and importers for all supported formats.
+//! - [`handlers`]: interactive message/parameter tables, shader/material/effect inspectors, and 3D motion/camera/collision overlays.
 //! - [`palette`]: the command palette's matches.
 //! - [`picture`]: what the 2D tab shows of a texture or a font, and how it is viewed.
 //! - [`model3d`]: what the 3D tab shows of a model or a collision, and its orbit camera.
@@ -30,6 +31,7 @@ pub mod content;
 pub mod edit;
 pub mod export_io;
 pub mod field_map;
+pub mod handlers;
 mod map2d;
 pub mod model3d;
 pub mod objects;

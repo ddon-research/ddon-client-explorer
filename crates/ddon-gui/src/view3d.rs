@@ -4,6 +4,8 @@
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
+use crate::handlers::motion3d::Scene3dState;
+use crate::handlers::motion3d_ui::{camera_controls, paint_selection_box};
 use crate::model3d::{self, Kind, Mesh, Orbit};
 use crate::orbit::{AxisView, CameraPrefs, valid_aspect};
 use crate::state::{Asked, State};
@@ -13,11 +15,9 @@ use crate::steer::{
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
-use ddon_render::{
-    Blit, Bounds, Camera, Fill, Projection, Renderer, Shading, Shot, Target, Uploaded, View,
-};
+use ddon_render::{Blit, Bounds, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
-use eframe::egui::{self, Color32, Key, PointerButton, Sense, Stroke, Ui, WidgetInfo};
+use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use std::sync::{Arc, Mutex, Weak};
 
@@ -230,6 +230,7 @@ impl CallbackTrait for Paint {
 /// The 3D tab.
 pub(crate) fn tab(
     state: &mut State,
+    scene3d: &mut Scene3dState,
     drawing: &Drawing,
     request: &mut Option<Request>,
     ui: &mut Ui,
@@ -238,7 +239,7 @@ pub(crate) fn tab(
         stage(state, drawing, request, ui);
         return;
     }
-    let Some(selected) = &state.selected else {
+    let Some(selected) = state.selected.clone() else {
         ui.label("No record selected");
         return;
     };
@@ -246,7 +247,7 @@ pub(crate) fn tab(
     if !model3d::shows(class) {
         ui.label(format!(
             "No 3D view of {class}: it shows {}",
-            model3d::CLASSES.join(" and ")
+            model3d::CLASSES.join(", ")
         ));
         return;
     }
@@ -259,16 +260,26 @@ pub(crate) fn tab(
         }
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
+    scene3d.ensure(&selected);
     crate::ui::export_bar_3d(state, &mesh, state.orbit, ui.available_size(), request, ui);
-    let _ = show_mesh(
+    let mut orbit_slot = state.orbit;
+    scene3d.draw_controls(state, &mut orbit_slot, ui);
+    state.orbit = orbit_slot;
+    let shown_mesh = scene3d.effective_mesh(&mesh);
+    let (outcome, _) = show_mesh(
         &mut state.orbit,
-        &mesh,
+        &shown_mesh,
         &mut state.look,
         drawing,
         (None, None),
         false,
+        Some(scene3d),
         ui,
     );
+    if let (Some((cursor, aspect)), Some(orbit)) = (outcome.click, state.orbit) {
+        let camera = orbit.camera(valid_aspect(aspect));
+        scene3d.handle_click(&shown_mesh, &camera, cursor);
+    }
 }
 
 /// The stage chosen in the Objects pane, drawn whole; a click on the view picks the place
@@ -315,6 +326,7 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
         drawing,
         (bounds, corners),
         user_controlled,
+        None,
         ui,
     );
     let Some(orbit_snapshot) = stage.orbit else {
@@ -331,6 +343,10 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
 }
 
 /// Draws controls and 3D canvas for `mesh`, managing view preferences and viewport-aspect fit.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "3D canvas state and optional overlay"
+)]
 fn show_mesh(
     orbit_slot: &mut Option<Orbit>,
     mesh: &Arc<Mesh>,
@@ -338,6 +354,7 @@ fn show_mesh(
     drawing: &Drawing,
     selection: (Option<Bounds>, Option<[ddon_render::glam::Vec3; 8]>),
     user_controlled: bool,
+    overlay: Option<&mut Scene3dState>,
     ui: &mut Ui,
 ) -> (CanvasOutcome, bool) {
     ui.label(&mesh.summary);
@@ -372,6 +389,7 @@ fn show_mesh(
         canvas_look,
         drawing,
         selection.1,
+        overlay,
         ui,
     );
     if outcome.frame_selection
@@ -404,6 +422,7 @@ fn canvas(
     look: ddon_render::Look,
     drawing: &Drawing,
     selection_corners: Option<[ddon_render::glam::Vec3; 8]>,
+    overlay: Option<&mut Scene3dState>,
     ui: &mut Ui,
 ) -> CanvasOutcome {
     match drawing {
@@ -476,6 +495,9 @@ fn canvas(
         if let Some(corners) = selection_corners {
             paint_selection_box(ui.painter(), rect, &camera, corners);
         }
+        if let Some(scene3d) = overlay {
+            scene3d.paint_overlay(ui.painter(), rect, &camera);
+        }
     }
     CanvasOutcome {
         click,
@@ -517,29 +539,6 @@ fn apply_view_shortcuts(ui: &Ui, focused: bool, orbit: &mut Orbit) -> bool {
         orbit.set_axis_view(view);
         true
     })
-}
-
-/// Draws a wireframe highlight box around the picked placement's world-space corners.
-fn paint_selection_box(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    camera: &Camera,
-    corners: [ddon_render::glam::Vec3; 8],
-) {
-    let clipped = painter.with_clip_rect(rect);
-    let halo = Stroke::new(3.0, Color32::from_black_alpha(180));
-    let highlight = Stroke::new(1.5, Color32::from_rgb(255, 200, 60));
-    let to_screen = |ndc: Vec2| {
-        egui::Pos2::new(
-            rect.min.x + f32::midpoint(ndc.x, 1.0) * rect.width(),
-            rect.min.y + (1.0 - ndc.y) * 0.5 * rect.height(),
-        )
-    };
-    for [a, b] in crate::stage_scene::clip_box_edges(camera.view_projection(), corners) {
-        let segment = [to_screen(a), to_screen(b)];
-        clipped.line_segment(segment, halo);
-        clipped.line_segment(segment, highlight);
-    }
 }
 
 /// The 3D view's controls, its tooltip.
@@ -659,94 +658,6 @@ impl ViewMemory {
     }
 }
 
-fn multiplier_drag(
-    ui: &mut Ui,
-    label: &str,
-    value: &mut f32,
-    range: (f32, f32),
-    hover: &str,
-) -> bool {
-    let text = ui.label(label);
-    ui.add(
-        egui::DragValue::new(value)
-            .range(range.0..=range.1)
-            .speed(0.05)
-            .max_decimals(2)
-            .suffix("x"),
-    )
-    .labelled_by(text.id)
-    .on_hover_text(hover)
-    .changed()
-}
-
-/// Projection toggle, axis presets, FOV, sensitivity, invert-Y, and fly speed controls.
-fn camera_controls(orbit: &mut Orbit, ui: &mut Ui) -> bool {
-    let mut moved = false;
-    ui.separator();
-    let mut ortho = orbit.projection == Projection::Orthographic;
-    if ui
-        .toggle_value(&mut ortho, "Orthographic")
-        .on_hover_text("Toggle orthographic projection (5)")
-        .changed()
-    {
-        orbit.toggle_projection();
-    }
-    for view in AxisView::ALL {
-        if ui
-            .small_button(view.label())
-            .on_hover_text(format!("{} view ({})", view.label(), view.shortcut()))
-            .clicked()
-        {
-            orbit.set_axis_view(view);
-            moved = true;
-        }
-    }
-    ui.separator();
-    let fov_label = ui.label("FOV");
-    let mut fov = orbit.fov_degrees();
-    if ui
-        .add(
-            egui::Slider::new(&mut fov, Orbit::FOV_DEGREES.0..=Orbit::FOV_DEGREES.1)
-                .suffix("°")
-                .max_decimals(0),
-        )
-        .labelled_by(fov_label.id)
-        .on_hover_text("Vertical field of view in degrees")
-        .changed()
-    {
-        orbit.set_fov_degrees(fov);
-    }
-    let mut sensitivity = orbit.sensitivity;
-    let sens_tip = "Orbit and look drag sensitivity multiplier";
-    if multiplier_drag(
-        ui,
-        "Sensitivity",
-        &mut sensitivity,
-        Orbit::SENSITIVITY,
-        sens_tip,
-    ) {
-        orbit.set_sensitivity(sensitivity);
-    }
-    ui.checkbox(&mut orbit.invert_y, "Invert Y")
-        .on_hover_text("Invert vertical orbit and look drag");
-    ui.separator();
-    let mut speed = orbit.fly_speed;
-    let fly_tip = "Fly speed multiplier (scroll wheel while holding right mouse button to adjust)";
-    if multiplier_drag(ui, "Fly speed", &mut speed, Orbit::FLY_SPEED, fly_tip) {
-        orbit.set_fly_speed(speed);
-    }
-    ui.label(format!("({})", orbit.fly_speed_label()));
-    if (orbit.fly_speed - Orbit::DEFAULT_FLY_SPEED).abs() > 1.0e-3
-        && ui
-            .small_button("1x")
-            .on_hover_text("Reset fly speed multiplier to 1x")
-            .clicked()
-    {
-        orbit.set_fly_speed(Orbit::DEFAULT_FLY_SPEED);
-    }
-    moved
-}
-
 /// The frame-all and frame-selection buttons, shading toggles, and camera controls.
 fn controls(
     look: &mut ddon_render::Look,
@@ -781,7 +692,11 @@ fn controls(
             camera_moved = camera_controls(orbit, ui);
         }
         let hint = match mesh.kind {
-            Kind::Collision => Some("Each part in a colour of its own"),
+            Kind::Collision => Some("Each part in a colour of its own; click to pick a triangle"),
+            Kind::ObjCollision => Some("Capsules, spheres, and boxes by node"),
+            Kind::Navigation => Some("Navigation polygons (walkable / disconnected)"),
+            Kind::Motion => Some("Motion clip player and skeleton overlay"),
+            Kind::Camera => Some("Camera cuts, eye/target/up gizmo, and frustum"),
             Kind::Stage => Some("Click a place to pick it"),
             Kind::Model => None,
         };

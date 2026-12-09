@@ -4,10 +4,11 @@
 use crate::changes_view;
 use crate::edit::{BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan};
 use crate::export_io::{ExportPayload, ImportRequest};
+use crate::handlers::{self, HandlerState};
 use crate::objects_view;
 use crate::pick;
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
-use crate::tabs::{self, Family};
+use crate::tabs;
 use crate::tree::Row;
 use crate::ux::{
     self, Debounce, ErrorBanner, Look3dSettings, Settings, Severity, ShortcutsHelp, ThemeMode,
@@ -42,6 +43,10 @@ pub enum Pane {
     Objects,
     /// The selected record as text.
     Text,
+    /// Interactive message, parameter, or XFS spreadsheet view.
+    Table,
+    /// Dedicated shader, material, or effect inspector.
+    Inspector,
     /// Its image: a texture's levels and layers, a font's pages.
     Picture,
     /// Its mesh: a model's or a collision's, seen through an orbit camera.
@@ -65,6 +70,8 @@ impl Pane {
             Self::Tree => "Tree",
             Self::Objects => "Objects",
             Self::Text => "Text",
+            Self::Table => "Table",
+            Self::Inspector => "Inspector",
             Self::Picture => "2D",
             Self::Model => "3D",
             Self::Sound => "Sound",
@@ -111,15 +118,16 @@ pub struct Explorer {
     dock: DockState<Pane>,
     /// What the window holds.
     pub state: State,
+    /// Specialized format handler state (tables, shader/material/effect inspectors, 3D players).
+    pub handlers: HandlerState,
     /// Persisted window preferences and recent clients.
     pub settings: Settings,
     palette: Option<PaletteShown>,
     request: Option<Request>,
     upload: Upload,
     drawing: Drawing,
-    /// The family the content tabs are arranged for: the selected file's, `None` with none
-    /// selected (every content tab, as the dock starts).
-    tabs_for: Option<Family>,
+    /// The class key the content tabs are arranged for (`None` with none selected).
+    tabs_for: Option<String>,
     /// The stage the 3D tab shows, by its number, as of the last frame.
     stage_drawn: Option<u32>,
     /// Whether the Tree's Search field takes the cursor in the next frame.
@@ -164,6 +172,7 @@ impl Explorer {
         Ok(Self {
             dock,
             state,
+            handlers: HandlerState::default(),
             settings,
             palette: None,
             request: None,
@@ -220,8 +229,8 @@ impl Explorer {
 
     /// Draws the 3D tab with the window's graphics device, where it has one.
     pub fn attach_device(&mut self, render_state: Option<&eframe::egui_wgpu::RenderState>) {
-        if let Some(render_state) = render_state {
-            self.drawing = view3d::attach(render_state);
+        if let Some(rs) = render_state {
+            self.drawing = view3d::attach(rs);
         }
     }
 
@@ -230,8 +239,7 @@ impl Explorer {
         &self.drawing
     }
 
-    /// How many images the 2D tab uploaded: one a picture shown, and one more each time its
-    /// level, layer, channels or filtering change.
+    /// How many images the 2D tab uploaded.
     pub const fn uploads(&self) -> usize {
         self.upload.count()
     }
@@ -243,9 +251,8 @@ impl Explorer {
 
     /// Draws one frame into `ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
-        self.apply_appearance(ui.ctx());
         self.state.receive();
-        self.note_opened_client();
+        self.apply_appearance(ui.ctx());
         self.poll_search_debounce(ui);
         self.shortcuts(ui);
         self.edit_shortcuts(ui);
@@ -261,6 +268,7 @@ impl Explorer {
             && self.state.edits.pending_replace.is_none();
         let mut viewer = Viewer {
             state: &mut self.state,
+            handlers: &mut self.handlers,
             request: &mut self.request,
             upload: &mut self.upload,
             drawing: &self.drawing,
@@ -289,9 +297,6 @@ impl Explorer {
             }
             self.scale_applied = Some(self.settings.ui_scale);
         }
-    }
-
-    fn note_opened_client(&mut self) {
         if let Opening::Open(name) = &self.state.opening
             && self.last_opened_name.as_deref() != Some(name.as_str())
         {
@@ -316,24 +321,21 @@ impl Explorer {
     }
 
     fn sync_tabs(&mut self) {
-        let family = if self.state.game.stage_shown().is_some() {
-            Some(Family::Mesh)
+        let class_key: Option<&str> = if self.state.game.stage_shown().is_some() {
+            Some("rModel")
         } else {
-            self.state
-                .selected
-                .as_ref()
-                .map(|selected| Family::of(selected.entry.class))
+            self.state.selected.as_ref().map(|s| s.entry.class)
         };
-        if self.tabs_for != family {
-            tabs::arrange(&mut self.dock, family);
-            self.tabs_for = family;
+        if self.tabs_for.as_deref() != class_key {
+            tabs::arrange_for_class(&mut self.dock, class_key);
+            self.tabs_for = class_key.map(str::to_owned);
         }
         let stage = self.state.game.stage_shown().map(|stage| stage.plan.number);
-        if stage.is_some() && stage != self.stage_drawn {
-            // A stage newly shown brings the 3D tab forward.
-            if let Some(found) = self.dock.find_tab(&Pane::Model) {
-                let _ = self.dock.set_active_tab(found);
-            }
+        if stage.is_some()
+            && stage != self.stage_drawn
+            && let Some(found) = self.dock.find_tab(&Pane::Model)
+        {
+            let _ = self.dock.set_active_tab(found);
         }
         self.stage_drawn = stage;
     }
@@ -343,7 +345,12 @@ impl Explorer {
             self.file_menu(ui);
             self.export_menu(ui);
             self.view_menu(ui);
-            self.help_menu(ui);
+            ui.menu_button("Help", |ui| {
+                if ui.button("Keyboard shortcuts").clicked() {
+                    self.show_shortcuts_help = true;
+                    ui.close();
+                }
+            });
         });
         ui.separator();
         self.toolbar(ui);
@@ -360,35 +367,32 @@ impl Explorer {
 
     fn file_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("File", |ui| {
-            if ui.button("Open client folder...").clicked() {
-                self.request = Some(Request::OpenFolder);
-                ui.close();
-            }
-            if ui.button("Open archive...").clicked() {
-                self.request = Some(Request::OpenArchive);
-                ui.close();
-            }
-            if ui.button("Open translation...").clicked() {
-                self.request = Some(Request::OpenTranslation);
-                ui.close();
+            for (label, req) in [
+                ("Open client folder...", Request::OpenFolder),
+                ("Open archive...", Request::OpenArchive),
+                ("Open translation...", Request::OpenTranslation),
+            ] {
+                if ui.button(label).clicked() {
+                    self.request = Some(req);
+                    ui.close();
+                }
             }
             ui.separator();
             ui.menu_button("Recent clients", |ui| {
                 if self.settings.recent_clients.is_empty() {
                     ui.label("No recent clients");
-                } else {
-                    let recent = self.settings.recent_clients.clone();
-                    for path in recent {
-                        if ui.button(&path).clicked() {
-                            self.request = Some(Request::OpenPath(path));
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    if ui.button("Clear recent clients").clicked() {
-                        self.settings.recent_clients.clear();
+                    return;
+                }
+                for path in self.settings.recent_clients.clone() {
+                    if ui.button(&path).clicked() {
+                        self.request = Some(Request::OpenPath(path));
                         ui.close();
                     }
+                }
+                ui.separator();
+                if ui.button("Clear recent clients").clicked() {
+                    self.settings.recent_clients.clear();
+                    ui.close();
                 }
             });
             ui.separator();
@@ -398,40 +402,31 @@ impl Explorer {
             }
             ui.separator();
             let has_dirty = self.state.edits.stack.dirty_count() > 0;
-            if ui
-                .add_enabled(has_dirty, egui::Button::new("Save Mod..."))
-                .clicked()
-            {
-                match self.state.prepare_save_mod() {
-                    Ok(bundle) => self.request = Some(Request::SaveMod(bundle)),
-                    Err(errors) => {
-                        self.state.edits.last_io_notice = Some(crate::edit::IoNotice {
-                            is_error: true,
-                            message: errors.join("; "),
-                        });
-                    }
-                }
+            let save_btn = egui::Button::new("Save Mod...");
+            if ui.add_enabled(has_dirty, save_btn).clicked() {
+                self.finish_mod_action(self.state.prepare_save_mod().map(Request::SaveMod));
                 ui.close();
             }
-            if ui
-                .add_enabled(
-                    !self.state.edits.dirty_archives().is_empty(),
-                    egui::Button::new("Build Modded Archives..."),
-                )
-                .clicked()
-            {
-                match self.state.build_modded_archives() {
-                    Ok(bundle) => self.request = Some(Request::BuildModdedArchives(bundle)),
-                    Err(errors) => {
-                        self.state.edits.last_io_notice = Some(crate::edit::IoNotice {
-                            is_error: true,
-                            message: errors.join("; "),
-                        });
-                    }
-                }
+            let has_archives = !self.state.edits.dirty_archives().is_empty();
+            let build_btn = egui::Button::new("Build Modded Archives...");
+            if ui.add_enabled(has_archives, build_btn).clicked() {
+                let res = self.state.build_modded_archives();
+                self.finish_mod_action(res.map(Request::BuildModdedArchives));
                 ui.close();
             }
         });
+    }
+
+    fn finish_mod_action(&mut self, result: Result<Request, Vec<String>>) {
+        match result {
+            Ok(req) => self.request = Some(req),
+            Err(errors) => {
+                self.state.edits.last_io_notice = Some(crate::edit::IoNotice {
+                    is_error: true,
+                    message: errors.join("; "),
+                });
+            }
+        }
     }
 
     fn edit_shortcuts(&mut self, ui: &Ui) {
@@ -451,38 +446,34 @@ impl Explorer {
 
     fn view_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("View", |ui| {
-            ui.label("Theme");
-            for mode in ThemeMode::ALL {
-                if ui
-                    .selectable_label(self.settings.theme == mode, mode.label())
-                    .clicked()
-                {
-                    self.settings.theme = mode;
-                    ui.close();
-                }
-            }
+            menu_choices(
+                ui,
+                "Theme",
+                &mut self.settings.theme,
+                &ThemeMode::ALL,
+                ThemeMode::label,
+            );
             ui.separator();
             ui.label("UI scale");
             ui.horizontal(|ui| {
                 for (scale, label) in SCALE_PRESETS {
-                    let active = (self.settings.ui_scale - scale).abs() < 0.01;
-                    if ui.selectable_label(active, label).clicked() {
+                    if ui
+                        .selectable_label((self.settings.ui_scale - scale).abs() < 0.01, label)
+                        .clicked()
+                    {
                         self.settings.ui_scale = scale;
                         ui.close();
                     }
                 }
             });
             ui.separator();
-            ui.label("Graphics backend (next launch)");
-            for backend in WgpuBackend::ALL {
-                if ui
-                    .selectable_label(self.settings.wgpu_backend == backend, backend.label())
-                    .clicked()
-                {
-                    self.settings.wgpu_backend = backend;
-                    ui.close();
-                }
-            }
+            menu_choices(
+                ui,
+                "Graphics backend (next launch)",
+                &mut self.settings.wgpu_backend,
+                &WgpuBackend::ALL,
+                WgpuBackend::label,
+            );
             ui.separator();
             if ui.button("Reset layout").clicked() {
                 self.reset_layout();
@@ -491,58 +482,42 @@ impl Explorer {
         });
     }
 
-    fn help_menu(&mut self, ui: &mut Ui) {
-        ui.menu_button("Help", |ui| {
-            if ui.button("Keyboard shortcuts").clicked() {
-                self.show_shortcuts_help = true;
-                ui.close();
-            }
-        });
-    }
-
     fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(self.state.history.can_back(), egui::Button::new("Back"))
+            let back = ui.add_enabled(self.state.history.can_back(), egui::Button::new("Back"));
+            if back
                 .on_hover_text("Previous selection (Alt+Left)")
                 .clicked()
             {
                 self.state.select_back();
             }
-            if ui
-                .add_enabled(
-                    self.state.history.can_forward(),
-                    egui::Button::new("Forward"),
-                )
-                .on_hover_text("Next selection (Alt+Right)")
-                .clicked()
-            {
+            let fwd = ui.add_enabled(
+                self.state.history.can_forward(),
+                egui::Button::new("Forward"),
+            );
+            if fwd.on_hover_text("Next selection (Alt+Right)").clicked() {
                 self.state.select_forward();
             }
             ui.separator();
-            if ui.button("Open client folder").clicked() {
-                self.request = Some(Request::OpenFolder);
-            }
-            if ui.button("Open archive").clicked() {
-                self.request = Some(Request::OpenArchive);
-            }
-            if ui.button("Open translation").clicked() {
-                self.request = Some(Request::OpenTranslation);
+            for (label, req) in [
+                ("Open client folder", Request::OpenFolder),
+                ("Open archive", Request::OpenArchive),
+                ("Open translation", Request::OpenTranslation),
+            ] {
+                if ui.button(label).clicked() {
+                    self.request = Some(req);
+                }
             }
             if ui.button("Command palette").clicked() {
                 self.show_palette();
             }
             match &self.state.opening {
-                Opening::Nothing => {
-                    ui.label("No client open");
-                }
+                Opening::Nothing => drop(ui.label("No client open")),
                 Opening::Indexing(name) => {
                     ui.spinner();
                     ui.label(format!("Indexing {name}"));
                 }
-                Opening::Open(name) => {
-                    ui.label(name.as_str());
-                }
+                Opening::Open(name) => drop(ui.label(name.as_str())),
                 Opening::Failed(why) => {
                     ErrorBanner::show(ui, Severity::Error, &format!("Not opened: {why}"));
                 }
@@ -551,9 +526,26 @@ impl Explorer {
     }
 }
 
+fn menu_choices<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    heading: &str,
+    slot: &mut T,
+    all: &[T],
+    label: fn(T) -> &'static str,
+) {
+    ui.label(heading);
+    for &item in all {
+        if ui.selectable_label(*slot == item, label(item)).clicked() {
+            *slot = item;
+            ui.close();
+        }
+    }
+}
+
 /// Draws the panes over the state.
 struct Viewer<'a> {
     state: &'a mut State,
+    handlers: &'a mut HandlerState,
     request: &'a mut Option<Request>,
     upload: &'a mut Upload,
     drawing: &'a Drawing,
@@ -575,18 +567,25 @@ impl TabViewer for Viewer<'_> {
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Pane) {
         match tab {
-            Pane::Tree => tree_pane(
-                self.state,
-                self.request,
-                self.find_path,
-                self.search_debounce,
-                self.tree_keys,
-                ui,
-            ),
+            Pane::Tree => self.tree_pane(ui),
             Pane::Objects => objects_view::tab(self.state, self.request, ui),
             Pane::Text => changes_view::text_tab(self.state, self.request, ui),
-            Pane::Picture => view2d::tab(self.state, self.upload, self.request, ui),
-            Pane::Model => view3d::tab(self.state, self.drawing, self.request, ui),
+            Pane::Table => handlers::table_tab(self.state, self.handlers, ui),
+            Pane::Inspector => handlers::inspector_tab(self.state, self.handlers, ui),
+            Pane::Picture => view2d::tab(
+                self.state,
+                self.upload,
+                &mut self.handlers.view2d_extra,
+                self.request,
+                ui,
+            ),
+            Pane::Model => view3d::tab(
+                self.state,
+                &mut self.handlers.scene3d,
+                self.drawing,
+                self.request,
+                ui,
+            ),
             Pane::Sound => viewsound::tab(self.state, self.request, ui),
             Pane::Fields => views::fields(self.state, ui),
             Pane::Hex => views::hex(self.state, ui),
@@ -596,73 +595,113 @@ impl TabViewer for Viewer<'_> {
     }
 }
 
-fn tree_pane(
-    state: &mut State,
-    request: &mut Option<Request>,
-    find_path: &mut bool,
-    search_debounce: &mut Debounce,
-    tree_keys: bool,
-    ui: &mut Ui,
-) {
-    if let Opening::Indexing(name) = &state.opening {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.label(format!("Indexing {name}"));
-        });
-        return;
-    }
-    let mut changed = filters(state, find_path, search_debounce, ui);
-    if let Some(why) = &state.filter_error {
-        ErrorBanner::show(ui, Severity::Error, &format!("Glob refused: {why}"));
-    }
-    if !state.tree.skipped.is_empty() {
-        let skipped: Vec<String> = state
-            .tree
-            .skipped
-            .iter()
-            .map(|(extension, count)| format!("{extension} {count}"))
-            .collect();
-        ui.label(format!("Not shown, no class: {}", skipped.join(", ")));
-    }
-    ui.label(format!(
-        "{} of {} records",
-        state.matching.len(),
-        state.tree.entries.len()
-    ));
-    let outcome = if tree_keys && !ui.ctx().text_edit_focused() {
-        views::handle_tree_keys(state, ui)
-    } else {
-        views::TreeKeyOutcome {
-            moved: false,
-            toggled: None,
-            chosen: None,
+impl Viewer<'_> {
+    fn tree_pane(&mut self, ui: &mut Ui) {
+        if let Opening::Indexing(name) = &self.state.opening {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("Indexing {name}"));
+            });
+            return;
         }
-    };
-    let mut toggled = outcome.toggled;
-    let mut chosen = outcome.chosen;
-    let mut context_act = None;
-    let clicked_row = tree_rows(
-        state,
-        outcome.moved,
-        &mut toggled,
-        &mut chosen,
-        &mut context_act,
-        ui,
-    );
-    if let Some(row_index) = clicked_row {
-        state.view_state.tree_cursor = Some(row_index);
+        let mut changed = self.filters(ui);
+        if let Some(why) = &self.state.filter_error {
+            ErrorBanner::show(ui, Severity::Error, &format!("Glob refused: {why}"));
+        }
+        if !self.state.tree.skipped.is_empty() {
+            let skipped: Vec<String> = self
+                .state
+                .tree
+                .skipped
+                .iter()
+                .map(|(ext, count)| format!("{ext} {count}"))
+                .collect();
+            ui.label(format!("Not shown, no class: {}", skipped.join(", ")));
+        }
+        ui.label(format!(
+            "{} of {} records",
+            self.state.matching.len(),
+            self.state.tree.entries.len()
+        ));
+        let outcome = if self.tree_keys && !ui.ctx().text_edit_focused() {
+            views::handle_tree_keys(self.state, ui)
+        } else {
+            views::TreeKeyOutcome {
+                moved: false,
+                toggled: None,
+                chosen: None,
+            }
+        };
+        let (mut toggled, mut chosen, mut context_act) = (outcome.toggled, outcome.chosen, None);
+        let clicked = tree_rows(
+            self.state,
+            outcome.moved,
+            &mut toggled,
+            &mut chosen,
+            &mut context_act,
+            ui,
+        );
+        if let Some(row_index) = clicked {
+            self.state.view_state.tree_cursor = Some(row_index);
+        }
+        if let Some(path) = toggled {
+            self.state.toggle(&path);
+            changed = false;
+        }
+        if changed {
+            self.state.lay_out();
+        }
+        if let Some(entry) = chosen {
+            self.state.select(entry);
+        }
+        launcher::apply_tree_context(self.state, self.request, context_act);
     }
-    if let Some(path) = toggled {
-        state.toggle(&path);
-        changed = false;
+
+    /// The four filters; whether one changed immediately. Search edits are debounced via
+    /// `search_debounce`, with an inline clear button and immediate flush on Enter.
+    fn filters(&mut self, ui: &mut Ui) -> bool {
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            let f = &mut self.state.filter;
+            changed |= combo_filter(ui, "Class", &mut f.class, &self.state.class_choices);
+            changed |= combo_filter(ui, "Archive", &mut f.archive, &self.state.archive_choices);
+        });
+        ui.horizontal(|ui| {
+            ui.label("Glob");
+            changed |= ui
+                .add(TextEdit::singleline(&mut self.state.filter.glob).desired_width(140.0))
+                .accessible_name("Glob")
+                .changed();
+            ui.label("Search");
+            let search = ui
+                .add(TextEdit::singleline(&mut self.state.filter.text).desired_width(140.0))
+                .accessible_name("Search");
+            if *self.find_path {
+                search.request_focus();
+                *self.find_path = false;
+            }
+            if search.changed() {
+                if self.search_debounce.delay() == 0.0 {
+                    changed = true;
+                } else {
+                    self.search_debounce.edit(ui.input(|i| i.time));
+                    ui.ctx().request_repaint();
+                }
+            }
+            if search.has_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                self.search_debounce.cancel();
+                changed = true;
+            }
+            if !self.state.filter.text.is_empty()
+                && ui.small_button("×").on_hover_text("Clear search").clicked()
+            {
+                self.state.filter.text.clear();
+                self.search_debounce.cancel();
+                changed = true;
+            }
+        });
+        changed
     }
-    if changed {
-        state.lay_out();
-    }
-    if let Some(entry) = chosen {
-        state.select(entry);
-    }
-    launcher::apply_tree_context(state, request, context_act);
 }
 
 fn tree_rows(
@@ -674,10 +713,7 @@ fn tree_rows(
     ui: &mut Ui,
 ) -> Option<usize> {
     let height = ui.text_style_height(&egui::TextStyle::Body);
-    let selected = state
-        .selected
-        .as_ref()
-        .map(|selected| selected.entry.held.clone());
+    let selected = state.selected.as_ref().map(|s| &s.entry.held);
     let cursor = state.view_state.tree_cursor;
     let mut clicked_row = None;
     ScrollArea::vertical().auto_shrink(false).show_rows(
@@ -694,12 +730,14 @@ fn tree_rows(
                     Row::Folder { path, depth, open } => {
                         let name = path.rsplit('\\').next().unwrap_or(path);
                         let mark = if *open { "v" } else { ">" };
-                        let label = format!("{}{mark} {name}", "  ".repeat(*depth));
-                        let response = ui.selectable_label(is_cursor, label);
+                        let resp = ui.selectable_label(
+                            is_cursor,
+                            format!("{}{mark} {name}", "  ".repeat(*depth)),
+                        );
                         if cursor_moved && is_cursor {
-                            response.scroll_to_me(None);
+                            resp.scroll_to_me(None);
                         }
-                        if response.clicked() {
+                        if resp.clicked() {
                             clicked_row = Some(row_index);
                             *toggled = Some(path.clone());
                         }
@@ -712,23 +750,23 @@ fn tree_rows(
                             || crate::state::LOOSE.to_owned(),
                             |idx| state.tree.archives.get(idx).cloned().unwrap_or_default(),
                         );
-                        let dirty = state.edits.stack.is_dirty(&EditKey::new(
-                            archive,
-                            found.slashed(),
-                            found.type_id,
-                        ));
-                        let mark = if dirty { "* " } else { "" };
+                        let key = EditKey::new(archive, found.slashed(), found.type_id);
+                        let mark = if state.edits.stack.is_dirty(&key) {
+                            "* "
+                        } else {
+                            ""
+                        };
                         let label = format!("{}{mark}{}", "  ".repeat(*depth), found.name());
-                        let is_selected = is_cursor || selected.as_ref() == Some(&found.held);
-                        let response = ui.selectable_label(is_selected, label);
+                        let resp =
+                            ui.selectable_label(is_cursor || selected == Some(&found.held), label);
                         if cursor_moved && is_cursor {
-                            response.scroll_to_me(None);
+                            resp.scroll_to_me(None);
                         }
-                        if response.clicked() {
+                        if resp.clicked() {
                             clicked_row = Some(row_index);
                             *chosen = Some(*entry);
                         }
-                        response.context_menu(|ui| {
+                        resp.context_menu(|ui| {
                             launcher::entry_context_menu(found.class, *entry, context_act, ui);
                         });
                     }
@@ -739,62 +777,16 @@ fn tree_rows(
     clicked_row
 }
 
-/// The four filters; whether one changed immediately. Search edits are debounced via
-/// `search_debounce`, with an inline clear button and immediate flush on Enter.
-fn filters(
-    state: &mut State,
-    find_path: &mut bool,
-    search_debounce: &mut Debounce,
+fn combo_filter(
     ui: &mut Ui,
+    label: &str,
+    slot: &mut Option<String>,
+    choices: &crate::pick::Choices,
 ) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        let shown = state.filter.class.as_deref().unwrap_or("any");
-        if let Some(at) = pick::combo(ui, "Class", shown, &state.class_choices) {
-            let class = state.class_choices.label(at).filter(|_| at > 0);
-            state.filter.class = class.map(str::to_owned);
-            changed = true;
-        }
-        let shown = state.filter.archive.as_deref().unwrap_or("any");
-        if let Some(at) = pick::combo(ui, "Archive", shown, &state.archive_choices) {
-            let archive = state.archive_choices.label(at).filter(|_| at > 0);
-            state.filter.archive = archive.map(str::to_owned);
-            changed = true;
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label("Glob");
-        changed |= ui
-            .add(TextEdit::singleline(&mut state.filter.glob).desired_width(140.0))
-            .accessible_name("Glob")
-            .changed();
-        ui.label("Search");
-        let search = ui
-            .add(TextEdit::singleline(&mut state.filter.text).desired_width(140.0))
-            .accessible_name("Search");
-        if *find_path {
-            search.request_focus();
-            *find_path = false;
-        }
-        if search.changed() {
-            if search_debounce.delay() == 0.0 {
-                changed = true;
-            } else {
-                search_debounce.edit(ui.input(|input| input.time));
-                ui.ctx().request_repaint();
-            }
-        }
-        if search.has_focus() && ui.input(|input| input.key_pressed(Key::Enter)) {
-            search_debounce.cancel();
-            changed = true;
-        }
-        if !state.filter.text.is_empty()
-            && ui.small_button("×").on_hover_text("Clear search").clicked()
-        {
-            state.filter.text.clear();
-            search_debounce.cancel();
-            changed = true;
-        }
-    });
-    changed
+    let shown = slot.as_deref().unwrap_or("any");
+    if let Some(at) = pick::combo(ui, label, shown, choices) {
+        *slot = choices.label(at).filter(|_| at > 0).map(str::to_owned);
+        return true;
+    }
+    false
 }

@@ -1,18 +1,23 @@
-//! The 2D tab drawn: the picture's pickers and toggles (a screen's frame slider), then its image over an alpha
-//! checkerboard, zoomed with the wheel and panned by dragging, a font's glyph boxes over it.
-//! The image is uploaded once and again only when what it shows changes.
+//! The 2D tab drawn: the picture's pickers and toggles (a screen's sequence/frame/node-visibility
+//! controls, a font's interactive glyph inspector and sample-text preview), then its image over
+//! an alpha checkerboard, zoomed with the wheel and panned by dragging. The image is uploaded
+//! once and again only when what it shows changes.
 
 use crate::edit::IoNotice;
 use crate::export_io;
+use crate::handlers::View2dExtra;
 use crate::pick::{self, Choices};
-use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
+use crate::picture::{
+    self, Channels, Filtering, GlyphBox, Page, Picture, Rgba, ScreenView, View, render_sample_text,
+    texels,
+};
 use crate::state::{Flat, State};
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
-    self, Color32, ColorImage, Key, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle,
-    TextureOptions, Ui, Vec2, WidgetInfo,
+    self, Color32, ColorImage, Key, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind,
+    TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo,
 };
 use std::sync::Arc;
 
@@ -26,6 +31,19 @@ struct Shown {
     filtering: Filtering,
 }
 
+/// Cached custom-rendered `rGUI` frame (when sequence or hidden nodes differ from default).
+struct CustomScreenFrame {
+    key: (usize, String, u32, Vec<String>),
+    result: Result<Arc<Vec<Rgba>>, String>,
+}
+
+/// Cached sample-text font preview texture.
+struct SamplePreview {
+    key: (usize, String),
+    handle: Option<TextureHandle>,
+    size: Vec2,
+}
+
 /// The texture the tab draws, and how many times one was uploaded.
 #[derive(Default)]
 pub(crate) struct Upload {
@@ -34,6 +52,8 @@ pub(crate) struct Upload {
     count: usize,
     /// The map's tiles.
     tiles: crate::map2d::Tiles,
+    custom_screen: Option<CustomScreenFrame>,
+    sample_preview: Option<SamplePreview>,
 }
 
 impl Upload {
@@ -63,19 +83,79 @@ impl Upload {
         self.handle = Some(handle.clone());
         handle
     }
+
+    fn screen_frame(
+        &mut self,
+        pic_addr: usize,
+        screen: &ScreenView,
+        sequence: &str,
+        frame: u32,
+        hidden: &[String],
+    ) -> Result<Arc<Vec<Rgba>>, String> {
+        let key = (pic_addr, sequence.to_owned(), frame, hidden.to_vec());
+        if let Some(cached) = &self.custom_screen
+            && cached.key == key
+        {
+            return cached.result.clone();
+        }
+        let result = (screen.render)(sequence, frame, hidden).map(|img| Arc::new(vec![img]));
+        self.custom_screen = Some(CustomScreenFrame {
+            key,
+            result: result.clone(),
+        });
+        result
+    }
+
+    fn font_sample(
+        &mut self,
+        ui: &Ui,
+        pic_addr: usize,
+        pages: &[Page],
+        text: &str,
+    ) -> Option<(TextureHandle, Vec2)> {
+        let key = (pic_addr, text.to_owned());
+        if let Some(cached) = &self.sample_preview
+            && cached.key == key
+        {
+            return cached.handle.clone().map(|h| (h, cached.size));
+        }
+        let built = render_sample_text(pages, text).map(|img| {
+            let size = [
+                usize::try_from(img.width).unwrap_or(0),
+                usize::try_from(img.height).unwrap_or(0),
+            ];
+            let colour = ColorImage::from_rgba_unmultiplied(size, &img.pixels);
+            let handle = ui
+                .ctx()
+                .load_texture("font_sample", colour, TextureOptions::LINEAR);
+            let dims = Vec2::new(texels(img.width), texels(img.height));
+            (handle, dims)
+        });
+        let (handle, dims) = match built {
+            Some((h, d)) => (Some(h), d),
+            None => (None, Vec2::ZERO),
+        };
+        self.sample_preview = Some(SamplePreview {
+            key,
+            handle: handle.clone(),
+            size: dims,
+        });
+        handle.map(|h| (h, dims))
+    }
 }
 
 /// The 2D tab.
 pub(crate) fn tab(
     state: &mut State,
     upload: &mut Upload,
+    extra: &mut View2dExtra,
     request: &mut Option<Request>,
     ui: &mut Ui,
 ) {
     if state.game.flat == Flat::Map && crate::map2d::tab(state, &mut upload.tiles, ui) {
         return;
     }
-    let Some(selected) = &state.selected else {
+    let Some(selected) = state.selected.clone() else {
         ui.label("No record selected");
         return;
     };
@@ -87,6 +167,7 @@ pub(crate) fn tab(
         ));
         return;
     }
+    extra.sync_selection(&selected);
     state.want_picture();
     let picture: Arc<Picture> = match &state.picture {
         None | Some(None) => {
@@ -100,18 +181,34 @@ pub(crate) fn tab(
         Some(Some(Ok(picture))) => Arc::clone(picture),
     };
     ui.label(picture.summary());
-    let images = match &state.images {
-        Some((_, Ok(images))) => Some(Arc::clone(images)),
-        Some((_, Err(why))) => {
-            let why = why.clone();
-            let _ = controls(state, &picture, 0, None, request, ui);
+    let images = match resolve_screen_images(state, upload, &picture, extra) {
+        Ok(imgs) => imgs,
+        Err(why) => {
+            let _ = controls(state, &picture, extra, 0, None, request, ui);
             ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
-        None => None,
     };
     let count = images.as_ref().map_or(0, |images| images.len());
-    let fit = controls(state, &picture, count, images.as_deref(), request, ui);
+    let fit = controls(
+        state,
+        &picture,
+        extra,
+        count,
+        images.as_deref(),
+        request,
+        ui,
+    );
+    if let Picture::Font(pages) = picture.as_ref() {
+        draw_font_inspector(
+            ui,
+            upload,
+            Arc::as_ptr(&picture).addr(),
+            pages,
+            state.view.layer,
+            extra,
+        );
+    }
     let Some(images) = images else {
         ui.spinner();
         return;
@@ -127,17 +224,49 @@ pub(crate) fn tab(
         filtering: state.view.filtering,
     };
     let texture = upload.texture(ui, shown, image);
-    canvas(&mut state.view, &picture, image, &texture, fit, ui);
+    canvas(&mut state.view, &picture, image, &texture, fit, extra, ui);
+}
+
+fn resolve_screen_images(
+    state: &State,
+    upload: &mut Upload,
+    picture: &Arc<Picture>,
+    extra: &View2dExtra,
+) -> Result<Option<Arc<Vec<Rgba>>>, String> {
+    if let Picture::Screen(screen) = picture.as_ref()
+        && (extra.gui_sequence != screen.layered.format || !extra.gui_hidden.is_empty())
+    {
+        let hidden: Vec<String> = extra.gui_hidden.iter().cloned().collect();
+        let max_frames = screen
+            .sequences
+            .iter()
+            .find(|(n, _)| n == &extra.gui_sequence)
+            .map_or(0, |(_, f)| *f);
+        let frame = state.view.level.min(max_frames);
+        return upload
+            .screen_frame(
+                Arc::as_ptr(picture).addr(),
+                screen,
+                &extra.gui_sequence,
+                frame,
+                &hidden,
+            )
+            .map(Some);
+    }
+    match &state.images {
+        Some((_, Ok(images))) => Ok(Some(Arc::clone(images))),
+        Some((_, Err(why))) => Err(why.clone()),
+        None => Ok(None),
+    }
 }
 
 /// Screen playback frame interval (30 frames per second).
 const SCREEN_FRAME_DT: f32 = 1.0 / 30.0;
 
-/// The level and layer pickers, filtering, channels, glyph boxes, and the zoom's buttons;
-/// whether the image is to fit the canvas.
 fn controls(
     state: &mut State,
     picture: &Picture,
+    extra: &mut View2dExtra,
     layers: usize,
     images: Option<&Vec<Rgba>>,
     request: &mut Option<Request>,
@@ -145,49 +274,15 @@ fn controls(
 ) -> bool {
     let mut level = state.view.level;
     let mut fit = false;
-    if matches!(picture, Picture::Screen(_)) && picture.levels() > 1 {
-        if !ui.ctx().text_edit_focused()
-            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Space))
-        {
-            state.view_state.screen_playing = !state.view_state.screen_playing;
-            state.view_state.screen_elapsed = 0.0;
-        }
-        if state.view_state.screen_playing {
-            let dt = ui.input(|input| input.stable_dt);
-            state.view_state.screen_elapsed += dt;
-            if state.view_state.screen_elapsed >= SCREEN_FRAME_DT {
-                state.view_state.screen_elapsed %= SCREEN_FRAME_DT;
-                level = (level + 1) % picture.levels();
-            }
-            ui.ctx().request_repaint();
-        }
-    }
-    ui.horizontal(|ui| {
-        if matches!(picture, Picture::Screen(_)) {
-            let last = picture.levels().saturating_sub(1);
-            if picture.levels() > 1 {
-                let button = if state.view_state.screen_playing {
-                    "Pause"
-                } else {
-                    "Play"
-                };
-                if ui.button(button).clicked() {
-                    state.view_state.screen_playing = !state.view_state.screen_playing;
-                    state.view_state.screen_elapsed = 0.0;
-                }
-            }
-            ui.add(egui::Slider::new(&mut level, 0..=last).text("Frame"));
-        } else if picture.levels() > 1 {
-            let levels = Choices::new((0..picture.levels()).map(|at| at.to_string()).collect());
-            if let Some(at) = pick::combo(ui, "Level", &level.to_string(), &levels) {
-                level = u32::try_from(at).unwrap_or(level);
-            }
-        }
+    let screen_levels = tick_screen_playback(state, picture, extra, &mut level, ui);
+    ui.horizontal_wrapped(|ui| {
+        draw_level_controls(state, picture, extra, screen_levels, &mut level, ui);
         if layers > 1 {
             let view = &mut state.view;
             let names = Choices::new((0..layers).map(|at| picture.layer_name(at)).collect());
             if let Some(at) = pick::combo(ui, "Layer", &picture.layer_name(view.layer), &names) {
                 view.layer = at;
+                extra.selected_glyph = None;
             }
         }
         let view = &mut state.view;
@@ -209,11 +304,192 @@ fn controls(
         fit = images.is_some() && ui.button("Fit").clicked();
         ui.label(format!("{:.0}%", view.zoom * 100.0));
     });
+    if let Picture::Screen(screen) = picture
+        && !screen.nodes.is_empty()
+    {
+        draw_gui_nodes(ui, screen, extra);
+    }
     if level != state.view.level {
-        state.show_level(level);
+        if matches!(picture, Picture::Screen(screen) if extra.gui_sequence != screen.layered.format)
+        {
+            state.view.level = level;
+        } else {
+            state.show_level(level);
+        }
     }
     export_controls(state, picture, request, ui);
     fit
+}
+
+fn tick_screen_playback(
+    state: &mut State,
+    picture: &Picture,
+    extra: &View2dExtra,
+    level: &mut u32,
+    ui: &Ui,
+) -> u32 {
+    let screen_levels = match picture {
+        Picture::Screen(screen) => screen
+            .sequences
+            .iter()
+            .find(|(n, _)| n == &extra.gui_sequence)
+            .map_or(picture.levels(), |(_, f)| f.saturating_add(1)),
+        _ => picture.levels(),
+    };
+    if matches!(picture, Picture::Screen(_)) && screen_levels > 1 {
+        if !ui.ctx().text_edit_focused()
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Space))
+        {
+            state.view_state.screen_playing = !state.view_state.screen_playing;
+            state.view_state.screen_elapsed = 0.0;
+        }
+        if state.view_state.screen_playing {
+            let dt = ui.input(|input| input.stable_dt);
+            state.view_state.screen_elapsed += dt;
+            if state.view_state.screen_elapsed >= SCREEN_FRAME_DT {
+                state.view_state.screen_elapsed %= SCREEN_FRAME_DT;
+                if *level + 1 < screen_levels {
+                    *level += 1;
+                } else if extra.gui_loop {
+                    *level = 0;
+                } else {
+                    state.view_state.screen_playing = false;
+                }
+            }
+            ui.ctx().request_repaint();
+        }
+    }
+    screen_levels
+}
+
+fn draw_level_controls(
+    state: &mut State,
+    picture: &Picture,
+    extra: &mut View2dExtra,
+    screen_levels: u32,
+    level: &mut u32,
+    ui: &mut Ui,
+) {
+    if let Picture::Screen(screen) = picture {
+        if !screen.sequences.is_empty() {
+            let names = Choices::new(
+                screen
+                    .sequences
+                    .iter()
+                    .map(|(n, f)| format!("{n} ({f}f)"))
+                    .collect(),
+            );
+            if let Some(at) = pick::combo(ui, "Sequence", &extra.gui_sequence, &names)
+                && let Some((seq_name, _)) = screen.sequences.get(at)
+            {
+                extra.gui_sequence.clone_from(seq_name);
+                *level = 0;
+            }
+        }
+        let last = screen_levels.saturating_sub(1);
+        *level = (*level).min(last);
+        if screen_levels > 1 {
+            let button = if state.view_state.screen_playing {
+                "Pause"
+            } else {
+                "Play"
+            };
+            if ui.button(button).clicked() {
+                state.view_state.screen_playing = !state.view_state.screen_playing;
+                state.view_state.screen_elapsed = 0.0;
+            }
+            ui.checkbox(&mut extra.gui_loop, "Loop");
+        }
+        ui.add(egui::Slider::new(level, 0..=last).text("Frame"));
+    } else if picture.levels() > 1 {
+        let levels = Choices::new((0..picture.levels()).map(|at| at.to_string()).collect());
+        if let Some(at) = pick::combo(ui, "Level", &level.to_string(), &levels) {
+            *level = u32::try_from(at).unwrap_or(*level);
+        }
+    }
+}
+
+fn draw_gui_nodes(ui: &mut Ui, screen: &ScreenView, extra: &mut View2dExtra) {
+    ui.collapsing(
+        format!(
+            "GUI Nodes ({} total, {} hidden)",
+            screen.nodes.len(),
+            extra.gui_hidden.len()
+        ),
+        |ui| {
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut extra.gui_node_filter)
+                        .hint_text("Filter nodes")
+                        .desired_width(160.0),
+                );
+                if !extra.gui_hidden.is_empty() && ui.small_button("Show all").clicked() {
+                    extra.gui_hidden.clear();
+                }
+            });
+            let q = extra.gui_node_filter.trim().to_lowercase();
+            ScrollArea::vertical()
+                .id_salt("gui_nodes_scroll")
+                .max_height(120.0)
+                .show(ui, |ui| {
+                    for node in &screen.nodes {
+                        if !q.is_empty() && !node.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        let mut visible = !extra.gui_hidden.contains(node);
+                        if ui.checkbox(&mut visible, node).changed() {
+                            if visible {
+                                extra.gui_hidden.remove(node);
+                            } else {
+                                extra.gui_hidden.insert(node.clone());
+                            }
+                        }
+                    }
+                });
+        },
+    );
+}
+
+fn draw_font_inspector(
+    ui: &mut Ui,
+    upload: &mut Upload,
+    pic_addr: usize,
+    pages: &[Page],
+    layer: usize,
+    extra: &mut View2dExtra,
+) {
+    if let Some(glyph) = extra
+        .selected_glyph
+        .and_then(|idx| pages.get(layer)?.glyphs.get(idx))
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Selected glyph:");
+            ui.monospace(format_glyph(glyph));
+        });
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Sample text");
+        ui.add(egui::TextEdit::singleline(&mut extra.sample_text).desired_width(220.0))
+            .accessible_name("Sample text");
+        if let Some((handle, size)) = upload.font_sample(ui, pic_addr, pages, &extra.sample_text) {
+            let scaled = if size.y > 36.0 {
+                size * (36.0 / size.y)
+            } else {
+                size
+            };
+            ui.image((handle.id(), scaled));
+        }
+    });
+}
+
+fn format_glyph(glyph: &GlyphBox) -> String {
+    let ch = char::from_u32(glyph.code)
+        .filter(|c| !c.is_control())
+        .map_or_else(|| "?".to_owned(), |c| format!("'{c}'"));
+    format!(
+        "{ch} U+{:04X} (x={}, y={}, {}x{})",
+        glyph.code, glyph.x, glyph.y, glyph.width, glyph.height
+    )
 }
 
 fn export_controls(
@@ -277,13 +553,13 @@ fn export_controls(
 /// The checkerboard's square, in screen pixels.
 const CHECKER: f32 = 8.0;
 
-/// The image over its checkerboard, zoomed and panned, with the glyph boxes of a font's page.
 fn canvas(
     view: &mut View,
     picture: &Picture,
     image: &Rgba,
     texture: &TextureHandle,
     fit: bool,
+    extra: &mut View2dExtra,
     ui: &mut Ui,
 ) {
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
@@ -315,22 +591,41 @@ fn canvas(
         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
+    let glyphs = picture.glyphs(view.layer);
+    let pointer = response.hover_pos();
+    let mut hovered_glyph: Option<(usize, &GlyphBox)> = None;
     if view.glyph_boxes {
         let stroke = Stroke::new(1.0, Color32::from_rgb(255, 64, 160));
-        for glyph in picture.glyphs(view.layer) {
+        let hi_stroke = Stroke::new(2.0, Color32::from_rgb(255, 225, 65));
+        for (idx, glyph) in glyphs.iter().enumerate() {
             let min = placed.min + Vec2::new(texels(glyph.x), texels(glyph.y)) * view.zoom;
-            let size = Vec2::new(texels(glyph.width), texels(glyph.height)) * view.zoom;
+            let gsize = Vec2::new(texels(glyph.width), texels(glyph.height)) * view.zoom;
+            let grect = Rect::from_min_size(min, gsize);
+            let is_hovered = pointer.is_some_and(|p| grect.contains(p));
+            let is_selected = extra.selected_glyph == Some(idx);
+            if is_hovered {
+                hovered_glyph = Some((idx, glyph));
+            }
             painter.rect_stroke(
-                Rect::from_min_size(min, size),
+                grect,
                 0.0,
-                stroke,
+                if is_hovered || is_selected {
+                    hi_stroke
+                } else {
+                    stroke
+                },
                 StrokeKind::Inside,
             );
         }
     }
+    if let Some((idx, glyph)) = hovered_glyph {
+        if response.clicked() {
+            extra.selected_glyph = Some(idx);
+        }
+        response.on_hover_text(format_glyph(glyph));
+    }
 }
 
-/// Grey squares under `visible`, aligned to the image's corner `origin`.
 fn checkerboard(painter: &egui::Painter, visible: Rect, origin: Pos2) {
     let (light, dark) = (Color32::from_gray(200), Color32::from_gray(150));
     painter.rect_filled(visible, 0.0, light);
