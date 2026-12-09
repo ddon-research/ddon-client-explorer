@@ -11,7 +11,7 @@ mod support;
 
 use ddon_render::glam::Vec3;
 use ddon_render::{
-    Blit, Camera, Draw, Look, Material, Projection, Renderer, Scene, Shot, Vertex, View,
+    Blit, Camera, Draw, Fill, Look, Material, Projection, Renderer, Scene, Shot, Vertex, View,
 };
 use rstest::rstest;
 use support::Quad;
@@ -325,5 +325,95 @@ fn reversed_z_resolves_close_distant_quads_and_orthographic_renders() {
     assert!(
         r > 180 && g < 20 && b < 20,
         "ortho closer red must win: {r} {g} {b}"
+    );
+}
+
+#[test]
+fn lazy_edges_buffer_is_deferred_until_edges_are_drawn_and_preserves_output() {
+    let Some(opened) = opened() else {
+        return;
+    };
+    let scene = support::read(&Quad::default().document()).expect("the document reads");
+    let uploaded = opened.renderer.upload(&scene).expect("uploads");
+    assert_eq!(uploaded.batch_count(), 1);
+    assert!(
+        !uploaded.has_edges(),
+        "edges must not be allocated on upload"
+    );
+
+    let target = opened.renderer.target(SIZE, SIZE).expect("target");
+    let camera = Camera::fit(scene.bounds().expect("bounds"), 1.0);
+    let faces_shot = Shot {
+        camera,
+        look: Look {
+            shading: ddon_render::Shading::Lit,
+            fill: Fill::Faces,
+        },
+        background: [0.0, 0.0, 1.0, 1.0],
+    };
+    let mut encoder = opened
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    opened
+        .renderer
+        .encode(&uploaded, &faces_shot, &target, &mut encoder);
+    assert!(
+        !uploaded.has_edges(),
+        "Fill::Faces must not trigger edge buffer creation"
+    );
+    opened.queue.submit([encoder.finish()]);
+    opened
+        .device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("finishes");
+
+    let edges_shot = Shot {
+        look: Look {
+            shading: ddon_render::Shading::Lit,
+            fill: Fill::Edges,
+        },
+        ..faces_shot
+    };
+    let mut encoder = opened
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    opened
+        .renderer
+        .encode(&uploaded, &edges_shot, &target, &mut encoder);
+    assert!(
+        uploaded.has_edges(),
+        "Fill::Edges must create edge buffer on first edge draw"
+    );
+    opened.queue.submit([encoder.finish()]);
+    opened
+        .device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("finishes");
+
+    // Verify rendered Fill::Edges output via Renderer::draw matches expected wireframe shape.
+    let drawn = opened
+        .renderer
+        .draw(
+            &scene,
+            &View {
+                width: SIZE,
+                height: SIZE,
+                background: [0.0, 0.0, 1.0, 1.0],
+                look: edges_shot.look,
+            },
+        )
+        .expect("draws edges");
+    assert_eq!(
+        drawn.pixel(SIZE / 2 + SIZE / 8, SIZE / 2 + SIZE / 16),
+        Some([0, 0, 255, 255])
+    );
+    assert!(
+        drawn
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[0] > 200 && pixel[1] > 200),
+        "wireframe edges must appear"
     );
 }

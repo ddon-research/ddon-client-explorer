@@ -4,7 +4,9 @@
 mod support;
 
 use ddon_render::glam::Vec3;
-use ddon_render::{Alpha, Bounds, Material, Sampler, SceneError, Texture, UvTransform, Wrap};
+use ddon_render::{
+    Alpha, Bounds, Image, Material, Sampler, SceneError, Texture, UvTransform, Wrap,
+};
 use rstest::rstest;
 use support::Quad;
 
@@ -247,4 +249,82 @@ fn a_texture_transform_moves_a_coordinate(
     #[case] expected: [f32; 2],
 ) {
     assert_eq!(transform.apply(uv), expected);
+}
+
+fn reference_half(image: &Image) -> Image {
+    let width = (image.width / 2).max(1);
+    let height = (image.height / 2).max(1);
+    let mut pixels = Vec::with_capacity(usize::try_from(width * height * 4).unwrap_or(0));
+    for y in 0..height {
+        for x in 0..width {
+            let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| {
+                image
+                    .pixel(
+                        (x * 2 + dx).min(image.width - 1),
+                        (y * 2 + dy).min(image.height - 1),
+                    )
+                    .unwrap_or_default()
+            });
+            for channel in 0..4 {
+                let sum: u32 = corners.iter().map(|pixel| u32::from(pixel[channel])).sum();
+                pixels.push(u8::try_from((sum + 2) / 4).unwrap_or(u8::MAX));
+            }
+        }
+    }
+    Image {
+        width,
+        height,
+        pixels,
+    }
+}
+
+fn synthetic_image(width: u32, height: u32) -> Image {
+    let mut pixels = Vec::with_capacity(usize::try_from(width * height * 4).unwrap_or(0));
+    for y in 0..height {
+        for x in 0..width {
+            for channel in 0..4u32 {
+                let value = (x * 37 + y * 53 + channel * 97 + 11) % 256;
+                pixels.push(u8::try_from(value).unwrap_or(u8::MAX));
+            }
+        }
+    }
+    Image {
+        width,
+        height,
+        pixels,
+    }
+}
+
+#[rstest]
+#[case::one_by_one(1, 1)]
+#[case::power_of_two(8, 8)]
+#[case::odd_square(5, 5)]
+#[case::odd_npot(5, 7)]
+#[case::even_npot(6, 4)]
+#[case::one_pixel_wide(1, 5)]
+#[case::one_pixel_tall(7, 1)]
+#[case::mixed_npot(13, 8)]
+fn downsample_matches_reference_across_dimensions(#[case] width: u32, #[case] height: u32) {
+    let mut current = synthetic_image(width, height);
+    loop {
+        let actual = current.downsample().expect("valid image downsamples");
+        let expected = reference_half(&current);
+        assert_eq!(
+            actual, expected,
+            "mismatch downsampling {}x{}",
+            current.width, current.height
+        );
+        if current.width == 1 && current.height == 1 {
+            break;
+        }
+        current = actual;
+    }
+}
+
+#[rstest]
+#[case::zero_width(Image { width: 0, height: 4, pixels: Vec::new() })]
+#[case::zero_height(Image { width: 4, height: 0, pixels: Vec::new() })]
+#[case::truncated_pixels(Image { width: 2, height: 2, pixels: vec![0; 12] })]
+fn downsample_refuses_invalid_images(#[case] image: Image) {
+    assert_eq!(image.downsample(), None);
 }

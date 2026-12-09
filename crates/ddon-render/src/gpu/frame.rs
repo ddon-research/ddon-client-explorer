@@ -1,15 +1,17 @@
 //! A scene's resources on the device, a frame of it encoded into a target, and one frame drawn
 //! and read back.
 
-use super::upload::extent;
+use super::upload::{extent, push_indices, push_vertex};
 use super::{
-    COLOR, DEPTH, Fill, Look, Pipeline, Primitives, Renderer, SAMPLES, Shading, View, now,
+    COLOR, DEPTH, Fill, Look, Pipeline, Primitives, Renderer, SAMPLES, Shading, VERTEX_BYTES, View,
+    now,
 };
 use crate::RenderError;
 use crate::camera::{Bounds, Camera};
-use crate::scene::{Alpha, Image, Scene};
+use crate::scene::{Alpha, Draw, Image, Material, Scene};
 use glam::Vec3;
-use wgpu::{BindGroup, Buffer, CommandEncoder, Texture, TextureView};
+use std::sync::OnceLock;
+use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
 
 /// The direction towards the key light: above, to the camera's left and in front.
 const LIGHT: Vec3 = Vec3::new(0.2, 0.8, 0.6);
@@ -21,19 +23,41 @@ const EMPTY: Bounds = Bounds {
 };
 
 /// A scene's resources on the device, made once and drawn in any number of frames: each
-/// material's bind group by its index, and each draw's buffers.
+/// material's bind group by its index, merged geometry batches, and each draw's ranges.
 pub struct Uploaded {
     surfaces: Vec<BindGroup>,
+    batches: Vec<Batch>,
     meshes: Vec<Mesh>,
 }
 
-/// One draw on the device: its vertices, its triangles' indices and their edges' (two
-/// indices an edge), its material and the pipeline its faces take.
-struct Mesh {
+impl Uploaded {
+    /// Whether any wireframe edge buffer has been allocated on the device.
+    pub fn has_edges(&self) -> bool {
+        self.batches.iter().any(|batch| batch.edges.get().is_some())
+    }
+
+    /// How many merged GPU geometry batches hold this scene's meshes.
+    pub fn batch_count(&self) -> usize {
+        self.batches.len()
+    }
+}
+
+/// One merged geometry batch on the device: vertices, triangle indices, and wireframe edge
+/// indices built lazily on first edge draw.
+struct Batch {
     vertices: Buffer,
     triangles: Buffer,
+    edges: OnceLock<Option<Buffer>>,
+    edge_source: Vec<u32>,
+}
+
+/// One draw's slice within a [`Batch`], its material and the pipeline its faces take.
+struct Mesh {
+    batch: usize,
+    base_vertex: i32,
+    first_index: u32,
     triangle_indices: u32,
-    edges: Buffer,
+    edge_first: u32,
     edge_indices: u32,
     material: usize,
     pipeline: Pipeline,
@@ -116,44 +140,108 @@ impl Renderer {
         scene: &Scene,
         textures: &[Option<TextureView>],
     ) -> Result<Uploaded, RenderError> {
-        let white = self
-            .white()
-            .ok_or_else(|| RenderError::Device("a one-pixel texture was refused".to_owned()))?;
-        let meshes = scene
-            .draws
-            .iter()
-            .filter_map(|draw| {
-                let material = scene.materials.get(draw.material)?;
-                let (vertices, triangles) = self.mesh(draw);
-                let edges: Vec<u32> = draw
-                    .indices
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .flat_map(|&[a, b, c]| [a, b, b, c, c, a])
-                    .collect();
-                Some(Mesh {
-                    vertices,
-                    triangles,
-                    triangle_indices: u32::try_from(draw.indices.len()).ok()?,
-                    edge_indices: u32::try_from(edges.len()).ok()?,
-                    edges: self.indices(&edges),
-                    material: draw.material,
-                    pipeline: Pipeline {
-                        blend: material.alpha == Alpha::Blend,
-                        double_sided: material.double_sided,
-                    },
-                })
-            })
-            .collect();
+        let surfaces = self.surfaces(&scene.materials, textures)?;
+        let (batches, meshes) = self.build_batches(scene);
         Ok(Uploaded {
-            surfaces: scene
-                .materials
-                .iter()
-                .map(|material| self.surface(material, textures, &white))
-                .collect(),
+            surfaces,
+            batches,
             meshes,
         })
+    }
+
+    fn build_batches(&self, scene: &Scene) -> (Vec<Batch>, Vec<Mesh>) {
+        let max_buf = self.device.limits().max_buffer_size;
+        let max_verts = usize::try_from(i32::MAX).unwrap_or(usize::MAX);
+        let max_edges = usize::try_from(u32::MAX).unwrap_or(usize::MAX);
+        let mut batches = Vec::new();
+        let mut meshes = Vec::with_capacity(scene.draws.len());
+        let mut pending: Vec<(&Draw, &Material)> = Vec::new();
+        let (mut v_bytes, mut i_bytes, mut v_count, mut i_count) = (0u64, 0u64, 0usize, 0usize);
+
+        for draw in &scene.draws {
+            let Some(material) = scene.materials.get(draw.material) else {
+                continue;
+            };
+            let draw_v_bytes = u64::try_from(draw.vertices.len())
+                .unwrap_or(u64::MAX)
+                .saturating_mul(VERTEX_BYTES);
+            let draw_i_bytes = u64::try_from(draw.indices.len())
+                .unwrap_or(u64::MAX)
+                .saturating_mul(4);
+            let fits = v_bytes.saturating_add(draw_v_bytes) <= max_buf
+                && i_bytes.saturating_add(draw_i_bytes).saturating_mul(2) <= max_buf
+                && v_count.saturating_add(draw.vertices.len()) <= max_verts
+                && i_count.saturating_add(draw.indices.len()).saturating_mul(2) <= max_edges;
+            if !pending.is_empty() && !fits {
+                let batch_idx = batches.len();
+                batches.push(self.flush_batch(&pending, batch_idx, &mut meshes));
+                pending.clear();
+                (v_bytes, i_bytes, v_count, i_count) = (0, 0, 0, 0);
+            }
+            v_bytes = v_bytes.saturating_add(draw_v_bytes);
+            i_bytes = i_bytes.saturating_add(draw_i_bytes);
+            v_count = v_count.saturating_add(draw.vertices.len());
+            i_count = i_count.saturating_add(draw.indices.len());
+            pending.push((draw, material));
+        }
+        if !pending.is_empty() {
+            let batch_idx = batches.len();
+            batches.push(self.flush_batch(&pending, batch_idx, &mut meshes));
+        }
+        (batches, meshes)
+    }
+
+    fn flush_batch(
+        &self,
+        pending: &[(&Draw, &Material)],
+        batch_idx: usize,
+        meshes: &mut Vec<Mesh>,
+    ) -> Batch {
+        let total_v: usize = pending.iter().map(|(d, _)| d.vertices.len()).sum();
+        let total_i: usize = pending.iter().map(|(d, _)| d.indices.len()).sum();
+        let total_tris: usize = pending
+            .iter()
+            .map(|(d, _)| d.indices.as_chunks::<3>().0.len() * 3)
+            .sum();
+        let mut v_bytes = Vec::with_capacity(total_v * usize::try_from(VERTEX_BYTES).unwrap_or(48));
+        let mut t_bytes = Vec::with_capacity(total_i * 4);
+        let mut edge_source = Vec::with_capacity(total_tris);
+        let (mut v_cursor, mut i_cursor) = (0usize, 0usize);
+
+        for &(draw, material) in pending {
+            let tri_slice = draw.indices.as_chunks::<3>().0.as_flattened();
+            let base_vertex = i32::try_from(v_cursor).unwrap_or(0);
+            let first_index = u32::try_from(i_cursor).unwrap_or(0);
+            let triangle_indices = u32::try_from(draw.indices.len()).unwrap_or(0);
+            let edge_first = u32::try_from(edge_source.len() * 2).unwrap_or(0);
+            let edge_indices = u32::try_from(tri_slice.len() * 2).unwrap_or(0);
+            for vertex in &draw.vertices {
+                push_vertex(&mut v_bytes, vertex);
+            }
+            push_indices(&mut t_bytes, &draw.indices);
+            edge_source.extend_from_slice(tri_slice);
+            v_cursor += draw.vertices.len();
+            i_cursor += draw.indices.len();
+            meshes.push(Mesh {
+                batch: batch_idx,
+                base_vertex,
+                first_index,
+                triangle_indices,
+                edge_first,
+                edge_indices,
+                material: draw.material,
+                pipeline: Pipeline {
+                    blend: material.alpha == Alpha::Blend,
+                    double_sided: material.double_sided,
+                },
+            });
+        }
+        Batch {
+            vertices: self.buffer_aligned(&v_bytes, BufferUsages::VERTEX),
+            triangles: self.buffer_aligned(&t_bytes, BufferUsages::INDEX),
+            edges: OnceLock::new(),
+            edge_source,
+        }
     }
 
     /// A target of `width` by `height` pixels.
@@ -226,31 +314,69 @@ impl Renderer {
             multiview_mask: None,
         });
         pass.set_bind_group(0, &frame, &[]);
+        self.encode_passes(uploaded, shot.look.fill, &mut pass);
+    }
+
+    fn encode_passes(&self, uploaded: &Uploaded, fill: Fill, pass: &mut wgpu::RenderPass<'_>) {
         // `Some(blended)` draws the faces of the opaque or the blended primitives, `None` the
         // edges of every primitive.
-        let passes: &[Option<bool>] = match shot.look.fill {
+        let passes: &[Option<bool>] = match fill {
             Fill::Faces => &[Some(false), Some(true)],
             Fill::Edges => &[None],
         };
+        let mut current_batch = None;
+        let mut current_pipeline = None;
+        let mut current_material = None;
         for &blended in passes {
             for mesh in &uploaded.meshes {
                 let Some(surface) = uploaded.surfaces.get(mesh.material) else {
                     continue;
                 };
-                let (primitives, indices, count) = match blended {
+                let Some(batch) = uploaded.batches.get(mesh.batch) else {
+                    continue;
+                };
+                let (primitives, index_buf, first, count, pipeline_key) = match blended {
                     Some(blended) if mesh.pipeline.blend != blended => continue,
                     Some(_) => (
                         Primitives::Faces(mesh.pipeline),
-                        &mesh.triangles,
+                        &batch.triangles,
+                        mesh.first_index,
                         mesh.triangle_indices,
+                        u8::try_from(mesh.pipeline.index()).unwrap_or(0),
                     ),
-                    None => (Primitives::Edges, &mesh.edges, mesh.edge_indices),
+                    None => {
+                        let Some(edges) = batch
+                            .edges
+                            .get_or_init(|| self.edges_buffer(&batch.edge_source))
+                        else {
+                            continue;
+                        };
+                        (
+                            Primitives::Edges,
+                            edges,
+                            mesh.edge_first,
+                            mesh.edge_indices,
+                            4,
+                        )
+                    }
                 };
-                pass.set_pipeline(self.pipeline(primitives));
-                pass.set_bind_group(1, surface, &[]);
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..count, 0, 0..1);
+                if count == 0 {
+                    continue;
+                }
+                if current_pipeline != Some(pipeline_key) {
+                    pass.set_pipeline(self.pipeline(primitives));
+                    current_pipeline = Some(pipeline_key);
+                }
+                if current_material != Some(mesh.material) {
+                    pass.set_bind_group(1, surface, &[]);
+                    current_material = Some(mesh.material);
+                }
+                if current_batch != Some(mesh.batch) {
+                    pass.set_vertex_buffer(0, batch.vertices.slice(..));
+                    pass.set_index_buffer(index_buf.slice(..), wgpu::IndexFormat::Uint32);
+                    current_batch = Some(mesh.batch);
+                }
+                pass.draw_indexed(first..first + count, mesh.base_vertex, 0..1);
             }
         }
     }

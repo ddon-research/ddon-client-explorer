@@ -23,9 +23,9 @@ struct Builder<'a> {
 }
 
 pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
-    let gltf = Gltf::from_slice(input.document)
+    let mut gltf = Gltf::from_slice(input.document)
         .map_err(|error| SceneError::Document(error.to_string()))?;
-    let buffers = buffers(&gltf, input)?;
+    let buffers = buffers(&gltf.document, gltf.blob.take(), input)?;
     let mut builder = Builder {
         input,
         buffers: &buffers,
@@ -51,18 +51,20 @@ pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
     Ok(builder.scene)
 }
 
-fn buffers(gltf: &Gltf, input: &Input<'_>) -> Result<Buffers, SceneError> {
-    gltf.document
+fn buffers(
+    document: &gltf::Document,
+    mut blob: Option<Vec<u8>>,
+    input: &Input<'_>,
+) -> Result<Buffers, SceneError> {
+    document
         .buffers()
         .map(|buffer| {
             let index = buffer.index();
             let bytes = match buffer.source() {
-                gltf::buffer::Source::Bin => {
-                    gltf.blob.clone().ok_or_else(|| SceneError::Buffer {
-                        index,
-                        reason: "the document has no binary chunk".to_owned(),
-                    })?
-                }
+                gltf::buffer::Source::Bin => blob.take().ok_or_else(|| SceneError::Buffer {
+                    index,
+                    reason: "the document has no binary chunk".to_owned(),
+                })?,
                 gltf::buffer::Source::Uri(uri) => {
                     (input.file)(uri).map_err(|reason| SceneError::Buffer { index, reason })?
                 }
@@ -117,16 +119,9 @@ impl Builder<'_> {
     ) -> Result<Option<Draw>, String> {
         let buffers = self.buffers;
         let reader = primitive.reader(|buffer| buffers.0.get(buffer.index()).map(Vec::as_slice));
-        let positions: Vec<[f32; 3]> = reader
-            .read_positions()
-            .ok_or("no POSITION attribute")?
-            .collect();
+        let positions = reader.read_positions().ok_or("no POSITION attribute")?;
         let count = positions.len();
-        let indices: Vec<u32> = match reader.read_indices() {
-            Some(indices) => indices.into_u32().collect(),
-            None => (0..u32::try_from(count).map_err(|_| "too many vertices")?).collect(),
-        };
-        let indices = triangles(primitive.mode(), &indices)?;
+        let indices = read_triangles(primitive.mode(), reader.read_indices(), count)?;
         if let Some(index) = indices
             .iter()
             .find(|index| usize::try_from(**index).map_or(true, |index| index >= count))
@@ -142,35 +137,7 @@ impl Builder<'_> {
                 .texture
                 .map_or(0, |_| texture_coordinate(primitive))
         });
-        let uvs: Option<Vec<[f32; 2]>> = reader
-            .read_tex_coords(tex_coord)
-            .map(|uvs| uvs.into_f32().collect());
-        let colors: Option<Vec<[f32; 4]>> = reader
-            .read_colors(0)
-            .map(|colors| colors.into_rgba_f32().collect());
-        let normals: Vec<Vec3> = match reader.read_normals() {
-            Some(normals) => normals.map(Vec3::from).collect(),
-            None => face_normals(&positions, &indices),
-        };
-        let normal_matrix = Mat3::from_mat4(transform).inverse().transpose();
-        let vertices = (0..count)
-            .map(|at| Vertex {
-                position: transform
-                    .transform_point3(Vec3::from(positions[at]))
-                    .to_array(),
-                normal: (normal_matrix * normals.get(at).copied().unwrap_or(Vec3::Y))
-                    .normalize_or(Vec3::Y)
-                    .to_array(),
-                uv: uvs
-                    .as_ref()
-                    .and_then(|uvs| uvs.get(at).copied())
-                    .unwrap_or([0.0; 2]),
-                color: colors
-                    .as_ref()
-                    .and_then(|colors| colors.get(at).copied())
-                    .unwrap_or([1.0; 4]),
-            })
-            .collect();
+        let vertices = build_vertices(positions, &reader, &indices, tex_coord, transform);
         Ok(Some(Draw {
             vertices,
             indices,
@@ -296,10 +263,27 @@ fn texture_coordinate(primitive: &gltf::Primitive<'_>) -> u32 {
 }
 
 /// The triangle list of a primitive drawn in `mode`; refused for points and lines.
-fn triangles(mode: Mode, indices: &[u32]) -> Result<Vec<u32>, String> {
+fn read_triangles(
+    mode: Mode,
+    indices: Option<gltf::mesh::util::ReadIndices<'_>>,
+    count: usize,
+) -> Result<Vec<u32>, String> {
+    if matches!(
+        mode,
+        Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip
+    ) {
+        return Err(format!("drawn as {mode:?}, which has no triangle"));
+    }
+    let mut raw: Vec<u32> = match indices {
+        Some(indices) => indices.into_u32().collect(),
+        None => (0..u32::try_from(count).map_err(|_| "too many vertices")?).collect(),
+    };
     match mode {
-        Mode::Triangles => Ok(indices.as_chunks::<3>().0.as_flattened().to_vec()),
-        Mode::TriangleStrip => Ok(indices
+        Mode::Triangles => {
+            raw.truncate(raw.len() - raw.len() % 3);
+            Ok(raw)
+        }
+        Mode::TriangleStrip => Ok(raw
             .windows(3)
             .enumerate()
             .flat_map(|(at, triangle)| {
@@ -310,37 +294,113 @@ fn triangles(mode: Mode, indices: &[u32]) -> Result<Vec<u32>, String> {
                 }
             })
             .collect()),
-        Mode::TriangleFan => Ok(indices
-            .split_first()
-            .map_or_else(Vec::new, |(first, rest)| {
-                rest.windows(2)
-                    .flat_map(|pair| [*first, pair[0], pair[1]])
-                    .collect()
-            })),
+        Mode::TriangleFan => Ok(raw.split_first().map_or_else(Vec::new, |(first, rest)| {
+            rest.windows(2)
+                .flat_map(|pair| [*first, pair[0], pair[1]])
+                .collect()
+        })),
         Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip => {
             Err(format!("drawn as {mode:?}, which has no triangle"))
         }
     }
 }
 
+fn build_vertices<'a, 's, F>(
+    positions: gltf::mesh::util::ReadPositions<'s>,
+    reader: &gltf::mesh::Reader<'a, 's, F>,
+    indices: &[u32],
+    tex_coord: u32,
+    transform: Mat4,
+) -> Vec<Vertex>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
+{
+    let count = positions.len();
+    let mut vertices = Vec::with_capacity(count);
+    let identity = transform == Mat4::IDENTITY;
+    let normal_matrix = if identity {
+        Mat3::IDENTITY
+    } else {
+        Mat3::from_mat4(transform).inverse().transpose()
+    };
+    if let Some(normals) = reader.read_normals() {
+        let default_normal = (normal_matrix * Vec3::Y).normalize_or(Vec3::Y).to_array();
+        for position in positions {
+            vertices.push(Vertex {
+                position: if identity {
+                    position
+                } else {
+                    transform.transform_point3(Vec3::from(position)).to_array()
+                },
+                normal: default_normal,
+                uv: [0.0; 2],
+                color: [1.0; 4],
+            });
+        }
+        for (vertex, normal) in vertices.iter_mut().zip(normals) {
+            let n = if identity {
+                Vec3::from(normal)
+            } else {
+                normal_matrix * Vec3::from(normal)
+            };
+            vertex.normal = n.normalize_or(Vec3::Y).to_array();
+        }
+    } else {
+        for position in positions {
+            vertices.push(Vertex {
+                position,
+                normal: [0.0; 3],
+                uv: [0.0; 2],
+                color: [1.0; 4],
+            });
+        }
+        accumulate_face_normals(&mut vertices, indices);
+        for vertex in &mut vertices {
+            if !identity {
+                vertex.position = transform
+                    .transform_point3(Vec3::from(vertex.position))
+                    .to_array();
+            }
+            let n = if identity {
+                Vec3::from(vertex.normal)
+            } else {
+                normal_matrix * Vec3::from(vertex.normal)
+            };
+            vertex.normal = n.normalize_or(Vec3::Y).to_array();
+        }
+    }
+    if let Some(uvs) = reader.read_tex_coords(tex_coord) {
+        for (vertex, uv) in vertices.iter_mut().zip(uvs.into_f32()) {
+            vertex.uv = uv;
+        }
+    }
+    if let Some(colors) = reader.read_colors(0) {
+        for (vertex, color) in vertices.iter_mut().zip(colors.into_rgba_f32()) {
+            vertex.color = color;
+        }
+    }
+    vertices
+}
+
 /// Each vertex's normal as the sum of its triangles' faces, for a primitive with none.
-fn face_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<Vec3> {
-    let mut normals = vec![Vec3::ZERO; positions.len()];
+fn accumulate_face_normals(vertices: &mut [Vertex], indices: &[u32]) {
     for triangle in indices.as_chunks::<3>().0 {
-        // An index past the address space finds no position below, like one past the list.
         let [a, b, c] = triangle.map(|index| usize::try_from(index).unwrap_or(usize::MAX));
-        let (Some(pa), Some(pb), Some(pc)) = (positions.get(a), positions.get(b), positions.get(c))
-        else {
+        let (Some(pa), Some(pb), Some(pc)) = (
+            vertices.get(a).map(|v| v.position),
+            vertices.get(b).map(|v| v.position),
+            vertices.get(c).map(|v| v.position),
+        ) else {
             continue;
         };
-        let face = (Vec3::from(*pb) - Vec3::from(*pa)).cross(Vec3::from(*pc) - Vec3::from(*pa));
+        let face = (Vec3::from(pb) - Vec3::from(pa)).cross(Vec3::from(pc) - Vec3::from(pa));
         for corner in [a, b, c] {
-            if let Some(normal) = normals.get_mut(corner) {
-                *normal += face;
+            if let Some(vertex) = vertices.get_mut(corner) {
+                let sum = Vec3::from(vertex.normal) + face;
+                vertex.normal = sum.to_array();
             }
         }
     }
-    normals
 }
 
 fn wrap(mode: WrappingMode) -> Wrap {
