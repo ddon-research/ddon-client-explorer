@@ -40,6 +40,8 @@ mod models;
 mod motion;
 #[cfg(feature = "model")]
 mod npc;
+#[cfg(feature = "model")]
+mod scene_placed;
 #[cfg(feature = "shader")]
 mod shader;
 #[cfg(feature = "sound")]

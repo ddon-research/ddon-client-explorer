@@ -1025,6 +1025,7 @@ pub struct ddon_export::texture::Pixels
 pub ddon_export::texture::Pixels::format: ddon_export::texture::MtFormat
 impl ddon_export::texture::Pixels
 pub fn ddon_export::texture::Pixels::dds(&self) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::Pixels::decode_mip(&ddon_schema::texture::Image, ddon_schema_api::Layout, u32, ddon_export::texture::Coverage) -> core::result::Result<(ddon_export::texture::MtFormat, alloc::vec::Vec<image::images::buffer::RgbaImage>), ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::Pixels::images(&self, u32) -> core::result::Result<alloc::vec::Vec<image::images::buffer::RgbaImage>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::Pixels::images_as(&self, u32, ddon_export::texture::Coverage) -> core::result::Result<alloc::vec::Vec<image::images::buffer::RgbaImage>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::Pixels::of(&ddon_schema::texture::Image, ddon_schema_api::Layout) -> core::result::Result<Self, ddon_export::texture::ConvertError>

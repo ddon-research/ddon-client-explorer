@@ -6,6 +6,7 @@ use ddon_client::Layout;
 use ddon_client::texture::{Header, Image};
 use image::RgbaImage;
 use image_dds::{ImageFormat, Surface};
+use std::borrow::Cow;
 
 /// How a format's decoded channels become an image's colours.
 ///
@@ -241,12 +242,21 @@ impl MtFormat {
 
     /// How mip `level` of one array layer is stored (`calcBufferSize`, times the depth).
     pub(crate) fn level<T>(self, surface: &Surface<T>, level: u32) -> Result<Level, ConvertError> {
+        self.level_dims(surface.width, surface.height, surface.depth, level)
+    }
+
+    /// How mip `level` of one array layer with base extent `(width, height, depth)` is stored.
+    pub(crate) fn level_dims(
+        self,
+        width: u32,
+        height: u32,
+        depth: u32,
+        level: u32,
+    ) -> Result<Level, ConvertError> {
         let dimension = |value| usize::try_from(image_dds::mip_dimension(value, level));
-        let (Ok(width), Ok(height), Ok(depth)) = (
-            dimension(surface.width),
-            dimension(surface.height),
-            dimension(surface.depth),
-        ) else {
+        let (Ok(width), Ok(height), Ok(depth)) =
+            (dimension(width), dimension(height), dimension(depth))
+        else {
             return Err(ConvertError::Empty);
         };
         Ok(match self.unit {
@@ -398,34 +408,34 @@ pub struct Pixels {
     surface: Surface<Vec<u8>>,
 }
 
-impl Pixels {
-    /// The texture's pixels, read from a file in `layout`, with each uncompressed row's padding
-    /// taken out.
-    pub fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
+/// Validated dimensions, format and total unpadded byte count of an [`Image`].
+struct ImageSpec {
+    format: MtFormat,
+    width: u32,
+    height: u32,
+    depth: u32,
+    layers: u32,
+    mipmaps: u32,
+    total_unpadded: usize,
+}
+
+impl ImageSpec {
+    fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
         let header = &texture.header;
         let format = MtFormat::of_header(header, layout)?;
-        let mut surface = Surface {
-            width: u32::from(header.width),
-            height: u32::from(header.height),
-            depth: u32::from(header.depth),
-            layers: u32::from(header.array_count),
-            mipmaps: u32::from(header.level_count),
-            image_format: format.image,
-            data: Vec::new(),
-        };
-        let sizes = [surface.width, surface.height, surface.depth, surface.layers];
-        if sizes
-            .into_iter()
-            .chain([surface.mipmaps])
-            .any(|size| size == 0)
-        {
+        let width = u32::from(header.width);
+        let height = u32::from(header.height);
+        let depth = u32::from(header.depth);
+        let layers = u32::from(header.array_count);
+        let mipmaps = u32::from(header.level_count);
+        if [width, height, depth, layers, mipmaps].contains(&0) {
             return Err(ConvertError::Empty);
         }
         let levels = usize::from(header.level_count);
-        let mut data = Vec::new();
+        let mut total_unpadded = 0usize;
         for (index, subresource) in texture.subresources.iter().enumerate() {
             let level = u32::try_from(index % levels).unwrap_or(u32::MAX);
-            let level = format.level(&surface, level)?;
+            let level = format.level_dims(width, height, depth, level)?;
             if subresource.len() != level.stored() {
                 return Err(ConvertError::Size {
                     index,
@@ -433,10 +443,158 @@ impl Pixels {
                     expected: level.stored(),
                 });
             }
-            data.extend(level.unpadded(subresource).flatten());
+            total_unpadded = total_unpadded.saturating_add(level.unpadded_size());
         }
-        surface.data = data;
-        Ok(Self { format, surface })
+        Ok(Self {
+            format,
+            width,
+            height,
+            depth,
+            layers,
+            mipmaps,
+            total_unpadded,
+        })
+    }
+}
+
+/// The maximum mipmap count an extent `(width, height, depth)` allows.
+const fn max_mipmap_count(width: u32, height: u32, depth: u32) -> u32 {
+    let max_dim = if width >= height && width >= depth {
+        width
+    } else if height >= depth {
+        height
+    } else {
+        depth
+    };
+    u32::BITS - max_dim.leading_zeros()
+}
+
+/// Unpads the first 2D depth slice of `subresource`, borrowing when unpadded and 2D.
+fn unpadded_2d_slice<'a>(level: &Level, depth: usize, subresource: &'a [u8]) -> Cow<'a, [u8]> {
+    if level.row == level.pitch && depth == 1 {
+        return Cow::Borrowed(subresource);
+    }
+    let rows_2d = level.rows / depth.max(1);
+    let mut out = Vec::with_capacity(level.row * rows_2d);
+    for row in level.unpadded(subresource).take(rows_2d) {
+        out.extend_from_slice(row);
+    }
+    Cow::Owned(out)
+}
+
+/// Decodes one 2D layer-mip slice directly into an [`RgbaImage`] and applies `coverage`.
+fn decode_slice(
+    width: u32,
+    height: u32,
+    format: MtFormat,
+    coverage: Coverage,
+    slice: &[u8],
+) -> Result<RgbaImage, ConvertError> {
+    let decoded = Surface {
+        width,
+        height,
+        depth: 1,
+        layers: 1,
+        mipmaps: 1,
+        image_format: format.image,
+        data: slice,
+    }
+    .decode_rgba8()
+    .map_err(codec)?;
+    let mut image = RgbaImage::from_raw(width, height, decoded.data)
+        .ok_or_else(|| ConvertError::Codec("decoded image size mismatch".to_owned()))?;
+    if !matches!(
+        (format.transform, coverage),
+        (Transform::None, Coverage::Colour)
+    ) {
+        for pixel in image.pixels_mut() {
+            pixel.0 = view(format.transform, coverage, pixel.0);
+        }
+    }
+    Ok(image)
+}
+
+impl Pixels {
+    /// The texture's pixels, read from a file in `layout`, with each uncompressed row's padding
+    /// taken out.
+    pub fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
+        let spec = ImageSpec::of(texture, layout)?;
+        let levels = usize::from(texture.header.level_count);
+        let mut data = Vec::with_capacity(spec.total_unpadded);
+        for (index, subresource) in texture.subresources.iter().enumerate() {
+            let level = u32::try_from(index % levels).unwrap_or(u32::MAX);
+            let level = spec
+                .format
+                .level_dims(spec.width, spec.height, spec.depth, level)?;
+            if level.row == level.pitch {
+                data.extend_from_slice(subresource);
+            } else {
+                for row in level.unpadded(subresource) {
+                    data.extend_from_slice(row);
+                }
+            }
+        }
+        let surface = Surface {
+            width: spec.width,
+            height: spec.height,
+            depth: spec.depth,
+            layers: spec.layers,
+            mipmaps: spec.mipmaps,
+            image_format: spec.format.image,
+            data,
+        };
+        Ok(Self {
+            format: spec.format,
+            surface,
+        })
+    }
+
+    /// Mip `mip` of each array layer decoded directly from `texture`, without packing or
+    /// decoding the remaining levels.
+    pub fn decode_mip(
+        texture: &Image,
+        layout: Layout,
+        mip: u32,
+        coverage: Coverage,
+    ) -> Result<(MtFormat, Vec<RgbaImage>), ConvertError> {
+        let spec = ImageSpec::of(texture, layout)?;
+        coverage.check(spec.format)?;
+        if mip >= spec.mipmaps {
+            return Err(ConvertError::Mip {
+                mip,
+                levels: spec.mipmaps,
+            });
+        }
+        let max_mipmaps = max_mipmap_count(spec.width, spec.height, spec.depth);
+        if spec.mipmaps > max_mipmaps {
+            return Err(ConvertError::Codec(format!(
+                "texture has {} mipmaps, past the {max_mipmaps} its extent allows",
+                spec.mipmaps
+            )));
+        }
+        let levels = usize::try_from(spec.mipmaps).unwrap_or(usize::MAX);
+        let mip_index = usize::try_from(mip).unwrap_or(usize::MAX);
+        let level = spec
+            .format
+            .level_dims(spec.width, spec.height, spec.depth, mip)?;
+        let mip_w = image_dds::mip_dimension(spec.width, mip);
+        let mip_h = image_dds::mip_dimension(spec.height, mip);
+        let depth = usize::try_from(spec.depth).unwrap_or(1);
+        let mut images = Vec::with_capacity(usize::try_from(spec.layers).unwrap_or(0));
+        for layer in 0..spec.layers {
+            let index = usize::try_from(layer)
+                .ok()
+                .and_then(|l| l.checked_mul(levels))
+                .and_then(|base| base.checked_add(mip_index))
+                .ok_or_else(|| ConvertError::Codec(format!("layer {layer} did not decode")))?;
+            let subresource = texture
+                .subresources
+                .get(index)
+                .ok_or_else(|| ConvertError::Codec(format!("layer {layer} did not decode")))?;
+            let slice = unpadded_2d_slice(&level, depth, subresource);
+            images.push(decode_slice(mip_w, mip_h, spec.format, coverage, &slice)?);
+        }
+        Ok((spec.format, images))
     }
 
     /// The DDS file: a DXGI header (DX10 extension) and every subresource as stored, which is
@@ -463,19 +621,23 @@ impl Pixels {
                 levels: self.surface.mipmaps,
             });
         }
-        let decoded = self
-            .surface
-            .decode_layers_mipmaps_rgba8(0..self.surface.layers, mip..mip + 1)
-            .map_err(codec)?;
-        (0..decoded.layers)
+        let max_mipmaps =
+            max_mipmap_count(self.surface.width, self.surface.height, self.surface.depth);
+        if self.surface.mipmaps > max_mipmaps {
+            return Err(ConvertError::Codec(format!(
+                "texture has {} mipmaps, past the {max_mipmaps} its extent allows",
+                self.surface.mipmaps
+            )));
+        }
+        let mip_w = image_dds::mip_dimension(self.surface.width, mip);
+        let mip_h = image_dds::mip_dimension(self.surface.height, mip);
+        (0..self.surface.layers)
             .map(|layer| {
-                let mut image = decoded
-                    .get_image(layer, 0, 0)
+                let slice = self
+                    .surface
+                    .get(layer, 0, mip)
                     .ok_or_else(|| ConvertError::Codec(format!("layer {layer} did not decode")))?;
-                for pixel in image.pixels_mut() {
-                    pixel.0 = view(self.format.transform, coverage, pixel.0);
-                }
-                Ok(image)
+                decode_slice(mip_w, mip_h, self.format, coverage, slice)
             })
             .collect()
     }

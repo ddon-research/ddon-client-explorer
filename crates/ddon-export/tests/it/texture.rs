@@ -205,3 +205,66 @@ fn ycca_round_trips_through_png_with_encoded_fidelity(
         "pixel {pixel:?} -> {actual:?} (max diff {max_diff}, limit {limit})"
     );
 }
+
+#[test]
+fn decode_mip_matches_pixels_images_as_for_layers_mips_and_padded_rows() {
+    let cube = image(8, 6, 3, &[RED, GREEN, BLUE, RED, GREEN, BLUE]);
+    for mip in 0..3 {
+        let via_pixels = Pixels::of(&cube, Layout::Pc)
+            .and_then(|pixels| pixels.images_as(mip, Coverage::Colour))
+            .expect("decodes via Pixels::of");
+        let (format, via_mip) =
+            Pixels::decode_mip(&cube, Layout::Pc, mip, Coverage::Colour).expect("decodes mip");
+        assert_eq!(format.name, "BC1_UNORM");
+        assert_eq!(via_mip, via_pixels);
+    }
+
+    // R8_UNORM 3×3 (width 3 padded to pitch 4, 2 mips).
+    let padded = Image {
+        header: Header {
+            attr: 0,
+            prebias: 0,
+            kind: 2,
+            level_count: 2,
+            width: 3,
+            height: 3,
+            array_count: 1,
+            format: 44,
+            depth: 1,
+            auto_resize: false,
+            render_target: false,
+            use_vtf: false,
+        },
+        sh_factor: None,
+        subresources: vec![
+            vec![10, 20, 30, 0, 40, 50, 60, 0, 70, 80, 90, 0],
+            vec![99, 0, 0, 0],
+        ],
+    };
+    for mip in 0..2 {
+        let via_pixels = Pixels::of(&padded, Layout::Pc)
+            .and_then(|pixels| pixels.images_as(mip, Coverage::Colour))
+            .expect("decodes padded via Pixels::of");
+        let (_, via_mip) =
+            Pixels::decode_mip(&padded, Layout::Pc, mip, Coverage::Colour).expect("decodes padded");
+        assert_eq!(via_mip, via_pixels);
+    }
+    assert_eq!(
+        Pixels::decode_mip(&padded, Layout::Pc, 2, Coverage::Colour).err(),
+        Some(ConvertError::Mip { mip: 2, levels: 2 })
+    );
+}
+
+#[test]
+fn streaming_pixel_hash_matches_known_digest_and_tracks_dimensions() {
+    let single = RgbaImage::from_raw(1, 1, vec![1, 2, 3, 4]).unwrap_or_default();
+    // SHA-256 of 1u32.to_le_bytes() || 1u32.to_le_bytes() || [1, 2, 3, 4].
+    assert_eq!(
+        PixelHash::of(&single).0,
+        "47be0ce84d230de92e1ac78e275c9dd974b56567686eb2f2653b9ebd43b91125"
+    );
+
+    let wide = RgbaImage::from_raw(2, 1, vec![10, 20, 30, 40, 50, 60, 70, 80]).unwrap_or_default();
+    let tall = RgbaImage::from_raw(1, 2, vec![10, 20, 30, 40, 50, 60, 70, 80]).unwrap_or_default();
+    assert_ne!(PixelHash::of(&wide), PixelHash::of(&tall));
+}

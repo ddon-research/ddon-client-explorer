@@ -336,10 +336,16 @@ pub fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
             "an audio track without its codec's parameters",
         ))?
         .clone();
+    let expected_samples = track
+        .num_frames
+        .and_then(|frames| {
+            let channels = params.channels.as_ref()?.count();
+            usize::try_from(frames).ok()?.checked_mul(channels)
+        })
+        .unwrap_or(0);
     let mut decoder =
         VorbisDecoder::try_new(&params, &AudioDecoderOptions::default()).map_err(vorbis)?;
-    let mut samples = Vec::new();
-    let mut packet_samples = Vec::new();
+    let mut samples = Vec::with_capacity(expected_samples);
     let mut spec = None;
     while let Some(packet) = reader.next_packet().map_err(vorbis)? {
         if packet.track_id != id {
@@ -347,8 +353,10 @@ pub fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
         }
         let buffer = decoder.decode(&packet).map_err(vorbis)?;
         spec.get_or_insert_with(|| buffer.spec().clone());
-        buffer.copy_to_vec_interleaved::<i16>(&mut packet_samples);
-        samples.extend_from_slice(&packet_samples);
+        let count = buffer.samples_interleaved();
+        let start = samples.len();
+        samples.resize(start + count, 0);
+        buffer.copy_to_slice_interleaved(&mut samples[start..]);
     }
     let spec = spec.ok_or(DecodeError::Shape("a stream without an audio packet"))?;
     let channels = u16::try_from(spec.channels().count())

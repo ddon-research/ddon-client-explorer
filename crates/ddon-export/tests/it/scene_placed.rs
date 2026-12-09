@@ -1,0 +1,162 @@
+//! Placed-part scene assembly: 0, 1 and many instances over nested child nodes and skins.
+#![expect(
+    clippy::expect_used,
+    reason = "the test helper assertions fail the test through expect"
+)]
+
+use ddon_export::scene::{self, Frame, Instance, Part, Placement};
+use serde_json::{Value, json};
+
+fn placed_part_gltf() -> Vec<u8> {
+    let doc = json!({
+        "asset": { "version": "2.0" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "root", "children": [1, 2] },
+            { "name": "mesh_node", "mesh": 0, "skin": 0, "extras": { "tag": "kept" } },
+            { "name": "joint_0" }
+        ],
+        "skins": [
+            { "joints": [2], "skeleton": 2 }
+        ],
+        "meshes": [
+            { "primitives": [{ "attributes": { "POSITION": 0 } }] }
+        ],
+        "accessors": [
+            { "componentType": 5126, "count": 3, "type": "VEC3" }
+        ]
+    });
+    serde_json::to_vec(&doc).expect("serializes")
+}
+
+fn identity() -> [f32; 16] {
+    [
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ]
+}
+
+fn translated(x: f32) -> [f32; 16] {
+    let mut m = identity();
+    m[12] = x;
+    m
+}
+
+fn assert_multi_layer_instances(nodes: &[Value], skins: &[Value], expected: &[Instance]) {
+    let layer_idx = nodes
+        .iter()
+        .position(|n| n["name"] == "st0001 multi_layer")
+        .expect("layer exists");
+    let layer_children = nodes[layer_idx]["children"]
+        .as_array()
+        .expect("layer children");
+    assert_eq!(layer_children.len(), expected.len());
+
+    let mut copied_mesh_nodes = Vec::new();
+    let mut copied_skins = Vec::new();
+    for (idx, child) in layer_children.iter().enumerate() {
+        let inst_idx = usize::try_from(child.as_u64().expect("idx")).expect("fits");
+        let inst = &nodes[inst_idx];
+        assert_eq!(inst["name"], expected[idx].name);
+        if idx < 2 {
+            assert_eq!(inst["extras"]["id"], idx + 1);
+        } else {
+            assert!(inst.get("extras").is_none());
+        }
+        let root_idx = usize::try_from(inst["children"][0].as_u64().expect("root")).expect("fits");
+        let root = &nodes[root_idx];
+        assert_eq!(root["name"], "multi/root");
+        let root_children = root["children"].as_array().expect("root children");
+        assert_eq!(root_children.len(), 2);
+        let mesh_idx = usize::try_from(root_children[0].as_u64().expect("mesh")).expect("fits");
+        let joint_idx = usize::try_from(root_children[1].as_u64().expect("joint")).expect("fits");
+        copied_mesh_nodes.push(mesh_idx);
+        let mesh_node = &nodes[mesh_idx];
+        assert_eq!(mesh_node["extras"]["tag"], "kept");
+        let skin_idx = usize::try_from(mesh_node["skin"].as_u64().expect("skin")).expect("fits");
+        copied_skins.push(skin_idx);
+        let skin = &skins[skin_idx];
+        assert_eq!(skin["joints"], json!([joint_idx]));
+        assert_eq!(skin["skeleton"], json!(joint_idx));
+    }
+    copied_mesh_nodes.sort_unstable();
+    copied_mesh_nodes.dedup();
+    assert_eq!(copied_mesh_nodes.len(), expected.len());
+    copied_skins.sort_unstable();
+    copied_skins.dedup();
+    assert_eq!(copied_skins.len(), expected.len());
+}
+
+#[test]
+fn placed_instances_preserve_children_skins_and_extras_across_counts() {
+    let doc = placed_part_gltf();
+    let one = [Instance {
+        name: "only".to_owned(),
+        matrix: translated(1.0),
+        extras: Some(json!({ "id": 1 })),
+    }];
+    let many = [
+        Instance {
+            name: "first".to_owned(),
+            matrix: translated(1.0),
+            extras: Some(json!({ "id": 1 })),
+        },
+        Instance {
+            name: "second".to_owned(),
+            matrix: translated(2.0),
+            extras: Some(json!({ "id": 2 })),
+        },
+        Instance {
+            name: "third".to_owned(),
+            matrix: translated(3.0),
+            extras: None,
+        },
+    ];
+    let parts = [
+        Part {
+            name: "empty",
+            folder: "empty",
+            document: &doc,
+            placement: Placement::Placed {
+                layer: "empty_layer",
+                instances: &[],
+            },
+            drawn: None,
+        },
+        Part {
+            name: "single",
+            folder: "single",
+            document: &doc,
+            placement: Placement::Placed {
+                layer: "single_layer",
+                instances: &one,
+            },
+            drawn: None,
+        },
+        Part {
+            name: "multi",
+            folder: "multi",
+            document: &doc,
+            placement: Placement::Placed {
+                layer: "multi_layer",
+                instances: &many,
+            },
+            drawn: None,
+        },
+    ];
+    let frame = Frame {
+        name: "st0001".to_owned(),
+        matrix: identity(),
+    };
+    let bytes = scene::assemble_in(&parts, &|_| Vec::new(), Some(frame)).expect("assembles");
+    let scene: Value = serde_json::from_slice(&bytes).expect("parses");
+
+    let nodes = scene["nodes"].as_array().expect("nodes");
+    let skins = scene["skins"].as_array().expect("skins");
+    // 4 (empty: 3 part + 1 layer) + 5 (single: 3 part + 1 layer + 1 inst)
+    // + 13 (multi: 3 part + 1 layer + 2*3 copied + 3 inst) = 22.
+    assert_eq!(nodes.len(), 22);
+    // 1 skin (empty) + 1 skin (single) + 3 skins (multi: original + 2 copies) = 5.
+    assert_eq!(skins.len(), 5);
+    assert_multi_layer_instances(nodes, skins, &many);
+}

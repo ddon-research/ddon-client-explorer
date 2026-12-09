@@ -449,3 +449,62 @@ fn sound_import_refuses_bad_paths(
         assert!(why.contains(expected), "{why}");
     }
 }
+
+#[test]
+fn multi_block_pcm16_converts_to_bit_exact_flac() {
+    let samples: Vec<i16> = (0..5_000 * 2)
+        .map(|i| {
+            let signed = (i % 4096) - 2048;
+            i16::try_from(signed * 7).expect("fits")
+        })
+        .collect();
+    let stereo = Synthetic {
+        format: WaveFormat {
+            tag: 1,
+            channels: 2,
+            sample_rate: 44_100,
+            byte_rate: 176_400,
+            block_align: 4,
+            bits_per_sample: 16,
+            extension: Extension::None,
+        },
+        data: Some(samples.iter().flat_map(|s| s.to_le_bytes()).collect()),
+    };
+    let (result, output, written) = convert(&stereo, "flac");
+    assert!(result.is_ok(), "{output}");
+    let flac = written.expect("the FLAC is written");
+    let decoded = ddon_export::sound::read_source(&flac).expect("FLAC decodes");
+    assert_eq!(decoded.channels, 2);
+    assert_eq!(decoded.sample_rate, 44_100);
+    assert_eq!(decoded.samples, samples);
+}
+
+#[test]
+fn varied_sounds_in_a_folder_convert_to_flac_in_parallel() {
+    let root = TempDir::new().expect("a temporary folder");
+    let small: Vec<i16> = (0..128)
+        .map(|i| i16::try_from(i * 11).expect("fits"))
+        .collect();
+    let large: Vec<i16> = (0..6_000)
+        .map(|i| i16::try_from((i % 1024) * 13 - 6000).expect("fits"))
+        .collect();
+    for (name, data) in [("a_small.xsew", &small), ("b_large.xsew", &large)] {
+        let path = root.path().join("in").join(name);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(
+            path,
+            pcm16(data).write(Layout::Pc).expect("the wave writes"),
+        )
+        .expect("writes");
+    }
+    let out = root.path().join("out");
+    let input = root.path().join("in");
+    let (result, output) = run_args(&["sound", text(&input), "--to", "flac", "--out", text(&out)]);
+    assert!(result.is_ok(), "{output}");
+    assert_eq!(output, "encoding\tPCM16\t2\nconverted\t2\n");
+    for (name, expected) in [("a_small.flac", &small), ("b_large.flac", &large)] {
+        let flac = std::fs::read(out.join(name)).expect("FLAC reads");
+        let decoded = ddon_export::sound::read_source(&flac).expect("FLAC decodes");
+        assert_eq!(&decoded.samples, expected);
+    }
+}
