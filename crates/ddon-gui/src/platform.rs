@@ -6,6 +6,7 @@ use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
 use ddon_gui::edit::{BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan};
+use ddon_gui::export_io::{self, ExportPayload, ImportRequest};
 use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
@@ -108,6 +109,8 @@ pub(crate) fn pick(request: Request, opener: Opener, queue: &JobQueue, picker: &
         Request::BuildModdedArchives(bundle) => build_archives_dialog(bundle, opener, picker),
         Request::ReplaceInArchive(plan) => replace_archive_on_disk(plan, opener, queue),
         Request::ImportEditFile { key, class } => import_edit_dialog(key, class, opener, picker),
+        Request::Export(payload) => export_dialog(payload, opener, queue, picker),
+        Request::Import(import) => import_media_dialog(import, opener, picker),
         Request::OpenFolder | Request::OpenArchive | Request::OpenTranslation => {
             picker.submit(
                 CancelToken::new(),
@@ -233,6 +236,270 @@ fn write_relative(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), Strin
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
     std::fs::write(&dest, bytes).map_err(|e| format!("{}: {e}", dest.display()))
+}
+
+fn export_dialog(payload: ExportPayload, opener: Opener, queue: &JobQueue, picker: &JobQueue) {
+    match payload {
+        ExportPayload::SingleFile {
+            title,
+            default_name,
+            filter_name,
+            extensions,
+            bytes,
+            sidecars,
+        } => {
+            picker.submit(
+                CancelToken::new(),
+                Box::new(move || {
+                    let mut dialog = rfd::FileDialog::new()
+                        .set_title(&title)
+                        .set_file_name(&default_name);
+                    if !extensions.is_empty() {
+                        let exts: Vec<&str> = extensions.iter().map(String::as_str).collect();
+                        dialog = dialog.add_filter(&filter_name, &exts);
+                    }
+                    let Some(path) = dialog.save_file() else {
+                        return;
+                    };
+                    let result = write_single_export(&path, &bytes, &sidecars);
+                    opener.edit_io(result);
+                }),
+            );
+        }
+        ExportPayload::Folder { title, files } => {
+            export_folder_dialog(title, files, opener, picker);
+        }
+        ExportPayload::Screenshot3d {
+            title,
+            default_name,
+            scene,
+            shot,
+            width,
+            height,
+        } => {
+            let render_queue = queue.spawn();
+            picker.submit(
+                CancelToken::new(),
+                Box::new(move || {
+                    let Some(path) = rfd::FileDialog::new()
+                        .set_title(&title)
+                        .set_file_name(&default_name)
+                        .add_filter("PNG Image (*.png)", &["png"])
+                        .save_file()
+                    else {
+                        return;
+                    };
+                    render_queue(Box::new(move || {
+                        let result = export_io::render_screenshot_png(&scene, &shot, width, height)
+                            .and_then(|png| {
+                                std::fs::write(&path, &png)
+                                    .map_err(|e| format!("{}: {e}", path.display()))
+                                    .map(|()| format!("Saved 3D screenshot to {}", path.display()))
+                            });
+                        opener.edit_io(result);
+                    }));
+                }),
+            );
+        }
+    }
+}
+
+fn export_folder_dialog(
+    title: String,
+    files: std::collections::BTreeMap<String, Vec<u8>>,
+    opener: Opener,
+    picker: &JobQueue,
+) {
+    picker.submit(
+        CancelToken::new(),
+        Box::new(move || {
+            let Some(folder) = rfd::FileDialog::new().set_title(&title).pick_folder() else {
+                return;
+            };
+            let mut written = 0usize;
+            for (rel, bytes) in &files {
+                if let Err(why) = write_relative(&folder, rel, bytes) {
+                    opener.edit_io(Err(why));
+                    return;
+                }
+                written += 1;
+            }
+            opener.edit_io(Ok(format!(
+                "Exported {written} file(s) to {}",
+                folder.display()
+            )));
+        }),
+    );
+}
+
+fn write_single_export(
+    path: &Path,
+    bytes: &[u8],
+    sidecars: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<String, String> {
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    if let Some(parent) = path.parent() {
+        for (name, sidecar_bytes) in sidecars {
+            write_relative(parent, name, sidecar_bytes)?;
+        }
+    }
+    let extra = if sidecars.is_empty() {
+        String::new()
+    } else {
+        format!(" (+ {} sidecar)", sidecars.len())
+    };
+    Ok(format!("Exported {}{extra}", path.display()))
+}
+
+fn import_media_dialog(request: ImportRequest, opener: Opener, picker: &JobQueue) {
+    picker.submit(
+        CancelToken::new(),
+        Box::new(move || match request {
+            ImportRequest::Texture {
+                key,
+                layout,
+                original,
+            } => {
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title("Import PNG or DDS Texture")
+                    .add_filter("Texture Images", &["png", "dds"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                let name = file_name_of(&path);
+                let result = std::fs::read(&path)
+                    .map_err(|e| format!("{}: {e}", path.display()))
+                    .and_then(|bytes| {
+                        export_io::import_texture_bytes(key, layout, &original, &name, &bytes)
+                    });
+                deliver_staged(result.map(|s| vec![s]), &opener);
+            }
+            ImportRequest::Font(ctx) => {
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title("Import BMFont Descriptor")
+                    .add_filter("BMFont Descriptor", &["fnt", "xml"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                let result = read_and_import_font(&ctx, &path);
+                deliver_staged(result, &opener);
+            }
+            ImportRequest::Model {
+                key,
+                layout,
+                effect,
+            } => {
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title("Import glTF / GLB Model")
+                    .add_filter("glTF Model", &["gltf", "glb"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                let result = read_and_import_model(key, layout, &effect, &path);
+                deliver_staged(result.map(|s| vec![s]), &opener);
+            }
+            ImportRequest::Sound {
+                key,
+                class,
+                layout,
+                original,
+            } => {
+                let exts: &[&str] = if class == "rSoundSourceOggVorbis" {
+                    &["ogg", "wav", "flac"]
+                } else {
+                    &["wav", "flac"]
+                };
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title("Import Audio File")
+                    .add_filter("Audio", exts)
+                    .pick_file()
+                else {
+                    return;
+                };
+                let name = file_name_of(&path);
+                let result = std::fs::read(&path)
+                    .map_err(|e| format!("{}: {e}", path.display()))
+                    .and_then(|bytes| {
+                        export_io::import_sound_bytes(key, class, layout, &original, &name, &bytes)
+                    });
+                deliver_staged(result.map(|s| vec![s]), &opener);
+            }
+        }),
+    );
+}
+
+fn read_and_import_font(
+    ctx: &export_io::FontImportContext,
+    descriptor_path: &Path,
+) -> Result<Vec<export_io::StagedImport>, String> {
+    let dir = descriptor_path
+        .parent()
+        .ok_or_else(|| "descriptor has no parent folder".to_owned())?;
+    let stem = descriptor_path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let sidecar_path = dir.join(format!("{stem}.ddon.json"));
+    let descriptor = std::fs::read(descriptor_path)
+        .map_err(|e| format!("{}: {e}", descriptor_path.display()))?;
+    let sidecar = std::fs::read(&sidecar_path)
+        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
+    let png_reader = |name: &str| {
+        let p = dir.join(name);
+        std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))
+    };
+    export_io::import_font_files(ctx, &descriptor, &sidecar, &png_reader)
+}
+
+fn read_and_import_model(
+    key: EditKey,
+    layout: ddon_client::Layout,
+    effect: &ddon_client::shader::Effect,
+    model_path: &Path,
+) -> Result<export_io::StagedImport, String> {
+    let dir = model_path
+        .parent()
+        .ok_or_else(|| "model has no parent folder".to_owned())?;
+    let stem = model_path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let sidecar_path = dir.join(format!("{stem}.ddon.json"));
+    let document =
+        std::fs::read(model_path).map_err(|e| format!("{}: {e}", model_path.display()))?;
+    let sidecar = std::fs::read(&sidecar_path)
+        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
+    let name = file_name_of(model_path);
+    let buffer_reader = |uri: &str| {
+        let p = dir.join(uri);
+        std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))
+    };
+    export_io::import_model_files(
+        key,
+        layout,
+        effect,
+        &name,
+        &document,
+        &sidecar,
+        &buffer_reader,
+    )
+}
+
+fn deliver_staged(result: Result<Vec<export_io::StagedImport>, String>, opener: &Opener) {
+    match result {
+        Ok(items) => {
+            for item in items {
+                opener.imported_edit(item.key, item.class, item.label, item.bytes);
+            }
+        }
+        Err(why) => opener.edit_io(Err(why)),
+    }
+}
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
 /// Opens the folder or archive at `path` on the bounded worker queue.

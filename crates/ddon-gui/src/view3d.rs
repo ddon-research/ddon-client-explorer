@@ -10,6 +10,7 @@ use crate::state::{Asked, State};
 use crate::steer::{
     self, Alt, Button, Drag, FlyKey, FlyMode, Keyboard, Moving, Pace, Reset, Steer,
 };
+use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
 use ddon_render::{
@@ -18,7 +19,7 @@ use ddon_render::{
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Color32, Key, PointerButton, Sense, Stroke, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 /// Whether the window has a graphics device to draw the 3D tab with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -227,9 +228,14 @@ impl CallbackTrait for Paint {
 }
 
 /// The 3D tab.
-pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
+pub(crate) fn tab(
+    state: &mut State,
+    drawing: &Drawing,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
     if state.game.stage_shown().is_some() {
-        stage(state, drawing, ui);
+        stage(state, drawing, request, ui);
         return;
     }
     let Some(selected) = &state.selected else {
@@ -246,16 +252,14 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
     }
     state.want_mesh();
     let mesh = match &state.mesh {
-        Asked::No | Asked::Building | Asked::Built(None) => {
-            ui.spinner();
-            return;
-        }
+        Asked::No | Asked::Building | Asked::Built(None) => return drop(ui.spinner()),
         Asked::Built(Some(Err(why))) => {
             ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
+    crate::ui::export_bar_3d(state, &mesh, state.orbit, ui.available_size(), request, ui);
     let _ = show_mesh(
         &mut state.orbit,
         &mesh,
@@ -269,28 +273,29 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
 
 /// The stage chosen in the Objects pane, drawn whole; a click on the view picks the place
 /// under it.
-fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
+fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui: &mut Ui) {
     let look = state.look;
-    let Some(stage) = state.game.stage.as_mut() else {
+    let Some(stage) = state.game.stage.as_ref() else {
         return;
     };
-    let mesh = match &stage.mesh {
+    let (number, orbit_before, mesh) = (stage.plan.number, stage.orbit, stage.mesh.clone());
+    let mesh = match mesh {
         None => {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(format!("Building stage {}", stage.plan.number));
+                ui.label(format!("Building stage {number}"));
             });
             return;
         }
         Some(Err(why)) => {
-            ErrorBanner::show(
-                ui,
-                Severity::Error,
-                &format!("Stage {}: {why}", stage.plan.number),
-            );
+            ErrorBanner::show(ui, Severity::Error, &format!("Stage {number}: {why}"));
             return;
         }
-        Some(Ok(mesh)) => Arc::clone(mesh),
+        Some(Ok(mesh)) => mesh,
+    };
+    crate::ui::export_bar_3d(state, &mesh, orbit_before, ui.available_size(), request, ui);
+    let Some(stage) = state.game.stage.as_mut() else {
+        return;
     };
     let visible_picked = stage.picked.filter(|&at| {
         stage
@@ -336,10 +341,9 @@ fn show_mesh(
     ui: &mut Ui,
 ) -> (CanvasOutcome, bool) {
     ui.label(&mesh.summary);
-    let key = mesh_key(mesh);
     let mut needs_fit = orbit_slot
         .as_mut()
-        .is_some_and(|orbit| ViewMemory::sync(ui.ctx(), key, orbit));
+        .is_some_and(|orbit| ViewMemory::sync(ui.ctx(), mesh, orbit));
     let canvas_look = *look;
     let (frame_action, bar_moved) = controls(look, orbit_slot.as_mut(), mesh, selection.0, ui);
     let aspect = valid_aspect(ui.available_size().x / ui.available_size().y);
@@ -375,7 +379,7 @@ fn show_mesh(
     {
         orbit.reset_framing(mesh.framing().with_selection(Some(bounds)), outcome.aspect);
     }
-    ViewMemory::store(ui.ctx(), key, orbit.prefs());
+    ViewMemory::store(ui.ctx(), mesh, orbit.prefs());
     (outcome, framed || bar_moved)
 }
 
@@ -618,9 +622,9 @@ const fn key_of(key: FlyKey) -> Key {
 }
 
 /// Session-scoped 3D camera preferences and aspect-fit tracking kept in egui memory.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 struct ViewMemory {
-    mesh: usize,
+    mesh: Weak<Mesh>,
     prefs: CameraPrefs,
 }
 
@@ -629,19 +633,19 @@ impl ViewMemory {
         egui::Id::unique("ddon_gui_view3d_camera_prefs")
     }
 
-    fn sync(ctx: &egui::Context, mesh: usize, orbit: &mut Orbit) -> bool {
+    fn sync(ctx: &egui::Context, mesh: &Arc<Mesh>, orbit: &mut Orbit) -> bool {
+        let weak = Arc::downgrade(mesh);
         ctx.data_mut(|data| {
-            let saved = data.get_temp::<Self>(Self::id());
-            if saved.is_some_and(|s| s.mesh == mesh) {
-                return false;
-            }
-            if let Some(saved) = saved {
+            if let Some(saved) = data.get_temp::<Self>(Self::id()) {
+                if saved.mesh.ptr_eq(&weak) {
+                    return false;
+                }
                 orbit.apply_prefs(saved.prefs);
             }
             data.insert_temp(
                 Self::id(),
                 Self {
-                    mesh,
+                    mesh: weak,
                     prefs: orbit.prefs(),
                 },
             );
@@ -649,7 +653,8 @@ impl ViewMemory {
         })
     }
 
-    fn store(ctx: &egui::Context, mesh: usize, prefs: CameraPrefs) {
+    fn store(ctx: &egui::Context, mesh: &Arc<Mesh>, prefs: CameraPrefs) {
+        let mesh = Arc::downgrade(mesh);
         ctx.data_mut(|data| data.insert_temp(Self::id(), Self { mesh, prefs }));
     }
 }
@@ -770,25 +775,19 @@ fn controls(
         }
         let mut normals = look.shading == Shading::Normals;
         if ui.checkbox(&mut normals, "Normal shading").changed() {
-            look.shading = if normals {
-                Shading::Normals
-            } else {
-                Shading::Lit
-            };
+            look.shading = pick_flag(normals, Shading::Normals, Shading::Lit);
         }
         if let Some(orbit) = orbit {
             camera_moved = camera_controls(orbit, ui);
         }
-        match mesh.kind {
-            Kind::Collision => {
-                ui.separator();
-                ui.label("Each part in a colour of its own");
-            }
-            Kind::Stage => {
-                ui.separator();
-                ui.label("Click a place to pick it");
-            }
-            Kind::Model => {}
+        let hint = match mesh.kind {
+            Kind::Collision => Some("Each part in a colour of its own"),
+            Kind::Stage => Some("Click a place to pick it"),
+            Kind::Model => None,
+        };
+        if let Some(hint) = hint {
+            ui.separator();
+            ui.label(hint);
         }
     });
     (frame, camera_moved)

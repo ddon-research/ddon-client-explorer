@@ -2,9 +2,11 @@
 //! confirmation modal guarding direct archive overwrites.
 
 use crate::edit::{BufferedEdit, EditKey, EditValidation, IoNotice, key_of_selected};
+use crate::export_io::{self, ShaderFormat};
 use crate::state::State;
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity, views};
+use ddon_export::document::TextForm;
 use eframe::egui::{self, ScrollArea, TextEdit, Ui};
 
 /// The Text tab with inline JSON editing, file upload, live validation, undo/redo, and revert.
@@ -66,12 +68,18 @@ fn text_toolbar(
             {
                 let _ = state.start_text_edit();
             }
-            if ui.button("Import file...").clicked() {
+            if ui
+                .button("Import file...")
+                .on_hover_text("Import JSON / YAML or raw bytes into the edit buffer")
+                .clicked()
+            {
                 *request = Some(Request::ImportEditFile {
                     key: key.clone(),
                     class,
                 });
             }
+            ui.separator();
+            text_export_buttons(state, request, class, ui);
         }
         ui.separator();
         if ui
@@ -495,4 +503,53 @@ fn set_error_notice(state: &mut State, errors: &[String]) {
         is_error: true,
         message: errors.join("; "),
     });
+}
+
+fn text_export_buttons(state: &mut State, request: &mut Option<Request>, class: &str, ui: &mut Ui) {
+    let mut export = None;
+    let mut import = None;
+    if ui.button("Extract Raw...").clicked() {
+        export = Some(
+            state
+                .selected
+                .as_ref()
+                .ok_or_else(|| "no record selected".to_owned())
+                .and_then(export_io::export_raw),
+        );
+    }
+    if ui.button("Export JSON...").clicked() {
+        export = Some(export_io::export_document(state, TextForm::Json));
+    }
+    if ui.button("Export YAML...").clicked() {
+        export = Some(export_io::export_document(state, TextForm::Yaml));
+    }
+    if class == "rShaderPackage" {
+        if ui.button("Export HLSL...").clicked() {
+            export = Some(export_io::export_shader(state, ShaderFormat::Hlsl));
+        }
+        if ui.button("Export WGSL...").clicked() {
+            export = Some(export_io::export_shader(state, ShaderFormat::Wgsl));
+        }
+    } else if class == "rShader2" && ui.button("Export HLSL...").clicked() {
+        export = Some(export_io::export_shader(state, ShaderFormat::Hlsl));
+    } else if class == "rBrowserFont" {
+        if ui.button("Export BMFont + PNG Pages...").clicked() {
+            export = Some(export_io::export_font_bmfont(state));
+        }
+        if ui.button("Import BMFont...").clicked() {
+            import = Some(export_io::prepare_font_import(state));
+        }
+    }
+    if let Some(result) = export {
+        match result {
+            Ok(payload) => *request = Some(Request::Export(payload)),
+            Err(why) => set_error_notice(state, &[why]),
+        }
+    }
+    if let Some(result) = import {
+        match result {
+            Ok(req) => *request = Some(Request::Import(req)),
+            Err(why) => set_error_notice(state, &[why]),
+        }
+    }
 }

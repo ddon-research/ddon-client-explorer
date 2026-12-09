@@ -72,8 +72,8 @@ deny = [
     # under rodio.
     { crate = "rodio", wrappers = ["ddon-gui"] },
     { crate = "cpal", wrappers = ["rodio"] },
-    { crate = "hound", wrappers = ["ddon-cli"] },
-    { crate = "flacenc", wrappers = ["ddon-cli"] },
+    { crate = "hound", wrappers = ["ddon-cli", "ddon-export"] },
+    { crate = "flacenc", wrappers = ["ddon-cli", "ddon-export"] },
     { crate = "symphonia-core", wrappers = [
         "ddon-export",
         "symphonia-codec-adpcm",

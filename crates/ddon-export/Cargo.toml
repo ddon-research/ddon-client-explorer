@@ -36,6 +36,8 @@ symphonia-codec-adpcm = { workspace = true, optional = true }
 symphonia-format-ogg = { workspace = true, optional = true }
 symphonia-codec-vorbis = { workspace = true, optional = true }
 claxon = { workspace = true, optional = true }
+hound = { workspace = true, optional = true }
+flacenc = { workspace = true, optional = true }
 nanoaudio-adpcm = { workspace = true, optional = true }
 nanoaudio-core = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
@@ -61,6 +63,8 @@ sound = [
     "dep:symphonia-format-ogg",
     "dep:symphonia-codec-vorbis",
     "dep:claxon",
+    "dep:hound",
+    "dep:flacenc",
     "dep:nanoaudio-adpcm",
     "dep:nanoaudio-core",
     "dep:thiserror",

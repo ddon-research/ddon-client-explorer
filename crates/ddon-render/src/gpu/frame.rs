@@ -383,12 +383,6 @@ impl Renderer {
 }
 
 pub(super) fn draw(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Image, RenderError> {
-    check_size(renderer, view.width, view.height)?;
-    let scope = renderer
-        .device
-        .push_error_scope(wgpu::ErrorFilter::Validation);
-    let uploaded = renderer.upload(scene)?;
-    let target = renderer.target(view.width, view.height)?;
     #[expect(
         clippy::cast_precision_loss,
         reason = "an image side is at most the device's largest texture, far below 2^24"
@@ -399,19 +393,41 @@ pub(super) fn draw(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Im
         look: view.look,
         background: view.background,
     };
+    draw_shot(renderer, scene, &shot, view.width, view.height)
+}
+
+pub(super) fn draw_shot(
+    renderer: &Renderer,
+    scene: &Scene,
+    shot: &Shot,
+    width: u32,
+    height: u32,
+) -> Result<Image, RenderError> {
+    check_size(renderer, width, height)?;
+    let scope = renderer
+        .device
+        .push_error_scope(wgpu::ErrorFilter::Validation);
+    let uploaded = renderer.upload(scene)?;
+    let target = renderer.target(width, height)?;
     let mut encoder = renderer
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ddon-render"),
         });
-    renderer.encode(&uploaded, &shot, &target, &mut encoder);
-    let row = (view.width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let readback = copy(renderer, &target.resolved, row, view, &mut encoder);
+    renderer.encode(&uploaded, shot, &target, &mut encoder);
+    let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let view = View {
+        width,
+        height,
+        background: shot.background,
+        look: shot.look,
+    };
+    let readback = copy(renderer, &target.resolved, row, &view, &mut encoder);
     renderer.queue.submit([encoder.finish()]);
     if let Some(error) = now(scope.pop()).flatten() {
         return Err(RenderError::Device(error.to_string()));
     }
-    read_back(renderer, &readback, row, view)
+    read_back(renderer, &readback, row, &view)
 }
 
 fn check_size(renderer: &Renderer, width: u32, height: u32) -> Result<(), RenderError> {

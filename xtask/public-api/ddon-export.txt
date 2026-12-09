@@ -1085,6 +1085,10 @@ pub ddon_export::sound::DecodeError::Read(alloc::string::String)
 pub ddon_export::sound::DecodeError::Shape(&'static str)
 pub ddon_export::sound::DecodeError::Tag(u16)
 pub ddon_export::sound::DecodeError::Vorbis(alloc::string::String)
+pub enum ddon_export::sound::EncodeError
+pub ddon_export::sound::EncodeError::Flac(alloc::string::String)
+pub ddon_export::sound::EncodeError::NoChannels
+pub ddon_export::sound::EncodeError::Wav(alloc::string::String)
 pub enum ddon_export::sound::ImportError
 pub ddon_export::sound::ImportError::Channels
 pub ddon_export::sound::ImportError::Channels::given: u16
@@ -1130,6 +1134,8 @@ pub type ddon_export::sound::WaveBlocks<R>::Item = core::result::Result<alloc::v
 pub fn ddon_export::sound::WaveBlocks<R>::next(&mut self) -> core::option::Option<Self::Item>
 pub fn ddon_export::sound::decode(&ddon_schema::wave::Wave) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
 pub fn ddon_export::sound::decode_stream(&ddon_schema::sound_source_ogg::OggVorbis) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
+pub fn ddon_export::sound::encode_flac(&ddon_export::sound::Pcm) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::sound::EncodeError>
+pub fn ddon_export::sound::encode_wav(&ddon_export::sound::Pcm) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::sound::EncodeError>
 pub fn ddon_export::sound::import_stream(&ddon_schema::sound_source_ogg::OggVorbis, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
 pub fn ddon_export::sound::import_wave(&ddon_schema::wave::Wave, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::wave::Wave>, ddon_export::sound::ImportError>
 pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
@@ -1262,6 +1268,7 @@ pub ddon_export::texture::Pngs::recorded: &'a [core::option::Option<ddon_export:
 pub fn ddon_export::texture::codec(impl core::fmt::Display) -> ddon_export::texture::ConvertError
 pub fn ddon_export::texture::decode_png(&[u8]) -> core::result::Result<image::images::buffer::RgbaImage, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::encode_png(&image::images::buffer::RgbaImage) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ddon_export::texture::encode_rgba_png(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub const fn ddon_export::texture::image_of(&ddon_schema::texture::Texture) -> core::result::Result<&ddon_schema::texture::Image, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::import(ddon_export::texture::Picture<'_>, &ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<ddon_export::texture::Imported, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::to_dds(&ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>

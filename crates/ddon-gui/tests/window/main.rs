@@ -11,6 +11,7 @@ mod common;
 mod drawn;
 mod driven;
 mod edit;
+mod export_io;
 mod filters;
 mod maps;
 mod model3d;

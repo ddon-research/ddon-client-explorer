@@ -11,6 +11,7 @@
 //! - [`field_map`]: a map as the map screen draws it: its tiles a floor and its spots.
 //! - [`tree`]: the tree's records, filters and rows.
 //! - [`content`]: what the tabs show of a record.
+//! - [`export_io`]: pure in-memory exporters and importers for all supported formats.
 //! - [`palette`]: the command palette's matches.
 //! - [`picture`]: what the 2D tab shows of a texture or a font, and how it is viewed.
 //! - [`model3d`]: what the 3D tab shows of a model or a collision, and its orbit camera.
@@ -27,6 +28,7 @@ mod changes_view;
 pub mod client;
 pub mod content;
 pub mod edit;
+pub mod export_io;
 pub mod field_map;
 mod map2d;
 pub mod model3d;
