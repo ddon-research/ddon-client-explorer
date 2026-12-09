@@ -89,15 +89,16 @@ impl PixelHash {
     /// The hash of `image`'s pixels.
     #[must_use]
     pub fn of(image: &RgbaImage) -> Self {
-        let mut bytes = Vec::with_capacity(8 + image.as_raw().len());
-        bytes.extend(image.width().to_le_bytes());
-        bytes.extend(image.height().to_le_bytes());
-        bytes.extend(image.as_raw());
-        Self(sha256(&bytes))
+        let mut hasher = Sha256::new();
+        hasher.update(image.width().to_le_bytes());
+        hasher.update(image.height().to_le_bytes());
+        hasher.update(image.as_raw());
+        Self(base16ct::lower::encode_string(&hasher.finalize()))
     }
 }
 
 /// The SHA-256 of `data`, in lowercase hex.
+#[cfg(feature = "font")]
 pub(crate) fn sha256(data: &[u8]) -> String {
     base16ct::lower::encode_string(&Sha256::digest(data))
 }
@@ -155,8 +156,7 @@ pub fn import(
 /// Whether every image has a recorded hash, decodes to it, and shows what `like`'s mip 0
 /// shows with the same coverage.
 fn unchanged(images: &[RgbaImage], pngs: Pngs<'_>, like: &Image, layout: Layout) -> bool {
-    let Ok(shown) = Pixels::of(like, layout).and_then(|pixels| pixels.images_as(0, pngs.coverage))
-    else {
+    let Ok((_, shown)) = Pixels::decode_mip(like, layout, 0, pngs.coverage) else {
         return false;
     };
     images.len() == shown.len()
@@ -192,8 +192,8 @@ pub fn to_png(
     mip: u32,
     coverage: Coverage,
 ) -> Result<Vec<Vec<u8>>, ConvertError> {
-    Pixels::of(image_of(texture)?, layout)?
-        .images_as(mip, coverage)?
+    Pixels::decode_mip(image_of(texture)?, layout, mip, coverage)?
+        .1
         .iter()
         .map(|image| encode_png(image).map_err(ConvertError::Codec))
         .collect()

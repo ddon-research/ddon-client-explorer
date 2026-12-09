@@ -87,11 +87,21 @@ pub(crate) fn run(args: &SoundArgs, out: &mut impl Write) -> Result<(), Failure>
         ));
     };
     let plan = inputs::plan(&args.inputs, folder, &NAMING).map_err(Failure::Input)?;
-    let results: Vec<(PathBuf, Converted)> = plan
-        .jobs
-        .par_iter()
-        .map(|job| (job.input.clone(), convert(job, to, args.layout)))
-        .collect();
+    let mut jobs = plan.jobs;
+    if jobs.len() > 1 {
+        jobs.sort_by_cached_key(|job| {
+            std::cmp::Reverse(std::fs::metadata(&job.input).map_or(0, |meta| meta.len()))
+        });
+    }
+    let results: Vec<(PathBuf, Converted)> = if jobs.len() <= 1 {
+        jobs.iter()
+            .map(|job| (job.input.clone(), convert(job, to, args.layout)))
+            .collect()
+    } else {
+        jobs.par_iter()
+            .map(|job| (job.input.clone(), convert(job, to, args.layout)))
+            .collect()
+    };
     Summary::of(plan.refused, results).print("encoding", "converted", out)
 }
 
@@ -122,7 +132,9 @@ fn wav(pcm: &Pcm) -> Result<Vec<u8>, String> {
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut bytes = std::io::Cursor::new(Vec::new());
+    let mut bytes = std::io::Cursor::new(Vec::with_capacity(
+        pcm.samples.len().saturating_mul(2).saturating_add(44),
+    ));
     let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(|error| error.to_string())?;
     let mut samples = writer.get_i16_writer(u32::try_from(pcm.samples.len()).unwrap_or(u32::MAX));
     for sample in &pcm.samples {
@@ -133,21 +145,72 @@ fn wav(pcm: &Pcm) -> Result<Vec<u8>, String> {
     Ok(bytes.into_inner())
 }
 
+/// Streaming `flacenc` source over borrowed interleaved 16-bit PCM samples.
+struct PcmSource<'a> {
+    samples: &'a [i16],
+    channels: usize,
+    sample_rate: usize,
+    offset: usize,
+    scratch: Vec<i32>,
+}
+
+impl flacenc::source::Source for PcmSource<'_> {
+    fn channels(&self) -> usize {
+        self.channels
+    }
+
+    fn bits_per_sample(&self) -> usize {
+        16
+    }
+
+    fn sample_rate(&self) -> usize {
+        self.sample_rate
+    }
+
+    fn read_samples<F: flacenc::source::Fill>(
+        &mut self,
+        block_size: usize,
+        dest: &mut F,
+    ) -> Result<usize, flacenc::error::SourceError> {
+        let start = self.offset * self.channels;
+        let available = self.samples.len().saturating_sub(start);
+        let frames = (available / self.channels).min(block_size);
+        let count = frames * self.channels;
+        self.scratch.clear();
+        self.scratch.extend(
+            self.samples[start..start + count]
+                .iter()
+                .map(|&sample| i32::from(sample)),
+        );
+        dest.fill_interleaved(&self.scratch)?;
+        self.offset += frames;
+        Ok(frames)
+    }
+
+    fn len_hint(&self) -> Option<usize> {
+        Some(self.samples.len() / self.channels)
+    }
+}
+
 /// The samples as a 16-bit FLAC file.
 fn flac(pcm: &Pcm) -> Result<Vec<u8>, String> {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
+    let channels = usize::from(pcm.channels);
+    if channels == 0 {
+        return Err("FLAC: sound has no channels".to_owned());
+    }
     let config = flacenc::config::Encoder::default()
         .into_verified()
         .map_err(|(_, error)| format!("{error:?}"))?;
-    let samples: Vec<i32> = pcm
-        .samples
-        .iter()
-        .map(|sample| i32::from(*sample))
-        .collect();
     let rate = usize::try_from(pcm.sample_rate).map_err(|error| error.to_string())?;
-    let source =
-        flacenc::source::MemSource::from_samples(&samples, usize::from(pcm.channels), 16, rate);
+    let source = PcmSource {
+        samples: &pcm.samples,
+        channels,
+        sample_rate: rate,
+        offset: 0,
+        scratch: Vec::with_capacity(config.block_size * channels),
+    };
     let mut stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
         .map_err(|error| format!("FLAC: {error:?}"))?;
     // STREAMINFO's block sizes leave out the last block, which may be shorter (RFC 9639,
@@ -157,9 +220,9 @@ fn flac(pcm: &Pcm) -> Result<Vec<u8>, String> {
         .stream_info_mut()
         .set_block_sizes(config.block_size, config.block_size)
         .map_err(|error| format!("FLAC: {error:?}"))?;
-    let mut sink = flacenc::bitsink::ByteSink::new();
+    let mut sink = flacenc::bitsink::ByteSink::with_capacity(stream.count_bits());
     stream
         .write(&mut sink)
         .map_err(|error| format!("FLAC: {error:?}"))?;
-    Ok(sink.as_slice().to_vec())
+    Ok(sink.into_inner())
 }

@@ -6,7 +6,7 @@
 //! own with one root node, in the scene's frame where it has one.
 
 use super::{Scene, index};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::ops::Range;
 
 /// One place a placed part is drawn at.
@@ -40,6 +40,145 @@ struct Copied {
     skins: Range<usize>,
 }
 
+/// A remapped index slot in a copied node or skin array (`children` or `joints`).
+enum IndexSlot {
+    Relative(usize),
+    Fixed(Value),
+}
+
+/// Precompiled template of a node in `part.nodes`, with remapped fields stripped so each
+/// instance copy does not clone and overwrite `"children"` or `"skin"`.
+struct NodeTemplate {
+    base: Value,
+    children: Option<Vec<IndexSlot>>,
+    skin_offset: Option<usize>,
+}
+
+/// Precompiled template of a skin in `part.skins`, with `"joints"` and `"skeleton"` stripped.
+struct SkinTemplate {
+    base: Value,
+    joints: Option<Vec<IndexSlot>>,
+    skeleton_offset: Option<usize>,
+}
+
+fn compile_index_list(
+    value: &mut Value,
+    key: &str,
+    range: &Range<usize>,
+) -> Option<Vec<IndexSlot>> {
+    let map = value.as_object_mut()?;
+    let removed = map.remove(key)?;
+    let Value::Array(items) = removed else {
+        map.insert(key.to_owned(), removed);
+        return None;
+    };
+    Some(
+        items
+            .into_iter()
+            .map(|item| {
+                let offset = item
+                    .as_u64()
+                    .and_then(|at| usize::try_from(at).ok())
+                    .filter(|at| range.contains(at))
+                    .map(|at| at - range.start);
+                match offset {
+                    Some(offset) => IndexSlot::Relative(offset),
+                    None => IndexSlot::Fixed(item),
+                }
+            })
+            .collect(),
+    )
+}
+
+fn take_relative_index(value: &mut Value, key: &str, range: &Range<usize>) -> Option<usize> {
+    let target = index(value, key).filter(|at| range.contains(at))?;
+    if let Some(map) = value.as_object_mut() {
+        map.remove(key);
+    }
+    Some(target - range.start)
+}
+
+fn instantiate_index_list(slots: &[IndexSlot], base: usize) -> Value {
+    Value::Array(
+        slots
+            .iter()
+            .map(|slot| match slot {
+                IndexSlot::Relative(offset) => json!(base + *offset),
+                IndexSlot::Fixed(value) => value.clone(),
+            })
+            .collect(),
+    )
+}
+
+impl NodeTemplate {
+    fn compile(node: &Value, part: &Copied) -> Self {
+        let mut base = node.clone();
+        let children = compile_index_list(&mut base, "children", &part.nodes);
+        let skin_offset = take_relative_index(&mut base, "skin", &part.skins);
+        Self {
+            base,
+            children,
+            skin_offset,
+        }
+    }
+
+    fn instantiate(&self, node_base: usize, skin_base: usize) -> Value {
+        let mut node = self.base.clone();
+        if let Some(map) = node.as_object_mut() {
+            if let Some(children) = &self.children {
+                map.insert(
+                    "children".to_owned(),
+                    instantiate_index_list(children, node_base),
+                );
+            }
+            if let Some(offset) = self.skin_offset {
+                map.insert("skin".to_owned(), json!(skin_base + offset));
+            }
+        }
+        node
+    }
+}
+
+impl SkinTemplate {
+    fn compile(skin: &Value, part: &Copied) -> Self {
+        let mut base = skin.clone();
+        let joints = compile_index_list(&mut base, "joints", &part.nodes);
+        let skeleton_offset = take_relative_index(&mut base, "skeleton", &part.nodes);
+        Self {
+            base,
+            joints,
+            skeleton_offset,
+        }
+    }
+
+    fn instantiate(&self, node_base: usize) -> Value {
+        let mut skin = self.base.clone();
+        if let Some(map) = skin.as_object_mut() {
+            if let Some(joints) = &self.joints {
+                map.insert(
+                    "joints".to_owned(),
+                    instantiate_index_list(joints, node_base),
+                );
+            }
+            if let Some(offset) = self.skeleton_offset {
+                map.insert("skeleton".to_owned(), json!(node_base + offset));
+            }
+        }
+        skin
+    }
+}
+
+fn instance_node(instance: &Instance, children: Value) -> Value {
+    let mut map = Map::new();
+    map.insert("name".to_owned(), Value::String(instance.name.clone()));
+    map.insert("matrix".to_owned(), json!(instance.matrix));
+    map.insert("children".to_owned(), children);
+    if let Some(extras) = &instance.extras {
+        map.insert("extras".to_owned(), extras.clone());
+    }
+    Value::Object(map)
+}
+
 impl Scene {
     /// The part's nodes from `first` drawn at each of `instances` in `layer`: the first
     /// instance's node over `roots`, each other's over a copy of the part's nodes.
@@ -55,24 +194,77 @@ impl Scene {
             skins: first.skin..self.len("skins"),
         };
         let parent = self.layer(layer);
-        for (at, instance) in instances.iter().enumerate() {
-            let children = if at == 0 {
-                roots.to_vec()
-            } else {
-                self.copy(&part, roots)
-            };
-            let mut node = json!({
-                "name": instance.name,
-                "matrix": instance.matrix,
-                "children": children,
-            });
-            if let Some(extras) = &instance.extras {
-                node["extras"] = extras.clone();
-            }
+        if instances.is_empty() {
+            return;
+        }
+        if instances.len() == 1 {
+            let children = Value::Array(roots.iter().map(|root| json!(root)).collect());
+            let node = instance_node(&instances[0], children);
             let node_at = self.len("nodes");
             self.array("nodes").push(node);
             self.adopt(parent, node_at);
+            return;
         }
+        let node_templates: Vec<NodeTemplate> = self
+            .arrays
+            .get("nodes")
+            .and_then(|nodes| nodes.get(part.nodes.clone()))
+            .unwrap_or_default()
+            .iter()
+            .map(|node| NodeTemplate::compile(node, &part))
+            .collect();
+        let skin_templates: Vec<SkinTemplate> = self
+            .arrays
+            .get("skins")
+            .and_then(|skins| skins.get(part.skins.clone()))
+            .unwrap_or_default()
+            .iter()
+            .map(|skin| SkinTemplate::compile(skin, &part))
+            .collect();
+        let root_offsets: Vec<usize> = roots
+            .iter()
+            .copied()
+            .filter(|root| part.nodes.contains(root))
+            .map(|root| root - part.nodes.start)
+            .collect();
+        let extra = instances.len() - 1;
+        self.array("nodes")
+            .reserve(extra * node_templates.len() + instances.len());
+        if !skin_templates.is_empty() {
+            self.array("skins").reserve(extra * skin_templates.len());
+        }
+        let mut adopted = Vec::with_capacity(instances.len());
+        for (at, instance) in instances.iter().enumerate() {
+            let children = if at == 0 {
+                Value::Array(roots.iter().map(|root| json!(root)).collect())
+            } else {
+                let node_base = self.len("nodes");
+                let skin_base = self.len("skins");
+                self.array("nodes").extend(
+                    node_templates
+                        .iter()
+                        .map(|template| template.instantiate(node_base, skin_base)),
+                );
+                if !skin_templates.is_empty() {
+                    self.array("skins").extend(
+                        skin_templates
+                            .iter()
+                            .map(|template| template.instantiate(node_base)),
+                    );
+                }
+                Value::Array(
+                    root_offsets
+                        .iter()
+                        .map(|offset| json!(node_base + *offset))
+                        .collect(),
+                )
+            };
+            let node = instance_node(instance, children);
+            let node_at = self.len("nodes");
+            self.array("nodes").push(node);
+            adopted.push(json!(node_at));
+        }
+        self.adopt_many(parent, adopted);
     }
 
     /// The root node of the layer `name`, made in the frame the first time a part names it.
@@ -93,67 +285,14 @@ impl Scene {
         at
     }
 
-    /// A copy of `part`'s nodes and skins appended, and `roots` in the copy.
-    fn copy(&mut self, part: &Copied, roots: &[usize]) -> Vec<usize> {
-        let node_base = self.len("nodes");
-        let skin_base = self.len("skins");
-        let node_of = |at: usize| {
-            part.nodes
-                .contains(&at)
-                .then(|| at - part.nodes.start + node_base)
-        };
-        let skin_of = |at: usize| {
-            part.skins
-                .contains(&at)
-                .then(|| at - part.skins.start + skin_base)
-        };
-        let remap = |value: &mut Value, key: &str, of: &dyn Fn(usize) -> Option<usize>| {
-            if let Some(moved) = index(value, key).and_then(of) {
-                value[key] = json!(moved);
+    /// Appends `children` to the children of the scene's node `parent`.
+    fn adopt_many(&mut self, parent: usize, children: Vec<Value>) {
+        if let Some(node) = self.array("nodes").get_mut(parent) {
+            match node.get_mut("children").and_then(Value::as_array_mut) {
+                Some(existing) => existing.extend(children),
+                None => node["children"] = Value::Array(children),
             }
-        };
-        let remap_list = |value: &mut Value, key: &str| {
-            if let Some(items) = value.get_mut(key).and_then(Value::as_array_mut) {
-                for item in items {
-                    let moved = item
-                        .as_u64()
-                        .and_then(|at| usize::try_from(at).ok())
-                        .and_then(node_of);
-                    if let Some(moved) = moved {
-                        *item = json!(moved);
-                    }
-                }
-            }
-        };
-        let nodes: Vec<Value> = self
-            .arrays
-            .get("nodes")
-            .and_then(|nodes| nodes.get(part.nodes.clone()))
-            .unwrap_or_default()
-            .iter()
-            .map(|node| {
-                let mut node = node.clone();
-                remap_list(&mut node, "children");
-                remap(&mut node, "skin", &skin_of);
-                node
-            })
-            .collect();
-        let skins: Vec<Value> = self
-            .arrays
-            .get("skins")
-            .and_then(|skins| skins.get(part.skins.clone()))
-            .unwrap_or_default()
-            .iter()
-            .map(|skin| {
-                let mut skin = skin.clone();
-                remap_list(&mut skin, "joints");
-                remap(&mut skin, "skeleton", &node_of);
-                skin
-            })
-            .collect();
-        self.array("nodes").extend(nodes);
-        self.array("skins").extend(skins);
-        roots.iter().filter_map(|root| node_of(*root)).collect()
+        }
     }
 
     /// The document's scenes: one per layer with the layer's root node, the first also holding

@@ -195,19 +195,25 @@ fn convert(job: &Job, args: &TextureArgs) -> Converted {
     let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
     let texture = Texture::read(&bytes, args.layout).map_err(|error| error.to_string())?;
     let image = image_of(&texture).map_err(|error| error.to_string())?;
-    let pixels = Pixels::of(image, args.layout).map_err(|error| error.to_string())?;
-    let files = match args.to {
-        Some(Target::Png) => png_files(&job.output, &pixels, args.mip, args.coverage),
-        _ => vec![(
-            with_suffix(&job.output, "dds"),
-            pixels.dds().map_err(|error| error.to_string()),
-        )],
+    let (format, files) = if let Some(Target::Png) = args.to {
+        let (format, images) = Pixels::decode_mip(image, args.layout, args.mip, args.coverage)
+            .map_err(|error| error.to_string())?;
+        (format, png_files(&job.output, images))
+    } else {
+        let pixels = Pixels::of(image, args.layout).map_err(|error| error.to_string())?;
+        (
+            pixels.format,
+            vec![(
+                with_suffix(&job.output, "dds"),
+                pixels.dds().map_err(|error| error.to_string()),
+            )],
+        )
     };
     for (path, bytes) in files {
         let bytes = bytes?;
         inputs::write(&path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     }
-    Ok(pixels.format.name)
+    Ok(format.name)
 }
 
 /// A file to write, or why it could not be made.
@@ -215,11 +221,7 @@ type OutputFile = (PathBuf, Result<Vec<u8>, String>);
 
 /// The PNG of mip `mip`, `<output>.png` for one layer or `<output>.<layer>.png` for each of
 /// more, each with its pixel hash in `<png>.json`.
-fn png_files(output: &Path, pixels: &Pixels, mip: u32, coverage: Coverage) -> Vec<OutputFile> {
-    let images = match pixels.images_as(mip, coverage) {
-        Ok(images) => images,
-        Err(error) => return vec![(with_suffix(output, "png"), Err(error.to_string()))],
-    };
+fn png_files(output: &Path, images: Vec<image::RgbaImage>) -> Vec<OutputFile> {
     let several = images.len() > 1;
     images
         .into_iter()
