@@ -14,6 +14,7 @@ mod motion_builder;
 mod placed;
 
 mod archive_index;
+mod archive_index_cache;
 mod archive_list;
 mod body_edit;
 mod browser_font;

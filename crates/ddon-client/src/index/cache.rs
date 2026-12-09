@@ -6,19 +6,147 @@
 use super::{
     ArchiveIndex, ByteSource, ClientBuild, SourceName, Stamp, parallel, read_table_source,
 };
-use crate::container::{ArchiveTable, Cipher};
+use crate::container::{ArchiveTable, Cipher, Ciphering, PATH_SIZE, PackedSize, ResourceInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The cache file's first bytes, which name its format and its version.
-const MAGIC: &[u8; 8] = b"DDONIDX3";
+const MAGIC: &[u8; 8] = b"DDONIDX4";
 
-/// One archive's cached table: its file's first bytes, which hold the table, under the stamp
-/// they were read at.
+/// Whether a cached resource archive's records and data are enciphered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+enum CachedCiphering {
+    Plain,
+    Blowfish,
+}
+
+impl From<Ciphering> for CachedCiphering {
+    fn from(value: Ciphering) -> Self {
+        match value {
+            Ciphering::Plain => Self::Plain,
+            Ciphering::Blowfish => Self::Blowfish,
+        }
+    }
+}
+
+impl From<CachedCiphering> for Ciphering {
+    fn from(value: CachedCiphering) -> Self {
+        match value {
+            CachedCiphering::Plain => Self::Plain,
+            CachedCiphering::Blowfish => Self::Blowfish,
+        }
+    }
+}
+
+/// Fixed-width path buffer serialized without trailing zeroes to keep cache files compact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CachedPath([u8; PATH_SIZE]);
+
+impl Serialize for CachedPath {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let len = self
+            .0
+            .iter()
+            .rposition(|&byte| byte != 0)
+            .map_or(0, |last| last + 1);
+        serializer.serialize_bytes(&self.0[..len])
+    }
+}
+
+impl<'de> Deserialize<'de> for CachedPath {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct PathVisitor;
+        impl serde::de::Visitor<'_> for PathVisitor {
+            type Value = CachedPath;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "at most {PATH_SIZE} path bytes")
+            }
+
+            fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Self::Value, E> {
+                if v.len() > PATH_SIZE {
+                    return Err(E::invalid_length(v.len(), &self));
+                }
+                let mut path = [0u8; PATH_SIZE];
+                path[..v.len()].copy_from_slice(v);
+                Ok(CachedPath(path))
+            }
+        }
+        deserializer.deserialize_bytes(PathVisitor)
+    }
+}
+
+/// One decoded archive entry record kept in the index cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct CachedRecord {
+    path: CachedPath,
+    type_id: u32,
+    datasize: u32,
+    size: [u8; 4],
+    offset: u32,
+}
+
+impl CachedRecord {
+    fn from_info(info: &ResourceInfo) -> Self {
+        Self {
+            path: CachedPath(info.path),
+            type_id: info.type_id,
+            datasize: info.datasize,
+            size: info.size.into_bytes(),
+            offset: info.offset,
+        }
+    }
+
+    fn to_info(self) -> ResourceInfo {
+        ResourceInfo {
+            path: self.path.0,
+            type_id: self.type_id,
+            datasize: self.datasize,
+            size: PackedSize::from_bytes(self.size),
+            offset: self.offset,
+        }
+    }
+}
+
+/// One archive's decoded table kept in the index cache.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum CachedTable {
+    Resources {
+        ciphering: CachedCiphering,
+        version: u16,
+        records: Vec<CachedRecord>,
+    },
+    Ids {
+        version: u16,
+        ids: Vec<u64>,
+    },
+}
+
+impl CachedTable {
+    fn from_table(table: &ArchiveTable) -> Self {
+        match table {
+            ArchiveTable::Resources {
+                ciphering,
+                version,
+                records,
+            } => Self::Resources {
+                ciphering: (*ciphering).into(),
+                version: *version,
+                records: records.iter().map(CachedRecord::from_info).collect(),
+            },
+            ArchiveTable::Ids(list) => Self::Ids {
+                version: list.version,
+                ids: list.ids.clone(),
+            },
+        }
+    }
+}
+
+/// One archive's cached table: its decoded records under the stamp they were read at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Cached {
     stamp: Stamp,
-    table: Vec<u8>,
+    table: CachedTable,
 }
 
 /// The tables of a client's archives, by archive source name, and the names of its loose
@@ -52,7 +180,10 @@ impl TableCache {
 
     /// The cache file's bytes.
     pub fn write(&self) -> Result<Vec<u8>, CacheError> {
-        postcard::to_extend(self, MAGIC.to_vec()).map_err(CacheError::Encode)
+        let mut buf =
+            Vec::with_capacity(self.archives.len().saturating_mul(64).saturating_add(1024));
+        buf.extend_from_slice(MAGIC);
+        postcard::to_extend(self, buf).map_err(CacheError::Encode)
     }
 
     /// The archives the cache holds a table of, and the loose files it lists, each sorted.
@@ -94,6 +225,15 @@ pub struct CachedBuild {
     pub read: usize,
     /// The archives added, removed and changed since the old cache.
     pub rescan: Rescan,
+    cache_unchanged: bool,
+}
+
+impl CachedBuild {
+    /// Whether the returned cache holds the exact same tables and loose files as the cache it
+    /// began with, so writing it back to disk would change nothing.
+    pub const fn cache_unchanged(&self) -> bool {
+        self.cache_unchanged
+    }
 }
 
 /// An archive to index over a cache: its source name, its stamp, and the table the cache
@@ -102,6 +242,68 @@ struct Pending {
     source: SourceName,
     stamp: Stamp,
     cached: Option<Cached>,
+}
+
+struct Partitioned {
+    pending: Vec<Pending>,
+    loose: Vec<String>,
+    rescan: Rescan,
+    old_loose: Vec<String>,
+}
+
+fn partition_stamped(stamped: &[(SourceName, Stamp)], mut cache: TableCache) -> Partitioned {
+    let old_loose = std::mem::take(&mut cache.loose);
+    let mut rescan = Rescan::default();
+    let mut loose = Vec::new();
+    let mut pending = Vec::with_capacity(stamped.len());
+    for (name, stamp) in stamped {
+        match name {
+            SourceName::Archive(_) | SourceName::NativeArchive(_) => {}
+            SourceName::Loose(path) => {
+                loose.push(path.clone());
+                continue;
+            }
+        }
+        let cached = match cache.archives.remove(name) {
+            None => {
+                rescan.added.push(name.path().to_owned());
+                None
+            }
+            Some(cached) if cached.stamp == *stamp => Some(cached),
+            Some(_) => {
+                rescan.changed.push(name.path().to_owned());
+                None
+            }
+        };
+        pending.push(Pending {
+            source: name.clone(),
+            stamp: *stamp,
+            cached,
+        });
+    }
+    rescan.removed = cache
+        .archives
+        .into_keys()
+        .map(|name| name.path().to_owned())
+        .collect();
+    if !rescan.added.is_sorted() {
+        rescan.added.sort();
+    }
+    if !rescan.changed.is_sorted() {
+        rescan.changed.sort();
+    }
+    if !pending.is_sorted_by(|a, b| a.source <= b.source) {
+        pending.sort_by(|a, b| a.source.cmp(&b.source));
+    }
+    if !loose.is_sorted() {
+        loose.sort();
+    }
+    Partitioned {
+        pending,
+        loose,
+        rescan,
+        old_loose,
+    }
 }
 
 impl ArchiveIndex {
@@ -114,88 +316,82 @@ impl ArchiveIndex {
         source: &dyn ByteSource,
         stamped: &[(SourceName, Stamp)],
         cipher: &Cipher,
-        mut cache: TableCache,
+        cache: TableCache,
         build: ClientBuild,
     ) -> CachedBuild {
-        let mut rescan = Rescan::default();
-        let mut loose = Vec::new();
-        let mut pending = Vec::new();
-        for (name, stamp) in stamped {
-            match name {
-                SourceName::Archive(_) | SourceName::NativeArchive(_) => {}
-                SourceName::Loose(path) => {
-                    loose.push(path.clone());
-                    continue;
-                }
-            }
-            let path = name.path().to_owned();
-            let cached = match cache.archives.remove(name) {
-                None => {
-                    rescan.added.push(path);
-                    None
-                }
-                Some(cached) if cached.stamp == *stamp => Some(cached),
-                Some(_) => {
-                    rescan.changed.push(path);
-                    None
-                }
-            };
-            pending.push(Pending {
-                source: name.clone(),
-                stamp: *stamp,
-                cached,
-            });
-        }
-        rescan.removed = cache
-            .archives
-            .into_keys()
-            .map(|name| name.path().to_owned())
+        let Partitioned {
+            pending,
+            loose,
+            rescan,
+            old_loose,
+        } = partition_stamped(stamped, cache);
+        let miss_indices: Vec<usize> = pending
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, item)| item.cached.is_none().then_some(idx))
             .collect();
-        rescan.added.sort();
-        rescan.changed.sort();
-        pending.sort_by(|a, b| a.source.cmp(&b.source));
-        let tables = parallel(&pending, |archive| {
-            let kept = archive.cached.as_ref().and_then(|cached| {
-                let table = ArchiveTable::read(&cached.table, cipher).ok()?;
-                Some((table, cached.clone(), true))
-            });
-            match kept {
-                Some(kept) => Ok(kept),
-                None => read_table_source(source, &archive.source, cipher).map(|read| {
-                    let cached = Cached {
-                        stamp: archive.stamp,
-                        table: read.bytes,
-                    };
-                    (read.table, cached, false)
-                }),
-            }
-        });
-        loose.sort();
+        let mut misses = if miss_indices.is_empty() {
+            Vec::new()
+        } else {
+            parallel(&miss_indices, |&idx| {
+                read_table_source(source, &pending[idx].source, cipher).map(|read| read.table)
+            })
+        }
+        .into_iter();
+
         let mut fresh = TableCache {
             archives: BTreeMap::new(),
             loose: loose.clone(),
         };
+        let mut index = Self::empty(build, loose);
         let (mut reused, mut read_tables) = (0, 0);
-        let mut sources = Vec::with_capacity(pending.len());
-        let mut indexed = Vec::with_capacity(pending.len());
-        for (archive, table) in pending.into_iter().zip(tables) {
-            indexed.push(table.map(|(table, cached, from_cache)| {
-                if from_cache {
-                    reused += 1;
-                } else {
-                    read_tables += 1;
+        for item in pending {
+            if let Some(cached) = item.cached {
+                reused += 1;
+                match &cached.table {
+                    CachedTable::Resources {
+                        ciphering, records, ..
+                    } => index.add_records(
+                        item.source.clone(),
+                        (*ciphering).into(),
+                        records.iter().copied().map(CachedRecord::to_info),
+                    ),
+                    CachedTable::Ids { .. } => index.add_id_list(),
                 }
-                fresh.archives.insert(archive.source.clone(), cached);
-                table
-            }));
-            sources.push(archive.source);
+                fresh.archives.insert(item.source, cached);
+                continue;
+            }
+            match misses.next() {
+                Some(Ok(table)) => {
+                    read_tables += 1;
+                    let cached = Cached {
+                        stamp: item.stamp,
+                        table: CachedTable::from_table(&table),
+                    };
+                    fresh.archives.insert(item.source.clone(), cached);
+                    match table {
+                        ArchiveTable::Resources {
+                            ciphering, records, ..
+                        } => index.add_records(item.source, ciphering, records.into_iter()),
+                        ArchiveTable::Ids(_) => index.add_id_list(),
+                    }
+                }
+                Some(Err(why)) => index.add_unindexed(&item.source, why),
+                None => {}
+            }
         }
+        index.finish();
+        let cache_unchanged = read_tables == 0
+            && rescan.removed.is_empty()
+            && rescan.changed.is_empty()
+            && fresh.loose == old_loose;
         CachedBuild {
-            index: Self::from_source_tables(build, sources, indexed, loose),
+            index,
             cache: fresh,
             reused,
             read: read_tables,
             rescan,
+            cache_unchanged,
         }
     }
 }

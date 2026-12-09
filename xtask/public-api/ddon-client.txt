@@ -636,6 +636,8 @@ pub ddon_client::index::CachedBuild::index: ddon_client::index::ArchiveIndex
 pub ddon_client::index::CachedBuild::read: usize
 pub ddon_client::index::CachedBuild::rescan: ddon_client::index::Rescan
 pub ddon_client::index::CachedBuild::reused: usize
+impl ddon_client::index::CachedBuild
+pub const fn ddon_client::index::CachedBuild::cache_unchanged(&self) -> bool
 pub struct ddon_client::index::EntryReader<'a>
 impl<'a> ddon_client::index::EntryReader<'a>
 pub const fn ddon_client::index::EntryReader<'a>::given(&self) -> u64

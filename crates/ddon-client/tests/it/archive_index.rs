@@ -15,8 +15,8 @@ use ddon_client::container::{
 use ddon_client::deps::ResourceKey;
 use ddon_client::dti::ResPathId;
 use ddon_client::index::{
-    ArchiveIndex, ByteSource, ClientBuild, Held, KeyCollision, Rescan, ResourceIndex, SourceName,
-    Stamp, TableCache,
+    ArchiveIndex, ByteSource, ClientBuild, Held, KeyCollision, ResourceIndex, SourceName, Stamp,
+    TableCache,
 };
 use ddon_client::source::MemorySource;
 use ddon_client::{BuildNumber, Platform};
@@ -25,7 +25,6 @@ use rstest::rstest;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 const TEXTURE: u32 = 0x241f_5deb;
 const RENDER_TARGET: u32 = 0x7808_ea10;
@@ -408,125 +407,6 @@ fn the_tree_lists_its_records_by_archive_and_then_in_record_order() {
     assert_eq!(tree.skipped, BTreeMap::new());
 }
 
-/// What changed in the folder since its cache was written.
-#[derive(Debug, Clone, Copy)]
-enum Change {
-    /// No cache was written.
-    NoCache,
-    /// Nothing.
-    Nothing,
-    /// `em/em01.arc`'s size.
-    Resized,
-    /// The time `em/em01.arc` last changed.
-    Touched,
-    /// `game_common.arc` is gone.
-    Removed,
-    /// `game_common.arc` is new.
-    Added,
-}
-
-/// `game_common.arc`, the archive a rescan finds gone or new.
-const COMMON: &str = "game_common.arc";
-
-impl Folder {
-    /// Each archive with a stamp of its size and the time `modified`.
-    fn stamped(&self, modified: u64) -> Vec<(SourceName, Stamp)> {
-        self.names()
-            .into_iter()
-            .map(|name| {
-                let stamp = Stamp {
-                    modified: Some(Duration::from_secs(modified)),
-                    ..self.source.stamp(&name).expect("the file is held")
-                };
-                (name, stamp)
-            })
-            .collect()
-    }
-}
-
-/// The archives of `names`, owned.
-fn owned(names: &[&str]) -> Vec<String> {
-    names.iter().map(|&name| name.to_owned()).collect()
-}
-
-/// Every record of `index`: its archive, path and class, in the index's order.
-fn listed(index: &ArchiveIndex) -> Vec<(String, String, u32)> {
-    index
-        .entries()
-        .map(|holder| {
-            let archive = index.archive_of(holder).to_owned();
-            (archive, holder.info.path_text(), holder.info.type_id)
-        })
-        .collect()
-}
-
-#[rstest]
-#[case::no_cache(Change::NoCache, 0, 3, 3, [&["em/em01.arc", COMMON, "ids.arc"][..], &[], &[]])]
-#[case::nothing_changed(Change::Nothing, 3, 0, 3, [&[][..], &[], &[]])]
-#[case::an_archive_resized(Change::Resized, 2, 1, 3, [&[][..], &[], &["em/em01.arc"]])]
-#[case::an_archive_touched(Change::Touched, 2, 1, 3, [&[][..], &[], &["em/em01.arc"]])]
-#[case::an_archive_gone(Change::Removed, 2, 0, 2, [&[][..], &[COMMON], &[]])]
-#[case::an_archive_added(Change::Added, 2, 1, 3, [&[COMMON][..], &[], &[]])]
-fn a_cached_table_is_taken_while_its_archive_s_stamp_holds(
-    #[case] change: Change,
-    #[case] reused: usize,
-    #[case] read: usize,
-    #[case] cached: usize,
-    #[case] rescan: [&[&str]; 3],
-) {
-    let folder = folder();
-    let mut before = folder.stamped(1);
-    if matches!(change, Change::Added) {
-        before.retain(|(name, _)| name.path() != COMMON);
-    }
-    let first = ArchiveIndex::build_cached(
-        &folder.source,
-        &before,
-        &cipher(),
-        TableCache::default(),
-        build(),
-    );
-    let old = match change {
-        Change::NoCache => TableCache::default(),
-        _ => TableCache::read(&first.cache.write().expect("the cache writes"))
-            .expect("the cache reads back"),
-    };
-    let mut stamped = folder.stamped(1);
-    for (name, stamp) in &mut stamped {
-        match change {
-            Change::Resized if name.path() == "em/em01.arc" => stamp.size += 1,
-            Change::Touched if name.path() == "em/em01.arc" => {
-                stamp.modified = Some(Duration::from_secs(2));
-            }
-            _ => {}
-        }
-    }
-    if matches!(change, Change::Removed) {
-        stamped.retain(|(name, _)| name.path() != COMMON);
-    }
-    folder.take_read_bytes();
-    let built = ArchiveIndex::build_cached(&folder.source, &stamped, &cipher(), old, build());
-    assert_eq!((built.reused, built.read), (reused, read));
-    assert_eq!(built.cache.names().len(), cached);
-    let [added, removed, changed] = rescan;
-    assert_eq!(
-        built.rescan,
-        Rescan {
-            added: owned(added),
-            removed: owned(removed),
-            changed: owned(changed),
-        }
-    );
-    if read == 0 {
-        assert_eq!(folder.take_read_bytes(), 0);
-    }
-    let names: Vec<SourceName> = stamped.into_iter().map(|(name, _)| name).collect();
-    let direct = ArchiveIndex::build(&folder.source, &names, &cipher(), build());
-    assert_eq!(listed(&built.index), listed(&direct));
-    assert_eq!(built.index.id_lists(), direct.id_lists());
-    assert_eq!(built.index.client_build(), build());
-}
-
 #[rstest]
 #[case::the_whole_entry(usize::MAX)]
 #[case::a_few_bytes(16)]
@@ -581,21 +461,6 @@ fn the_loose_files_beside_the_archives_are_indexed(
     };
     assert_eq!(ResourceIndex::holders(&index, &key), expected);
     assert_eq!(ResourceIndex::build(&index), build());
-}
-
-#[rstest]
-#[case::empty(Vec::new(), "not an index cache")]
-#[case::another_file(b"ARC\0\x07\0\x01\0".to_vec(), "not an index cache")]
-#[case::prior_version(b"DDONIDX2\x00".to_vec(), "not an index cache")]
-#[case::cut_short(b"DDONIDX3\x05".to_vec(), "does not decode")]
-fn a_file_that_is_no_cache_is_refused(#[case] bytes: Vec<u8>, #[case] why: &str) {
-    let refused = TableCache::read(&bytes)
-        .map(|_| ())
-        .map_err(|error| error.to_string());
-    assert!(
-        matches!(&refused, Err(error) if error.contains(why)),
-        "{refused:?}"
-    );
 }
 
 #[test]

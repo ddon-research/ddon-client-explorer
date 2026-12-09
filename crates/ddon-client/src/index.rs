@@ -20,11 +20,12 @@ pub use stage_tree::{STAGE_LIST, STAGE_NAMES, StageTree, stage_tree};
 pub use tree::TreeEntries;
 
 use crate::container::{
-    ArchiveTable, Cipher, Ciphering, ContainerError, ResourceInfo, entry_content,
+    ArchiveTable, Cipher, Ciphering, ContainerError, PATH_SIZE, ResourceInfo, entry_content,
 };
 use crate::deps::ResourceKey;
 use crate::dti::{ResPathId, extension_of};
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry as MapEntry;
 use std::io;
 use std::thread;
 
@@ -170,10 +171,27 @@ impl ArchiveIndex {
         build: ClientBuild,
         sorted: Vec<SourceName>,
         tables: Vec<Result<ArchiveTable, String>>,
-        mut loose: Vec<String>,
+        loose: Vec<String>,
     ) -> Self {
-        loose.sort();
-        let mut index = Self {
+        let mut index = Self::empty(build, loose);
+        for (source, table) in sorted.into_iter().zip(tables) {
+            match table {
+                Ok(ArchiveTable::Resources {
+                    ciphering, records, ..
+                }) => index.add_records(source, ciphering, records.into_iter()),
+                Ok(ArchiveTable::Ids(_)) => index.add_id_list(),
+                Err(why) => index.add_unindexed(&source, why),
+            }
+        }
+        index.finish();
+        index
+    }
+
+    pub(crate) fn empty(build: ClientBuild, mut loose: Vec<String>) -> Self {
+        if !loose.is_sorted() {
+            loose.sort();
+        }
+        Self {
             build,
             archives: Vec::new(),
             loose,
@@ -182,40 +200,50 @@ impl ArchiveIndex {
             collisions: Vec::new(),
             unindexed: Vec::new(),
             id_lists: 0,
-        };
-        for (source, table) in sorted.into_iter().zip(tables) {
-            match table {
-                Ok(ArchiveTable::Resources {
-                    ciphering, records, ..
-                }) => index.add(source, ciphering, records),
-                Ok(ArchiveTable::Ids(_)) => index.id_lists += 1,
-                Err(why) => index.unindexed.push(Unindexed {
-                    archive: source.path().to_owned(),
-                    why,
-                }),
-            }
         }
-        index.collisions = index.find_collisions();
-        index
     }
 
-    fn add(&mut self, source: SourceName, ciphering: Ciphering, records: Vec<ResourceInfo>) {
+    pub(crate) fn add_id_list(&mut self) {
+        self.id_lists += 1;
+    }
+
+    pub(crate) fn add_unindexed(&mut self, source: &SourceName, why: String) {
+        self.unindexed.push(Unindexed {
+            archive: source.path().to_owned(),
+            why,
+        });
+    }
+
+    pub(crate) fn finish(&mut self) {
+        self.collisions = self.find_collisions();
+    }
+
+    pub(crate) fn add_records(
+        &mut self,
+        source: SourceName,
+        ciphering: Ciphering,
+        records: impl Iterator<Item = ResourceInfo>,
+    ) {
         let archive = self.archives.len();
         self.archives.push(Indexed { source, ciphering });
-        for (record, info) in records.into_iter().enumerate() {
+        for (record, info) in records.enumerate() {
             let holder = Holder {
                 archive,
                 record,
                 info,
             };
-            self.by_path
-                .entry((info.path_text().to_ascii_lowercase(), info.type_id))
-                .or_default()
-                .push(holder);
-            self.by_key
-                .entry(info.resource_key())
-                .or_default()
-                .push(holder);
+            match self.by_path.entry((lower_path(&info), info.type_id)) {
+                MapEntry::Occupied(mut entry) => entry.get_mut().push(holder),
+                MapEntry::Vacant(entry) => {
+                    entry.insert(vec![holder]);
+                }
+            }
+            match self.by_key.entry(info.resource_key()) {
+                MapEntry::Occupied(mut entry) => entry.get_mut().push(holder),
+                MapEntry::Vacant(entry) => {
+                    entry.insert(vec![holder]);
+                }
+            }
         }
     }
 
@@ -223,9 +251,17 @@ impl ArchiveIndex {
         self.by_key
             .iter()
             .filter_map(|(key, holders)| {
+                let first = path_slice(&holders.first()?.info);
+                if holders.len() <= 1
+                    || holders[1..]
+                        .iter()
+                        .all(|holder| path_slice(&holder.info).eq_ignore_ascii_case(first))
+                {
+                    return None;
+                }
                 let mut paths: Vec<String> = holders
                     .iter()
-                    .map(|holder| holder.info.path_text().to_ascii_lowercase())
+                    .map(|holder| lower_path(&holder.info))
                     .collect();
                 paths.sort();
                 paths.dedup();
@@ -468,6 +504,24 @@ impl ResourceIndex for ArchiveIndex {
     }
 }
 
+/// `info.path` up to its first NUL byte.
+fn path_slice(info: &ResourceInfo) -> &[u8] {
+    let end = info
+        .path
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(PATH_SIZE);
+    &info.path[..end]
+}
+
+/// `info`'s ASCII-lowercased path up to its first NUL byte, in one allocation.
+fn lower_path(info: &ResourceInfo) -> String {
+    path_slice(info)
+        .iter()
+        .map(|&byte| char::from(byte.to_ascii_lowercase()))
+        .collect()
+}
+
 /// `names`' archives, sorted, and their loose files.
 fn split(names: &[SourceName]) -> (Vec<SourceName>, Vec<String>) {
     let mut archives = Vec::new();
@@ -478,7 +532,9 @@ fn split(names: &[SourceName]) -> (Vec<SourceName>, Vec<String>) {
             SourceName::Loose(path) => loose.push(path.clone()),
         }
     }
-    archives.sort();
+    if !archives.is_sorted() {
+        archives.sort();
+    }
     (archives, loose)
 }
 
