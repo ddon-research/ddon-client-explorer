@@ -19,7 +19,8 @@ mod verify;
 mod zlib;
 
 pub use archive::{
-    Archive, Ciphering, DATA_ALIGNMENT, Entry, EntryName, IdList, ResourceArchive, STORED_ALIGNMENT,
+    Archive, Ciphering, DATA_ALIGNMENT, Entry, EntryName, IdList, RecompressScratch,
+    ResourceArchive, STORED_ALIGNMENT,
 };
 pub use cipher::{BLOCK_SIZE, Cipher, Direction};
 pub use format::{
@@ -27,7 +28,10 @@ pub use format::{
     ResourceInfo,
 };
 pub use table::{ArchiveTable, entry_content};
-pub use verify::{ArchiveCheck, EntryFailure, Recompression, RoundTrip, check};
+pub use verify::{
+    ArchiveCheck, CheckedContainer, EntryCheck, EntryFailure, Recompression, RoundTrip, check,
+    check_container, check_entry_with,
+};
 pub use zlib::{Inflated, LEVEL6_HEADER, deflate, inflate};
 
 /// Why an archive could not be read, written or inflated.

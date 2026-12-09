@@ -405,8 +405,7 @@ pub fn sidecar_class(sidecar: &[u8]) -> Result<Option<String>, FontError> {
         .map_err(|error| FontError::Sidecar(error.to_string()))
 }
 
-/// A font page as RGBA, its coverage in alpha over white where its format holds it in luma,
-/// with the glyphs it holds.
+/// A font page as RGBA, with the glyphs it holds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FontPage {
     /// The page's texture file name, as the font names it.

@@ -1,24 +1,36 @@
-//! The window drawn: the menu, the docked tree and content tabs, the status bar and the
-//! command palette. Every input widget carries an accessible name.
+//! The window drawn: the menu bar, toolbar, docked tree and content tabs, status bar, command
+//! palette and shortcuts help. Every input widget carries an accessible name.
 
-use crate::client::BuildShown;
-use crate::content::{self, Dependency};
 use crate::objects_view;
 use crate::pick;
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
 use crate::tabs::{self, Family};
 use crate::tree::Row;
+use crate::ux::{
+    self, Debounce, ErrorBanner, Look3dSettings, Settings, Severity, ShortcutsHelp, ThemeMode,
+    View2dSettings, WgpuBackend, WindowGeometry, views,
+};
 use crate::view2d::{self, Upload};
 use crate::view3d::{self, Drawing};
 use crate::viewsound;
-use eframe::egui::{self, ScrollArea, TextEdit, Ui};
-use egui_dock::{DockArea, DockState, NodeIndex, TabViewer};
+use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
+use egui_dock::{DockArea, DockState, TabViewer};
 use launcher::PaletteShown;
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 mod launcher;
 
+/// Default search debounce in seconds when no custom delay is configured.
+const DEFAULT_DEBOUNCE_SECS: f64 = 0.01;
+
+/// UI scale presets offered in the View menu.
+const SCALE_PRESETS: [(f32, &str); 4] =
+    [(0.75, "75%"), (1.0, "100%"), (1.25, "125%"), (1.5, "150%")];
+
 /// A pane of the dock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Pane {
     /// The resource tree and its filters.
     Tree,
@@ -58,7 +70,7 @@ impl Pane {
 }
 
 /// What the window asks of the composition root.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     /// Pick a client folder and open it.
     OpenFolder,
@@ -66,6 +78,8 @@ pub enum Request {
     OpenArchive,
     /// Pick a translation's CSV and name the Text tab's messages with it.
     OpenTranslation,
+    /// Open a known path (for example from Recent clients).
+    OpenPath(String),
 }
 
 /// The window.
@@ -73,6 +87,8 @@ pub struct Explorer {
     dock: DockState<Pane>,
     /// What the window holds.
     pub state: State,
+    /// Persisted window preferences and recent clients.
+    pub settings: Settings,
     palette: Option<PaletteShown>,
     request: Option<Request>,
     upload: Upload,
@@ -84,6 +100,12 @@ pub struct Explorer {
     stage_drawn: Option<u32>,
     /// Whether the Tree's Search field takes the cursor in the next frame.
     find_path: bool,
+    /// Whether the keyboard shortcuts cheat sheet window is open.
+    pub show_shortcuts_help: bool,
+    search_debounce: Debounce,
+    theme_applied: Option<ThemeMode>,
+    scale_applied: Option<f32>,
+    last_opened_name: Option<String>,
 }
 
 impl Explorer {
@@ -93,20 +115,32 @@ impl Explorer {
     ///
     /// The archives' cipher does not key.
     pub fn new(spawn: Spawn, repaint: Repaint) -> Result<Self, String> {
-        let mut dock = DockState::new(vec![
-            Pane::Text,
-            Pane::Picture,
-            Pane::Model,
-            Pane::Sound,
-            Pane::Fields,
-            Pane::Hex,
-            Pane::Dependencies,
-        ]);
-        let surface = dock.main_surface_mut();
-        surface.split_left(NodeIndex::root(), 0.35, vec![Pane::Tree, Pane::Objects]);
+        Self::with_settings(spawn, repaint, Settings::default())
+    }
+
+    /// The window initialized from persisted `settings`.
+    ///
+    /// # Errors
+    ///
+    /// The archives' cipher does not key.
+    pub fn with_settings(
+        spawn: Spawn,
+        repaint: Repaint,
+        mut settings: Settings,
+    ) -> Result<Self, String> {
+        settings.clamp();
+        let dock = settings
+            .dock
+            .as_ref()
+            .map_or_else(tabs::default_dock, ux::restore_dock);
+        let mut state = State::new(spawn, repaint)?;
+        state.open_folders.clone_from(&settings.open_folders);
+        settings.view_2d.apply_to(&mut state.view);
+        state.look = settings.look_3d.to_look();
         Ok(Self {
             dock,
-            state: State::new(spawn, repaint)?,
+            state,
+            settings,
             palette: None,
             request: None,
             upload: Upload::default(),
@@ -114,7 +148,50 @@ impl Explorer {
             tabs_for: None,
             stage_drawn: None,
             find_path: false,
+            show_shortcuts_help: false,
+            search_debounce: Debounce::new(DEFAULT_DEBOUNCE_SECS),
+            theme_applied: None,
+            scale_applied: None,
+            last_opened_name: None,
         })
+    }
+
+    /// Sets the tree search debounce delay in seconds.
+    pub const fn set_search_debounce(&mut self, delay_secs: f64) {
+        self.search_debounce.set_delay(delay_secs);
+    }
+
+    /// Captures the live window, dock and viewer state into a serializable [`Settings`].
+    pub fn snapshot_settings(&self, window: Option<WindowGeometry>) -> Settings {
+        let mut out = self.settings.clone();
+        if let Some(geometry) = window {
+            out.window = geometry;
+        }
+        out.dock = ux::capture_dock(&self.dock);
+        out.open_folders.clone_from(&self.state.open_folders);
+        out.view_2d = View2dSettings::from_view(&self.state.view);
+        out.look_3d = Look3dSettings::from_look(self.state.look);
+        if let Translating::Loaded { name, .. } = &self.state.translating {
+            out.last_translation = Some(name.clone());
+        }
+        out.clamp();
+        out
+    }
+
+    /// Restores the default dock split and tab arrangement.
+    pub fn reset_layout(&mut self) {
+        self.dock = tabs::default_dock();
+        self.tabs_for = None;
+    }
+
+    /// Shared access to the dock layout.
+    pub const fn dock(&self) -> &DockState<Pane> {
+        &self.dock
+    }
+
+    /// Mutable access to the dock layout.
+    pub const fn dock_mut(&mut self) -> &mut DockState<Pane> {
+        &mut self.dock
     }
 
     /// Draws the 3D tab with the window's graphics device, where it has one.
@@ -136,17 +213,80 @@ impl Explorer {
     }
 
     /// What the window asks of the composition root since the last call.
-    pub const fn take_request(&mut self) -> Option<Request> {
+    pub fn take_request(&mut self) -> Option<Request> {
         self.request.take()
     }
 
     /// Draws one frame into `ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.apply_appearance(ui.ctx());
         self.state.receive();
+        self.note_opened_client();
+        self.poll_search_debounce(ui);
         self.shortcuts(ui);
-        egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
-        egui::Panel::bottom("status").show(ui, |ui| status(&mut self.state, ui));
+        egui::Panel::top("menu").show(ui, |ui| self.top_bar(ui));
+        egui::Panel::bottom("status")
+            .show(ui, |ui| views::status(&mut self.state, &self.drawing, ui));
         self.palette_window(ui);
+        ShortcutsHelp::show(ui.ctx(), &mut self.show_shortcuts_help);
+        self.sync_tabs();
+        let tree_keys = self.palette.is_none() && !self.show_shortcuts_help;
+        let mut viewer = Viewer {
+            state: &mut self.state,
+            upload: &mut self.upload,
+            drawing: &self.drawing,
+            find_path: &mut self.find_path,
+            search_debounce: &mut self.search_debounce,
+            tree_keys,
+        };
+        DockArea::new(&mut self.dock)
+            .show_close_buttons(false)
+            .show_add_buttons(false)
+            .show_leaf_close_all_buttons(false)
+            .show_leaf_collapse_buttons(false)
+            .show_inside(ui, &mut viewer);
+    }
+
+    fn apply_appearance(&mut self, ctx: &egui::Context) {
+        if self.theme_applied != Some(self.settings.theme) {
+            if self.theme_applied.is_some() || self.settings.theme != ThemeMode::System {
+                ctx.set_theme(self.settings.theme.preference());
+            }
+            self.theme_applied = Some(self.settings.theme);
+        }
+        if self.scale_applied != Some(self.settings.ui_scale) {
+            if (ctx.zoom_factor() - self.settings.ui_scale).abs() > f32::EPSILON {
+                ctx.set_zoom_factor(self.settings.ui_scale);
+            }
+            self.scale_applied = Some(self.settings.ui_scale);
+        }
+    }
+
+    fn note_opened_client(&mut self) {
+        if let Opening::Open(name) = &self.state.opening
+            && self.last_opened_name.as_deref() != Some(name.as_str())
+        {
+            self.settings.remember_client(name);
+            self.last_opened_name = Some(name.clone());
+        }
+    }
+
+    fn poll_search_debounce(&mut self, ui: &Ui) {
+        let now = ui.input(|input| input.time);
+        if self.search_debounce.poll(now) {
+            self.state.lay_out();
+            ui.ctx().request_repaint();
+        } else if let Some(remaining) = self.search_debounce.remaining(now) {
+            if self.search_debounce.delay() <= 0.02 {
+                ui.ctx().request_repaint();
+            } else {
+                ui.ctx()
+                    .request_repaint_after(Duration::from_secs_f64(remaining));
+            }
+        }
+    }
+
+    fn sync_tabs(&mut self) {
         let family = if self.state.game.stage_shown().is_some() {
             Some(Family::Mesh)
         } else {
@@ -167,22 +307,139 @@ impl Explorer {
             }
         }
         self.stage_drawn = stage;
-        let mut viewer = Viewer {
-            state: &mut self.state,
-            upload: &mut self.upload,
-            drawing: &self.drawing,
-            find_path: &mut self.find_path,
-        };
-        DockArea::new(&mut self.dock)
-            .show_close_buttons(false)
-            .show_add_buttons(false)
-            .show_leaf_close_all_buttons(false)
-            .show_leaf_collapse_buttons(false)
-            .show_inside(ui, &mut viewer);
     }
 
-    fn menu(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+    fn top_bar(&mut self, ui: &mut Ui) {
+        egui::MenuBar::new().ui(ui, |ui| {
+            self.file_menu(ui);
+            self.view_menu(ui);
+            self.help_menu(ui);
+        });
+        ui.separator();
+        self.toolbar(ui);
+        if let Some(why) = self.state.cache_warning.clone()
+            && ErrorBanner::show_dismissible(
+                ui,
+                Severity::Warning,
+                &format!("Cache not written: {why}"),
+            )
+        {
+            self.state.cache_warning = None;
+        }
+    }
+
+    fn file_menu(&mut self, ui: &mut Ui) {
+        ui.menu_button("File", |ui| {
+            if ui.button("Open client folder...").clicked() {
+                self.request = Some(Request::OpenFolder);
+                ui.close();
+            }
+            if ui.button("Open archive...").clicked() {
+                self.request = Some(Request::OpenArchive);
+                ui.close();
+            }
+            if ui.button("Open translation...").clicked() {
+                self.request = Some(Request::OpenTranslation);
+                ui.close();
+            }
+            ui.separator();
+            ui.menu_button("Recent clients", |ui| {
+                if self.settings.recent_clients.is_empty() {
+                    ui.label("No recent clients");
+                } else {
+                    let recent = self.settings.recent_clients.clone();
+                    for path in recent {
+                        if ui.button(&path).clicked() {
+                            self.request = Some(Request::OpenPath(path));
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("Clear recent clients").clicked() {
+                        self.settings.recent_clients.clear();
+                        ui.close();
+                    }
+                }
+            });
+            ui.separator();
+            if ui.button("Rescan client folder").clicked() {
+                self.state.rescan();
+                ui.close();
+            }
+        });
+    }
+
+    fn view_menu(&mut self, ui: &mut Ui) {
+        ui.menu_button("View", |ui| {
+            ui.label("Theme");
+            for mode in ThemeMode::ALL {
+                if ui
+                    .selectable_label(self.settings.theme == mode, mode.label())
+                    .clicked()
+                {
+                    self.settings.theme = mode;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            ui.label("UI scale");
+            ui.horizontal(|ui| {
+                for (scale, label) in SCALE_PRESETS {
+                    let active = (self.settings.ui_scale - scale).abs() < 0.01;
+                    if ui.selectable_label(active, label).clicked() {
+                        self.settings.ui_scale = scale;
+                        ui.close();
+                    }
+                }
+            });
+            ui.separator();
+            ui.label("Graphics backend (next launch)");
+            for backend in WgpuBackend::ALL {
+                if ui
+                    .selectable_label(self.settings.wgpu_backend == backend, backend.label())
+                    .clicked()
+                {
+                    self.settings.wgpu_backend = backend;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui.button("Reset layout").clicked() {
+                self.reset_layout();
+                ui.close();
+            }
+        });
+    }
+
+    fn help_menu(&mut self, ui: &mut Ui) {
+        ui.menu_button("Help", |ui| {
+            if ui.button("Keyboard shortcuts").clicked() {
+                self.show_shortcuts_help = true;
+                ui.close();
+            }
+        });
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(self.state.history.can_back(), egui::Button::new("Back"))
+                .on_hover_text("Previous selection (Alt+Left)")
+                .clicked()
+            {
+                self.state.select_back();
+            }
+            if ui
+                .add_enabled(
+                    self.state.history.can_forward(),
+                    egui::Button::new("Forward"),
+                )
+                .on_hover_text("Next selection (Alt+Right)")
+                .clicked()
+            {
+                self.state.select_forward();
+            }
+            ui.separator();
             if ui.button("Open client folder").clicked() {
                 self.request = Some(Request::OpenFolder);
             }
@@ -196,45 +453,22 @@ impl Explorer {
                 self.show_palette();
             }
             match &self.state.opening {
-                Opening::Nothing => ui.label("No client open"),
-                Opening::Indexing(name) => ui.label(format!("Indexing {name}")),
-                Opening::Open(name) => ui.label(name.as_str()),
-                Opening::Failed(why) => ui.label(format!("Not opened: {why}")),
-            };
+                Opening::Nothing => {
+                    ui.label("No client open");
+                }
+                Opening::Indexing(name) => {
+                    ui.spinner();
+                    ui.label(format!("Indexing {name}"));
+                }
+                Opening::Open(name) => {
+                    ui.label(name.as_str());
+                }
+                Opening::Failed(why) => {
+                    ErrorBanner::show(ui, Severity::Error, &format!("Not opened: {why}"));
+                }
+            }
         });
     }
-}
-
-/// The status bar: the build, the counts and the cache.
-fn status(state: &mut State, ui: &mut Ui) {
-    ui.horizontal(|ui| {
-        ui.label(state.build.to_string());
-        if let BuildShown::Absent(name) = &mut state.build {
-            ui.label("Build name");
-            ui.add(TextEdit::singleline(name).desired_width(120.0))
-                .accessible_name("Build name");
-        }
-        if let Some(records) = &state.records {
-            ui.separator();
-            ui.label(format!(
-                "{} records in {} archives",
-                records.index.records(),
-                records.index.archives().len()
-            ));
-        }
-        if let Some(cache) = &state.cache {
-            ui.separator();
-            ui.label(cache.to_string());
-        }
-        if state.rescanning {
-            ui.separator();
-            ui.label("rescanning");
-        }
-        if !matches!(state.translating, Translating::None) {
-            ui.separator();
-            ui.label(state.translating.to_string());
-        }
-    });
 }
 
 /// Draws the panes over the state.
@@ -243,6 +477,8 @@ struct Viewer<'a> {
     upload: &'a mut Upload,
     drawing: &'a Drawing,
     find_path: &'a mut bool,
+    search_debounce: &'a mut Debounce,
+    tree_keys: bool,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -258,20 +494,32 @@ impl TabViewer for Viewer<'_> {
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Pane) {
         match tab {
-            Pane::Tree => tree(self.state, self.find_path, ui),
+            Pane::Tree => tree_pane(
+                self.state,
+                self.find_path,
+                self.search_debounce,
+                self.tree_keys,
+                ui,
+            ),
             Pane::Objects => objects_view::tab(self.state, ui),
-            Pane::Text => text(self.state, ui),
+            Pane::Text => views::text(self.state, ui),
             Pane::Picture => view2d::tab(self.state, self.upload, ui),
             Pane::Model => view3d::tab(self.state, self.drawing, ui),
             Pane::Sound => viewsound::tab(self.state, ui),
-            Pane::Fields => fields(self.state, ui),
-            Pane::Hex => hex(self.state, ui),
-            Pane::Dependencies => dependencies(self.state, ui),
+            Pane::Fields => views::fields(self.state, ui),
+            Pane::Hex => views::hex(self.state, ui),
+            Pane::Dependencies => views::dependencies(self.state, ui),
         }
     }
 }
 
-fn tree(state: &mut State, find_path: &mut bool, ui: &mut Ui) {
+fn tree_pane(
+    state: &mut State,
+    find_path: &mut bool,
+    search_debounce: &mut Debounce,
+    tree_keys: bool,
+    ui: &mut Ui,
+) {
     if let Opening::Indexing(name) = &state.opening {
         ui.horizontal(|ui| {
             ui.spinner();
@@ -279,9 +527,9 @@ fn tree(state: &mut State, find_path: &mut bool, ui: &mut Ui) {
         });
         return;
     }
-    let mut changed = filters(state, find_path, ui);
+    let mut changed = filters(state, find_path, search_debounce, ui);
     if let Some(why) = &state.filter_error {
-        ui.label(format!("Glob refused: {why}"));
+        ErrorBanner::show(ui, Severity::Error, &format!("Glob refused: {why}"));
     }
     if !state.tree.skipped.is_empty() {
         let skipped: Vec<String> = state
@@ -297,42 +545,21 @@ fn tree(state: &mut State, find_path: &mut bool, ui: &mut Ui) {
         state.matching.len(),
         state.tree.entries.len()
     ));
-    let height = ui.text_style_height(&egui::TextStyle::Body);
-    let mut toggled = None;
-    let mut chosen = None;
-    let selected = state
-        .selected
-        .as_ref()
-        .map(|selected| selected.entry.held.clone());
-    ScrollArea::vertical().auto_shrink(false).show_rows(
-        ui,
-        height,
-        state.rows.len(),
-        |ui, range| {
-            for row in &state.rows[range] {
-                match row {
-                    Row::Folder { path, depth, open } => {
-                        let name = path.rsplit('\\').next().unwrap_or(path);
-                        let mark = if *open { "v" } else { ">" };
-                        let label = format!("{}{mark} {name}", "  ".repeat(*depth));
-                        if ui.selectable_label(false, label).clicked() {
-                            toggled = Some(path.clone());
-                        }
-                    }
-                    Row::Entry { entry, depth } => {
-                        let Some(found) = state.tree.entries.get(*entry) else {
-                            continue;
-                        };
-                        let label = format!("{}{}", "  ".repeat(*depth), found.name());
-                        let is_selected = selected.as_ref() == Some(&found.held);
-                        if ui.selectable_label(is_selected, label).clicked() {
-                            chosen = Some(*entry);
-                        }
-                    }
-                }
-            }
-        },
-    );
+    let outcome = if tree_keys && !ui.ctx().text_edit_focused() {
+        views::handle_tree_keys(state, ui)
+    } else {
+        views::TreeKeyOutcome {
+            moved: false,
+            toggled: None,
+            chosen: None,
+        }
+    };
+    let mut toggled = outcome.toggled;
+    let mut chosen = outcome.chosen;
+    let clicked_row = tree_rows(state, outcome.moved, &mut toggled, &mut chosen, ui);
+    if let Some(row_index) = clicked_row {
+        state.view_state.tree_cursor = Some(row_index);
+    }
     if let Some(path) = toggled {
         state.toggle(&path);
         changed = false;
@@ -345,9 +572,74 @@ fn tree(state: &mut State, find_path: &mut bool, ui: &mut Ui) {
     }
 }
 
-/// The four filters; whether one changed. The Search field takes the cursor where
-/// `find_path` asks it to.
-fn filters(state: &mut State, find_path: &mut bool, ui: &mut Ui) -> bool {
+fn tree_rows(
+    state: &State,
+    cursor_moved: bool,
+    toggled: &mut Option<String>,
+    chosen: &mut Option<usize>,
+    ui: &mut Ui,
+) -> Option<usize> {
+    let height = ui.text_style_height(&egui::TextStyle::Body);
+    let selected = state
+        .selected
+        .as_ref()
+        .map(|selected| selected.entry.held.clone());
+    let cursor = state.view_state.tree_cursor;
+    let mut clicked_row = None;
+    ScrollArea::vertical().auto_shrink(false).show_rows(
+        ui,
+        height,
+        state.rows.len(),
+        |ui, range| {
+            for row_index in range {
+                let Some(row) = state.rows.get(row_index) else {
+                    continue;
+                };
+                let is_cursor = cursor == Some(row_index);
+                match row {
+                    Row::Folder { path, depth, open } => {
+                        let name = path.rsplit('\\').next().unwrap_or(path);
+                        let mark = if *open { "v" } else { ">" };
+                        let label = format!("{}{mark} {name}", "  ".repeat(*depth));
+                        let response = ui.selectable_label(is_cursor, label);
+                        if cursor_moved && is_cursor {
+                            response.scroll_to_me(None);
+                        }
+                        if response.clicked() {
+                            clicked_row = Some(row_index);
+                            *toggled = Some(path.clone());
+                        }
+                    }
+                    Row::Entry { entry, depth } => {
+                        let Some(found) = state.tree.entries.get(*entry) else {
+                            continue;
+                        };
+                        let label = format!("{}{}", "  ".repeat(*depth), found.name());
+                        let is_selected = is_cursor || selected.as_ref() == Some(&found.held);
+                        let response = ui.selectable_label(is_selected, label);
+                        if cursor_moved && is_cursor {
+                            response.scroll_to_me(None);
+                        }
+                        if response.clicked() {
+                            clicked_row = Some(row_index);
+                            *chosen = Some(*entry);
+                        }
+                    }
+                }
+            }
+        },
+    );
+    clicked_row
+}
+
+/// The four filters; whether one changed immediately. Search edits are debounced via
+/// `search_debounce`, with an inline clear button and immediate flush on Enter.
+fn filters(
+    state: &mut State,
+    find_path: &mut bool,
+    search_debounce: &mut Debounce,
+    ui: &mut Ui,
+) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         let shown = state.filter.class.as_deref().unwrap_or("any");
@@ -377,144 +669,25 @@ fn filters(state: &mut State, find_path: &mut bool, ui: &mut Ui) -> bool {
             search.request_focus();
             *find_path = false;
         }
-        changed |= search.changed();
+        if search.changed() {
+            if search_debounce.delay() == 0.0 {
+                changed = true;
+            } else {
+                search_debounce.edit(ui.input(|input| input.time));
+                ui.ctx().request_repaint();
+            }
+        }
+        if search.has_focus() && ui.input(|input| input.key_pressed(Key::Enter)) {
+            search_debounce.cancel();
+            changed = true;
+        }
+        if !state.filter.text.is_empty()
+            && ui.small_button("×").on_hover_text("Clear search").clicked()
+        {
+            state.filter.text.clear();
+            search_debounce.cancel();
+            changed = true;
+        }
     });
     changed
-}
-
-fn nothing_selected(ui: &mut Ui) {
-    ui.label("No record selected");
-}
-
-fn text(state: &mut State, ui: &mut Ui) {
-    if state.selected.is_none() {
-        nothing_selected(ui);
-        return;
-    }
-    state.want_text();
-    match &state.text {
-        None => {
-            ui.spinner();
-        }
-        Some(Ok(text)) => {
-            if ui.button("Copy text").clicked() {
-                ui.ctx().copy_text(text.clone());
-            }
-            ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-                ui.monospace(text.as_str());
-            });
-        }
-        Some(Err(why)) => {
-            ui.label(format!("Refused: {why}"));
-        }
-    }
-}
-
-fn fields(state: &State, ui: &mut Ui) {
-    let Some(selected) = &state.selected else {
-        nothing_selected(ui);
-        return;
-    };
-    let rows = content::fields(selected);
-    ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-        egui::Grid::new("fields").striped(true).show(ui, |ui| {
-            for heading in ["record", "field", "kind", "offset", "width"] {
-                ui.strong(heading);
-            }
-            ui.end_row();
-            for row in rows {
-                ui.label(row.record);
-                ui.label(row.name);
-                ui.label(row.kind);
-                ui.label(row.offset.map_or_else(String::new, |at| at.to_string()));
-                ui.label(
-                    row.width
-                        .map_or_else(String::new, |width| width.to_string()),
-                );
-                ui.end_row();
-            }
-        });
-    });
-}
-
-fn hex(state: &mut State, ui: &mut Ui) {
-    let Some(selected) = &state.selected else {
-        nothing_selected(ui);
-        return;
-    };
-    let bytes = match &selected.bytes {
-        Ok(bytes) => bytes.clone(),
-        Err(why) => {
-            ui.label(format!("Not read: {why}"));
-            return;
-        }
-    };
-    let pages = content::pages(bytes.len()).max(1);
-    ui.label(format!(
-        "{} stored bytes, {} decoded bytes in {}",
-        selected.stored(),
-        bytes.len(),
-        selected.archive
-    ));
-    ui.horizontal(|ui| {
-        if ui.button("Previous page").clicked() {
-            state.hex_page = state.hex_page.saturating_sub(1);
-        }
-        ui.label(format!("page {} of {pages}", state.hex_page + 1));
-        if ui.button("Next page").clicked() && state.hex_page + 1 < pages {
-            state.hex_page += 1;
-        }
-    });
-    ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-        ui.monospace(content::hex_page(&bytes, state.hex_page));
-    });
-}
-
-fn dependencies(state: &mut State, ui: &mut Ui) {
-    let Some(root) = &state.dependencies else {
-        nothing_selected(ui);
-        return;
-    };
-    let mut expand = None;
-    ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-        dependency(root, &mut Vec::new(), &mut expand, ui);
-    });
-    if let Some(path) = expand {
-        state.expand(&path);
-    }
-}
-
-fn dependency(
-    node: &Dependency,
-    path: &mut Vec<usize>,
-    expand: &mut Option<Vec<usize>>,
-    ui: &mut Ui,
-) {
-    let line = format!(
-        "{} {} [{:?}] {}",
-        node.edge(),
-        node.node.key,
-        node.status(),
-        node.completeness()
-    );
-    match &node.children {
-        None => {
-            if ui.button(format!("+ {line}")).clicked() {
-                *expand = Some(path.clone());
-            }
-        }
-        Some(Err(why)) => {
-            ui.label(format!("{line}: {why}"));
-        }
-        Some(Ok(children)) => {
-            ui.label(line);
-            ui.indent(path.clone(), |ui| {
-                for (at, child) in children.iter().enumerate() {
-                    path.push(at);
-                    dependency(child, path, expand, ui);
-                    path.pop();
-                }
-            });
-        }
-    }
 }

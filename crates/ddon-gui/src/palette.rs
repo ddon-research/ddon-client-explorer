@@ -471,9 +471,9 @@ where
 /// query's text, the name's length, and the name in lower case.
 type Rank = (usize, bool, usize, String);
 
-/// The lines whose name holds the query's text in any case, as its mode lists them: the
-/// recent first, then those beginning with the text, then the shorter names, then by name; at
-/// most `limit` of them.
+/// The lines whose name holds every whitespace-separated term of the query's text in any
+/// case, as its mode lists them: the recent first, then those beginning with the first term,
+/// then the shorter names, then by name; at most `limit` of them.
 pub fn matches<O, P>(
     query: &str,
     selection: &Selection<'_>,
@@ -487,13 +487,16 @@ where
 {
     let (mode, text) = mode(query);
     let text = text.to_lowercase();
+    let terms: Vec<&str> = text.split_whitespace().collect();
+    let first = terms.first().copied();
     let mut ranked: Vec<(Rank, Item, String)> = Vec::new();
     let mut rank = |name: &str, item: Item| {
         let lower = name.to_lowercase();
-        if lower.contains(&text) {
+        if terms.iter().all(|term| lower.contains(term)) {
+            let starts = first.is_none_or(|head| lower.starts_with(head));
             let key = (
                 recent.place(item).unwrap_or(usize::MAX),
-                !lower.starts_with(&text),
+                !starts,
                 lower.len(),
                 lower,
             );

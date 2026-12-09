@@ -1,5 +1,5 @@
-//! `sound <in…> --to wav|flac --out <dir>`: the client's sound waves as WAV or FLAC; `sound
-//! import` writes one back ([`import`]).|flac --out <dir>`: the client's sound waves as WAV or FLAC. An input
+//! `sound <in…> --to wav|flac --out <dir>`: the client's sound waves as WAV or FLAC;
+//! `sound import` writes one back ([`import`]). An input
 //! folder is walked for its `.xsew` and `.sngw` files, which keep their relative paths under
 //! `<out>`; two inputs whose outputs would be the same file are both refused.
 //!

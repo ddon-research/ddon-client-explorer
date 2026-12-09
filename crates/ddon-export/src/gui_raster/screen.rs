@@ -28,8 +28,7 @@ pub struct Rendered {
 }
 
 /// The images, fonts and message packages a screen's tree resolves: each `TEXTURE` record's
-/// image, each `FONT` record's font with its pages' images (a page whose format holds its
-/// coverage in luma as white with that coverage in alpha), and each `MESSAGE` record's
+/// image, each `FONT` record's font with its pages' images, and each `MESSAGE` record's
 /// package; and why each other did not resolve or read.
 #[derive(Clone, Debug, Default)]
 pub struct Sources {
@@ -180,8 +179,7 @@ fn font(resolver: &Resolver<'_>, node: &Node, id: u32, sources: &mut Sources) {
             font: id,
             page: index,
         };
-        let image = texture_image(resolver, &child.key, Coverage::Alpha)
-            .or_else(|_| texture_image(resolver, &child.key, Coverage::Colour));
+        let image = texture_image(resolver, &child.key, Coverage::Colour);
         match image {
             Ok(image) => {
                 let slot = usize::try_from(index).unwrap_or(usize::MAX);

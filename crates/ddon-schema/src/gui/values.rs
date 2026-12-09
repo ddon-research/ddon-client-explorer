@@ -4,7 +4,7 @@
 //! as their two alignments.
 //!
 //! The pools are derived: the writer places each parameter's run, the initial parameters'
-//! first and then the animated parameters', a value a key ([`Pools`]). The 8-bit pool gives
+//! first and then the animated parameters', a value a key (`Pools`). The 8-bit pool gives
 //! every run its own place; the 32-bit and 128-bit pools give a run equal to one placed before
 //! it that one's place, and an empty run the pool's end. Each pool is then filled with zeros
 //! to a multiple of 16 bytes. Every one of the client's 484 files gives its pools and every

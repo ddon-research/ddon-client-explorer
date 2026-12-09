@@ -17,6 +17,7 @@ use super::table::{self, ID_SIZE};
 use super::zlib::{self, Inflated};
 use super::{ContainerError, slice_at};
 use binrw::BinWrite;
+use std::fmt;
 use std::io::Cursor;
 
 /// Where a rebuilt archive's data starts: the first multiple of this past the records.
@@ -374,9 +375,24 @@ impl Entry {
     /// Whether `content`, compressed the client's way ([`Entry::set_content`]), gives the
     /// entry's stored bytes back.
     pub fn recompresses_to_stored(&self, content: &[u8]) -> bool {
-        let mut stream = zlib::deflate(content);
-        stream.resize(stream.len().next_multiple_of(STORED_ALIGNMENT), 0);
-        stream == self.stored && to_usize(self.info.size.orgsize()) == content.len()
+        self.recompresses_to_stored_with(content, &mut RecompressScratch::new())
+    }
+
+    /// Whether `content`, compressed the client's way ([`Entry::set_content`]) using `scratch`
+    /// to avoid reallocating the compressor's workspace, gives the entry's stored bytes back.
+    pub fn recompresses_to_stored_with(
+        &self,
+        content: &[u8],
+        scratch: &mut RecompressScratch,
+    ) -> bool {
+        if to_usize(self.info.size.orgsize()) != content.len() {
+            return false;
+        }
+        zlib::deflate_with_into(content, &mut scratch.deflater, &mut scratch.stream);
+        scratch
+            .stream
+            .resize(scratch.stream.len().next_multiple_of(STORED_ALIGNMENT), 0);
+        scratch.stream == self.stored
     }
 
     /// An entry of `name` with no content yet.
@@ -452,6 +468,27 @@ impl Entry {
     fn range(&self) -> (usize, usize) {
         let start = to_usize(self.info.offset);
         (start, start + self.stored.len())
+    }
+}
+
+/// Reusable workspace for [`Entry::recompresses_to_stored_with`] and
+/// [`check_entry_with`](super::check_entry_with).
+#[derive(Default)]
+pub struct RecompressScratch {
+    deflater: ddon_deflate::Deflater,
+    stream: Vec<u8>,
+}
+
+impl RecompressScratch {
+    /// An empty workspace, ready for repeated recompression checks.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl fmt::Debug for RecompressScratch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RecompressScratch").finish_non_exhaustive()
     }
 }
 

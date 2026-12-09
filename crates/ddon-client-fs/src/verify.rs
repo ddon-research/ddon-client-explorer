@@ -10,11 +10,11 @@
 //! ([`EntryCensus`]). The last line is the [`Lead`]: the classes read of those with files or
 //! entries, the classes writing back and the files kept whole.
 
-mod entries;
+pub(crate) mod entries;
 
 pub use entries::{Entries, EntryCensus, UnreadEntries, XfsReadable};
 
-use crate::{ARCHIVE_EXTENSION, ArchiveReport, verify_archives};
+use crate::{ARCHIVE_EXTENSION, ArchiveReport};
 use ddon_client::Layout;
 use ddon_client::catalog::{self, ClassInfo, Kind};
 use ddon_client::container::ContainerError;
@@ -274,7 +274,7 @@ impl Report {
 }
 
 /// What happened to one file.
-enum Outcome {
+pub(crate) enum Outcome {
     Identical,
     Differs(usize),
     Refused(String),
@@ -282,7 +282,7 @@ enum Outcome {
 
 /// What a file's model keeps as bytes.
 #[derive(Clone, Copy)]
-struct Kept {
+pub(crate) struct Kept {
     /// The whole file, its version having no layout.
     carried: bool,
 }
@@ -303,6 +303,24 @@ pub fn report(
     entries: Entries,
     files: &Files,
 ) -> Result<Report, VerifyError> {
+    report_with_sizes(rom, layout, recompression, entries, files, |path| {
+        (files.read)(path).and_then(|bytes| u64::try_from(bytes.len()).map_err(io::Error::other))
+    })
+}
+
+/// Like [`report`], measuring unread file sizes with `size` instead of reading their bytes
+/// through `files.read`.
+pub fn report_with_sizes<S>(
+    rom: &Path,
+    layout: Layout,
+    recompression: Recompression,
+    entries: Entries,
+    files: &Files,
+    size: S,
+) -> Result<Report, VerifyError>
+where
+    S: Fn(&Path) -> io::Result<u64> + Sync,
+{
     let paths = (files.walk)(rom).map_err(VerifyError::Input)?;
     let mut archives: Vec<PathBuf> = paths
         .iter()
@@ -315,25 +333,53 @@ pub fn report(
     archives.sort();
     let cipher = Cipher::pc().map_err(VerifyError::Container)?;
     let read = |archive: &Path| (files.read)(&rom.join(archive));
+    let unread = unread_extensions(&paths, &size);
+    let classes = classes(rom, paths, layout, files);
+    let (archives, entries) = crate::archives::verify_archives_with_entries(
+        &archives,
+        read,
+        &cipher,
+        recompression,
+        entries,
+    );
     Ok(Report {
-        unread: unread_extensions(&paths, files),
-        classes: classes(rom, paths, layout, files),
-        archives: verify_archives(&archives, read, &cipher, recompression),
-        entries: match entries {
-            Entries::Skip => None,
-            Entries::ReadByClass => Some(entries::census(rom, &archives, &cipher, files)),
-        },
+        classes,
+        unread,
+        archives,
+        entries,
+    })
+}
+
+/// Like [`report`], reading files and their sizes from the real file system so unread files
+/// are measured with [`std::fs::metadata`] instead of read into memory.
+pub fn report_fs(
+    rom: &Path,
+    layout: Layout,
+    recompression: Recompression,
+    entries: Entries,
+) -> Result<Report, VerifyError> {
+    let files = Files {
+        walk: crate::walk,
+        read: |path| std::fs::read(path),
+    };
+    report_with_sizes(rom, layout, recompression, entries, &files, |path| {
+        std::fs::metadata(path).map(|meta| meta.len())
     })
 }
 
 /// The files under `rom` whose class has no reader, one line per extension, by extension.
 pub fn unread(rom: &Path, files: &Files) -> io::Result<Vec<UnreadExtension>> {
     let paths = (files.walk)(rom)?;
-    Ok(unread_extensions(&paths, files))
+    Ok(unread_extensions(&paths, &|path| {
+        (files.read)(path).and_then(|bytes| u64::try_from(bytes.len()).map_err(io::Error::other))
+    }))
 }
 
-fn unread_extensions(paths: &[PathBuf], files: &Files) -> Vec<UnreadExtension> {
-    // The files are read in parallel for their sizes, which keep the paths' order.
+fn unread_extensions<S>(paths: &[PathBuf], size_of: &S) -> Vec<UnreadExtension>
+where
+    S: Fn(&Path) -> io::Result<u64> + Sync,
+{
+    // The files are sized in parallel, keeping the paths' order.
     let sized: Vec<(String, Option<u64>)> = paths
         .par_iter()
         .filter_map(|path| {
@@ -345,9 +391,7 @@ fn unread_extensions(paths: &[PathBuf], files: &Files) -> Vec<UnreadExtension> {
             if archive || read {
                 return None;
             }
-            let size = (files.read)(path)
-                .ok()
-                .and_then(|bytes| u64::try_from(bytes.len()).ok());
+            let size = size_of(path).ok();
             Some((extension, size))
         })
         .collect();
@@ -407,7 +451,7 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
 
 /// A file read and written back: what its model keeps as bytes, when it read, and how the
 /// written bytes compare.
-fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option<Kept>, Outcome) {
+pub(crate) fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option<Kept>, Outcome) {
     let Kind::Resource(id) = format.kind;
     let model = match id.read(bytes, layout) {
         Ok(model) => model,

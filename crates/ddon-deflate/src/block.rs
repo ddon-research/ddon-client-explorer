@@ -162,9 +162,17 @@ impl BlockWriter {
         writer
     }
 
-    /// The stream written.
-    pub(crate) fn into_output(self) -> Vec<u8> {
-        self.bits.out
+    /// Resets the block state and bit buffer for another input, keeping allocated buffers.
+    pub(crate) fn reset(&mut self) {
+        self.init_block();
+        self.bits.bi_buf = 0;
+        self.bits.bi_valid = 0;
+        self.bits.out.clear();
+    }
+
+    /// Exchanges the output buffer with `out`.
+    pub(crate) fn swap_output(&mut self, out: &mut Vec<u8>) {
+        std::mem::swap(&mut self.bits.out, out);
     }
 
     fn init_block(&mut self) {

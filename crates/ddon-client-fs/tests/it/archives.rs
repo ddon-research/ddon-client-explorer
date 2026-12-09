@@ -208,3 +208,64 @@ fn a_missing_folder_does_not_list() {
     let root = tempfile::tempdir().expect("a temporary folder");
     assert!(archive_paths(&root.path().join("none")).is_err());
 }
+
+fn stored_zlib(data: &[u8]) -> Vec<u8> {
+    let mut s1: u32 = 1;
+    let mut s2: u32 = 0;
+    for &b in data {
+        s1 = (s1 + u32::from(b)) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    let adler = (s2 << 16) | s1;
+    let len = u16::try_from(data.len()).expect("small test payload");
+    let mut out = vec![0x78, 0x9c, 0x01];
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&(!len).to_le_bytes());
+    out.extend_from_slice(data);
+    out.extend_from_slice(&adler.to_be_bytes());
+    out.resize(out.len().next_multiple_of(8), 0);
+    out
+}
+
+#[test]
+fn parallel_entry_checks_preserve_record_order_in_kept_streams_and_first_failure() {
+    let mut archive_a = ResourceArchive::new(Ciphering::Blowfish);
+    for index in 0..8 {
+        let path = format!("ui\\k{index}");
+        let name = EntryName {
+            path: &path,
+            type_id: 1,
+            quality: 2,
+        };
+        let data = format!("entry {index}").repeat(16);
+        let stored = stored_zlib(data.as_bytes());
+        archive_a
+            .entries
+            .push(Entry::with_stream(name, data.as_bytes(), stored).expect("valid stream"));
+    }
+    archive_a.relayout().expect("fits");
+    let bytes_a = Archive::Resources(archive_a)
+        .write(&cipher())
+        .expect("writes");
+
+    let report = verify(
+        &[("b.arc", bytes_a.clone()), ("a.arc", bytes_a)],
+        Recompression::Measure,
+    );
+    let kept: Vec<(&Path, &str)> = report
+        .kept_streams
+        .iter()
+        .map(|f| (f.archive.as_path(), f.what.as_str()))
+        .collect();
+    let expected: Vec<(&Path, &str)> = ["a.arc", "b.arc"]
+        .into_iter()
+        .flat_map(|arc| {
+            [
+                "ui\\k0", "ui\\k1", "ui\\k2", "ui\\k3", "ui\\k4", "ui\\k5", "ui\\k6", "ui\\k7",
+            ]
+            .into_iter()
+            .map(move |entry| (Path::new(arc), entry))
+        })
+        .collect();
+    assert_eq!(kept, expected);
+}

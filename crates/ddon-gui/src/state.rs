@@ -11,16 +11,17 @@ use crate::picture::{self, Decoded, Picture, View};
 use crate::sound::{self, Audio, Clip, Player};
 use crate::stage_scene::StagePlan;
 use crate::tree::{Filter, Folders, Row, Tree};
+use crate::ux::jobs;
+pub use crate::ux::{Asked, Translating};
+use crate::ux::{CancelToken, History, JobProgress, ViewState};
 pub use game::{Game, StageView, Viewing};
 pub use map::{Flat, MapView, TileImage};
 
 mod game;
 mod map;
+use ddon_client::Platform;
 use ddon_client::container::Cipher;
-use ddon_client::deps::{self, Named, Reading};
-use ddon_client::enrich::Translation;
 use ddon_client::index::ClientBuild;
-use ddon_client::{Layout, Platform};
 use ddon_render::Look;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -28,19 +29,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// Where a loose file's selection says it is held, in place of an archive's name.
 pub const LOOSE: &str = "the native folder";
-
-/// Where what a tab asks of the selected record stands: its mesh, its sounds.
-#[derive(Debug, Clone, Default)]
-pub enum Asked<T> {
-    /// The tab has not asked for it.
-    #[default]
-    No,
-    /// A worker makes it.
-    Building,
-    /// Made: `None` for a class the tab does not show, else what it shows or why it is
-    /// refused.
-    Built(Option<Result<Arc<T>, String>>),
-}
 
 /// A job a worker runs.
 pub type Job = Box<dyn FnOnce() + Send>;
@@ -53,6 +41,8 @@ pub type Repaint = Arc<dyn Fn() + Send + Sync>;
 pub enum Message {
     /// A client to open, from the composition root.
     Open(Box<Client>),
+    /// A client path the composition root refused to open, and why.
+    OpenFailed(String),
     /// The client's index.
     Indexed(u64, std::io::Result<Indexed>),
     /// The client's index after a rescan.
@@ -91,64 +81,6 @@ pub enum Message {
     MapTile(u64, usize, usize, Result<Arc<picture::Rgba>, String>),
 }
 
-/// The translation the Text tab names messages with.
-#[derive(Debug, Clone, Default)]
-pub enum Translating {
-    /// None is loaded.
-    #[default]
-    None,
-    /// The translation in the file `name`.
-    Loaded {
-        /// The file's name.
-        name: String,
-        /// Its messages.
-        translation: Arc<Translation>,
-    },
-    /// The file `name` did not read as a translation, and why.
-    Refused {
-        /// The file's name.
-        name: String,
-        /// Why.
-        why: String,
-    },
-}
-
-impl Translating {
-    /// The translation loaded, if any.
-    pub fn translation(&self) -> Option<&Translation> {
-        match self {
-            Self::Loaded { translation, .. } => Some(translation),
-            Self::None | Self::Refused { .. } => None,
-        }
-    }
-
-    /// The translation `bytes` hold, read from the file `name`.
-    pub fn read(name: &str, bytes: &[u8]) -> Self {
-        match Translation::read(bytes) {
-            Ok(translation) => Self::Loaded {
-                name: name.to_owned(),
-                translation: Arc::new(translation),
-            },
-            Err(error) => Self::Refused {
-                name: name.to_owned(),
-                why: error.to_string(),
-            },
-        }
-    }
-}
-
-impl std::fmt::Display for Translating {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::None => f.write_str("no translation"),
-            Self::Loaded { name, translation } => {
-                write!(f, "translation {name}: {} messages", translation.len())
-            }
-            Self::Refused { name, why } => write!(f, "translation {name} refused: {why}"),
-        }
-    }
-}
-
 /// The records a filter keeps and the rows they make.
 pub struct Laid {
     /// The records, by their place in the tree's entries.
@@ -170,6 +102,14 @@ pub enum Opening {
     Failed(String),
 }
 
+/// Whether the client's object catalogue job is in flight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CatalogueLoad {
+    #[default]
+    Idle,
+    Running,
+}
+
 /// What the window holds, apart from its docking.
 pub struct State {
     spawn: Spawn,
@@ -187,8 +127,12 @@ pub struct State {
     pub tree: Arc<Tree>,
     /// Where the index's tables came from.
     pub cache: Option<CacheState>,
+    /// Why the index cache file could not be written, where it could not.
+    pub cache_warning: Option<String>,
     /// Whether a rescan runs.
     pub rescanning: bool,
+    catalogue_load: CatalogueLoad,
+    client_cancel: CancelToken,
     /// The client's build as the status bar names it.
     pub build: BuildShown,
     client_build: ClientBuild,
@@ -242,6 +186,10 @@ pub struct State {
     pub class_choices: Choices,
     /// The Archive filter's choices: any, then each archive of the tree.
     pub archive_choices: Choices,
+    /// Back/forward history of selected tree entry indices.
+    pub history: History<usize>,
+    /// Interactive view-local inputs and playback flags.
+    pub view_state: ViewState,
 }
 
 impl State {
@@ -265,7 +213,10 @@ impl State {
             records: None,
             tree: Arc::new(Tree::default()),
             cache: None,
+            cache_warning: None,
             rescanning: false,
+            catalogue_load: CatalogueLoad::Idle,
+            client_cancel: CancelToken::new(),
             build: BuildShown::Absent(String::new()),
             client_build: ClientBuild {
                 platform: Platform::Pc,
@@ -298,7 +249,49 @@ impl State {
             recent: crate::palette::Recent::default(),
             class_choices: Choices::default(),
             archive_choices: Choices::default(),
+            history: History::default(),
+            view_state: ViewState::default(),
         })
+    }
+
+    /// The client's active build (platform and optional build number).
+    pub const fn client_build(&self) -> ClientBuild {
+        self.client_build
+    }
+
+    /// The name of the currently open client, if any.
+    pub fn client_name(&self) -> Option<&str> {
+        self.client.as_ref().map(|client| client.name.as_str())
+    }
+
+    /// Synchronizes `client_build` from an edited [`BuildShown::Absent`] name and invalidates
+    /// cached text when the build changes.
+    pub fn sync_build_from_name(&mut self) {
+        let BuildShown::Absent(name) = &self.build else {
+            return;
+        };
+        let fallback = self
+            .client
+            .as_ref()
+            .map_or(Platform::Pc, |client| client.build.platform);
+        let parsed = jobs::parse_build_name(name, fallback);
+        if parsed != self.client_build {
+            self.client_build = parsed;
+            self.forget_text();
+        }
+    }
+
+    /// Active background jobs and their `(done, total)` progress.
+    pub fn active_jobs(&self) -> Vec<JobProgress> {
+        jobs::active_jobs(self, self.catalogue_load == CatalogueLoad::Running)
+    }
+
+    /// Requests cooperative cancellation of queued background work for the current client.
+    pub fn cancel_jobs(&mut self) {
+        self.client_cancel.cancel();
+        self.client_cancel = CancelToken::new();
+        self.rescanning = false;
+        self.catalogue_load = CatalogueLoad::Idle;
     }
 
     /// The client open, as the palette's actions see it.
@@ -331,7 +324,11 @@ impl State {
     fn run(&self, job: impl FnOnce(&Sender<Message>) + Send + 'static) {
         let sender = self.sender.clone();
         let repaint = Arc::clone(&self.repaint);
+        let cancel = self.client_cancel.clone();
         (self.spawn)(Box::new(move || {
+            if cancel.is_cancelled() {
+                return;
+            }
             job(&sender);
             repaint();
         }));
@@ -339,6 +336,8 @@ impl State {
 
     /// Opens `client`: its index is built on a worker.
     pub fn open(&mut self, client: Client) {
+        self.client_cancel.cancel();
+        self.client_cancel = CancelToken::new();
         self.generation += 1;
         let generation = self.generation;
         self.opening = Opening::Indexing(client.name.clone());
@@ -347,11 +346,15 @@ impl State {
         self.records = None;
         self.tree = Arc::new(Tree::default());
         self.cache = None;
+        self.cache_warning = None;
         self.rescanning = false;
+        self.catalogue_load = CatalogueLoad::Idle;
         self.matching.clear();
         self.rows.clear();
         self.game = Game::default();
         self.recent.forget_client();
+        self.history.clear();
+        self.view_state.tree_cursor = None;
         self.clear_selection();
         let client = Arc::new(client);
         self.client = Some(Arc::clone(&client));
@@ -388,6 +391,10 @@ impl State {
     /// Takes in every result sent since the last frame.
     pub fn receive(&mut self) {
         while let Ok(message) = self.receiver.try_recv() {
+            if matches!(&message, Message::Catalogue(generation, _) if *generation == self.generation)
+            {
+                self.catalogue_load = CatalogueLoad::Idle;
+            }
             if let Some(message) = self.take_game(message)
                 && let Some(message) = self.take_map(message)
             {
@@ -400,6 +407,9 @@ impl State {
     fn take(&mut self, message: Message) {
         match message {
             Message::Open(client) => self.open(*client),
+            Message::OpenFailed(why) => {
+                self.opening = Opening::Failed(why);
+            }
             Message::Indexed(generation, indexed) if generation == self.generation => {
                 self.indexed(indexed, false);
             }
@@ -431,7 +441,7 @@ impl State {
                 if let Some(dependency) = self
                     .dependencies
                     .as_mut()
-                    .and_then(|root| at_path(root, &path))
+                    .and_then(|root| content::at_path(root, &path))
                 {
                     content::expanded(dependency, children);
                 }
@@ -485,6 +495,7 @@ impl State {
             cipher: Arc::clone(&self.cipher),
         });
         self.cache = Some(indexed.state);
+        self.cache_warning = indexed.unwritten;
         let mut classes = vec!["any".to_owned()];
         classes.extend(self.tree.classes().into_iter().map(str::to_owned));
         self.class_choices = Choices::new(classes);
@@ -492,6 +503,7 @@ impl State {
         archives.extend(self.tree.archives.iter().cloned());
         self.archive_choices = Choices::new(archives);
         if !rescanned {
+            self.catalogue_load = CatalogueLoad::Running;
             self.read_catalogue();
         }
         self.lay_out();
@@ -557,6 +569,7 @@ impl State {
         self.orbit = None;
         self.sounds = Asked::No;
         self.player.choose(0);
+        self.view_state.clear_selection();
     }
 
     /// Drops the text shown and any text a worker still makes, so it is asked again.
@@ -566,8 +579,33 @@ impl State {
         self.text_asked = false;
     }
 
-    /// Selects the record `entry`: its bytes are read once, on a worker.
+    /// Selects the record `entry` and records it in navigation history: its bytes are read
+    /// once, on a worker.
     pub fn select(&mut self, entry: usize) {
+        if self.records.is_none() || self.tree.entries.get(entry).is_none() {
+            return;
+        }
+        self.history.visit(entry);
+        self.select_entry(entry);
+    }
+
+    /// Steps backward in selection history, revealing and selecting the previous record.
+    pub fn select_back(&mut self) {
+        if let Some(&entry) = self.history.back() {
+            self.reveal(entry);
+            self.select_entry(entry);
+        }
+    }
+
+    /// Steps forward in selection history, revealing and selecting the next record.
+    pub fn select_forward(&mut self) {
+        if let Some(&entry) = self.history.forward() {
+            self.reveal(entry);
+            self.select_entry(entry);
+        }
+    }
+
+    fn select_entry(&mut self, entry: usize) {
         let (Some(records), Some(found)) =
             (self.records.clone(), self.tree.entries.get(entry).cloned())
         else {
@@ -693,7 +731,7 @@ impl State {
         let (Some(records), Some(root)) = (self.records.clone(), self.dependencies.as_ref()) else {
             return;
         };
-        let Some(dependency) = at_path_ref(root, path) else {
+        let Some(dependency) = content::at_path_ref(root, path) else {
             return;
         };
         if dependency.children.is_some() {
@@ -711,52 +749,12 @@ impl State {
         };
         self.run(move |sender| {
             let children = match bytes {
-                Some(bytes) => root_references(&records, &key, &bytes),
+                Some(bytes) => content::root_references(&records, &key, &bytes),
                 None => content::references(&records, &key),
             };
             let _ = sender.send(Message::Children(selection, path, children));
         });
     }
-}
-
-/// The references of the root `key`, from its bytes already read, each looked up.
-fn root_references(
-    records: &Records,
-    key: &ddon_client::deps::ResourceKey,
-    bytes: &[u8],
-) -> Result<Vec<Dependency>, String> {
-    let (Some(type_id), ddon_client::deps::ResourceKey::Path { path, .. }) = (key.type_id(), key)
-    else {
-        return Ok(Vec::new());
-    };
-    let named = Named {
-        type_id,
-        path,
-        bytes,
-    };
-    let reading = Reading {
-        layout: Layout::Pc,
-        effect: None,
-        objects: None,
-    };
-    let references = deps::references(&named, &reading).map_err(|error| error.to_string())?;
-    Ok(content::located(records, references))
-}
-
-fn at_path<'a>(root: &'a mut Dependency, path: &[usize]) -> Option<&'a mut Dependency> {
-    let mut at = root;
-    for &child in path {
-        at = at.children.as_mut()?.as_mut().ok()?.get_mut(child)?;
-    }
-    Some(at)
-}
-
-fn at_path_ref<'a>(root: &'a Dependency, path: &[usize]) -> Option<&'a Dependency> {
-    let mut at = root;
-    for &child in path {
-        at = at.children.as_ref()?.as_ref().ok()?.get(child)?;
-    }
-    Some(at)
 }
 
 /// Sends a client to open into the window, from any thread.
@@ -770,6 +768,12 @@ impl Opener {
     /// Opens `client` in the window.
     pub fn open(&self, client: Client) {
         let _ = self.sender.send(Message::Open(Box::new(client)));
+        (self.repaint)();
+    }
+
+    /// Reports a failure to open a client path in the window.
+    pub fn fail(&self, why: String) {
+        let _ = self.sender.send(Message::OpenFailed(why));
         (self.repaint)();
     }
 

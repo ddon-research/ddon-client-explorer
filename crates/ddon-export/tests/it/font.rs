@@ -10,8 +10,8 @@ use rstest::rstest;
 /// `nDraw::FORMAT_TYPE`'s `BCX_YCCA_SRGB`.
 const YCCA: u8 = 43;
 
-/// A YCCA page, `width` by `height`, every block alpha 240 at the colour block's second
-/// endpoint.
+/// A YCCA page, `width` by `height`, every block luma 240 in alpha at the colour block's
+/// second endpoint (`Cr = 123`, `Alpha = 130`, `Cb = 0`).
 fn page(width: u16, height: u16) -> Texture {
     let header = Header {
         attr: 0,
@@ -94,15 +94,15 @@ fn rect(code: u32, x: u16) -> Glyph {
 #[case::glyphs_on_both_pages(
     vec![glyph(0x41, 0, 0), glyph(0x42, 0, 4), glyph(0x3042, 1, 0)],
     Ok(vec![
-        ("test_font_00_HQ.tex".to_owned(), (8, 8), [255, 255, 255, 130], vec![rect(0x41, 0), rect(0x42, 4)]),
-        ("test_font_01_HQ.tex".to_owned(), (4, 4), [255, 255, 255, 130], vec![rect(0x3042, 0)]),
+        ("test_font_00_HQ.tex".to_owned(), (8, 8), [240, 255, 22, 130], vec![rect(0x41, 0), rect(0x42, 4)]),
+        ("test_font_01_HQ.tex".to_owned(), (4, 4), [240, 255, 22, 130], vec![rect(0x3042, 0)]),
     ])
 )]
 #[case::a_page_with_no_glyph(
     vec![glyph(0x41, 1, 0)],
     Ok(vec![
-        ("test_font_00_HQ.tex".to_owned(), (8, 8), [255, 255, 255, 130], vec![]),
-        ("test_font_01_HQ.tex".to_owned(), (4, 4), [255, 255, 255, 130], vec![rect(0x41, 0)]),
+        ("test_font_00_HQ.tex".to_owned(), (8, 8), [240, 255, 22, 130], vec![]),
+        ("test_font_01_HQ.tex".to_owned(), (4, 4), [240, 255, 22, 130], vec![rect(0x41, 0)]),
     ])
 )]
 fn each_page_decodes_to_rgba_with_its_glyphs(

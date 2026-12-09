@@ -133,10 +133,9 @@ pub fn import(
                 });
             }
             let image = import::from_png(&images, like_image, layout, pngs.coverage)?;
-            let fidelity = if format.transform == Transform::None {
-                Fidelity::Encoded
-            } else {
-                Fidelity::Inferred
+            let fidelity = match format.transform {
+                Transform::None | Transform::YCbCr => Fidelity::Encoded,
+                Transform::Grayscale | Transform::NormalXy => Fidelity::Inferred,
             };
             (image, fidelity)
         }

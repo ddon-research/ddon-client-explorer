@@ -63,6 +63,11 @@ pub ddon_client::container::ContainerError::TrailingBytes::extra: usize
 pub enum ddon_client::container::Direction
 pub ddon_client::container::Direction::Decipher
 pub ddon_client::container::Direction::Encipher
+pub enum ddon_client::container::EntryCheck
+pub ddon_client::container::EntryCheck::Failed(ddon_client::container::EntryFailure)
+pub ddon_client::container::EntryCheck::Inflated
+pub ddon_client::container::EntryCheck::Inflated::content: ddon_client::container::Inflated
+pub ddon_client::container::EntryCheck::Inflated::reproduced: core::option::Option<bool>
 pub enum ddon_client::container::Recompression
 pub ddon_client::container::Recompression::Measure
 pub ddon_client::container::Recompression::Skip
@@ -87,6 +92,11 @@ pub ddon_client::container::ArchiveCheck::kind: core::option::Option<ddon_client
 pub ddon_client::container::ArchiveCheck::not_reproduced: core::option::Option<alloc::vec::Vec<alloc::string::String>>
 pub ddon_client::container::ArchiveCheck::round_trip: ddon_client::container::RoundTrip
 pub ddon_client::container::ArchiveCheck::version: core::option::Option<u16>
+pub struct ddon_client::container::CheckedContainer
+pub ddon_client::container::CheckedContainer::kind: core::option::Option<ddon_client::container::ArcKind>
+pub ddon_client::container::CheckedContainer::resources: core::option::Option<ddon_client::container::ResourceArchive>
+pub ddon_client::container::CheckedContainer::round_trip: ddon_client::container::RoundTrip
+pub ddon_client::container::CheckedContainer::version: core::option::Option<u16>
 pub struct ddon_client::container::Cipher(_)
 impl ddon_client::container::Cipher
 pub fn ddon_client::container::Cipher::apply(&self, &mut [u8], ddon_client::container::Direction) -> core::result::Result<(), ddon_client::container::ContainerError>
@@ -97,6 +107,7 @@ pub fn ddon_client::container::Entry::inflate(&self) -> core::result::Result<ddo
 pub fn ddon_client::container::Entry::info(&self) -> &ddon_client::container::ResourceInfo
 pub fn ddon_client::container::Entry::new(ddon_client::container::EntryName<'_>, &[u8]) -> core::result::Result<Self, ddon_client::container::ContainerError>
 pub fn ddon_client::container::Entry::recompresses_to_stored(&self, &[u8]) -> bool
+pub fn ddon_client::container::Entry::recompresses_to_stored_with(&self, &[u8], &mut ddon_client::container::RecompressScratch) -> bool
 pub fn ddon_client::container::Entry::set_content(&mut self, &[u8]) -> core::result::Result<(), ddon_client::container::ContainerError>
 pub fn ddon_client::container::Entry::set_offset(&mut self, u32)
 pub fn ddon_client::container::Entry::stored(&self) -> &[u8]
@@ -151,6 +162,11 @@ pub type ddon_client::container::PackedSize::CheckType = modular_bitfield::priva
         /// A quality added to the archive's own, bits 29-31.
         pub quality: B3,
     }>
+pub struct ddon_client::container::RecompressScratch
+impl ddon_client::container::RecompressScratch
+pub fn ddon_client::container::RecompressScratch::new() -> Self
+impl core::fmt::Debug for ddon_client::container::RecompressScratch
+pub fn ddon_client::container::RecompressScratch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_client::container::ResourceArchive
 pub ddon_client::container::ResourceArchive::ciphering: ddon_client::container::Ciphering
 pub ddon_client::container::ResourceArchive::entries: alloc::vec::Vec<ddon_client::container::Entry>
@@ -187,6 +203,8 @@ pub const ddon_client::container::PATH_SIZE: usize
 pub const ddon_client::container::RESOURCE_INFO_SIZE: usize
 pub const ddon_client::container::STORED_ALIGNMENT: usize
 pub fn ddon_client::container::check(&[u8], &ddon_client::container::Cipher, ddon_client::container::Recompression) -> ddon_client::container::ArchiveCheck
+pub fn ddon_client::container::check_container(&[u8], &ddon_client::container::Cipher) -> ddon_client::container::CheckedContainer
+pub fn ddon_client::container::check_entry_with(&ddon_client::container::Entry, ddon_client::container::Recompression, &mut ddon_client::container::RecompressScratch) -> ddon_client::container::EntryCheck
 pub fn ddon_client::container::deflate(&[u8]) -> alloc::vec::Vec<u8>
 pub fn ddon_client::container::entry_content(&ddon_client::container::ResourceInfo, &[u8], ddon_client::container::Ciphering, &ddon_client::container::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client::container::ContainerError>
 pub fn ddon_client::container::inflate(&[u8], usize) -> core::result::Result<ddon_client::container::Inflated, ddon_client::container::ContainerError>

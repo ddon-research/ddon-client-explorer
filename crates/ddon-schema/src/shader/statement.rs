@@ -23,10 +23,12 @@
 //! fields ([`Sequence`]).
 
 use super::Kept;
+use crate::core::model;
 use crate::{Error, Layout};
 
 /// A statement's attribute: `attrtype` (`nDraw::STATEMENT_ATTRIBUTE_TYPE`, 0 for none) and
 /// `attrcount`, its argument (`[unroll(4)]`).
+#[model]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attribute {
     /// `attrtype`, 4 bits.
@@ -37,6 +39,7 @@ pub struct Attribute {
 
 /// The type a value has: `ctype` (`nDraw::CLASS_TYPE`), `dtype` (`nDraw::DATA_TYPE`) and its
 /// columns and rows.
+#[model]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ValueType {
     /// `ctype`, 4 bits: scalar 2, vector 3, matrix 4, structure 5.
@@ -50,7 +53,9 @@ pub struct ValueType {
 }
 
 /// One word of an expression (`nDraw::SQ_*`), by its `nDraw::SEQUENCE_TYPE`.
+#[model]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Sequence {
     /// `SQT_VARIABLE` (`SQ_VARIABLE`): `cbuffer:16`, the effect's object index of the
     /// constant buffer, 0 for the function's own locals; `variable:12`, the variable's index
@@ -63,6 +68,7 @@ pub enum Sequence {
     /// each) of a value of `col_num` columns and `row_num` rows.
     Subscript {
         count: u8,
+        #[serde(with = "crate::small_ints::four")]
         components: [u8; 4],
         cols: u8,
         rows: u8,
@@ -103,13 +109,16 @@ pub enum Sequence {
 }
 
 /// An expression: its sequence words in postfix order.
+#[model]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Expression {
     pub sequences: Vec<Sequence>,
 }
 
 /// One statement (`nDraw::ST_*`), by its `nDraw::STATEMENT_TYPE`.
+#[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Statement {
     /// `STT_BLOCK`.
     Block {
@@ -174,7 +183,7 @@ pub enum Statement {
 const STATEMENT: &str = "a function's statement";
 
 /// The deepest statement nesting read before the tree is refused as a cycle.
-const MAX_DEPTH: usize = 256;
+pub(super) const MAX_DEPTH: usize = 256;
 
 /// Reads statements from a function's kept bytes.
 pub(super) struct Reader<'k> {

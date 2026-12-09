@@ -1,6 +1,6 @@
 //! rEffectList's generator, joint and unit records and the parameter structs they name
 //! (`rEffectList.h`), each at its size in memory. A record's offsets are kept as the file holds
-//! them, from the record's start; [`REFS`](Generator::REFS) states what each names.
+//! them, from the record's start; `Generator::REFS` states what each names.
 
 use super::index::{KeyKind, Kind, Ref, Target};
 use crate::core::model;

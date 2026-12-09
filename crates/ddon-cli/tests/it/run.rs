@@ -216,14 +216,11 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
     "| rBrowserFont | yes | `data.class.browser_font.V20140000.texels` | payload | font import |"
 )]
 #[case::a_payload_counts(&["fields", "--edits", "rBrowserFont"], "classes editable 1 of 1")]
-#[case::an_opaque_field(
-    &["fields", "--edits", "rShader2"],
-    "| rShader2 | no | `data.class.shader.V33.objects[].body.kept.bytes` | opaque |  |"
-)]
-#[case::an_opaque_field_counts(&["fields", "--edits", "rShader2"], "classes editable 0 of 1")]
 #[case::an_effect_list_is_editable(&["fields", "--edits", "rEffectList"], "| rEffectList | yes | | | |")]
 #[case::an_effect_list_counts(&["fields", "--edits", "rEffectList"], "classes editable 1 of 1")]
 #[case::a_buffer_typed_by_record(&["fields", "--edits", "rEffect2D"], "| rEffect2D | yes | | | |")]
+#[case::a_shader_typed_whole(&["fields", "--edits", "rShader2"], "| rShader2 | yes | | | |")]
+#[case::a_shader_counts(&["fields", "--edits", "rShader2"], "classes editable 1 of 1")]
 #[case::payloads_alone(
     &["fields", "--edits", "rShaderPackage"],
     "| rShaderPackage | yes | `data.class.shader_package.data.V36.vertex[].code` | payload | shader pack |"
@@ -242,9 +239,9 @@ fn fields_prints_each_class_table(#[case] args: &[&str], #[case] line: &str) {
     &["fields", "--edits", "rAchievement", "rBrowserFont", "rEffectList"],
     "classes editable 3 of 3"
 )]
-#[case::many_with_opaque(
-    &["fields", "--edits", "rAchievement", "rBrowserFont", "rShader2"],
-    "classes editable 2 of 3"
+#[case::many_with_by_files(
+    &["fields", "--edits", "rAchievement", "rBrowserFont", "rAIFSM"],
+    "classes editable 2 of 3; by files 1"
 )]
 #[case::the_json_form(
     &["fields", "--edits", "rBrowserFont", "--format", "json"],

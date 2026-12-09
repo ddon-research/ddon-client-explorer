@@ -3,8 +3,8 @@
 
 use super::records::{self, Variable};
 use super::{
-    BLEND, CBUFFER, ConstantBuffer, DEPTHSTENCIL, INPUTLAYOUT, InputLayout, KEPT_MOVED, Kept,
-    Object, ObjectBody, PC_ALONE_IN_PS4, RASTERIZER, SAMPLER, SAMPLERCMP, STRUCT, TECHNIQUE,
+    BLEND, CBUFFER, ConstantBuffer, DEPTHSTENCIL, FUNCTION, INPUTLAYOUT, InputLayout, KEPT_MOVED,
+    Kept, Object, ObjectBody, PC_ALONE_IN_PS4, RASTERIZER, SAMPLER, SAMPLERCMP, STRUCT, TECHNIQUE,
     TEXTURE, expect_at, flat, pool, read_bytes, seek, states,
 };
 use crate::core::{Bits, ReadContext, Word, at, bit_field, count, pack_bits, position, refused};
@@ -217,6 +217,7 @@ fn write_body<W: Write + Seek>(
         }
         ObjectBody::Structure(structure) => structure.write(writer, out, pool),
         ObjectBody::Technique(technique) => technique.write(writer, out, pool),
+        ObjectBody::Function(function) => function.write(writer, out, pool),
         ObjectBody::Texture(_)
         | ObjectBody::Sampler(_)
         | ObjectBody::SamplerCmp(_)
@@ -269,6 +270,7 @@ fn object_head(at_object: u64, body: &ObjectBody, layout: Layout) -> BinResult<H
         ObjectBody::DepthStencil(_) => Ok(plain(DEPTHSTENCIL)),
         ObjectBody::Structure(structure) => annotated(STRUCT, &structure.annotations),
         ObjectBody::Technique(technique) => annotated(TECHNIQUE, &technique.annotations),
+        ObjectBody::Function(function) => annotated(FUNCTION, &function.annotations),
         ObjectBody::Texture(texture) => annotated(TEXTURE, &texture.annotations),
         ObjectBody::Sampler(sampler) => annotated(SAMPLER, &sampler.annotations),
         ObjectBody::SamplerCmp(sampler) => annotated(SAMPLERCMP, &sampler.annotations),
