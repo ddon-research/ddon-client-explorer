@@ -14,7 +14,6 @@ The words these pages use that a reader cannot assume: the client's own terms as
 | <a id="class"></a>Class, resource class | the kind of a client file, such as a model (`rModel`) or a sound (`rSoundSourceMSADPCM`); the file's extension or its entry's type id names it, and its class decides how the explorer reads it | [Resource classes](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/) |
 | <a id="type-id"></a>Type id, DTI id | the 32-bit number an [archive entry](#archive-entry) carries to name its [class](#class); the client's class table maps each number to a class name | [The library's entry points](../developers/reference/library.md) |
 | <a id="xfs"></a>XFS | a container format of the client that stores a tree of objects with their own class descriptions; many game data files are XFS files | [XFS](https://ddon-research.github.io/ddon-data-s2/reference/formats/xfs/) |
-| <a id="typed-xfs"></a>Typed XFS | an [XFS](#xfs) file whose objects the explorer reads as a model of named fields, rather than as the container's generic tree, so a [document](#document) shows each value by its field's name | [Add a typed field](../developers/how-to/add-a-typed-field.md) |
 | <a id="rtbl2"></a>rTbl2 | a table format of the client's game data: a header and rows of fixed fields | [rTbl2](https://ddon-research.github.io/ddon-data-s2/reference/formats/rtbl2/) |
 
 ## What the explorer does

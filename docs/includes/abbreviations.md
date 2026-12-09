@@ -72,10 +72,6 @@
 
 *[XFSs]: a container format of the client that stores a tree of objects with their own class descriptions; many game data files are XFS files
 
-*[Typed XFS]: an XFS file whose objects the explorer reads as a model of named fields, rather than as the container's generic tree, so a document shows each value…
-
-*[Typed XFSs]: an XFS file whose objects the explorer reads as a model of named fields, rather than as the container's generic tree, so a document shows each value…
-
 *[rTbl2]: a table format of the client's game data: a header and rows of fixed fields
 
 *[Document]: a client file written as JSON or YAML: its class, its layout and every value under its field's name

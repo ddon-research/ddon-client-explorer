@@ -13,6 +13,13 @@ use xtask::check::{
 };
 
 #[rstest]
+#[case::present(false, Gpu::Present)]
+#[case::absent(true, Gpu::Absent)]
+fn gpu_follows_the_no_gpu_flag(#[case] no_gpu: bool, #[case] expected: Gpu) {
+    assert_eq!(Gpu::of(no_gpu), expected);
+}
+
+#[rstest]
 #[case::with_a_gpu_every_test_runs(Gpu::Present, TestRun { args: vec![], line: None })]
 #[case::without_one_each_drawing_test_is_skipped_and_unavailable(
     Gpu::Absent,
@@ -50,10 +57,19 @@ fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &st
     let plan = check_plan(&folder);
     assert_eq!(
         plan.steps,
-        [Step::Schemas, Step::Lint, Step::Deny, Step::Coverage]
+        [
+            Step::Schemas,
+            Step::Lint,
+            Step::Deny,
+            Step::XtaskTests,
+            Step::Coverage,
+        ]
     );
     let names: Vec<&str> = plan.steps.iter().map(|step| step.name()).collect();
-    assert_eq!(names, ["schemas", "lint", "deny", "coverage"]);
+    assert_eq!(
+        names,
+        ["schemas", "lint", "deny", "xtask-tests", "coverage"]
+    );
     assert!(
         plan.closing
             .starts_with("check ran no client suite: `cargo xtask conformance <family>...`"),

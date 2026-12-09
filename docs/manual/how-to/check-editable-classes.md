@@ -19,10 +19,14 @@ ddon-client-explorer fields --edits <class>
 - **by-files**: kept only for a value that some files hold and the readable form cannot express; the class is editable for the files that do not hold one;
 - **opaque**: kept as the file holds it, with no named values.
 
-Without a class, `fields --edits` lists every class and ends with `classes editable N of M`. [The commands](../reference/commands.md#documents) list the other options of `fields`.
+Without a class, `fields --edits` lists every class and ends with `classes editable N of M` (with `; by files K` beside it when any class is editable by files). [The commands](../reference/commands.md#documents) list the other options of `fields`.
 
 ## 3. Read the answer
 
-A class is [editable](../../reference/glossary.md#editable-class) when every byte field is a payload or derived: every value of its files can then be changed by name or through its import. A class with an opaque field can still be exported, imported and written back unchanged, and its named values can still be edited; only the opaque bytes cannot be changed in a document.
+Each class gets one of three verdicts in the `Editable` column:
+
+- **[Editable](../../reference/glossary.md#editable-class)** (`yes`): every byte field is a payload or derived, so every value of its files can be changed by name or through its import.
+- **Editable by files** (`by-files`): it has no opaque field, only `by-files` ones; a file of that class is editable when its exported document holds no kept `by-files` bytes, and if it holds any, those bytes round-trip unchanged while the named values can still be edited.
+- **Not editable** (`no`): it has an opaque field; its files can still be exported, imported and written back unchanged, and their named values can still be edited, while the opaque bytes cannot be changed in a document.
 
 The [edit ledger's reference](../../developers/reference/edit-ledger.md) in the developer guide says how each kind is declared.
