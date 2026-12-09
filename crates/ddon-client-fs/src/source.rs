@@ -90,13 +90,14 @@ impl FsSource {
         let (direct, base, skip_ci) = self.direct_path(name).ok_or_else(|| no_folder(name))?;
         match File::open(&direct) {
             Ok(file) => Ok(file),
-            Err(error)
-                if error.kind() == io::ErrorKind::NotFound
-                    && !skip_ci
-                    && let Some(folder) = base
-                    && let Some(resolved) = resolve_ci_under(folder, name.path()) =>
-            {
-                File::open(resolved)
+            Err(error) if error.kind() == io::ErrorKind::NotFound && !skip_ci => {
+                if let Some(folder) = base
+                    && let Some(resolved) = resolve_ci_under(folder, name.path())
+                {
+                    File::open(resolved)
+                } else {
+                    Err(error)
+                }
             }
             Err(error) => Err(error),
         }
