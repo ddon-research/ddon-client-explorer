@@ -270,6 +270,7 @@ const COUNTS: &[(&str, &str, usize)] = &[
     ("font", "another archive", 1172),
     ("font", "own archive", 107),
     ("general", "own archive", 1),
+    ("other", "own archive", 18),
     ("page", "another archive", 7573),
     ("page", "own archive", 377),
     ("screen", "another archive", 847),

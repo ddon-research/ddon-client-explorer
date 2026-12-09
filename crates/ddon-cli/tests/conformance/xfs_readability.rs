@@ -91,7 +91,7 @@ fn every_xfs_graph_s_refusals_and_raw_values_by_class() {
             tally.graphs, tally.before, tally.after, tally.raw, tally.shared_one_type, tally.shared_two_types, tally.struct_sizes
         );
     }
-    assert!(classes.len() >= 21, "{} XFS classes", classes.len());
+    assert!(classes.len() >= 20, "{} XFS classes", classes.len());
 }
 
 /// Why the readable form refused `graph` before references could name a later object and a

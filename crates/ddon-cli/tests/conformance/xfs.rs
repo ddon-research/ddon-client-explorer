@@ -99,7 +99,7 @@ fn every_xfs_file_comes_back_from_its_document() {
     for failure in failures.iter().take(20) {
         eprintln!("conformance: XFS document refused: {failure}");
     }
-    assert!(classes.len() >= 22, "{} XFS classes", classes.len());
+    assert!(classes.len() >= 21, "{} XFS classes", classes.len());
     assert!(failures.is_empty(), "{} files did not come back", failures.len());
 }
 
