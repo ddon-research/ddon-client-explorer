@@ -23,8 +23,10 @@
 //! - [`ux`]: settings, selection history, bounded jobs, banners and shortcuts help.
 //! - [`view3d`]: the 3D tab drawn on the window's graphics device.
 
+mod changes_view;
 pub mod client;
 pub mod content;
+pub mod edit;
 pub mod field_map;
 mod map2d;
 pub mod model3d;

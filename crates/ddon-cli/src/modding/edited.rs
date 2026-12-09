@@ -60,16 +60,7 @@ pub(super) struct Content {
 }
 
 /// How far a built entry lies from its edited file.
-pub(super) enum Measured {
-    /// Whether the entry is the file the document writes.
-    Document {
-        identical: bool,
-    },
-    Model(model::Distance),
-    Motion(motion::Distance),
-    Camera(motion::Distance),
-    Texture(texture::Distance),
-}
+pub(super) use ddon_export::modding::validate::Measured;
 
 fn said(failure: &Failure) -> String {
     failure.to_string()
@@ -236,7 +227,15 @@ impl Edited {
                 let wanted = std::fs::read(png).map_err(|error| format!("not read: {error}"))?;
                 let texture =
                     Texture::read(built, Layout::Pc).map_err(|error| error.to_string())?;
-                texture::distance(&wanted, &texture, Layout::Pc).map(Measured::Texture)
+                texture::distance(&wanted, &texture, Layout::Pc).map(
+                    |distance: texture::Distance| {
+                        Measured::Texture(ddon_export::modding::validate::TextureDistance {
+                            texels: distance.texels,
+                            differing: distance.differing,
+                            largest: distance.largest,
+                        })
+                    },
+                )
             }
         }
     }

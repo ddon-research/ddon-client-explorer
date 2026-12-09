@@ -2,8 +2,10 @@
 //! folder's files, the index cache's place, the audio device and the environment. Nothing below
 //! the composition root touches them.
 
+use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
+use ddon_gui::edit::{BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan};
 use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
@@ -102,6 +104,10 @@ pub(crate) fn pick(request: Request, opener: Opener, queue: &JobQueue, picker: &
         Request::OpenPath(path) => {
             open_path(PathBuf::from(path), opener, queue);
         }
+        Request::SaveMod(bundle) => save_mod_dialog(bundle, opener, picker),
+        Request::BuildModdedArchives(bundle) => build_archives_dialog(bundle, opener, picker),
+        Request::ReplaceInArchive(plan) => replace_archive_on_disk(plan, opener, queue),
+        Request::ImportEditFile { key, class } => import_edit_dialog(key, class, opener, picker),
         Request::OpenFolder | Request::OpenArchive | Request::OpenTranslation => {
             picker.submit(
                 CancelToken::new(),
@@ -124,7 +130,7 @@ pub(crate) fn pick(request: Request, opener: Opener, queue: &JobQueue, picker: &
                             }
                             return;
                         }
-                        Request::OpenPath(_) => return,
+                        _ => return,
                     };
                     if let Some(path) = picked {
                         open(&path, &opener);
@@ -133,6 +139,100 @@ pub(crate) fn pick(request: Request, opener: Opener, queue: &JobQueue, picker: &
             );
         }
     }
+}
+
+fn save_mod_dialog(bundle: ModFolderBundle, opener: Opener, picker: &JobQueue) {
+    picker.submit(
+        CancelToken::new(),
+        Box::new(move || {
+            let Some(folder) = rfd::FileDialog::new()
+                .set_title("Save mod folder")
+                .pick_folder()
+            else {
+                return;
+            };
+            let result = bundle
+                .write_with(|rel, bytes| write_relative(&folder, rel, bytes))
+                .map(|count| format!("Saved mod ({count} files) to {}", folder.display()));
+            opener.edit_io(result);
+        }),
+    );
+}
+
+fn build_archives_dialog(bundle: BuiltArchivesBundle, opener: Opener, picker: &JobQueue) {
+    picker.submit(
+        CancelToken::new(),
+        Box::new(move || {
+            let Some(folder) = rfd::FileDialog::new()
+                .set_title("Choose output folder for modded archives")
+                .pick_folder()
+            else {
+                return;
+            };
+            let result = bundle
+                .write_with(|rel, bytes| write_relative(&folder, rel, bytes))
+                .map(|count| format!("Built {count} modded archive(s) into {}", folder.display()));
+            opener.edit_io(result);
+        }),
+    );
+}
+
+fn replace_archive_on_disk(plan: ReplaceArchivePlan, opener: Opener, queue: &JobQueue) {
+    queue.submit(
+        CancelToken::new(),
+        Box::new(move || {
+            let archive = plan.archive.clone();
+            let target = PathBuf::from(&plan.target_path);
+            let backup = PathBuf::from(format!("{}.bak", plan.target_path));
+            let result = Cipher::pc()
+                .map_err(|error| error.to_string())
+                .and_then(|cipher| {
+                    plan.apply_with(
+                        || std::fs::read(&target).map_err(|e| format!("{}: {e}", target.display())),
+                        |orig| {
+                            std::fs::write(&backup, orig)
+                                .map_err(|e| format!("{}: {e}", backup.display()))
+                        },
+                        |patched| {
+                            std::fs::write(&target, patched)
+                                .map_err(|e| format!("{}: {e}", target.display()))
+                        },
+                        &cipher,
+                    )
+                });
+            opener.replace_completed(archive, result);
+        }),
+    );
+}
+
+fn import_edit_dialog(key: EditKey, class: &'static str, opener: Opener, picker: &JobQueue) {
+    picker.submit(
+        CancelToken::new(),
+        Box::new(move || {
+            let Some(path) = rfd::FileDialog::new()
+                .set_title("Import edited document or bytes")
+                .add_filter("Documents", &["json", "yaml", "yml"])
+                .pick_file()
+            else {
+                return;
+            };
+            let file_name = path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            match std::fs::read(&path) {
+                Ok(bytes) => opener.imported_edit(key, class, file_name, bytes),
+                Err(error) => opener.edit_io(Err(format!("{}: {error}", path.display()))),
+            }
+        }),
+    );
+}
+
+fn write_relative(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
+    let dest = root.join(relative);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&dest, bytes).map_err(|e| format!("{}: {e}", dest.display()))
 }
 
 /// Opens the folder or archive at `path` on the bounded worker queue.

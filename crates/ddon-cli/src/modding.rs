@@ -24,11 +24,12 @@ use crate::inputs;
 use crate::pack::{archive_bytes, entry_named};
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
-use ddon_client::container::{Archive, Cipher, ResourceArchive};
+use ddon_client::container::{Cipher, ResourceArchive};
 use ddon_client::dti::class_of;
 use ddon_client_fs::{Finding, relative_path};
 pub(crate) use ddon_export::mod_manifest::{ModFile, ModManifest};
-use sha2::{Digest, Sha256};
+use ddon_export::modding::archive::read_resource_archive;
+use ddon_export::modding::validate::sha256_hex;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -97,11 +98,7 @@ pub(crate) fn run(
 
 /// A manifest's files by their archive.
 fn by_archive(manifest: &ModManifest) -> BTreeMap<&str, Vec<&ModFile>> {
-    let mut by_archive = BTreeMap::<&str, Vec<&ModFile>>::new();
-    for file in &manifest.files {
-        by_archive.entry(&file.archive).or_default().push(file);
-    }
-    by_archive
+    manifest.by_archive()
 }
 
 /// An archive `mod build` writes: where, its bytes, and a note for each thing an import
@@ -229,10 +226,7 @@ fn replace_entry(
 pub(crate) fn read_resources(path: &Path) -> Result<ResourceArchive, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("not read: {error}"))?;
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
-    match Archive::read(&bytes, &cipher).map_err(|error| error.to_string())? {
-        Archive::Resources(resources) => Ok(resources),
-        Archive::Ids(_) => Err("an ARCS file holds ids, not entries".into()),
-    }
+    read_resource_archive(&bytes, &cipher)
 }
 
 /// The mod's manifest in `folder`: `mod.json` or `mod.yaml`, exactly one of them.
@@ -260,16 +254,14 @@ fn read_manifest(folder: &Path) -> Result<ModManifest, Failure> {
 /// `manifest` as the text of `form`.
 pub(crate) fn manifest_text(manifest: &ModManifest, form: TextForm) -> Result<String, String> {
     match form {
-        TextForm::Json => serde_json::to_string_pretty(manifest)
-            .map(|text| text + "\n")
-            .map_err(|error| error.to_string()),
+        TextForm::Json => manifest.to_json_pretty().map_err(|error| error.to_string()),
         TextForm::Yaml => serde_saphyr::to_string(manifest).map_err(|error| error.to_string()),
     }
 }
 
 /// The SHA-256 of `data`, in lowercase hex.
 pub(crate) fn sha256(data: &[u8]) -> String {
-    base16ct::lower::encode_string(&Sha256::digest(data))
+    sha256_hex(data)
 }
 
 /// Writes each finding, and fails with their number.

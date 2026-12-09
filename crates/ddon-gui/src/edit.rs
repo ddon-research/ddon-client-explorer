@@ -1,0 +1,791 @@
+//! GUI in-memory edit buffer, live read overlay, undo/redo stacks, validation, and safe
+//! out-of-place or guarded direct-archive write planning.
+
+use crate::client::BuildShown;
+use crate::content::Selected;
+use crate::state::{LOOSE, Message, Opener, State};
+use ddon_client::catalog::{self, AnyResource};
+use ddon_client::index::SourceName;
+use ddon_export::document::TextForm;
+pub use ddon_export::modding::archive::{
+    BuiltArchivesBundle, ModFolderBundle, ReplaceArchivePlan, ReplaceConfirmation,
+    ReplaceEntryPayload, ReplaceEntrySummary, ReplaceOutcome,
+};
+use ddon_export::modding::archive::{
+    build_mod_folder_bundle, build_replace_confirmation, patch_buffered_archive,
+};
+pub use ddon_export::modding::buffer::{
+    BufferedEdit, EditKey, EditPayload, EditStack, InterchangeMetadata,
+};
+use ddon_export::modding::diff::diff_document_bytes;
+pub use ddon_export::modding::validate::EditValidation;
+use ddon_export::modding::validate::{
+    EntryValidationContext, ValidationError, extract_texture_pixels, sha256_hex,
+    validate_edited_bytes, validate_edited_document,
+};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Builds an [`EditKey`] for the currently selected record.
+#[must_use]
+pub fn key_of_selected(selected: &Selected) -> EditKey {
+    EditKey::new(
+        selected.archive.clone(),
+        selected.entry.slashed(),
+        selected.entry.type_id,
+    )
+}
+
+/// Asynchronous edit-buffer messages sent from the composition root into [`State`].
+pub enum EditMessage {
+    /// Outcome of saving a mod folder or building modded archives out of place.
+    Io(Result<String, String>),
+    /// Outcome of a confirmed direct-archive replacement.
+    ReplaceCompleted {
+        /// Archive path relative to `rom`.
+        archive: String,
+        /// Replacement outcome or error message.
+        result: Result<ReplaceOutcome, String>,
+    },
+    /// Edited document or raw bytes picked by the user for `key`.
+    ImportedFile {
+        /// Target entry key.
+        key: EditKey,
+        /// Entry class name.
+        class: &'static str,
+        /// Picked file name.
+        file_name: String,
+        /// File bytes.
+        bytes: Vec<u8>,
+    },
+}
+
+/// Active inline JSON/YAML draft being edited in the Text tab before applying to the buffer.
+#[derive(Debug, Clone)]
+pub struct DraftEdit {
+    /// Key of the entry being edited.
+    pub key: EditKey,
+    /// Class name of the entry.
+    pub class: &'static str,
+    /// Editable document text.
+    pub text: String,
+    /// Document text form.
+    pub form: TextForm,
+    /// Most recent validation outcome for this draft.
+    pub validation: Option<EditValidation>,
+}
+
+/// Result notice from a save, build, import, or direct-replace operation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IoNotice {
+    /// `true` when the notice reports an error; `false` for success.
+    pub is_error: bool,
+    /// Human-readable message.
+    pub message: String,
+}
+
+impl IoNotice {
+    const fn ok(message: String) -> Self {
+        Self {
+            is_error: false,
+            message,
+        }
+    }
+    const fn err(message: String) -> Self {
+        Self {
+            is_error: true,
+            message,
+        }
+    }
+    fn from_result(result: Result<String, String>) -> Self {
+        match result {
+            Ok(msg) => Self::ok(msg),
+            Err(msg) => Self::err(msg),
+        }
+    }
+}
+
+/// Window edit-buffer state wrapping [`EditStack`] with inline draft, modal, and notice state.
+#[derive(Debug, Default)]
+pub struct EditBuffer {
+    /// Pure in-memory edit stack and undo/redo history.
+    pub stack: EditStack,
+    /// Active inline JSON/YAML draft in the Text tab.
+    pub draft: Option<DraftEdit>,
+    /// Open confirmation modal for guarded `Replace in Archive…`.
+    pub pending_replace: Option<ReplaceConfirmation>,
+    /// Dismissible status/error notice from the last save/build/replace/import action.
+    pub last_io_notice: Option<IoNotice>,
+    /// Currently inspected entry in the Changes tab.
+    pub selected_change: Option<EditKey>,
+}
+
+impl EditBuffer {
+    /// Staged entries ordered by `(archive, entry, type_id)`.
+    #[must_use]
+    pub const fn entries(&self) -> &BTreeMap<EditKey, BufferedEdit> {
+        &self.stack.entries
+    }
+
+    /// Sorted distinct archive names (excluding loose files) with dirty staged edits.
+    #[must_use]
+    pub fn dirty_archives(&self) -> Vec<String> {
+        self.stack.dirty_archives(Some(LOOSE))
+    }
+
+    /// Clears all edits and history when switching clients.
+    pub fn clear_all_untracked(&mut self) {
+        self.stack.clear_untracked();
+        self.draft = None;
+        self.pending_replace = None;
+        self.last_io_notice = None;
+        self.selected_change = None;
+    }
+
+    fn sync_selected_change(&mut self, preferred: Option<EditKey>) {
+        if let Some(key) = preferred
+            && self.stack.entries.contains_key(&key)
+        {
+            self.selected_change = Some(key);
+            return;
+        }
+        if self
+            .selected_change
+            .as_ref()
+            .is_none_or(|key| !self.stack.entries.contains_key(key))
+        {
+            self.selected_change = self.stack.entries.keys().next().cloned();
+        }
+    }
+}
+
+impl Opener {
+    /// Reports the result of saving a mod folder or building modded archives.
+    pub fn edit_io(&self, result: Result<String, String>) {
+        self.send_edit(EditMessage::Io(result));
+    }
+
+    /// Reports the result of a confirmed direct-archive replacement.
+    pub fn replace_completed(&self, archive: String, result: Result<ReplaceOutcome, String>) {
+        self.send_edit(EditMessage::ReplaceCompleted { archive, result });
+    }
+
+    /// Delivers bytes picked by the user to stage into the edit buffer for `key`.
+    pub fn imported_edit(
+        &self,
+        key: EditKey,
+        class: &'static str,
+        file_name: String,
+        bytes: Vec<u8>,
+    ) {
+        self.send_edit(EditMessage::ImportedFile {
+            key,
+            class,
+            file_name,
+            bytes,
+        });
+    }
+
+    fn send_edit(&self, msg: EditMessage) {
+        let _ = self.sender.send(Message::Edit(msg));
+        (self.repaint)();
+    }
+}
+
+impl State {
+    /// Handles edit-related messages before the core state dispatcher.
+    pub(crate) fn take_edit(&mut self, message: Message) -> Option<Message> {
+        let Message::Edit(edit_msg) = message else {
+            return Some(message);
+        };
+        match edit_msg {
+            EditMessage::Io(result) => {
+                self.edits.last_io_notice = Some(IoNotice::from_result(result));
+            }
+            EditMessage::ReplaceCompleted { archive, result } => {
+                let notice = match result {
+                    Ok(outcome) => {
+                        self.edits.stack.clear_archive(&archive);
+                        self.edits.pending_replace = None;
+                        self.edits.sync_selected_change(None);
+                        let bak = if outcome.backup_written {
+                            " (backup .bak written)"
+                        } else {
+                            ""
+                        };
+                        self.rescan();
+                        IoNotice::ok(format!(
+                            "Replaced {} entries in {}{bak}",
+                            outcome.entries_replaced, outcome.archive
+                        ))
+                    }
+                    Err(error) => IoNotice::err(format!("Replace in {archive} failed: {error}")),
+                };
+                self.edits.last_io_notice = Some(notice);
+            }
+            EditMessage::ImportedFile {
+                key,
+                class,
+                file_name,
+                bytes,
+            } => self.apply_imported_file(&key, class, &file_name, bytes),
+        }
+        None
+    }
+
+    fn apply_imported_file(
+        &mut self,
+        key: &EditKey,
+        class: &'static str,
+        file_name: &str,
+        bytes: Vec<u8>,
+    ) {
+        let ext = file_name.rsplit('.').next().unwrap_or_default();
+        let notice = if let Some(form) = TextForm::of_extension(ext) {
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            match self.stage_document_edit(key.clone(), class, &text, form) {
+                Ok(()) => IoNotice::ok(format!("Staged document `{file_name}` for {}", key.entry)),
+                Err(v) => IoNotice::err(format!(
+                    "Refused `{file_name}`: {}",
+                    v.errors
+                        .first()
+                        .map_or("validation failed", |e| e.message.as_str())
+                )),
+            }
+        } else {
+            let meta = Some(InterchangeMetadata {
+                document_name: file_name.to_owned(),
+                sidecar: None,
+                notes: Vec::new(),
+            });
+            match self.stage_raw_edit(key.clone(), class, bytes, meta) {
+                Ok(()) => IoNotice::ok(format!(
+                    "Staged raw bytes from `{file_name}` for {}",
+                    key.entry
+                )),
+                Err(error) => IoNotice::err(format!("Refused `{file_name}`: {error}")),
+            }
+        };
+        self.edits.last_io_notice = Some(notice);
+    }
+
+    /// Starts inline JSON editing for the currently selected entry.
+    ///
+    /// # Errors
+    ///
+    /// No record is selected, or its JSON text is not loaded yet.
+    pub fn start_text_edit(&mut self) -> Result<(), String> {
+        let selected = self
+            .selected
+            .as_ref()
+            .ok_or_else(|| "no record selected".to_owned())?;
+        let text = match &self.text {
+            Some(Ok(text)) => text.clone(),
+            Some(Err(why)) => return Err(format!("cannot edit refused text: {why}")),
+            None => return Err("text is not loaded yet".to_owned()),
+        };
+        let key = key_of_selected(selected);
+        let (draft_text, form) = match self.edits.stack.entries.get(&key) {
+            Some(BufferedEdit {
+                payload: EditPayload::Document { text, form, .. },
+                ..
+            }) => (text.clone(), *form),
+            _ => (text, TextForm::Json),
+        };
+        self.edits.draft = Some(DraftEdit {
+            key,
+            class: selected.entry.class,
+            text: draft_text,
+            form,
+            validation: None,
+        });
+        Ok(())
+    }
+
+    /// Cancels the active inline JSON draft without modifying the edit buffer.
+    pub fn cancel_text_edit(&mut self) {
+        self.edits.draft = None;
+    }
+
+    /// Validates the active inline draft without staging it yet.
+    pub fn validate_draft(&mut self) -> Option<EditValidation> {
+        let draft = self.edits.draft.clone()?;
+        let base_bytes = self.resolve_base_bytes(&draft.key).ok()?;
+        let (validation, _) = self.eval_doc(
+            &draft.key,
+            draft.class,
+            &base_bytes,
+            &draft.text,
+            draft.form,
+        );
+        if let Some(active) = &mut self.edits.draft {
+            active.validation = Some(validation.clone());
+        }
+        Some(validation)
+    }
+
+    /// Validates and commits the active inline draft to the edit buffer, updating live views.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditValidation`] when no draft is active or validation fails.
+    pub fn apply_draft(&mut self) -> Result<(), EditValidation> {
+        let Some(draft) = self.edits.draft.clone() else {
+            return Err(error_validation("no active draft to apply".to_owned()));
+        };
+        self.stage_document_edit(draft.key, draft.class, &draft.text, draft.form)?;
+        self.edits.draft = None;
+        Ok(())
+    }
+
+    /// Validates and stages a JSON or YAML document edit for `key`, overlaying it live.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditValidation`] when the document fails validation, class check, or base lookup.
+    pub fn stage_document_edit(
+        &mut self,
+        key: EditKey,
+        class: &'static str,
+        text: &str,
+        form: TextForm,
+    ) -> Result<(), EditValidation> {
+        let base_bytes = self.resolve_base_bytes(&key).map_err(error_validation)?;
+        let (validation, compiled) = self.eval_doc(&key, class, &base_bytes, text, form);
+        let Some(compiled_bytes) = compiled.filter(|_| validation.is_valid()) else {
+            if let Some(draft) = &mut self.edits.draft
+                && draft.key == key
+            {
+                draft.validation = Some(validation.clone());
+            }
+            return Err(validation);
+        };
+        let layout = self.client_build().layout();
+        let pixels = extract_texture_pixels(class, &compiled_bytes, layout)
+            .ok()
+            .map(|px| {
+                let name = format!(
+                    "{}.pixels",
+                    key.entry.rsplit('/').next().unwrap_or(&key.entry)
+                );
+                (name, px)
+            });
+        let payload = EditPayload::Document {
+            text: text.to_owned(),
+            form,
+            bytes: Arc::new(compiled_bytes),
+            pixels,
+        };
+        self.finish_staging(key, class, base_bytes, payload, validation);
+        Ok(())
+    }
+
+    fn eval_doc(
+        &self,
+        key: &EditKey,
+        class: &'static str,
+        base_bytes: &[u8],
+        text: &str,
+        form: TextForm,
+    ) -> (EditValidation, Option<Vec<u8>>) {
+        let resolver = self.records.as_ref().map(crate::content::Records::resolver);
+        let ctx = EntryValidationContext {
+            class,
+            type_id: key.type_id,
+            entry: &key.entry,
+            base_bytes,
+            layout: self.client_build().layout(),
+        };
+        validate_edited_document(&ctx, text, form, resolver.as_ref())
+    }
+
+    /// Stages raw replacement bytes (with optional interchange metadata) for `key`.
+    ///
+    /// # Errors
+    ///
+    /// The base entry cannot be read from the open client.
+    pub fn stage_raw_edit(
+        &mut self,
+        key: EditKey,
+        class: &'static str,
+        bytes: Vec<u8>,
+        metadata: Option<InterchangeMetadata>,
+    ) -> Result<(), String> {
+        let base_bytes = self.resolve_base_bytes(&key)?;
+        let validation = self.validate_bytes_for(&key, class, &base_bytes, &bytes);
+        let payload = EditPayload::RawBytes {
+            bytes: Arc::new(bytes),
+            metadata,
+        };
+        self.finish_staging(key, class, base_bytes, payload, validation);
+        Ok(())
+    }
+
+    /// Compiles a parsed [`AnyResource`] and stages it into the edit buffer.
+    ///
+    /// # Errors
+    ///
+    /// The resource fails to serialize or the base entry cannot be read.
+    pub fn stage_resource_edit(
+        &mut self,
+        key: EditKey,
+        class: &'static str,
+        resource: AnyResource,
+    ) -> Result<(), String> {
+        let base_bytes = self.resolve_base_bytes(&key)?;
+        let ctx = ddon_client::core::ReadContext::new(self.client_build());
+        let bytes = resource.write(ctx).map_err(|error| error.to_string())?;
+        let validation = self.validate_bytes_for(&key, class, &base_bytes, &bytes);
+        let payload = EditPayload::Resource {
+            resource: Box::new(resource),
+            bytes: Arc::new(bytes),
+        };
+        self.finish_staging(key, class, base_bytes, payload, validation);
+        Ok(())
+    }
+
+    fn validate_bytes_for(
+        &self,
+        key: &EditKey,
+        class: &'static str,
+        base_bytes: &[u8],
+        bytes: &[u8],
+    ) -> EditValidation {
+        let resolver = self.records.as_ref().map(crate::content::Records::resolver);
+        let ctx = EntryValidationContext {
+            class,
+            type_id: key.type_id,
+            entry: &key.entry,
+            base_bytes,
+            layout: self.client_build().layout(),
+        };
+        validate_edited_bytes(&ctx, bytes, resolver.as_ref())
+    }
+
+    fn finish_staging(
+        &mut self,
+        key: EditKey,
+        class: &'static str,
+        base_bytes: Arc<Vec<u8>>,
+        payload: EditPayload,
+        validation: EditValidation,
+    ) {
+        let layout = self.client_build().layout();
+        let compiled = payload.bytes();
+        let field_diffs = catalog::by_class(class)
+            .and_then(|info| diff_document_bytes(info, &base_bytes, &compiled, layout).ok())
+            .unwrap_or_default();
+        let edit = BufferedEdit {
+            key: key.clone(),
+            class,
+            base_sha256: sha256_hex(&base_bytes),
+            dirty: compiled.as_slice() != base_bytes.as_slice(),
+            base_bytes,
+            payload,
+            validation,
+            field_diffs,
+        };
+        self.edits.stack.apply_single(key.clone(), Some(edit));
+        self.edits.sync_selected_change(Some(key.clone()));
+        self.refresh_overlay_for(&[key]);
+    }
+
+    /// Re-runs validation, reference checks, and round-trip measurement on a staged entry.
+    pub fn revalidate_entry(&mut self, key: &EditKey) -> Option<EditValidation> {
+        let existing = self.edits.stack.entries.get(key)?.clone();
+        let validation = match &existing.payload {
+            EditPayload::Document { text, form, .. } => {
+                self.eval_doc(key, existing.class, &existing.base_bytes, text, *form)
+                    .0
+            }
+            EditPayload::Resource { bytes, .. } | EditPayload::RawBytes { bytes, .. } => {
+                self.validate_bytes_for(key, existing.class, &existing.base_bytes, bytes)
+            }
+        };
+        if let Some(entry) = self.edits.stack.entries.get_mut(key) {
+            entry.validation = validation.clone();
+        }
+        Some(validation)
+    }
+
+    /// Undoes the most recent edit-buffer mutation, refreshing any selected entry live.
+    pub fn undo_edit(&mut self) -> bool {
+        let Some(affected) = self.edits.stack.undo() else {
+            return false;
+        };
+        self.edits.draft = None;
+        self.edits.sync_selected_change(None);
+        self.refresh_overlay_for(&affected);
+        true
+    }
+
+    /// Redoes the most recently undone edit-buffer mutation, refreshing any selected entry live.
+    pub fn redo_edit(&mut self) -> bool {
+        let Some(affected) = self.edits.stack.redo() else {
+            return false;
+        };
+        self.edits.draft = None;
+        self.edits.sync_selected_change(None);
+        self.refresh_overlay_for(&affected);
+        true
+    }
+
+    /// Reverts one staged entry back to its original client bytes (undoable via `Ctrl+Z`).
+    pub fn revert_entry(&mut self, key: &EditKey) -> bool {
+        if !self.edits.stack.entries.contains_key(key) {
+            return false;
+        }
+        if self.edits.draft.as_ref().is_some_and(|d| &d.key == key) {
+            self.edits.draft = None;
+        }
+        self.edits.stack.apply_single(key.clone(), None);
+        self.edits.sync_selected_change(None);
+        self.refresh_overlay_for(std::slice::from_ref(key));
+        true
+    }
+
+    /// Reverts every staged entry (undoable via `Ctrl+Z`).
+    pub fn revert_all(&mut self) -> bool {
+        let affected = self.edits.stack.revert_all();
+        if affected.is_empty() {
+            return false;
+        }
+        self.edits.draft = None;
+        self.edits.selected_change = None;
+        self.refresh_overlay_for(&affected);
+        true
+    }
+
+    /// Reveals and selects the tree entry matching `key`.
+    pub fn select_by_edit_key(&mut self, key: &EditKey) -> bool {
+        let Some(index) = self.find_tree_entry(key) else {
+            return false;
+        };
+        self.reveal(index);
+        self.select(index);
+        true
+    }
+
+    /// Prepares an out-of-place mod folder bundle (`mod.json` + edited documents/sidecars)
+    /// interoperable with `ddon-cli mod build` and `ddon-cli mod check`.
+    ///
+    /// # Errors
+    ///
+    /// No dirty archive edits exist, an edit has validation errors, or document export fails.
+    pub fn prepare_save_mod(&self) -> Result<ModFolderBundle, Vec<String>> {
+        let dirty: Vec<&BufferedEdit> = self
+            .edits
+            .stack
+            .entries
+            .values()
+            .filter(|e| e.dirty)
+            .collect();
+        build_mod_folder_bundle(
+            &self.manifest_client_version(),
+            &dirty,
+            self.client_build().layout(),
+            Some(LOOSE),
+        )
+    }
+
+    /// Atomically patches and verifies every modified archive in memory.
+    ///
+    /// # Errors
+    ///
+    /// No dirty archive edits exist, an archive cannot be read, or pre-flight verification fails.
+    pub fn build_modded_archives(&self) -> Result<BuiltArchivesBundle, Vec<String>> {
+        let Some(records) = &self.records else {
+            return Err(vec!["no client open".to_owned()]);
+        };
+        let archives = self.edits.dirty_archives();
+        if archives.is_empty() {
+            return Err(vec!["no modified archive entries to build".to_owned()]);
+        }
+        let layout = self.client_build().layout();
+        let mut built = BTreeMap::new();
+        let mut errors = Vec::new();
+        for archive in archives {
+            let staged: Vec<&BufferedEdit> = self
+                .edits
+                .stack
+                .entries
+                .values()
+                .filter(|edit| edit.dirty && edit.key.archive == archive)
+                .collect();
+            let result = records
+                .source
+                .read(&SourceName::Archive(archive.clone()))
+                .map_err(|e| vec![e.to_string()])
+                .and_then(|bytes| patch_buffered_archive(&bytes, &staged, &records.cipher, layout));
+            match result {
+                Ok(patched) => {
+                    built.insert(archive, patched);
+                }
+                Err(found) => errors.extend(found.into_iter().map(|w| format!("{archive}: {w}"))),
+            }
+        }
+        if errors.is_empty() {
+            Ok(BuiltArchivesBundle { archives: built })
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// Runs atomic in-memory pre-flight verification for `archive` and opens the explicit
+    /// confirmation modal (`edits.pending_replace`). Never writes to disk.
+    ///
+    /// # Errors
+    ///
+    /// No client `rom` path is available, or no dirty edits target `archive`.
+    pub fn prepare_replace_in_archive(&mut self, archive: &str) -> Result<(), Vec<String>> {
+        let Some(records) = &self.records else {
+            return Err(vec!["no client open".to_owned()]);
+        };
+        let rom = self
+            .client
+            .as_ref()
+            .and_then(|c| c.rom.as_deref())
+            .ok_or_else(|| {
+                vec!["direct archive replacement requires an opened client folder".to_owned()]
+            })?
+            .to_owned();
+        let staged: Vec<&BufferedEdit> = self
+            .edits
+            .stack
+            .entries
+            .values()
+            .filter(|edit| edit.dirty && edit.key.archive == archive)
+            .collect();
+        if staged.is_empty() {
+            return Err(vec![format!("no dirty edits target `{archive}`")]);
+        }
+        let archive_bytes = records
+            .source
+            .read(&SourceName::Archive(archive.to_owned()))
+            .map_err(|e| e.to_string());
+        let confirmation = build_replace_confirmation(
+            archive,
+            &rom,
+            &staged,
+            archive_bytes,
+            &records.cipher,
+            self.client_build().layout(),
+        );
+        self.edits.pending_replace = Some(confirmation);
+        Ok(())
+    }
+
+    /// Consumes the open confirmation modal and returns a verified [`ReplaceArchivePlan`].
+    ///
+    /// # Errors
+    ///
+    /// No confirmation modal is open, or pre-flight verification reported errors.
+    pub fn confirm_replace_in_archive(&mut self) -> Result<ReplaceArchivePlan, String> {
+        let Some(confirmation) = self.edits.pending_replace.as_ref() else {
+            return Err("no archive replacement confirmation is open".to_owned());
+        };
+        if !confirmation.preflight_errors.is_empty() {
+            return Err(confirmation.preflight_errors.join("; "));
+        }
+        self.edits
+            .pending_replace
+            .take()
+            .ok_or_else(|| "no archive replacement confirmation is open".to_owned())?
+            .into_plan()
+    }
+
+    /// Dismisses the direct-archive confirmation modal without writing anything.
+    pub fn cancel_replace_in_archive(&mut self) {
+        self.edits.pending_replace = None;
+    }
+
+    fn manifest_client_version(&self) -> String {
+        if let Some(number) = self.client_build().number {
+            return number.to_string();
+        }
+        if let BuildShown::Absent(name) = &self.build
+            && !name.trim().is_empty()
+        {
+            return name.trim().to_owned();
+        }
+        "02030004".to_owned()
+    }
+
+    fn resolve_base_bytes(&self, key: &EditKey) -> Result<Arc<Vec<u8>>, String> {
+        if let Some(existing) = self.edits.stack.entries.get(key) {
+            return Ok(Arc::clone(&existing.base_bytes));
+        }
+        let records = self
+            .records
+            .as_ref()
+            .ok_or_else(|| "no client open".to_owned())?;
+        if let Some(index) = self.find_tree_entry(key)
+            && let Some(entry) = self.tree.entries.get(index)
+        {
+            return records.read_held(&entry.held).map(Arc::new);
+        }
+        if let Some(selected) = &self.selected
+            && key_of_selected(selected) == *key
+        {
+            return selected.bytes.clone();
+        }
+        Err(format!(
+            "entry `{}` not found in `{}`",
+            key.entry, key.archive
+        ))
+    }
+
+    fn find_tree_entry(&self, key: &EditKey) -> Option<usize> {
+        self.tree.entries.iter().position(|entry| {
+            let archive = entry.archive.map_or_else(
+                || LOOSE.to_owned(),
+                |idx| self.tree.archives.get(idx).cloned().unwrap_or_default(),
+            );
+            archive == key.archive && entry.slashed() == key.entry && entry.type_id == key.type_id
+        })
+    }
+
+    fn refresh_overlay_for(&mut self, affected: &[EditKey]) {
+        let Some(selected) = self.selected.as_ref() else {
+            return;
+        };
+        let current_key = key_of_selected(selected);
+        if !affected.contains(&current_key) {
+            return;
+        }
+        let overlaid = self.edits.stack.overlay_bytes(
+            &current_key.archive,
+            &current_key.entry,
+            current_key.type_id,
+        );
+        let new_bytes = match overlaid {
+            Some(bytes) => Ok(bytes),
+            None => self.resolve_base_bytes(&current_key),
+        };
+        if let Some(selected) = self.selected.as_mut() {
+            selected.bytes = new_bytes;
+        }
+        self.forget_text();
+        self.picture = None;
+        self.picture_asked = false;
+        self.images = None;
+        self.mesh = crate::ux::Asked::No;
+        self.orbit = None;
+        self.sounds = crate::ux::Asked::No;
+        if let (Some(records), Some(selected)) = (self.records.as_ref(), self.selected.as_ref()) {
+            let root_key = crate::content::key_of(&selected.entry);
+            self.dependencies = Some(crate::content::Dependency::root(records, root_key));
+            self.expand(&[]);
+        }
+    }
+}
+
+fn error_validation(message: String) -> EditValidation {
+    EditValidation {
+        errors: vec![ValidationError {
+            pointer: None,
+            message,
+        }],
+        ..EditValidation::default()
+    }
+}

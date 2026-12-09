@@ -47,7 +47,7 @@ impl Family {
 }
 
 /// The content tabs, in the order the dock shows them.
-pub const CONTENT: [Pane; 7] = [
+pub const CONTENT: [Pane; 8] = [
     Pane::Text,
     Pane::Picture,
     Pane::Model,
@@ -55,6 +55,7 @@ pub const CONTENT: [Pane; 7] = [
     Pane::Fields,
     Pane::Hex,
     Pane::Dependencies,
+    Pane::Changes,
 ];
 
 /// Builds the default dock layout: Tree and Objects split on the left, all content tabs on

@@ -344,7 +344,233 @@ pub ddon_export::mod_manifest::ModFile::sidecar: core::option::Option<alloc::str
 pub struct ddon_export::mod_manifest::ModManifest
 pub ddon_export::mod_manifest::ModManifest::client: alloc::string::String
 pub ddon_export::mod_manifest::ModManifest::files: alloc::vec::Vec<ddon_export::mod_manifest::ModFile>
+impl ddon_export::mod_manifest::ModManifest
+pub fn ddon_export::mod_manifest::ModManifest::by_archive(&self) -> alloc::collections::btree::map::BTreeMap<&str, alloc::vec::Vec<&ddon_export::mod_manifest::ModFile>>
+pub fn ddon_export::mod_manifest::ModManifest::from_json_slice(&[u8]) -> core::result::Result<Self, serde_json::error::Error>
+pub fn ddon_export::mod_manifest::ModManifest::to_json_pretty(&self) -> core::result::Result<alloc::string::String, serde_json::error::Error>
 pub fn ddon_export::mod_manifest::manifest_schema() -> serde_json::value::Value
+pub mod ddon_export::modding
+pub mod ddon_export::modding::archive
+pub struct ddon_export::modding::archive::BuiltArchivesBundle
+pub ddon_export::modding::archive::BuiltArchivesBundle::archives: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_export::modding::archive::PatchedArchive>
+impl ddon_export::modding::archive::BuiltArchivesBundle
+pub fn ddon_export::modding::archive::BuiltArchivesBundle::write_with(&self, impl core::ops::function::FnMut(&str, &[u8]) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<usize, alloc::string::String>
+pub struct ddon_export::modding::archive::EntryPatch<'a>
+pub ddon_export::modding::archive::EntryPatch::entry: &'a str
+pub ddon_export::modding::archive::EntryPatch::expected_base_sha256: &'a str
+pub ddon_export::modding::archive::EntryPatch::new_bytes: &'a [u8]
+pub struct ddon_export::modding::archive::ExportedModEntry
+pub ddon_export::modding::archive::ExportedModEntry::emitted: alloc::vec::Vec<(alloc::string::String, alloc::vec::Vec<u8>)>
+pub ddon_export::modding::archive::ExportedModEntry::file: ddon_export::mod_manifest::ModFile
+pub struct ddon_export::modding::archive::ModFolderBundle
+pub ddon_export::modding::archive::ModFolderBundle::files: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>
+pub ddon_export::modding::archive::ModFolderBundle::manifest: ddon_export::mod_manifest::ModManifest
+impl ddon_export::modding::archive::ModFolderBundle
+pub fn ddon_export::modding::archive::ModFolderBundle::write_with(&self, impl core::ops::function::FnMut(&str, &[u8]) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<usize, alloc::string::String>
+pub struct ddon_export::modding::archive::PatchedArchive
+pub ddon_export::modding::archive::PatchedArchive::bytes: alloc::vec::Vec<u8>
+pub ddon_export::modding::archive::PatchedArchive::replaced: usize
+pub ddon_export::modding::archive::PatchedArchive::total_entries: usize
+pub struct ddon_export::modding::archive::ReadBackResult
+pub ddon_export::modding::archive::ReadBackResult::findings: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub ddon_export::modding::archive::ReadBackResult::read_ok: usize
+pub ddon_export::modding::archive::ReadBackResult::total: usize
+pub struct ddon_export::modding::archive::ReplaceArchivePlan
+pub ddon_export::modding::archive::ReplaceArchivePlan::archive: alloc::string::String
+pub ddon_export::modding::archive::ReplaceArchivePlan::create_backup: bool
+pub ddon_export::modding::archive::ReplaceArchivePlan::entries: alloc::vec::Vec<ddon_export::modding::archive::ReplaceEntryPayload>
+pub ddon_export::modding::archive::ReplaceArchivePlan::layout: ddon_schema_api::Layout
+pub ddon_export::modding::archive::ReplaceArchivePlan::target_path: alloc::string::String
+impl ddon_export::modding::archive::ReplaceArchivePlan
+pub fn ddon_export::modding::archive::ReplaceArchivePlan::apply_with(&self, impl core::ops::function::FnOnce() -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<(), alloc::string::String>, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<(), alloc::string::String>, &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_export::modding::archive::ReplaceOutcome, alloc::string::String>
+pub struct ddon_export::modding::archive::ReplaceConfirmation
+pub ddon_export::modding::archive::ReplaceConfirmation::archive: alloc::string::String
+pub ddon_export::modding::archive::ReplaceConfirmation::create_backup: bool
+pub ddon_export::modding::archive::ReplaceConfirmation::entries: alloc::vec::Vec<ddon_export::modding::archive::ReplaceEntrySummary>
+pub ddon_export::modding::archive::ReplaceConfirmation::layout: ddon_schema_api::Layout
+pub ddon_export::modding::archive::ReplaceConfirmation::payloads: alloc::vec::Vec<ddon_export::modding::archive::ReplaceEntryPayload>
+pub ddon_export::modding::archive::ReplaceConfirmation::preflight_errors: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::modding::archive::ReplaceConfirmation::target_path: alloc::string::String
+impl ddon_export::modding::archive::ReplaceConfirmation
+pub fn ddon_export::modding::archive::ReplaceConfirmation::into_plan(self) -> core::result::Result<ddon_export::modding::archive::ReplaceArchivePlan, alloc::string::String>
+pub struct ddon_export::modding::archive::ReplaceEntryPayload
+pub ddon_export::modding::archive::ReplaceEntryPayload::entry: alloc::string::String
+pub ddon_export::modding::archive::ReplaceEntryPayload::expected_base_sha256: alloc::string::String
+pub ddon_export::modding::archive::ReplaceEntryPayload::new_bytes: alloc::vec::Vec<u8>
+pub struct ddon_export::modding::archive::ReplaceEntrySummary
+pub ddon_export::modding::archive::ReplaceEntrySummary::base_sha256: alloc::string::String
+pub ddon_export::modding::archive::ReplaceEntrySummary::byte_delta: i64
+pub ddon_export::modding::archive::ReplaceEntrySummary::class: &'static str
+pub ddon_export::modding::archive::ReplaceEntrySummary::entry: alloc::string::String
+pub struct ddon_export::modding::archive::ReplaceOutcome
+pub ddon_export::modding::archive::ReplaceOutcome::archive: alloc::string::String
+pub ddon_export::modding::archive::ReplaceOutcome::backup_written: bool
+pub ddon_export::modding::archive::ReplaceOutcome::entries_replaced: usize
+pub struct ddon_export::modding::archive::UnchangedResult
+pub ddon_export::modding::archive::UnchangedResult::findings: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub ddon_export::modding::archive::UnchangedResult::same: usize
+pub ddon_export::modding::archive::UnchangedResult::total: usize
+pub fn ddon_export::modding::archive::build_and_verify_archive(&[u8], &[ddon_export::modding::archive::EntryPatch<'_>], &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, alloc::vec::Vec<alloc::string::String>>
+pub fn ddon_export::modding::archive::build_mod_folder_bundle(&str, &[&ddon_export::modding::buffer::BufferedEdit], ddon_schema_api::Layout, core::option::Option<&str>) -> core::result::Result<ddon_export::modding::archive::ModFolderBundle, alloc::vec::Vec<alloc::string::String>>
+pub fn ddon_export::modding::archive::build_replace_confirmation(&str, &str, &[&ddon_export::modding::buffer::BufferedEdit], core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> ddon_export::modding::archive::ReplaceConfirmation
+pub fn ddon_export::modding::archive::entry_named<'a>(&'a mut ddon_client::container::archive::ResourceArchive, &str) -> core::result::Result<&'a mut ddon_client::container::archive::Entry, alloc::string::String>
+pub fn ddon_export::modding::archive::entry_reads_back(&ddon_client::container::archive::Entry, ddon_schema_api::Layout) -> core::result::Result<(), alloc::string::String>
+pub fn ddon_export::modding::archive::export_mod_document_entry(&str, &str, &str, &str, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm) -> core::result::Result<ddon_export::modding::archive::ExportedModEntry, alloc::string::String>
+pub fn ddon_export::modding::archive::patch_archive(&[u8], &[ddon_export::modding::archive::EntryPatch<'_>], &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, alloc::vec::Vec<alloc::string::String>>
+pub fn ddon_export::modding::archive::patch_buffered_archive(&[u8], &[&ddon_export::modding::buffer::BufferedEdit], &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, alloc::vec::Vec<alloc::string::String>>
+pub fn ddon_export::modding::archive::read_resource_archive(&[u8], &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_client::container::archive::ResourceArchive, alloc::string::String>
+pub fn ddon_export::modding::archive::verify_read_back(&ddon_client::container::archive::ResourceArchive, ddon_schema_api::Layout) -> ddon_export::modding::archive::ReadBackResult
+pub fn ddon_export::modding::archive::verify_unchanged(&ddon_client::container::archive::ResourceArchive, &ddon_client::container::archive::ResourceArchive, &alloc::collections::btree::set::BTreeSet<(alloc::string::String, u32)>) -> ddon_export::modding::archive::UnchangedResult
+pub fn ddon_export::modding::archive::write_resource_archive(&mut ddon_client::container::archive::ResourceArchive, &ddon_client::container::cipher::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub mod ddon_export::modding::buffer
+pub enum ddon_export::modding::buffer::EditPayload
+pub ddon_export::modding::buffer::EditPayload::Document
+pub ddon_export::modding::buffer::EditPayload::Document::bytes: alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>
+pub ddon_export::modding::buffer::EditPayload::Document::form: ddon_schema::document::TextForm
+pub ddon_export::modding::buffer::EditPayload::Document::pixels: core::option::Option<(alloc::string::String, alloc::vec::Vec<u8>)>
+pub ddon_export::modding::buffer::EditPayload::Document::text: alloc::string::String
+pub ddon_export::modding::buffer::EditPayload::RawBytes
+pub ddon_export::modding::buffer::EditPayload::RawBytes::bytes: alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>
+pub ddon_export::modding::buffer::EditPayload::RawBytes::metadata: core::option::Option<ddon_export::modding::buffer::InterchangeMetadata>
+pub ddon_export::modding::buffer::EditPayload::Resource
+pub ddon_export::modding::buffer::EditPayload::Resource::bytes: alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>
+pub ddon_export::modding::buffer::EditPayload::Resource::resource: alloc::boxed::Box<ddon_schema::catalog::AnyResource>
+impl ddon_export::modding::buffer::EditPayload
+pub fn ddon_export::modding::buffer::EditPayload::bytes(&self) -> alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>
+pub struct ddon_export::modding::buffer::BufferedEdit
+pub ddon_export::modding::buffer::BufferedEdit::base_bytes: alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>
+pub ddon_export::modding::buffer::BufferedEdit::base_sha256: alloc::string::String
+pub ddon_export::modding::buffer::BufferedEdit::class: &'static str
+pub ddon_export::modding::buffer::BufferedEdit::dirty: bool
+pub ddon_export::modding::buffer::BufferedEdit::field_diffs: alloc::vec::Vec<ddon_export::modding::diff::FieldChange>
+pub ddon_export::modding::buffer::BufferedEdit::key: ddon_export::modding::buffer::EditKey
+pub ddon_export::modding::buffer::BufferedEdit::payload: ddon_export::modding::buffer::EditPayload
+pub ddon_export::modding::buffer::BufferedEdit::validation: ddon_export::modding::validate::EditValidation
+impl ddon_export::modding::buffer::BufferedEdit
+pub fn ddon_export::modding::buffer::BufferedEdit::byte_delta(&self) -> i64
+pub fn ddon_export::modding::buffer::BufferedEdit::edited_bytes(&self) -> alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>
+pub struct ddon_export::modding::buffer::EditKey
+pub ddon_export::modding::buffer::EditKey::archive: alloc::string::String
+pub ddon_export::modding::buffer::EditKey::entry: alloc::string::String
+pub ddon_export::modding::buffer::EditKey::type_id: u32
+impl ddon_export::modding::buffer::EditKey
+pub fn ddon_export::modding::buffer::EditKey::as_tuple(&self) -> (&str, &str, u32)
+pub fn ddon_export::modding::buffer::EditKey::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, u32) -> Self
+pub struct ddon_export::modding::buffer::EditStack
+pub ddon_export::modding::buffer::EditStack::entries: alloc::collections::btree::map::BTreeMap<ddon_export::modding::buffer::EditKey, ddon_export::modding::buffer::BufferedEdit>
+impl ddon_export::modding::buffer::EditStack
+pub fn ddon_export::modding::buffer::EditStack::apply_single(&mut self, ddon_export::modding::buffer::EditKey, core::option::Option<ddon_export::modding::buffer::BufferedEdit>)
+pub fn ddon_export::modding::buffer::EditStack::can_redo(&self) -> bool
+pub fn ddon_export::modding::buffer::EditStack::can_undo(&self) -> bool
+pub fn ddon_export::modding::buffer::EditStack::clear_archive(&mut self, &str)
+pub fn ddon_export::modding::buffer::EditStack::clear_untracked(&mut self)
+pub fn ddon_export::modding::buffer::EditStack::dirty_archives(&self, core::option::Option<&str>) -> alloc::vec::Vec<alloc::string::String>
+pub fn ddon_export::modding::buffer::EditStack::dirty_count(&self) -> usize
+pub fn ddon_export::modding::buffer::EditStack::is_dirty(&self, &ddon_export::modding::buffer::EditKey) -> bool
+pub fn ddon_export::modding::buffer::EditStack::is_empty(&self) -> bool
+pub fn ddon_export::modding::buffer::EditStack::len(&self) -> usize
+pub fn ddon_export::modding::buffer::EditStack::overlay_bytes(&self, &str, &str, u32) -> core::option::Option<alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>>
+pub fn ddon_export::modding::buffer::EditStack::redo(&mut self) -> core::option::Option<alloc::vec::Vec<ddon_export::modding::buffer::EditKey>>
+pub fn ddon_export::modding::buffer::EditStack::revert_all(&mut self) -> alloc::vec::Vec<ddon_export::modding::buffer::EditKey>
+pub fn ddon_export::modding::buffer::EditStack::undo(&mut self) -> core::option::Option<alloc::vec::Vec<ddon_export::modding::buffer::EditKey>>
+pub struct ddon_export::modding::buffer::InterchangeMetadata
+pub ddon_export::modding::buffer::InterchangeMetadata::document_name: alloc::string::String
+pub ddon_export::modding::buffer::InterchangeMetadata::notes: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::modding::buffer::InterchangeMetadata::sidecar: core::option::Option<(alloc::string::String, alloc::vec::Vec<u8>)>
+pub mod ddon_export::modding::diff
+pub enum ddon_export::modding::diff::ChangeKind
+pub ddon_export::modding::diff::ChangeKind::Added
+pub ddon_export::modding::diff::ChangeKind::Added::after: serde_json::value::Value
+pub ddon_export::modding::diff::ChangeKind::Changed
+pub ddon_export::modding::diff::ChangeKind::Changed::after: serde_json::value::Value
+pub ddon_export::modding::diff::ChangeKind::Changed::before: serde_json::value::Value
+pub ddon_export::modding::diff::ChangeKind::Removed
+pub ddon_export::modding::diff::ChangeKind::Removed::before: serde_json::value::Value
+pub struct ddon_export::modding::diff::FieldChange
+pub ddon_export::modding::diff::FieldChange::kind: ddon_export::modding::diff::ChangeKind
+pub ddon_export::modding::diff::FieldChange::pointer: alloc::string::String
+impl ddon_export::modding::diff::FieldChange
+pub fn ddon_export::modding::diff::FieldChange::summary(&self) -> alloc::string::String
+pub fn ddon_export::modding::diff::diff_document_bytes(&ddon_schema::catalog::ClassInfo, &[u8], &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::modding::diff::FieldChange>, alloc::string::String>
+pub fn ddon_export::modding::diff::entry_key(&ddon_client::container::archive::Entry) -> (alloc::string::String, u32)
+pub fn ddon_export::modding::diff::entry_slashed(&ddon_client::container::archive::Entry) -> alloc::string::String
+pub fn ddon_export::modding::diff::json_diff(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<ddon_export::modding::diff::FieldChange>
+pub fn ddon_export::modding::diff::json_diff_document(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<ddon_export::modding::diff::FieldChange>
+pub fn ddon_export::modding::diff::normalize_entry_name(&str) -> alloc::string::String
+pub mod ddon_export::modding::references
+pub struct ddon_export::modding::references::ComparedEntry<'a>
+pub ddon_export::modding::references::ComparedEntry::built: &'a [u8]
+pub ddon_export::modding::references::ComparedEntry::client: &'a [u8]
+pub ddon_export::modding::references::ComparedEntry::path: &'a str
+pub ddon_export::modding::references::ComparedEntry::type_id: u32
+pub struct ddon_export::modding::references::MissingReference
+pub ddon_export::modding::references::MissingReference::reaches_key: core::option::Option<alloc::string::String>
+pub ddon_export::modding::references::MissingReference::reaches_path: alloc::string::String
+pub ddon_export::modding::references::MissingReference::reason: alloc::string::String
+pub ddon_export::modding::references::MissingReference::reference: ddon_client::deps::Reference
+impl ddon_export::modding::references::MissingReference
+pub fn ddon_export::modding::references::MissingReference::format_message(&self) -> alloc::string::String
+pub fn ddon_export::modding::references::added_references(&ddon_export::modding::references::ComparedEntry<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, alloc::string::String>
+pub fn ddon_export::modding::references::missing_references(&ddon_export::modding::references::ComparedEntry<'_>, &ddon_client::resolve::Resolver<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_export::modding::references::MissingReference>, alloc::string::String>
+pub fn ddon_export::modding::references::resolve_missing(&[ddon_client::deps::Reference], &ddon_client::resolve::Resolver<'_>, &ddon_client::deps::Reading<'_>) -> alloc::vec::Vec<ddon_export::modding::references::MissingReference>
+pub mod ddon_export::modding::validate
+pub enum ddon_export::modding::validate::Measured
+pub ddon_export::modding::validate::Measured::Camera(ddon_export::motion::Distance)
+pub ddon_export::modding::validate::Measured::Document
+pub ddon_export::modding::validate::Measured::Document::identical: bool
+pub ddon_export::modding::validate::Measured::Model(ddon_export::model::Distance)
+pub ddon_export::modding::validate::Measured::Motion(ddon_export::motion::Distance)
+pub ddon_export::modding::validate::Measured::Texture(ddon_export::modding::validate::TextureDistance)
+pub struct ddon_export::modding::validate::EditValidation
+pub ddon_export::modding::validate::EditValidation::errors: alloc::vec::Vec<ddon_export::modding::validate::ValidationError>
+pub ddon_export::modding::validate::EditValidation::findings: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::modding::validate::EditValidation::reference_warnings: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::modding::validate::EditValidation::round_trip_exceeded: core::option::Option<alloc::string::String>
+pub ddon_export::modding::validate::EditValidation::round_trip_summary: core::option::Option<alloc::string::String>
+impl ddon_export::modding::validate::EditValidation
+pub fn ddon_export::modding::validate::EditValidation::is_valid(&self) -> bool
+pub fn ddon_export::modding::validate::EditValidation::warning_count(&self) -> usize
+pub struct ddon_export::modding::validate::EntryValidationContext<'a>
+pub ddon_export::modding::validate::EntryValidationContext::base_bytes: &'a [u8]
+pub ddon_export::modding::validate::EntryValidationContext::class: &'static str
+pub ddon_export::modding::validate::EntryValidationContext::entry: &'a str
+pub ddon_export::modding::validate::EntryValidationContext::layout: ddon_schema_api::Layout
+pub ddon_export::modding::validate::EntryValidationContext::type_id: u32
+pub struct ddon_export::modding::validate::Judgment
+pub ddon_export::modding::validate::Judgment::exceeded: core::option::Option<alloc::string::String>
+pub ddon_export::modding::validate::Judgment::kind: &'static str
+pub ddon_export::modding::validate::Judgment::summary: alloc::string::String
+pub struct ddon_export::modding::validate::TextureDistance
+pub ddon_export::modding::validate::TextureDistance::differing: usize
+pub ddon_export::modding::validate::TextureDistance::largest: u8
+pub ddon_export::modding::validate::TextureDistance::texels: usize
+pub struct ddon_export::modding::validate::Tolerances
+pub ddon_export::modding::validate::Tolerances::position_tolerance: f32
+pub ddon_export::modding::validate::Tolerances::rotation_tolerance: f32
+pub ddon_export::modding::validate::Tolerances::texel_tolerance: u8
+pub ddon_export::modding::validate::Tolerances::translation_tolerance: f32
+impl core::default::Default for ddon_export::modding::validate::Tolerances
+pub fn ddon_export::modding::validate::Tolerances::default() -> Self
+pub struct ddon_export::modding::validate::ValidationError
+pub ddon_export::modding::validate::ValidationError::message: alloc::string::String
+pub ddon_export::modding::validate::ValidationError::pointer: core::option::Option<alloc::string::String>
+pub struct ddon_export::modding::validate::ValidationReport
+pub ddon_export::modding::validate::ValidationReport::bytes: core::option::Option<alloc::vec::Vec<u8>>
+pub ddon_export::modding::validate::ValidationReport::class: core::option::Option<&'static str>
+pub ddon_export::modding::validate::ValidationReport::errors: alloc::vec::Vec<ddon_export::modding::validate::ValidationError>
+pub ddon_export::modding::validate::ValidationReport::findings: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::modding::validate::ValidationReport::layout: core::option::Option<ddon_schema_api::Layout>
+pub ddon_export::modding::validate::ValidationReport::valid: bool
+pub fn ddon_export::modding::validate::document_findings(&str, &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, alloc::string::String>
+pub fn ddon_export::modding::validate::dot_path_to_json_pointer(&str) -> alloc::string::String
+pub fn ddon_export::modding::validate::error_from_document(&ddon_schema::document::DocumentError) -> ddon_export::modding::validate::ValidationError
+pub fn ddon_export::modding::validate::extract_texture_pixels(&str, &[u8], ddon_schema_api::Layout) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn ddon_export::modding::validate::judge(&ddon_export::modding::validate::Tolerances, &ddon_export::modding::validate::Measured) -> ddon_export::modding::validate::Judgment
+pub fn ddon_export::modding::validate::measure_document_round_trip(&str, &[u8], ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::validate::Measured, alloc::string::String>
+pub fn ddon_export::modding::validate::sha256_hex(&[u8]) -> alloc::string::String
+pub fn ddon_export::modding::validate::validate_document(&[u8], ddon_schema::document::TextForm, core::option::Option<&str>, core::option::Option<ddon_schema_api::Layout>, impl core::ops::function::FnOnce(&str) -> core::io::error::Result<alloc::vec::Vec<u8>>) -> ddon_export::modding::validate::ValidationReport
+pub fn ddon_export::modding::validate::validate_edited_bytes(&ddon_export::modding::validate::EntryValidationContext<'_>, &[u8], core::option::Option<&ddon_client::resolve::Resolver<'_>>) -> ddon_export::modding::validate::EditValidation
+pub fn ddon_export::modding::validate::validate_edited_document(&ddon_export::modding::validate::EntryValidationContext<'_>, &str, ddon_schema::document::TextForm, core::option::Option<&ddon_client::resolve::Resolver<'_>>) -> (ddon_export::modding::validate::EditValidation, core::option::Option<alloc::vec::Vec<u8>>)
 pub mod ddon_export::model
 pub use ddon_export::model::TextureLookup
 pub use ddon_export::model::TextureOrigin

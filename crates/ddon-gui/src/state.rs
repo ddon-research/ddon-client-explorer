@@ -79,6 +79,8 @@ pub enum Message {
     MapPlanned(u64, Result<Box<crate::field_map::MapPlan>, String>),
     /// One tile of the map chosen, by its floor's place and its own, decoded.
     MapTile(u64, usize, usize, Result<Arc<picture::Rgba>, String>),
+    /// An edit-buffer I/O or file-import message from the composition root.
+    Edit(crate::edit::EditMessage),
 }
 
 /// The records a filter keeps and the rows they make.
@@ -118,7 +120,7 @@ pub struct State {
     sender: Sender<Message>,
     receiver: Receiver<Message>,
     generation: u64,
-    client: Option<Arc<Client>>,
+    pub(crate) client: Option<Arc<Client>>,
     /// Where opening stands.
     pub opening: Opening,
     /// The open client's records.
@@ -161,7 +163,7 @@ pub struct State {
     /// The selected record's picture for the 2D tab, once read; `None` inside for a class
     /// the tab does not show.
     pub picture: Option<Option<Result<Arc<Picture>, String>>>,
-    picture_asked: bool,
+    pub(crate) picture_asked: bool,
     /// The images of the level shown, by level, once decoded.
     pub images: Option<(u32, Decoded)>,
     /// How the 2D tab views the picture.
@@ -190,6 +192,8 @@ pub struct State {
     pub history: History<usize>,
     /// Interactive view-local inputs and playback flags.
     pub view_state: ViewState,
+    /// In-memory edit buffer, undo/redo stacks, and staging state.
+    pub edits: crate::edit::EditBuffer,
 }
 
 impl State {
@@ -251,6 +255,7 @@ impl State {
             archive_choices: Choices::default(),
             history: History::default(),
             view_state: ViewState::default(),
+            edits: crate::edit::EditBuffer::default(),
         })
     }
 
@@ -355,6 +360,7 @@ impl State {
         self.recent.forget_client();
         self.history.clear();
         self.view_state.tree_cursor = None;
+        self.edits.clear_all_untracked();
         self.clear_selection();
         let client = Arc::new(client);
         self.client = Some(Arc::clone(&client));
@@ -395,7 +401,8 @@ impl State {
             {
                 self.catalogue_load = CatalogueLoad::Idle;
             }
-            if let Some(message) = self.take_game(message)
+            if let Some(message) = self.take_edit(message)
+                && let Some(message) = self.take_game(message)
                 && let Some(message) = self.take_map(message)
             {
                 self.take(message);
@@ -573,7 +580,7 @@ impl State {
     }
 
     /// Drops the text shown and any text a worker still makes, so it is asked again.
-    fn forget_text(&mut self) {
+    pub(crate) fn forget_text(&mut self) {
         self.text_ask += 1;
         self.text = None;
         self.text_asked = false;
@@ -619,8 +626,15 @@ impl State {
             || LOOSE.to_owned(),
             |archive| self.tree.archives.get(archive).cloned().unwrap_or_default(),
         );
+        let overlay = self
+            .edits
+            .stack
+            .overlay_bytes(&archive, &found.slashed(), found.type_id);
         self.run(move |sender| {
-            let bytes = records.read_held(&found.held).map(Arc::new);
+            let bytes = match overlay {
+                Some(bytes) => Ok(bytes),
+                None => records.read_held(&found.held).map(Arc::new),
+            };
             let selected = Selected {
                 entry: found,
                 archive,
@@ -760,8 +774,8 @@ impl State {
 /// Sends a client to open into the window, from any thread.
 #[derive(Clone)]
 pub struct Opener {
-    sender: Sender<Message>,
-    repaint: Repaint,
+    pub(crate) sender: Sender<Message>,
+    pub(crate) repaint: Repaint,
 }
 
 impl Opener {

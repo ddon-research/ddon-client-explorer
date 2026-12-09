@@ -1,30 +1,20 @@
 //! `mod check <mod> <built> --client <rom>`: the archives `mod build` wrote, checked against the
 //! mod and the client.
-//!
-//! Each entry the mod names is read from its built archive and set beside the mod's edited
-//! file, in the file's own unit: a model exported again, by the largest distance between a
-//! vertex's two positions in centimetres; a motion list exported again, by the largest angle
-//! in degrees and the largest distance between a channel's two values at a frame; a camera
-//! list exported again, by the largest distance between where its eye or target is at a frame
-//! (its rotation follows from the two); a texture decoded again, by the largest difference of a
-//! texel's channel; a document, by its bytes. A distance past its tolerance is a finding, and
-//! so is a file nothing of which could be compared. Then every entry of each built archive is
-//! inflated and, where a class reads it, read and written back to its own bytes and checked
-//! for what its load would not take as written (a layout's records past their reservation);
-//! and every entry the mod does not name is compared with the client's, byte for byte.
 
-use super::diff::{key, shown};
-use super::edited::{Edited, Measured, Tools};
+use super::diff::key;
+use super::edited::{Edited, Tools};
 use super::references::{ClientLookup, Compared};
 use super::{ModFile, by_archive, print_findings, read_manifest, read_resources};
 use crate::pack::entry_named;
 use crate::{Context, Failure};
 use clap::Args;
-use ddon_client::container::{Entry, ResourceArchive};
+use ddon_client::Layout;
+use ddon_client::container::ResourceArchive;
 use ddon_client::dti::class_of;
-use ddon_client::{Layout, catalog};
 use ddon_client_fs::{Finding, relative_path};
-use std::collections::{BTreeMap, BTreeSet};
+use ddon_export::modding::archive::{verify_read_back, verify_unchanged};
+use ddon_export::modding::validate::{Tolerances, judge};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -56,6 +46,17 @@ pub(crate) struct CheckArgs {
     /// edited image's.
     #[arg(long, default_value_t = 32)]
     texel_tolerance: u8,
+}
+
+impl CheckArgs {
+    fn tolerances(&self) -> Tolerances {
+        Tolerances {
+            position_tolerance: self.position_tolerance,
+            rotation_tolerance: self.rotation_tolerance,
+            translation_tolerance: self.translation_tolerance,
+            texel_tolerance: self.texel_tolerance,
+        }
+    }
 }
 
 /// What a check found: the lines of what it measured, and its findings.
@@ -150,8 +151,22 @@ fn check_archive(checking: &Checking<'_>, archive: &str, files: &[&ModFile], fou
             Err(what) => found.finding(document, what),
         }
     }
-    read_back(archive, &built, &built_path, found);
-    unchanged(archive, &built, &client, &named, &built_path, found);
+    let read_back = verify_read_back(&built, Layout::Pc);
+    for (entry, what) in read_back.findings {
+        found.finding(built_path.clone(), format!("{entry}: {what}"));
+    }
+    found.lines.push(format!(
+        "read-back\t{archive}\t{} of {} entries",
+        read_back.read_ok, read_back.total
+    ));
+    let unchanged = verify_unchanged(&built, &client, &named);
+    for (entry, what) in unchanged.findings {
+        found.finding(built_path.clone(), format!("{entry}: {what}"));
+    }
+    found.lines.push(format!(
+        "unchanged\t{archive}\t{} of {} entries byte for byte",
+        unchanged.same, unchanged.total
+    ));
 }
 
 /// One file's check: its line, and what is past a tolerance.
@@ -183,7 +198,7 @@ fn check_file(
         .map_err(|error| in_archive(error.to_string()))?;
     let edited = Edited::open(&args.folder, file, class, tools)?;
     let measured = edited.measure(file, &content.data).map_err(in_archive)?;
-    let (kind, what, past) = judged(args, &measured);
+    let judgment = judge(&args.tolerances(), &measured);
     let archive = relative_path(&file.archive).map_err(|error| in_archive(error.to_string()))?;
     let archive = crate::archive_name(&archive);
     let missing = checking
@@ -196,178 +211,12 @@ fn check_file(
             built: &content.data,
         })
         .map_err(in_archive)?;
-    let past: Vec<String> = past.into_iter().chain(missing).collect();
+    let past: Vec<String> = judgment.exceeded.into_iter().chain(missing).collect();
     Ok(Checked {
-        line: format!("{kind}\t{}\t{}\t{what}", file.archive, file.entry),
+        line: format!(
+            "{}\t{}\t{}\t{}",
+            judgment.kind, file.archive, file.entry, judgment.summary
+        ),
         past: (!past.is_empty()).then(|| in_archive(past.join("; "))),
     })
-}
-
-/// A measurement's kind, its line's text, and what of it is past a tolerance.
-fn judged(args: &CheckArgs, measured: &Measured) -> (&'static str, String, Option<String>) {
-    let nothing = |compared: usize| {
-        (compared == 0).then(|| "nothing of the edited file is in the built entry".to_owned())
-    };
-    match measured {
-        Measured::Document { identical: true } => ("document", "identical".to_owned(), None),
-        Measured::Document { identical: false } => (
-            "document",
-            "differs".to_owned(),
-            Some("the built entry is not the file the document writes".to_owned()),
-        ),
-        Measured::Model(distance) => {
-            let tolerance = args.position_tolerance;
-            let past = (distance.largest > tolerance).then(|| {
-                format!(
-                    "a vertex lies {:.4} cm from the edited document's, past the {tolerance} cm \
-                     of --position-tolerance",
-                    distance.largest
-                )
-            });
-            (
-                "model",
-                format!(
-                    "primitives {}\tvertices {}\tlargest position distance {:.4} cm\ttolerance \
-                     {tolerance} cm",
-                    distance.primitives, distance.vertices, distance.largest
-                ),
-                nothing(distance.vertices).or(past),
-            )
-        }
-        Measured::Motion(distance) | Measured::Camera(distance) => {
-            let (turn, shift) = (args.rotation_tolerance, args.translation_tolerance);
-            let camera = matches!(measured, Measured::Camera(_));
-            let past = if distance.rotation > turn {
-                Some(format!(
-                    "a rotation lies {:.4} degrees from the edited document's, past the {turn} \
-                     degrees of --rotation-tolerance",
-                    distance.rotation
-                ))
-            } else if distance.translation > shift {
-                Some(format!(
-                    "a translation lies {:.4} cm from the edited document's, past the {shift} \
-                     cm of --translation-tolerance",
-                    distance.translation
-                ))
-            } else {
-                None
-            };
-            let turned = if camera {
-                String::new()
-            } else {
-                format!(
-                    "\tlargest rotation {:.4} degrees\ttolerance {turn} degrees",
-                    distance.rotation
-                )
-            };
-            (
-                if camera { "camera" } else { "motion" },
-                format!(
-                    "animations {}\tchannels {}{turned}\tlargest translation {:.4} cm\ttolerance \
-                     {shift} cm",
-                    distance.animations, distance.channels, distance.translation
-                ),
-                nothing(distance.channels).or(past),
-            )
-        }
-        Measured::Texture(distance) => {
-            let tolerance = args.texel_tolerance;
-            let past = (distance.largest > tolerance).then(|| {
-                format!(
-                    "a texel's channel lies {} levels from the edited image's, past the \
-                     {tolerance} of --texel-tolerance",
-                    distance.largest
-                )
-            });
-            (
-                "texture",
-                format!(
-                    "texels {}\tdiffering {}\tlargest channel difference {} of 255\ttolerance \
-                     {tolerance}",
-                    distance.texels, distance.differing, distance.largest
-                ),
-                nothing(distance.texels).or(past),
-            )
-        }
-    }
-}
-
-/// Every entry of `built` inflated and, where a class reads it, read and written back to its
-/// own bytes.
-fn read_back(archive: &str, built: &ResourceArchive, path: &std::path::Path, found: &mut Found) {
-    let mut read = 0;
-    for entry in &built.entries {
-        match entry_reads(entry) {
-            Ok(()) => read += 1,
-            Err(what) => found.finding(path.to_path_buf(), format!("{}: {what}", shown(entry))),
-        }
-    }
-    found.lines.push(format!(
-        "read-back\t{archive}\t{read} of {} entries",
-        built.entries.len()
-    ));
-}
-
-fn entry_reads(entry: &Entry) -> Result<(), String> {
-    let content = entry.inflate().map_err(|error| error.to_string())?.data;
-    let class = class_of(entry.info().type_id).and_then(|class| catalog::by_class(class.name));
-    let Some(class) = class else {
-        return Ok(());
-    };
-    match class.round_trip(&content, Layout::Pc) {
-        Ok(written) if written == content => {}
-        Ok(_) => return Err("it does not write back to its own bytes".to_owned()),
-        Err(error) => return Err(error.to_string()),
-    }
-    let findings = class
-        .findings(&content, Layout::Pc)
-        .map_err(|error| error.to_string())?;
-    if findings.is_empty() {
-        Ok(())
-    } else {
-        Err(findings.join("; "))
-    }
-}
-
-/// Every entry of `built` the mod does not name, beside the client's of its path and type.
-fn unchanged(
-    archive: &str,
-    built: &ResourceArchive,
-    client: &ResourceArchive,
-    named: &BTreeSet<(String, u32)>,
-    path: &std::path::Path,
-    found: &mut Found,
-) {
-    let mut unmatched = BTreeMap::<(String, u32), Vec<&Entry>>::new();
-    for entry in client.entries.iter().rev() {
-        unmatched.entry(key(entry)).or_default().push(entry);
-    }
-    let (mut same, mut total) = (0, 0);
-    for entry in &built.entries {
-        let mut finding = |what: &str| {
-            found.finding(path.to_path_buf(), format!("{}: {what}", shown(entry)));
-        };
-        let Some(before) = unmatched.get_mut(&key(entry)).and_then(Vec::pop) else {
-            finding("the client's archive has no such entry");
-            continue;
-        };
-        if named.contains(&key(entry)) {
-            continue;
-        }
-        total += 1;
-        match (entry.inflate(), before.inflate()) {
-            (Ok(now), Ok(before)) if now.data == before.data => same += 1,
-            (Ok(_), Ok(_)) => finding("it is not the client's entry, and the mod does not name it"),
-            _ => finding("it does not inflate"),
-        }
-    }
-    for entry in unmatched.values().flatten() {
-        found.finding(
-            path.to_path_buf(),
-            format!("{}: the built archive lacks this entry", shown(entry)),
-        );
-    }
-    found.lines.push(format!(
-        "unchanged\t{archive}\t{same} of {total} entries byte for byte"
-    ));
 }

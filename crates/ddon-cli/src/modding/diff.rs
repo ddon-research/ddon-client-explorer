@@ -195,7 +195,7 @@ fn changed(
 
 /// What matches an entry across two archives: its path and type.
 pub(super) fn key(entry: &Entry) -> (String, u32) {
-    (entry.info().path_text(), entry.info().type_id)
+    ddon_export::modding::diff::entry_key(entry)
 }
 
 /// An entry as a finding names it: its file inside the archive's folder.
