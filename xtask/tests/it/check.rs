@@ -25,7 +25,7 @@ fn gpu_follows_the_no_gpu_flag(#[case] no_gpu: bool, #[case] expected: Gpu) {
     Gpu::Absent,
     TestRun {
         args: DRAWING_TESTS.iter().flat_map(|name| ["--skip".to_owned(), (*name).to_owned()]).collect(),
-        line: Some("unavailable: the drawing tests need a GPU (2 skipped)".to_owned()),
+        line: Some("unavailable: the drawing tests need a working graphics adapter (2 skipped)".to_owned()),
     }
 )]
 fn the_drawing_tests_run_only_with_a_gpu(#[case] gpu: Gpu, #[case] expected: TestRun) {

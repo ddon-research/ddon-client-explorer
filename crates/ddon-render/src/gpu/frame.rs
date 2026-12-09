@@ -1,33 +1,24 @@
 //! A scene's resources on the device, a frame of it encoded into a target, and one frame drawn
 //! and read back.
 
-use super::upload::{extent, push_indices, push_vertex};
-use super::{
-    COLOR, DEPTH, Fill, Look, Pipeline, Primitives, Renderer, SAMPLES, Shading, VERTEX_BYTES, View,
-    now,
-};
+pub use crate::plan::Shot;
+
+use super::upload::extent;
+use super::{COLOR, DEPTH, Renderer, SAMPLES, View, now};
 use crate::RenderError;
-use crate::camera::{Bounds, Camera};
-use crate::scene::{Alpha, Draw, Image, Material, Scene};
-use glam::Vec3;
+use crate::plan::{
+    BatchLimits, DrawList, DrawPass, ReadbackLayout, ScenePlan, fitted_shot, validate_size,
+};
+use crate::scene::{Image, Scene};
 use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
 
-/// The direction towards the key light: above, to the camera's left and in front.
-const LIGHT: Vec3 = Vec3::new(0.2, 0.8, 0.6);
-
-/// The bounds framed when nothing is drawn: a unit box at the origin.
-const EMPTY: Bounds = Bounds {
-    min: Vec3::splat(-0.5),
-    max: Vec3::splat(0.5),
-};
-
 /// A scene's resources on the device, made once and drawn in any number of frames: each
-/// material's bind group by its index, merged geometry batches, and each draw's ranges.
+/// material's bind group by its index, merged geometry batches, and the planned draw slices.
 pub struct Uploaded {
     surfaces: Vec<BindGroup>,
     batches: Vec<Batch>,
-    meshes: Vec<Mesh>,
+    plan: ScenePlan,
 }
 
 impl Uploaded {
@@ -48,19 +39,6 @@ struct Batch {
     vertices: Buffer,
     triangles: Buffer,
     edges: OnceLock<Option<Buffer>>,
-    edge_source: Vec<u32>,
-}
-
-/// One draw's slice within a [`Batch`], its material and the pipeline its faces take.
-struct Mesh {
-    batch: usize,
-    base_vertex: i32,
-    first_index: u32,
-    triangle_indices: u32,
-    edge_first: u32,
-    edge_indices: u32,
-    material: usize,
-    pipeline: Pipeline,
 }
 
 /// What a frame is drawn into: the multisampled colour and depth, and the colour resolved to
@@ -84,15 +62,6 @@ impl Target {
     pub(super) fn resolved_view(&self) -> &TextureView {
         &self.resolved_view
     }
-}
-
-/// What one frame shows: the camera, how the scene is drawn and what shows behind it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shot {
-    pub camera: Camera,
-    pub look: Look,
-    /// Linear RGBA.
-    pub background: [f64; 4],
 }
 
 impl Renderer {
@@ -141,107 +110,24 @@ impl Renderer {
         textures: &[Option<TextureView>],
     ) -> Result<Uploaded, RenderError> {
         let surfaces = self.surfaces(&scene.materials, textures)?;
-        let (batches, meshes) = self.build_batches(scene);
+        let plan = ScenePlan::build(
+            scene,
+            BatchLimits::from_max_buffer(self.device.limits().max_buffer_size),
+        );
+        let batches = plan
+            .batches
+            .iter()
+            .map(|batch| Batch {
+                vertices: self.buffer_aligned(&batch.vertices, BufferUsages::VERTEX),
+                triangles: self.buffer_aligned(&batch.triangle_indices, BufferUsages::INDEX),
+                edges: OnceLock::new(),
+            })
+            .collect();
         Ok(Uploaded {
             surfaces,
             batches,
-            meshes,
+            plan,
         })
-    }
-
-    fn build_batches(&self, scene: &Scene) -> (Vec<Batch>, Vec<Mesh>) {
-        let max_buf = self.device.limits().max_buffer_size;
-        let max_verts = usize::try_from(i32::MAX).unwrap_or(usize::MAX);
-        let max_edges = usize::try_from(u32::MAX).unwrap_or(usize::MAX);
-        let mut batches = Vec::new();
-        let mut meshes = Vec::with_capacity(scene.draws.len());
-        let mut pending: Vec<(&Draw, &Material)> = Vec::new();
-        let (mut v_bytes, mut i_bytes, mut v_count, mut i_count) = (0u64, 0u64, 0usize, 0usize);
-
-        for draw in &scene.draws {
-            let Some(material) = scene.materials.get(draw.material) else {
-                continue;
-            };
-            let draw_v_bytes = u64::try_from(draw.vertices.len())
-                .unwrap_or(u64::MAX)
-                .saturating_mul(VERTEX_BYTES);
-            let draw_i_bytes = u64::try_from(draw.indices.len())
-                .unwrap_or(u64::MAX)
-                .saturating_mul(4);
-            let fits = v_bytes.saturating_add(draw_v_bytes) <= max_buf
-                && i_bytes.saturating_add(draw_i_bytes).saturating_mul(2) <= max_buf
-                && v_count.saturating_add(draw.vertices.len()) <= max_verts
-                && i_count.saturating_add(draw.indices.len()).saturating_mul(2) <= max_edges;
-            if !pending.is_empty() && !fits {
-                let batch_idx = batches.len();
-                batches.push(self.flush_batch(&pending, batch_idx, &mut meshes));
-                pending.clear();
-                (v_bytes, i_bytes, v_count, i_count) = (0, 0, 0, 0);
-            }
-            v_bytes = v_bytes.saturating_add(draw_v_bytes);
-            i_bytes = i_bytes.saturating_add(draw_i_bytes);
-            v_count = v_count.saturating_add(draw.vertices.len());
-            i_count = i_count.saturating_add(draw.indices.len());
-            pending.push((draw, material));
-        }
-        if !pending.is_empty() {
-            let batch_idx = batches.len();
-            batches.push(self.flush_batch(&pending, batch_idx, &mut meshes));
-        }
-        (batches, meshes)
-    }
-
-    fn flush_batch(
-        &self,
-        pending: &[(&Draw, &Material)],
-        batch_idx: usize,
-        meshes: &mut Vec<Mesh>,
-    ) -> Batch {
-        let total_v: usize = pending.iter().map(|(d, _)| d.vertices.len()).sum();
-        let total_i: usize = pending.iter().map(|(d, _)| d.indices.len()).sum();
-        let total_tris: usize = pending
-            .iter()
-            .map(|(d, _)| d.indices.as_chunks::<3>().0.len() * 3)
-            .sum();
-        let mut v_bytes = Vec::with_capacity(total_v * usize::try_from(VERTEX_BYTES).unwrap_or(48));
-        let mut t_bytes = Vec::with_capacity(total_i * 4);
-        let mut edge_source = Vec::with_capacity(total_tris);
-        let (mut v_cursor, mut i_cursor) = (0usize, 0usize);
-
-        for &(draw, material) in pending {
-            let tri_slice = draw.indices.as_chunks::<3>().0.as_flattened();
-            let base_vertex = i32::try_from(v_cursor).unwrap_or(0);
-            let first_index = u32::try_from(i_cursor).unwrap_or(0);
-            let triangle_indices = u32::try_from(draw.indices.len()).unwrap_or(0);
-            let edge_first = u32::try_from(edge_source.len() * 2).unwrap_or(0);
-            let edge_indices = u32::try_from(tri_slice.len() * 2).unwrap_or(0);
-            for vertex in &draw.vertices {
-                push_vertex(&mut v_bytes, vertex);
-            }
-            push_indices(&mut t_bytes, &draw.indices);
-            edge_source.extend_from_slice(tri_slice);
-            v_cursor += draw.vertices.len();
-            i_cursor += draw.indices.len();
-            meshes.push(Mesh {
-                batch: batch_idx,
-                base_vertex,
-                first_index,
-                triangle_indices,
-                edge_first,
-                edge_indices,
-                material: draw.material,
-                pipeline: Pipeline {
-                    blend: material.alpha == Alpha::Blend,
-                    double_sided: material.double_sided,
-                },
-            });
-        }
-        Batch {
-            vertices: self.buffer_aligned(&v_bytes, BufferUsages::VERTEX),
-            triangles: self.buffer_aligned(&t_bytes, BufferUsages::INDEX),
-            edges: OnceLock::new(),
-            edge_source,
-        }
     }
 
     /// A target of `width` by `height` pixels.
@@ -250,7 +136,7 @@ impl Renderer {
     ///
     /// The size is zero or past the device's largest texture, or the device ran out of memory.
     pub fn target(&self, width: u32, height: u32) -> Result<Target, RenderError> {
-        check_size(self, width, height)?;
+        validate_size(width, height, self.device.limits().max_texture_dimension_2d)?;
         self.within_memory(|| Ok(self.target_unscoped(width, height)))
     }
 
@@ -281,15 +167,14 @@ impl Renderer {
         target: &Target,
         encoder: &mut CommandEncoder,
     ) {
-        let shading = match shot.look.shading {
-            Shading::Lit => 0.0,
-            Shading::Normals => 1.0,
-        };
-        let frame = self.frame(
-            shot.camera.view_projection(),
-            LIGHT.normalize().extend(shading),
+        let draw_list = DrawList::build(
+            &uploaded.plan.meshes,
+            uploaded.surfaces.len(),
+            uploaded.batches.len(),
+            shot,
         );
-        let [r, g, b, a] = shot.background;
+        let frame = self.frame(&draw_list.frame_uniform);
+        let [r, g, b, a] = draw_list.background;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("ddon-render"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -314,85 +199,62 @@ impl Renderer {
             multiview_mask: None,
         });
         pass.set_bind_group(0, &frame, &[]);
-        self.encode_passes(uploaded, shot.look.fill, &mut pass);
+        self.encode_steps(uploaded, &draw_list, &mut pass);
     }
 
-    fn encode_passes(&self, uploaded: &Uploaded, fill: Fill, pass: &mut wgpu::RenderPass<'_>) {
-        // `Some(blended)` draws the faces of the opaque or the blended primitives, `None` the
-        // edges of every primitive.
-        let passes: &[Option<bool>] = match fill {
-            Fill::Faces => &[Some(false), Some(true)],
-            Fill::Edges => &[None],
-        };
-        let mut current_batch = None;
-        let mut current_pipeline = None;
-        let mut current_material = None;
-        for &blended in passes {
-            for mesh in &uploaded.meshes {
-                let Some(surface) = uploaded.surfaces.get(mesh.material) else {
-                    continue;
-                };
-                let Some(batch) = uploaded.batches.get(mesh.batch) else {
-                    continue;
-                };
-                let (primitives, index_buf, first, count, pipeline_key) = match blended {
-                    Some(blended) if mesh.pipeline.blend != blended => continue,
-                    Some(_) => (
-                        Primitives::Faces(mesh.pipeline),
-                        &batch.triangles,
-                        mesh.first_index,
-                        mesh.triangle_indices,
-                        u8::try_from(mesh.pipeline.index()).unwrap_or(0),
-                    ),
-                    None => {
-                        let Some(edges) = batch
-                            .edges
-                            .get_or_init(|| self.edges_buffer(&batch.edge_source))
-                        else {
-                            continue;
-                        };
-                        (
-                            Primitives::Edges,
-                            edges,
-                            mesh.edge_first,
-                            mesh.edge_indices,
-                            4,
-                        )
-                    }
-                };
-                if count == 0 {
-                    continue;
+    fn encode_steps(
+        &self,
+        uploaded: &Uploaded,
+        draw_list: &DrawList,
+        pass: &mut wgpu::RenderPass<'_>,
+    ) {
+        for step in &draw_list.steps {
+            let Some(batch) = uploaded.batches.get(step.batch) else {
+                continue;
+            };
+            let index_buf = match step.pass {
+                DrawPass::Opaque | DrawPass::Blend => &batch.triangles,
+                DrawPass::Edges => {
+                    let Some(edges) = batch.edges.get_or_init(|| {
+                        uploaded
+                            .plan
+                            .batches
+                            .get(step.batch)
+                            .and_then(|planned| self.edges_buffer(&planned.edge_source))
+                    }) else {
+                        continue;
+                    };
+                    edges
                 }
-                if current_pipeline != Some(pipeline_key) {
-                    pass.set_pipeline(self.pipeline(primitives));
-                    current_pipeline = Some(pipeline_key);
-                }
-                if current_material != Some(mesh.material) {
-                    pass.set_bind_group(1, surface, &[]);
-                    current_material = Some(mesh.material);
-                }
-                if current_batch != Some(mesh.batch) {
-                    pass.set_vertex_buffer(0, batch.vertices.slice(..));
-                    pass.set_index_buffer(index_buf.slice(..), wgpu::IndexFormat::Uint32);
-                    current_batch = Some(mesh.batch);
-                }
-                pass.draw_indexed(first..first + count, mesh.base_vertex, 0..1);
+            };
+            if let Some(pipeline) = step.set_pipeline {
+                pass.set_pipeline(self.pipeline(pipeline));
             }
+            if let Some(material) = step.set_material
+                && let Some(surface) = uploaded.surfaces.get(material)
+            {
+                pass.set_bind_group(1, surface, &[]);
+            }
+            if step.set_batch.is_some() {
+                pass.set_vertex_buffer(0, batch.vertices.slice(..));
+                pass.set_index_buffer(index_buf.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            pass.draw_indexed(
+                step.first_index..step.first_index + step.index_count,
+                step.base_vertex,
+                0..1,
+            );
         }
     }
 }
 
 pub(super) fn draw(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Image, RenderError> {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "an image side is at most the device's largest texture, far below 2^24"
-    )]
-    let aspect = view.width as f32 / view.height as f32;
-    let shot = Shot {
-        camera: Camera::fit(scene.bounds().unwrap_or(EMPTY), aspect),
-        look: view.look,
-        background: view.background,
-    };
+    validate_size(
+        view.width,
+        view.height,
+        renderer.device.limits().max_texture_dimension_2d,
+    )?;
+    let shot = fitted_shot(scene, view);
     draw_shot(renderer, scene, &shot, view.width, view.height)
 }
 
@@ -403,7 +265,11 @@ pub(super) fn draw_shot(
     width: u32,
     height: u32,
 ) -> Result<Image, RenderError> {
-    check_size(renderer, width, height)?;
+    validate_size(
+        width,
+        height,
+        renderer.device.limits().max_texture_dimension_2d,
+    )?;
     let scope = renderer
         .device
         .push_error_scope(wgpu::ErrorFilter::Validation);
@@ -415,50 +281,25 @@ pub(super) fn draw_shot(
             label: Some("ddon-render"),
         });
     renderer.encode(&uploaded, shot, &target, &mut encoder);
-    let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let view = View {
-        width,
-        height,
-        background: shot.background,
-        look: shot.look,
-    };
-    let readback = copy(renderer, &target.resolved, row, &view, &mut encoder);
+    let layout = ReadbackLayout::new(width, height, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let readback = copy(renderer, &target.resolved, layout, &mut encoder);
     renderer.queue.submit([encoder.finish()]);
     if let Some(error) = now(scope.pop()).flatten() {
         return Err(RenderError::Device(error.to_string()));
     }
-    read_back(renderer, &readback, row, &view)
+    read_back(renderer, &readback, layout)
 }
 
-fn check_size(renderer: &Renderer, width: u32, height: u32) -> Result<(), RenderError> {
-    let largest = renderer.device.limits().max_texture_dimension_2d;
-    let refused = |reason: String| RenderError::Size {
-        width,
-        height,
-        reason,
-    };
-    if width == 0 || height == 0 {
-        return Err(refused("an image needs a pixel".to_owned()));
-    }
-    if width > largest || height > largest {
-        return Err(refused(format!(
-            "the device's largest image is {largest} pixels a side"
-        )));
-    }
-    Ok(())
-}
-
-/// A buffer the resolved image is copied into, rows `row` bytes apart.
+/// A buffer the resolved image is copied into, with `layout`.
 fn copy(
     renderer: &Renderer,
     resolved: &Texture,
-    row: u32,
-    view: &View,
+    layout: ReadbackLayout,
     encoder: &mut CommandEncoder,
 ) -> Buffer {
     let readback = renderer.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("ddon-render readback"),
-        size: u64::from(row) * u64::from(view.height),
+        size: layout.byte_size,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -473,21 +314,20 @@ fn copy(
             buffer: &readback,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(row),
-                rows_per_image: Some(view.height),
+                bytes_per_row: Some(layout.bytes_per_row),
+                rows_per_image: Some(layout.height),
             },
         },
-        extent(view.width, view.height),
+        extent(layout.width, layout.height),
     );
     readback
 }
 
-/// The image in `readback`, rows `row` bytes apart.
+/// The image in `readback`, laid out by `layout`.
 fn read_back(
     renderer: &Renderer,
     readback: &Buffer,
-    row: u32,
-    view: &View,
+    layout: ReadbackLayout,
 ) -> Result<Image, RenderError> {
     let failed = |error: &dyn std::fmt::Display| RenderError::Readback(error.to_string());
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -505,18 +345,8 @@ fn read_back(
     let mapped = readback
         .get_mapped_range(..)
         .map_err(|error| failed(&error))?;
-    let width = usize::try_from(view.width * 4).map_err(|error| failed(&error))?;
-    let stride = usize::try_from(row).map_err(|error| failed(&error))?;
-    let pixels = mapped
-        .chunks(stride)
-        .flat_map(|line| line.get(..width).unwrap_or_default())
-        .copied()
-        .collect();
+    let image = layout.unpack(&mapped);
     drop(mapped);
     readback.unmap();
-    Ok(Image {
-        width: view.width,
-        height: view.height,
-        pixels,
-    })
+    Ok(image)
 }
