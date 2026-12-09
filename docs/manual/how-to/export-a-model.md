@@ -12,9 +12,9 @@ ddon-client-explorer model export work\files\<archive>\<entry>.mod --client --ou
 
 With `--client`, the explorer finds what the model needs through the client's own archives: its materials, its textures, its effect file and its colour sets. It prints each resource it could not find or apply, then a [completeness](../../reference/glossary.md#completeness) line. Add `--strict` to stop when a resource is missing.
 
-Beside the `.gltf` the export writes its textures as PNG and a [sidecar](../../reference/glossary.md#sidecar), `<name>.ddon.json`, with what glTF has no place for. Keep the sidecar: the import needs it.
+Beside the `.gltf` (or single-file `.glb` when `--out` ends with `.glb`) the export writes its textures as PNG and a [sidecar](../../reference/glossary.md#sidecar), `<name>.ddon.json`, with what glTF has no place for. Keep the sidecar: the import needs it. Pass `--color <n>` and `--model-parts <n>` to select a montage colour set, or `--edit <edt>` (with `--edit-part <part>`, `--palettes <arc>` and `--palette-variants`) to bake character-edit palette colours onto body, hair or beard materials.
 
-A whole character or enemy as the game draws it is one command: `npc export <id>` and `enemy export <id>` write each of its models in a folder of its own and one scene that puts them together. A whole stage is `stage export <number>`. [The commands](../reference/commands.md#models-scenes-and-animation) lists their options.
+A whole character or enemy as the game draws it is one command: `npc export <id>` and `enemy export <id>` write each of its models in a folder of its own and one scene that puts them together ([Export an NPC or enemy to glTF](export-an-npc-or-enemy.md)). A whole stage is `stage export <number>`. In [the window](../../manual/reference/window.md#the-panes), **Export glTF + Sidecar…**, **Export GLB + Sidecar…** and **Import glTF + Sidecar…** run the same conversion interactively. [The commands](../reference/commands.md#models-scenes-and-animation) lists all options.
 
 ## 2. Edit in Blender
 

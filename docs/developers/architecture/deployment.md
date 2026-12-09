@@ -13,9 +13,9 @@ The explorer is two programs, both built from the workspace with `cargo build --
 | Program | Crate | What it needs |
 | --- | --- | --- |
 | `ddon-client-explorer.exe`, the command line | `ddon-cli` | Nothing beyond the client folder. Only `render` needs a graphics adapter: it draws offscreen through `ddon-render`, on Direct3D 12 or Vulkan. |
-| `ddon-client-explorer-gui.exe`, the window | `ddon-gui` | A graphics adapter: the window draws with wgpu on Direct3D 12. |
+| `ddon-client-explorer-gui.exe`, the window | `ddon-gui` | A graphics adapter: the window defaults to `Auto` (`Direct3D 12` or `Vulkan` on Windows), and `View > Graphics backend (next launch)` lets you pick `Auto`, `DX12` or `Vulkan`. |
 
-Both are Windows programs first: every check runs on Windows, and the window picks Direct3D 12.
+Both are Windows programs first: every check runs on Windows, and the window picks `Direct3D 12` or `Vulkan` via `Auto` unless overridden.
 
 ### What they read
 
@@ -28,7 +28,7 @@ Every command that writes takes the place to write to, `--out` or `--out-dir`, a
 - **documents and exports**: JSON or YAML [documents](../../reference/glossary.md#document), glTF scenes, PNG and DDS pictures, WAV and FLAC sounds, BMFont fonts, each with its sidecar where the format needs one;
 - **extracted archives**: a folder per [archive](../../reference/glossary.md#archive) with its [manifest](../../reference/glossary.md#manifest), which `pack` writes back into an archive;
 - **mods**: `mod build` writes each edited archive into its output folder, and writes nothing when any edited file is wrong; the client folder is left as it was;
-- **the index cache**: `index --cache <file>` keeps every archive's table in the file it names; the window keeps one per client folder under the local application data (`%LOCALAPPDATA%\ddon-client-explorer\index\`), and both reread only the archives whose size or time changed.
+- **the index cache and window settings**: `index --cache <file>` keeps every archive's table in the file it names; the window keeps one index cache per client folder under local application data (`%LOCALAPPDATA%\ddon-client-explorer\index\`), rereading only archives whose size or time changed, and persists window geometry, dock layout, recent clients, open folders and viewer preferences in `%LOCALAPPDATA%\ddon-client-explorer\settings.json`.
 
 ### Another program
 
@@ -46,7 +46,7 @@ A developer works in a checkout of the repository on Windows:
 
 ## CI
 
-GitHub Actions runs one job, on `windows-latest` with MSVC, for each pull request and each push to `main` (`.github/workflows/ci.yml`): `cargo xtask lint`, `cargo xtask coverage --no-gpu` and `cargo xtask deny`. Its runner has no GPU, so the drawing tests are skipped by name and reported *unavailable*. The job caches the dependencies' builds and its tools, and stops after 45 minutes.
+GitHub Actions runs one job, on `windows-latest` with MSVC, for each pull request and each push to `main` (`.github/workflows/ci.yml`): `cargo xtask check --no-gpu`, which runs `schemas --check`, `lint`, `deny`, `xtask-tests` and `coverage --no-gpu`. Its runner has no GPU, so the drawing tests are skipped by name and reported *unavailable*. The job caches the dependencies' builds and its tools, and stops after 45 minutes.
 
 ## Publishing
 

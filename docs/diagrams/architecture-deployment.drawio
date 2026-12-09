@@ -17,13 +17,13 @@
         <mxCell id="client" value="The client folder&lt;br&gt;nativePC or its rom, read in place" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="player">
           <mxGeometry x="20" y="140" width="200" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="gpu" value="The graphics adapter&lt;br&gt;Direct3D 12" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="player">
+        <mxCell id="gpu" value="The graphics adapter&lt;br&gt;Auto (Direct3D 12 or Vulkan)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="player">
           <mxGeometry x="300" y="140" width="200" height="50" as="geometry"/>
         </mxCell>
         <mxCell id="out" value="Output folders&lt;br&gt;documents, exports and sidecars, extracted archives, mod archives" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="player">
           <mxGeometry x="20" y="240" width="200" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="cache" value="The index cache&lt;br&gt;under the local application data" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="player">
+        <mxCell id="cache" value="Index cache and settings.json&lt;br&gt;under the local application data" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fef3c7, #451a03);strokeColor=light-dark(#b45309, #fbbf24);fontColor=light-dark(#451a03, #fef3c7);" vertex="1" parent="player">
           <mxGeometry x="300" y="240" width="200" height="60" as="geometry"/>
         </mxCell>
         <mxCell id="dev" value="A developer's machine (Windows)" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=light-dark(#fce7f3, #500724);strokeColor=light-dark(#be185d, #f472b6);fontColor=light-dark(#500724, #fce7f3);swimlaneFillColor=default;" vertex="1" parent="1">
@@ -41,7 +41,7 @@
         <mxCell id="actions" value="GitHub Actions" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=light-dark(#fce7f3, #500724);strokeColor=light-dark(#be185d, #f472b6);fontColor=light-dark(#500724, #fce7f3);swimlaneFillColor=default;" vertex="1" parent="1">
           <mxGeometry x="1020" y="0" width="280" height="110" as="geometry"/>
         </mxCell>
-        <mxCell id="ci" value="One job on windows-latest, no GPU&lt;br&gt;lint, coverage --no-gpu, deny" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="actions">
+        <mxCell id="ci" value="One job on windows-latest, no GPU&lt;br&gt;cargo xtask check --no-gpu" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dbeafe, #172554);strokeColor=light-dark(#1d4ed8, #60a5fa);fontColor=light-dark(#0c1a3d, #dbeafe);" vertex="1" parent="actions">
           <mxGeometry x="20" y="35" width="240" height="60" as="geometry"/>
         </mxCell>
         <mxCell id="crates" value="crates.io&lt;br&gt;the published library crates" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">

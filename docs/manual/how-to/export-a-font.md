@@ -51,4 +51,4 @@ ddon-client-explorer font import work\font\fontjpn.fnt --sidecar work\font\fontj
 
 ## 4. Put the files into an archive
 
-Put the `.gfd` and its `.tex` pages (or the `.bft` files) back into the archive with `replace` for a single file, or `pack` over an extracted archive folder when replacing several files at once, as [Replace a sound](replace-a-sound.md#4-put-it-into-the-archive) shows. [The commands](../reference/commands.md#textures-fonts-and-sounds) list all options of `font export` and `font import`.
+Put the `.gfd` and its `.tex` pages (or the `.bft` files) back into the archive with `replace` for a single file, or `pack` over an extracted archive folder when replacing several files at once, as [Replace a sound](replace-a-sound.md#4-put-it-into-the-archive) shows. In [the window](../../manual/reference/window.md#the-panes), the **2D** pane offers **Export BMFont + PNG Pages…** and **Import BMFont…** directly. [The commands](../reference/commands.md#textures-fonts-and-sounds) list all options of `font export` and `font import`.

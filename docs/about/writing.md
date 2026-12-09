@@ -41,6 +41,8 @@ Each page of the architecture, and any page that shows a flow, has one draw.io d
 
 ## Form
 
+Every page follows these conventions for prose, commands and file paths:
+
 - Plain words, short sentences, British spelling.
 - A command is written as it is typed, in a code block, with the answer the reader sees where it helps.
 - A file of the repository is named by its path from the repository's root, in a code span.

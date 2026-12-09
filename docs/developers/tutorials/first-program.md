@@ -83,6 +83,8 @@ ui\01_hud\gauge_shake  rGUI
 
 ## Where to go next
 
+From here you can edit documents through `ddon-export`, read a whole client folder through `ddon-client-fs`, or look up the client's file formats:
+
 - To edit a value rather than write the file back unchanged, read the file into its model, change the field, and write the model: [the library's entry points](../reference/library.md) name the calls, and `ddon-export`'s `document` feature turns a model into a JSON or YAML [document](../../reference/glossary.md#document) and back.
 - To read a whole client folder rather than one archive, `ddon-client-fs` finds the folder and indexes every archive's table: [Export the catalogue and names for a server](../how-to/server-catalogue.md) uses it.
 - What the files hold is explained on the [client data site](https://ddon-research.github.io/ddon-data-s2/), the archive's layout on its [archive page](https://ddon-research.github.io/ddon-data-s2/reference/formats/archive/).
