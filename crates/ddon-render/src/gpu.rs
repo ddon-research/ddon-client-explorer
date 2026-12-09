@@ -330,7 +330,7 @@ fn create_pipeline(
         depth_stencil: Some(DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(!blend),
-            depth_compare: Some(CompareFunction::Less),
+            depth_compare: Some(CompareFunction::GreaterEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),

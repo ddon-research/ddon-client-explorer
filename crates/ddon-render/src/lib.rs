@@ -24,7 +24,7 @@ mod gpu;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod scene;
 
-pub use camera::{Bounds, Camera};
+pub use camera::{Bounds, Camera, Projection};
 pub use glam;
 pub use gpu::{Blit, Fill, Look, Renderer, Shading, Shot, Target, Unavailable, Uploaded, View};
 pub use scene::{

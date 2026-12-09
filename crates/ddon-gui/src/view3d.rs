@@ -4,14 +4,17 @@
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
-use crate::model3d::{self, Framing, Kind, Mesh, Orbit};
+use crate::model3d::{self, Kind, Mesh, Orbit};
+use crate::orbit::{AxisView, CameraPrefs, valid_aspect};
 use crate::state::{Asked, State};
 use crate::steer::{
     self, Alt, Button, Drag, FlyKey, FlyMode, Keyboard, Moving, Pace, Reset, Steer,
 };
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
-use ddon_render::{Blit, Bounds, Camera, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
+use ddon_render::{
+    Blit, Bounds, Camera, Fill, Projection, Renderer, Shading, Shot, Target, Uploaded, View,
+};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Color32, Key, PointerButton, Sense, Stroke, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
@@ -253,23 +256,15 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
         }
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
-    ui.label(&mesh.summary);
-    let key = mesh_key(&mesh);
-    if let Some(orbit) = state.orbit.as_mut() {
-        sync_fly_speed(ui.ctx(), key, orbit);
-    }
-    if let Some(action) = controls(&mut state.look, state.orbit.as_mut(), &mesh, None, ui) {
-        state.orbit = Some(framed_orbit(
-            action,
-            &mesh,
-            None,
-            state.orbit.as_ref().map(|orbit| orbit.fly_speed),
-        ));
-    }
-    if let Some(orbit) = state.orbit.as_mut() {
-        let _ = canvas(orbit, mesh, state.look, drawing, None, ui);
-        store_fly_speed(ui.ctx(), key, orbit.fly_speed);
-    }
+    let _ = show_mesh(
+        &mut state.orbit,
+        &mesh,
+        &mut state.look,
+        drawing,
+        (None, None),
+        false,
+        ui,
+    );
 }
 
 /// The stage chosen in the Objects pane, drawn whole; a click on the view picks the place
@@ -297,11 +292,6 @@ fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
         }
         Some(Ok(mesh)) => Arc::clone(mesh),
     };
-    ui.label(&mesh.summary);
-    let key = mesh_key(&mesh);
-    if let Some(orbit) = stage.orbit.as_mut() {
-        sync_fly_speed(ui.ctx(), key, orbit);
-    }
     let visible_picked = stage.picked.filter(|&at| {
         stage
             .plan
@@ -309,99 +299,101 @@ fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
             .get(at)
             .is_some_and(|placed| stage.showing.shows(placed))
     });
-    let selection_corners =
-        visible_picked.and_then(|at| crate::stage_scene::placed_corners(&stage.plan, at));
-    let selection_bounds = selection_corners.and_then(Bounds::of);
+    let corners = visible_picked.and_then(|at| crate::stage_scene::placed_corners(&stage.plan, at));
+    let bounds = corners.and_then(Bounds::of);
     let mut new_look = look;
-    if let Some(action) = controls(
-        &mut new_look,
-        stage.orbit.as_mut(),
+    let user_controlled = stage.is_user_controlled();
+    let (outcome, bar_moved) = show_mesh(
+        &mut stage.orbit,
         &mesh,
-        selection_bounds,
+        &mut new_look,
+        drawing,
+        (bounds, corners),
+        user_controlled,
         ui,
-    ) {
-        let fly_speed = stage.orbit.as_ref().map(|orbit| orbit.fly_speed);
-        stage.orbit = Some(framed_orbit(action, &mesh, selection_bounds, fly_speed));
-        stage.take_camera_control();
-    }
-    let Some(orbit) = stage.orbit.as_mut() else {
+    );
+    let Some(orbit_snapshot) = stage.orbit else {
         return;
     };
-    let outcome = canvas(orbit, mesh.clone(), look, drawing, selection_corners, ui);
-    if outcome.frame_selection
-        && let Some(bounds) = selection_bounds
-    {
-        *orbit = framed_orbit(
-            FrameAction::Selection,
-            &mesh,
-            Some(bounds),
-            Some(orbit.fly_speed),
-        );
-    }
-    store_fly_speed(ui.ctx(), key, orbit.fly_speed);
-    let orbit_snapshot = *orbit;
-    if outcome.moved || (outcome.frame_selection && selection_bounds.is_some()) {
+    if outcome.moved || bar_moved || (outcome.frame_selection && bounds.is_some()) {
         stage.take_camera_control();
     }
-    if let Some(at) = outcome.click {
-        let picked = crate::stage_scene::pick(
-            &stage.plan,
-            &stage.showing,
-            &orbit_snapshot,
-            at.aspect,
-            at.cursor,
-        );
-        stage.picked = picked;
+    if let Some((cursor, aspect)) = outcome.click {
+        stage.picked =
+            crate::stage_scene::pick(&stage.plan, &stage.showing, &orbit_snapshot, aspect, cursor);
     }
     state.look = new_look;
 }
 
-/// A click on the view: the cursor's place (x and y from -1 to 1, y up) and the view's
-/// aspect.
-struct Click {
-    cursor: Vec2,
+/// Draws controls and 3D canvas for `mesh`, managing view preferences and viewport-aspect fit.
+fn show_mesh(
+    orbit_slot: &mut Option<Orbit>,
+    mesh: &Arc<Mesh>,
+    look: &mut ddon_render::Look,
+    drawing: &Drawing,
+    selection: (Option<Bounds>, Option<[ddon_render::glam::Vec3; 8]>),
+    user_controlled: bool,
+    ui: &mut Ui,
+) -> (CanvasOutcome, bool) {
+    ui.label(&mesh.summary);
+    let key = mesh_key(mesh);
+    let mut needs_fit = orbit_slot
+        .as_mut()
+        .is_some_and(|orbit| ViewMemory::sync(ui.ctx(), key, orbit));
+    let canvas_look = *look;
+    let (frame_action, bar_moved) = controls(look, orbit_slot.as_mut(), mesh, selection.0, ui);
+    let aspect = valid_aspect(ui.available_size().x / ui.available_size().y);
+    let mut framed = false;
+    if let Some(action) = frame_action {
+        let prefs = orbit_slot.as_ref().map_or_default(Orbit::prefs);
+        let framing = match action {
+            FrameAction::Selection => mesh.framing().with_selection(selection.0),
+            FrameAction::All => mesh.framing(),
+        };
+        let mut reset = Orbit::fitting_with(framing, aspect, prefs.fov_y, prefs.projection);
+        reset.apply_prefs(prefs);
+        *orbit_slot = Some(reset);
+        needs_fit = false;
+        framed = true;
+    }
+    let Some(orbit) = orbit_slot.as_mut() else {
+        return (CanvasOutcome::default(), framed || bar_moved);
+    };
+    if !user_controlled && needs_fit {
+        orbit.fit_distance_for(aspect);
+    }
+    let outcome = canvas(
+        orbit,
+        Arc::clone(mesh),
+        canvas_look,
+        drawing,
+        selection.1,
+        ui,
+    );
+    if outcome.frame_selection
+        && let Some(bounds) = selection.0
+    {
+        orbit.reset_framing(mesh.framing().with_selection(Some(bounds)), outcome.aspect);
+    }
+    ViewMemory::store(ui.ctx(), key, orbit.prefs());
+    (outcome, framed || bar_moved)
+}
+
+#[derive(Default)]
+struct CanvasOutcome {
+    click: Option<(Vec2, f32)>,
+    moved: bool,
+    frame_selection: bool,
     aspect: f32,
 }
 
-/// What happened inside [`canvas`] this frame.
-struct CanvasOutcome {
-    click: Option<Click>,
-    moved: bool,
-    frame_selection: bool,
-}
-
-/// What framing button was pressed in [`controls`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FrameAction {
     All,
     Selection,
 }
 
-fn framed_orbit(
-    action: FrameAction,
-    mesh: &Mesh,
-    selection: Option<Bounds>,
-    fly_speed: Option<f32>,
-) -> Orbit {
-    let framing = match action {
-        FrameAction::Selection => match selection {
-            Some(framed) => Framing {
-                framed,
-                whole: mesh.bounds,
-            },
-            None => mesh.framing(),
-        },
-        FrameAction::All => mesh.framing(),
-    };
-    let mut reset = Orbit::fitting(framing);
-    if let Some(speed) = fly_speed {
-        reset.set_fly_speed(speed);
-    }
-    reset
-}
-
-/// The view of `mesh` through `orbit`, steered by the frame's input; returns any pick click,
-/// camera motion, and selection-frame shortcut.
+/// The view of `mesh` through `orbit`, steered by input.
 fn canvas(
     orbit: &mut Orbit,
     mesh: Arc<Mesh>,
@@ -418,9 +410,8 @@ fn canvas(
             if let Some(why) = device.refused.of(mesh_key(&mesh)) {
                 ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
                 return CanvasOutcome {
-                    click: None,
-                    moved: false,
-                    frame_selection: false,
+                    aspect: 1.0,
+                    ..CanvasOutcome::default()
                 };
             }
         }
@@ -445,14 +436,9 @@ fn canvas(
                 && steer.drag.is_none()
                 && rect.is_positive()
         })
-        .map(|at| {
-            let local = (at - rect.min) / rect.size();
-            Click {
-                cursor: Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0),
-                aspect: rect.width() / rect.height(),
-            }
-        });
+        .map(|at| (ndc_at(at, rect), rect.width() / rect.height()));
     let before = *orbit;
+    let preset_moved = apply_view_shortcuts(ui, was_focused, orbit);
     let moving = if frame_selection {
         Moving::Still
     } else {
@@ -461,14 +447,12 @@ fn canvas(
     if moving == Moving::Flying {
         ui.ctx().request_repaint();
     }
-    let moved = moving == Moving::Flying
+    let moved = preset_moved
+        || moving == Moving::Flying
         || steer.reset == Reset::Asked
-        || orbit.target != before.target
-        || (orbit.yaw - before.yaw).abs() > f32::EPSILON
-        || (orbit.pitch - before.pitch).abs() > f32::EPSILON
-        || (orbit.distance - before.distance).abs() > f32::EPSILON;
+        || orbit.pose_changed(&before);
+    let aspect = valid_aspect(rect.width() / rect.height());
     if rect.is_positive() {
-        let aspect = rect.width() / rect.height();
         let camera = orbit.camera(aspect);
         if matches!(drawing, Drawing::Device(_)) {
             let shot = Shot {
@@ -493,7 +477,42 @@ fn canvas(
         click,
         moved,
         frame_selection,
+        aspect,
     }
+}
+
+fn ndc_at(pos: egui::Pos2, rect: egui::Rect) -> Vec2 {
+    let local = (pos - rect.min) / rect.size();
+    Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0)
+}
+
+/// Applies keyboard view-preset (`1`, `3`, `7`, with `Ctrl` for opposite) and projection (`5`)
+/// shortcuts when the 3D view is focused; returns `true` when camera orientation changed.
+fn apply_view_shortcuts(ui: &Ui, focused: bool, orbit: &mut Orbit) -> bool {
+    if !focused {
+        return false;
+    }
+    let (preset, toggle) = ui.input(|i| {
+        if i.modifiers.alt || i.modifiers.shift {
+            return (None, false);
+        }
+        let ctrl = i.modifiers.ctrl || i.modifiers.command;
+        let preset = [
+            (Key::Num1, AxisView::Front, AxisView::Back),
+            (Key::Num3, AxisView::Right, AxisView::Left),
+            (Key::Num7, AxisView::Top, AxisView::Bottom),
+        ]
+        .into_iter()
+        .find_map(|(k, a, b)| i.key_pressed(k).then_some(if ctrl { b } else { a }));
+        (preset, !ctrl && i.key_pressed(Key::Num5))
+    });
+    if toggle {
+        orbit.toggle_projection();
+    }
+    preset.is_some_and(|view| {
+        orbit.set_axis_view(view);
+        true
+    })
 }
 
 /// Draws a wireframe highlight box around the picked placement's world-space corners.
@@ -527,7 +546,12 @@ Wheel: zoom toward the cursor (or adjust fly speed while holding right button)\n
 W A S D: fly forward, left, back, right; Q E: down, up \
 (after a click on the view, or with the right button held)\n\
 Shift: fly faster; Ctrl: fly slower\n\
+1 / 3 / 7 (Ctrl+ for opposite): Front / Right / Top view; 5: toggle Orthographic\n\
 Double-click or F: frame all; Shift+F: frame selection";
+
+fn pick_flag<T>(cond: bool, yes: T, no: T) -> T {
+    if cond { yes } else { no }
+}
 
 /// The frame's input over the view at `rect`.
 fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
@@ -540,20 +564,13 @@ fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
     .find(|&(pointer, _)| response.dragged_by(pointer))
     .map(|(_, button)| Drag {
         button,
-        alt: if ui.input(|input| input.modifiers.alt) {
-            Alt::Held
-        } else {
-            Alt::Up
-        },
+        alt: pick_flag(ui.input(|i| i.modifiers.alt), Alt::Held, Alt::Up),
         delta: Vec2::new(response.drag_delta().x, response.drag_delta().y),
     });
     let cursor = response
         .hover_pos()
         .filter(|_| rect.is_positive())
-        .map(|at| {
-            let local = (at - rect.min) / rect.size();
-            Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0)
-        });
+        .map(|at| ndc_at(at, rect));
     let focused = response.has_focus();
     let rmb_held = response.dragged_by(PointerButton::Secondary)
         || (response.is_pointer_button_down_on()
@@ -561,47 +578,34 @@ fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
     let listening = focused || rmb_held;
     let hovered = response.hovered();
     let double_clicked = response.double_clicked();
-    ui.input(|input| Steer {
-        drag,
-        wheel: if hovered || rmb_held {
-            input.smooth_scroll_delta.y
-        } else {
-            0.0
-        },
-        cursor,
-        keys: FlyKey::ALL
-            .into_iter()
-            .filter(|&key| input.key_down(key_of(key)))
-            .collect(),
-        keyboard: if listening {
-            Keyboard::Listening
-        } else {
-            Keyboard::Ignored
-        },
-        fly_mode: if rmb_held {
-            FlyMode::Active
-        } else {
-            FlyMode::Inactive
-        },
-        pace: if input.modifiers.shift {
+    ui.input(|input| {
+        let reset =
+            double_clicked || (focused && input.key_pressed(Key::F) && !input.modifiers.shift);
+        let pace = if input.modifiers.shift {
             Pace::Fast
         } else if input.modifiers.ctrl {
             Pace::Slow
         } else {
             Pace::Normal
-        },
-        seconds: input.stable_dt,
-        size: Vec2::new(rect.width(), rect.height()),
-        reset: if double_clicked || (focused && input.key_pressed(Key::F) && !input.modifiers.shift)
-        {
-            Reset::Asked
-        } else {
-            Reset::No
-        },
+        };
+        Steer {
+            drag,
+            wheel: pick_flag(hovered || rmb_held, input.smooth_scroll_delta.y, 0.0),
+            cursor,
+            keys: FlyKey::ALL
+                .into_iter()
+                .filter(|&k| input.key_down(key_of(k)))
+                .collect(),
+            keyboard: pick_flag(listening, Keyboard::Listening, Keyboard::Ignored),
+            fly_mode: pick_flag(rmb_held, FlyMode::Active, FlyMode::Inactive),
+            pace,
+            seconds: input.stable_dt,
+            size: Vec2::new(rect.width(), rect.height()),
+            reset: pick_flag(reset, Reset::Asked, Reset::No),
+        }
     })
 }
 
-/// The key that flies `key`'s way.
 const fn key_of(key: FlyKey) -> Key {
     match key {
         FlyKey::Forward => Key::W,
@@ -613,89 +617,120 @@ const fn key_of(key: FlyKey) -> Key {
     }
 }
 
-/// Session-scoped 3D fly speed multiplier kept in egui memory across meshes.
+/// Session-scoped 3D camera preferences and aspect-fit tracking kept in egui memory.
 #[derive(Debug, Clone, Copy)]
-struct FlyMemory {
+struct ViewMemory {
     mesh: usize,
-    fly_speed: f32,
+    prefs: CameraPrefs,
 }
 
-fn fly_memory_id() -> egui::Id {
-    egui::Id::unique("ddon_gui_view3d_fly_speed")
-}
+impl ViewMemory {
+    fn id() -> egui::Id {
+        egui::Id::unique("ddon_gui_view3d_camera_prefs")
+    }
 
-/// Applies the session's remembered fly speed when switching to a newly shown mesh.
-fn sync_fly_speed(ctx: &egui::Context, mesh: usize, orbit: &mut Orbit) {
-    ctx.data_mut(|data| {
-        let id = fly_memory_id();
-        match data.get_temp::<FlyMemory>(id) {
-            Some(saved) if saved.mesh != mesh => {
-                orbit.set_fly_speed(saved.fly_speed);
-                data.insert_temp(
-                    id,
-                    FlyMemory {
-                        mesh,
-                        fly_speed: orbit.fly_speed,
-                    },
-                );
+    fn sync(ctx: &egui::Context, mesh: usize, orbit: &mut Orbit) -> bool {
+        ctx.data_mut(|data| {
+            let saved = data.get_temp::<Self>(Self::id());
+            if saved.is_some_and(|s| s.mesh == mesh) {
+                return false;
             }
-            None => {
-                data.insert_temp(
-                    id,
-                    FlyMemory {
-                        mesh,
-                        fly_speed: orbit.fly_speed,
-                    },
-                );
+            if let Some(saved) = saved {
+                orbit.apply_prefs(saved.prefs);
             }
-            Some(_) => {}
-        }
-    });
-}
+            data.insert_temp(
+                Self::id(),
+                Self {
+                    mesh,
+                    prefs: orbit.prefs(),
+                },
+            );
+            true
+        })
+    }
 
-/// Records the current fly speed multiplier in egui memory for the session.
-fn store_fly_speed(ctx: &egui::Context, mesh: usize, fly_speed: f32) {
-    ctx.data_mut(|data| {
-        data.insert_temp(fly_memory_id(), FlyMemory { mesh, fly_speed });
-    });
-}
-
-/// Formats a fly speed in world units per second with scale-appropriate precision.
-fn format_fly_speed(units_per_second: f32) -> String {
-    if units_per_second >= 100.0 {
-        format!("{units_per_second:.0} u/s")
-    } else if units_per_second >= 10.0 {
-        format!("{units_per_second:.1} u/s")
-    } else if units_per_second >= 0.1 {
-        format!("{units_per_second:.2} u/s")
-    } else {
-        format!("{units_per_second:.3} u/s")
+    fn store(ctx: &egui::Context, mesh: usize, prefs: CameraPrefs) {
+        ctx.data_mut(|data| data.insert_temp(Self::id(), Self { mesh, prefs }));
     }
 }
 
-/// The fly speed multiplier control and live speed readout.
-fn fly_speed_controls(orbit: &mut Orbit, ui: &mut Ui) {
+fn multiplier_drag(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut f32,
+    range: (f32, f32),
+    hover: &str,
+) -> bool {
+    let text = ui.label(label);
+    ui.add(
+        egui::DragValue::new(value)
+            .range(range.0..=range.1)
+            .speed(0.05)
+            .max_decimals(2)
+            .suffix("x"),
+    )
+    .labelled_by(text.id)
+    .on_hover_text(hover)
+    .changed()
+}
+
+/// Projection toggle, axis presets, FOV, sensitivity, invert-Y, and fly speed controls.
+fn camera_controls(orbit: &mut Orbit, ui: &mut Ui) -> bool {
+    let mut moved = false;
     ui.separator();
-    ui.label("Fly speed");
-    let mut speed = orbit.fly_speed;
-    let response = ui
+    let mut ortho = orbit.projection == Projection::Orthographic;
+    if ui
+        .toggle_value(&mut ortho, "Orthographic")
+        .on_hover_text("Toggle orthographic projection (5)")
+        .changed()
+    {
+        orbit.toggle_projection();
+    }
+    for view in AxisView::ALL {
+        if ui
+            .small_button(view.label())
+            .on_hover_text(format!("{} view ({})", view.label(), view.shortcut()))
+            .clicked()
+        {
+            orbit.set_axis_view(view);
+            moved = true;
+        }
+    }
+    ui.separator();
+    let fov_label = ui.label("FOV");
+    let mut fov = orbit.fov_degrees();
+    if ui
         .add(
-            egui::DragValue::new(&mut speed)
-                .range(Orbit::FLY_SPEED.0..=Orbit::FLY_SPEED.1)
-                .speed(0.05)
-                .max_decimals(2)
-                .suffix("x"),
+            egui::Slider::new(&mut fov, Orbit::FOV_DEGREES.0..=Orbit::FOV_DEGREES.1)
+                .suffix("°")
+                .max_decimals(0),
         )
-        .on_hover_text(
-            "Fly speed multiplier (scroll wheel while holding right mouse button to adjust)",
-        );
-    if response.changed() {
+        .labelled_by(fov_label.id)
+        .on_hover_text("Vertical field of view in degrees")
+        .changed()
+    {
+        orbit.set_fov_degrees(fov);
+    }
+    let mut sensitivity = orbit.sensitivity;
+    let sens_tip = "Orbit and look drag sensitivity multiplier";
+    if multiplier_drag(
+        ui,
+        "Sensitivity",
+        &mut sensitivity,
+        Orbit::SENSITIVITY,
+        sens_tip,
+    ) {
+        orbit.set_sensitivity(sensitivity);
+    }
+    ui.checkbox(&mut orbit.invert_y, "Invert Y")
+        .on_hover_text("Invert vertical orbit and look drag");
+    ui.separator();
+    let mut speed = orbit.fly_speed;
+    let fly_tip = "Fly speed multiplier (scroll wheel while holding right mouse button to adjust)";
+    if multiplier_drag(ui, "Fly speed", &mut speed, Orbit::FLY_SPEED, fly_tip) {
         orbit.set_fly_speed(speed);
     }
-    ui.label(format!(
-        "({})",
-        format_fly_speed(orbit.fly_units_per_second())
-    ));
+    ui.label(format!("({})", orbit.fly_speed_label()));
     if (orbit.fly_speed - Orbit::DEFAULT_FLY_SPEED).abs() > 1.0e-3
         && ui
             .small_button("1x")
@@ -704,21 +739,22 @@ fn fly_speed_controls(orbit: &mut Orbit, ui: &mut Ui) {
     {
         orbit.set_fly_speed(Orbit::DEFAULT_FLY_SPEED);
     }
+    moved
 }
 
-/// The frame-all and frame-selection buttons, shading toggles, and fly speed readout; returns
-/// which framing button was pressed, if any.
+/// The frame-all and frame-selection buttons, shading toggles, and camera controls.
 fn controls(
     look: &mut ddon_render::Look,
     orbit: Option<&mut Orbit>,
     mesh: &Mesh,
     selection: Option<Bounds>,
     ui: &mut Ui,
-) -> Option<FrameAction> {
-    let mut action = None;
-    ui.horizontal(|ui| {
+) -> (Option<FrameAction>, bool) {
+    let mut frame = None;
+    let mut camera_moved = false;
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Frame all").clicked() {
-            action = Some(FrameAction::All);
+            frame = Some(FrameAction::All);
         }
         if mesh.kind == Kind::Stage
             && ui
@@ -726,7 +762,7 @@ fn controls(
                 .on_hover_text("Frame the picked placement (Shift+F)")
                 .clicked()
         {
-            action = Some(FrameAction::Selection);
+            frame = Some(FrameAction::Selection);
         }
         let mut wireframe = look.fill == Fill::Edges;
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {
@@ -741,7 +777,7 @@ fn controls(
             };
         }
         if let Some(orbit) = orbit {
-            fly_speed_controls(orbit, ui);
+            camera_moved = camera_controls(orbit, ui);
         }
         match mesh.kind {
             Kind::Collision => {
@@ -755,5 +791,5 @@ fn controls(
             Kind::Model => {}
         }
     });
-    action
+    (frame, camera_moved)
 }

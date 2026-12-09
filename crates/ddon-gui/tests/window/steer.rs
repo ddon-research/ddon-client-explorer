@@ -5,12 +5,13 @@
 //! pace, and a reset frames the mesh again.
 
 use ddon_gui::model3d::{Framing, Orbit};
+use ddon_gui::orbit::AxisView;
 use ddon_gui::steer::{
     self, Alt, Button, Drag, FLY_WHEEL, FlyKey, FlyMode, Keyboard, LONGEST_FRAME, Moving, Pace,
     Reset, Steer,
 };
-use ddon_render::Bounds;
 use ddon_render::glam::{Vec2, Vec3};
+use ddon_render::{Bounds, Projection};
 use rstest::rstest;
 
 /// A box from (-1, -1, -1) to (1, 1, 1).
@@ -527,4 +528,113 @@ fn oblique_and_empty_sky_cursor_zoom_does_not_drift_across_limit() {
             orbit.limit
         );
     }
+}
+
+#[test]
+fn viewport_aspect_framing_and_reset_preserve_preferences() {
+    let square = Orbit::fitting_aspect(Framing::whole(CUBE), 1.0);
+    let narrow = Orbit::fitting_aspect(Framing::whole(CUBE), 0.4);
+    assert!(
+        narrow.distance > square.distance * 2.0,
+        "narrow viewport pulls back: {} vs {}",
+        narrow.distance,
+        square.distance
+    );
+    for dx in [-1.0_f32, 1.0] {
+        for dy in [-1.0_f32, 1.0] {
+            for dz in [-1.0_f32, 1.0] {
+                let p = narrow
+                    .project(0.4, Vec3::new(dx, dy, dz))
+                    .expect("in front");
+                assert!(p.x.abs() <= 1.0 && p.y.abs() <= 1.0, "outside: {p}");
+            }
+        }
+    }
+
+    let mut orbit = framed();
+    orbit.projection = Projection::Orthographic;
+    orbit.set_fov_degrees(65.0);
+    orbit.set_sensitivity(2.2);
+    orbit.invert_y = true;
+    orbit.set_fly_speed(3.5);
+    orbit.target = Vec3::new(2.0, 3.0, 4.0);
+    let reset = Steer {
+        reset: Reset::Asked,
+        size: Vec2::new(200.0, 500.0),
+        ..Steer::default()
+    };
+    steer::apply(&mut orbit, &reset, Framing::whole(CUBE));
+    assert_eq!(orbit.target, Vec3::ZERO);
+    assert_eq!(orbit.projection, Projection::Orthographic);
+    assert!((orbit.fov_degrees() - 65.0).abs() < 1.0e-4);
+    assert!((orbit.sensitivity - 2.2).abs() < 1.0e-6);
+    assert!(orbit.invert_y);
+    assert!((orbit.fly_speed - 3.5).abs() < 1.0e-6);
+    assert!(orbit.distance > square.distance);
+}
+
+#[rstest]
+#[case::top(AxisView::Top, Vec3::NEG_Y)]
+#[case::bottom(AxisView::Bottom, Vec3::Y)]
+#[case::front(AxisView::Front, Vec3::NEG_Z)]
+#[case::back(AxisView::Back, Vec3::Z)]
+#[case::right(AxisView::Right, Vec3::NEG_X)]
+#[case::left(AxisView::Left, Vec3::X)]
+fn axis_presets_align_forward_and_keep_zenith_nadir_finite(
+    #[case] preset: AxisView,
+    #[case] expected_dir: Vec3,
+) {
+    let mut orbit = framed();
+    orbit.target = Vec3::new(3.0, -2.0, 5.0);
+    let before_dist = orbit.distance;
+    orbit.set_axis_view(preset);
+    assert_eq!(orbit.target, Vec3::new(3.0, -2.0, 5.0));
+    assert!((orbit.distance - before_dist).abs() < 1.0e-6);
+    let forward = (orbit.target - orbit.eye()).normalize();
+    assert!(
+        forward.dot(expected_dir) > 0.999,
+        "{preset:?}: forward {forward} vs {expected_dir}"
+    );
+    let cam = orbit.camera(1.6);
+    assert!(cam.view_projection().is_finite());
+    let (_, ray_dir) = orbit.ray(Vec2::ZERO, 1.6);
+    assert!(ray_dir.is_finite() && (ray_dir.length() - 1.0).abs() < 1.0e-5);
+}
+
+#[test]
+fn sensitivity_invert_y_fov_and_orthographic_ray_work_consistently() {
+    let mut orbit = framed();
+    orbit.set_fov_degrees(120.0);
+    assert!((orbit.fov_degrees() - Orbit::FOV_DEGREES.1).abs() < 1.0e-4);
+    orbit.set_fov_degrees(5.0);
+    assert!((orbit.fov_degrees() - Orbit::FOV_DEGREES.0).abs() < 1.0e-4);
+    orbit.set_fov_degrees(f32::NAN);
+    assert!((orbit.fov_degrees() - Orbit::FOV_DEGREES.0).abs() < 1.0e-4);
+
+    orbit.set_sensitivity(2.0);
+    orbit.invert_y = true;
+    let before = orbit;
+    orbit.rotate(10.0, 20.0);
+    assert!((orbit.yaw - (before.yaw - 20.0 * Orbit::TURN)).abs() < 1.0e-6);
+    assert!((orbit.pitch - (before.pitch - 40.0 * Orbit::TURN)).abs() < 1.0e-6);
+
+    let eye_before = orbit.eye();
+    let pitch_before = orbit.pitch;
+    orbit.look(0.0, 10.0);
+    assert!(close(orbit.eye(), eye_before, 1.0e-4));
+    assert!((orbit.pitch - (pitch_before - 20.0 * Orbit::TURN)).abs() < 1.0e-6);
+
+    orbit.set_fov_degrees(60.0);
+    orbit.projection = Projection::Orthographic;
+    let (o0, d0) = orbit.ray(Vec2::ZERO, 1.5);
+    let (o1, d1) = orbit.ray(Vec2::new(0.5, -0.5), 1.5);
+    assert!(close(d0, d1, 1.0e-6), "ortho rays are parallel");
+    assert!(
+        (o0 - o1).length() > 0.1,
+        "ortho ray origin shifts laterally"
+    );
+    let projected = orbit
+        .project(1.5, o1 + d1 * orbit.distance)
+        .expect("in front");
+    assert!(close(projected, Vec3::new(0.5, -0.5, projected.z), 1.0e-3));
 }
