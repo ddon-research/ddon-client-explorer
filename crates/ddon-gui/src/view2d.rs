@@ -2,9 +2,12 @@
 //! checkerboard, zoomed with the wheel and panned by dragging, a font's glyph boxes over it.
 //! The image is uploaded once and again only when what it shows changes.
 
+use crate::edit::IoNotice;
+use crate::export_io;
 use crate::pick::{self, Choices};
 use crate::picture::{self, Channels, Filtering, Picture, Rgba, View, texels};
 use crate::state::{Flat, State};
+use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
@@ -63,7 +66,12 @@ impl Upload {
 }
 
 /// The 2D tab.
-pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
+pub(crate) fn tab(
+    state: &mut State,
+    upload: &mut Upload,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
     if state.game.flat == Flat::Map && crate::map2d::tab(state, &mut upload.tiles, ui) {
         return;
     }
@@ -96,14 +104,14 @@ pub(crate) fn tab(state: &mut State, upload: &mut Upload, ui: &mut Ui) {
         Some((_, Ok(images))) => Some(Arc::clone(images)),
         Some((_, Err(why))) => {
             let why = why.clone();
-            let _ = controls(state, &picture, 0, None, ui);
+            let _ = controls(state, &picture, 0, None, request, ui);
             ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
         None => None,
     };
     let count = images.as_ref().map_or(0, |images| images.len());
-    let fit = controls(state, &picture, count, images.as_deref(), ui);
+    let fit = controls(state, &picture, count, images.as_deref(), request, ui);
     let Some(images) = images else {
         ui.spinner();
         return;
@@ -132,6 +140,7 @@ fn controls(
     picture: &Picture,
     layers: usize,
     images: Option<&Vec<Rgba>>,
+    request: &mut Option<Request>,
     ui: &mut Ui,
 ) -> bool {
     let mut level = state.view.level;
@@ -203,7 +212,66 @@ fn controls(
     if level != state.view.level {
         state.show_level(level);
     }
+    export_controls(state, picture, request, ui);
     fit
+}
+
+fn export_controls(
+    state: &mut State,
+    picture: &Picture,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
+    let mut export = None;
+    let mut import = None;
+    ui.horizontal_wrapped(|ui| match picture {
+        Picture::Texture(_) => {
+            if ui.button("Export PNG...").clicked() {
+                export = Some(export_io::export_texture_png(state));
+            }
+            if ui.button("Export DDS...").clicked() {
+                export = Some(export_io::export_texture_dds(state));
+            }
+            if ui.button("Import PNG / DDS...").clicked() {
+                import = Some(export_io::prepare_texture_import(state));
+            }
+        }
+        Picture::Font(_) => {
+            if ui.button("Export BMFont + PNG Pages...").clicked() {
+                export = Some(export_io::export_font_bmfont(state));
+            }
+            if ui.button("Import BMFont...").clicked() {
+                import = Some(export_io::prepare_font_import(state));
+            }
+        }
+        Picture::Screen(_) => {
+            if ui.button("Export Screen PNG...").clicked() {
+                export = Some(export_io::export_screen_png(state));
+            }
+        }
+    });
+    if let Some(result) = export {
+        match result {
+            Ok(payload) => *request = Some(Request::Export(payload)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
+    }
+    if let Some(result) = import {
+        match result {
+            Ok(req) => *request = Some(Request::Import(req)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
+    }
 }
 
 /// The checkerboard's square, in screen pixels.

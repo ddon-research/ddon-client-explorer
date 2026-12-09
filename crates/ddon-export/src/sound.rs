@@ -3,9 +3,10 @@
 //! [`SngwReader`]): a wave's Microsoft ADPCM decoded by symphonia's codec, its 16-bit PCM as
 //! stored, every other encoding refused with its reason; a stream's Ogg Vorbis
 //! ([`ddon_client::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
-//! codec, its first audio track's packets with the encoder's delay and padding trimmed. A WAV,
-//! FLAC or Ogg file goes back into a sound's class with the original as its template
-//! ([`import_wave`], [`import_stream`], [`rewrap_stream`]).
+//! codec, its first audio track's packets with the encoder's delay and padding trimmed. Decoded
+//! samples encode to 16-bit WAV ([`encode_wav`]) or FLAC ([`encode_flac`]). A WAV, FLAC or Ogg
+//! file goes back into a sound's class with the original as its template ([`import_wave`],
+//! [`import_stream`], [`rewrap_stream`]).
 //!
 //! The `fmt ` chunk's fields are read here from [`ddon_client::wave`]'s chunk bytes:
 //! `WAVEFORMATEX` (`wFormatTag`, `nChannels`, `nSamplesPerSec`, `nAvgBytesPerSec`,
@@ -367,4 +368,141 @@ pub fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
         sample_rate: spec.rate(),
         samples,
     })
+}
+
+/// Why 16-bit PCM samples do not encode to WAV or FLAC.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EncodeError {
+    /// The sound has zero channels.
+    #[error("sound has no channels")]
+    NoChannels,
+    /// Writing the RIFF WAVE container failed.
+    #[error("WAV: {0}")]
+    Wav(String),
+    /// Encoding the FLAC stream failed.
+    #[error("FLAC: {0}")]
+    Flac(String),
+}
+
+/// Encodes `pcm` as a 16-bit PCM RIFF WAVE file.
+///
+/// # Errors
+///
+/// [`EncodeError::NoChannels`] when `pcm.channels` is zero, or [`EncodeError::Wav`] when the
+/// WAV writer refuses the specification or samples.
+pub fn encode_wav(pcm: &Pcm) -> Result<Vec<u8>, EncodeError> {
+    if pcm.channels == 0 {
+        return Err(EncodeError::NoChannels);
+    }
+    let spec = hound::WavSpec {
+        channels: pcm.channels,
+        sample_rate: pcm.sample_rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut bytes = std::io::Cursor::new(Vec::with_capacity(
+        pcm.samples.len().saturating_mul(2).saturating_add(44),
+    ));
+    let mut writer = hound::WavWriter::new(&mut bytes, spec)
+        .map_err(|error| EncodeError::Wav(error.to_string()))?;
+    let mut samples = writer.get_i16_writer(u32::try_from(pcm.samples.len()).unwrap_or(u32::MAX));
+    for sample in &pcm.samples {
+        samples.write_sample(*sample);
+    }
+    samples
+        .flush()
+        .map_err(|error| EncodeError::Wav(error.to_string()))?;
+    writer
+        .finalize()
+        .map_err(|error| EncodeError::Wav(error.to_string()))?;
+    Ok(bytes.into_inner())
+}
+
+/// Streaming `flacenc` source over borrowed interleaved 16-bit PCM samples.
+struct PcmSource<'a> {
+    samples: &'a [i16],
+    channels: usize,
+    sample_rate: usize,
+    offset: usize,
+    scratch: Vec<i32>,
+}
+
+impl flacenc::source::Source for PcmSource<'_> {
+    fn channels(&self) -> usize {
+        self.channels
+    }
+
+    fn bits_per_sample(&self) -> usize {
+        16
+    }
+
+    fn sample_rate(&self) -> usize {
+        self.sample_rate
+    }
+
+    fn read_samples<F: flacenc::source::Fill>(
+        &mut self,
+        block_size: usize,
+        dest: &mut F,
+    ) -> Result<usize, flacenc::error::SourceError> {
+        let start = self.offset * self.channels;
+        let available = self.samples.len().saturating_sub(start);
+        let frames = (available / self.channels).min(block_size);
+        let count = frames * self.channels;
+        self.scratch.clear();
+        self.scratch.extend(
+            self.samples[start..start + count]
+                .iter()
+                .map(|&sample| i32::from(sample)),
+        );
+        dest.fill_interleaved(&self.scratch)?;
+        self.offset += frames;
+        Ok(frames)
+    }
+
+    fn len_hint(&self) -> Option<usize> {
+        Some(self.samples.len() / self.channels)
+    }
+}
+
+/// Encodes `pcm` as a 16-bit FLAC file.
+///
+/// # Errors
+///
+/// [`EncodeError::NoChannels`] when `pcm.channels` is zero, or [`EncodeError::Flac`] when the
+/// FLAC encoder refuses the stream parameters or fails to serialize.
+pub fn encode_flac(pcm: &Pcm) -> Result<Vec<u8>, EncodeError> {
+    use flacenc::component::BitRepr;
+    use flacenc::error::Verify;
+
+    let channels = usize::from(pcm.channels);
+    if channels == 0 {
+        return Err(EncodeError::NoChannels);
+    }
+    let config = flacenc::config::Encoder::default()
+        .into_verified()
+        .map_err(|(_, error)| EncodeError::Flac(format!("{error:?}")))?;
+    let rate =
+        usize::try_from(pcm.sample_rate).map_err(|error| EncodeError::Flac(error.to_string()))?;
+    let source = PcmSource {
+        samples: &pcm.samples,
+        channels,
+        sample_rate: rate,
+        offset: 0,
+        scratch: Vec::with_capacity(config.block_size * channels),
+    };
+    let mut stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+        .map_err(|error| EncodeError::Flac(format!("{error:?}")))?;
+    // STREAMINFO's block sizes leave out the last block, which may be shorter (RFC 9639,
+    // section 8.2): every block but the last is the fixed size. flacenc counts the last one in
+    // the minimum, which a reader refuses when it is under 16 samples.
+    stream
+        .stream_info_mut()
+        .set_block_sizes(config.block_size, config.block_size)
+        .map_err(|error| EncodeError::Flac(format!("{error:?}")))?;
+    let mut sink = flacenc::bitsink::ByteSink::with_capacity(stream.count_bits());
+    stream
+        .write(&mut sink)
+        .map_err(|error| EncodeError::Flac(format!("{error:?}")))?;
+    Ok(sink.into_inner())
 }

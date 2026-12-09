@@ -244,6 +244,17 @@ impl Renderer {
     pub fn draw(&self, scene: &Scene, view: &View) -> Result<Image, RenderError> {
         frame::draw(self, scene, view)
     }
+
+    /// `scene` drawn into an image of `width` by `height` pixels through the explicit `shot`.
+    pub fn draw_shot(
+        &self,
+        scene: &Scene,
+        shot: &Shot,
+        width: u32,
+        height: u32,
+    ) -> Result<Image, RenderError> {
+        frame::draw_shot(self, scene, shot, width, height)
+    }
 }
 
 /// The first hardware adapter, or else the system's software one, on Direct3D 12 before

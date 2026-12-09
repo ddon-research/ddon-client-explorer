@@ -2,15 +2,18 @@
 //! chosen one's play, pause and stop buttons and its position's slider, and its waveform's
 //! overview with the position marked.
 
+use crate::edit::IoNotice;
+use crate::export_io::{self, SoundFormat};
 use crate::sound::{self, Clip, Sound, Status};
 use crate::state::{Asked, State};
+use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Color32, Key, Pos2, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use std::sync::Arc;
 
 /// The sound tab.
-pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
+pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
@@ -44,12 +47,74 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
         return;
     };
     ui.separator();
+    export_controls(state, class, &clips, clip, request, ui);
     ui.strong(&clip.name);
     match &clip.sound {
         Err(why) => {
             ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
         }
         Ok(sound) => player(state, sound, ui),
+    }
+}
+
+fn export_controls(
+    state: &mut State,
+    class: &str,
+    clips: &[Clip],
+    clip: &Clip,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
+    let mut export = None;
+    let mut import = None;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(clip.sound.is_ok(), egui::Button::new("Export WAV..."))
+            .clicked()
+        {
+            export = Some(export_io::export_sound_clip(clip, SoundFormat::Wav));
+        }
+        if ui
+            .add_enabled(clip.sound.is_ok(), egui::Button::new("Export FLAC..."))
+            .clicked()
+        {
+            export = Some(export_io::export_sound_clip(clip, SoundFormat::Flac));
+        }
+        if clips.len() > 1 {
+            if ui.button("Export All WAV...").clicked() {
+                export = Some(export_io::export_sound_clips(clips, SoundFormat::Wav));
+            }
+            if ui.button("Export All FLAC...").clicked() {
+                export = Some(export_io::export_sound_clips(clips, SoundFormat::Flac));
+            }
+        }
+        if (class == "rSoundSourceMSADPCM" || class == "rSoundSourceOggVorbis")
+            && ui.button("Import WAV / FLAC / OGG...").clicked()
+        {
+            import = Some(export_io::prepare_sound_import(state));
+        }
+    });
+    if let Some(result) = export {
+        match result {
+            Ok(payload) => *request = Some(Request::Export(payload)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
+    }
+    if let Some(result) = import {
+        match result {
+            Ok(req) => *request = Some(Request::Import(req)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
     }
 }
 

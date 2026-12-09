@@ -3,10 +3,13 @@
 //! and Up/Down/Enter navigation; then the object chosen with its stage/map/NPC/enemy controls,
 //! metadata details, cross-link jump buttons, and its files.
 
+use crate::edit::IoNotice;
+use crate::export_io;
 use crate::objects::{File, Kind};
 use crate::pick;
 use crate::stage_scene;
 use crate::state::{Flat, Opening, State, Viewing};
+use crate::ui::Request;
 use ddon_export::stage::Layer;
 use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
 
@@ -17,7 +20,7 @@ fn list_height(ui: &Ui, share: f32, min_rows: f32) -> f32 {
 }
 
 /// The Objects pane.
-pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
+pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
     if !matches!(state.opening, Opening::Open(_)) {
         ui.label("No client open");
         return;
@@ -39,13 +42,25 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
             ui.label(format!("Not read: {why}"));
         }
     }
+    let mut export_tsv = None;
     let find_response = ui
-        .horizontal(|ui| {
+        .horizontal_wrapped(|ui| {
             ui.label("Find");
-            ui.add(TextEdit::singleline(&mut state.game.query).desired_width(200.0))
-                .accessible_name("Find object")
+            let resp = ui
+                .add(TextEdit::singleline(&mut state.game.query).desired_width(200.0))
+                .accessible_name("Find object");
+            if ui.button("Export Names TSV...").clicked() {
+                export_tsv = Some(export_io::export_names_tsv(state));
+            }
+            if ui.button("Export Catalogue TSV...").clicked() {
+                export_tsv = Some(export_io::export_catalogue_tsv(state));
+            }
+            resp
         })
         .inner;
+    if let Some(result) = export_tsv {
+        apply_export_result(state, request, result);
+    }
     if find_response.changed() {
         state.game.cursor = None;
     }
@@ -90,7 +105,7 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
         state.choose(at);
     }
     ui.separator();
-    chosen_object(state, ui);
+    chosen_object(state, request, ui);
 }
 
 fn kind_tabs(state: &mut State, catalogue: &crate::objects::Catalogue, ui: &mut Ui) {
@@ -182,7 +197,7 @@ fn list_keyboard(
 }
 
 /// The object chosen: its controls, metadata, cross-links, and its files.
-fn chosen_object(state: &mut State, ui: &mut Ui) {
+fn chosen_object(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
     let Some(object) = state
         .game
         .chosen
@@ -193,10 +208,10 @@ fn chosen_object(state: &mut State, ui: &mut Ui) {
     };
     ui.strong(object.label());
     match object.kind {
-        Kind::Stage => stage_controls(state, ui),
+        Kind::Stage => stage_controls(state, &object.id, request, ui),
         Kind::Map => map_controls(state, &object.id, ui),
-        Kind::Npc => npc_controls(state, ui),
-        Kind::Enemy => enemy_controls(state, ui),
+        Kind::Npc => npc_controls(state, &object.id, request, ui),
+        Kind::Enemy => enemy_controls(state, &object.id, request, ui),
         Kind::Equipment => equipment_controls(state, ui),
         Kind::Audio => audio_controls(state, &object.id, ui),
         _ => {}
@@ -263,14 +278,24 @@ fn file_list(files: &[File], salt: &str, ui: &mut Ui) -> Option<usize> {
 }
 
 /// NPC look selector and 3D preview toggle.
-fn npc_controls(state: &mut State, ui: &mut Ui) {
+fn npc_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui: &mut Ui) {
     if let Some(why) = &state.game.stage_refused {
         ui.label(format!("Not drawn: {why}"));
         return;
     }
-    let view_npc = state.game.viewing == Viewing::File
-        && state.game.stage.is_some()
-        && ui.button("Show NPC in 3D").clicked();
+    let mut export_npc = false;
+    let mut view_npc = false;
+    ui.horizontal_wrapped(|ui| {
+        if state.game.viewing == Viewing::File
+            && state.game.stage.is_some()
+            && ui.button("Show NPC in 3D").clicked()
+        {
+            view_npc = true;
+        }
+        if ui.button("Export NPC glTF...").clicked() {
+            export_npc = true;
+        }
+    });
     let picked = if let (Some(npc), Some(stage)) = (&state.game.npc, &state.game.stage) {
         let shown = npc
             .looks
@@ -280,6 +305,21 @@ fn npc_controls(state: &mut State, ui: &mut Ui) {
     } else {
         None
     };
+    if export_npc {
+        let look = state
+            .game
+            .npc
+            .as_ref()
+            .and_then(|npc| npc.looks.get(npc.selected).copied())
+            .unwrap_or(0);
+        let result = id
+            .trim()
+            .trim_start_matches(['n', 'N'])
+            .parse::<u32>()
+            .map_err(|error| format!("invalid NPC id `{id}`: {error}"))
+            .and_then(|num| export_io::export_npc(state, num, look));
+        apply_export_result(state, request, result);
+    }
     if view_npc {
         state.view_stage();
     }
@@ -289,7 +329,7 @@ fn npc_controls(state: &mut State, ui: &mut Ui) {
 }
 
 /// Enemy spawn montage selector, motion summary, and 3D preview toggle.
-fn enemy_controls(state: &mut State, ui: &mut Ui) {
+fn enemy_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui: &mut Ui) {
     if let Some(why) = &state.game.stage_refused {
         ui.label(format!("Not drawn: {why}"));
         return;
@@ -303,13 +343,37 @@ fn enemy_controls(state: &mut State, ui: &mut Ui) {
     for line in &stage.plan.lines {
         ui.label(line);
     }
-    let view_enemy = state.game.viewing == Viewing::File && ui.button("Show enemy in 3D").clicked();
+    let mut view_enemy = false;
+    let mut export_enemy = false;
+    ui.horizontal_wrapped(|ui| {
+        if state.game.viewing == Viewing::File && ui.button("Show enemy in 3D").clicked() {
+            view_enemy = true;
+        }
+        if ui.button("Export Enemy glTF...").clicked() {
+            export_enemy = true;
+        }
+    });
     let shown = format!("Montage {}", state.game.enemy_montage);
     let montage = if stage.layouts.is_empty() {
         None
     } else {
         pick::combo(ui, "Spawn montage", &shown, &stage.layouts)
     };
+    if export_enemy {
+        let lower = id.trim().to_ascii_lowercase();
+        let parsed = match lower
+            .strip_prefix("0x")
+            .or_else(|| lower.strip_prefix("em"))
+        {
+            Some(hex) => u32::from_str_radix(hex, 16),
+            None => lower.parse(),
+        };
+        let montage_idx = u32::try_from(state.game.enemy_montage).unwrap_or(0);
+        let result = parsed
+            .map_err(|error| format!("invalid enemy id `{id}`: {error}"))
+            .and_then(|num| export_io::export_enemy(state, num, montage_idx));
+        apply_export_result(state, request, result);
+    }
     if view_enemy {
         state.view_stage();
     }
@@ -360,7 +424,7 @@ fn audio_controls(state: &mut State, id: &str, ui: &mut Ui) {
 
 /// The stage's layers, its layout picker, the place picked and the completeness line with each
 /// part missing.
-fn stage_controls(state: &mut State, ui: &mut Ui) {
+fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui: &mut Ui) {
     if let Some(why) = &state.game.stage_refused {
         ui.label(format!("Not drawn: {why}"));
         return;
@@ -372,8 +436,16 @@ fn stage_controls(state: &mut State, ui: &mut Ui) {
         });
         return;
     };
-    let view_stage =
-        state.game.viewing == Viewing::File && ui.button("Show the stage in 3D").clicked();
+    let mut view_stage = false;
+    let mut export_stage = false;
+    ui.horizontal_wrapped(|ui| {
+        if state.game.viewing == Viewing::File && ui.button("Show the stage in 3D").clicked() {
+            view_stage = true;
+        }
+        if ui.button("Export Stage glTF...").clicked() {
+            export_stage = true;
+        }
+    });
     let mut toggled = None;
     ui.horizontal_wrapped(|ui| {
         for layer in Layer::ALL {
@@ -415,6 +487,10 @@ fn stage_controls(state: &mut State, ui: &mut Ui) {
         });
     }
     let open = picked(stage, ui);
+    if export_stage {
+        let result = export_io::export_stage(state, id);
+        apply_export_result(state, request, result);
+    }
     if view_stage {
         state.view_stage();
     }
@@ -488,5 +564,21 @@ fn map_controls(state: &mut State, map_id: &str, ui: &mut Ui) {
     ));
     if state.game.flat == Flat::File && ui.button("Show the map in 2D").clicked() {
         state.view_map();
+    }
+}
+
+fn apply_export_result(
+    state: &mut State,
+    request: &mut Option<Request>,
+    result: Result<export_io::ExportPayload, String>,
+) {
+    match result {
+        Ok(payload) => *request = Some(Request::Export(payload)),
+        Err(message) => {
+            state.edits.last_io_notice = Some(IoNotice {
+                is_error: true,
+                message,
+            });
+        }
     }
 }

@@ -3,6 +3,7 @@
 
 use crate::changes_view;
 use crate::edit::{BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan};
+use crate::export_io::{ExportPayload, ImportRequest};
 use crate::objects_view;
 use crate::pick;
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
@@ -18,6 +19,7 @@ use crate::viewsound;
 use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, TabViewer};
 use launcher::PaletteShown;
+pub(crate) use launcher::export_bar_3d;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -75,7 +77,7 @@ impl Pane {
 }
 
 /// What the window asks of the composition root.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     /// Pick a client folder and open it.
     OpenFolder,
@@ -98,6 +100,10 @@ pub enum Request {
         /// Entry class name.
         class: &'static str,
     },
+    /// Save an exported single file, multi-file folder bundle, or offscreen 3D screenshot.
+    Export(ExportPayload),
+    /// Pick external media or interchange files to convert and stage into the edit buffer.
+    Import(ImportRequest),
 }
 
 /// The window.
@@ -335,6 +341,7 @@ impl Explorer {
     fn top_bar(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             self.file_menu(ui);
+            self.export_menu(ui);
             self.view_menu(ui);
             self.help_menu(ui);
         });
@@ -570,16 +577,17 @@ impl TabViewer for Viewer<'_> {
         match tab {
             Pane::Tree => tree_pane(
                 self.state,
+                self.request,
                 self.find_path,
                 self.search_debounce,
                 self.tree_keys,
                 ui,
             ),
-            Pane::Objects => objects_view::tab(self.state, ui),
+            Pane::Objects => objects_view::tab(self.state, self.request, ui),
             Pane::Text => changes_view::text_tab(self.state, self.request, ui),
-            Pane::Picture => view2d::tab(self.state, self.upload, ui),
-            Pane::Model => view3d::tab(self.state, self.drawing, ui),
-            Pane::Sound => viewsound::tab(self.state, ui),
+            Pane::Picture => view2d::tab(self.state, self.upload, self.request, ui),
+            Pane::Model => view3d::tab(self.state, self.drawing, self.request, ui),
+            Pane::Sound => viewsound::tab(self.state, self.request, ui),
             Pane::Fields => views::fields(self.state, ui),
             Pane::Hex => views::hex(self.state, ui),
             Pane::Dependencies => views::dependencies(self.state, ui),
@@ -590,6 +598,7 @@ impl TabViewer for Viewer<'_> {
 
 fn tree_pane(
     state: &mut State,
+    request: &mut Option<Request>,
     find_path: &mut bool,
     search_debounce: &mut Debounce,
     tree_keys: bool,
@@ -631,7 +640,15 @@ fn tree_pane(
     };
     let mut toggled = outcome.toggled;
     let mut chosen = outcome.chosen;
-    let clicked_row = tree_rows(state, outcome.moved, &mut toggled, &mut chosen, ui);
+    let mut context_act = None;
+    let clicked_row = tree_rows(
+        state,
+        outcome.moved,
+        &mut toggled,
+        &mut chosen,
+        &mut context_act,
+        ui,
+    );
     if let Some(row_index) = clicked_row {
         state.view_state.tree_cursor = Some(row_index);
     }
@@ -645,6 +662,7 @@ fn tree_pane(
     if let Some(entry) = chosen {
         state.select(entry);
     }
+    launcher::apply_tree_context(state, request, context_act);
 }
 
 fn tree_rows(
@@ -652,6 +670,7 @@ fn tree_rows(
     cursor_moved: bool,
     toggled: &mut Option<String>,
     chosen: &mut Option<usize>,
+    context_act: &mut Option<(usize, crate::palette::Action)>,
     ui: &mut Ui,
 ) -> Option<usize> {
     let height = ui.text_style_height(&egui::TextStyle::Body);
@@ -709,6 +728,9 @@ fn tree_rows(
                             clicked_row = Some(row_index);
                             *chosen = Some(*entry);
                         }
+                        response.context_menu(|ui| {
+                            launcher::entry_context_menu(found.class, *entry, context_act, ui);
+                        });
                     }
                 }
             }

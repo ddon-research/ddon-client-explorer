@@ -28,6 +28,219 @@ pub enum Cli {
     NpcExport,
 }
 
+/// An export action run from the command palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportAction {
+    /// Extract the selected record's raw bytes.
+    Raw,
+    /// Export the selected record as an enriched JSON document.
+    Json,
+    /// Export the selected record as an enriched YAML document.
+    Yaml,
+    /// Export the selected texture's active mip level as PNG.
+    TexturePng,
+    /// Export the selected texture as a DDS container.
+    TextureDds,
+    /// Export the selected GUI or browser font as BMFont + PNG pages.
+    FontBmfont,
+    /// Export the selected GUI screen's active frame as PNG.
+    ScreenPng,
+    /// Export the active 3D model, collision, stage, NPC, or enemy as glTF + sidecar.
+    ModelGltf,
+    /// Export the active 3D model or collision as GLB + sidecar.
+    ModelGlb,
+    /// Render the active 3D viewport shot offscreen to a PNG screenshot.
+    Screenshot3d,
+    /// Export the active sound clip as 16-bit WAV.
+    SoundWav,
+    /// Export the active sound clip as 16-bit FLAC.
+    SoundFlac,
+    /// Export the selected shader package or effect file as HLSL.
+    ShaderHlsl,
+    /// Export the selected shader package's programs as WGSL.
+    ShaderWgsl,
+    /// Export the open client's full name tables as `names.tsv`.
+    NamesTsv,
+    /// Export the loaded game-object catalogue as `catalogue.tsv`.
+    CatalogueTsv,
+}
+
+impl ExportAction {
+    /// Every export action, in palette order.
+    pub const ALL: [Self; 16] = [
+        Self::Raw,
+        Self::Json,
+        Self::Yaml,
+        Self::TexturePng,
+        Self::TextureDds,
+        Self::FontBmfont,
+        Self::ScreenPng,
+        Self::ModelGltf,
+        Self::ModelGlb,
+        Self::Screenshot3d,
+        Self::SoundWav,
+        Self::SoundFlac,
+        Self::ShaderHlsl,
+        Self::ShaderWgsl,
+        Self::NamesTsv,
+        Self::CatalogueTsv,
+    ];
+
+    /// Display name in the command palette.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Raw => "Extract Raw...",
+            Self::Json => "Export JSON...",
+            Self::Yaml => "Export YAML...",
+            Self::TexturePng => "Export PNG...",
+            Self::TextureDds => "Export DDS...",
+            Self::FontBmfont => "Export BMFont + PNG Pages...",
+            Self::ScreenPng => "Export Screen PNG...",
+            Self::ModelGltf => "Export glTF + Sidecar...",
+            Self::ModelGlb => "Export GLB + Sidecar...",
+            Self::Screenshot3d => "Save 3D Screenshot PNG...",
+            Self::SoundWav => "Export WAV...",
+            Self::SoundFlac => "Export FLAC...",
+            Self::ShaderHlsl => "Export HLSL...",
+            Self::ShaderWgsl => "Export WGSL...",
+            Self::NamesTsv => "Export Names TSV...",
+            Self::CatalogueTsv => "Export Catalogue TSV...",
+        }
+    }
+
+    /// Why this export does not apply to `selection`; `None` when applicable.
+    pub fn refusal(self, selection: &Selection<'_>) -> Option<String> {
+        let refused = |why: &str| Some(why.to_owned());
+        match self {
+            Self::Raw | Self::Json | Self::Yaml => selection
+                .file
+                .is_none()
+                .then(|| "no file is selected".to_owned()),
+            Self::TexturePng | Self::TextureDds => {
+                require_class(selection, &["rTexture"], "rTexture")
+            }
+            Self::FontBmfont => require_class(
+                selection,
+                &["rGUIFont", "rBrowserFont"],
+                "rGUIFont or rBrowserFont",
+            ),
+            Self::ScreenPng => require_class(selection, &["rGUI"], "rGUI"),
+            Self::ModelGltf | Self::ModelGlb => {
+                if selection.stage == StageShown::Shown
+                    || matches!(
+                        selection.object,
+                        Some((Kind::Stage | Kind::Npc | Kind::Enemy, _))
+                    )
+                {
+                    None
+                } else {
+                    require_class(
+                        selection,
+                        &["rModel", "rCollision", "rObjCollision"],
+                        "rModel, rCollision, or a Stage/NPC/Enemy",
+                    )
+                }
+            }
+            Self::Screenshot3d => {
+                if selection.stage == StageShown::Shown {
+                    None
+                } else {
+                    require_class(
+                        selection,
+                        &["rModel", "rCollision"],
+                        "an active 3D model, collision, or stage",
+                    )
+                }
+            }
+            Self::SoundWav | Self::SoundFlac => match &selection.file {
+                None => refused("no file is selected"),
+                Some(file) if crate::sound::plays(file.class) => None,
+                Some(file) => Some(format!(
+                    "sound export applies to sound resources, not {}",
+                    file.class
+                )),
+            },
+            Self::ShaderHlsl => require_class(
+                selection,
+                &["rShaderPackage", "rShader2"],
+                "rShaderPackage or rShader2",
+            ),
+            Self::ShaderWgsl => require_class(selection, &["rShaderPackage"], "rShaderPackage"),
+            Self::NamesTsv | Self::CatalogueTsv => selection
+                .client
+                .is_none()
+                .then(|| "no client is open".to_owned()),
+        }
+    }
+}
+
+/// An import action staging external media or documents into the edit buffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportAction {
+    /// Import a JSON or YAML document into the edit buffer.
+    Document,
+    /// Import a PNG or DDS image into the selected `rTexture`.
+    Texture,
+    /// Import a BMFont descriptor + sidecar + PNG pages into `rGUIFont` or `rBrowserFont`.
+    FontBmfont,
+    /// Import a glTF/GLB + sidecar into the selected `rModel`.
+    ModelGltf,
+    /// Import a WAV, FLAC, or OGG file into the selected wave or stream.
+    Sound,
+}
+
+impl ImportAction {
+    /// Every import action, in palette order.
+    pub const ALL: [Self; 5] = [
+        Self::Document,
+        Self::Texture,
+        Self::FontBmfont,
+        Self::ModelGltf,
+        Self::Sound,
+    ];
+
+    /// Display name in the command palette.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Document => "Import JSON / YAML into Edit Buffer...",
+            Self::Texture => "Import PNG / DDS...",
+            Self::FontBmfont => "Import BMFont...",
+            Self::ModelGltf => "Import glTF + Sidecar...",
+            Self::Sound => "Import WAV / FLAC / OGG...",
+        }
+    }
+
+    /// Why this import does not apply to `selection`; `None` when applicable.
+    pub fn refusal(self, selection: &Selection<'_>) -> Option<String> {
+        match self {
+            Self::Document => selection
+                .file
+                .is_none()
+                .then(|| "no file is selected".to_owned()),
+            Self::Texture => require_class(selection, &["rTexture"], "rTexture"),
+            Self::FontBmfont => require_class(
+                selection,
+                &["rGUIFont", "rBrowserFont"],
+                "rGUIFont or rBrowserFont",
+            ),
+            Self::ModelGltf => require_class(selection, &["rModel"], "rModel"),
+            Self::Sound => require_class(
+                selection,
+                &["rSoundSourceMSADPCM", "rSoundSourceOggVorbis"],
+                "rSoundSourceMSADPCM or rSoundSourceOggVorbis",
+            ),
+        }
+    }
+}
+
+fn require_class(selection: &Selection<'_>, allowed: &[&str], expected: &str) -> Option<String> {
+    match &selection.file {
+        None => Some("no file is selected".to_owned()),
+        Some(file) if allowed.contains(&file.class) => None,
+        Some(file) => Some(format!("requires {expected}, not {}", file.class)),
+    }
+}
+
 /// An action the palette runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -51,6 +264,10 @@ pub enum Action {
     CopyText,
     /// Copy a command line acting on the selection.
     Copy(Cli),
+    /// Export the selected resource, active view, or client catalogue.
+    Export(ExportAction),
+    /// Import an external document or media asset into the edit buffer.
+    Import(ImportAction),
 }
 
 /// A key and the modifiers held with it.
@@ -159,6 +376,8 @@ impl Action {
             ]
             .map(Self::Copy),
         );
+        all.extend(ExportAction::ALL.map(Self::Export));
+        all.extend(ImportAction::ALL.map(Self::Import));
         all
     }
 
@@ -175,6 +394,8 @@ impl Action {
             Self::ShowStage => "Show the stage in 3D".to_owned(),
             Self::CopyText => "Copy text".to_owned(),
             Self::Copy(cli) => format!("Copy command: {}", cli.verb()),
+            Self::Export(export) => export.name().to_owned(),
+            Self::Import(import) => import.name().to_owned(),
         }
     }
 
@@ -191,7 +412,12 @@ impl Action {
                 .position(|shown| *shown == pane)
                 .and_then(|at| DIGITS.get(at))
                 .map(|digit| Shortcut::alt(digit)),
-            Self::OpenTranslation | Self::ClearFilters | Self::ShowStage | Self::Copy(_) => None,
+            Self::OpenTranslation
+            | Self::ClearFilters
+            | Self::ShowStage
+            | Self::Copy(_)
+            | Self::Export(_)
+            | Self::Import(_) => None,
         }
     }
 
@@ -222,6 +448,8 @@ impl Action {
                 Some(_) => None,
             },
             Self::Copy(cli) => cli.line(selection).err(),
+            Self::Export(export) => export.refusal(selection),
+            Self::Import(import) => import.refusal(selection),
         }
     }
 }

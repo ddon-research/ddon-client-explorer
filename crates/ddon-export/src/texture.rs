@@ -234,3 +234,14 @@ pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
         .map_err(|error| error.to_string())?;
     Ok(bytes.into_inner())
 }
+
+/// Raw interleaved 8-bit RGBA pixels of `width` by `height` encoded as a PNG file.
+///
+/// # Errors
+///
+/// The pixel buffer length does not match `width × height × 4`, or PNG encoding fails.
+pub fn encode_rgba_png(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>, String> {
+    let image = RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| format!("RGBA buffer length does not match {width}×{height}"))?;
+    encode_png(&image)
+}
