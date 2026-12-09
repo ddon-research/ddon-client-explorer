@@ -40,12 +40,14 @@ fn targets(packages: &[String]) -> Vec<String> {
 /// filtered run leaves it out, and the run with no filter includes it.
 pub const MILESTONE: &str = "milestone";
 
-/// The drawing tests a machine without a GPU skips, by name: on a hosted Windows runner the
-/// system's software adapter crashes their test process (`STATUS_ACCESS_VIOLATION`) instead
-/// of drawing. The drawing tests that share one device per process (ddon-render's, ddon-gui's)
-/// draw there and still run.
+/// The drawing tests skipped when `--no-gpu` is passed, by name: on a hosted Windows runner
+/// D3D12 WARP (`Microsoft Basic Render Driver`) shares one `ID3D12Device` per process, so
+/// tests that open and drop separate `Renderer::new()` instances can race on teardown and
+/// crash with `STATUS_ACCESS_VIOLATION`, while machines without any working adapter skip live
+/// pixel draws altogether. The drawing tests in `ddon-render` and `ddon-gui` that share one
+/// device per process still run when a working adapter is present.
 pub const DRAWING_TESTS: [&str; 2] = [
-    // ddon-cli: tests/it/render.rs, each test opening its own renderer.
+    // ddon-cli: tests/it/render.rs pixel draws.
     "a_gltf_document_is_drawn",
     "a_model_file_is_exported_in_memory_and_drawn",
 ];
@@ -89,7 +91,7 @@ pub fn test_run(gpu: Gpu) -> TestRun {
                 .flat_map(|name| ["--skip".to_owned(), (*name).to_owned()])
                 .collect(),
             line: Some(format!(
-                "unavailable: the drawing tests need a GPU ({} skipped)",
+                "unavailable: the drawing tests need a working graphics adapter ({} skipped)",
                 DRAWING_TESTS.len()
             )),
         },

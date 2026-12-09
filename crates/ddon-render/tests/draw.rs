@@ -258,7 +258,8 @@ fn multi_material_scene() -> Scene {
 
 #[test]
 fn merged_batches_and_deduplicated_samplers_render_multi_material_scene() {
-    let Ok(fresh) = Renderer::new() else { return };
+    let Some(base) = renderer() else { return };
+    let fresh = base.reopen().expect("reopens on shared device");
     assert_eq!(fresh.sampler_count(), 0);
     let scene = multi_material_scene();
 

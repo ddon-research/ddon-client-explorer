@@ -19,8 +19,8 @@
 
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod camera;
-#[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod gpu;
+pub mod plan;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod scene;
 

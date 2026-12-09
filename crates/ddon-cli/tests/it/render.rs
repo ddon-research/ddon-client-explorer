@@ -18,11 +18,22 @@ use ddon_render::Renderer;
 use model_fixture::{effect, extra, model};
 use rstest::rstest;
 use std::path::Path;
+use std::sync::OnceLock;
 use tempfile::TempDir;
 
-/// The system's renderer.
+/// One device per process, reopened per call so D3D12 WARP's process-wide singleton device is
+/// never dropped mid-run while another test is using it.
+fn shared_renderer() -> Result<Renderer, ddon_render::Unavailable> {
+    static SHARED: OnceLock<Result<Renderer, String>> = OnceLock::new();
+    match SHARED.get_or_init(|| Renderer::new().map_err(|why| why.to_string())) {
+        Ok(renderer) => renderer.reopen(),
+        Err(why) => Err(ddon_render::Unavailable(why.clone())),
+    }
+}
+
+/// The system's renderer on the shared test device.
 fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
-    run_on(args, Renderer::new)
+    run_on(args, shared_renderer)
 }
 
 /// A renderer whose adapter request finds none.
