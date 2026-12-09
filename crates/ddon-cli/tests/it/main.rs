@@ -34,6 +34,7 @@ mod gui_render;
 mod mod_check;
 mod modding;
 mod model_materials;
+mod motion;
 mod names;
 mod npc;
 mod packing;

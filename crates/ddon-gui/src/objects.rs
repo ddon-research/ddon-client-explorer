@@ -18,18 +18,22 @@ pub mod archived;
 mod files;
 
 pub(crate) use files::summed;
-pub use files::{File, Files, entry_of, files, stage, tree_files};
+pub use files::{File, Files, ObjectLink, entry_of, files, npc_files, stage, tree_files};
 
 use crate::content::Records;
 use crate::field_map;
 use crate::tree::Tree;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::event_list::{EVENT_LIST, EventList};
+use ddon_client::event_list::{EVENT_LIST, EventName};
+use ddon_client::framed::CycleQuestInfo;
+use ddon_client::gui_message::GuiMessage;
 use ddon_client::index::stage_infos;
 use ddon_client::names::{self, COLUMNS, Names, Row, Space};
+use ddon_client::stage_adjoin::StageAdjoinList;
 use ddon_client::stage_info::StageInfo;
-use ddon_client::tbl2::EventParam;
+use ddon_client::tbl2::{EventParam, QuestSequenceList, WarpLocation};
+use ddon_client::xfs::{TypedClass, TypedValues};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A kind of game object.
@@ -88,16 +92,33 @@ impl Kind {
         }
     }
 
+    /// Zero-based position in [`Self::ALL`].
+    const fn index(self) -> usize {
+        match self {
+            Self::Stage => 0,
+            Self::Map => 1,
+            Self::Quest => 2,
+            Self::Item => 3,
+            Self::Npc => 4,
+            Self::Dialog => 5,
+            Self::Enemy => 6,
+            Self::Event => 7,
+            Self::Scene => 8,
+            Self::Gui => 9,
+        }
+    }
+
     /// Why the objects of this kind are not named, or their files not found, where that is
     /// so.
     pub const fn reason(self) -> Option<&'static str> {
         match self {
-            Self::Stage | Self::Map | Self::Quest | Self::Dialog | Self::Enemy => None,
-            Self::Item => Some("an item's files are not resolved yet: no export follows an item"),
-            Self::Npc => Some(
-                "an NPC's files are not resolved yet: its looks are resolved by `npc export` \
-                 alone",
-            ),
+            Self::Stage
+            | Self::Map
+            | Self::Quest
+            | Self::Item
+            | Self::Npc
+            | Self::Dialog
+            | Self::Enemy => None,
             Self::Event => Some(
                 "no message names an event: an event's message file \
                  (ui\\00_message\\event\\stNNNN\\evMMM, in its archive) holds its lines, not \
@@ -193,6 +214,15 @@ pub struct Catalogue {
     pub unread: Vec<(Kind, String)>,
     /// The stages whose map each map is, by the map's name.
     pub map_stages: BTreeMap<String, Vec<u32>>,
+    /// Cached number of objects per [`Kind`], indexed by [`Kind::index`].
+    counts: [usize; Kind::ALL.len()],
+}
+
+impl Catalogue {
+    /// The cached count of objects of `kind`.
+    pub const fn count(&self, kind: Kind) -> usize {
+        self.counts[kind.index()]
+    }
 }
 
 /// The game objects of the client `records` reads, its tree's records giving the quests,
@@ -203,7 +233,7 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     let mut catalogue = Catalogue::default();
     for kind in Kind::ALL {
         match kind {
-            Kind::Event => match events(records) {
+            Kind::Event => match events(records, &names) {
                 Ok(events) => catalogue.objects.extend(events),
                 Err(why) => catalogue.unread.push((kind, why)),
             },
@@ -238,6 +268,11 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
                     &named_by_number(&names, Space::Lands),
                 ));
             }
+            Kind::Quest => {
+                catalogue
+                    .objects
+                    .extend(quests(records, tree, &names, &mut catalogue.unread));
+            }
             Kind::Dialog => catalogue.objects.extend(talk(tree, &names)),
             _ => {
                 let Some(space) = kind.space() else {
@@ -255,6 +290,9 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
                 );
             }
         }
+    }
+    for object in &catalogue.objects {
+        catalogue.counts[object.kind.index()] += 1;
     }
     catalogue
 }
@@ -306,23 +344,242 @@ fn stage_maps(records: &Records) -> Vec<(u32, String)> {
     maps
 }
 
-/// The NPCs' talk: each record whose path is `ui\00_message\npc\base\nNNNN`, named by NPC
-/// `NNNN`.
+/// The NPCs' talk, pawn talk (`pwtlk01..08`), clan pawn talk (`ppm/ppo001..008`),
+/// `talk_item` and `func_select_name`.
 fn talk(tree: &Tree, names: &Names) -> Vec<Object> {
     let npcs = named_by_number(names, Space::Npcs);
     tree.entries
         .iter()
         .filter(|entry| entry.class == "rGUIMessage")
-        .filter_map(|entry| {
-            let id = entry.path.strip_prefix(TALK_FOLDER)?;
-            let number: u32 = id.strip_prefix('n')?.parse().ok()?;
-            (id.len() == 5).then(|| {
-                let name = npcs.get(&number).cloned().unwrap_or_default();
-                Object::new(Kind::Dialog, id.to_owned(), name, String::new())
-            })
-        })
+        .filter_map(|entry| dialog_object(&entry.path, &entry.path.replace('\\', "/"), &npcs))
         .collect::<BTreeSet<Object>>()
         .into_iter()
+        .collect()
+}
+
+fn dialog_object(path: &str, slashed: &str, npcs: &BTreeMap<u32, String>) -> Option<Object> {
+    if let Some(id) = path.strip_prefix(TALK_FOLDER)
+        && let Ok(number) = id.strip_prefix('n')?.parse::<u32>()
+        && id.len() == 5
+    {
+        let name = npcs.get(&number).cloned().unwrap_or_default();
+        return Some(Object::new(
+            Kind::Dialog,
+            id.to_owned(),
+            name,
+            String::new(),
+        ));
+    }
+    if let Some(stem) = slashed.strip_prefix("ui/00_message/pw/")
+        && let Some(suffix) = stem.strip_prefix("pwtlk")
+        && suffix.chars().all(|c| c.is_ascii_digit())
+    {
+        return Some(Object::new(
+            Kind::Dialog,
+            slashed.to_owned(),
+            format!("Pawn Talk {suffix}"),
+            "pwtlk".to_owned(),
+        ));
+    }
+    if let Some(stem) = slashed.strip_prefix("ui/00_message/pawn/clan/")
+        && (stem.starts_with("ppm") || stem.starts_with("ppo"))
+    {
+        return Some(Object::new(
+            Kind::Dialog,
+            slashed.to_owned(),
+            format!("Clan Pawn Talk {stem}"),
+            "clan pawn".to_owned(),
+        ));
+    }
+    if slashed == "ui/00_message/npc_talk/talk_item" {
+        return Some(Object::new(
+            Kind::Dialog,
+            slashed.to_owned(),
+            "Talk Item".to_owned(),
+            "npc_talk".to_owned(),
+        ));
+    }
+    if slashed == "ui/00_message/npc/func_select_name" {
+        return Some(Object::new(
+            Kind::Dialog,
+            slashed.to_owned(),
+            "NPC Function Select Names".to_owned(),
+            "npc".to_owned(),
+        ));
+    }
+    None
+}
+
+/// Quest sequence table and cycle quest table archive paths.
+pub(crate) const QUEST_SEQUENCE: &str = "game_common/quest/QuestSequence.qsq";
+pub(crate) const CYCLE_QUEST_INFO: &str =
+    "game_common/ui/00_param/cycle_quest/cycle_quest_info.cqi";
+
+/// Quests from `Space::Quests` plus `QuestSequence`, linked Stage/NPC entries, and cycle
+/// quests from `cycle_quest_info.cqi`.
+fn quests(
+    records: &Records,
+    tree: &Tree,
+    names: &Names,
+    unread: &mut Vec<(Kind, String)>,
+) -> Vec<Object> {
+    if let Some(note) = names.unread.iter().find(|item| item.space == Space::Quests) {
+        unread.push((Kind::Quest, note.to_string()));
+    }
+    let sequences = quest_sequences(records);
+    let (quest_stages, quest_npcs) = quest_tree_links(tree);
+    let en = COLUMNS.iter().position(|column| *column == "en");
+    let mut list: Vec<Object> = names
+        .rows
+        .iter()
+        .filter(|row| row.space() == Space::Quests.name())
+        .map(|row| {
+            let id = row.id();
+            let name = en
+                .and_then(|at| row.cells.get(at))
+                .cloned()
+                .unwrap_or_default();
+            let mut parts = Vec::new();
+            if let Ok(qst_id) = id.parse::<u32>()
+                && let Some(seqs) = sequences.get(&qst_id)
+            {
+                let seq_text: Vec<String> = seqs.iter().map(|s| format!("seq {s}")).collect();
+                parts.push(seq_text.join(", "));
+            }
+            if let Some(stages) = quest_stages.get(id) {
+                let stage_text: Vec<String> = stages.iter().map(|s| format!("st{s:04}")).collect();
+                parts.push(stage_text.join(", "));
+            }
+            if let Some(npcs) = quest_npcs.get(id) {
+                let npc_text: Vec<String> = npcs.iter().map(|n| format!("n{n:04}")).collect();
+                parts.push(npc_text.join(", "));
+            }
+            Object::new(Kind::Quest, id.to_owned(), name, parts.join("; "))
+        })
+        .collect();
+    list.extend(cycle_quests(records, names));
+    list
+}
+
+fn quest_sequences(records: &Records) -> BTreeMap<u32, Vec<u32>> {
+    let mut map: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let Some(bytes) = records.file(QUEST_SEQUENCE) else {
+        return map;
+    };
+    let Ok(QuestSequenceList::V256(body)) = QuestSequenceList::read(&bytes, Layout::Pc) else {
+        return map;
+    };
+    for row in &body.records {
+        map.entry(row.qst_id).or_default().push(row.seq_no);
+    }
+    map
+}
+
+fn quest_tree_links(
+    tree: &Tree,
+) -> (
+    BTreeMap<String, BTreeSet<u32>>,
+    BTreeMap<String, BTreeSet<u32>>,
+) {
+    let mut stages: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
+    let mut npcs: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
+    for entry in &tree.entries {
+        let no_ext = entry.path.replace('\\', "/");
+        let Some(rest) = no_ext.strip_prefix("quest/") else {
+            continue;
+        };
+        let Some((qid, tail)) = rest.split_once('/') else {
+            continue;
+        };
+        if qid.len() != 8 || !qid.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if entry.class == "rQuestList"
+            && let Some((_, st)) = tail.split_once("_st")
+            && let Ok(stage) = st.parse::<u32>()
+        {
+            stages.entry(qid.to_owned()).or_default().insert(stage);
+        }
+        if let Some(npc_tail) = tail.strip_prefix("npc/n") {
+            let digits: String = npc_tail.chars().take(4).collect();
+            if digits.len() == 4
+                && let Ok(npc_id) = digits.parse::<u32>()
+            {
+                npcs.entry(qid.to_owned()).or_default().insert(npc_id);
+            }
+        }
+    }
+    (stages, npcs)
+}
+
+pub(super) fn read_gmd(bytes: &[u8]) -> Option<Vec<String>> {
+    let GuiMessage::V10302(package) = GuiMessage::read(bytes, Layout::Pc).ok()? else {
+        return None;
+    };
+    Some(
+        package
+            .messages
+            .iter()
+            .map(|m| String::from_utf8_lossy(m.as_bytes()).into_owned())
+            .collect(),
+    )
+}
+
+pub(super) fn summarize_gmd(bytes: &[u8], limit: usize) -> Option<(usize, Vec<String>)> {
+    let messages = read_gmd(bytes)?;
+    let count = messages.len();
+    let sample = messages
+        .into_iter()
+        .map(|s| s.replace("\r\n", " ").replace('\n', " "))
+        .filter(|s| !s.trim().is_empty())
+        .take(limit)
+        .collect();
+    Some((count, sample))
+}
+
+fn cycle_quests(records: &Records, names: &Names) -> Vec<Object> {
+    let Some(bytes) = records.file(CYCLE_QUEST_INFO) else {
+        return Vec::new();
+    };
+    let Ok(CycleQuestInfo::V2(info)) = CycleQuestInfo::read(&bytes, Layout::Pc) else {
+        return Vec::new();
+    };
+    let stages = named_by_number(names, Space::Stages);
+    let npcs = named_by_number(names, Space::Npcs);
+    info.cycle_quest_info
+        .0
+        .iter()
+        .map(|row| {
+            let id = format!("qci_{:02}_{:04}", row.cycle_no, row.cycle_sub_no);
+            let gmd_path = format!(
+                "quest/qci_{:02}_{:04}/ui/00_message/cycle_quest/cycle_quest_info{}-{}.gmd",
+                row.cycle_no, row.cycle_sub_no, row.cycle_no, row.cycle_sub_no
+            );
+            let name = records
+                .file(&gmd_path)
+                .and_then(|bytes| read_gmd(&bytes))
+                .and_then(|msgs| {
+                    msgs.get(usize::try_from(row.content_name_idx).ok()?)
+                        .cloned()
+                })
+                .unwrap_or_default();
+            let mut detail = vec![format!("cycle {}-{}", row.cycle_no, row.cycle_sub_no)];
+            if row.gather_stage_no != 0 {
+                let stage = match stages.get(&row.gather_stage_no) {
+                    Some(s) if !s.is_empty() => format!("st{:04} {s}", row.gather_stage_no),
+                    _ => format!("st{:04}", row.gather_stage_no),
+                };
+                detail.push(stage);
+            }
+            if row.gather_npc_id != 0 {
+                let npc = match npcs.get(&row.gather_npc_id) {
+                    Some(n) if !n.is_empty() => format!("n{:04} {n}", row.gather_npc_id),
+                    _ => format!("n{:04}", row.gather_npc_id),
+                };
+                detail.push(npc);
+            }
+            Object::new(Kind::Quest, id, name, detail.join("; "))
+        })
         .collect()
 }
 
@@ -347,23 +604,182 @@ fn named(kind: Kind, row: &Row) -> Object {
     Object::new(kind, row.id().to_owned(), cell("en"), detail)
 }
 
-/// The events of the client's event register.
-fn events(records: &Records) -> Result<Vec<Object>, String> {
+/// The events of the client's event register, enriched with stage, quest_id, and evMMM.gmd
+/// dialogue summary when present.
+fn events(records: &Records, names: &Names) -> Result<Vec<Object>, String> {
     let bytes = records
         .file(EVENT_LIST)
         .ok_or_else(|| format!("{EVENT_LIST} is absent or does not read"))?;
     let param = EventParam::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let list = EventList::new(&param).map_err(|error| error.to_string())?;
-    Ok(list
-        .events
+    let EventParam::V18(body) = param else {
+        return Err("rEventParam version has no layout here".to_owned());
+    };
+    let stages = named_by_number(names, Space::Stages);
+    let quests = named_by_number(names, Space::Quests);
+    Ok(body
+        .records
         .iter()
-        .map(|event| {
+        .map(|record| {
+            let name = EventName {
+                stage: record.stage,
+                number: record.ev_no,
+            };
+            let stage_no = u32::from(record.stage);
+            let mut details = Vec::new();
+            let stage_label = match stages.get(&stage_no) {
+                Some(label) if !label.is_empty() => format!("st{stage_no:04} {label}"),
+                _ => format!("st{stage_no:04}"),
+            };
+            details.push(stage_label);
+            if record.quest_id != 0 {
+                let quest_label = match quests.get(&record.quest_id) {
+                    Some(label) if !label.is_empty() => {
+                        format!("q{:08} {label}", record.quest_id)
+                    }
+                    _ => format!("q{:08}", record.quest_id),
+                };
+                details.push(quest_label);
+            }
+            let fname = String::from_utf8_lossy(record.fname.as_bytes()).into_owned();
+            if !fname.is_empty() {
+                details.push(fname);
+            }
             Object::new(
                 Kind::Event,
-                event.name.to_string(),
+                name.to_string(),
                 String::new(),
-                String::from_utf8_lossy(event.fname.as_bytes()).into_owned(),
+                details.join("; "),
             )
         })
         .collect())
+}
+
+pub(super) fn start_pos_count(root: &TypedClass) -> usize {
+    let TypedClass::Instance { properties, .. } = root else {
+        return 0;
+    };
+    properties
+        .iter()
+        .filter_map(|p| match p {
+            TypedValues::Classes(v) => Some(v),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|l| match l {
+            TypedClass::Instance { properties, .. } => Some(properties),
+            _ => None,
+        })
+        .flatten()
+        .find_map(|sub| match sub {
+            TypedValues::Classes(v) if !v.is_empty() => Some(v.len()),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+pub(super) fn adjoin_summary(sal: &StageAdjoinList) -> (usize, usize, BTreeSet<u32>) {
+    let mut dests = BTreeSet::new();
+    match sal {
+        StageAdjoinList::V4(list) => {
+            for a in &list.adjoins.0 {
+                dests.insert(u32::from(a.destination_stage_no));
+            }
+            (list.adjoins.0.len(), list.jump_positions.0.len(), dests)
+        }
+        StageAdjoinList::V3(list) => {
+            let mut jumps = 0;
+            for a in &list.adjoins.0 {
+                jumps += a.jump_positions.0.len();
+                if let Ok(dest) = u32::try_from(a.destination_stage_no) {
+                    dests.insert(dest);
+                }
+            }
+            (list.adjoins.0.len(), jumps, dests)
+        }
+        StageAdjoinList::Unknown { .. } => (0, 0, dests),
+    }
+}
+
+pub(super) fn append_stage_extras(
+    records: &Records,
+    tree: &Tree,
+    stage_no: u32,
+    files: &mut Vec<File>,
+    details: &mut Vec<String>,
+    links: &mut Vec<ObjectLink>,
+) {
+    let own = format!("stage/st{stage_no:04}/st{stage_no:04}.arc");
+    let mut resolver = records.resolver();
+    if let Some(archives) = &mut resolver.archives {
+        archives.own = Some(&own);
+    }
+    let etc = format!("scr\\st{stage_no:04}\\etc\\st{stage_no:04}");
+    if let Some(k) =
+        ddon_client::deps::ResourceKey::of_class(ddon_client::xfs::StartPos::CLASS, &etc)
+        && let Ok(bytes) = resolver.lookup(&k).bytes
+        && let Ok(ddon_client::xfs::StartPos::V15(g)) =
+            ddon_client::xfs::StartPos::read(&bytes, Layout::Pc)
+    {
+        details.push(format!(
+            "Start positions (rStartPos): {}",
+            start_pos_count(&g.root)
+        ));
+    }
+    if let Some(k) = ddon_client::deps::ResourceKey::of_class(StageAdjoinList::CLASS, &etc) {
+        let lookup = resolver.lookup(&k);
+        let entry = lookup.origin.as_ref().and_then(|o| entry_of(tree, o));
+        if let Ok(bytes) = lookup.bytes
+            && let Ok(sal) = StageAdjoinList::read(&bytes, Layout::Pc)
+        {
+            let (routes, jumps, dests) = adjoin_summary(&sal);
+            details.push(format!(
+                "Stage adjoins (rStageAdjoinList): {routes} routes, {jumps} jumps"
+            ));
+            for dest in dests {
+                links.push(ObjectLink {
+                    kind: Kind::Stage,
+                    id: dest.to_string(),
+                    label: format!("Adjoin Stage st{dest:04}"),
+                });
+            }
+        }
+        if entry.is_some() && !files.iter().any(|f| f.entry == entry) {
+            files.push(File {
+                label: format!("adjoin {k}"),
+                entry,
+            });
+        }
+    }
+    let warps = warp_location_count(records, stage_no);
+    if warps > 0 {
+        details.push(format!("Warp locations (rWarpLocation): {warps}"));
+        for wal in [
+            "ui/03_warp/warpLocationList",
+            "ui/03_warp/lobbyWarpLocationList",
+        ] {
+            if let Some(idx) = files::find_entry(tree, wal, Some(WarpLocation::CLASS)) {
+                files.push(File {
+                    label: format!("warp {wal}.wal"),
+                    entry: Some(idx),
+                });
+            }
+        }
+    }
+}
+
+pub(super) fn warp_location_count(records: &Records, stage_no: u32) -> usize {
+    let Ok(target) = i32::try_from(stage_no) else {
+        return 0;
+    };
+    [
+        "ui/gui_cmn/ui/03_warp/warpLocationList.wal",
+        "ui/uGUIRimWarp/ui/03_warp/lobbyWarpLocationList.wal",
+    ]
+    .iter()
+    .filter_map(|p| records.file(p))
+    .filter_map(|bytes| match WarpLocation::read(&bytes, Layout::Pc).ok()? {
+        WarpLocation::V352(t) => Some(t.records.iter().filter(|r| r.stage_no == target).count()),
+        WarpLocation::Unknown { .. } => None,
+    })
+    .sum()
 }

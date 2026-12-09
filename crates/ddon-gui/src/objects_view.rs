@@ -1,18 +1,20 @@
-//! The Objects pane drawn: a tab per kind of game object, the reason a kind is not named or
-//! its files not found, a search over the kind's names and the list it keeps; then the object
-//! chosen and its files, each opening its record in the content tabs. A stage chosen is drawn
-//! whole in the 3D tab: here are its layers, its layout picker, the place picked in the view
-//! with its files, and the completeness line with each part missing.
+//! The Objects pane drawn: a tab per kind of game object, cached counts, the reason a kind is
+//! not named or its files not found, a search over the kind's names with proportional sizing
+//! and Up/Down/Enter navigation; then the object chosen with its stage/map/NPC/enemy controls,
+//! metadata details, cross-link jump buttons, and its files.
 
 use crate::objects::{File, Kind};
 use crate::pick;
 use crate::stage_scene;
 use crate::state::{Flat, Opening, State, Viewing};
 use ddon_export::stage::Layer;
-use eframe::egui::{self, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
 
-/// The rows a list shows before it scrolls.
-const LIST_ROWS: f32 = 12.0;
+/// Computes a bounded list height from `ui.available_height()` and the widget row height.
+fn list_height(ui: &Ui, share: f32, min_rows: f32) -> f32 {
+    let row = ui.spacing().interact_size.y;
+    (ui.available_height() * share).max(row * min_rows)
+}
 
 /// The Objects pane.
 pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
@@ -30,16 +32,13 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
     let kind = state.game.kind();
     ui.horizontal_wrapped(|ui| {
         for each in Kind::ALL {
-            let count = catalogue
-                .objects
-                .iter()
-                .filter(|object| object.kind == each)
-                .count();
+            let count = catalogue.count(each);
             if ui
                 .selectable_label(each == kind, format!("{} {count}", each.title()))
                 .clicked()
             {
                 state.game.kind = Some(each);
+                state.game.cursor = None;
             }
         }
     });
@@ -51,17 +50,36 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
             ui.label(format!("Not read: {why}"));
         }
     }
-    ui.horizontal(|ui| {
-        ui.label("Find");
-        ui.add(TextEdit::singleline(&mut state.game.query).desired_width(200.0))
-            .accessible_name("Find object");
-    });
+    let find_response = ui
+        .horizontal(|ui| {
+            ui.label("Find");
+            ui.add(TextEdit::singleline(&mut state.game.query).desired_width(200.0))
+                .accessible_name("Find object")
+        })
+        .inner;
+    if find_response.changed() {
+        state.game.cursor = None;
+    }
+
     let listed = state.game.listed();
+    let keyboard_action = list_keyboard(
+        &listed,
+        state.game.cursor,
+        state.game.chosen,
+        find_response.has_focus(),
+        ui,
+    );
+    if let Some(next_cursor) = keyboard_action.cursor {
+        state.game.cursor = Some(next_cursor);
+    }
+
     let height = ui.spacing().interact_size.y;
-    let mut chosen = None;
+    let max_list_height = list_height(ui, 0.38, 6.0);
+    let mut chosen = keyboard_action.choose;
+    let scroll_to = keyboard_action.scroll_to;
     ScrollArea::vertical()
         .id_salt("objects")
-        .max_height(height * LIST_ROWS)
+        .max_height(max_list_height)
         .auto_shrink([false, true])
         .show_rows(ui, height, listed.len(), |ui, range| {
             for &at in &listed[range] {
@@ -69,7 +87,12 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
                     continue;
                 };
                 let is_chosen = state.game.chosen == Some(at);
-                if ui.selectable_label(is_chosen, object.label()).clicked() {
+                let is_cursor = state.game.cursor == Some(at);
+                let resp = ui.selectable_label(is_chosen || is_cursor, object.label());
+                if scroll_to == Some(at) {
+                    resp.scroll_to_me(Some(egui::Align::Center));
+                }
+                if resp.clicked() {
                     chosen = Some(at);
                 }
             }
@@ -81,7 +104,72 @@ pub(crate) fn tab(state: &mut State, ui: &mut Ui) {
     chosen_object(state, ui);
 }
 
-/// The object chosen: its stage's controls, and its files.
+struct KeyboardAction {
+    cursor: Option<usize>,
+    choose: Option<usize>,
+    scroll_to: Option<usize>,
+}
+
+fn list_keyboard(
+    listed: &[usize],
+    cursor: Option<usize>,
+    chosen: Option<usize>,
+    find_focused: bool,
+    ui: &Ui,
+) -> KeyboardAction {
+    if listed.is_empty() {
+        return KeyboardAction {
+            cursor: None,
+            choose: None,
+            scroll_to: None,
+        };
+    }
+    let allow_nav = find_focused || ui.memory(|m| m.focused().is_none());
+    if !allow_nav {
+        return KeyboardAction {
+            cursor: None,
+            choose: None,
+            scroll_to: None,
+        };
+    }
+    let current = cursor
+        .or(chosen)
+        .and_then(|at| listed.iter().position(|&x| x == at));
+    let (down, up, enter) = ui.input(|i| {
+        (
+            i.key_pressed(Key::ArrowDown),
+            i.key_pressed(Key::ArrowUp),
+            i.key_pressed(Key::Enter),
+        )
+    });
+    let mut next_cursor = None;
+    let mut scroll_to = None;
+    if down {
+        let next = current.map_or(0, |idx| (idx + 1).min(listed.len() - 1));
+        next_cursor = Some(listed[next]);
+        scroll_to = next_cursor;
+    } else if up {
+        let next = current.map_or(0, |idx| idx.saturating_sub(1));
+        next_cursor = Some(listed[next]);
+        scroll_to = next_cursor;
+    }
+    let target = next_cursor
+        .or(cursor)
+        .or(chosen)
+        .filter(|at| listed.contains(at));
+    let choose = if enter {
+        target.or_else(|| listed.first().copied())
+    } else {
+        None
+    };
+    KeyboardAction {
+        cursor: next_cursor,
+        choose,
+        scroll_to,
+    }
+}
+
+/// The object chosen: its controls, metadata, cross-links, and its files.
 fn chosen_object(state: &mut State, ui: &mut Ui) {
     let Some(object) = state
         .game
@@ -92,13 +180,15 @@ fn chosen_object(state: &mut State, ui: &mut Ui) {
         return;
     };
     ui.strong(object.label());
-    if object.kind == Kind::Stage {
-        stage_controls(state, ui);
-    }
-    if object.kind == Kind::Map {
-        map_controls(state, ui);
+    match object.kind {
+        Kind::Stage => stage_controls(state, ui),
+        Kind::Map => map_controls(state, &object.id, ui),
+        Kind::Npc => npc_controls(state, ui),
+        Kind::Enemy => enemy_controls(state, ui),
+        _ => {}
     }
     let mut open = None;
+    let mut jump: Option<(Kind, String)> = None;
     match &state.game.files {
         None => {
             ui.spinner();
@@ -108,8 +198,23 @@ fn chosen_object(state: &mut State, ui: &mut Ui) {
         }
         Some(Ok(files)) => {
             ui.label(&files.summary);
+            if !files.links.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for link in &files.links {
+                        if ui.button(&link.label).clicked() {
+                            jump = Some((link.kind, link.id.clone()));
+                        }
+                    }
+                });
+            }
+            for detail in &files.details {
+                ui.label(detail);
+            }
             open = file_list(&files.files, "object files", ui);
         }
+    }
+    if let Some((kind, id)) = jump {
+        state.jump_to(kind, &id);
     }
     if let Some(entry) = open {
         state.reveal(entry);
@@ -120,10 +225,11 @@ fn chosen_object(state: &mut State, ui: &mut Ui) {
 /// `files`, each a button that opens its record; the record opened.
 fn file_list(files: &[File], salt: &str, ui: &mut Ui) -> Option<usize> {
     let height = ui.spacing().interact_size.y;
+    let max_height = list_height(ui, 0.7, 6.0);
     let mut open = None;
     ScrollArea::vertical()
         .id_salt(salt)
-        .max_height(height * LIST_ROWS)
+        .max_height(max_height)
         .auto_shrink([false, true])
         .show_rows(ui, height, files.len(), |ui, range| {
             for file in &files[range] {
@@ -140,6 +246,62 @@ fn file_list(files: &[File], salt: &str, ui: &mut Ui) -> Option<usize> {
             }
         });
     open
+}
+
+/// NPC look selector and 3D preview toggle.
+fn npc_controls(state: &mut State, ui: &mut Ui) {
+    if let Some(why) = &state.game.stage_refused {
+        ui.label(format!("Not drawn: {why}"));
+        return;
+    }
+    let view_npc = state.game.viewing == Viewing::File
+        && state.game.stage.is_some()
+        && ui.button("Show NPC in 3D").clicked();
+    let picked = if let (Some(npc), Some(stage)) = (&state.game.npc, &state.game.stage) {
+        let shown = npc
+            .looks
+            .get(npc.selected)
+            .map_or_else(String::new, |look| format!("n{:04}_{look:02}.ned", npc.id));
+        pick::combo(ui, "Look", &shown, &stage.layouts)
+    } else {
+        None
+    };
+    if view_npc {
+        state.view_stage();
+    }
+    if let Some(at) = picked {
+        state.select_npc_look(at);
+    }
+}
+
+/// Enemy spawn montage selector, motion summary, and 3D preview toggle.
+fn enemy_controls(state: &mut State, ui: &mut Ui) {
+    if let Some(why) = &state.game.stage_refused {
+        ui.label(format!("Not drawn: {why}"));
+        return;
+    }
+    let Some(stage) = &state.game.stage else {
+        return;
+    };
+    if !stage.plan.completeness.is_empty() {
+        ui.label(&stage.plan.completeness);
+    }
+    for line in &stage.plan.lines {
+        ui.label(line);
+    }
+    let view_enemy = state.game.viewing == Viewing::File && ui.button("Show enemy in 3D").clicked();
+    let shown = format!("Montage {}", state.game.enemy_montage);
+    let montage = if stage.layouts.is_empty() {
+        None
+    } else {
+        pick::combo(ui, "Spawn montage", &shown, &stage.layouts)
+    };
+    if view_enemy {
+        state.view_stage();
+    }
+    if let Some(at) = montage {
+        state.select_enemy_montage(at);
+    }
 }
 
 /// The stage's layers, its layout picker, the place picked and the completeness line with each
@@ -187,9 +349,10 @@ fn stage_controls(state: &mut State, ui: &mut Ui) {
         .id_salt("stage lines")
         .show(ui, |ui| {
             let height = ui.spacing().interact_size.y;
+            let max_height = list_height(ui, 0.35, 5.0);
             ScrollArea::vertical()
                 .id_salt("stage lines list")
-                .max_height(height * LIST_ROWS)
+                .max_height(max_height)
                 .show_rows(ui, height, stage.plan.lines.len(), |ui, range| {
                     for line in &stage.plan.lines[range] {
                         ui.label(line);
@@ -231,8 +394,28 @@ fn picked(stage: &crate::state::StageView, ui: &mut Ui) -> Option<usize> {
     file_list(&files, "picked files", ui)
 }
 
-/// The map's floors and marks, and the button that shows it in the 2D tab again.
-fn map_controls(state: &mut State, ui: &mut Ui) {
+/// The map's floors and marks, stage jump buttons, and the button that shows it in the 2D tab.
+fn map_controls(state: &mut State, map_id: &str, ui: &mut Ui) {
+    let stages = state
+        .game
+        .catalogue
+        .as_ref()
+        .and_then(|c| c.map_stages.get(map_id).cloned())
+        .unwrap_or_default();
+    if !stages.is_empty() {
+        let mut jump = None;
+        ui.horizontal_wrapped(|ui| {
+            for stage in &stages {
+                if ui.button(format!("Jump to Stage st{stage:04}")).clicked() {
+                    jump = Some(*stage);
+                }
+            }
+        });
+        if let Some(stage) = jump {
+            state.jump_to(Kind::Stage, &stage.to_string());
+            return;
+        }
+    }
     if let Some(why) = &state.game.map_refused {
         ui.label(format!("Not drawn: {why}"));
         return;
