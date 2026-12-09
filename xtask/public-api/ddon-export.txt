@@ -1171,6 +1171,7 @@ pub struct ddon_export::stage::Planned<T>
 pub ddon_export::stage::Planned::drawn: ddon_export::stage::Plan
 pub ddon_export::stage::Planned::layouts: alloc::vec::Vec<ddon_export::stage::PlacedLayout<T>>
 pub const ddon_export::stage::NOT_PLACED: &str
+pub fn ddon_export::stage::assemble(&[ddon_export::scene::Part<'_>], ddon_export::scene::Pose<'_>, ddon_export::scene::Frame) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::scene::SceneError>
 pub fn ddon_export::stage::mark(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &str)
 pub fn ddon_export::stage::path_text(&ddon_client::deps::ResourceKey) -> alloc::string::String
 pub fn ddon_export::stage::plan<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>) -> ddon_export::stage::Planned<T>

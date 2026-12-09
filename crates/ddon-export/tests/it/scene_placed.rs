@@ -160,3 +160,61 @@ fn placed_instances_preserve_children_skins_and_extras_across_counts() {
     assert_eq!(skins.len(), 5);
     assert_multi_layer_instances(nodes, skins, &many);
 }
+
+#[test]
+fn stage_assemble_combines_all_five_layers_under_one_gltf_scene() {
+    use ddon_export::stage::{self, Layer};
+
+    let doc = placed_part_gltf();
+    let one = [Instance {
+        name: "placed".to_owned(),
+        matrix: translated(10.0),
+        extras: None,
+    }];
+    let parts: Vec<Part<'_>> = Layer::ALL
+        .iter()
+        .map(|layer| Part {
+            name: layer.name(),
+            folder: layer.name(),
+            document: &doc,
+            placement: Placement::Placed {
+                layer: layer.name(),
+                instances: &one,
+            },
+            drawn: None,
+        })
+        .collect();
+    let mut scale_cm = identity();
+    scale_cm[0] = 0.01;
+    scale_cm[5] = 0.01;
+    scale_cm[10] = 0.01;
+    let frame = Frame {
+        name: "st0200".to_owned(),
+        matrix: scale_cm,
+    };
+    let bytes = stage::assemble(&parts, &|_| Vec::new(), frame).expect("assembles");
+    let root: Value = serde_json::from_slice(&bytes).expect("parses");
+    assert_eq!(root["scene"], 0);
+    let scenes = root["scenes"].as_array().expect("scenes");
+    assert_eq!(scenes.len(), 1);
+    assert_eq!(scenes[0]["name"], "st0200");
+    let scene_nodes = scenes[0]["nodes"].as_array().expect("scene nodes");
+    let nodes = root["nodes"].as_array().expect("nodes");
+    let layer_names: Vec<&str> = scene_nodes
+        .iter()
+        .map(|idx| {
+            let at = usize::try_from(idx.as_u64().expect("index")).expect("fits");
+            nodes[at]["name"].as_str().expect("name")
+        })
+        .collect();
+    assert_eq!(
+        layer_names,
+        [
+            "st0200 scenery",
+            "st0200 objects",
+            "st0200 object collision",
+            "st0200 scroll collision",
+            "st0200 effect collision",
+        ]
+    );
+}

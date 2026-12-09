@@ -312,6 +312,14 @@ fn stage_200_s_schedulers_place_its_models_and_lights() {
         .map(|&(class, count)| (dti_id(class), count))
         .collect();
     assert_eq!(by_class(&units), expected);
+    assert!(units.iter().all(|unit| unit.class().is_some()));
+    let by_name: BTreeMap<&str, usize> = units.iter().fold(BTreeMap::new(), |mut map, unit| {
+        if let Some(name) = unit.class() {
+            *map.entry(name).or_default() += 1;
+        }
+        map
+    });
+    assert_eq!(by_name, BTreeMap::from(classes));
     eprintln!(
         "conformance: lb000_m00.sdl: 925 tracks, 90 units, 86 models; lb000_l00.sdl: 129 \
          light units"
@@ -403,38 +411,54 @@ fn every_scheduler_s_data_is_checked() {
         .map(|path| {
             crate::support::read(path).map(|bytes| {
                 Scheduler::read(&bytes, Layout::Pc).map(|scheduler| match scheduler {
-                    Scheduler::V22(schedule) => Some(scheduler_warnings(&schedule)),
+                    Scheduler::V22(schedule) => {
+                        let units: Vec<(u32, Option<&'static str>)> = schedule
+                            .units()
+                            .into_iter()
+                            .map(|unit| (unit.dti_id, unit.class()))
+                            .collect();
+                        Some((scheduler_warnings(&schedule), units))
+                    }
                     Scheduler::Unknown { .. } => None,
                 })
             })
         })
         .collect();
     let mut counts = BTreeMap::<(&str, String), usize>::new();
+    let mut unit_classes = BTreeMap::<u32, Option<&'static str>>::new();
     let mut events = 0;
-    for (path, warnings) in files.iter().zip(checked) {
+    for (path, outcome) in files.iter().zip(checked) {
         let group = if shown(path, &rom).replace('\\', "/").starts_with("event/") {
             events += 1;
             "event"
         } else {
             "other"
         };
-        let warnings = warnings
+        let (warnings, units) = outcome
             .expect("the file reads")
             .expect("reads")
             .expect("a scheduler of version 22");
         for kind in warnings {
             *counts.entry((group, kind)).or_default() += 1;
         }
+        for (id, class) in units {
+            unit_classes.insert(id, class);
+        }
     }
+    let named_units = unit_classes.values().filter(|class| class.is_some()).count();
     eprintln!(
-        "conformance: rScheduler data checks: {} files ({events} event timelines), {} warnings",
+        "conformance: rScheduler data checks: {} files ({events} event timelines), {} warnings, \
+         {named_units} of {} unit class ids named",
         files.len(),
-        counts.values().sum::<usize>()
+        counts.values().sum::<usize>(),
+        unit_classes.len(),
     );
     for ((group, kind), count) in &counts {
         eprintln!("conformance: rScheduler data check: {group}: {kind}: {count}");
     }
     assert_eq!((files.len(), events), (2476, 538));
+    assert!(counts.is_empty(), "unexpected scheduler warnings: {counts:?}");
+    assert_eq!((named_units, unit_classes.len()), (63, 64));
 }
 
 /// What each of a schedule's data warnings is.

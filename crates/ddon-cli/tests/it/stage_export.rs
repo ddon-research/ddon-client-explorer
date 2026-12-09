@@ -164,19 +164,35 @@ fn a_model_placed_twice_is_written_once_and_drawn_twice() {
 #[rstest]
 #[case::without_collision(Collision::None, &["scenery", "objects"])]
 #[case::with_a_scroll_mesh(Collision::Scroll, &["scenery", "objects", "scroll collision"])]
-fn each_layer_is_a_scene_of_its_own(#[case] collision: Collision, #[case] layers: &[&str]) {
+fn all_layers_are_combined_under_one_gltf_scene(
+    #[case] collision: Collision,
+    #[case] layers: &[&str],
+) {
     let exported = export(collision);
     assert!(exported.result.is_ok(), "{:?}", exported.lines);
     let scene = exported.scene();
-    let names: Vec<&str> = scene["scenes"]
+    assert_eq!(scene["scene"], 0);
+    let scenes = scene["scenes"].as_array().expect("scenes");
+    assert_eq!(scenes.len(), 1, "expected one combined scene: {scenes:?}");
+    let stage_name = format!("st{STAGE:04}");
+    assert_eq!(scenes[0]["name"], stage_name);
+    let nodes = scene["nodes"].as_array().expect("nodes");
+    let root_names: Vec<&str> = scenes[0]["nodes"]
         .as_array()
-        .expect("scenes")
+        .expect("scene nodes")
         .iter()
-        .map(|scene| scene["name"].as_str().expect("a name"))
+        .map(|index| {
+            let at = usize::try_from(index.as_u64().expect("an index")).expect("fits");
+            nodes[at]["name"].as_str().expect("a name")
+        })
         .collect();
-    assert_eq!(names, layers);
+    let expected: Vec<String> = layers
+        .iter()
+        .map(|layer| format!("{stage_name} {layer}"))
+        .collect();
+    assert_eq!(root_names, expected);
     for layer in layers {
-        let root = node(&scene, &format!("st{STAGE:04} {layer}"));
+        let root = node(&scene, &format!("{stage_name} {layer}"));
         let scale = root["matrix"][0].as_f64().expect("a number");
         assert!((scale - 0.01).abs() < 1e-6, "{layer} is in metres: {scale}");
     }

@@ -238,9 +238,19 @@ fn motion_outcomes(
     };
     asked.at_keys.retain(|(index, _)| !held.contains_key(index));
     asked.relays.retain(|(index, _)| !held.contains_key(index));
+    let current = motions_of(image.clone(), &list.path)?;
+    let current_tracks = current
+        .motions
+        .motion(map.index)
+        .map_err(failed)?
+        .map(|motion| motion.tracks())
+        .transpose()
+        .map_err(failed)?
+        .unwrap_or_default();
     let edits = in_place(
         Shared { list, map },
         &tracks,
+        &current_tracks,
         &asked.at_keys,
         image,
         &mut asked.relays,
@@ -253,9 +263,9 @@ fn motion_outcomes(
             values,
         } in unheld(on, motion_at, &edits, animation, image, list)?
         {
-            if let Some(track) = tracks.get(index) {
+            if let (Some(track), Some(target)) = (tracks.get(index), current_tracks.get(index)) {
                 let original = track.key_bytes().map(<[u8]>::to_vec).unwrap_or_default();
-                write_edit(image, track, &original, track.ex.as_ref());
+                write_edit(image, target, &original, track.ex.as_ref());
                 outcomes[index] = Outcome::Kept;
                 asked.relays.push((index, between_keys(track, &values)));
             }
@@ -378,6 +388,7 @@ struct Shared<'a> {
 fn in_place(
     shared: Shared<'_>,
     tracks: &[Track<'_>],
+    current_tracks: &[Track<'_>],
     at_keys: &[(usize, Vec<[f32; 4]>)],
     image: &mut [u8],
     relays: &mut Relays,
@@ -385,13 +396,13 @@ fn in_place(
 ) -> Vec<usize> {
     let mut edits = Vec::new();
     for (index, values) in at_keys {
-        let Some(track) = tracks.get(*index) else {
+        let (Some(track), Some(target)) = (tracks.get(*index), current_tracks.get(*index)) else {
             continue;
         };
         match written(shared, track) {
             Written::InPlace => match reencode(track, values) {
                 Ok((keys, ex)) => {
-                    write_edit(image, track, &keys, ex.as_ref());
+                    write_edit(image, target, &keys, ex.as_ref());
                     outcomes[*index] = Outcome::ReEncoded;
                     edits.push(*index);
                 }

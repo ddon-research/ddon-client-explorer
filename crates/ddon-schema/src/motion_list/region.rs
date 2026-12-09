@@ -22,8 +22,8 @@
 //! `MOTION_PARAM_EX`); a `key` with a `key_num` of 0 points to an empty block where its keys
 //! would start. The blocks lie in the order of their offsets, each from the next multiple of its
 //! alignment after the one before (16 for a `MOTION_INFO` and a `MOTION_PARAM_EX`, 4 for the
-//! others) with zeros between. Bytes no offset reaches are an [`MotionBlock::Unreferenced`]
-//! block, kept as they are. The writer computes every offset and count from the blocks.
+//! others) with zeros between. Bytes no offset reaches are refused on read. The writer computes
+//! every offset and count from the blocks.
 
 use super::codec::{ParamEx, TrackType};
 use crate::Error;
@@ -381,12 +381,12 @@ fn track_targets(targets: &mut Targets, image: &Image<'_>, record: &[u8]) -> Res
     Ok(())
 }
 
-/// The block numbers of the blocks the offsets reach, and the blocks with the bytes between
-/// them as [`MotionBlock::Unreferenced`] blocks (records still to decode stand as their bytes).
+/// The block numbers of the blocks the offsets reach, in file order (records still to decode
+/// stand as their bytes).
 struct Laid<'a> {
     numbers: BTreeMap<Target, u32>,
-    /// Each block: its target, or the bytes no offset reaches.
-    order: Vec<(Option<Target>, &'a [u8])>,
+    /// Each block: its target and its bytes.
+    order: Vec<(Target, &'a [u8])>,
 }
 
 /// The `KEYINFO_U32`s of a block, refusing a first word whose top byte is not the fill.
@@ -418,7 +418,8 @@ fn number(len: usize) -> Result<u32, Error> {
     })
 }
 
-/// The blocks in file order, refusing an overlap and a block off its alignment.
+/// The blocks in file order, refusing an overlap, a block off its alignment, and bytes no
+/// offset reaches.
 fn lay<'a>(image: &Image<'a>, targets: &Targets) -> Result<Laid<'a>, Error> {
     let mut laid = Laid {
         numbers: BTreeMap::new(),
@@ -442,16 +443,21 @@ fn lay<'a>(image: &Image<'a>, targets: &Targets) -> Result<Laid<'a>, Error> {
                     why: "its block is off its alignment",
                 });
             }
-            laid.order.push((None, gap));
+            return Err(Error::Invalid {
+                what: "the motions",
+                why: "bytes no offset reaches lie between blocks",
+            });
         }
         laid.numbers.insert(target, number(laid.order.len())?);
         laid.order
-            .push((Some(target), image.get(target.start, len, what)?));
+            .push((target, image.get(target.start, len, what)?));
         cursor = target.start + len;
     }
     if cursor < targets.image_end {
-        let tail = image.get(cursor, targets.image_end - cursor, "the motions")?;
-        laid.order.push((None, tail));
+        return Err(Error::Invalid {
+            what: "the motions",
+            why: "bytes no offset reaches lie past the last block",
+        });
     }
     Ok(laid)
 }
@@ -594,10 +600,7 @@ pub(crate) fn read_blocks(pmotion: &[u32]) -> BinResult<Vec<MotionBlock>> {
     blocks
         .order
         .iter()
-        .map(|&(target, bytes)| match target {
-            Some(target) => blocks.decode(target.kind, bytes),
-            None => Ok(MotionBlock::Unreferenced(Payload(bytes.to_vec()))),
-        })
+        .map(|&(target, bytes)| blocks.decode(target.kind, bytes))
         .collect::<Result<_, _>>()
         .map_err(|error| refused(start, error))
 }

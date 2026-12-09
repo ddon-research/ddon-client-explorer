@@ -1,5 +1,6 @@
-//! A motion list written again with edited tracks: new keys appended in the game's layout,
-//! long gaps split, constants written in place, and every byte the edits do not name kept.
+//! A motion list written again with edited tracks: new keys rewritten compactly in the game's
+//! layout without leaving unreferenced blocks, long gaps split, constants written in place, and
+//! unedited tracks kept bit for bit.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -132,21 +133,29 @@ fn within(a: [f32; 4], b: [f32; 4], steps: [Option<f32>; 4], slack: f32) -> bool
     (0..4).all(|at| (a[at] - b[at]).abs() <= steps[at].unwrap_or(0.0) + slack)
 }
 
-/// Checks `relaid` against `before` and the edits: every byte of the old file the edits do not
-/// name is kept, every unedited track samples bit for bit as before at every frame, and every
-/// edited one within one step of its keys.
-fn check(before: &[u8], relaid: &Relaid, edits: &[TrackEdit], named: &[(usize, usize)]) {
+/// Checks `relaid` against `before` and the edits: the output parses cleanly with no
+/// unreferenced blocks, every unedited track samples bit for bit as before at every frame, and
+/// every edited one within one step of its keys.
+fn check(before: &[u8], relaid: &Relaid, edits: &[TrackEdit], named: Option<&[(usize, usize)]>) {
     let after = &relaid.bytes;
-    assert!(after.len() >= before.len());
-    for (at, (old, new)) in before.iter().zip(after).enumerate() {
-        if old != new {
-            assert!(
-                named.iter().any(|&(start, end)| (start..end).contains(&at)),
-                "byte 0x{at:x} changed"
-            );
+    if let Some(named) = named {
+        assert_eq!(after.len(), before.len());
+        for (at, (old, new)) in before.iter().zip(after).enumerate() {
+            if old != new {
+                assert!(
+                    named.iter().any(|&(start, end)| (start..end).contains(&at)),
+                    "byte 0x{at:x} changed"
+                );
+            }
         }
     }
     let (old, new) = (v67(before), v67(after));
+    assert!(
+        new.blocks
+            .iter()
+            .all(|block| !matches!(block, MotionBlock::Unreferenced(_))),
+        "relaid list must hold no unreferenced blocks"
+    );
     let old_motion = old.motion(0).expect("reads").expect("motion 0");
     let new_motion = new.motion(0).expect("reads").expect("motion 0");
     let (old_tracks, new_tracks) = (
@@ -165,7 +174,6 @@ fn check(before: &[u8], relaid: &Relaid, edits: &[TrackEdit], named: &[(usize, u
             let frames: u32 = now.keys().expect("keys").iter().map(|key| key.frames).sum();
             assert_eq!(frames, new_motion.frame_num - 1, "track {index}'s frames");
             assert_eq!(now.key_offset() % 4, 0);
-            assert!(now.key_offset() as usize >= before.len());
             assert_eq!(now.ex_offset().map_or(0, |ex| ex % 16), 0);
         }
     }
@@ -200,17 +208,6 @@ fn check_frame(
     }
 }
 
-/// The byte ranges of motion 0's track `track` record fields an append names.
-fn appended(motions: &Motions, track: usize) -> Vec<(usize, usize)> {
-    let motion = motions.motion(0).expect("reads").expect("motion 0");
-    let record = motion.param_offset() as usize + 0x24 * track;
-    vec![
-        (record, record + 1),
-        (record + 8, record + 0x10),
-        (record + 0x20, record + 0x24),
-    ]
-}
-
 /// The one track a relayout of one edit reports.
 fn only(relaid: &Relaid) -> &RelaidTrack {
     assert_eq!(relaid.tracks.len(), 1);
@@ -231,18 +228,17 @@ fn relaid(motions: Motions, edits: &[TrackEdit]) -> (Vec<u8>, Result<Relaid, Err
     (0u8..10).map(|frame| (u32::from(frame), turn(3.0 * f32::from(frame)))).collect(),
     0
 )]
-fn new_keys_are_appended_and_the_rest_kept(
+fn new_keys_are_rewritten_compactly_and_the_rest_kept(
     #[case] frames: Vec<(u32, [f32; 4])>,
     #[case] split: usize,
 ) {
     let motions = one(spec());
-    let named = appended(&motions, 0);
     let edits = [edit(0, keys(&frames))];
     let (before, result) = relaid(motions, &edits);
     let relaid = result.expect("relaid");
-    check(&before, &relaid, &edits, &named);
+    check(&before, &relaid, &edits, None);
     let track = only(&relaid);
-    assert_eq!(track.placement, Placement::Appended);
+    assert_eq!(track.placement, Placement::Rewritten);
     assert_eq!(
         (track.kind, track.chosen, track.split),
         (TrackType::QuatKey48, None, split)
@@ -293,14 +289,6 @@ fn a_gap_past_its_field_is_split(
         [[0.0, 0.0, 0.0, 0.0], [3.0, 1.0, -2.0, 0.0]]
     };
     let motions = long(kind, usage, 2, ends);
-    let named = appended(&motions, 0);
-    let info = motions
-        .motion(0)
-        .expect("reads")
-        .expect("motion 0")
-        .info_offset() as usize
-        + 8;
-    let named: Vec<_> = named.into_iter().chain([(info, info + 4)]).collect();
     let edits = [edit(0, keys(&[(0, ends[0]), (gap, ends[1])]))];
     let (before, result) = relaid(motions, &edits);
     let relaid = result.expect("relaid");
@@ -308,7 +296,7 @@ fn a_gap_past_its_field_is_split(
     assert_eq!((track.split, track.keys), (split, split + 2));
     assert_eq!(track.frame_num, Some(gap + 1));
     if gap < 1_000 {
-        check(&before, &relaid, &edits, &named);
+        check(&before, &relaid, &edits, None);
     }
     let after = v67(&relaid.bytes);
     let motion = after.motion(0).expect("reads").expect("motion");
@@ -333,7 +321,12 @@ fn a_new_constant_is_written_in_place() {
     let (before, result) = relaid(motions, &edits);
     let relaid = result.expect("relaid");
     assert_eq!(relaid.bytes.len(), before.len());
-    check(&before, &relaid, &edits, &[(record + 0x10, record + 0x20)]);
+    check(
+        &before,
+        &relaid,
+        &edits,
+        Some(&[(record + 0x10, record + 0x20)]),
+    );
     assert_eq!(relaid.tracks[0].placement, Placement::InPlace);
 }
 
@@ -346,11 +339,10 @@ fn a_constant_given_keys_takes_a_keyed_type(
     #[case] frames: Vec<(u32, [f32; 4])>,
 ) {
     let motions = one(spec());
-    let named = appended(&motions, track);
     let edits = [edit(track, keys(&frames))];
     let (before, result) = relaid(motions, &edits);
     let relaid = result.expect("relaid");
-    check(&before, &relaid, &edits, &named);
+    check(&before, &relaid, &edits, None);
     assert_eq!(
         (relaid.tracks[0].kind, relaid.tracks[0].chosen),
         (kind, Some(kind))
@@ -379,11 +371,10 @@ fn a_constant_alone_in_its_usage_takes_the_default_type(
     } else {
         [1.0, 1.0, 1.0, 0.0]
     };
-    let named = appended(&motions, 0);
     let edits = [edit(0, keys(&[(0, value), (3, other)]))];
     let (before, result) = relaid(motions, &edits);
     let relaid = result.expect("relaid");
-    check(&before, &relaid, &edits, &named);
+    check(&before, &relaid, &edits, None);
     let RelaidTrack {
         kind, chosen: by, ..
     } = &relaid.tracks[0];
@@ -618,5 +609,61 @@ fn the_fitted_range_spans_the_values() {
             range: [0.0; 4],
             bottom: [0.0; 4]
         }
+    );
+}
+
+#[test]
+fn relayout_compacts_repeated_and_shrinking_edits_without_dead_bytes() {
+    // Three-key QuatKey48 track shortened to two keys shrinks the list, and repeated edits do
+    // not accumulate dead blocks.
+    let initial = one(spec());
+    let before = list(initial.clone()).write(Layout::Pc).expect("writes");
+    let first_edit = [edit(0, keys(&[(0, turn(0.0)), (9, turn(30.0))]))];
+    let shrunk = list(initial).with_edits(&first_edit).expect("shrinks");
+    assert!(
+        shrunk.bytes.len() < before.len(),
+        "expected compact rewrite to shrink ({} vs {})",
+        shrunk.bytes.len(),
+        before.len()
+    );
+    let parsed_first = MotionList::read(&shrunk.bytes, Layout::Pc).expect("reads compactly");
+    let second_edit = [edit(0, keys(&[(0, turn(5.0)), (9, turn(45.0))]))];
+    let again = parsed_first.with_edits(&second_edit).expect("rewrites");
+    assert_eq!(again.bytes.len(), shrunk.bytes.len());
+    let parsed_again = MotionList::read(&again.bytes, Layout::Pc).expect("reads compactly");
+    assert_eq!(parsed_again.write(Layout::Pc), Ok(again.bytes));
+}
+
+#[test]
+fn editing_a_track_sharing_keys_and_ex_preserves_the_other_track() {
+    // Build a one-track motion and duplicate its param record so tracks 0 and 1 share the same
+    // Keys and ParamEx blocks cleanly.
+    let mut motions = one(MotionSpec::of(
+        10,
+        vec![keyed(
+            TrackType::QuatKey48,
+            ROTATION,
+            &[(0, turn(0.0)), (4, turn(20.0)), (9, turn(30.0))],
+        )],
+    ));
+    if let Some(MotionBlock::Params(params)) = motions.blocks.get_mut(1) {
+        let shared = params[0];
+        params.push(shared);
+    }
+    let before = list(motions.clone()).write(Layout::Pc).expect("writes");
+    let before_v67 = v67(&before);
+    let before_t1_keys = track_bytes(&before_v67, 0)[1].2.clone();
+    let edited = list(motions)
+        .with_edits(&[edit(0, keys(&[(0, turn(10.0)), (9, turn(50.0))]))])
+        .expect("relaid");
+    let after_v67 = v67(&edited.bytes);
+    let after_tracks = track_bytes(&after_v67, 0);
+    assert_eq!(after_tracks[1].2, before_t1_keys);
+    assert_ne!(after_tracks[0].2, before_t1_keys);
+    assert_eq!(
+        MotionList::read(&edited.bytes, Layout::Pc)
+            .expect("reads")
+            .write(Layout::Pc),
+        Ok(edited.bytes)
     );
 }

@@ -251,10 +251,16 @@ fn each_value_type_reads_from_a_unit_s_property(
     assert_eq!(
         (
             unit.dti_id,
+            unit.class(),
             unit.track.track.name_text(),
             unit.track.track.kind()
         ),
-        (UNIT_ID, Some(&Text::from("Unit")), TrackType::Unit)
+        (
+            UNIT_ID,
+            Some("uScrBaseModel"),
+            Some(&Text::from("Unit")),
+            TrackType::Unit
+        )
     );
     let property = unit.property("mValue").expect("the property");
     let expected: Vec<Key> = values
@@ -433,6 +439,52 @@ fn a_resource_of_an_unknown_class_reads_and_is_reported() {
             }
         }]
     );
+}
+
+#[test]
+fn a_resource_of_r_movie_on_disk_names_its_class_with_no_warning() {
+    const R_MOVIE_ON_DISK: u32 = 0x31f6_93d6;
+    assert_eq!(ddon_client::dti::class_id("rMovieOnDisk"), R_MOVIE_ON_DISK);
+    let (file, _) = property_file(13, 1, |meta, _| {
+        let mut entry = R_MOVIE_ON_DISK.to_le_bytes().to_vec();
+        entry.extend_from_slice(b"movie\\intro\0");
+        let at = meta.entry(&entry);
+        (at.to_le_bytes().to_vec(), Value::Resource(None))
+    });
+    let schedule = read(&file).expect("reads");
+    assert_eq!(
+        schedule.tracks[2].keys[0].value,
+        Value::Resource(Some(Resource {
+            at: Some(17),
+            type_id: R_MOVIE_ON_DISK,
+            class: Some("rMovieOnDisk".to_owned()),
+            path: Text::from(r"movie\intro"),
+        }))
+    );
+    assert_eq!(schedule.warnings(), []);
+    assert_eq!(Scheduler::V22(schedule).write(Layout::Pc), Ok(file));
+}
+
+#[rstest]
+#[case::unit(2, 0x1ed5_2eb1, Some("uScrBaseModel"))]
+#[case::system(3, ddon_client::dti::class_id("sShadow"), Some("sShadow"))]
+#[case::unknown(2, 0x7fff_0001, None)]
+fn a_unit_resolves_its_class_name_from_the_dti_tables(
+    #[case] track_type: u8,
+    #[case] dti_id: u32,
+    #[case] expected: Option<&str>,
+) {
+    let tracks = [
+        Raw::bare(1, 0),
+        Raw {
+            prop_index: dti_id,
+            ..Raw::bare(track_type, UNIT_NAME)
+        },
+    ];
+    let schedule = read(&sdl(&tracks, b"Root\0Unit\0", Some(0))).expect("reads");
+    let units = schedule.units();
+    assert_eq!(units.len(), 1);
+    assert_eq!(units[0].class(), expected);
 }
 
 #[rstest]

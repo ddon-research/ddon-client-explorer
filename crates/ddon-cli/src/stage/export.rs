@@ -14,8 +14,9 @@
 //! - **scroll collision** and **effect collision:** the stage info's `mprScrSbc` and
 //!   `mprEffSbc` meshes, at the origin.
 //!
-//! Each kind is a layer, a glTF scene of its own whose one root node `st<NNNN> <layer>` scales
-//! the stage's centimetres to metres. The scene is `<out>/st<NNNN>.gltf`.
+//! Each kind is a layer, rooted under its own `st<NNNN> <layer>` node that scales the stage's
+//! centimetres to metres, all combined under the one glTF scene `st<NNNN>`. The scene is
+//! `<out>/st<NNNN>.gltf`.
 //!
 //! What the scene does not place is marked not applied on its node, by cause: a member of the
 //! stage info no layer draws, an object resource other than the model and the object
@@ -31,7 +32,7 @@ use crate::modding::sha256;
 use crate::model::client::{self, ClientFiles, ClientModel, Found, fetch, read_model};
 use crate::model::lookup::{self, StrictArgs};
 use crate::model::{Container, write_files};
-use crate::scene::{self, Frame, Instance, Part, Placement};
+use crate::scene::{Frame, Instance, Part, Placement};
 use crate::{Context, Failure, inputs};
 use clap::Args;
 use ddon_client::Layout;
@@ -354,7 +355,7 @@ fn write_scene(
     let rest = |joints: &[ddon_client::character_edit::pose::SkeletonJoint]| -> Vec<Mat4> {
         joints.iter().map(|joint| joint.local).collect()
     };
-    let document = scene::assemble_in(&parts, &rest, Some(frame))
+    let document = stage_plan::assemble(&parts, &rest, frame)
         .map_err(|error| Failure::Refused(format!("{name}: {}", error.0)))?;
     let path = args.out.join(format!("{name}.gltf"));
     inputs::write(&path, &document).map_err(Failure::Output)?;

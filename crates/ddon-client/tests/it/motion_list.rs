@@ -132,14 +132,6 @@ fn every_kind() -> MotionList {
         MotionBlock::Sequence(vec![[0, 63], [0x0001_0000, 2], [u32::MAX, 0]]),
     ],
 ))]
-#[case::bytes_no_offset_reaches(list(
-    vec![Some(1)],
-    vec![
-        MotionBlock::Unreferenced(Payload(vec![9; 4])),
-        MotionBlock::Motion(info(None, None, None)),
-        MotionBlock::Unreferenced(Payload(vec![8; 3])),
-    ],
-))]
 fn a_list_round_trips_and_crosses_to_the_ps4_layout(#[case] model: MotionList) {
     let bytes = model.write(Layout::Pc).expect("writes");
     assert_eq!(MotionList::read(&bytes, Layout::Pc).as_ref(), Ok(&model));
@@ -264,16 +256,61 @@ fn a_record_whose_offset_points_outside_its_place_is_refused_by_name(
     assert_eq!(MotionList::read(&spoil(bytes), Layout::Pc), Err(expected));
 }
 
-#[test]
-fn bytes_no_offset_reaches_are_kept_as_an_unreferenced_block() {
-    let mut bytes = every_kind().write(Layout::Pc).expect("writes");
-    bytes[0xc5] = 0x77;
-    let read = MotionList::read(&bytes, Layout::Pc).expect("reads");
-    assert_eq!(
-        fields(&read).blocks[4],
-        MotionBlock::Unreferenced(Payload(vec![0x77, 0, 0]))
-    );
-    assert_eq!(read.write(Layout::Pc), Ok(bytes));
+#[rstest]
+#[case::non_zero_gap_between_blocks(
+    {
+        let mut bytes = every_kind().write(Layout::Pc).expect("writes");
+        bytes[0xc5] = 0x77;
+        bytes
+    },
+    Error::Invalid {
+        what: "the motions",
+        why: "bytes no offset reaches lie between blocks",
+    }
+)]
+#[case::trailing_bytes_past_the_last_block(
+    {
+        let mut bytes = every_kind().write(Layout::Pc).expect("writes");
+        bytes.extend_from_slice(&[0xaa, 0xbb, 0xcc, 0xdd]);
+        bytes
+    },
+    Error::Invalid {
+        what: "the motions",
+        why: "bytes no offset reaches lie past the last block",
+    }
+)]
+#[case::leading_unreferenced_block_written(
+    list(
+        vec![Some(1)],
+        vec![
+            MotionBlock::Unreferenced(Payload(vec![9; 4])),
+            MotionBlock::Motion(info(None, None, None)),
+        ],
+    )
+    .write(Layout::Pc)
+    .expect("writes"),
+    Error::Invalid {
+        what: "the motions",
+        why: "bytes no offset reaches lie between blocks",
+    }
+)]
+#[case::trailing_unreferenced_block_written(
+    list(
+        vec![Some(0)],
+        vec![
+            MotionBlock::Motion(info(None, None, None)),
+            MotionBlock::Unreferenced(Payload(vec![8; 3])),
+        ],
+    )
+    .write(Layout::Pc)
+    .expect("writes"),
+    Error::Invalid {
+        what: "the motions",
+        why: "bytes no offset reaches lie past the last block",
+    }
+)]
+fn bytes_no_offset_reaches_are_refused_on_read(#[case] bytes: Vec<u8>, #[case] expected: Error) {
+    assert_eq!(MotionList::read(&bytes, Layout::Pc), Err(expected));
 }
 
 #[test]

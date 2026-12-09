@@ -8,7 +8,7 @@ use crate::support::{cross, format_of, rom, shown, walked};
 use ddon_export::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::dti::class_of;
+use ddon_client::dti::name_of;
 use ddon_client::scheduler::{Schedule, Scheduler, Track, TrackType, Unit, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -91,7 +91,7 @@ fn every_timeline_comes_back_from_its_typed_document() {
         crossed += usize::from(cross(format, &bytes).as_ref() == Ok(&bytes));
     }
     let events = files.iter().filter(|(_, event)| *event).count();
-    let named = units.iter().filter(|&&id| class_of(id).is_some()).count();
+    let named = units.iter().filter(|&&id| name_of(id).is_some()).count();
     eprintln!(
         "conformance: rScheduler: bool tracks with 2 or more keys {bool_tracks}, misread \
          {misread}; from the typed JSON document {back} of {} files ({events_back} of {events} \
@@ -99,6 +99,7 @@ fn every_timeline_comes_back_from_its_typed_document() {
         files.len(),
         units.len()
     );
+    assert_eq!((named, units.len()), (63, 64));
     assert_eq!((bool_tracks, misread), (2299, 0));
     assert_eq!((back, events_back, crossed), (files.len(), events, files.len()));
     assert_eq!((files.len(), events), (2476, 538));
@@ -153,6 +154,7 @@ fn an_event_s_document_keys_its_camera_subtitles_and_actors() {
     let schedule = document_schedule(&document);
     let units = schedule.units();
     let camera = unit(&units, "uOfsMotionCamera");
+    assert_eq!(camera.class(), Some("uOfsMotionCamera"));
     let (frames, list) = keyed(camera, "mpCameraList");
     assert!(frames.iter().all(Option::is_some));
     assert_eq!(
@@ -164,6 +166,7 @@ fn an_event_s_document_keys_its_camera_subtitles_and_actors() {
     assert_eq!((cuts.len(), frames.len()), (15, 15));
     assert!(matches!(cut, Value::Int(_)) && matches!(frame, Value::Float(_)));
     let telop = unit(&units, "uGUITelop");
+    assert_eq!(telop.class(), Some("uGUITelop"));
     let (_, message) = keyed(telop, "MessageResource");
     assert_eq!(
         resource_class(message).map(|(class, _)| class),
@@ -173,6 +176,8 @@ fn an_event_s_document_keys_its_camera_subtitles_and_actors() {
     assert_eq!(indices.len(), 18);
     assert!(matches!(index, Value::Int(_)));
     let actor = unit(&units, "uDDOActorModelPl");
+    assert_eq!(actor.class(), Some("uDDOActorModelPl"));
+    assert_eq!(schedule.warnings(), []);
     let (_, motion) = keyed(actor, "mpMotionList");
     assert_eq!(
         resource_class(motion).map(|(class, _)| class),

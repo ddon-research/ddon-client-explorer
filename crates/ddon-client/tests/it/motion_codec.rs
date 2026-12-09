@@ -540,7 +540,7 @@ fn quat40_with(change: fn(&mut TrackSpec)) -> MotionSpec {
 #[rstest]
 #[case::two_keys(quat40(), Ok(2))]
 #[case::a_size_of_no_whole_keys(
-    quat40_with(|track| track.param_size = Some(9)),
+    quat40_with(|track| track.keys.truncate(9)),
     Err(invalid("a track's param_size", "it is not a whole number of its type's keys"))
 )]
 #[case::keys_before_the_motions(
