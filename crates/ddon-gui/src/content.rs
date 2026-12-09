@@ -18,10 +18,16 @@ use ddon_client::shader_package::{hlsl, program};
 use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use std::fmt::Write as _;
 use std::io::Read;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// The bytes one hex page shows.
 pub const PAGE: usize = 4096;
+
+#[derive(Default)]
+struct ReadingCache {
+    effect: OnceLock<Option<ddon_client::shader::Effect>>,
+    objects: OnceLock<Option<ddon_client::om_param::Table>>,
+}
 
 /// What a reader of the client's records needs: its index, its files and the cipher.
 #[derive(Clone)]
@@ -32,9 +38,19 @@ pub struct Records {
     pub source: Arc<dyn ByteSource>,
     /// The archives' cipher.
     pub cipher: Arc<Cipher>,
+    cache: Arc<ReadingCache>,
 }
 
 impl Records {
+    /// Creates a new [`Records`] with an empty lazy reading cache.
+    pub fn new(index: Arc<ArchiveIndex>, source: Arc<dyn ByteSource>, cipher: Arc<Cipher>) -> Self {
+        Self {
+            index,
+            source,
+            cipher,
+            cache: Arc::new(ReadingCache::default()),
+        }
+    }
     /// The bytes of what `held` names: a record's decoded bytes, read from its stored bytes
     /// alone through a stream of them, or a loose file's.
     ///
@@ -86,18 +102,87 @@ impl Records {
         self.read(holder).ok()
     }
 
-    /// The routes a dependency is looked up through: the index of the client's archives.
-    pub fn resolver(&self) -> Resolver<'_> {
+    /// The routes a dependency is looked up through, with `own` (if any) searched first.
+    pub fn resolver_for<'a>(&'a self, own: Option<&'a str>) -> Resolver<'a> {
         Resolver {
             native: Some(self.source.as_ref()),
             archives: Some(ClientArchives {
                 index: &self.index,
                 source: self.source.as_ref(),
                 cipher: &self.cipher,
-                own: None,
+                own,
             }),
             ..Resolver::default()
         }
+    }
+
+    /// The routes a dependency is looked up through: the index of the client's archives.
+    pub fn resolver(&self) -> Resolver<'_> {
+        self.resolver_for(None)
+    }
+
+    /// The client's cached effect file, read once on demand.
+    pub fn effect(&self) -> Option<&ddon_client::shader::Effect> {
+        self.cache
+            .effect
+            .get_or_init(|| {
+                let bytes = self.file(ddon_client::deps::EFFECT_FILE).or_else(|| {
+                    self.source
+                        .read(&SourceName::Loose(
+                            ddon_client::deps::EFFECT_FILE.to_owned(),
+                        ))
+                        .ok()
+                })?;
+                let shader = ddon_client::shader::Shader::read(&bytes, Layout::Pc).ok()?;
+                shader.effect().cloned()
+            })
+            .as_ref()
+    }
+
+    /// The client's cached object parameter table (`rOmParamTable`), read once on demand.
+    pub fn object_table(&self) -> Option<&ddon_client::om_param::Table> {
+        self.cache
+            .objects
+            .get_or_init(|| ddon_client::index::object_table(&self.resolver()).ok())
+            .as_ref()
+    }
+
+    /// The reading context for `key` in `layout`, loading only the tables its class uses.
+    fn reading_for(&self, key: &ResourceKey, layout: Layout) -> Reading<'_> {
+        let needs_effect =
+            key.type_id() == dti::type_id_of_class(ddon_client::material::Material::CLASS);
+        let needs_objects = matches!(key, ResourceKey::Record { .. });
+        Reading {
+            layout,
+            effect: needs_effect.then(|| self.effect()).flatten(),
+            objects: needs_objects.then(|| self.object_table()).flatten(),
+        }
+    }
+
+    /// The archive path of `id`'s resolved `origin`, when `origin` names an indexed entry.
+    pub(crate) fn id_path(&self, id: dti::ResPathId, origin: Option<&Origin>) -> Option<String> {
+        let (Origin::OwnArchive {
+            archive, record, ..
+        }
+        | Origin::Indexed {
+            archive, record, ..
+        }) = origin?
+        else {
+            return None;
+        };
+        let normalized = archive.replace('\\', "/");
+        self.index
+            .holders_of_key(id)
+            .iter()
+            .find(|holder| {
+                holder.record == *record
+                    && self
+                        .index
+                        .archive_of(holder)
+                        .replace('\\', "/")
+                        .eq_ignore_ascii_case(&normalized)
+            })
+            .map(|holder| holder.info.path_text())
     }
 }
 
@@ -127,6 +212,11 @@ impl Selected {
     /// The record's class.
     pub fn class(&self) -> Option<&'static ClassInfo> {
         catalog::by_class(self.entry.class)
+    }
+
+    /// The archive that holds this record, or `None` when it is a loose file.
+    pub fn own_archive(&self) -> Option<&str> {
+        self.entry.archive.map(|_| self.archive.as_str())
     }
 }
 
@@ -347,9 +437,10 @@ pub struct Dependency {
 }
 
 impl Dependency {
-    /// The resource `key`, where `records` find it, its references not yet read.
-    pub fn root(records: &Records, key: ResourceKey) -> Self {
-        let origin: Origin = records.resolver().locate(&key);
+    /// The resource `key`, where `records` find it (preferring `own`), its references not yet
+    /// read.
+    pub fn root(records: &Records, key: ResourceKey, own: Option<&str>) -> Self {
+        let origin: Origin = records.resolver_for(own).locate(&key);
         Self {
             node: Node {
                 key,
@@ -390,18 +481,20 @@ pub fn key_of(entry: &Entry) -> ResourceKey {
     }
 }
 
-/// The resources `key`'s file names, one level, each looked up and none of them read.
+/// The resources `key`'s file names, one level, each looked up (preferring `own`) and none
+/// of them read.
 ///
 /// # Errors
 ///
 /// Why `key`'s file does not read.
-pub fn references(records: &Records, key: &ResourceKey) -> Result<Vec<Dependency>, String> {
-    let reading = Reading {
-        layout: Layout::Pc,
-        effect: None,
-        objects: None,
-    };
-    let resolver = records.resolver();
+pub fn references(
+    records: &Records,
+    key: &ResourceKey,
+    own: Option<&str>,
+    layout: Layout,
+) -> Result<Vec<Dependency>, String> {
+    let reading = records.reading_for(key, layout);
+    let resolver = records.resolver_for(own);
     let referenced = resolver.references(key, &reading)?;
     Ok(referenced
         .into_iter()
@@ -409,9 +502,13 @@ pub fn references(records: &Records, key: &ResourceKey) -> Result<Vec<Dependency
         .collect())
 }
 
-/// `references`, each looked up through `records` and none of them read.
-pub fn located(records: &Records, references: Vec<Reference>) -> Vec<Dependency> {
-    let resolver = records.resolver();
+/// `references`, each looked up through `records` (preferring `own`) and none of them read.
+pub fn located(
+    records: &Records,
+    references: Vec<Reference>,
+    own: Option<&str>,
+) -> Vec<Dependency> {
+    let resolver = records.resolver_for(own);
     references
         .into_iter()
         .map(|reference| {
@@ -447,11 +544,14 @@ pub fn expanded(dependency: &mut Dependency, children: Result<Vec<Dependency>, S
     dependency.children = Some(children);
 }
 
-/// The references of the root `key`, from its bytes already read, each looked up.
+/// The references of the root `key`, from its bytes already read, each looked up (preferring
+/// `own`).
 pub(crate) fn root_references(
     records: &Records,
     key: &ResourceKey,
     bytes: &[u8],
+    own: Option<&str>,
+    layout: Layout,
 ) -> Result<Vec<Dependency>, String> {
     let (Some(type_id), ResourceKey::Path { path, .. }) = (key.type_id(), key) else {
         return Ok(Vec::new());
@@ -461,14 +561,43 @@ pub(crate) fn root_references(
         path,
         bytes,
     };
-    let reading = Reading {
-        layout: Layout::Pc,
-        effect: None,
-        objects: None,
-    };
+    let reading = records.reading_for(key, layout);
     let references =
         ddon_client::deps::references(&named, &reading).map_err(|error| error.to_string())?;
-    Ok(located(records, references))
+    Ok(located(records, references, own))
+}
+
+/// The `own` archive preference when expanding `dependency` at `path` under `selected`.
+pub(crate) fn expand_own(
+    selected: Option<&Selected>,
+    path: &[usize],
+    dependency: &Dependency,
+) -> Option<String> {
+    let selected_own = selected.and_then(Selected::own_archive);
+    if path.is_empty() || matches!(dependency.node.key, ResourceKey::Record { .. }) {
+        return selected_own.map(str::to_owned);
+    }
+    match &dependency.node.origin {
+        Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. } => {
+            Some(archive.clone())
+        }
+        _ => selected_own.map(str::to_owned),
+    }
+}
+
+/// Reads one dependency node's child references, using `bytes` directly when expanding the
+/// root.
+pub(crate) fn expand_node(
+    records: &Records,
+    key: &ResourceKey,
+    bytes: Option<&[u8]>,
+    own: Option<&str>,
+    layout: Layout,
+) -> Result<Vec<Dependency>, String> {
+    match bytes {
+        Some(bytes) => root_references(records, key, bytes, own, layout),
+        None => references(records, key, own, layout),
+    }
 }
 
 /// Mutable lookup of a dependency node by child index path from `root`.

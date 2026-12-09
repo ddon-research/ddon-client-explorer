@@ -94,8 +94,9 @@ pub struct Layered {
     pub decode: DecodeLevel,
 }
 
-/// Renders a GUI screen for a chosen `(sequence, frame, hidden_nodes)`.
-pub type RenderScreen = Arc<dyn Fn(&str, u32, &[String]) -> Result<Rgba, String> + Send + Sync>;
+/// Renders a GUI screen for a chosen `(sequence, frame, hidden_nodes, language)`.
+pub type RenderScreen =
+    Arc<dyn Fn(&str, u32, &[String], Option<&str>) -> Result<Rgba, String> + Send + Sync>;
 
 /// Metadata and interactive renderer for an `rGUI` screen.
 #[derive(Clone)]
@@ -106,7 +107,7 @@ pub struct ScreenView {
     pub sequences: Vec<(String, u32)>,
     /// Instance/node names toggleable through `Request.hidden`.
     pub nodes: Vec<String>,
-    /// On-demand renderer taking `(sequence, frame, hidden_nodes)`.
+    /// On-demand renderer taking `(sequence, frame, hidden_nodes, language)`.
     pub render: RenderScreen,
 }
 

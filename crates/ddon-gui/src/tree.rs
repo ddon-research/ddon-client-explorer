@@ -152,15 +152,40 @@ impl Tree {
     /// The place in [`Tree::entries`] of record `record` of the archive `archive`, where the
     /// tree shows it.
     pub fn record(&self, archive: &str, record: usize) -> Option<usize> {
-        let archive = self.archives.iter().position(|name| name == archive)?;
+        let normalized = archive.replace('\\', "/");
+        let archive = self
+            .archives
+            .iter()
+            .position(|name| name.replace('\\', "/").eq_ignore_ascii_case(&normalized))?;
         self.records.get(&(archive, record)).copied()
     }
 
     /// The place in [`Tree::entries`] of the loose file `file`, where the tree shows it.
     pub fn loose(&self, file: &str) -> Option<usize> {
+        let normalized = file.replace('\\', "/");
         self.entries
             .iter()
-            .position(|entry| matches!(&entry.held, Held::Loose(name) if name == file))
+            .position(|entry| {
+                matches!(
+                    &entry.held,
+                    Held::Loose(name) if name.replace('\\', "/").eq_ignore_ascii_case(&normalized)
+                )
+            })
+            .or_else(|| {
+                self.entries.iter().position(|entry| {
+                    let Held::Loose(name) = &entry.held else {
+                        return false;
+                    };
+                    let name = name.replace('\\', "/");
+                    let tail = normalized.len().saturating_sub(name.len());
+                    tail > 0
+                        && normalized.as_bytes().get(tail - 1) == Some(&b'/')
+                        && normalized
+                            .as_bytes()
+                            .get(tail..)
+                            .is_some_and(|end| end.eq_ignore_ascii_case(name.as_bytes()))
+                })
+            })
     }
 
     /// The classes of the tree's records, sorted.
@@ -365,9 +390,12 @@ impl Matcher {
         Ok(Self {
             class: filter.class.clone(),
             archive: filter.archive.as_ref().map_or(Wanted::Any, |name| {
+                let normalized = name.replace('\\', "/");
                 archives
                     .iter()
-                    .position(|archive| archive == name)
+                    .position(|archive| {
+                        archive.replace('\\', "/").eq_ignore_ascii_case(&normalized)
+                    })
                     .map_or(Wanted::Nothing, Wanted::Only)
             }),
             glob,

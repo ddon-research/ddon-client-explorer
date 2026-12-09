@@ -375,8 +375,11 @@ fn unpacked_paths(tree: &Tree, folder: &str) -> Vec<String> {
         .iter()
         .filter_map(|entry| {
             let archive = tree.archives.get(entry.archive?)?;
-            let stem = archive.strip_prefix(folder)?.strip_suffix(".arc")?;
-            Some(format!("{folder}{stem}/{}", entry.slashed()).to_lowercase())
+            let normalized = archive.replace('\\', "/");
+            let rest = archived::strip_prefix_ignore_ascii_case(&normalized, folder)?;
+            let stem = archived::strip_suffix_ignore_ascii_case(rest, ".arc");
+            (stem.len() < rest.len())
+                .then(|| format!("{folder}{stem}/{}", entry.slashed()).to_lowercase())
         })
         .collect()
 }
@@ -429,8 +432,15 @@ fn talk(tree: &Tree, names: &Names) -> Vec<Object> {
 }
 
 fn dialog_object(path: &str, slashed: &str, npcs: &BTreeMap<u32, String>) -> Option<Object> {
-    if let Some(id) = path.strip_prefix(TALK_FOLDER)
-        && let Ok(number) = id.strip_prefix('n')?.parse::<u32>()
+    if let Some(id) = archived::strip_prefix_ignore_ascii_case(path, TALK_FOLDER)
+        && let Ok(number) = id
+            .get(1..)
+            .filter(|_| {
+                id.as_bytes()
+                    .first()
+                    .is_some_and(|&b| b.eq_ignore_ascii_case(&b'n'))
+            })?
+            .parse::<u32>()
         && id.len() == 5
     {
         let name = npcs.get(&number).cloned().unwrap_or_default();
@@ -441,8 +451,8 @@ fn dialog_object(path: &str, slashed: &str, npcs: &BTreeMap<u32, String>) -> Opt
             String::new(),
         ));
     }
-    if let Some(stem) = slashed.strip_prefix("ui/00_message/pw/")
-        && let Some(suffix) = stem.strip_prefix("pwtlk")
+    if let Some(stem) = archived::strip_prefix_ignore_ascii_case(slashed, "ui/00_message/pw/")
+        && let Some(suffix) = archived::strip_prefix_ignore_ascii_case(stem, "pwtlk")
         && suffix.chars().all(|c| c.is_ascii_digit())
     {
         return Some(Object::new(
@@ -452,8 +462,10 @@ fn dialog_object(path: &str, slashed: &str, npcs: &BTreeMap<u32, String>) -> Opt
             "pwtlk".to_owned(),
         ));
     }
-    if let Some(stem) = slashed.strip_prefix("ui/00_message/pawn/clan/")
-        && (stem.starts_with("ppm") || stem.starts_with("ppo"))
+    if let Some(stem) =
+        archived::strip_prefix_ignore_ascii_case(slashed, "ui/00_message/pawn/clan/")
+        && (archived::strip_prefix_ignore_ascii_case(stem, "ppm").is_some()
+            || archived::strip_prefix_ignore_ascii_case(stem, "ppo").is_some())
     {
         return Some(Object::new(
             Kind::Dialog,
@@ -462,7 +474,7 @@ fn dialog_object(path: &str, slashed: &str, npcs: &BTreeMap<u32, String>) -> Opt
             "clan pawn".to_owned(),
         ));
     }
-    if slashed == "ui/00_message/npc_talk/talk_item" {
+    if slashed.eq_ignore_ascii_case("ui/00_message/npc_talk/talk_item") {
         return Some(Object::new(
             Kind::Dialog,
             slashed.to_owned(),
@@ -470,7 +482,7 @@ fn dialog_object(path: &str, slashed: &str, npcs: &BTreeMap<u32, String>) -> Opt
             "npc_talk".to_owned(),
         ));
     }
-    if slashed == "ui/00_message/npc/func_select_name" {
+    if slashed.eq_ignore_ascii_case("ui/00_message/npc/func_select_name") {
         return Some(Object::new(
             Kind::Dialog,
             slashed.to_owned(),
@@ -556,7 +568,7 @@ fn quest_tree_links(
     let mut npcs: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
     for entry in &tree.entries {
         let no_ext = entry.path.replace('\\', "/");
-        let Some(rest) = no_ext.strip_prefix("quest/") else {
+        let Some(rest) = archived::strip_prefix_ignore_ascii_case(&no_ext, "quest/") else {
             continue;
         };
         let Some((qid, tail)) = rest.split_once('/') else {

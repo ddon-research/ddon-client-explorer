@@ -66,7 +66,11 @@ fn replace_tokens(path: &str, separators: &[u8], names: &[&str], with: &str) -> 
             .position(|byte| separators.contains(byte))
             .map_or(bytes.len(), |at| start + at);
         let token = &bytes[start..end];
-        if token.len() == 3 && names.iter().any(|name| name.as_bytes() == token) {
+        if token.len() == 3
+            && names
+                .iter()
+                .any(|name| name.as_bytes().eq_ignore_ascii_case(token))
+        {
             out[start..end].copy_from_slice(with);
         }
         start = end + 1;
@@ -107,7 +111,7 @@ pub fn loaded_variant(
         Edge::GuiMessage { .. } => languaged(path),
         _ => return None,
     };
-    (variant != path).then_some(variant)
+    (!variant.eq_ignore_ascii_case(path)).then_some(variant)
 }
 
 /// A section of `Linked` records: the record's name, the class each loads and its edge.
@@ -242,7 +246,7 @@ pub(super) fn font(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, Refer
         .zip(0_u32..)
         .map(|(page, index)| {
             let path = String::from_utf8_lossy(page.as_bytes());
-            let path = path.strip_suffix(&extension).unwrap_or(&path).to_owned();
+            let path = strip_suffix_ignore_ascii_case(&path, &extension).to_owned();
             Ok(Reference {
                 edge: Edge::FontPage { index },
                 key: class_key(Texture::CLASS, path)?,
@@ -250,4 +254,18 @@ pub(super) fn font(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, Refer
             })
         })
         .collect()
+}
+
+/// `text` with `suffix` removed when `text` ends with `suffix` in any ASCII case.
+fn strip_suffix_ignore_ascii_case<'a>(text: &'a str, suffix: &str) -> &'a str {
+    let tail = text.len().saturating_sub(suffix.len());
+    if text
+        .as_bytes()
+        .get(tail..)
+        .is_some_and(|end| end.eq_ignore_ascii_case(suffix.as_bytes()))
+    {
+        &text[..tail]
+    } else {
+        text
+    }
 }

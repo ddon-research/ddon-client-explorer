@@ -195,22 +195,7 @@ pub(crate) fn fetch(
     edge: &Edge,
     key: &ResourceKey,
 ) -> Result<Found, Failure> {
-    let key = match key {
-        ResourceKey::Id(id) => {
-            let holder = client.index.holders_of_key(*id).first().ok_or_else(|| {
-                Failure::Refused(format!(
-                    "{edge}: no entry of the client's archives has the resource id 0x{:016x}",
-                    id.0
-                ))
-            })?;
-            ResourceKey::Path {
-                type_id: holder.info.type_id,
-                path: holder.info.path_text(),
-            }
-        }
-        other => other.clone(),
-    };
-    let lookup = resolver.lookup(&key);
+    let lookup = resolver.lookup(key);
     let origin = lookup.origin.unwrap_or_else(|| Origin::Absent {
         tried: Vec::new(),
         held_as: Vec::new(),
@@ -237,12 +222,42 @@ pub(crate) fn fetch(
     let bytes = lookup
         .bytes
         .map_err(|why| Failure::Refused(format!("{edge}: {shown}: {why}")))?;
-    let path = match &key {
-        ResourceKey::Path { path, .. } => path.clone(),
-        _ => String::new(),
+    let (resolved_key, path) = match key {
+        ResourceKey::Path { path, .. } => (key.clone(), path.clone()),
+        ResourceKey::Id(id) => {
+            let matched = match &origin {
+                Origin::OwnArchive {
+                    archive, record, ..
+                }
+                | Origin::Indexed {
+                    archive, record, ..
+                } => client.index.holders_of_key(*id).iter().find(|holder| {
+                    holder.record == *record
+                        && client
+                            .index
+                            .archive_of(holder)
+                            .replace('\\', "/")
+                            .eq_ignore_ascii_case(&archive.replace('\\', "/"))
+                }),
+                _ => None,
+            };
+            if let Some(holder) = matched {
+                let path = holder.info.path_text();
+                (
+                    ResourceKey::Path {
+                        type_id: holder.info.type_id,
+                        path: path.clone(),
+                    },
+                    path,
+                )
+            } else {
+                (key.clone(), String::new())
+            }
+        }
+        _ => (key.clone(), String::new()),
     };
     Ok(Found {
-        key,
+        key: resolved_key,
         path,
         archive,
         shown,

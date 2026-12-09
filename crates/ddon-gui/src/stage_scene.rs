@@ -176,10 +176,7 @@ pub fn plan(
     id: &str,
 ) -> Result<(StagePlan, Files), String> {
     let mut found = objects::stage(records, effect, id)?;
-    let mut resolver = records.resolver();
-    if let Some(archives) = &mut resolver.archives {
-        archives.own = Some(&found.own);
-    }
+    let resolver = records.resolver_for(Some(&found.own));
     let layouts = |key: &ResourceKey| -> stage::LayoutRead<()> {
         let bytes = resolver.lookup(key).bytes?;
         Ok((stage::records(&bytes)?, ()))
@@ -255,27 +252,15 @@ pub fn build(
     effect: Option<&Effect>,
     file: &StageFile,
 ) -> Result<Scene, String> {
-    let mut resolver = records.resolver();
-    if let Some(archives) = &mut resolver.archives {
-        archives.own = Some(own);
-    }
-    let key = match &file.key {
-        ResourceKey::Id(id) => {
-            let holder = records
-                .index
-                .holders_of_key(*id)
-                .first()
-                .ok_or_else(|| format!("no record has the resource id 0x{:016x}", id.0))?;
-            ResourceKey::Path {
-                type_id: holder.info.type_id,
-                path: holder.info.path_text(),
-            }
-        }
-        other => other.clone(),
-    };
-    let lookup = resolver.lookup(&key);
+    let resolver = records.resolver_for(Some(own));
+    let lookup = resolver.lookup(&file.key);
     let bytes = lookup.bytes?;
-    let path = stage::path_text(&key);
+    let path = match &file.key {
+        ResourceKey::Id(id) => records
+            .id_path(*id, lookup.origin.as_ref())
+            .unwrap_or_else(|| stage::path_text(&file.key)),
+        other => stage::path_text(other),
+    };
     if file.layer.is_model() {
         let effect = effect.ok_or_else(|| "the client's effect file does not read".to_owned())?;
         let archive = match &lookup.origin {
@@ -296,8 +281,8 @@ pub fn build(
         } else {
             collision::Kind::Mesh
         };
-        let name = stage::stem(&key);
-        model3d::collision_scene(&bytes, &name, kind).map(|(scene, _)| scene)
+        let name = path.rsplit('\\').next().unwrap_or(&path);
+        model3d::collision_scene(&bytes, name, kind).map(|(scene, _)| scene)
     }
 }
 

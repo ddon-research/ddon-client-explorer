@@ -233,6 +233,8 @@ pub struct View2dExtra {
     pub gui_hidden: std::collections::BTreeSet<String>,
     /// Filter query for the `rGUI` node list.
     pub gui_node_filter: String,
+    /// Optional language short name (`"jpn"`, `"eng"`, ...) for `rGUI` loaded variants.
+    pub gui_language: Option<String>,
 }
 
 impl Default for View2dExtra {
@@ -245,6 +247,7 @@ impl Default for View2dExtra {
             gui_loop: true,
             gui_hidden: std::collections::BTreeSet::new(),
             gui_node_filter: String::new(),
+            gui_language: None,
         }
     }
 }

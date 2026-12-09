@@ -11,7 +11,6 @@ use ddon_client::core::Resource;
 use ddon_client::gui::Gui;
 use ddon_client::gui_scene::Request;
 use ddon_client::index::SourceName;
-use ddon_client::resolve::{ClientArchives, Resolver};
 use ddon_client::shader::Shader;
 use ddon_export::gui_raster;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,10 +18,13 @@ use std::sync::Arc;
 
 /// The effect file, under the native folder.
 const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
+/// The common GUI archive loaded after the screen's own archive when present.
+const COMMON_GUI_ARCHIVE: &str = "ui/gui_cmn.arc";
+
 /// The default sequence the tab opens on.
 const SEQUENCE: &str = "DEFAULT";
 
-/// The screen `selected` holds in `bytes`, its frames decoded on demand for any sequence and
+/// The screen `selected` holds in `bytes`, its frames decoded on demand for any sequence,
 /// hidden-node set.
 ///
 /// # Errors
@@ -33,33 +35,7 @@ pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Pi
     let Gui::V21f13(screen) = gui else {
         return Err("a version with no layout here, kept as bytes".to_owned());
     };
-    let sections = &screen.sections;
-    let mut seq_map: BTreeMap<String, u32> = BTreeMap::new();
-    for sequence in &sections.sequences {
-        if let Some(raw) = sections.string(sequence.name_offset) {
-            let name = String::from_utf8_lossy(raw).into_owned();
-            if !name.is_empty() {
-                let entry = seq_map.entry(name).or_insert(0);
-                *entry = (*entry).max(sequence.frame_count);
-            }
-        }
-    }
-    let default_frames = seq_map.get(SEQUENCE).copied().unwrap_or(0);
-    let sequences: Vec<(String, u32)> = if seq_map.is_empty() {
-        vec![(SEQUENCE.to_owned(), 0)]
-    } else {
-        seq_map.into_iter().collect()
-    };
-    let mut node_set = BTreeSet::new();
-    for instance in &sections.instances {
-        if let Some(raw) = sections.string(instance.name_offset) {
-            let name = String::from_utf8_lossy(raw).into_owned();
-            if !name.is_empty() {
-                node_set.insert(name);
-            }
-        }
-    }
-    let nodes: Vec<String> = node_set.into_iter().collect();
+    let (sequences, default_frames, nodes) = collect_sequences_and_nodes(&screen.sections);
     let effect = records
         .source
         .read(&SourceName::Loose(EFFECT_FILE.to_owned()))
@@ -70,20 +46,14 @@ pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Pi
     let size = screen
         .view_size
         .map(|side| u32::try_from(side).unwrap_or_default());
+    let loaded = default_loaded(records);
     let records = records.clone();
     let key = key_of(&selected.entry);
-    let own = selected.archive.clone();
-    let render: RenderScreen = Arc::new(move |sequence, frame, hidden| {
-        let resolver = Resolver {
-            native: Some(records.source.as_ref()),
-            archives: Some(ClientArchives {
-                index: &records.index,
-                source: records.source.as_ref(),
-                cipher: &records.cipher,
-                own: Some(&own),
-            }),
-            ..Resolver::default()
-        };
+    let own = selected.own_archive().map(str::to_owned);
+    let render: RenderScreen = Arc::new(move |sequence, frame, hidden, language| {
+        let mut resolver = records.resolver_for(own.as_deref());
+        resolver.loaded.clone_from(&loaded);
+        resolver.language = language.map(str::to_owned);
         let request = Request {
             sequence: sequence.to_owned(),
             frame: frame_number(frame),
@@ -108,12 +78,56 @@ pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Pi
             levels: default_frames + 1,
             layers: 1,
             cube: false,
-            decode: Arc::new(move |frame| Ok(vec![default_render(SEQUENCE, frame, &[])?])),
+            decode: Arc::new(move |frame| Ok(vec![default_render(SEQUENCE, frame, &[], None)?])),
         },
         sequences,
         nodes,
         render,
     }))
+}
+
+fn default_loaded(records: &Records) -> Vec<String> {
+    records
+        .index
+        .archives()
+        .into_iter()
+        .find(|archive| {
+            archive
+                .replace('\\', "/")
+                .eq_ignore_ascii_case(COMMON_GUI_ARCHIVE)
+        })
+        .map_or_default(|archive| vec![archive.to_owned()])
+}
+
+fn collect_sequences_and_nodes(
+    sections: &ddon_client::gui::sections::Sections,
+) -> (Vec<(String, u32)>, u32, Vec<String>) {
+    let mut seq_map: BTreeMap<String, u32> = BTreeMap::new();
+    for sequence in &sections.sequences {
+        if let Some(raw) = sections.string(sequence.name_offset) {
+            let name = String::from_utf8_lossy(raw).into_owned();
+            if !name.is_empty() {
+                let entry = seq_map.entry(name).or_insert(0);
+                *entry = (*entry).max(sequence.frame_count);
+            }
+        }
+    }
+    let default_frames = seq_map.get(SEQUENCE).copied().unwrap_or(0);
+    let sequences = if seq_map.is_empty() {
+        vec![(SEQUENCE.to_owned(), 0)]
+    } else {
+        seq_map.into_iter().collect()
+    };
+    let mut node_set = BTreeSet::new();
+    for instance in &sections.instances {
+        if let Some(raw) = sections.string(instance.name_offset) {
+            let name = String::from_utf8_lossy(raw).into_owned();
+            if !name.is_empty() {
+                node_set.insert(name);
+            }
+        }
+    }
+    (sequences, default_frames, node_set.into_iter().collect())
 }
 
 #[expect(

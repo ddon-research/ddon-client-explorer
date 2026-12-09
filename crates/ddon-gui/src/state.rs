@@ -434,10 +434,8 @@ impl State {
             },
             Message::Read(selection, selected) if selection == self.selection => {
                 let key = content::key_of(&selected.entry);
-                self.dependencies = self
-                    .records
-                    .as_ref()
-                    .map(|records| Dependency::root(records, key));
+                let own = selected.own_archive();
+                self.dependencies = self.records.as_ref().map(|r| Dependency::root(r, key, own));
                 self.selected = Some(*selected);
                 self.expand(&[]);
             }
@@ -496,11 +494,11 @@ impl State {
         };
         self.opening = Opening::Open(client.name.clone());
         self.tree = Arc::new(Tree::of(&indexed.index));
-        self.records = Some(Records {
-            index: Arc::clone(&indexed.index),
-            source: Arc::clone(&client.source),
-            cipher: Arc::clone(&self.cipher),
-        });
+        self.records = Some(Records::new(
+            Arc::clone(&indexed.index),
+            Arc::clone(&client.source),
+            Arc::clone(&self.cipher),
+        ));
         self.cache = Some(indexed.state);
         self.cache_warning = indexed.unwritten;
         let mut classes = vec!["any".to_owned()];
@@ -753,19 +751,21 @@ impl State {
         }
         let key = dependency.node.key.clone();
         let selection = self.selection;
+        let own = content::expand_own(self.selected.as_ref(), path, dependency);
         let path = path.to_vec();
-        let bytes = if path.is_empty() {
-            self.selected
-                .as_ref()
-                .and_then(|selected| selected.bytes.clone().ok())
-        } else {
-            None
-        };
+        let layout = self.client_build().layout();
+        let bytes = path
+            .is_empty()
+            .then(|| self.selected.as_ref().and_then(|s| s.bytes.clone().ok()))
+            .flatten();
         self.run(move |sender| {
-            let children = match bytes {
-                Some(bytes) => content::root_references(&records, &key, &bytes),
-                None => content::references(&records, &key),
-            };
+            let children = content::expand_node(
+                &records,
+                &key,
+                bytes.as_deref().map(Vec::as_slice),
+                own.as_deref(),
+                layout,
+            );
             let _ = sender.send(Message::Children(selection, path, children));
         });
     }
