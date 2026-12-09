@@ -13,9 +13,13 @@ use crate::pick::Choices;
 use crate::stage_scene::{self, Showing, StagePlan};
 use ddon_client::Layout;
 use ddon_export::{enemy, npc, stage::Layer};
-use ddon_render::Scene;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Minimum interval between intermediate `stage_scene::combine` runs while shown layers are
+/// still building.
+const STAGE_COMBINE_INTERVAL: Duration = Duration::from_millis(250);
 
 /// What the 3D tab shows: the file selected, or the object chosen in the Objects pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -62,6 +66,18 @@ enum CameraControl {
     User,
 }
 
+/// Whether the stage's combined mesh matches the built files or needs a rebuild.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CombineState {
+    /// Combined mesh matches the built files and showing flags.
+    #[default]
+    Clean,
+    /// Built files arrived while shown layers are building; debounce intermediate combines.
+    Debounced,
+    /// Explicit showing change, ground arrival, or initial plan; combine as soon as idle.
+    Immediate,
+}
+
 /// A stage (or NPC/enemy preview) chosen, drawn in the 3D tab.
 pub struct StageView {
     /// What it draws, each file's scene as it is built.
@@ -79,9 +95,11 @@ pub struct StageView {
     /// The layers whose files are asked for.
     asked: BTreeSet<Layer>,
     /// Whether a file was built, or the showing changed, since the mesh was combined.
-    stale: bool,
+    combine: CombineState,
     /// Whether a job combines or builds the mesh.
     combining: bool,
+    /// When the last `combine_stage` job was dispatched.
+    last_combine: Option<Instant>,
     /// Whether the camera framed the stage's ground, its scroll collision built.
     grounded: bool,
     /// Whether the user has manually moved or framed the camera.
@@ -313,7 +331,7 @@ impl State {
                         .iter()
                         .map(|n| format!("n{npc_id:04}_{n:02}.ned"))
                         .collect();
-                    let plan = preview_plan(
+                    let plan = stage_scene::preview_plan(
                         npc_id,
                         format!("n{npc_id:04}_{look:02}"),
                         labels,
@@ -365,7 +383,7 @@ impl State {
                     let labels: Vec<String> = (0..summary.spawn_count)
                         .map(|m| format!("Montage {m}"))
                         .collect();
-                    let plan = preview_plan(
+                    let plan = stage_scene::preview_plan(
                         enemy_id,
                         format!("em{enemy_id:06x}"),
                         labels,
@@ -472,7 +490,7 @@ impl State {
             if let Some((_, first_idx)) = first {
                 let labels: Vec<String> = models.iter().map(|(l, _)| l.clone()).collect();
                 let item_id = object.id.parse::<u32>().unwrap_or(0);
-                let plan = preview_plan(
+                let plan = stage_scene::preview_plan(
                     item_id,
                     format!("equip_{}", object.id),
                     labels,
@@ -566,7 +584,7 @@ impl State {
         } else {
             stage.showing.layers.remove(&layer);
         }
-        stage.stale = true;
+        stage.combine = CombineState::Immediate;
         stage.picked = None;
         self.build_layers();
     }
@@ -579,7 +597,7 @@ impl State {
         stage.showing.layout = at
             .checked_sub(1)
             .and_then(|layout| stage.plan.layouts.get(layout).cloned());
-        stage.stale = true;
+        stage.combine = CombineState::Immediate;
         stage.picked = None;
     }
 
@@ -613,8 +631,13 @@ impl State {
                     && let Some(stage) = &mut self.game.stage
                     && let Some(found) = stage.plan.files.get_mut(file)
                 {
-                    found.built = Some(scene);
-                    stage.stale = true;
+                    let is_ground = found.layer == Layer::ScrollCollision;
+                    found.set_built(scene);
+                    if is_ground {
+                        stage.combine = CombineState::Immediate;
+                    } else if stage.combine == CombineState::Clean {
+                        stage.combine = CombineState::Debounced;
+                    }
                 }
             }
             Message::StageMesh(choice, mesh) => {
@@ -651,15 +674,17 @@ impl State {
                 return;
             }
         };
-        let (layouts, stale, combining) = match self.game.preview_kind {
+        let (layouts, combine, combining) = match self.game.preview_kind {
             PreviewKind::Stage => {
                 let mut labels = vec!["every layout".to_owned()];
                 labels.extend(plan.layouts.iter().cloned());
-                (Choices::new(labels), true, false)
+                (Choices::new(labels), CombineState::Immediate, false)
             }
-            PreviewKind::Npc | PreviewKind::Enemy | PreviewKind::Equipment => {
-                (Choices::new(plan.layouts.clone()), false, true)
-            }
+            PreviewKind::Npc | PreviewKind::Enemy | PreviewKind::Equipment => (
+                Choices::new(plan.layouts.clone()),
+                CombineState::Clean,
+                true,
+            ),
         };
         self.game.stage = Some(StageView {
             plan,
@@ -669,8 +694,9 @@ impl State {
             orbit: None,
             picked: None,
             asked: BTreeSet::new(),
-            stale,
+            combine,
             combining,
+            last_combine: None,
             grounded: false,
             camera_control: CameraControl::Auto,
         });
@@ -689,44 +715,36 @@ impl State {
         let Some(stage) = &mut self.game.stage else {
             return;
         };
-        let wanted: BTreeSet<Layer> = stage
-            .showing
-            .layers
-            .iter()
-            .copied()
-            .chain([Layer::ScrollCollision])
-            .filter(|layer| !stage.asked.contains(layer))
-            .collect();
-        let mut jobs = Vec::new();
-        for layer in wanted {
-            stage.asked.insert(layer);
-            let files: Vec<(usize, stage_scene::StageFile)> = stage
-                .plan
-                .files
-                .iter()
-                .enumerate()
-                .filter(|(_, file)| file.layer == layer && file.built.is_none())
-                .map(|(at, file)| (at, file.clone()))
-                .collect();
-            jobs.push(files);
-        }
+        let jobs = stage_scene::pending_layer_files(&stage.plan, &stage.showing, &mut stage.asked);
         let own = stage.plan.own.clone();
         let choice = self.game.choice;
+        let cancel = self.client_cancel.clone();
+        let repaint = Arc::clone(&self.repaint);
         for files in jobs {
-            let (records, own) = (records.clone(), own.clone());
+            let (records, own, cancel, repaint) = (
+                records.clone(),
+                own.clone(),
+                cancel.clone(),
+                Arc::clone(&repaint),
+            );
             self.run(move |sender| {
-                let effect = model3d::effect(&records).ok();
-                for (at, file) in files {
-                    let scene: Result<Arc<Scene>, String> =
-                        stage_scene::build(&records, &own, effect.as_ref(), &file).map(Arc::new);
-                    let _ = sender.send(Message::StageBuilt(choice, at, scene));
-                }
+                stage_scene::build_batch(
+                    &files,
+                    &records,
+                    &own,
+                    &|| cancel.is_cancelled(),
+                    &|at, built| {
+                        let _ = sender.send(Message::StageBuilt(choice, at, built));
+                    },
+                    &|| repaint(),
+                );
             });
         }
     }
 
     /// Combines the stage's mesh on a worker, where a file was built or the showing changed
-    /// since, and no job combines it already.
+    /// since, and no job combines it already. While shown layers are still building,
+    /// intermediate combines are debounced so the GPU does not re-upload on every single file.
     pub(super) fn combine_stage(&mut self) {
         if self.game.preview_kind != PreviewKind::Stage {
             return;
@@ -735,34 +753,28 @@ impl State {
         let Some(stage) = &mut self.game.stage else {
             return;
         };
-        if !stage.stale || stage.combining {
+        if stage.combine == CombineState::Clean || stage.combining {
             return;
         }
-        stage.stale = false;
+        if stage.combine == CombineState::Debounced
+            && !stage_scene::debounced_ready(
+                &stage.plan,
+                &stage.showing,
+                matches!(&stage.mesh, Some(Ok(_))),
+                stage.last_combine,
+                STAGE_COMBINE_INTERVAL,
+            )
+        {
+            return;
+        }
+        stage.combine = CombineState::Clean;
         stage.combining = true;
+        stage.last_combine = Some(Instant::now());
         let plan = stage.plan.clone();
         let showing = stage.showing.clone();
         self.run(move |sender| {
             let mesh = stage_scene::combine(&plan, &showing).map(Arc::new);
             let _ = sender.send(Message::StageMesh(choice, mesh));
         });
-    }
-}
-
-fn preview_plan(
-    number: u32,
-    own: String,
-    layouts: Vec<String>,
-    lines: Vec<String>,
-    completeness: String,
-) -> StagePlan {
-    StagePlan {
-        number,
-        own,
-        files: Vec::new(),
-        placed: Vec::new(),
-        layouts,
-        lines,
-        completeness,
     }
 }

@@ -207,6 +207,10 @@ impl ByteSource for FsSource {
         metadata.is_file().then(|| stamp_of(&metadata))
     }
 
+    fn stamps(&self, names: &[SourceName]) -> Vec<(SourceName, Stamp)> {
+        stamps(self, names)
+    }
+
     fn names(&self) -> io::Result<Vec<SourceName>> {
         let (rom, native) = rayon::join(|| self.rom_archives(), || self.native_entries());
         let mut names = rom?;

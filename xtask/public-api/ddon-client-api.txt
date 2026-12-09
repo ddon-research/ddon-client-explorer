@@ -24,6 +24,7 @@ pub fn ddon_client_api::ByteSource::read(&self, &ddon_client_api::SourceName) ->
 pub fn ddon_client_api::ByteSource::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn ddon_client_api::ByteSource::shown(&self, &ddon_client_api::SourceName) -> alloc::string::String
 pub fn ddon_client_api::ByteSource::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>
+pub fn ddon_client_api::ByteSource::stamps(&self, &[ddon_client_api::SourceName]) -> alloc::vec::Vec<(ddon_client_api::SourceName, ddon_client_api::Stamp)>
 pub fn ddon_client_api::ByteSource::stream<'a>(&'a self, &ddon_client_api::SourceName, u64, u64) -> core::io::error::Result<alloc::boxed::Box<(dyn alloc::io::read::Read + core::marker::Send + 'a)>>
 impl<S: ddon_client_api::ByteSource + ?core::marker::Sized> ddon_client_api::ByteSource for alloc::boxed::Box<S>
 pub fn alloc::boxed::Box<S>::names(&self) -> core::io::error::Result<alloc::vec::Vec<ddon_client_api::SourceName>>
@@ -31,6 +32,7 @@ pub fn alloc::boxed::Box<S>::read(&self, &ddon_client_api::SourceName) -> core::
 pub fn alloc::boxed::Box<S>::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn alloc::boxed::Box<S>::shown(&self, &ddon_client_api::SourceName) -> alloc::string::String
 pub fn alloc::boxed::Box<S>::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>
+pub fn alloc::boxed::Box<S>::stamps(&self, &[ddon_client_api::SourceName]) -> alloc::vec::Vec<(ddon_client_api::SourceName, ddon_client_api::Stamp)>
 pub fn alloc::boxed::Box<S>::stream<'a>(&'a self, &ddon_client_api::SourceName, u64, u64) -> core::io::error::Result<alloc::boxed::Box<(dyn alloc::io::read::Read + core::marker::Send + 'a)>>
 impl<S: ddon_client_api::ByteSource + ?core::marker::Sized> ddon_client_api::ByteSource for alloc::rcs::arc::Arc<S>
 pub fn alloc::rcs::arc::Arc<S>::names(&self) -> core::io::error::Result<alloc::vec::Vec<ddon_client_api::SourceName>>
@@ -38,6 +40,7 @@ pub fn alloc::rcs::arc::Arc<S>::read(&self, &ddon_client_api::SourceName) -> cor
 pub fn alloc::rcs::arc::Arc<S>::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn alloc::rcs::arc::Arc<S>::shown(&self, &ddon_client_api::SourceName) -> alloc::string::String
 pub fn alloc::rcs::arc::Arc<S>::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>
+pub fn alloc::rcs::arc::Arc<S>::stamps(&self, &[ddon_client_api::SourceName]) -> alloc::vec::Vec<(ddon_client_api::SourceName, ddon_client_api::Stamp)>
 pub fn alloc::rcs::arc::Arc<S>::stream<'a>(&'a self, &ddon_client_api::SourceName, u64, u64) -> core::io::error::Result<alloc::boxed::Box<(dyn alloc::io::read::Read + core::marker::Send + 'a)>>
 pub trait ddon_client_api::ResourceIndex: core::marker::Send + core::marker::Sync
 pub type ddon_client_api::ResourceIndex::Holder

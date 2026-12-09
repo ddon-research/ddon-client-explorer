@@ -322,6 +322,15 @@ fn fs_source_discovers_native_archives_and_loose_resources_and_reads_case_insens
             .collect::<Vec<_>>(),
         names
     );
+    assert_eq!(
+        ddon_client::index::ByteSource::stamps(&source, &query),
+        stamped
+    );
+    let shared = std::sync::Arc::new(source);
+    assert_eq!(
+        ddon_client::index::ByteSource::stamps(&shared, &query),
+        stamped
+    );
 }
 
 #[test]

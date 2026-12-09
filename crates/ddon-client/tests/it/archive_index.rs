@@ -610,3 +610,81 @@ fn memory_source_and_resolver_match_native_loose_files_case_insensitively() {
         ));
     }
 }
+
+#[test]
+fn byte_source_stamps_preserves_order_and_skips_missing() {
+    let source = MemorySource::new(
+        build(),
+        [
+            (SourceName::Archive("b.arc".to_owned()), b"bbb".to_vec()),
+            (SourceName::Loose("a.tex".to_owned()), b"a".to_vec()),
+        ],
+    );
+    let query = vec![
+        SourceName::Archive("b.arc".to_owned()),
+        SourceName::Archive("missing.arc".to_owned()),
+        SourceName::Loose("a.tex".to_owned()),
+    ];
+    let expected = vec![
+        (
+            SourceName::Archive("b.arc".to_owned()),
+            Stamp {
+                size: 3,
+                modified: None,
+            },
+        ),
+        (
+            SourceName::Loose("a.tex".to_owned()),
+            Stamp {
+                size: 1,
+                modified: None,
+            },
+        ),
+    ];
+    assert_eq!(source.stamps(&query), expected);
+    let boxed: Box<dyn ByteSource> = Box::new(source.clone());
+    assert_eq!(boxed.stamps(&query), expected);
+    let shared: std::sync::Arc<MemorySource> = std::sync::Arc::new(source);
+    assert_eq!(shared.stamps(&query), expected);
+}
+
+#[test]
+fn archive_index_cached_counts_match_entries_and_archives() {
+    let empty = ArchiveIndex::from_tables(build(), Vec::new(), Vec::new(), Vec::new());
+    assert_eq!(empty.records(), 0);
+    assert_eq!(empty.archive_count(), 0);
+
+    let rom_a = archive(
+        Ciphering::Plain,
+        &[("ui\\a", TEXTURE, b"1"), ("ui\\b", TEXTURE, b"2")],
+    );
+    let rom_b = archive(Ciphering::Blowfish, &[("ui\\c", TEXTURE, b"3")]);
+    let arcs = Archive::Ids(IdList::new(vec![1, 2]))
+        .write(&cipher())
+        .expect("ids write");
+    let source = MemorySource::new(
+        build(),
+        [
+            (SourceName::Archive("a.arc".to_owned()), rom_a),
+            (SourceName::Archive("b.arc".to_owned()), rom_b),
+            (SourceName::Archive("ids.arc".to_owned()), arcs),
+            (SourceName::Archive("bad.arc".to_owned()), b"bad".to_vec()),
+        ],
+    );
+    let names = source.names().expect("names");
+    let index = ArchiveIndex::build(&source, &names, &cipher(), build());
+    assert_eq!(index.archive_count(), index.archives().len());
+    assert_eq!(index.archive_count(), 2);
+    assert_eq!(index.records(), index.entries().count());
+    assert_eq!(index.records(), 3);
+
+    let stamped = source.stamps(&names);
+    let cached =
+        ArchiveIndex::build_cached(&source, &stamped, &cipher(), TableCache::default(), build());
+    assert_eq!(cached.index.archive_count(), 2);
+    assert_eq!(cached.index.records(), 3);
+
+    let reused = ArchiveIndex::build_cached(&source, &stamped, &cipher(), cached.cache, build());
+    assert_eq!(reused.index.archive_count(), 2);
+    assert_eq!(reused.index.records(), 3);
+}

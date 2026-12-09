@@ -131,15 +131,15 @@ fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
 }
 
 fn file(layer: Layer, scene: Arc<Scene>) -> StageFile {
-    StageFile {
+    StageFile::with_scene(
         layer,
-        key: ResourceKey::Path {
+        ResourceKey::Path {
             type_id: 0,
             path: "file".to_owned(),
         },
-        entry: None,
-        built: Some(Ok(scene)),
-    }
+        None,
+        scene,
+    )
 }
 
 fn place(file: usize, layer: Layer) -> Placed {
@@ -705,4 +705,30 @@ fn late_scroll_collision_respects_user_camera_control(#[case] user_moves: bool) 
             "auto camera still frames ground when user has not moved it"
         );
     }
+}
+
+#[test]
+fn cached_image_hashes_deduplicate_across_combines_and_fallback_handles_direct_mutation() {
+    let shared = image(2, 2, 7);
+    let mut stage = plan(vec![
+        file(
+            Layer::Scenery,
+            textured(0.0, 1.0, vec![shared.clone(), image(2, 2, 8)]),
+        ),
+        file(
+            Layer::Objects,
+            textured(0.0, 1.0, vec![image(2, 2, 9), shared]),
+        ),
+    ]);
+    let first = stage_scene::combine(&stage, &Showing::default()).expect("first");
+    assert_eq!(first.scene.images.len(), 3);
+    assert!(first.summary.contains("3 images (1 shared)"));
+    stage.files[1].built = Some(Ok(textured(
+        0.0,
+        1.0,
+        vec![image(2, 2, 10), image(2, 2, 8)],
+    )));
+    let second = stage_scene::combine(&stage, &Showing::default()).expect("second");
+    assert_eq!(second.scene.images.len(), 3);
+    assert!(second.summary.contains("3 images (1 shared)"));
 }

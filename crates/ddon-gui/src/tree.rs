@@ -6,7 +6,7 @@ use ddon_client::catalog;
 use ddon_client::dti;
 use ddon_client::index::{ArchiveIndex, Held};
 use globset::{Glob, GlobMatcher};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// One record of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,35 +55,83 @@ pub struct Tree {
     records: BTreeMap<(usize, usize), usize>,
 }
 
+/// Classification of a resource type id for tree construction, cached per distinct id.
+enum TypeClass {
+    Kept {
+        extension: &'static str,
+        class: &'static str,
+    },
+    Skipped {
+        extension: String,
+        count: usize,
+    },
+}
+
 impl Tree {
     /// The tree of `index`.
     pub fn of(index: &ArchiveIndex) -> Self {
         let archives: Vec<String> = index.archives().into_iter().map(str::to_owned).collect();
-        let place: BTreeMap<&str, usize> = archives
-            .iter()
-            .enumerate()
-            .map(|(at, name)| (name.as_str(), at))
-            .collect();
-        let tree = index.tree_entries();
-        let mut entries: Vec<Entry> = tree
-            .kept
-            .iter()
-            .filter_map(|holder| {
-                let extension = dti::extension_of(holder.info.type_id);
-                let class = catalog::by_extension(&extension)?.class;
-                Some(Entry {
-                    path: holder.info.path_text(),
-                    extension,
-                    class,
-                    type_id: holder.info.type_id,
-                    archive: place.get(index.archive_of(holder)).copied(),
-                    held: Held::Record(**holder),
-                })
-            })
-            .collect();
+        let archive_count = archives.len();
+        let mut entries = Vec::with_capacity(index.records() + index.loose().len());
+        let mut by_type: HashMap<u32, TypeClass> = HashMap::new();
+        for holder in index.entries() {
+            let type_id = holder.info.type_id;
+            let kind = by_type.entry(type_id).or_insert_with(|| {
+                if let Some(dti_class) = dti::class_of(type_id)
+                    && let Some(info) = catalog::by_extension(dti_class.extension)
+                {
+                    return TypeClass::Kept {
+                        extension: info.extension,
+                        class: info.class,
+                    };
+                }
+                let extension = dti::extension_of(type_id);
+                if let Some(info) = catalog::by_extension(&extension) {
+                    TypeClass::Kept {
+                        extension: info.extension,
+                        class: info.class,
+                    }
+                } else {
+                    TypeClass::Skipped {
+                        extension,
+                        count: 0,
+                    }
+                }
+            });
+            match kind {
+                TypeClass::Kept { extension, class } => {
+                    entries.push(Entry {
+                        path: holder.info.path_text(),
+                        extension: (*extension).to_owned(),
+                        class,
+                        type_id,
+                        archive: (holder.archive < archive_count).then_some(holder.archive),
+                        held: Held::Record(*holder),
+                    });
+                }
+                TypeClass::Skipped { count, .. } => {
+                    *count += 1;
+                }
+            }
+        }
+        let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
+        for kind in by_type.into_values() {
+            if let TypeClass::Skipped { extension, count } = kind
+                && count > 0
+            {
+                *skipped.entry(extension).or_default() += count;
+            }
+        }
         entries.extend(index.loose().iter().filter_map(|name| loose(name)));
         entries.sort_by(|a, b| {
-            (&a.path, &a.extension, a.archive).cmp(&(&b.path, &b.extension, b.archive))
+            (&a.path, &a.extension, a.archive)
+                .cmp(&(&b.path, &b.extension, b.archive))
+                .then_with(|| match (&a.held, &b.held) {
+                    (Held::Record(ha), Held::Record(hb)) => {
+                        (ha.archive, ha.record).cmp(&(hb.archive, hb.record))
+                    }
+                    _ => std::cmp::Ordering::Equal,
+                })
         });
         let records = entries
             .iter()
@@ -96,7 +144,7 @@ impl Tree {
         Self {
             entries,
             archives,
-            skipped: tree.skipped,
+            skipped,
             records,
         }
     }

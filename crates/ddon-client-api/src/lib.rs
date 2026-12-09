@@ -111,6 +111,15 @@ pub trait ByteSource: Send + Sync {
     /// The stamp of the file `name`, `None` where the source holds no such file.
     fn stamp(&self, name: &SourceName) -> Option<Stamp>;
 
+    /// The stamp of each of `names` that the source holds, in their order; a file that is
+    /// gone or does not stat is left out.
+    fn stamps(&self, names: &[SourceName]) -> Vec<(SourceName, Stamp)> {
+        names
+            .iter()
+            .filter_map(|name| Some((name.clone(), self.stamp(name)?)))
+            .collect()
+    }
+
     /// Every archive and loose file the source holds, sorted.
     fn names(&self) -> io::Result<Vec<SourceName>>;
 
@@ -148,6 +157,10 @@ impl<S: ByteSource + ?Sized> ByteSource for Box<S> {
         (**self).stamp(name)
     }
 
+    fn stamps(&self, names: &[SourceName]) -> Vec<(SourceName, Stamp)> {
+        (**self).stamps(names)
+    }
+
     fn names(&self) -> io::Result<Vec<SourceName>> {
         (**self).names()
     }
@@ -174,6 +187,10 @@ impl<S: ByteSource + ?Sized> ByteSource for Arc<S> {
 
     fn stamp(&self, name: &SourceName) -> Option<Stamp> {
         (**self).stamp(name)
+    }
+
+    fn stamps(&self, names: &[SourceName]) -> Vec<(SourceName, Stamp)> {
+        (**self).stamps(names)
     }
 
     fn names(&self) -> io::Result<Vec<SourceName>> {
