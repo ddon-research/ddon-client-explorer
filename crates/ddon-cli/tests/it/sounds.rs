@@ -413,3 +413,39 @@ fn a_source_of_another_shape_is_refused(
     assert!(refusal.contains(why), "{refusal}");
     assert_eq!(written, None);
 }
+
+#[rstest]
+#[case::unsupported_like_ext("wav", "bin", "not an .xsew or .sngw file")]
+#[case::missing_like("wav", "xsew", "missing_like")]
+#[case::missing_source("missing_src", "xsew", "missing_src")]
+fn sound_import_refuses_bad_paths(
+    #[case] src_name: &str,
+    #[case] like_ext: &str,
+    #[case] expected: &str,
+) {
+    let root = TempDir::new().expect("a temporary folder");
+    let src = root.path().join(format!("{src_name}.wav"));
+    if src_name == "wav" {
+        std::fs::write(&src, b"not wav").expect("writes dummy source");
+    }
+    let like = root.path().join(format!("missing_like.{like_ext}"));
+    if like_ext == "bin" {
+        std::fs::write(&like, b"raw").expect("writes dummy like");
+    }
+    let out = root.path().join("out.xsew");
+    let (result, _) = run_args(&[
+        "sound",
+        "import",
+        text(&src),
+        "--like",
+        text(&like),
+        "--out",
+        text(&out),
+    ]);
+    assert!(matches!(result, Err(Failure::Refused(_))), "{result:?}");
+    if let Err(Failure::Refused(why)) = result
+        && expected == "not an .xsew or .sngw file"
+    {
+        assert!(why.contains(expected), "{why}");
+    }
+}
