@@ -9,7 +9,10 @@
 
 mod support;
 
-use ddon_render::{Blit, Camera, Look, Renderer, Shot, View};
+use ddon_render::glam::Vec3;
+use ddon_render::{
+    Blit, Camera, Draw, Look, Material, Projection, Renderer, Scene, Shot, Vertex, View,
+};
 use rstest::rstest;
 use support::Quad;
 
@@ -172,4 +175,155 @@ fn a_frame_is_drawn_into_the_window_s_own_pass(#[case] format: wgpu::TextureForm
     };
     let pixel = centre_in(opened, format);
     assert!(vertex_coloured(pixel), "the centre is {pixel:?}");
+}
+
+fn draw_shot_centre(opened: &Opened, scene: &Scene, camera: Camera) -> [u8; 4] {
+    let Opened {
+        device,
+        queue,
+        renderer,
+    } = opened;
+    let uploaded = renderer.upload(scene).expect("uploads");
+    let target = renderer.target(SIZE, SIZE).expect("target");
+    let shot = Shot {
+        camera,
+        look: Look::default(),
+        background: [0.0, 0.0, 1.0, 1.0],
+    };
+    let blit = Blit::new(renderer, wgpu::TextureFormat::Rgba8UnormSrgb);
+    let source = blit.source(renderer, &target);
+    let window = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("window"),
+        size: wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = window.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    renderer.encode(&uploaded, &shot, &target, &mut encoder);
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("window"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        blit.paint(&mut pass, &source);
+    }
+    let row = (SIZE * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("readback"),
+        size: u64::from(row * SIZE),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        window.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &readback,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(SIZE),
+            },
+        },
+        wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    readback.map_async(wgpu::MapMode::Read, .., |_| {});
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("finishes");
+    let mapped = readback.get_mapped_range(..).expect("maps");
+    let at = usize::try_from(row * (SIZE / 2) + (SIZE / 2) * 4).expect("small");
+    mapped[at..at + 4].try_into().expect("four bytes")
+}
+
+fn quad_at(z: f32, half: f32, color: [f32; 4]) -> Draw {
+    let v = |x: f32, y: f32| Vertex {
+        position: [x, y, z],
+        normal: [0.0, 0.0, 1.0],
+        uv: [0.0, 0.0],
+        color,
+    };
+    Draw {
+        vertices: vec![
+            v(-half, -half),
+            v(half, -half),
+            v(half, half),
+            v(-half, half),
+        ],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        material: 0,
+        mesh: 0,
+    }
+}
+
+#[test]
+fn reversed_z_resolves_close_distant_quads_and_orthographic_renders() {
+    let Some(opened) = opened() else {
+        return;
+    };
+    // Closer red quad drawn FIRST, farther green quad drawn SECOND at 10^6:1 far/near ratio.
+    let scene = Scene {
+        draws: vec![
+            quad_at(-500.0, 50.0, [1.0, 0.0, 0.0, 1.0]),
+            quad_at(-500.05, 50.0, [0.0, 1.0, 0.0, 1.0]),
+        ],
+        materials: vec![Material {
+            double_sided: true,
+            ..Material::default()
+        }],
+        images: Vec::new(),
+        notes: Vec::new(),
+    };
+    let perspective = Camera {
+        eye: Vec3::ZERO,
+        target: Vec3::new(0.0, 0.0, -500.0),
+        up: Vec3::Y,
+        fov_y: Camera::FOV_Y,
+        aspect: 1.0,
+        near: 0.001,
+        far: 1000.0,
+        projection: Projection::Perspective,
+    };
+    let [r, g, b, _] = draw_shot_centre(opened, &scene, perspective);
+    assert!(
+        r > 180 && g < 20 && b < 20,
+        "closer red must win: {r} {g} {b}"
+    );
+
+    let ortho = Camera {
+        projection: Projection::Orthographic,
+        near: 100.0,
+        far: 900.0,
+        ..perspective
+    };
+    let [r, g, b, _] = draw_shot_centre(opened, &scene, ortho);
+    assert!(
+        r > 180 && g < 20 && b < 20,
+        "ortho closer red must win: {r} {g} {b}"
+    );
 }

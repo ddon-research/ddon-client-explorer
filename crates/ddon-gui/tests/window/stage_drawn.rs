@@ -13,7 +13,7 @@ use ddon_gui::state::Job;
 use ddon_gui::ui::Explorer;
 use ddon_render::glam::{Mat4, Vec2, Vec3};
 use ddon_render::{
-    Bounds, Draw, Image, Material, Sampler, Scene, Texture, UvTransform, Vertex, Wrap,
+    Bounds, Draw, Image, Material, Projection, Sampler, Scene, Texture, UvTransform, Vertex, Wrap,
 };
 use eframe::egui::accesskit::Role;
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
@@ -329,6 +329,12 @@ fn ray_picking_picks_interior_prop_inside_enclosing_outer_room() {
     assert_eq!(
         stage_scene::pick(&stage, &showing, &orbit, 1.0, Vec2::new(0.5, 0.0)),
         Some(0)
+    );
+    // Orthographic picking works through parallel rays too.
+    orbit.projection = Projection::Orthographic;
+    assert_eq!(
+        stage_scene::pick(&stage, &showing, &orbit, 1.0, Vec2::ZERO),
+        Some(1)
     );
 }
 

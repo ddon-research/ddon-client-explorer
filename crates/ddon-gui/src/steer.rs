@@ -194,9 +194,7 @@ pub const LONGEST_FRAME: f32 = 0.1;
 /// and the fly keys.
 pub fn apply(orbit: &mut Orbit, steer: &Steer, framing: Framing) -> Moving {
     if steer.reset == Reset::Asked {
-        let fly_speed = orbit.fly_speed;
-        *orbit = Orbit::fitting(framing);
-        orbit.set_fly_speed(fly_speed);
+        orbit.reset_framing(framing, steer.size.x / steer.size.y);
         return Moving::Still;
     }
     if let Some(drag) = steer.drag {
