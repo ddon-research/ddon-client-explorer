@@ -2,8 +2,8 @@
 //! loose files of its native folder, each read by its name, a range or a stream at a time.
 
 use crate::ClientDirs;
-use crate::archives::archive_paths;
-use ddon_client::index::{ByteSource, LOOSE_EXTENSIONS, SourceName, Stamp};
+use crate::archives::{ARCHIVE_EXTENSION, archive_paths};
+use ddon_client::index::{ByteSource, SourceName, Stamp, is_loose_extension};
 use rayon::prelude::*;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -52,14 +52,19 @@ impl FsSource {
         }
     }
 
-    /// The file on disk `name` is, where the source has a folder for its kind.
+    /// The file on disk `name` is, where the source has a folder for its kind, matching ASCII
+    /// case-insensitively on case-sensitive file systems.
     pub fn path(&self, name: &SourceName) -> Option<PathBuf> {
         match name {
-            SourceName::Archive(path) => self.rom.as_deref().map(|rom| under(rom, path)),
+            SourceName::Archive(path) => self.rom.as_deref().map(|rom| resolve_under(rom, path)),
+            SourceName::NativeArchive(path) => self
+                .folder
+                .as_deref()
+                .map(|folder| resolve_under(folder, path)),
             SourceName::Loose(path) => Some(
                 self.folder
                     .as_deref()
-                    .map_or_else(|| PathBuf::from(path), |folder| under(folder, path)),
+                    .map_or_else(|| PathBuf::from(path), |folder| resolve_under(folder, path)),
             ),
         }
     }
@@ -68,9 +73,9 @@ impl FsSource {
         self.path(name).ok_or_else(|| no_folder(name))
     }
 
-    /// Every loose file of an indexed extension under the source's folder, but in its `rom`
-    /// folder, sorted.
-    fn loose(&self) -> io::Result<Vec<SourceName>> {
+    /// Every archive and loose file of an indexed extension under the source's folder outside
+    /// its `rom` folder.
+    fn native_entries(&self) -> io::Result<Vec<SourceName>> {
         let Some(folder) = &self.folder else {
             return Ok(Vec::new());
         };
@@ -82,13 +87,18 @@ impl FsSource {
             .filter_entry(|entry| rom.is_none_or(|rom| entry.path() != rom));
         for entry in walk {
             let entry = entry.map_err(io::Error::other)?;
-            let loose = entry.file_type().is_file()
-                && entry.path().extension().is_some_and(|extension| {
-                    LOOSE_EXTENSIONS
-                        .iter()
-                        .any(|loose| extension.eq_ignore_ascii_case(loose))
-                });
-            if loose && let Ok(relative) = entry.path().strip_prefix(folder) {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let Some(extension) = entry.path().extension().and_then(std::ffi::OsStr::to_str) else {
+                continue;
+            };
+            let Ok(relative) = entry.path().strip_prefix(folder) else {
+                continue;
+            };
+            if extension.eq_ignore_ascii_case(ARCHIVE_EXTENSION) {
+                names.push(SourceName::NativeArchive(slashed(relative)));
+            } else if is_loose_extension(extension) {
                 names.push(SourceName::Loose(slashed(relative)));
             }
         }
@@ -114,7 +124,7 @@ impl ByteSource for FsSource {
                 .collect(),
             None => Vec::new(),
         };
-        names.extend(self.loose()?);
+        names.extend(self.native_entries()?);
         names.sort();
         Ok(names)
     }
@@ -156,11 +166,47 @@ fn stamp_of(metadata: &std::fs::Metadata) -> Stamp {
     }
 }
 
-/// `folder` joined with each `/`-separated part of `name`.
-fn under(folder: &Path, name: &str) -> PathBuf {
-    let mut path = folder.to_path_buf();
-    path.extend(name.split('/').filter(|part| !part.is_empty()));
-    path
+/// `folder` joined with each `/` or `\`-separated part of `name`, falling back to ASCII
+/// case-insensitive directory lookup when the exact path does not exist.
+fn resolve_under(folder: &Path, name: &str) -> PathBuf {
+    let parts: Vec<&str> = name
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let mut direct = folder.to_path_buf();
+    direct.extend(&parts);
+    if parts.is_empty() || parts.contains(&"..") || direct.exists() {
+        return direct;
+    }
+    let mut current = folder.to_path_buf();
+    for part in parts {
+        let candidate = current.join(part);
+        if candidate.exists() {
+            current = candidate;
+            continue;
+        }
+        let Some(found) = find_ci_child(&current, part) else {
+            return direct;
+        };
+        current = found;
+    }
+    current
+}
+
+fn find_ci_child(dir: &Path, target: &str) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut matches: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(target))
+        })
+        .map(|entry| entry.path())
+        .collect();
+    matches.sort();
+    matches.into_iter().next()
 }
 
 /// `path`'s parts joined by `/`.

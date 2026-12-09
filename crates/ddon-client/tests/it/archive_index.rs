@@ -586,7 +586,8 @@ fn the_loose_files_beside_the_archives_are_indexed(
 #[rstest]
 #[case::empty(Vec::new(), "not an index cache")]
 #[case::another_file(b"ARC\0\x07\0\x01\0".to_vec(), "not an index cache")]
-#[case::cut_short(b"DDONIDX2\x05".to_vec(), "does not decode")]
+#[case::prior_version(b"DDONIDX2\x00".to_vec(), "not an index cache")]
+#[case::cut_short(b"DDONIDX3\x05".to_vec(), "does not decode")]
 fn a_file_that_is_no_cache_is_refused(#[case] bytes: Vec<u8>, #[case] why: &str) {
     let refused = TableCache::read(&bytes)
         .map(|_| ())
@@ -595,4 +596,152 @@ fn a_file_that_is_no_cache_is_refused(#[case] bytes: Vec<u8>, #[case] why: &str)
         matches!(&refused, Err(error) if error.contains(why)),
         "{refused:?}"
     );
+}
+
+#[test]
+fn native_archives_index_read_and_cache_alongside_rom_archives() {
+    let rom_arc = archive(Ciphering::Blowfish, &[("ui\\a", TEXTURE, b"rom")]);
+    let native_arc = archive(Ciphering::Blowfish, &[("sc\\DX9\\root", 0x1234, b"spkg")]);
+    let source = MemorySource::new(
+        build(),
+        [
+            (SourceName::Archive("ui/a.arc".to_owned()), rom_arc),
+            (
+                SourceName::NativeArchive("sa/DX9/root.arc".to_owned()),
+                native_arc,
+            ),
+            (
+                SourceName::Loose("system/texture/DefaultCube_CM.tex".to_owned()),
+                b"cube".to_vec(),
+            ),
+        ],
+    );
+    let names = source.names().expect("names");
+    let index = ArchiveIndex::build(&source, &names, &cipher(), build());
+    assert_eq!(index.archives(), ["ui/a.arc", "sa/DX9/root.arc"]);
+    let holder = index
+        .holders("sc\\DX9\\root", 0x1234)
+        .first()
+        .copied()
+        .expect("native archive entry indexed");
+    assert_eq!(
+        index.archive_source(&holder),
+        Some(&SourceName::NativeArchive("sa/DX9/root.arc".to_owned()))
+    );
+    assert_eq!(
+        index
+            .read_entry(&holder, &source, &cipher())
+            .expect("read native entry"),
+        b"spkg"
+    );
+    let mut streamed = Vec::new();
+    index
+        .open_entry(&holder, &source, &cipher())
+        .expect("open native entry")
+        .read_to_end(&mut streamed)
+        .expect("stream native entry");
+    assert_eq!(streamed, b"spkg");
+
+    let stamped: Vec<(SourceName, Stamp)> = names
+        .iter()
+        .map(|name| (name.clone(), source.stamp(name).expect("stamp")))
+        .collect();
+    let built =
+        ArchiveIndex::build_cached(&source, &stamped, &cipher(), TableCache::default(), build());
+    let cache = TableCache::read(&built.cache.write().expect("write cache")).expect("read cache");
+    assert_eq!(cache.names(), names);
+    let reused = ArchiveIndex::build_cached(&source, &stamped, &cipher(), cache, build());
+    assert_eq!((reused.reused, reused.read), (2, 0));
+}
+
+#[rstest]
+#[case::without_extension(
+    "system\\texture\\DefaultCube_CM",
+    "tex",
+    Some("system/texture/DefaultCube_CM.tex")
+)]
+#[case::with_extension(
+    "system/texture/DefaultCube_CM.tex",
+    "tex",
+    Some("system/texture/DefaultCube_CM.tex")
+)]
+#[case::with_upper_extension(
+    "system\\texture\\DefaultCube_CM.TEX",
+    "tex",
+    Some("system/texture/DefaultCube_CM.TEX")
+)]
+#[case::different_extension(
+    "system/fullbodyik/FBIKHuman.mrl",
+    "mod",
+    Some("system/fullbodyik/FBIKHuman.mrl.mod")
+)]
+#[case::empty("", "tex", None)]
+#[case::escaping("../a", "tex", None)]
+fn loose_name_avoids_double_extension(
+    #[case] path: &str,
+    #[case] ext: &str,
+    #[case] expected: Option<&str>,
+) {
+    assert_eq!(
+        ddon_client::index::loose_name(path, ext).as_deref(),
+        expected
+    );
+}
+
+#[rstest]
+#[case::sngw("sngw", true)]
+#[case::stqr("stqr", true)]
+#[case::sbb("sbb", true)]
+#[case::tex("TEX", true)]
+#[case::model("mod", true)]
+#[case::mrl("mrl", true)]
+#[case::hlp("hlp", true)]
+#[case::rtex("rtex", true)]
+#[case::mfx("mfx", true)]
+#[case::spkg("spkg", true)]
+#[case::arc("arc", false)]
+#[case::wmv("wmv", false)]
+#[case::txt("txt", false)]
+fn loose_extensions_include_native_resources_only(#[case] ext: &str, #[case] indexed: bool) {
+    assert_eq!(ddon_client::index::is_loose_extension(ext), indexed);
+}
+
+#[test]
+fn memory_source_and_resolver_match_native_loose_files_case_insensitively() {
+    let native = MemorySource::new(
+        build(),
+        [(
+            SourceName::Loose("system/texture/DefaultCube_CM.tex".to_owned()),
+            b"cube-bytes".to_vec(),
+        )],
+    );
+    assert_eq!(
+        native
+            .read(&SourceName::Loose(
+                "SYSTEM\\TEXTURE\\DEFAULTCUBE_CM.TEX".to_owned()
+            ))
+            .expect("case-insensitive memory read"),
+        b"cube-bytes"
+    );
+    let resolver = ddon_client::resolve::Resolver {
+        native: Some(&native),
+        ..ddon_client::resolve::Resolver::default()
+    };
+    for path in [
+        "system\\texture\\DefaultCube_CM",
+        "SYSTEM\\TEXTURE\\defaultcube_cm",
+        "system/texture/DefaultCube_CM.tex",
+        "SYSTEM\\TEXTURE\\DEFAULTCUBE_CM.TEX",
+    ] {
+        let key = ResourceKey::Path {
+            type_id: TEXTURE,
+            path: path.to_owned(),
+        };
+        let found = resolver.lookup(&key);
+        assert_eq!(found.bytes.as_deref(), Ok(&b"cube-bytes"[..]), "{path}");
+        assert!(matches!(
+            found.origin,
+            Some(ddon_client::resolve::Origin::Loose { .. })
+        ));
+    }
 }

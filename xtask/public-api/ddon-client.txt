@@ -602,6 +602,7 @@ pub ddon_client::index::Held::Record(ddon_client::index::Holder)
 pub struct ddon_client::index::ArchiveIndex
 impl ddon_client::index::ArchiveIndex
 pub fn ddon_client::index::ArchiveIndex::archive_of(&self, &ddon_client::index::Holder) -> &str
+pub fn ddon_client::index::ArchiveIndex::archive_source(&self, &ddon_client::index::Holder) -> core::option::Option<&ddon_client_api::SourceName>
 pub fn ddon_client::index::ArchiveIndex::archives(&self) -> alloc::vec::Vec<&str>
 pub fn ddon_client::index::ArchiveIndex::build(&dyn ddon_client_api::ByteSource, &[ddon_client_api::SourceName], &ddon_client::container::Cipher, ddon_schema_api::build::ClientBuild) -> Self
 pub const fn ddon_client::index::ArchiveIndex::client_build(&self) -> ddon_schema_api::build::ClientBuild
@@ -675,9 +676,10 @@ pub fn ddon_client::index::TreeEntries<'_>::skipped_records(&self) -> usize
 pub struct ddon_client::index::Unindexed
 pub ddon_client::index::Unindexed::archive: alloc::string::String
 pub ddon_client::index::Unindexed::why: alloc::string::String
-pub const ddon_client::index::LOOSE_EXTENSIONS: [&str; 3]
+pub const ddon_client::index::LOOSE_EXTENSIONS: [&str; 4]
 pub const ddon_client::index::STAGE_LIST: &str
 pub const ddon_client::index::STAGE_NAMES: &str
+pub fn ddon_client::index::is_loose_extension(&str) -> bool
 pub fn ddon_client::index::layouts(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_client::deps::Reference>
 pub fn ddon_client::index::loose_name(&str, &str) -> core::option::Option<alloc::string::String>
 pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
@@ -947,4 +949,5 @@ pub fn ddon_client::source::MemorySource::new(ddon_schema_api::build::ClientBuil
 impl ddon_client_api::ByteSource for ddon_client::source::MemorySource
 pub fn ddon_client::source::MemorySource::names(&self) -> core::io::error::Result<alloc::vec::Vec<ddon_client_api::SourceName>>
 pub fn ddon_client::source::MemorySource::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn ddon_client::source::MemorySource::shown(&self, &ddon_client_api::SourceName) -> alloc::string::String
 pub fn ddon_client::source::MemorySource::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>

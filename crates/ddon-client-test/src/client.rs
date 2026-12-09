@@ -103,7 +103,9 @@ impl SyntheticClient {
             .map(|(name, bytes)| InstallFile {
                 path: match name {
                     SourceName::Archive(path) => format!("{native}/rom/{path}"),
-                    SourceName::Loose(path) => format!("{native}/{path}"),
+                    SourceName::NativeArchive(path) | SourceName::Loose(path) => {
+                        format!("{native}/{path}")
+                    }
                 },
                 bytes: bytes.clone(),
             })
