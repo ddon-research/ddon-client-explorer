@@ -194,6 +194,15 @@ fn a_crate_with_no_row_fails() {
 #[case::a_type_by_its_path("fn f(_: std::process::Command) {}", "std::process::Command")]
 #[case::a_leading_colon("use ::std::net::TcpStream;", "std::net::TcpStream")]
 #[case::a_glob("use std::env::*;", "std::env::*")]
+#[case::a_std_glob("use std::*; fn f() { let _ = fs::read(\"a\"); }", "std::*")]
+#[case::an_aliased_std(
+    "use std as s; fn f() { let _ = s::fs::read(\"a\"); }",
+    "std::fs::read"
+)]
+#[case::a_self_aliased_std(
+    "use std::{self as s}; fn f() { let _ = s::env::var(\"A\"); }",
+    "std::env::var"
+)]
 fn a_planted_path_fails_the_pure_rule(#[case] source: &str, #[case] path: &str) {
     let found = pure_source("src/lib.rs", source).expect("the source parses");
     assert!(
@@ -207,6 +216,8 @@ fn a_planted_path_fails_the_pure_rule(#[case] source: &str, #[case] path: &str) 
 #[case::io("use std::io::Read;")]
 #[case::a_module_named_like_one("mod fs { pub fn f() {} } use fs::f;")]
 #[case::a_longer_name("use std::fsx;")]
+#[case::an_aliased_io_use("use std as s; use s::io::Read;")]
+#[case::an_io_glob("use std::io::*;")]
 fn a_pure_source_passes(#[case] source: &str) {
     assert_none(&pure_source("src/lib.rs", source).expect("the source parses"));
 }
@@ -410,6 +421,16 @@ fn only_ddon_client_fs_among_the_library_crates_touches_the_file_system() {
 #[case::a_public_field("pub struct S { pub dir: PathBuf }", "S.dir names PathBuf")]
 #[case::a_variant_s_field("pub enum E { A(PathBuf) }", "E::A.0 names PathBuf")]
 #[case::in_a_public_module("pub mod m { pub fn f(_: &Path) {} }", "fn f names Path")]
+#[case::a_public_type_alias("pub type Bad = std::path::PathBuf;", "type Bad names PathBuf")]
+#[case::a_public_static(
+    "pub static BAD: Option<std::path::PathBuf> = None;",
+    "static BAD names PathBuf"
+)]
+#[case::a_public_const(
+    "pub const BAD: Option<&std::path::Path> = None;",
+    "const BAD names Path"
+)]
+#[case::a_public_reexport("pub use std::path::PathBuf;", "use names PathBuf")]
 fn a_planted_path_fails_the_path_api_rule(#[case] source: &str, #[case] what: &str) {
     let found = path_api("src/lib.rs", source).expect("the source parses");
     assert!(

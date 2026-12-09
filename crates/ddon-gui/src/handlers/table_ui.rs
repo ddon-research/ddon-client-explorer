@@ -3,7 +3,7 @@
 use super::table::{CellKind, EditingCell, SortDir, TableData, TableState, apply_cell_edit};
 use super::{LedgerBadge, jump_to_key};
 use crate::content::Selected;
-use crate::edit::key_of_selected;
+use crate::edit::{first_validation_failure, key_of_selected};
 use crate::state::State;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_client::deps::ResourceKey;
@@ -274,10 +274,7 @@ fn apply_staged_edit(
             table_state.notice = Some((false, format!("Staged edit at `{pointer}`")));
         }
         Err(validation) => {
-            let reason = validation
-                .errors
-                .first()
-                .map_or("validation failed", |e| e.message.as_str());
+            let reason = first_validation_failure(&validation);
             table_state.notice = Some((true, format!("Edit refused: {reason}")));
         }
     }

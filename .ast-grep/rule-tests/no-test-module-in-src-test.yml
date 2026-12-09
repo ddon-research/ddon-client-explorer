@@ -8,6 +8,9 @@ valid:
   - '// #[cfg(test)]
     fn f() {}'
   - '#[cfg(testing_feature)] fn f() {}'
+  - '#[cfg(feature = "test")] fn f() {}'
+  - '#[cfg(all(not(test), feature = "x"))] fn production() {}'
+  - '#[cfg(all(feature = "x", not(test)))] fn production() {}'
 invalid:
   - '#[cfg(test)] mod tests;'
   - '#[cfg(test)]
@@ -18,4 +21,9 @@ invalid:
   - '#[ cfg ( test ) ] mod spaced;'
   - '#[cfg(all(test, feature = "texture"))] mod both;'
   - '#[cfg(any(test, feature = "x"))] fn helper() {}'
+  - '#[cfg(any(feature = "x", test))] mod tests {}'
+  - '#[cfg(all(unix, test))] mod tests {}'
+  - '#[cfg(all(feature = "x", any(windows, test)))] fn helper() {}'
+  - '#[cfg(all(not(unix), test))] mod tests {}'
+  - '#![cfg(any(feature = "x", test))]'
   - '#![cfg(test)]'

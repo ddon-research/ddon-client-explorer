@@ -23,8 +23,8 @@ use ddon_client_test::fixture::archive::{material_file, texture};
 use ddon_export::document::{self, TextForm};
 use ddon_export::mod_manifest::{ModFile, ModManifest};
 use ddon_export::modding::archive::{
-    EntryPatch, build_and_verify_archive, patch_archive, read_resource_archive, verify_read_back,
-    verify_unchanged,
+    EntryPatch, build_and_verify_archive, export_mod_document_entry, patch_archive,
+    read_resource_archive, verify_read_back, verify_unchanged,
 };
 use ddon_export::modding::diff::{
     ChangeKind, FieldChange, diff_document_bytes, entry_key, json_diff, json_diff_document,
@@ -554,4 +554,27 @@ fn mod_manifest_helpers_group_and_round_trip() {
     assert!(text.ends_with('\n'));
     let parsed = ModManifest::from_json_slice(text.as_bytes()).expect("parses");
     assert_eq!(parsed, manifest);
+}
+
+#[rstest]
+#[case::parent_entry("obj/pack.arc", "../../outside/evil.ajp")]
+#[case::parent_archive("../evil.arc", "param/adjust.ajp")]
+#[case::rooted_entry("obj/pack.arc", "/etc/passwd")]
+#[case::backslash_rooted("obj/pack.arc", "\\Windows\\evil.ajp")]
+#[case::drive_prefix("obj/pack.arc", "C:evil.ajp")]
+#[case::drive_abs("obj/pack.arc", "C:\\evil.ajp")]
+#[case::empty_entry("obj/pack.arc", "")]
+fn export_mod_document_entry_rejects_escaping_paths(#[case] archive: &str, #[case] entry: &str) {
+    let bytes = adjust_param(1.5);
+    let err = export_mod_document_entry(
+        archive,
+        entry,
+        "rAdjustParam",
+        &sha256_hex(&bytes),
+        &bytes,
+        Layout::Pc,
+        TextForm::Json,
+    )
+    .expect_err("escaping path must be refused");
+    assert!(err.contains("invalid"), "{err}");
 }

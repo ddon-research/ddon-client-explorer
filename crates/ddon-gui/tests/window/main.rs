@@ -11,6 +11,7 @@ mod common;
 mod drawn;
 mod driven;
 mod edit;
+mod edit_fixes;
 mod export_io;
 mod filters;
 mod handlers;

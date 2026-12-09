@@ -7,6 +7,26 @@ files:
 rule:
   any:
     - kind: attribute_item
-      regex: '^#\[\s*cfg\s*\(\s*(all\s*\(\s*|any\s*\(\s*)?test\b'
     - kind: inner_attribute_item
-      regex: '^#!\[\s*cfg\s*\(\s*(all\s*\(\s*|any\s*\(\s*)?test\b'
+  has:
+    kind: attribute
+    all:
+      - has:
+          kind: identifier
+          regex: '^cfg$'
+          stopBy: neighbor
+      - has:
+          kind: token_tree
+          stopBy: neighbor
+          has:
+            kind: identifier
+            regex: '^test$'
+            stopBy: end
+            not:
+              inside:
+                kind: token_tree
+                stopBy: end
+                follows:
+                  kind: identifier
+                  regex: '^not$'
+                  stopBy: neighbor
