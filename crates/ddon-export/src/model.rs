@@ -90,6 +90,22 @@ pub struct Exported {
     pub sidecar: Sidecar,
 }
 
+/// An exported model prepared for in-memory GPU rendering with direct BCn/RGBA8 textures
+/// keyed by glTF image URI.
+#[derive(Debug)]
+pub struct ViewerExported {
+    /// The glTF or GLB document bytes.
+    pub document: Vec<u8>,
+    /// Optional `.bin` buffer for `Container::Gltf`.
+    pub buffer: Option<Vec<u8>>,
+    /// Direct GPU textures keyed by image URI.
+    pub textures: std::collections::BTreeMap<String, crate::texture::GpuTexture>,
+    /// Any remaining PNG-encoded images keyed by image URI.
+    pub images: Vec<(String, Vec<u8>)>,
+    /// Model export sidecar.
+    pub sidecar: Sidecar,
+}
+
 impl Exported {
     /// The files of the export, named after `name`, put in `sink` in order: the document
     /// (`<name>.gltf` or `<name>.glb` as `container` says), the `.gltf` document's buffer

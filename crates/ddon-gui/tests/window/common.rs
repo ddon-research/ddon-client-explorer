@@ -179,5 +179,6 @@ pub(crate) fn quad_scene(verts: [[f32; 3]; 4]) -> Arc<ddon_render::Scene> {
         materials: vec![ddon_render::Material::default()],
         images: Vec::new(),
         notes: Vec::new(),
+        ..ddon_render::Scene::default()
     })
 }

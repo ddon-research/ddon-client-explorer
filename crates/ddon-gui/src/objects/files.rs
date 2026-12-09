@@ -15,7 +15,7 @@ use ddon_client::deps::{Reading, ResourceKey, names_references};
 use ddon_client::dti::{ResPathId, type_id_of_class};
 use ddon_client::enrich::ITEM_LIST;
 use ddon_client::framed::{CycleQuestInfo, QuestMarkerInfo};
-use ddon_client::index::{StageTree, stage_tree};
+use ddon_client::index::{StageLayouts, StageTree, stage_tree_with};
 use ddon_client::resolve::{Node, Origin};
 use ddon_client::tbl2::{
     EmBaseInfoSv, EventParam, HumanEnemyParam, NamedParam, QuestSequenceList, WeaponResTable,
@@ -132,11 +132,17 @@ pub fn npc_files(
 }
 
 /// The dependency tree of the stage numbered `id`.
-///
-/// # Errors
-///
-/// Refused if `id` is not numeric or the stage dependency tree fails to resolve.
 pub fn stage(records: &Records, effect: Option<&Effect>, id: &str) -> Result<StageTree, String> {
+    stage_with(records, effect, id, StageLayouts::Include)
+}
+
+/// The dependency tree of stage `id`, optionally skipping layout resolution.
+pub fn stage_with(
+    records: &Records,
+    effect: Option<&Effect>,
+    id: &str,
+    layouts_mode: StageLayouts,
+) -> Result<StageTree, String> {
     let number: u32 = id
         .parse()
         .map_err(|_| format!("{id}: not a stage's number"))?;
@@ -144,7 +150,7 @@ pub fn stage(records: &Records, effect: Option<&Effect>, id: &str) -> Result<Sta
     let archives = resolver
         .archives
         .ok_or_else(|| "the client has no archives".to_owned())?;
-    stage_tree(archives, resolver.native, effect, number)
+    stage_tree_with(archives, resolver.native, effect, number, layouts_mode)
 }
 
 /// Every node of `root` but the root itself, each file once.
@@ -260,10 +266,13 @@ fn archives_files(tree: &Tree, wanted: impl Fn(&str) -> bool) -> Files {
 fn stage_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {
     let effect = crate::model3d::effect(records).ok();
     let stage = stage(records, effect.as_ref(), id)?;
+    Ok(stage_files_from_tree(records, tree, &stage))
+}
+
+/// Builds the [`Files`] summary, map link, and extra stage details from a resolved [`StageTree`].
+pub fn stage_files_from_tree(records: &Records, tree: &Tree, stage: &StageTree) -> Files {
     let mut out = tree_files(tree, &stage.tree);
-    let Ok(stage_no) = id.parse::<u32>() else {
-        return Ok(out);
-    };
+    let stage_no = stage.number;
     if let Some((_, map)) = super::stage_maps(records)
         .into_iter()
         .find(|(n, _)| *n == stage_no)
@@ -280,7 +289,7 @@ fn stage_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String
         &mut out.links,
     );
     out.recount();
-    Ok(out)
+    out
 }
 
 fn map_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {

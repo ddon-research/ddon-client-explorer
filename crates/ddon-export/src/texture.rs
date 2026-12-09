@@ -6,9 +6,11 @@
 //! [`decode_png`] is the codec a renderer that takes encoded images decodes a PNG with.
 
 mod format;
+mod gpu;
 mod import;
 
 pub use format::{ConvertError, Coverage, Extent, MtFormat, Pixels, Transform, codec};
+pub use gpu::{BcFormat, GpuTexture, decode_bc_to_rgba8};
 
 use ddon_client::Layout;
 use ddon_client::texture::{Image, Texture};
@@ -233,6 +235,20 @@ pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .map_err(|error| error.to_string())?;
     Ok(bytes.into_inner())
+}
+
+/// Extracts `texture` into a [`GpuTexture`] for direct GPU upload, choosing the first mip level
+/// fitting `max_side` when given.
+///
+/// # Errors
+///
+/// [`ConvertError`] where the texture does not read or decode.
+pub fn gpu_texture(
+    texture: &Texture,
+    layout: Layout,
+    max_side: Option<u32>,
+) -> Result<GpuTexture, ConvertError> {
+    gpu::extract_gpu_texture(image_of(texture)?, layout, max_side)
 }
 
 /// Raw interleaved 8-bit RGBA pixels of `width` by `height` encoded as a PNG file.

@@ -4,14 +4,15 @@
 
 use super::{Message, State};
 use crate::content::Records;
-use crate::model3d::{self, Mesh};
+use crate::model3d::Mesh;
 use crate::objects::{
     self, Catalogue, Files, Kind, build_enemy_mesh, build_entry_mesh, build_npc_mesh,
 };
 use crate::orbit::Orbit;
 use crate::pick::Choices;
-use crate::stage_scene::{self, Showing, StagePlan};
+use crate::stage_scene::{self, InstancedStage, Showing, StagePlan};
 use ddon_client::Layout;
+use ddon_client::index::StageTree;
 use ddon_export::{enemy, npc, stage::Layer};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 
 /// Minimum interval between intermediate `stage_scene::combine` runs while shown layers are
 /// still building.
-const STAGE_COMBINE_INTERVAL: Duration = Duration::from_millis(250);
+pub(super) const STAGE_COMBINE_INTERVAL: Duration = Duration::from_millis(250);
 
 /// What the 3D tab shows: the file selected, or the object chosen in the Objects pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,7 +59,7 @@ pub struct NpcPreview {
 
 /// Whether the stage camera follows automatic initial framing or stays under user control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum CameraControl {
+pub(super) enum CameraControl {
     /// No user camera action yet; late scroll-collision bounds may re-frame the stage.
     #[default]
     Auto,
@@ -68,7 +69,7 @@ enum CameraControl {
 
 /// Whether the stage's combined mesh matches the built files or needs a rebuild.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum CombineState {
+pub(super) enum CombineState {
     /// Combined mesh matches the built files and showing flags.
     #[default]
     Clean,
@@ -80,6 +81,8 @@ enum CombineState {
 
 /// A stage (or NPC/enemy preview) chosen, drawn in the 3D tab.
 pub struct StageView {
+    /// Stable identifier for this stage selection.
+    pub stage_id: u64,
     /// What it draws, each file's scene as it is built.
     pub plan: StagePlan,
     /// The layers and the layout shown.
@@ -88,22 +91,28 @@ pub struct StageView {
     pub layouts: Choices,
     /// The mesh of the places shown, once combined, or why there is none.
     pub mesh: Option<Result<Arc<Mesh>, String>>,
+    /// Instanced stage representation used by the GPU viewport (`None` for previews).
+    pub instanced: Option<Arc<InstancedStage>>,
+    /// Underlying stage dependency tree retained for on-demand layout loading.
+    pub(super) stage_tree: Option<StageTree>,
+    /// Whether deferred layouts are currently being resolved on a worker.
+    pub layouts_loading: bool,
     /// The camera the 3D tab looks at it through.
     pub orbit: Option<Orbit>,
     /// The place picked in the view, by its place in the plan's places.
     pub picked: Option<usize>,
     /// The layers whose files are asked for.
-    asked: BTreeSet<Layer>,
+    pub(super) asked: BTreeSet<Layer>,
     /// Whether a file was built, or the showing changed, since the mesh was combined.
-    combine: CombineState,
+    pub(super) combine: CombineState,
     /// Whether a job combines or builds the mesh.
-    combining: bool,
+    pub(super) combining: bool,
     /// When the last `combine_stage` job was dispatched.
-    last_combine: Option<Instant>,
+    pub(super) last_combine: Option<Instant>,
     /// Whether the camera framed the stage's ground, its scroll collision built.
-    grounded: bool,
+    pub(super) grounded: bool,
     /// Whether the user has manually moved or framed the camera.
-    camera_control: CameraControl,
+    pub(super) camera_control: CameraControl,
 }
 
 impl StageView {
@@ -281,20 +290,7 @@ impl State {
             return;
         }
         self.game.viewing = Viewing::Stage;
-        self.run(move |sender| {
-            let effect = model3d::effect(&records).ok();
-            match stage_scene::plan(&records, &tree, effect.as_ref(), &object.id) {
-                Ok((plan, _)) => {
-                    let enriched = objects::files(&records, &tree, &object);
-                    let _ = sender.send(Message::ObjectFiles(choice, enriched));
-                    let _ = sender.send(Message::StagePlanned(choice, Ok(Box::new(plan))));
-                }
-                Err(why) => {
-                    let _ = sender.send(Message::ObjectFiles(choice, Err(why.clone())));
-                    let _ = sender.send(Message::StagePlanned(choice, Err(why)));
-                }
-            }
-        });
+        self.choose_stage(&object, choice);
     }
 
     fn choose_npc(
@@ -574,33 +570,6 @@ impl State {
         }
     }
 
-    /// Shows the layer `layer` of the stage, or hides it.
-    pub fn show_layer(&mut self, layer: Layer, shown: bool) {
-        let Some(stage) = &mut self.game.stage else {
-            return;
-        };
-        if shown {
-            stage.showing.layers.insert(layer);
-        } else {
-            stage.showing.layers.remove(&layer);
-        }
-        stage.combine = CombineState::Immediate;
-        stage.picked = None;
-        self.build_layers();
-    }
-
-    /// Draws only the objects of the layout picked `at` (0 for every layout).
-    pub fn show_layout(&mut self, at: usize) {
-        let Some(stage) = &mut self.game.stage else {
-            return;
-        };
-        stage.showing.layout = at
-            .checked_sub(1)
-            .and_then(|layout| stage.plan.layouts.get(layout).cloned());
-        stage.combine = CombineState::Immediate;
-        stage.picked = None;
-    }
-
     /// Picks the place `at` of the stage's places.
     pub fn pick_place(&mut self, at: Option<usize>) {
         if let Some(stage) = &mut self.game.stage {
@@ -623,7 +592,17 @@ impl State {
             }
             Message::StagePlanned(choice, plan) => {
                 if choice == self.game.choice {
-                    self.planned(plan);
+                    self.planned_with(plan, None);
+                }
+            }
+            Message::StageTreePlanned(choice, result) => {
+                if choice == self.game.choice {
+                    self.planned_stage(result);
+                }
+            }
+            Message::StageLayoutsLoaded(choice, result) => {
+                if choice == self.game.choice {
+                    self.layouts_loaded(result);
                 }
             }
             Message::StageBuilt(choice, file, scene) => {
@@ -638,6 +617,11 @@ impl State {
                     } else if stage.combine == CombineState::Clean {
                         stage.combine = CombineState::Debounced;
                     }
+                }
+            }
+            Message::StageInstanced(choice, result) => {
+                if choice == self.game.choice {
+                    self.take_instanced_stage(result);
                 }
             }
             Message::StageMesh(choice, mesh) => {
@@ -666,49 +650,10 @@ impl State {
         None
     }
 
-    fn planned(&mut self, plan: Result<Box<StagePlan>, String>) {
-        let plan = match plan {
-            Ok(plan) => *plan,
-            Err(why) => {
-                self.game.stage_refused = Some(why);
-                return;
-            }
-        };
-        let (layouts, combine, combining) = match self.game.preview_kind {
-            PreviewKind::Stage => {
-                let mut labels = vec!["every layout".to_owned()];
-                labels.extend(plan.layouts.iter().cloned());
-                (Choices::new(labels), CombineState::Immediate, false)
-            }
-            PreviewKind::Npc | PreviewKind::Enemy | PreviewKind::Equipment => (
-                Choices::new(plan.layouts.clone()),
-                CombineState::Clean,
-                true,
-            ),
-        };
-        self.game.stage = Some(StageView {
-            plan,
-            showing: Showing::default(),
-            layouts,
-            mesh: None,
-            orbit: None,
-            picked: None,
-            asked: BTreeSet::new(),
-            combine,
-            combining,
-            last_combine: None,
-            grounded: false,
-            camera_control: CameraControl::Auto,
-        });
-        if self.game.preview_kind == PreviewKind::Stage {
-            self.build_layers();
-        }
-    }
-
     /// Builds the files of each layer shown whose files are not asked for yet, and the scroll
     /// collision's for the ground the camera frames, a layer at a time, each file sent as it
     /// is built.
-    fn build_layers(&mut self) {
+    pub(super) fn build_layers(&mut self) {
         let Some(records) = self.records.clone() else {
             return;
         };
@@ -740,41 +685,5 @@ impl State {
                 );
             });
         }
-    }
-
-    /// Combines the stage's mesh on a worker, where a file was built or the showing changed
-    /// since, and no job combines it already. While shown layers are still building,
-    /// intermediate combines are debounced so the GPU does not re-upload on every single file.
-    pub(super) fn combine_stage(&mut self) {
-        if self.game.preview_kind != PreviewKind::Stage {
-            return;
-        }
-        let choice = self.game.choice;
-        let Some(stage) = &mut self.game.stage else {
-            return;
-        };
-        if stage.combine == CombineState::Clean || stage.combining {
-            return;
-        }
-        if stage.combine == CombineState::Debounced
-            && !stage_scene::debounced_ready(
-                &stage.plan,
-                &stage.showing,
-                matches!(&stage.mesh, Some(Ok(_))),
-                stage.last_combine,
-                STAGE_COMBINE_INTERVAL,
-            )
-        {
-            return;
-        }
-        stage.combine = CombineState::Clean;
-        stage.combining = true;
-        stage.last_combine = Some(Instant::now());
-        let plan = stage.plan.clone();
-        let showing = stage.showing.clone();
-        self.run(move |sender| {
-            let mesh = stage_scene::combine(&plan, &showing).map(Arc::new);
-            let _ = sender.send(Message::StageMesh(choice, mesh));
-        });
     }
 }

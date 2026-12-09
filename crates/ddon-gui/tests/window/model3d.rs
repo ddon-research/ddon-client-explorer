@@ -487,7 +487,7 @@ fn ready<F: std::future::Future>(future: F) -> Option<F::Output> {
 /// The window's render state on the first adapter, as eframe makes it without a surface:
 /// one for every test, since a process's devices on one adapter are one device, and one
 /// test's dropping it loses it for the others.
-fn render_state() -> Option<&'static RenderState> {
+pub(super) fn render_state() -> Option<&'static RenderState> {
     static STATE: OnceLock<Option<RenderState>> = OnceLock::new();
     let state = STATE.get_or_init(opened_state).as_ref();
     if state.is_none() {
@@ -520,7 +520,7 @@ fn opened_state() -> Option<RenderState> {
 }
 
 /// The pixel at `at` of `texture`, read back from the device.
-fn pixel_of(state: &RenderState, texture: &wgpu::Texture, at: [u32; 2]) -> [u8; 4] {
+pub(super) fn pixel_of(state: &RenderState, texture: &wgpu::Texture, at: [u32; 2]) -> [u8; 4] {
     let row = (texture.width() * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let readback = state.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("readback"),
@@ -555,7 +555,7 @@ fn pixel_of(state: &RenderState, texture: &wgpu::Texture, at: [u32; 2]) -> [u8; 
 }
 
 /// A colour texture of the window's format and `size`.
-fn window_texture(state: &RenderState, size: [u32; 2]) -> wgpu::Texture {
+pub(super) fn window_texture(state: &RenderState, size: [u32; 2]) -> wgpu::Texture {
     state.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("window"),
         size: wgpu::Extent3d {

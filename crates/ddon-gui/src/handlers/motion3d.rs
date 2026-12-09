@@ -562,6 +562,7 @@ impl Scene3dState {
             draws: filtered_draws,
             materials: base.scene.materials.clone(),
             images: base.scene.images.clone(),
+            compressed_images: base.scene.compressed_images.clone(),
             notes: base.scene.notes.clone(),
         };
         let mesh = Arc::new(Mesh {

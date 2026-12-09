@@ -1,6 +1,9 @@
 //! Image mipmap planning, sampler slot deduplication, and 96-byte surface uniform packing.
 
-use crate::scene::{Alpha, Material, Sampler, Texture, UvTransform, Wrap, downsample_rgba};
+use crate::scene::{
+    Alpha, CompressedFormat, CompressedImage, Material, Sampler, Texture, UvTransform, Wrap,
+    downsample_rgba,
+};
 use std::collections::BTreeSet;
 
 /// Distinct sampler configurations (`3 wrap_u * 3 wrap_v * 2 filters`).
@@ -130,6 +133,98 @@ impl ImagePlan {
             height: image.height,
             mip_count,
             downsampled,
+        })
+    }
+}
+
+/// Upload parameters for one block-compressed mip level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompressedMipPlan {
+    /// Mip level index (`0..mip_count`).
+    pub level: u32,
+    /// Logical width in texels (`>= 1`).
+    pub width: u32,
+    /// Logical height in texels (`>= 1`).
+    pub height: u32,
+    /// Block columns (`ceil(width / 4)`).
+    pub blocks_x: u32,
+    /// Block rows (`ceil(height / 4)`).
+    pub blocks_y: u32,
+    /// Byte stride between block rows (`blocks_x * block_bytes`).
+    pub bytes_per_row: u32,
+    /// Block-aligned physical copy width (`blocks_x * 4`).
+    pub physical_width: u32,
+    /// Block-aligned physical copy height (`blocks_y * 4`).
+    pub physical_height: u32,
+}
+
+/// Validated compressed texture dimensions, target format, and mip upload layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompressedImagePlan {
+    /// Level 0 width in texels (multiple of 4).
+    pub width: u32,
+    /// Level 0 height in texels (multiple of 4).
+    pub height: u32,
+    /// Effective format matched to [`ImageKind`].
+    pub format: CompressedFormat,
+    /// Validated upload metadata per mip level.
+    pub mips: Vec<CompressedMipPlan>,
+}
+
+impl CompressedImagePlan {
+    /// Validates `image` against `max_texture_dimension_2d` and resolves its sRGB/linear format
+    /// from `kind`; returns `None` if dimensions are zero, not 4x4-aligned at level 0, exceed
+    /// `max_texture_dimension_2d`, have no mip levels, or if any mip buffer size mismatches.
+    #[must_use]
+    pub fn build(
+        image: &CompressedImage,
+        kind: ImageKind,
+        max_texture_dimension_2d: u32,
+    ) -> Option<Self> {
+        if image.width == 0
+            || image.height == 0
+            || !image.width.is_multiple_of(4)
+            || !image.height.is_multiple_of(4)
+            || image.width > max_texture_dimension_2d
+            || image.height > max_texture_dimension_2d
+            || image.mips.is_empty()
+        {
+            return None;
+        }
+        let max_mips = usize::try_from(image.width.max(image.height).ilog2() + 1).ok()?;
+        if image.mips.len() > max_mips {
+            return None;
+        }
+        let format = image.format.with_srgb(kind == ImageKind::ColorSrgb);
+        let block_bytes = format.block_bytes();
+        let mut mips = Vec::with_capacity(image.mips.len());
+        for (idx, bytes) in image.mips.iter().enumerate() {
+            let level = u32::try_from(idx).ok()?;
+            let width = (image.width >> level).max(1);
+            let height = (image.height >> level).max(1);
+            let blocks_x = width.div_ceil(4);
+            let blocks_y = height.div_ceil(4);
+            let bytes_per_row = blocks_x.checked_mul(block_bytes)?;
+            let expected = usize::try_from(bytes_per_row.checked_mul(blocks_y)?).ok()?;
+            if bytes.len() != expected {
+                return None;
+            }
+            mips.push(CompressedMipPlan {
+                level,
+                width,
+                height,
+                blocks_x,
+                blocks_y,
+                bytes_per_row,
+                physical_width: blocks_x.checked_mul(4)?,
+                physical_height: blocks_y.checked_mul(4)?,
+            });
+        }
+        Some(Self {
+            width: image.width,
+            height: image.height,
+            format,
+            mips,
         })
     }
 }

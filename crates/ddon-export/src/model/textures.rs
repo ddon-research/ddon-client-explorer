@@ -9,22 +9,33 @@
 use super::Source;
 use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
 use crate::gltf_builder::Builder;
-use crate::texture::Pixels;
-use crate::texture::encode_png;
+use crate::texture::{GpuTexture, Pixels, encode_png, gpu_texture};
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 use gltf::json::{Image, Index};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The PNG files written so far and the glTF images and textures made of them.
+/// How [`Images`] emits converted textures: PNG files for glTF export, or direct GPU
+/// textures for in-memory rendering.
+#[derive(Clone, Copy)]
+pub(super) enum TextureMode {
+    Png,
+    Gpu { max_side: Option<u32> },
+}
+
+/// The PNG files or direct GPU textures written so far and the glTF images and textures made of
+/// them.
 pub(super) struct Images {
     /// The glTF file's name, which each image's name starts with.
     name: String,
+    mode: TextureMode,
     /// Each texture path converted, with the file it was written to or why it was not, and
     /// where the lookup found it.
     converted: BTreeMap<String, Converted>,
-    /// The files, by name.
+    /// The PNG files, by name.
     files: BTreeMap<String, Vec<u8>>,
+    /// Direct GPU textures (`GpuTexture::Compressed` or `GpuTexture::Rgba8`), by name.
+    gpu_files: BTreeMap<String, GpuTexture>,
     /// The glTF texture made of each file.
     textures: BTreeMap<String, Index<gltf::json::Texture>>,
     /// Each image made from others, by what it was made of: its file.
@@ -33,10 +44,20 @@ pub(super) struct Images {
 
 impl Images {
     pub(super) fn new(name: &str) -> Self {
+        Self::with_mode(name, TextureMode::Png)
+    }
+
+    pub(super) fn new_gpu(name: &str, max_side: Option<u32>) -> Self {
+        Self::with_mode(name, TextureMode::Gpu { max_side })
+    }
+
+    fn with_mode(name: &str, mode: TextureMode) -> Self {
         Self {
             name: name.to_owned(),
+            mode,
             converted: BTreeMap::new(),
             files: BTreeMap::new(),
+            gpu_files: BTreeMap::new(),
             textures: BTreeMap::new(),
             made: BTreeMap::new(),
         }
@@ -58,20 +79,52 @@ impl Images {
         Ok(file)
     }
 
-    /// The PNG of texture `path`, converted once: its file name or why there is none, and
-    /// where the lookup found it.
+    /// The RGBA image `make` gives, stored as PNG in [`TextureMode::Png`] or directly as
+    /// [`GpuTexture::Rgba8`] in [`TextureMode::Gpu`].
+    pub(super) fn made_rgba(
+        &mut self,
+        key: &str,
+        stem: &str,
+        make: impl FnOnce() -> Result<image::RgbaImage, String>,
+    ) -> Result<String, String> {
+        if let Some(file) = self.made.get(key) {
+            return Ok(file.clone());
+        }
+        let image = make()?;
+        let file = match self.mode {
+            TextureMode::Png => self.add(stem, encode_png(&image)?),
+            TextureMode::Gpu { .. } => self.add_gpu(
+                stem,
+                GpuTexture::Rgba8 {
+                    width: image.width(),
+                    height: image.height(),
+                    srgb: true,
+                    pixels: image.into_raw(),
+                },
+            ),
+        };
+        self.made.insert(key.to_owned(), file.clone());
+        Ok(file)
+    }
+
+    /// The texture at `path`, converted once: its file name or why there is none, and where
+    /// the lookup found it.
     fn convert(&mut self, source: &Source<'_>, path: &str) -> Converted {
         if let Some(converted) = self.converted.get(path) {
             return converted.clone();
         }
         let lookup = (source.texture)(path);
-        let file = lookup
-            .bytes
-            .and_then(|bytes| encode_png(&rgba_of(&bytes, source)?))
-            .map(|bytes| {
-                let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
-                self.add(stem, bytes)
-            });
+        let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
+        let file = lookup.bytes.and_then(|bytes| match self.mode {
+            TextureMode::Png => {
+                let png = encode_png(&rgba_of(&bytes, source)?)?;
+                Ok(self.add(stem, png))
+            }
+            TextureMode::Gpu { max_side } => {
+                let gpu = gpu_of(&bytes, source, max_side)?;
+                Ok(self.add_gpu(stem, gpu))
+            }
+        });
         let converted = Converted {
             file,
             origin: lookup.origin,
@@ -80,16 +133,27 @@ impl Images {
         converted
     }
 
-    /// The PNG `bytes` as a file named after the glTF file and `stem`, numbered where the name
-    /// is taken: its file name.
-    pub(super) fn add(&mut self, stem: &str, bytes: Vec<u8>) -> String {
+    fn next_name(&self, stem: &str) -> String {
         let mut file = format!("{}.{stem}.png", self.name);
         let mut serial = 1;
-        while self.files.contains_key(&file) {
+        while self.files.contains_key(&file) || self.gpu_files.contains_key(&file) {
             file = format!("{}.{stem}.{serial}.png", self.name);
             serial += 1;
         }
+        file
+    }
+
+    /// The PNG `bytes` as a file named after the glTF file and `stem`, numbered where the name
+    /// is taken: its file name.
+    pub(super) fn add(&mut self, stem: &str, bytes: Vec<u8>) -> String {
+        let file = self.next_name(stem);
         self.files.insert(file.clone(), bytes);
+        file
+    }
+
+    fn add_gpu(&mut self, stem: &str, gpu: GpuTexture) -> String {
+        let file = self.next_name(stem);
+        self.gpu_files.insert(file.clone(), gpu);
         file
     }
 
@@ -130,6 +194,31 @@ impl Images {
             .filter(|(file, _)| named.contains(file))
             .collect()
     }
+
+    /// The direct GPU textures and fallback PNG files `named` holds.
+    pub(super) fn into_viewer(self, named: &BTreeSet<String>) -> ViewerImages {
+        let textures = self
+            .gpu_files
+            .into_iter()
+            .filter(|(file, _)| named.contains(file))
+            .collect();
+        let files = self
+            .files
+            .into_iter()
+            .filter(|(file, _)| named.contains(file))
+            .collect();
+        ViewerImages { textures, files }
+    }
+}
+
+pub(super) struct ViewerImages {
+    pub(super) textures: BTreeMap<String, GpuTexture>,
+    pub(super) files: Vec<(String, Vec<u8>)>,
+}
+
+fn gpu_of(bytes: &[u8], source: &Source<'_>, max_side: Option<u32>) -> Result<GpuTexture, String> {
+    let texture = Texture::read(bytes, source.layout).map_err(|error| error.to_string())?;
+    gpu_texture(&texture, source.layout, max_side).map_err(|error| error.to_string())
 }
 
 /// A texture converted: the PNG file it was written to or why it was not, and where the lookup

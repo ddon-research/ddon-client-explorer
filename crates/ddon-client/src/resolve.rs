@@ -241,11 +241,22 @@ impl Resolver<'_> {
     ) -> Node {
         let mut ancestors = Vec::new();
         let mut root = self.node(None, key, Need::Required, reading, &mut ancestors);
-        ancestors.push(key.clone());
-        self.children(&mut root, more, reading, &mut ancestors);
-        root.children
-            .sort_by(|a, b| (&a.edge, &a.key).cmp(&(&b.edge, &b.key)));
+        self.append_children(&mut root, more, reading);
         root
+    }
+
+    /// Appends `references` as child nodes onto `node` (omitting `WherePresent` entries found
+    /// nowhere) and sorts `node.children` by `(edge, key)`.
+    pub fn append_children(
+        &self,
+        node: &mut Node,
+        references: Vec<Reference>,
+        reading: &Reading<'_>,
+    ) {
+        let mut ancestors = vec![node.key.clone()];
+        self.children(node, references, reading, &mut ancestors);
+        node.children
+            .sort_by(|a, b| (&a.edge, &a.key).cmp(&(&b.edge, &b.key)));
     }
 
     /// `references`' nodes, each pushed to `node`'s children but one that applies only where

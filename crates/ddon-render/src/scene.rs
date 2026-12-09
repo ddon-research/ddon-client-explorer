@@ -5,6 +5,8 @@ mod build;
 
 use crate::camera::Bounds;
 use glam::Vec3;
+use std::fmt;
+use std::sync::Arc;
 
 /// A document and what it names by URI.
 pub struct Input<'a> {
@@ -14,6 +16,115 @@ pub struct Input<'a> {
     pub file: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
     /// An encoded image (PNG, JPEG) as RGBA, or why it does not decode.
     pub decode: &'a dyn Fn(&[u8]) -> Result<Image, String>,
+}
+
+/// Block-compressed texture format supported for direct GPU upload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CompressedFormat {
+    /// 4x4 BC1 blocks (8 bytes/block), linear.
+    Bc1Unorm,
+    /// 4x4 BC1 blocks (8 bytes/block), sRGB.
+    Bc1UnormSrgb,
+    /// 4x4 BC2 blocks (16 bytes/block), linear.
+    Bc2Unorm,
+    /// 4x4 BC2 blocks (16 bytes/block), sRGB.
+    Bc2UnormSrgb,
+    /// 4x4 BC3 blocks (16 bytes/block), linear.
+    Bc3Unorm,
+    /// 4x4 BC3 blocks (16 bytes/block), sRGB.
+    Bc3UnormSrgb,
+    /// 4x4 BC4 single-channel blocks (8 bytes/block), linear unsigned normalized.
+    Bc4Unorm,
+    /// 4x4 BC5 two-channel blocks (16 bytes/block), linear unsigned normalized.
+    Bc5Unorm,
+    /// 4x4 BC5 two-channel blocks (16 bytes/block), linear signed normalized.
+    Bc5Snorm,
+    /// 4x4 BC7 blocks (16 bytes/block), linear.
+    Bc7Unorm,
+    /// 4x4 BC7 blocks (16 bytes/block), sRGB.
+    Bc7UnormSrgb,
+}
+
+impl CompressedFormat {
+    /// Bytes per 4x4 texel block.
+    #[must_use]
+    pub const fn block_bytes(self) -> u32 {
+        match self {
+            Self::Bc1Unorm | Self::Bc1UnormSrgb | Self::Bc4Unorm => 8,
+            Self::Bc2Unorm
+            | Self::Bc2UnormSrgb
+            | Self::Bc3Unorm
+            | Self::Bc3UnormSrgb
+            | Self::Bc5Unorm
+            | Self::Bc5Snorm
+            | Self::Bc7Unorm
+            | Self::Bc7UnormSrgb => 16,
+        }
+    }
+
+    /// Returns the sRGB or linear variant of `self` when the format has one (`BC4`/`BC5` remain linear).
+    #[must_use]
+    pub const fn with_srgb(self, srgb: bool) -> Self {
+        match (self, srgb) {
+            (Self::Bc1Unorm | Self::Bc1UnormSrgb, true) => Self::Bc1UnormSrgb,
+            (Self::Bc1Unorm | Self::Bc1UnormSrgb, false) => Self::Bc1Unorm,
+            (Self::Bc2Unorm | Self::Bc2UnormSrgb, true) => Self::Bc2UnormSrgb,
+            (Self::Bc2Unorm | Self::Bc2UnormSrgb, false) => Self::Bc2Unorm,
+            (Self::Bc3Unorm | Self::Bc3UnormSrgb, true) => Self::Bc3UnormSrgb,
+            (Self::Bc3Unorm | Self::Bc3UnormSrgb, false) => Self::Bc3Unorm,
+            (Self::Bc7Unorm | Self::Bc7UnormSrgb, true) => Self::Bc7UnormSrgb,
+            (Self::Bc7Unorm | Self::Bc7UnormSrgb, false) => Self::Bc7Unorm,
+            (other, _) => other,
+        }
+    }
+}
+
+/// Software RGBA8 decoder fallback invoked when a device lacks `TEXTURE_COMPRESSION_BC`.
+pub type FallbackDecoder = Arc<dyn Fn() -> Result<Image, String> + Send + Sync>;
+
+/// Block-compressed texture mip chain (`4x4` texel blocks per mip level).
+#[derive(Clone)]
+pub struct CompressedImage {
+    pub width: u32,
+    pub height: u32,
+    pub format: CompressedFormat,
+    /// Tightly packed mip levels `0..mip_count` (at least level 0).
+    pub mips: Vec<Vec<u8>>,
+    /// Lazy RGBA8 software fallback invoked only when the device lacks `TEXTURE_COMPRESSION_BC`.
+    pub fallback: Option<FallbackDecoder>,
+}
+
+impl fmt::Debug for CompressedImage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CompressedImage")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("format", &self.format)
+            .field("mip_count", &self.mips.len())
+            .field("has_fallback", &self.fallback.is_some())
+            .finish()
+    }
+}
+
+impl PartialEq for CompressedImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.format == other.format
+            && self.mips == other.mips
+    }
+}
+
+/// Callback decoding an image by optional URI or embedded buffer bytes.
+pub type ImageDecoder<'a> =
+    dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, String> + 'a;
+
+/// Decoded image payload returned to [`Scene::read_decoded`].
+pub enum DecodedImage {
+    /// Uncompressed RGBA8 pixels.
+    Rgba8(Image),
+    /// Native block-compressed mip chain.
+    Compressed(CompressedImage),
 }
 
 /// An image of 8-bit sRGB red, green, blue and alpha, row by row from the top.
@@ -280,6 +391,8 @@ pub struct Scene {
     pub draws: Vec<Draw>,
     pub materials: Vec<Material>,
     pub images: Vec<Image>,
+    /// Optional block-compressed payloads parallel to [`Self::images`].
+    pub compressed_images: Vec<Option<CompressedImage>>,
     /// Each primitive, texture or image that is not drawn, and why.
     pub notes: Vec<String>,
 }
@@ -299,6 +412,16 @@ impl Scene {
     /// The scene of `input`'s document: its default scene, or else its first.
     pub fn read(input: &Input<'_>) -> Result<Self, SceneError> {
         build::read(input)
+    }
+
+    /// Reads a glTF document using `decode_image` per URI or embedded image, supporting direct
+    /// block-compressed [`CompressedImage`] payloads alongside RGBA8 [`Image`]s.
+    pub fn read_decoded(
+        document: &[u8],
+        file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        decode_image: &ImageDecoder<'_>,
+    ) -> Result<Self, SceneError> {
+        build::read_decoded(document, file, decode_image)
     }
 
     /// The box holding every vertex; `None` when nothing is drawn.

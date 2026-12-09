@@ -7,7 +7,7 @@ use crate::edit::IoNotice;
 use crate::export_io;
 use crate::objects::{File, Kind};
 use crate::pick;
-use crate::stage_scene;
+use crate::stage_scene::{self, StageLayoutsState};
 use crate::state::{Flat, Opening, State, Viewing};
 use crate::ui::Request;
 use ddon_export::stage::Layer;
@@ -464,8 +464,7 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
             }
         }
     });
-    let shown = stage.showing.layout.as_deref().unwrap_or("every layout");
-    let layout = pick::combo(ui, "Layout", shown, &stage.layouts);
+    let (layout, load_layouts) = stage_layouts_ui(stage, ui);
     ui.label(format!("completeness: {}", stage.plan.completeness));
     if !stage.plan.lines.is_empty() {
         egui::CollapsingHeader::new(format!(
@@ -500,10 +499,35 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     if let Some(at) = layout {
         state.show_layout(at);
     }
+    if load_layouts {
+        state.load_stage_layouts();
+    }
     if let Some(entry) = open {
         state.reveal(entry);
         state.select(entry);
     }
+}
+
+/// Layout filter combo box and on-demand deferred layout loading trigger.
+fn stage_layouts_ui(stage: &crate::state::StageView, ui: &mut Ui) -> (Option<usize>, bool) {
+    let shown = stage.showing.layout.as_deref().unwrap_or("every layout");
+    let layout = pick::combo(ui, "Layout", shown, &stage.layouts);
+    let mut load_layouts = false;
+    if let StageLayoutsState::Deferred { available } = stage.plan.layouts_state {
+        let loading = stage.layouts_loading;
+        ui.horizontal_wrapped(|ui| {
+            if loading {
+                ui.spinner();
+                ui.label(format!("Loading {available} object layouts..."));
+            } else if ui
+                .button(format!("Load object layouts ({available})"))
+                .clicked()
+            {
+                load_layouts = true;
+            }
+        });
+    }
+    (layout, load_layouts)
 }
 
 /// The place picked in the view: its name and layout record, and the files drawn at it; the

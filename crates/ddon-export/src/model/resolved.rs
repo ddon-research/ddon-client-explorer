@@ -8,7 +8,7 @@
 
 use super::materials::Applied;
 use super::sidecar::{Sidecar, TextureOrigin};
-use super::{Container, ExportError, Exported, Source};
+use super::{Container, ExportError, Exported, Source, ViewerExported};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, Reading, ResourceKey};
@@ -153,6 +153,33 @@ pub fn export(
         exported.sidecar.dependencies = lookups.tree(&exported.sidecar);
     }
     Ok(exported)
+}
+
+/// Exports `model` for in-memory GPU rendering, passing native BCn textures through without PNG
+/// encoding and capping selected mip dimensions to `max_texture_side` when given.
+///
+/// # Errors
+///
+/// Why the model could not be exported at all.
+pub fn export_viewer(
+    lookups: &Lookups<'_>,
+    model: &Model,
+    applied: &Applied<'_, '_>,
+    container: Container,
+    name: &str,
+    max_texture_side: Option<u32>,
+) -> Result<ViewerExported, ExportError> {
+    let references = lookups.references();
+    let materials = lookups.materials(&references);
+    let texture = |path: &str| lookups.texture(path);
+    let source = Source {
+        model,
+        layout: lookups.layout,
+        effect: lookups.effect,
+        materials: materials.as_ref(),
+        texture: &texture,
+    };
+    super::export::export_viewer(&source, applied, container, name, max_texture_side)
 }
 
 /// `node` marked with what the export found: a texture whose file did not convert, and the

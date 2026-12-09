@@ -299,6 +299,7 @@ fn reversed_z_resolves_close_distant_quads_and_orthographic_renders() {
         }],
         images: Vec::new(),
         notes: Vec::new(),
+        ..Scene::default()
     };
     let perspective = Camera {
         eye: Vec3::ZERO,
@@ -418,5 +419,79 @@ fn lazy_edges_buffer_is_deferred_until_edges_are_drawn_and_preserves_output() {
             .iter()
             .any(|pixel| pixel[0] > 200 && pixel[1] > 200),
         "wireframe edges must appear"
+    );
+}
+
+#[test]
+fn bcn_texture_falls_back_to_rgba8_when_device_lacks_bc_feature() {
+    use ddon_render::{
+        CompressedFormat, CompressedImage, Image, Sampler, Shading, Texture, UvTransform, Wrap,
+    };
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let Some(opened) = opened() else { return };
+    assert!(
+        !opened.renderer.supports_bc(),
+        "window_pass opens default device without TEXTURE_COMPRESSION_BC"
+    );
+    let fallback_called = Arc::new(AtomicBool::new(false));
+    let called_flag = Arc::clone(&fallback_called);
+    let scene = Scene {
+        draws: vec![quad_at(-2.0, 2.0, [1.0; 4])],
+        materials: vec![Material {
+            texture: Some(Texture {
+                image: 0,
+                sampler: Sampler {
+                    wrap_u: Wrap::Repeat,
+                    wrap_v: Wrap::Repeat,
+                    linear: true,
+                },
+                transform: UvTransform::IDENTITY,
+            }),
+            double_sided: true,
+            ..Material::default()
+        }],
+        images: vec![Image {
+            width: 4,
+            height: 4,
+            pixels: Vec::new(),
+        }],
+        compressed_images: vec![Some(CompressedImage {
+            width: 4,
+            height: 4,
+            format: CompressedFormat::Bc1UnormSrgb,
+            mips: vec![vec![0u8; 8]],
+            fallback: Some(Arc::new(move || {
+                called_flag.store(true, Ordering::SeqCst);
+                Ok(Image {
+                    width: 4,
+                    height: 4,
+                    pixels: [0, 255, 0, 255].repeat(16),
+                })
+            })),
+        })],
+        notes: Vec::new(),
+    };
+    let drawn = opened
+        .renderer
+        .draw(
+            &scene,
+            &View {
+                width: SIZE,
+                height: SIZE,
+                background: [0.0, 0.0, 1.0, 1.0],
+                look: Look {
+                    shading: Shading::Unlit,
+                    ..Look::default()
+                },
+            },
+        )
+        .expect("fallback renders");
+    assert!(fallback_called.load(Ordering::SeqCst));
+    let px = drawn.pixel(SIZE / 2, SIZE / 2).expect("center");
+    assert!(
+        px[1] > 220 && px[0] < 20 && px[2] < 20,
+        "green fallback: {px:?}"
     );
 }

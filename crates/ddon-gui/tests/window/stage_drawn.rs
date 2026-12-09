@@ -8,7 +8,7 @@ use ddon_client_fs::VersionList;
 use ddon_client_test::fixture::stage::{STAGE, STAGE_NAME};
 use ddon_export::stage::Layer;
 use ddon_gui::model3d::{Framing, Orbit};
-use ddon_gui::stage_scene::{self, Placed, Showing, StageFile, StagePlan};
+use ddon_gui::stage_scene::{self, Placed, Showing, StageFile, StageLayoutsState, StagePlan};
 use ddon_gui::state::Job;
 use ddon_gui::ui::Explorer;
 use ddon_render::glam::{Mat4, Vec2, Vec3};
@@ -24,7 +24,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// An image of `width` by `height` pixels, each pixel's channels `value`.
-fn image(width: u32, height: u32, value: u8) -> Image {
+pub(super) fn image(width: u32, height: u32, value: u8) -> Image {
     let pixels = usize::try_from(width * height * 4).expect("small");
     Image {
         width,
@@ -89,7 +89,7 @@ fn a_stage_s_images_are_halved_as_its_files_are_built() {
 }
 
 /// A scene of one triangle from `low` to `high`, textured with each of `images`.
-fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
+pub(super) fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
     let vertex = |position: [f32; 3]| Vertex {
         position,
         normal: [0.0, 1.0, 0.0],
@@ -128,10 +128,11 @@ fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
         materials,
         images,
         notes: Vec::new(),
+        ..Scene::default()
     })
 }
 
-fn file(layer: Layer, scene: Arc<Scene>) -> StageFile {
+pub(super) fn file(layer: Layer, scene: Arc<Scene>) -> StageFile {
     StageFile::with_scene(
         layer,
         ResourceKey::Path {
@@ -155,7 +156,7 @@ fn place(file: usize, layer: Layer) -> Placed {
 }
 
 /// A stage of `files`, each placed once.
-fn plan(files: Vec<StageFile>) -> StagePlan {
+pub(super) fn plan(files: Vec<StageFile>) -> StagePlan {
     let placed = files
         .iter()
         .enumerate()
@@ -167,6 +168,7 @@ fn plan(files: Vec<StageFile>) -> StagePlan {
         files,
         placed,
         layouts: Vec::new(),
+        layouts_state: StageLayoutsState::Loaded,
         lines: Vec::new(),
         completeness: String::new(),
     }
@@ -299,6 +301,7 @@ fn ray_picking_picks_interior_prop_inside_enclosing_outer_room() {
         materials: vec![Material::default()],
         images: Vec::new(),
         notes: Vec::new(),
+        ..Scene::default()
     });
     let prop = quad_scene([
         [-1.0, -1.0, 0.0],
@@ -707,30 +710,4 @@ fn late_scroll_collision_respects_user_camera_control(#[case] user_moves: bool) 
             "auto camera still frames ground when user has not moved it"
         );
     }
-}
-
-#[test]
-fn cached_image_hashes_deduplicate_across_combines_and_fallback_handles_direct_mutation() {
-    let shared = image(2, 2, 7);
-    let mut stage = plan(vec![
-        file(
-            Layer::Scenery,
-            textured(0.0, 1.0, vec![shared.clone(), image(2, 2, 8)]),
-        ),
-        file(
-            Layer::Objects,
-            textured(0.0, 1.0, vec![image(2, 2, 9), shared]),
-        ),
-    ]);
-    let first = stage_scene::combine(&stage, &Showing::default()).expect("first");
-    assert_eq!(first.scene.images.len(), 3);
-    assert!(first.summary.contains("3 images (1 shared)"));
-    stage.files[1].built = Some(Ok(textured(
-        0.0,
-        1.0,
-        vec![image(2, 2, 10), image(2, 2, 8)],
-    )));
-    let second = stage_scene::combine(&stage, &Showing::default()).expect("second");
-    assert_eq!(second.scene.images.len(), 3);
-    assert!(second.summary.contains("3 images (1 shared)"));
 }

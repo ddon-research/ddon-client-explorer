@@ -29,6 +29,7 @@ mod picture;
 mod reads;
 mod sound;
 mod stage_drawn;
+mod stage_instanced;
 mod steer;
 mod tabs;
 mod translation;

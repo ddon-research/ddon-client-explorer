@@ -1,7 +1,8 @@
 //! A glTF document's default scene walked into draws, materials and images.
 
 use super::{
-    Alpha, Draw, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex, Wrap,
+    Alpha, DecodedImage, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture,
+    UvTransform, Vertex, Wrap,
 };
 use glam::{Mat3, Mat4, Vec3};
 use gltf::Gltf;
@@ -12,10 +13,12 @@ use std::collections::BTreeMap;
 /// The document's buffers, by index.
 struct Buffers(Vec<Vec<u8>>);
 
+type ImageDecodeFn<'a> = &'a dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, String>;
+
 /// The scene being built, and the document's materials and images already converted, by their
 /// index in the document.
 struct Builder<'a> {
-    input: &'a Input<'a>,
+    decode_image: ImageDecodeFn<'a>,
     buffers: &'a Buffers,
     scene: Scene,
     materials: BTreeMap<Option<usize>, usize>,
@@ -23,11 +26,30 @@ struct Builder<'a> {
 }
 
 pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
-    let mut gltf = Gltf::from_slice(input.document)
-        .map_err(|error| SceneError::Document(error.to_string()))?;
-    let buffers = buffers(&gltf.document, gltf.blob.take(), input)?;
+    let decode = |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, String> {
+        let decoded = match (uri, embedded) {
+            (Some(uri), _) => {
+                let bytes = (input.file)(uri)?;
+                (input.decode)(&bytes)?
+            }
+            (None, Some(bytes)) => (input.decode)(bytes)?,
+            (None, None) => return Err("the image has neither URI nor buffer view".to_owned()),
+        };
+        Ok(DecodedImage::Rgba8(decoded))
+    };
+    read_decoded(input.document, input.file, &decode)
+}
+
+pub(super) fn read_decoded(
+    document: &[u8],
+    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    decode_image: ImageDecodeFn<'_>,
+) -> Result<Scene, SceneError> {
+    let mut gltf =
+        Gltf::from_slice(document).map_err(|error| SceneError::Document(error.to_string()))?;
+    let buffers = buffers(&gltf.document, gltf.blob.take(), file)?;
     let mut builder = Builder {
-        input,
+        decode_image,
         buffers: &buffers,
         scene: Scene::default(),
         materials: BTreeMap::new(),
@@ -54,7 +76,7 @@ pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
 fn buffers(
     document: &gltf::Document,
     mut blob: Option<Vec<u8>>,
-    input: &Input<'_>,
+    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Buffers, SceneError> {
     document
         .buffers()
@@ -66,7 +88,7 @@ fn buffers(
                     reason: "the document has no binary chunk".to_owned(),
                 })?,
                 gltf::buffer::Source::Uri(uri) => {
-                    (input.file)(uri).map_err(|reason| SceneError::Buffer { index, reason })?
+                    file(uri).map_err(|reason| SceneError::Buffer { index, reason })?
                 }
             };
             if bytes.len() < buffer.length() {
@@ -254,12 +276,35 @@ impl Builder<'_> {
         if let Some(index) = self.images.get(&image.index()) {
             return *index;
         }
-        let decoded = self
-            .encoded(image)
-            .and_then(|bytes| (self.input.decode)(&bytes));
+        let decoded = match image.source() {
+            gltf::image::Source::Uri { uri, .. } => (self.decode_image)(Some(uri), None),
+            gltf::image::Source::View { view, .. } => {
+                let bytes = self
+                    .buffers
+                    .0
+                    .get(view.buffer().index())
+                    .ok_or_else(|| "its buffer is missing".to_owned())
+                    .and_then(|buffer| {
+                        buffer
+                            .get(view.offset()..view.offset() + view.length())
+                            .ok_or_else(|| "its buffer view is past its buffer".to_owned())
+                    });
+                bytes.and_then(|slice| (self.decode_image)(None, Some(slice)))
+            }
+        };
         let index = match decoded {
-            Ok(decoded) => {
-                self.scene.images.push(decoded);
+            Ok(DecodedImage::Rgba8(rgba)) => {
+                self.scene.images.push(rgba);
+                self.scene.compressed_images.push(None);
+                Some(self.scene.images.len() - 1)
+            }
+            Ok(DecodedImage::Compressed(comp)) => {
+                self.scene.images.push(Image {
+                    width: comp.width,
+                    height: comp.height,
+                    pixels: Vec::new(),
+                });
+                self.scene.compressed_images.push(Some(comp));
                 Some(self.scene.images.len() - 1)
             }
             Err(why) => {
@@ -271,24 +316,6 @@ impl Builder<'_> {
         };
         self.images.insert(image.index(), index);
         index
-    }
-
-    /// The image's encoded bytes, from its buffer view or the file its URI names.
-    fn encoded(&self, image: &gltf::Image<'_>) -> Result<Vec<u8>, String> {
-        match image.source() {
-            gltf::image::Source::Uri { uri, .. } => (self.input.file)(uri),
-            gltf::image::Source::View { view, .. } => {
-                let buffer = self
-                    .buffers
-                    .0
-                    .get(view.buffer().index())
-                    .ok_or("its buffer is missing")?;
-                buffer
-                    .get(view.offset()..view.offset() + view.length())
-                    .map(<[u8]>::to_vec)
-                    .ok_or_else(|| "its buffer view is past its buffer".to_owned())
-            }
-        }
     }
 }
 

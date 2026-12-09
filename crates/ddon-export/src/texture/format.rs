@@ -409,18 +409,18 @@ pub struct Pixels {
 }
 
 /// Validated dimensions, format and total unpadded byte count of an [`Image`].
-struct ImageSpec {
-    format: MtFormat,
-    width: u32,
-    height: u32,
-    depth: u32,
+pub(super) struct ImageSpec {
+    pub(super) format: MtFormat,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) depth: u32,
     layers: u32,
-    mipmaps: u32,
+    pub(super) mipmaps: u32,
     total_unpadded: usize,
 }
 
 impl ImageSpec {
-    fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
+    pub(super) fn of(texture: &Image, layout: Layout) -> Result<Self, ConvertError> {
         let header = &texture.header;
         let format = MtFormat::of_header(header, layout)?;
         let width = u32::from(header.width);
@@ -458,7 +458,7 @@ impl ImageSpec {
 }
 
 /// The maximum mipmap count an extent `(width, height, depth)` allows.
-const fn max_mipmap_count(width: u32, height: u32, depth: u32) -> u32 {
+pub(super) const fn max_mipmap_count(width: u32, height: u32, depth: u32) -> u32 {
     let max_dim = if width >= height && width >= depth {
         width
     } else if height >= depth {
@@ -470,7 +470,11 @@ const fn max_mipmap_count(width: u32, height: u32, depth: u32) -> u32 {
 }
 
 /// Unpads the first 2D depth slice of `subresource`, borrowing when unpadded and 2D.
-fn unpadded_2d_slice<'a>(level: &Level, depth: usize, subresource: &'a [u8]) -> Cow<'a, [u8]> {
+pub(super) fn unpadded_2d_slice<'a>(
+    level: &Level,
+    depth: usize,
+    subresource: &'a [u8],
+) -> Cow<'a, [u8]> {
     if level.row == level.pitch && depth == 1 {
         return Cow::Borrowed(subresource);
     }

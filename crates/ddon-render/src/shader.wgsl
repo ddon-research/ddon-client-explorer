@@ -40,6 +40,13 @@ struct VertexIn {
     @location(4) color: vec4<f32>,
 }
 
+struct InstanceIn {
+    @location(5) model_0: vec4<f32>,
+    @location(6) model_1: vec4<f32>,
+    @location(7) model_2: vec4<f32>,
+    @location(8) model_3: vec4<f32>,
+}
+
 struct VertexOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world_pos: vec3<f32>,
@@ -50,12 +57,26 @@ struct VertexOut {
 }
 
 @vertex
-fn vs_main(in: VertexIn) -> VertexOut {
+fn vs_main(in: VertexIn, inst: InstanceIn) -> VertexOut {
     var out: VertexOut;
-    out.world_pos = in.position;
-    out.clip = frame.view_projection * vec4<f32>(in.position, 1.0);
-    out.normal = in.normal;
-    out.tangent = in.tangent;
+    let model = mat4x4<f32>(inst.model_0, inst.model_1, inst.model_2, inst.model_3);
+    let world_pos = (model * vec4<f32>(in.position, 1.0)).xyz;
+    out.world_pos = world_pos;
+    out.clip = frame.view_projection * vec4<f32>(world_pos, 1.0);
+    let linear = mat3x3<f32>(inst.model_0.xyz, inst.model_1.xyz, inst.model_2.xyz);
+    let c0 = cross(linear[1], linear[2]);
+    let c1 = cross(linear[2], linear[0]);
+    let c2 = cross(linear[0], linear[1]);
+    let det = dot(linear[0], c0);
+    let det_sign = select(1.0, -1.0, det < 0.0);
+    let adj_t = mat3x3<f32>(c0, c1, c2) * det_sign;
+    let n_raw = adj_t * in.normal;
+    let n_len = length(n_raw);
+    out.normal = select(in.normal, n_raw / n_len, n_len > 1.0e-20);
+    let t_raw = linear * in.tangent.xyz;
+    let t_len = length(t_raw);
+    let t_dir = select(vec3<f32>(1.0, 0.0, 0.0), t_raw / t_len, t_len > 1.0e-20);
+    out.tangent = vec4<f32>(t_dir, in.tangent.w * det_sign);
     let uv = vec3<f32>(in.uv, 1.0);
     out.uv = vec2<f32>(dot(surface.uv_u.xyz, uv), dot(surface.uv_v.xyz, uv));
     out.color = in.color;

@@ -24,14 +24,16 @@ pub mod plan;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod scene;
 
-pub use camera::{Bounds, Camera, Projection};
+pub use camera::{Bounds, Camera, Frustum, Projection};
 pub use glam;
 pub use gpu::{
-    Blit, Fill, Look, Renderer, Shading, ShadowProxies, Shot, Target, Unavailable, Uploaded, View,
+    Blit, Fill, InstanceBuffer, Look, Renderer, Shading, ShadowProxies, Shot, Target, TextureCache,
+    Unavailable, Uploaded, View,
 };
+pub use plan::InstanceInput;
 pub use scene::{
-    Alpha, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex,
-    Wrap,
+    Alpha, CompressedFormat, CompressedImage, DecodedImage, Draw, FallbackDecoder, Image,
+    ImageDecoder, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex, Wrap,
 };
 
 /// Why a scene could not be drawn.
