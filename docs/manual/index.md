@@ -21,7 +21,7 @@ Not every kind of file can be edited value by value. [Check which classes can be
 ## The parts of this manual
 
 - **Tutorial:** [Your first edit](tutorials/first-edit.md) takes you from an installed client to a changed value inside the game's archives.
-- **How-to guides:** [export a model to glTF](how-to/export-a-model.md), [replace a sound](how-to/replace-a-sound.md), and [check which classes can be edited](how-to/check-editable-classes.md).
+- **How-to guides:** [export a model to glTF](how-to/export-a-model.md), [export and import a texture](how-to/export-a-texture.md), [export and import a font](how-to/export-a-font.md), [export and import a motion](how-to/export-a-motion.md), [export and import a stage](how-to/export-a-stage.md), [replace a sound](how-to/replace-a-sound.md), and [check which classes can be edited](how-to/check-editable-classes.md).
 - **Reference:** [the commands](reference/commands.md) and [the window](reference/window.md).
 
 What a file of a given kind holds, and what its values mean in the game, is explained on the [client data site](https://ddon-research.github.io/ddon-data-s2/); its [resource classes](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/) list every kind of file.
