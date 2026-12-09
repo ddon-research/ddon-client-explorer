@@ -16,16 +16,18 @@ nav = [
   { "Home" = "index.md" },
   { "User manual" = [
     { "About the manual" = "manual/index.md" },
-    { "Tutorial" = [
-      { "Your first edit" = "manual/tutorials/first-edit.md" },
-    ] },
+    { "Your first edit (tutorial)" = "manual/tutorials/first-edit.md" },
     { "How-to guides" = [
       { "Export a model to glTF" = "manual/how-to/export-a-model.md" },
       { "Export and import a texture" = "manual/how-to/export-a-texture.md" },
       { "Export and import a font" = "manual/how-to/export-a-font.md" },
       { "Export and import a motion" = "manual/how-to/export-a-motion.md" },
+      { "Export a camera or collision to glTF" = "manual/how-to/export-camera-and-collision.md" },
       { "Export and import a stage" = "manual/how-to/export-a-stage.md" },
+      { "Export an NPC or enemy to glTF" = "manual/how-to/export-an-npc-or-enemy.md" },
       { "Replace a sound" = "manual/how-to/replace-a-sound.md" },
+      { "Inspect and render a GUI screen" = "manual/how-to/inspect-and-render-a-screen.md" },
+      { "Inspect and translate shaders" = "manual/how-to/inspect-and-translate-shaders.md" },
       { "Check which classes can be edited" = "manual/how-to/check-editable-classes.md" },
     ] },
     { "Reference" = [
@@ -35,9 +37,7 @@ nav = [
   ] },
   { "Developer guide" = [
     { "About the developer guide" = "developers/index.md" },
-    { "Tutorial" = [
-      { "A first program with ddon-client" = "developers/tutorials/first-program.md" },
-    ] },
+    { "A first program with ddon-client (tutorial)" = "developers/tutorials/first-program.md" },
     { "How-to guides" = [
       { "Export the catalogue and names for a server" = "developers/how-to/server-catalogue.md" },
       { "Add a typed field and prove its round trip" = "developers/how-to/add-a-typed-field.md" },
@@ -48,6 +48,7 @@ nav = [
       { "Context and scope" = "developers/architecture/context.md" },
       { "Building blocks" = "developers/architecture/building-blocks.md" },
       { "Runtime: an edit and its write-back" = "developers/architecture/runtime-edit.md" },
+      { "Runtime: an export and its resolution" = "developers/architecture/runtime-export.md" },
       { "Runtime: the catalogue for a server" = "developers/architecture/runtime-catalogue.md" },
       { "Deployment" = "developers/architecture/deployment.md" },
       { "Cross-cutting concepts" = "developers/architecture/concepts.md" },

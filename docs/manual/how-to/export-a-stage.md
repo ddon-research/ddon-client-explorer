@@ -38,4 +38,4 @@ ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" --ou
 ddon-client-explorer mod check work\mod work\built --client "$env:DDON_CLIENT_DIR\rom"
 ```
 
-`mod build` writes the changed archives into `work\built`, and `mod check` verifies every edited entry and confirms every unchanged entry matches the client's byte for byte. [The commands](../reference/commands.md#models-scenes-and-animation) list all options of `stage deps`, `stage export` and `stage import`.
+`mod build` writes the changed archives into `work\built`, and `mod check` verifies every edited entry and confirms every unchanged entry matches the client's byte for byte. You can also inspect a stage and export it directly with **Export Stage glTF…** in [the window's Objects pane](../reference/window.md#game-objects). [The commands](../reference/commands.md#models-scenes-and-animation) list all options of `stage deps`, `stage export` and `stage import`.

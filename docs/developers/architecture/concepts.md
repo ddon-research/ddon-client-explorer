@@ -27,11 +27,11 @@ A round trip is checked byte for byte, never by a looser comparison, and a check
 - the [conformance](#conformance) rows read named client files and compare;
 - `verify` reads, writes back and compares every known file and archive of the client, and with `--entries` every archive entry by its class; each class is reported as `load-deep` (read into its model) or `carried` (kept whole as bytes).
 
-An interchange format that loses precision (a mesh's positions, a motion's rotations, a texture's texels) is checked with a stated tolerance instead, by `mod check`; where the interchange file still holds the original's values, the import writes the original's bytes.
+An interchange format that loses precision (a mesh's positions, a motion's or camera list's rotations and translations, a texture's texels) is checked with a stated tolerance instead, by `mod check`; where the interchange file still holds the original's values, the import writes the original's bytes.
 
 ## The edit ledger
 
-A class can read and write back every file before every value in it can be edited. The [edit ledger](../../reference/glossary.md#edit-ledger) says how far each class is: it walks each class's document schema, finds each field that holds bytes, and reads its kind from the schema's `x-edit` keyword. A class is [editable](../../reference/glossary.md#editable-class) when each of its byte fields is a [payload](../../reference/glossary.md#payload) or derived. `fields --edits` prints it; [its reference](../reference/edit-ledger.md) lists the kinds.
+A class can read and write back every file before every value in it can be edited. The [edit ledger](../../reference/glossary.md#edit-ledger) says how far each class is: it walks each class's document schema, finds each field that holds bytes, and reads its kind from the schema's `x-edit` keyword. A class is [editable](../../reference/glossary.md#editable-class) when each of its byte fields is a [payload](../../reference/glossary.md#payload) or derived. All 297 classes in the schema are editable (276 directly and 21 by files), with zero opaque classes. `fields --edits` prints it; [its reference](../reference/edit-ledger.md) lists the kinds.
 
 ## Conformance
 

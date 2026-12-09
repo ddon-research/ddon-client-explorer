@@ -50,6 +50,8 @@ A size, a count or a padding the writer computes is not a field the document hol
 
 ## 4. Prove the round trip
 
+Every layout change is proved at three levels, from synthetic unit fixtures to the whole client:
+
 - **A unit row:** in the crate's `tests/it/`, a row of the class's `rstest` table that writes a synthetic file with the schema, reads it, writes it back and compares the bytes, and one row per refused shape. No game file is committed.
 - **A conformance row:** a row of `tests/conformance` over one named client file, or a stated sample, that reads it, writes it back and compares byte for byte; it reports *unavailable* without a client folder. Run it with `cargo xtask conformance <family>`.
 - **The whole client:** `ddon-client-explorer verify <rom> --entries` reads, writes back and compares every file of every class; it is part of the [milestone run](../../reference/glossary.md#milestone-run).

@@ -22,6 +22,8 @@ ddon-client-explorer texture work\files\<archive>\<entry>.tex --to dds --out wor
 
 ### Formats, channels and mip levels
 
+Each client texture format needs its own channel mapping and encoding rule when converted to PNG or DDS:
+
 - **Channel transforms:** when writing PNGs, the explorer applies the channel transform that MT's own formats need (`BCX_YCCA` and `BCX_YCCA_SRGB` convert YCbCr to RGB, `BCX_NM2` rebuilds Z from X and Y, and `BCX_GRAYSCALE` expands green to RGB). DDS keeps the stored blocks unchanged.
 - **Font coverage pages:** for a `BCX_YCCA` font page, pass `--coverage alpha` on both `--to png` and `--from png` to edit the page as white with its stored alpha rather than YCbCr colours; importing writes neutral chroma and full luma back.
 - **Mip levels:** importing from PNG replaces mip level 0 at the original width, height and layer count, generates the remaining mip levels, and encodes every level to the original texture's format.
@@ -49,4 +51,4 @@ A DDS import takes the width, height, depth and mip level count from the DDS fil
 
 For a PC-layout PNG texture using default colour coverage (`--coverage colour`), you can name the edited PNG directly as the `document` of a [mod's](../../reference/glossary.md#mod) [manifest](../../reference/glossary.md#manifest) and run `mod build` and `mod check`, as [your first edit](../tutorials/first-edit.md#5-write-the-mods-manifest-and-build-the-archive) shows. `mod check` verifies that every texel lies within 32 of 255 of your PNG (`--texel-tolerance`).
 
-For a DDS import or a `--coverage alpha` font page, put the `.tex` file written by `texture --from` into the archive with `replace` or `pack`, as [Replace a sound](replace-a-sound.md#4-put-it-into-the-archive) shows. [The commands](../reference/commands.md#textures-fonts-and-sounds) list all options of `texture`.
+For a DDS import or a `--coverage alpha` font page, put the `.tex` file written by `texture --from` into the archive with `replace` or `pack`, as [Replace a sound](replace-a-sound.md#4-put-it-into-the-archive) shows. In [the window](../../manual/reference/window.md#the-panes), the **2D** pane offers **Export PNG…**, **Export DDS…** and **Import PNG / DDS…** directly. [The commands](../reference/commands.md#textures-fonts-and-sounds) list all options of `texture`.

@@ -1,6 +1,6 @@
 # Introduction and goals
 
-These pages describe the explorer's architecture after arc42's sections: this page holds its goals, its constraints and its solution strategy; the next pages its [context](context.md), its [building blocks](building-blocks.md), two runtime views ([an edit](runtime-edit.md), [the catalogue](runtime-catalogue.md)), its [deployment](deployment.md), its [cross-cutting concepts](concepts.md), its [decisions](decisions.md), its [quality requirements](quality.md) and its [risks and technical debt](risks.md).
+These pages describe the explorer's architecture after arc42's sections: this page holds its goals, its constraints and its solution strategy; the next pages its [context](context.md), its [building blocks](building-blocks.md), three runtime views ([an edit](runtime-edit.md), [an export and its resolution](runtime-export.md), [the catalogue](runtime-catalogue.md)), its [deployment](deployment.md), its [cross-cutting concepts](concepts.md), its [decisions](decisions.md), its [quality requirements](quality.md) and its [risks and technical debt](risks.md).
 
 ## Requirements
 
@@ -18,6 +18,8 @@ The explorer reads and writes every file of the season 2 client of Dragon's Dogm
 [Quality requirements](quality.md) makes each goal concrete as scenarios, each with the check that holds it; [risks and technical debt](risks.md) lists where the explorer still falls short of them.
 
 ## Constraints
+
+These workspace rules bind every crate and tool in the repository:
 
 - Rust, Windows first: every check runs in Git Bash or PowerShell, with no WSL.
 - No game file is part of the repository: the tests write synthetic files with the schema, and the [conformance](../../reference/glossary.md#conformance) tests read a client folder named at run time.

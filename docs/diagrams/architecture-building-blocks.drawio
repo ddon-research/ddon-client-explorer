@@ -83,8 +83,50 @@
         <mxCell id="d15" value="" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="sapi" target="derive">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
+        <mxCell id="d16" value="" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="cli" target="client">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="80" y="20"/>
+              <mxPoint x="80" y="300"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d17" value="" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="gui" target="client">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="620" y="15"/>
+              <mxPoint x="620" y="295"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d18" value="" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="gui" target="capi">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="645" y="20"/>
+              <mxPoint x="645" y="360"/>
+              <mxPoint x="620" y="360"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d19" value="" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="gui" target="schema">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="685" y="25"/>
+              <mxPoint x="685" y="440"/>
+              <mxPoint x="370" y="440"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d20" value="" style="endArrow=block;endFill=1;html=1;fontSize=10;labelBackgroundColor=default;edgeStyle=orthogonalEdgeStyle;rounded=1;" edge="1" parent="1" source="gui" target="sapi">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="705" y="30"/>
+              <mxPoint x="705" y="490"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
         <mxCell id="legend" value="Legend" style="swimlane;startSize=24;html=1;fontSize=11;fillColor=none;swimlaneFillColor=default;" vertex="1" parent="1">
-          <mxGeometry x="720" y="0" width="230" height="150" as="geometry"/>
+          <mxGeometry x="735" y="0" width="230" height="150" as="geometry"/>
         </mxCell>
         <mxCell id="legend-application" value="application (not published)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="legend">
           <mxGeometry x="10" y="30" width="210" height="24" as="geometry"/>

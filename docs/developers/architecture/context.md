@@ -12,7 +12,7 @@ The figure shows the explorer in the middle and its neighbours around it. A soli
 | --- | --- |
 | A player or modder | Commands and the window's selections in; listings, reports and exported files out. The [user manual](../../manual/index.md) is theirs. |
 | A developer | Their program links the library crates: `ddon-client` for the storage and the schema, `ddon-export` for the exports, `ddon-client-fs` for a folder on disk. |
-| The [client folder](../../reference/glossary.md#client-folder) | Read only: the archives under `rom` and the loose files beside them, and `dlinfo/versionlist` for the [client build](../../reference/glossary.md#client-build). The explorer writes new archives elsewhere, never into it. |
+| The [client folder](../../reference/glossary.md#client-folder) | Read only: the archives under `rom` (and, when `nativePC` is opened, archives outside `rom` such as `sa/DX9/*.arc` and loose native files), and `dlinfo/versionlist` for the [client build](../../reference/glossary.md#client-build). The explorer writes new archives elsewhere, never into it. |
 | Exports | Documents (JSON, YAML), glTF scenes, PNG and DDS pictures, WAV and FLAC sounds, BMFont fonts, each with its [sidecar](../../reference/glossary.md#sidecar) where the format has no place for something; each imports back to the client's form. |
 | Editors | Blender, image and audio editors, a text editor: they edit the exports, and the explorer names the export options an editor must keep (Blender's glTF attributes, tangents and bone influences; a 30-frame scene rate for motions). |
 | A game server | Takes the [catalogue](../../reference/glossary.md#catalogue) and the [names table](../../reference/glossary.md#names-table), or reads them in its own process through `ddon-client`. |

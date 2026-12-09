@@ -1,105 +1,103 @@
 # The window
 
-`ddon-client-explorer-gui` is a window over a [client folder](../../reference/glossary.md#client-folder) or one [archive](../../reference/glossary.md#archive): a tree of the files on the left, and panes that show the selected file in each way that suits its kind. It reads the client and never writes into it; to change a file, use the [commands](commands.md).
+`ddon-client-explorer-gui` is a window over a [client folder](../../reference/glossary.md#client-folder) or one [archive](../../reference/glossary.md#archive): a tree and object catalogue on the left, and docked panes on the right that inspect, draw, play and edit each selected record. It opens the client read-only and stages edits in memory: you can export individual assets, write an out-of-place [mod](../../reference/glossary.md#mod) folder (`Save Mod…`) or verified patched archives (`Build Modded Archives…`), or overwrite a single archive through the guarded `Replace in Archive…` confirmation modal.
 
-## Opening a client
+## Menu bar, toolbar and opening a client
 
-The top bar holds four buttons:
+The top of the window holds a menu bar above a toolbar:
 
-| Button | What it does |
+| Menu | What it holds |
 | --- | --- |
-| **Open client folder** | Picks a client folder and lists every archive's files. The first time, the explorer reads each archive's table; it keeps them in a cache file, so the next opening rereads only the archives that changed. |
-| **Open archive** | Picks one `.arc` file and shows its files alone. |
-| **Open translation** | Picks a translation table (a CSV of the game's Japanese text and its English), whose names then appear beside the game's own. |
-| **Command palette** | Opens the palette (below). |
+| **File** | **Open client folder…**, **Open archive…**, **Open translation…**, **Recent clients** (the last ten opened paths, with **Clear recent clients**), **Rescan client folder**, **Save Mod…**, and **Build Modded Archives…**. |
+| **Export** | All 16 export actions (raw bytes, JSON/YAML documents, PNG/DDS textures, BMFont + PNG pages, screen PNG, glTF/GLB + sidecar, 3D screenshot PNG, WAV/FLAC sound, HLSL/WGSL shaders, `names.tsv`, `catalogue.tsv`) and 5 import actions (JSON/YAML document, PNG/DDS texture, BMFont, glTF + sidecar, WAV/FLAC/OGG sound), enabled when the selection supports them. |
+| **View** | **Theme** (`System`, `Dark`, `Light`), **UI scale** (`75%`, `100%`, `125%`, `150%`), **Graphics backend (next launch)** (`Auto`, `DX12`, `Vulkan`), and **Reset layout**. |
+| **Help** | **Keyboard shortcuts**, opening a reference sheet of every key binding. |
 
-Started with `DDON_CLIENT_DIR` set, the window opens that folder at once. Beside the buttons, the window says what it has open: *No client open*, *Indexing* while it reads the tables, the folder's name, or why it could not open it.
+The toolbar holds **Back** (`Alt+Left`) and **Forward** (`Alt+Right`) selection history buttons, four main buttons (**Open client folder**, **Open archive**, **Open translation**, **Command palette**), and the open state (*No client open*, *Indexing*, the folder's name, or an error banner).
+
+You can also open a client folder, an `.arc` archive, or a translation CSV by dragging and dropping it onto the window, or start the window with `DDON_CLIENT_DIR` set to open that client folder at launch. Opening `nativePC` indexes archives under `rom` as well as archives outside `rom` (such as `sa/DX9/*.arc`) and loose native files; opening `rom` indexes only `rom`.
 
 ## The status bar
 
-At the bottom: the [client build](../../reference/glossary.md#client-build) the folder records (where it records none, a **Build name** field to type it in), the number of files and archives listed, the state of the cache, and *rescanning* while the explorer looks for archives a patch added.
+At the bottom: the [client build](../../reference/glossary.md#client-build) the folder records (or an editable **Build name** field where none is recorded), the record and archive counts, the index cache state, *rescanning* while scanning for added archives, the loaded translation CSV, the selected record's path, archive and stored/decoded byte sizes, `GPU: <adapter>` (or `GPU: unavailable`), and active background jobs with a **Cancel** button.
 
 ## The tree
 
-The **Tree** pane lists every file whose extension names a [class](../../reference/glossary.md#class) the explorer reads, by its path, in folders you open and close; the files of every other extension are counted. Four filters narrow it:
+The **Tree** pane lists every file whose extension names a [class](../../reference/glossary.md#class) the explorer reads, by its path, in folders you open and close; files of unrecognised extensions are counted above the list. Modified records staged in the edit buffer carry a `* ` marker before their name. Four filters narrow the tree:
 
 - **Class** and **Archive**: drop-downs of the classes and the archives listed;
 - **Glob**: a path pattern, such as `**/*.mod` for every model;
-- **Search**: a part of a file's path.
+- **Search**: a part of a file's path (with an inline `×` clear button).
 
-Every drop-down of the window opens on a search field: type any part of a choice, in any case, to keep the choices that hold it; the arrow keys move the highlight, Enter picks it and Escape closes the list. A list of any length scrolls without slowing the window.
-
-Selecting a file reads its bytes once and shows it in the panes.
+Every drop-down opens on a search field: type any part of a choice, in any case, to keep matching entries; arrow keys move the highlight, `Enter` picks it and `Escape` closes the list. Right-clicking a record opens a context menu with **Extract Raw…**, **Export JSON…**, **Export YAML…**, **Import JSON / YAML…**, and the export/import actions that apply to that class. `Up` / `Down`, `Right` / `Left` and `Enter` navigate folders and select records from the keyboard.
 
 ## Game objects
 
-The **Objects** pane, beside the Tree, lists the client's game objects by their names in the game once a client is open, a tab per kind with its count. **Find** keeps the objects whose name, id or area holds what is typed. A kind whose objects have no name in the game, or whose files the explorer does not find yet, says why above its list.
+The **Objects** pane lists the client's game objects across **17 kinds**, a tab per kind with its count. **Find** filters by name, id or detail; **Export Names TSV…** writes `names.tsv` and **Export Catalogue TSV…** writes the loaded catalogue as TSV. Selecting an object lists its metadata, cross-link jump buttons to related objects, and clickable buttons for every file in its dependency set (missing files are named in place).
 
-| Kind | Named by | Its files |
+| Kind | Named by | What it shows and exports |
 | --- | --- | --- |
-| **Stages** | the stage list's names, with each stage's area | its whole dependency tree, as [`stage deps`](commands.md) resolves it |
-| **Maps** | the stage list's name of a stage that shows the map (its stage info's other map's name, else its model's file name), with its stages; a land's maps by the land's name | the map's setting (`rGUIMapSetting`), each floor's tiles (`rTexture`, `rFieldMapData`) and its stages' spots (`rMapSpotData`), each archive found by its name's tag in the archive lists (`ala\NN`) and each resource by its `RES_ID_` name |
-| **Quests** | the quest names' messages | the records of the quest's archives (`quest\qNNNNNNNN`) |
-| **Items** | the item list's names | not found yet: no export follows an item |
-| **NPCs** | the NPC ledger's names | not found yet: an NPC's looks are found by `npc export` alone |
-| **Dialogs** | the NPC ledger's name of the NPC whose talk messages (`ui\00_message\npc\base\nNNNN`) they are | the records of the archives that hold the NPC's talk messages |
-| **Enemies** | the names of the enemies the enemy groups list | the resources the enemy's archive list names in its archive, as `enemy export` finds them |
-| **Events** | their stage and number (`stNNNNevMMM`): no message names an event; an event's message file (`ui\00_message\event\stNNNN\evMMM`) holds its lines, and no other message file has a key for one | the records of the event's archive |
-| **Scenes**, **Screens** | their paths: no message names a screen, and the client has no name table for a scene | the file itself |
-
-Each name is the message a key of the client's own message files (GMD) gives the object: a stage's is `ui/gui_cmn/ui/00_message/common/stage_list.gmd`'s message for its stage, a land's `ui/gui_cmn/ui/00_message/common/land_name.gmd`'s `LAND_NAME_<land>`, a map's spot or point `ui/gui_cmn/ui/00_message/common/spot_name.gmd`'s `SPOT_NAME_<mMessId>`, a quest's message 0 of its own `quest/qNNNNNNNN/ui/00_message/quest_info/qNNNNNNNN_00.gmd`, and an NPC's or a dialog's `npc/npc_common/ui/00_message/npc/npc_name.gmd`'s message for the NPC ledger's `mNameId`. No key of any message file carries an event's stage and number or a screen's id: an event's own message file holds its lines by index alone, and a screen's title key is set by its screen's code, so those kinds keep their reasons.
-
-Choosing an object lists its files, each a button that opens it in the panes; a file missing says so.
-
-Choosing a stage also draws it whole in the 3D pane: the files [`stage export`](commands.md) places, each read once and drawn at each of its places, in metres. Each layer has a box with the count of its places: **scenery**, **objects**, **object collision**, **scroll collision** and **effect collision**; a layer's files are read when it is first shown, and the view fills in as they arrive. The view first frames the stage's ground, its scroll collision (read at once, shown or not), rather than the far water and sky around it; **Frame all** frames it again. An image larger than 1024 pixels a side is halved until it fits, and an image several files use is put on the graphics device once. **Layout** picks the one layout whose objects are drawn. A click on the view picks the place under it: the pane names it, with its layout record, and lists the files drawn there. The **completeness** line counts what the stage's tree resolves, and the list below it names each part missing or not applied. Selecting a file shows that file in the 3D pane instead; **Show the stage in 3D** shows the stage again.
-
-Choosing a map draws it whole in the 2D pane, as the game's map screen lays it out: each tile of the floor shown at its place, and each spot and point as a mark at its world position on the map, named by its message. **Floor** picks the floor where the map has several; a spot that names a floor shows on that floor alone. **1:1** and **Fit** set the zoom, the wheel zooms and a drag pans. Hovering a mark shows its name and its record; a click picks it, and the pane names it, shows its record and a button that opens its file. The line beside the zoom counts the marks on the floor, and **parts not found** lists each tile, spot file or setting the archive lists do not name, with why. Selecting a file shows that file in the 2D pane instead; **Show the map in 2D** in the Objects pane shows the map again.
+| **Stages** | the stage list's names, with each stage's area | its dependency tree (`stage deps`), **Show the stage in 3D**, **Export Stage glTF…**, per-layer checkboxes (**scenery**, **objects**, **object collision**, **scroll collision**, **effect collision**), **Layout** picker, **completeness** summary, and click-to-pick placement inspection |
+| **Maps** | the stage or land name | stage jump buttons, floor and mark counts, **Show the map in 2D**, floor picker, tile/spot markers in the 2D pane, and missing-part details |
+| **Quests** | quest names' messages | quest archives (`quest\qNNNNNNNN`), `QuestSequenceList`, and `CycleQuestInfo` (`qci_`) quests |
+| **Items** | the item list's names | item metadata, icon/craft details, and cross-links |
+| **Equipment** | item names for weapons and armour | **Show equipment in 3D**, linked **Model** variant picker, and model/material files |
+| **NPCs** | the NPC ledger's names | **Look** selector (`n<id>_<look>.ned`), **Show NPC in 3D**, **Export NPC glTF…**, and assembled part/equipment files |
+| **Dialogs** | the NPC ledger's name of the NPC | the NPC's talk message files (`ui\00_message\npc\base\nNNNN`) |
+| **Enemies** | the enemy groups' names | **Spawn montage** selector (`Montage N`), **Show enemy in 3D**, **Export Enemy glTF…**, motion list summary, completeness line, and archive-list files |
+| **Jobs & Skills** | job and skill names | job parameters, normal/custom skill tables, and ability tables |
+| **Areas & Warps** | area, land, field area, spot and warp names | area adjacency lists, field area tables, spot data, and warp locations |
+| **Shops & Craft** | shop goods and craft tables | shop goods entries and crafting parameter records |
+| **Effects** | domain and archive (no name table in the client) | effect archives, providers, and emitter files |
+| **Audio** | stream group or archive (no name table in the client) | **Preview in Sound** button opening the first playable stream, wave or bank, plus audio records |
+| **Awards & Guides** | achievement, emote and tutorial guide tables | achievement lists, emote groups, and tutorial dialog records |
+| **Events** | stage and number (`stNNNNevMMM`; no name table in the client) | the records of the event's archive and its line message file (`ui\00_message\event\stNNNN\evMMM`) |
+| **Scenes** | path (no name table in the client) | the file itself and its dependencies |
+| **Screens** | path (title set in code, no name table in the client) | the screen file and its dependencies |
 
 ## The panes
 
+The dock holds **12 panes**: **Tree** and **Objects** on the left, and **10 content panes** on the right. Content tabs appear only for the file kinds they apply to; when a new selection hides the focused tab, the file's main tab takes focus (`3D` for a mesh, `2D` for a picture, `Sound` for a sound, `Table` for a table, `Inspector` for a shader/material/effect, `Text` otherwise).
+
 | Pane | Shown for | What it shows |
 | --- | --- | --- |
-| **Text** | every file | The file as its [document](../../reference/glossary.md#document) would be written, with **Copy text** to take it to the clipboard. |
-| **2D** | a texture, a font or a screen (`rTexture`, `rGUIFont`, `rGUI`), or a map chosen in the Objects pane | A texture's levels and layers, or a font's pages, over a checkerboard: **R**, **G**, **B** and **A** turn each channel on and off, **1:1** and **Fit** set the zoom, the wheel zooms and a drag pans. A font shows **Glyph boxes**; a screen (`rGUI`) is drawn at each frame of its default sequence, with a slider for the frame. |
-| **3D** | a model or a collision (`rModel`, `rCollision`), or a stage chosen in the Objects pane | A model's or a collision's mesh, or a whole stage. A left drag turns it; a right drag, a middle drag or Shift+left drag pans; the wheel zooms toward the cursor; W, A, S, D fly forward, left, back and right and Q and E down and up, after a click on the view or while the right button is held, Shift faster and Ctrl slower; a double-click or F frames it again. The point looked at stays within the mesh's bounds grown by its radius on each side, so the view cannot lose it, and the view's tooltip lists the controls. **Frame all** fits it to the pane, **Wireframe** and **Normal shading** change how it is drawn, and each part can show in a colour of its own. A part that is not drawn says why, and a mesh the graphics device has no memory for says *Refused* and why, in place of the view. |
-| **Sound** | a wave, a stream or a bank (`rSoundSourceMSADPCM`, `rSoundSourceOggVorbis`, `rSoundBank`) | A sound's waves, each with its rate, channels and length: **Play**, **Pause** and **Stop**, a slider for the position, and the waveform. |
-| **Fields** | every file | The class's field table: each field's name, type, offset and width, as `fields` prints it. |
-| **Hex** | every file | The file's bytes, a page at a time (**Previous page**, **Next page**). |
-| **Dependencies** | every file | The resources the file names, one level at a time: open one to see what it names in turn. |
+| **Text** | every file | The [document](../../reference/glossary.md#document) with **Copy text**, **Edit JSON** (inline editor with **Validate**, **Apply**, **Cancel**), **Import file…**, **Undo** (`Ctrl+Z`), **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`), **Revert Entry**, **Modified** byte delta, and class-specific export/import buttons. |
+| **Table** | `rGUIMessage`, `rMsgSet`, `rQuestTextData`, every `rTbl2` and `XFS` class, plus `rTable` and 23 table classes | Searchable, column-filterable, sortable spreadsheet with inline scalar/string editing into the edit buffer, **Copy CSV**, **Copy TSV**, edit-ledger badge and collapsible field list, enriched name badges, and clickable `cResPath` jump buttons. |
+| **Inspector** | `rShaderPackage`, `rShader2`, `rMaterial`, `rEffectList`, `rEffectProvider`, `rEffectAnim`, `rEffect2D`, `rEffectStrip` | `.spkg` program table, constant table, and **HLSL** / **WGSL** tabs; `.mfx` techniques, passes, and render states; `.mrl` clickable `.tex` jumps, colour swatches, switches, and decoded blend/rasterizer/depth-stencil states; and effect emitter/keyframe trees with clickable jumps. |
+| **2D** | `rTexture`, `rGUIFont`, `rBrowserFont`, `rGUI`, and **Maps** | **Nearest** / **Linear** filtering, **R** / **G** / **B** / **A** toggles, **1:1** / **Fit** zoom, **Layer** / **Level** pickers, and PNG/DDS/BMFont/Screen export & import buttons. Fonts add **Glyph boxes**, click-to-inspect **Selected glyph**, and live **Sample text** preview. `rGUI` adds **Sequence** and **Language** pickers, **Play** / **Pause** (`Space`), **Loop**, **Frame** slider, and collapsible **GUI Nodes** visibility filtering. |
+| **3D** | **6 classes** (`rModel`, `rCollision`, `rObjCollision`, `rNavigationMesh`, `rMotionList`, `rCameraList`), plus **Stages**, **NPCs**, **Enemies** and **Equipment** | Offscreen-rendered viewport with **Export glTF + Sidecar…**, **Export GLB + Sidecar…**, **Import glTF + Sidecar…**, **Save 3D Screenshot PNG…**, **Frame all**, **Frame selection** (stages), **Wireframe**, **Normal shading**, **Orthographic** (`5`), axis views (**Top** `7`, **Front** `1`, **Right** `3`, **Back** `Ctrl+1`, **Left** `Ctrl+3`, **Bottom** `Ctrl+7`), **FOV** (`20°–90°`), **Sensitivity**, **Invert Y**, and **Fly speed** (`0.01x–100x` with `1x` reset). Models show **Show skeleton bones**, **Bone Hierarchy**, and **Parts**; collisions pick triangles and show **Parts** and **Material Legend**; `rObjCollision` toggles nodes; `rNavigationMesh` toggles **Walkable** / **Disconnected**; `rMotionList` plays clips with **Root Travel** / **In-Place**, **Mirror**, and tree skeleton binding; `rCameraList` plays cuts with **View from cut** and an eye/target/up frustum overlay. |
+| **Sound** | **7 classes** (`rSoundSourceMSADPCM`, `rSoundSourceOggVorbis`, `rSoundBank`, `rSoundRequest`, `rSoundStreamRequest`, `rSoundMotionSe`, `rSoundSequenceSe`) | **Play** / **Pause** (`Space`), **Stop**, position slider, waveform overview, and **Export WAV…**, **Export FLAC…**, and **Import WAV / FLAC / OGG…** buttons. |
+| **Fields** | every file | Live **Filter** (`record, field or kind`, with `×` clear button) over the class's PC and PS4 field offsets and widths. |
+| **Hex** | every file | File bytes with **Previous page**, **Next page**, and **Offset** + **Jump** (`Enter`). |
+| **Dependencies** | every file | Expandable dependency tree (`+ ` buttons) with clickable buttons that jump straight to resolved entries. |
+| **Changes** | every file | Staged edits table (`Archive`, `Entry`, `Class`, `Delta`, `Status`, **Inspect** / **Validate** / **Revert Entry**), **Undo**, **Redo**, **Revert All**, **Save Mod…**, **Build Modded Archives…**, **Replace in Archive…** (opening the **Confirm Archive Overwrite** modal with pre-flight SHA-256 and read-back verification plus **Create .bak backup before overwriting**), and field-level JSON diffs with validation, round-trip, tolerance, and reference warnings. |
 
-A tab shows only for the files it applies to; when a new selection hides the focused tab, the file's main tab takes the focus (3D for a mesh, 2D for a picture, Sound for a sound, Text otherwise). A pane that applies but cannot show the selected file says *Refused* and why.
+### 3D mouse and keyboard controls
+
+The 3D viewport responds to these mouse and keyboard bindings when hovered or focused:
+
+| Input | Action |
+| --- | --- |
+| **Left drag** | Orbit around the target |
+| **Right drag** | Look around in place (first-person fly look) |
+| **Middle drag, Shift+middle drag, or Alt+left drag** | Pan the camera |
+| **Wheel** | Zoom toward the cursor (or scale fly speed while holding the right mouse button) |
+| **W A S D / Q E** | Fly forward, left, back, right, down, up (when focused or holding the right mouse button); **Shift** flies 4× faster, **Ctrl** 0.25× slower |
+| **1 / 3 / 7** (`Ctrl+` for opposite) | Front / Right / Top (Back / Left / Bottom) axis views; **5** toggles Orthographic |
+| **Double-click or F** | Frame all; **Shift+F** frames the picked placement in a stage |
 
 ## The command palette
 
-**Ctrl+Shift+P**, or the **Command palette** button, opens the palette: a launcher of the window's actions, the game objects and the tree's paths. Type a part of a name, in any case; the arrow keys move the highlight, Enter runs it, a click runs a line, and Escape closes the palette. The items run most recently come first, then those whose name begins with what is typed, then the shorter names. Opening another client forgets its objects and paths among the recent; the actions stay.
+**Ctrl+Shift+P**, or the **Command palette** button, opens the palette: a launcher of window actions, CLI copy actions, exports, imports, game objects, and tree paths. Type part of a name in any case; arrow keys move the highlight, `Enter` or a click runs it, and `Escape` closes the palette. Prefix the query with `>` for actions alone, or `＠` (`@`) for game objects alone. Actions that do not apply to the selection appear greyed out with their reason.
 
-A query's first character narrows the list:
-
-| Query | Lists |
+| Group | Actions and shortcuts |
 | --- | --- |
-| `>` and a name | the actions alone |
-| `＠` (or `@`) and a name | the game objects alone, by their kind and the name the Objects pane gives them |
-| anything else | the actions, the game objects and the tree's paths |
+| **Client & tree** | **Open client folder** (`Ctrl+O`), **Open archive** (`Ctrl+Shift+O`), **Open translation**, **Rescan the client folder** (`F5`), **Clear filters**, **Find a path in the tree** (`Ctrl+F`), **Show the stage in 3D** |
+| **Panes & text** | **Show Tree** (`Alt+1`), **Show Objects** (`Alt+2`), **Show Text** (`Alt+3`), **Show 2D** (`Alt+4`), **Show 3D** (`Alt+5`), **Show Sound** (`Alt+6`), **Show Fields** (`Alt+7`), **Show Hex** (`Alt+8`), **Show Dependencies** (`Alt+9`), **Copy text** (`Ctrl+Shift+C`) |
+| **Copy command** | **fields**, **gui deps**, **stage deps**, **stage export**, **enemy export**, **npc export** (copies the terminal command acting on the selection) |
+| **Export** | **Extract Raw…**, **Export JSON…**, **Export YAML…**, **Export PNG…**, **Export DDS…**, **Export BMFont + PNG Pages…**, **Export Screen PNG…**, **Export glTF + Sidecar…**, **Export GLB + Sidecar…**, **Save 3D Screenshot PNG…**, **Export WAV…**, **Export FLAC…**, **Export HLSL…**, **Export WGSL…**, **Export Names TSV…**, **Export Catalogue TSV…** |
+| **Import** | **Import JSON / YAML into Edit Buffer…**, **Import PNG / DDS…**, **Import BMFont…**, **Import glTF + Sidecar…**, **Import WAV / FLAC / OGG…** |
 
-Running an object chooses it in the Objects pane, as a click there does; running a path selects that file. The tree keeps its own **Search** (Ctrl+F) for paths.
+## Persistence
 
-An action that does not apply to the selection is listed greyed, with the reason below it, and does not run, from the palette or from its keys.
-
-| Action | Keys | Does not apply when |
-| --- | --- | --- |
-| **Open client folder** | Ctrl+O | |
-| **Open archive** | Ctrl+Shift+O | |
-| **Open translation** | | |
-| **Rescan the client folder** | F5 | no client is open, or one archive is |
-| **Clear filters** | | no filter is set |
-| **Find a path in the tree** | Ctrl+F | no client is open; it shows the Tree and puts the cursor in its **Search** |
-| **Show Tree**, **Show Objects**, **Show Text**, **Show 2D**, **Show 3D**, **Show Sound**, **Show Fields**, **Show Hex**, **Show Dependencies** | Alt+1 to Alt+9, in that order | a content pane with no file selected, or one that does not show the file's kind (the 3D pane shows a stage shown too) |
-| **Show the stage in 3D** | | no stage is chosen |
-| **Copy text** | Ctrl+Shift+C | no file is selected, or its text is not read yet (the Text pane reads it) |
-| **Copy command: fields** | | no file is selected |
-| **Copy command: gui deps** | | the file selected is not a screen (`rGUI`) |
-| **Copy command: stage deps**, **stage export** | | no stage is chosen in the Objects pane |
-| **Copy command: enemy export** | | no enemy is chosen |
-| **Copy command: npc export** | | no NPC is chosen |
-
-A **Copy command** action puts the [command](commands.md) that acts on the selection on the clipboard, to run in a terminal: `fields` with the selected file's class, `gui deps` with its path and archive, `stage deps` and `stage export` with the chosen stage's number, `enemy export` and `npc export` with the chosen object's id. Each but `fields` reads the client folder (`--client` names its `rom` folder), so with one archive open it does not apply; an export writes into a folder named for the object (`--out stage7`).
+On exit, the window saves its preferences to `%LOCALAPPDATA%\ddon-client-explorer\settings.json` (or `$XDG_CONFIG_HOME` / `$XDG_CACHE_HOME` on non-Windows): window size and position, maximised state, dock split and active tabs, up to ten recent client paths, the last translation CSV path, expanded tree folders, 2D channel/filtering settings, 3D shading/wireframe settings, theme, UI scale, and graphics backend override.

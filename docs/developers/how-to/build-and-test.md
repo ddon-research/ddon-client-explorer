@@ -14,7 +14,7 @@ target\release\ddon-client-explorer-gui.exe
 
 ## The gate
 
-The checks a change must pass are one command, `cargo xtask check`; CI runs its `lint`, `coverage` and `deny` steps ([Deployment](../architecture/deployment.md#ci)). Install its tools once, then run it:
+The checks a change must pass are one command, `cargo xtask check`; CI runs `cargo xtask check --no-gpu` ([Deployment](../architecture/deployment.md#ci)). Install its tools once, then run it:
 
 ```powershell
 cargo install --locked cargo-deny cargo-llvm-cov ast-grep cargo-public-api
@@ -26,6 +26,7 @@ cargo xtask check
 - `schemas --check`: the document schemas in `crates/ddon-cli/schemas/` are what the schema crate gives;
 - `lint`: rustfmt, clippy at `-D warnings`, the ast-grep rules and the 800-line limit per source file;
 - `deny`: the licences, advisories and bans of every dependency;
+- `xtask-tests`: `xtask`'s own unit tests and the architecture tests (`xtask/tests/it/architecture.rs`);
 - `coverage`: every test and doc test, instrumented, with 80% line coverage for the workspace and for each crate.
 
 It reads no client folder, whatever `DDON_CLIENT_DIR` says, so it runs the same on any machine.
