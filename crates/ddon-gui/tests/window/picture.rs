@@ -513,3 +513,180 @@ fn the_2d_tab_picks_a_level() {
     assert_eq!(harness.state().state.view.level, 1);
     assert_eq!(harness.state().uploads(), 2);
 }
+
+fn solid_rgba_texture(rgba: [u8; 4]) -> Vec<u8> {
+    let mut pixels = Vec::with_capacity(4 * 4 * 4);
+    for _ in 0..16 {
+        pixels.extend_from_slice(&rgba);
+    }
+    file(header(RGBA8, 4, 4, 1, 1), vec![pixels])
+}
+
+fn textured_screen(paths: &[&str]) -> Vec<u8> {
+    let mut builder = ScreenBuilder::new().view_size([16, 16]);
+    builder.instance("Null", "cGUIInstNull", &[], None);
+    let root = builder.animation(3, "anim", &[("DEFAULT", 0)]);
+    builder.instance(
+        "inst",
+        "cGUIInstAnimation",
+        &[("AnimationId", P::Int(3))],
+        Some(0),
+    );
+    for (idx, _) in paths.iter().enumerate() {
+        let id = u32::try_from(idx).expect("few");
+        builder.texture(id, 4.0, 4.0);
+        let obj_name = format!("tex_{idx}");
+        builder.object(
+            root,
+            &obj_name,
+            "cGUIObjTexture",
+            &[
+                ("PosX", P::Float(0.0)),
+                ("PosY", P::Float(0.0)),
+                ("Size", P::Vector([16.0, 16.0, 0.0, 0.0])),
+                ("Texture", P::Int(i32::try_from(id).expect("few"))),
+                ("mTextureRect", P::Vector([0.0, 0.0, 4.0, 4.0])),
+                ("BlendState", P::InitInt(1)),
+            ],
+        );
+    }
+    let mut built = builder.build();
+    for (idx, path) in paths.iter().enumerate() {
+        let offset = built
+            .sections
+            .strings
+            .iter()
+            .map(|s| s.as_bytes().len() + 1)
+            .sum::<usize>();
+        built.sections.strings.push(Text::from(*path));
+        built.sections.textures[idx].path_offset = u32::try_from(offset).expect("small");
+    }
+    ddon_client::gui::Gui::V21f13(Box::new(built))
+        .write(Layout::Pc)
+        .expect("screen writes")
+}
+
+#[test]
+fn screen_2d_prefers_common_gui_archive_over_launcher() {
+    let hud_only = textured_screen(&["ui\\01_hud\\hud00_ID"]);
+    let hud_client = SyntheticClient::pc(BuildNumber::new(BUILD))
+        .loose("usershader/DDOShaderPackage.mfx", blend_alpha_effect())
+        .archive(
+            "launcher/ui/l_uGUITitle.arc",
+            &[ArchiveEntry {
+                path: "ui\\01_hud\\hud00_ID",
+                class: "rTexture",
+                bytes: solid_rgba_texture([255, 0, 0, 255]),
+            }],
+        )
+        .archive(
+            "ui/gui_cmn.arc",
+            &[ArchiveEntry {
+                path: "ui\\01_hud\\hud00_ID",
+                class: "rTexture",
+                bytes: solid_rgba_texture([0, 255, 0, 255]),
+            }],
+        )
+        .archive(
+            "ui/uGUIGaugeExp.arc",
+            &[ArchiveEntry {
+                path: "ui\\01_hud\\hud_only",
+                class: "rGUI",
+                bytes: hud_only,
+            }],
+        );
+    let (hud_records, hud_tree) = crate::common::records_of(&hud_client);
+    let hud_entry = hud_tree
+        .entries
+        .iter()
+        .find(|e| e.slashed() == "ui/01_hud/hud_only.gui")
+        .expect("hud_only")
+        .clone();
+    let hud_selected = ddon_gui::content::Selected {
+        entry: hud_entry,
+        archive: "ui/uGUIGaugeExp.arc".to_owned(),
+        bytes: Ok(Arc::new(Vec::new())),
+    };
+    let hud_bytes = hud_records
+        .read_held(&hud_selected.entry.held)
+        .expect("read");
+    let hud_pic =
+        ddon_gui::screen2d::screen(&hud_selected, &hud_bytes, &hud_records).expect("hud screen");
+    let hud_img = hud_pic.images(0).expect("render");
+    assert_eq!(&hud_img[0].pixels[0..4], &[0, 255, 0, 255]);
+}
+
+#[test]
+fn screen_2d_switches_language_variant() {
+    let gui_bytes = textured_screen(&["ui\\01_hud\\lbl_jpn"]);
+    let client = SyntheticClient::pc(BuildNumber::new(BUILD))
+        .loose("usershader/DDOShaderPackage.mfx", blend_alpha_effect())
+        .archive(
+            "ui/uGUIGaugeExp.arc",
+            &[
+                ArchiveEntry {
+                    path: "ui\\01_hud\\gauge_exp",
+                    class: "rGUI",
+                    bytes: gui_bytes,
+                },
+                ArchiveEntry {
+                    path: "ui\\01_hud\\lbl_jpn",
+                    class: "rTexture",
+                    bytes: solid_rgba_texture([0, 0, 255, 255]),
+                },
+                ArchiveEntry {
+                    path: "ui\\01_hud\\lbl_eng",
+                    class: "rTexture",
+                    bytes: solid_rgba_texture([255, 255, 0, 255]),
+                },
+            ],
+        );
+
+    let mut explorer = Explorer::new(at_once(), no_repaint()).expect("cipher");
+    explorer.state.open(client_of(
+        Arc::new(client.source()),
+        VersionList::Absent,
+        None,
+    ));
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1200.0, 800.0))
+        .with_accessibility_check(false)
+        .build_ui_state(|ui, explorer: &mut Explorer| explorer.ui(ui), explorer);
+    harness.run();
+    shown_in_2d(&mut harness, "ui/01_hud/gauge_exp.gui");
+
+    let picture = Arc::clone(
+        harness
+            .state()
+            .state
+            .picture
+            .as_ref()
+            .and_then(|p| p.as_ref())
+            .expect("screen picture")
+            .as_ref()
+            .expect("screen built"),
+    );
+    let screen = match picture.as_ref() {
+        Picture::Screen(screen) => Some(screen),
+        _ => None,
+    }
+    .expect("expected Screen");
+    let default_img = (screen.render)("DEFAULT", 0, &[], None).expect("default lang");
+    assert_eq!(&default_img.pixels[0..4], &[0, 0, 255, 255]);
+
+    harness.get_by_label("Language").click();
+    harness.run();
+    harness.get_by_label("eng").click();
+    harness.run();
+    assert_eq!(
+        harness
+            .state()
+            .handlers
+            .view2d_extra
+            .gui_language
+            .as_deref(),
+        Some("eng")
+    );
+    let eng_img = (screen.render)("DEFAULT", 0, &[], Some("eng")).expect("eng lang");
+    assert_eq!(&eng_img.pixels[0..4], &[255, 255, 0, 255]);
+}

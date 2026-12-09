@@ -31,9 +31,10 @@ struct Shown {
     filtering: Filtering,
 }
 
-/// Cached custom-rendered `rGUI` frame (when sequence or hidden nodes differ from default).
+/// Cached custom-rendered `rGUI` frame (when sequence, hidden nodes, or language differ from
+/// default).
 struct CustomScreenFrame {
-    key: (usize, String, u32, Vec<String>),
+    key: (usize, String, u32, Vec<String>, Option<String>),
     result: Result<Arc<Vec<Rgba>>, String>,
 }
 
@@ -91,14 +92,22 @@ impl Upload {
         sequence: &str,
         frame: u32,
         hidden: &[String],
+        language: Option<&str>,
     ) -> Result<Arc<Vec<Rgba>>, String> {
-        let key = (pic_addr, sequence.to_owned(), frame, hidden.to_vec());
+        let key = (
+            pic_addr,
+            sequence.to_owned(),
+            frame,
+            hidden.to_vec(),
+            language.map(str::to_owned),
+        );
         if let Some(cached) = &self.custom_screen
             && cached.key == key
         {
             return cached.result.clone();
         }
-        let result = (screen.render)(sequence, frame, hidden).map(|img| Arc::new(vec![img]));
+        let result =
+            (screen.render)(sequence, frame, hidden, language).map(|img| Arc::new(vec![img]));
         self.custom_screen = Some(CustomScreenFrame {
             key,
             result: result.clone(),
@@ -234,7 +243,7 @@ fn resolve_screen_images(
     extra: &View2dExtra,
 ) -> Result<Option<Arc<Vec<Rgba>>>, String> {
     if let Picture::Screen(screen) = picture.as_ref()
-        && (extra.gui_sequence != screen.layered.format || !extra.gui_hidden.is_empty())
+        && screen_uses_custom_render(screen, extra)
     {
         let hidden: Vec<String> = extra.gui_hidden.iter().cloned().collect();
         let max_frames = screen
@@ -250,6 +259,7 @@ fn resolve_screen_images(
                 &extra.gui_sequence,
                 frame,
                 &hidden,
+                extra.gui_language.as_deref(),
             )
             .map(Some);
     }
@@ -258,6 +268,12 @@ fn resolve_screen_images(
         Some((_, Err(why))) => Err(why.clone()),
         None => Ok(None),
     }
+}
+
+fn screen_uses_custom_render(screen: &ScreenView, extra: &View2dExtra) -> bool {
+    extra.gui_sequence != screen.layered.format
+        || !extra.gui_hidden.is_empty()
+        || extra.gui_language.is_some()
 }
 
 /// Screen playback frame interval (30 frames per second).
@@ -310,8 +326,7 @@ fn controls(
         draw_gui_nodes(ui, screen, extra);
     }
     if level != state.view.level {
-        if matches!(picture, Picture::Screen(screen) if extra.gui_sequence != screen.layered.format)
-        {
+        if matches!(picture, Picture::Screen(screen) if screen_uses_custom_render(screen, extra)) {
             state.view.level = level;
         } else {
             state.show_level(level);
@@ -385,6 +400,20 @@ fn draw_level_controls(
                 extra.gui_sequence.clone_from(seq_name);
                 *level = 0;
             }
+        }
+        let mut languages = vec!["default".to_owned()];
+        languages.extend(
+            ddon_client::deps::LANGUAGE_SHORT_NAMES
+                .iter()
+                .map(|&name| name.to_owned()),
+        );
+        let lang_choices = Choices::new(languages);
+        let shown_lang = extra.gui_language.as_deref().unwrap_or("default");
+        if let Some(at) = pick::combo(ui, "Language", shown_lang, &lang_choices) {
+            extra.gui_language = at
+                .checked_sub(1)
+                .and_then(|idx| ddon_client::deps::LANGUAGE_SHORT_NAMES.get(idx))
+                .map(|&name| name.to_owned());
         }
         let last = screen_levels.saturating_sub(1);
         *level = (*level).min(last);

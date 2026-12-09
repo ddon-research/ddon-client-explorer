@@ -24,9 +24,11 @@ pub fn stage_infos(index: &ArchiveIndex) -> Vec<&Holder> {
 /// Each entry of the archives in the `lot` folder beside the stage's archive `own` (a name
 /// under `rom`), as a layout file the stage loads.
 pub fn layouts(index: &ArchiveIndex, own: &str) -> Vec<Reference> {
-    let folder = match folder_of(own) {
-        "" => "lot".to_owned(),
-        parent => format!("{parent}/lot"),
+    let parent = folder_of(own);
+    let folder = if parent.is_empty() {
+        "lot".to_owned()
+    } else {
+        format!("{parent}/lot")
     };
     let archives: Vec<usize> = index
         .archives()
@@ -51,9 +53,13 @@ pub fn layouts(index: &ArchiveIndex, own: &str) -> Vec<Reference> {
         .collect()
 }
 
-/// The folder an archive's name lies in: its name up to the last `/`, empty for none.
-fn folder_of(name: &str) -> &str {
-    name.rsplit_once('/').map_or("", |(folder, _)| folder)
+/// The folder an archive's name lies in: its name up to the last `/` or `\`, in ASCII lower
+/// case, empty for none.
+fn folder_of(name: &str) -> String {
+    let normalized = name.replace('\\', "/");
+    normalized
+        .rsplit_once('/')
+        .map_or_else(String::new, |(folder, _)| folder.to_ascii_lowercase())
 }
 
 /// The object parameter table as `resolver` finds it, read in its archives' build, or why it

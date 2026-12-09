@@ -155,9 +155,17 @@ fn locate(args: &ScreenArgs, context: &Context) -> Result<Located, Failure> {
     };
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let path = args.path.replace('/', "\\");
-    let path = path
-        .strip_suffix(&format!(".{}", Gui::EXTENSION))
-        .unwrap_or(&path);
+    let suffix = format!(".{}", Gui::EXTENSION);
+    let tail = path.len().saturating_sub(suffix.len());
+    let path = if path
+        .as_bytes()
+        .get(tail..)
+        .is_some_and(|end| end.eq_ignore_ascii_case(suffix.as_bytes()))
+    {
+        &path[..tail]
+    } else {
+        &path
+    };
     let type_id = type_id_of_class(Gui::CLASS)
         .ok_or_else(|| Failure::Refused(format!("{} has no DTI id", Gui::CLASS)))?;
     let key = ResourceKey::Path {

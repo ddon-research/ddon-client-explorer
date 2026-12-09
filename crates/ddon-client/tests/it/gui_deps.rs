@@ -53,6 +53,8 @@ const PC: Reading<'static> = Reading {
 #[case::a_message_keeps_its_platform(Edge::GuiMessage { id: 0 }, "ui\\word_ps4", None, Layout::Pc, None)]
 #[case::the_ps4_platform(Edge::GuiTexture { id: 0 }, "ui\\font_win", None, Layout::Ps4, Some("ui\\font_ps4"))]
 #[case::an_edge_without_variants(Edge::Material, "ui\\font_ps4", Some("eng"), Layout::Pc, None)]
+#[case::uppercase_tokens(Edge::GuiFont { id: 0 }, "ui\\ddo_font_JPN_PS4", Some("eng"), Layout::Pc, Some("ui\\ddo_font_eng_win"))]
+#[case::uppercase_same_token(Edge::GuiFont { id: 0 }, "ui\\ddo_font_JPN_WIN", None, Layout::Pc, None)]
 fn a_path_has_its_loaded_variant(
     #[case] edge: Edge,
     #[case] path: &str,
@@ -68,6 +70,7 @@ fn a_path_has_its_loaded_variant(
 
 #[rstest]
 #[case::a_language_between_separators("a\\jpn-b.c", "a\\eng-b.c")]
+#[case::an_uppercase_language("a\\JPN-b.c", "a\\eng-b.c")]
 #[case::a_platform_is_no_language("a\\win_b", "a\\win_b")]
 #[case::a_four_letter_token("a\\jpnx_b", "a\\jpnx_b")]
 fn a_language_token_is_replaced(#[case] path: &str, #[case] expected: &str) {
@@ -76,6 +79,7 @@ fn a_language_token_is_replaced(#[case] path: &str, #[case] expected: &str) {
 
 #[rstest]
 #[case::each_platform_token("a_ps3\\b-360.wii_one", "a_win\\b-win.win_win")]
+#[case::uppercase_platform_tokens("a_PS3\\b-PS4.WII_ONE", "a_win\\b-win.win_win")]
 #[case::a_digit_is_no_separator("a\\ps41", "a\\ps41")]
 #[case::a_language_is_no_platform("a\\jpn", "a\\jpn")]
 fn a_platform_token_is_replaced(#[case] path: &str, #[case] expected: &str) {

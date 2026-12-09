@@ -688,3 +688,33 @@ fn archive_index_cached_counts_match_entries_and_archives() {
     assert_eq!(reused.index.archive_count(), 2);
     assert_eq!(reused.index.records(), 3);
 }
+
+#[test]
+fn stage_layouts_match_mixed_case_and_backslash_folders() {
+    let layout_arc = archive(
+        Ciphering::Plain,
+        &[("scr\\st0200\\lot\\s00", TEXTURE, b"l")],
+    );
+    let other_arc = archive(Ciphering::Plain, &[("scr\\st0200\\other", TEXTURE, b"o")]);
+    let index = ArchiveIndex::from_tables(
+        build(),
+        vec![
+            "Stage\\ST0200\\LOT\\st0200_s00.ARC".to_owned(),
+            "stage/st0200/st0200.arc".to_owned(),
+            "stage/st0200/other.arc".to_owned(),
+        ],
+        vec![
+            Ok(ddon_client::container::ArchiveTable::read(&layout_arc, &cipher()).expect("lot")),
+            Ok(ddon_client::container::ArchiveTable::read(&other_arc, &cipher()).expect("own")),
+            Ok(ddon_client::container::ArchiveTable::read(&other_arc, &cipher()).expect("other")),
+        ],
+        Vec::new(),
+    );
+    let found = ddon_client::index::layouts(&index, "Stage\\St0200\\St0200.ARC");
+    assert_eq!(found.len(), 1);
+    assert!(matches!(
+        &found[0].edge,
+        ddon_client::deps::Edge::LayoutFile { archive }
+            if archive == "Stage\\ST0200\\LOT\\st0200_s00.ARC"
+    ));
+}

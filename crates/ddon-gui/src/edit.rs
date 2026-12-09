@@ -774,7 +774,11 @@ impl State {
         self.sounds = crate::ux::Asked::No;
         if let (Some(records), Some(selected)) = (self.records.as_ref(), self.selected.as_ref()) {
             let root_key = crate::content::key_of(&selected.entry);
-            self.dependencies = Some(crate::content::Dependency::root(records, root_key));
+            self.dependencies = Some(crate::content::Dependency::root(
+                records,
+                root_key,
+                selected.own_archive(),
+            ));
             self.expand(&[]);
         }
     }

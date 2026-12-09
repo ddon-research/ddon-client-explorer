@@ -1,7 +1,9 @@
 //! The files of a game object: stage, map, quest, item, NPC look, dialog, enemy, event, scene,
 //! and screen dependency resolution.
 
-use super::archived::{ArchiveLists, same_archive};
+use super::archived::{
+    ArchiveLists, same_archive, strip_prefix_ignore_ascii_case, strip_suffix_ignore_ascii_case,
+};
 use super::domains::equipment::{item_craft, item_icon_and_info};
 use super::{
     CYCLE_QUEST_INFO, Kind, Object, QUEST_SEQUENCE, TALK_FOLDER, append_stage_extras,
@@ -207,8 +209,10 @@ pub(super) fn read_res<T: Resource>(records: &Records, path: &str) -> Option<T> 
 }
 
 pub(super) fn find_entry(tree: &Tree, path: &str, class: Option<&str>) -> Option<usize> {
+    let normalized = path.replace('\\', "/");
     tree.entries.iter().position(|e| {
-        (e.path.replace('\\', "/") == path || e.slashed() == path)
+        (e.path.replace('\\', "/").eq_ignore_ascii_case(&normalized)
+            || e.slashed().eq_ignore_ascii_case(&normalized))
             && class.is_none_or(|c| e.class == c)
     })
 }
@@ -400,8 +404,10 @@ fn quest_files(records: &Records, tree: &Tree, id: &str) -> Files {
         return cycle_quest_files(records, tree, rest);
     }
     let folder = format!("quest/q{id}");
+    let folder_slash = format!("{folder}/");
     let raw = archives_files(tree, |a| {
-        a == format!("{folder}.arc") || a.starts_with(&format!("{folder}/"))
+        same_archive(a, &folder)
+            || strip_prefix_ignore_ascii_case(&a.replace('\\', "/"), &folder_slash).is_some()
     });
     let (mut files, mut details) = (Vec::new(), Vec::new());
     let (mut stages, mut npcs) = (BTreeSet::new(), BTreeSet::new());
@@ -463,9 +469,13 @@ fn quest_entry_file(
         return raw_file;
     };
     let path_for = |arc: usize| {
-        tree.archives
-            .get(arc)
-            .map(|a| format!("{}/{}", a.trim_end_matches(".arc"), raw_file.label))
+        tree.archives.get(arc).map(|a| {
+            format!(
+                "{}/{}",
+                strip_suffix_ignore_ascii_case(a, ".arc"),
+                raw_file.label
+            )
+        })
     };
     let label = match entry.class {
         "rQuestList" => {
@@ -510,7 +520,7 @@ fn quest_entry_file(
 }
 
 fn cycle_quest_files(records: &Records, tree: &Tree, rest: &str) -> Files {
-    let mut out = archives_files(tree, |a| a == format!("quest/qci_{rest}.arc"));
+    let mut out = archives_files(tree, |a| same_archive(a, &format!("quest/qci_{rest}.arc")));
     let cqi = "ui/00_param/cycle_quest/cycle_quest_info";
     push_entry(
         &mut out.files,
@@ -556,7 +566,7 @@ fn dialog_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, Strin
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.archive == arc && e.path.replace('\\', "/") == id)
+            .filter(|(_, e)| e.archive == arc && e.path.replace('\\', "/").eq_ignore_ascii_case(id))
             .map(|(at, e)| file(format!("{} {}", e.class, e.slashed()), Some(at)))
             .collect();
         if files.is_empty() {
@@ -570,13 +580,15 @@ fn dialog_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, Strin
     let arcs: BTreeSet<usize> = tree
         .entries
         .iter()
-        .filter(|e| e.path == path)
+        .filter(|e| e.path.eq_ignore_ascii_case(&path))
         .filter_map(|e| e.archive)
         .collect();
     if arcs.is_empty() {
         return Err(format!("{path} is not in the client"));
     }
-    let mut out = archives_files(tree, |name| arcs.iter().any(|&i| tree.archives[i] == name));
+    let mut out = archives_files(tree, |name| {
+        arcs.iter().any(|&i| same_archive(&tree.archives[i], name))
+    });
     push_gmd_holder(records, &path, 3, &mut out.details);
     Ok(out)
 }
@@ -685,7 +697,7 @@ fn append_enemy_params(
 fn event_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {
     let event = EventName::parse(id).ok_or_else(|| format!("{id}: not an event's name"))?;
     let archive = event.archive();
-    let mut out = archives_files(tree, |name| name == archive);
+    let mut out = archives_files(tree, |name| same_archive(name, &archive));
     let st = u32::from(event.stage);
     out.links.push(link(
         Kind::Stage,
@@ -715,7 +727,11 @@ fn event_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String
         "ui/00_message/event/st{:04}/ev{:03}",
         event.stage, event.number
     );
-    let gmd_path = format!("{}/{}.gmd", archive.trim_end_matches(".arc"), gmd_slashed);
+    let gmd_path = format!(
+        "{}/{}.gmd",
+        strip_suffix_ignore_ascii_case(&archive, ".arc"),
+        gmd_slashed
+    );
     if let Some(bytes) = records.file(&gmd_path)
         && let Some((count, sample)) = summarize_gmd(&bytes, 3)
     {

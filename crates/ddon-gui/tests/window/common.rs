@@ -104,14 +104,7 @@ pub(crate) fn records_of(client: &SyntheticClient) -> (Records, Tree) {
     let source: Arc<dyn ByteSource> = Arc::new(client.source());
     let index = Arc::new(client.source().index(&cipher));
     let tree = Tree::of(&index);
-    (
-        Records {
-            index,
-            source,
-            cipher,
-        },
-        tree,
-    )
+    (Records::new(index, source, cipher), tree)
 }
 
 /// A cache file held in memory: its bytes, `None` before the first write.

@@ -156,11 +156,30 @@ impl Tagged {
     }
 }
 
-/// Whether the archive `archive` (its path under `rom`, with `.arc`) is the one an archive
-/// list names as `arc_path` (`\` or `/` between folders, without `.arc`).
+/// Whether the archive `archive` (its path under `rom`, with or without `.arc`) is the one
+/// `arc_path` names (`\` or `/` between folders, with or without `.arc`), in any ASCII case.
 pub fn same_archive(archive: &str, arc_path: &str) -> bool {
-    let archive = archive.strip_suffix(".arc").unwrap_or(archive);
-    archive
+    strip_suffix_ignore_ascii_case(archive, ".arc")
         .replace('\\', "/")
-        .eq_ignore_ascii_case(&arc_path.replace('\\', "/"))
+        .eq_ignore_ascii_case(&strip_suffix_ignore_ascii_case(arc_path, ".arc").replace('\\', "/"))
+}
+
+pub(crate) fn strip_prefix_ignore_ascii_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    text.as_bytes()
+        .get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
+        .then(|| &text[prefix.len()..])
+}
+
+pub(crate) fn strip_suffix_ignore_ascii_case<'a>(text: &'a str, suffix: &str) -> &'a str {
+    let tail = text.len().saturating_sub(suffix.len());
+    if text
+        .as_bytes()
+        .get(tail..)
+        .is_some_and(|end| end.eq_ignore_ascii_case(suffix.as_bytes()))
+    {
+        &text[..tail]
+    } else {
+        text
+    }
 }

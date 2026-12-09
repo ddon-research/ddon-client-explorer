@@ -93,6 +93,24 @@ fn the_exp_gauge_resolves_with_the_common_archive_loaded() {
 }
 
 #[test]
+fn gui_deps_normalizes_mixed_case_and_gui_suffix() {
+    let Some((tree, _)) = tree(&[
+        "UI/01_HUD/GAUGE_EXP.GUI",
+        "--archive",
+        "UI\\uGUIGaugeExp.arc",
+        "--loaded",
+        "ui/gui_cmn.arc",
+    ]) else {
+        return;
+    };
+    assert!(
+        tree.walk()
+            .iter()
+            .all(|placed| placed.node.status() == Status::Resolved)
+    );
+}
+
+#[test]
 fn the_launcher_title_resolves_from_its_own_archive() {
     let Some((tree, _)) = tree(&[
         "ui/05_title/title_00",
