@@ -7,14 +7,13 @@
 //! `frame_num − 1`, and its last key holds with 0 frames. A frame count past what a key's field
 //! holds is split into keys at the values `nMotion::calcMotionKey` samples there.
 //!
-//! An edit changes only the bytes it names:
+//! An edit changes only the tracks it names, and rewrites the list compactly with no
+//! unreferenced blocks left behind:
 //!
-//! - a constant track's new value is written in place, the 16 bytes of `value` at the record's
-//!   0x10;
-//! - a track's new keys go after the file's last byte, from the next multiple of 4, and its
-//!   `MOTION_PARAM_EX` (for a type that has one) from the next multiple of 16; the record's
-//!   `param_size`, `pparam` and `pparamex` point to them, and the old keys stay as bytes the
-//!   load no longer reads;
+//! - a constant track's new value is written in place, the 16 bytes of `value` in its record;
+//! - a keyed track's new keys (and its `MOTION_PARAM_EX`, for a type that has one) replace its
+//!   old blocks when no other track shares them, or take new blocks when shared or newly keyed,
+//!   and the list is compacted and written with every offset computed from the blocks;
 //! - a constant track given keys takes the type most of the motion's keyed tracks of the same
 //!   usage have, or `T_LINEARKEY_16` for a vector and `T_QUATKEY_48` for a rotation;
 //! - a last key past `frame_num − 1` makes `frame_num` the frame after it, and a last key before
@@ -32,10 +31,10 @@
 //! one-frame keys, and values the codec does not hold within one step of each component.
 
 use super::codec::{self, Key, ParamEx, RawKey, TrackType};
-use super::param::{MOTION_PARAM_SIZE, Track, Usage, sample};
+use super::param::{Track, Usage, sample};
 use super::region::MotionBlock;
 use super::{MotionList, Motions};
-use crate::core::Resource;
+use crate::core::{Payload, Resource};
 use crate::{Error, Layout};
 use std::collections::BTreeMap;
 
@@ -100,6 +99,8 @@ pub enum Placement {
     InPlace,
     /// New keys (and range and bottom) after the file's end.
     Appended,
+    /// New keys (and range and bottom) written in a compactly laid-out list.
+    Rewritten,
 }
 
 const NOT_V67: Error = Error::Invalid {
@@ -168,13 +169,16 @@ impl MotionList {
         let Self::V67(motions) = self else {
             return Err(NOT_V67);
         };
+        if edits.is_empty() {
+            return Ok(Relaid {
+                bytes: Self::V67(motions.clone()).write(Layout::Pc)?,
+                tracks: Vec::new(),
+            });
+        }
         let mut owned = motions.clone();
         for edit in edits {
             own_params(&mut owned, edit.motion)?;
         }
-        let motions = &owned;
-        let mut bytes = Self::V67(owned.clone()).write(Layout::Pc)?;
-        let mut frame_nums = BTreeMap::new();
         let mut seen = Vec::new();
         let mut tracks = Vec::new();
         for edit in edits {
@@ -182,30 +186,36 @@ impl MotionList {
                 return Err(TWICE);
             }
             seen.push((edit.motion, edit.track));
-            let motion = motions.motion(edit.motion)?.ok_or(NO_MOTION)?;
-            if motion.duplicate & !D_MOTION_BIT != 0 {
-                return Err(D_OTHER);
-            }
-            let all = motion.tracks()?;
-            let track = all.get(edit.track).ok_or(NO_TRACK)?;
-            let record = usize::try_from(motion.param_offset())
-                .ok()
-                .and_then(|param| param.checked_add(edit.track.checked_mul(MOTION_PARAM_SIZE)?))
-                .ok_or(TOO_LONG)?;
-            let info = usize::try_from(motion.info_offset()).map_err(|_| TOO_LONG)?;
-            let frame_num = *frame_nums.entry(info).or_insert(motion.frame_num);
+            let info_idx = owned
+                .motions
+                .get(edit.motion)
+                .copied()
+                .flatten()
+                .ok_or(NO_MOTION)?;
+            let (param_idx, frame_num, kind) = {
+                let motion = owned.motion(edit.motion)?.ok_or(NO_MOTION)?;
+                if motion.duplicate & !D_MOTION_BIT != 0 {
+                    return Err(D_OTHER);
+                }
+                let all = motion.tracks()?;
+                let track = all.get(edit.track).ok_or(NO_TRACK)?;
+                let param_idx = info_ref(&owned, info_idx)
+                    .and_then(|info| info.param)
+                    .ok_or(NO_PARAMS)?;
+                (param_idx, motion.frame_num, track.kind)
+            };
             let outcome = match &edit.change {
                 Change::Constant(value) => {
-                    if track.kind.key_size()? != 0 {
+                    if kind.key_size()? != 0 {
                         return Err(KEYED_TO_CONSTANT);
                     }
-                    let bytes_of: Vec<u8> = value.iter().flat_map(|v| v.to_le_bytes()).collect();
-                    put(&mut bytes, record + 0x10, &bytes_of)?;
+                    let param = param_mut(&mut owned, param_idx, edit.track)?;
+                    param.value = *value;
                     RelaidTrack {
                         motion: edit.motion,
                         track: edit.track,
                         placement: Placement::InPlace,
-                        kind: track.kind,
+                        kind,
                         chosen: None,
                         keys: 0,
                         split: 0,
@@ -213,23 +223,22 @@ impl MotionList {
                     }
                 }
                 Change::Keys(keys) => {
-                    let (kind, chosen) = if track.kind.key_size()? == 0 {
+                    let (chosen_kind, chosen) = if kind.key_size()? == 0 {
+                        let motion = owned.motion(edit.motion)?.ok_or(NO_MOTION)?;
+                        let all = motion.tracks()?;
+                        let track = all.get(edit.track).ok_or(NO_TRACK)?;
                         let kind = chosen_type(track, &all);
                         (kind, Some(kind))
                     } else {
-                        (track.kind, None)
+                        (kind, None)
                     };
-                    let laid = lay_out(kind, keys, frame_num)?;
-                    append(&mut bytes, record, &laid)?;
-                    if let Some(new) = laid.frame_num {
-                        frame_nums.insert(info, new);
-                        put(&mut bytes, info + 8, &new.to_le_bytes())?;
-                    }
+                    let laid = lay_out(chosen_kind, keys, frame_num)?;
+                    rewrite_track(&mut owned, info_idx, param_idx, edit.track, &laid)?;
                     RelaidTrack {
                         motion: edit.motion,
                         track: edit.track,
-                        placement: Placement::Appended,
-                        kind,
+                        placement: Placement::Rewritten,
+                        kind: chosen_kind,
                         chosen,
                         keys: laid.count,
                         split: laid.split,
@@ -239,6 +248,8 @@ impl MotionList {
             };
             tracks.push(outcome);
         }
+        compact(&mut owned)?;
+        let bytes = Self::V67(owned).write(Layout::Pc)?;
         Ok(Relaid { bytes, tracks })
     }
 }
@@ -247,11 +258,211 @@ impl MotionList {
 const D_MOTION_BIT: u8 = 1;
 
 /// The `MOTION_INFO` of block `number`.
+fn info_ref(motions: &Motions, number: u32) -> Option<&super::region::MotionInfo> {
+    match motions.blocks.get(usize::try_from(number).ok()?) {
+        Some(MotionBlock::Motion(info)) => Some(info),
+        _ => None,
+    }
+}
+
+/// The `MOTION_INFO` of block `number`.
 fn info_mut(motions: &mut Motions, number: u32) -> Option<&mut super::region::MotionInfo> {
     match motions.blocks.get_mut(usize::try_from(number).ok()?) {
         Some(MotionBlock::Motion(info)) => Some(info),
         _ => None,
     }
+}
+
+/// The `MOTION_PARAM` at `track` of block `param_idx`.
+fn param_mut(
+    motions: &mut Motions,
+    param_idx: u32,
+    track: usize,
+) -> Result<&mut super::region::MotionParam, Error> {
+    match motions
+        .blocks
+        .get_mut(usize::try_from(param_idx).map_err(|_| TOO_LONG)?)
+    {
+        Some(MotionBlock::Params(params)) => params.get_mut(track).ok_or(NO_TRACK),
+        _ => Err(NO_PARAMS),
+    }
+}
+
+/// How many `MOTION_PARAM` tracks in `motions` reference `block` as keys or `ParamEx`.
+fn track_refs(motions: &Motions, block: u32) -> usize {
+    motions
+        .blocks
+        .iter()
+        .filter_map(|entry| match entry {
+            MotionBlock::Params(params) => Some(params.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .filter(|param| param.keys == Some(block) || param.ex == Some(block))
+        .count()
+}
+
+/// Replaces or allocates the `Keys` and `ParamEx` blocks of `track` in `param_idx`, updating
+/// `info_idx`'s `frame_num` when extended.
+fn rewrite_track(
+    motions: &mut Motions,
+    info_idx: u32,
+    param_idx: u32,
+    track: usize,
+    laid: &Laid,
+) -> Result<(), Error> {
+    let (old_keys, old_ex) = {
+        let param = param_mut(motions, param_idx, track)?;
+        (param.keys, param.ex)
+    };
+    let keys_block = match old_keys {
+        Some(idx) if track_refs(motions, idx) == 1 => {
+            let slot = usize::try_from(idx).map_err(|_| TOO_LONG)?;
+            if let Some(entry) = motions.blocks.get_mut(slot) {
+                *entry = MotionBlock::Keys(Payload(laid.keys.clone()));
+            }
+            idx
+        }
+        _ => {
+            let idx = u32::try_from(motions.blocks.len()).map_err(|_| TOO_LONG)?;
+            motions
+                .blocks
+                .push(MotionBlock::Keys(Payload(laid.keys.clone())));
+            idx
+        }
+    };
+    let ex_block = match laid.ex {
+        Some(ex) => Some(match old_ex {
+            Some(idx) if track_refs(motions, idx) == 1 => {
+                let slot = usize::try_from(idx).map_err(|_| TOO_LONG)?;
+                if let Some(entry) = motions.blocks.get_mut(slot) {
+                    *entry = MotionBlock::ParamEx(ex);
+                }
+                idx
+            }
+            _ => {
+                let idx = u32::try_from(motions.blocks.len()).map_err(|_| TOO_LONG)?;
+                motions.blocks.push(MotionBlock::ParamEx(ex));
+                idx
+            }
+        }),
+        None => None,
+    };
+    let param = param_mut(motions, param_idx, track)?;
+    param.kind = laid.kind.code();
+    param.keys = Some(keys_block);
+    param.ex = ex_block;
+    if let Some(frame_num) = laid.frame_num
+        && let Some(info) = info_mut(motions, info_idx)
+    {
+        info.frame_num = frame_num;
+    }
+    Ok(())
+}
+
+/// Which blocks of `motions` are reachable from `motions.motions`.
+fn reachable_blocks(motions: &Motions) -> Vec<bool> {
+    let mut reachable = vec![false; motions.blocks.len()];
+    let mut mark = |idx: Option<u32>| -> Option<usize> {
+        let slot = usize::try_from(idx?).ok()?;
+        *reachable.get_mut(slot)? = true;
+        Some(slot)
+    };
+    for &entry in &motions.motions {
+        let Some(motion_slot) = mark(entry) else {
+            continue;
+        };
+        let Some(MotionBlock::Motion(info)) = motions.blocks.get(motion_slot) else {
+            continue;
+        };
+        let info = *info;
+        if let Some(param_slot) = mark(info.param)
+            && let Some(MotionBlock::Params(params)) = motions.blocks.get(param_slot)
+        {
+            for param in params {
+                let _ = mark(param.keys);
+                let _ = mark(param.ex);
+            }
+        }
+        if let Some(seq_slot) = mark(info.seq_info)
+            && let Some(MotionBlock::Sequences(sequences)) = motions.blocks.get(seq_slot)
+        {
+            for sequence in sequences {
+                let _ = mark(sequence.seq);
+            }
+        }
+        if let Some(kf_slot) = mark(info.kf_info)
+            && let Some(MotionBlock::Keyframes(keyframes)) = motions.blocks.get(kf_slot)
+        {
+            for keyframe in keyframes {
+                let _ = mark(keyframe.key);
+            }
+        }
+    }
+    reachable
+}
+
+/// Remaps a single block index through `remap`.
+fn remap_index(idx: &mut Option<u32>, remap: &[Option<u32>]) {
+    *idx = (*idx)
+        .and_then(|old| usize::try_from(old).ok())
+        .and_then(|old| remap.get(old).copied().flatten());
+}
+
+/// Remaps every block reference inside `block` through `remap`.
+fn remap_block(block: &mut MotionBlock, remap: &[Option<u32>]) {
+    match block {
+        MotionBlock::Motion(info) => {
+            remap_index(&mut info.param, remap);
+            remap_index(&mut info.seq_info, remap);
+            remap_index(&mut info.kf_info, remap);
+        }
+        MotionBlock::Params(params) => {
+            for param in params {
+                remap_index(&mut param.keys, remap);
+                remap_index(&mut param.ex, remap);
+            }
+        }
+        MotionBlock::Sequences(sequences) => {
+            for sequence in sequences {
+                remap_index(&mut sequence.seq, remap);
+            }
+        }
+        MotionBlock::Keyframes(keyframes) => {
+            for keyframe in keyframes {
+                remap_index(&mut keyframe.key, remap);
+            }
+        }
+        MotionBlock::ParamEx(_)
+        | MotionBlock::Keys(_)
+        | MotionBlock::Sequence(_)
+        | MotionBlock::KeyframeKeys(_)
+        | MotionBlock::Unreferenced(_) => {}
+    }
+}
+
+/// Drops any block unreachable from `motions.motions` and remaps all block indices compactly.
+fn compact(motions: &mut Motions) -> Result<(), Error> {
+    let reachable = reachable_blocks(motions);
+    if reachable.iter().all(|&kept| kept) {
+        return Ok(());
+    }
+    let mut remap: Vec<Option<u32>> = vec![None; motions.blocks.len()];
+    let mut kept_blocks = Vec::with_capacity(motions.blocks.len());
+    for (old, (block, keep)) in motions.blocks.drain(..).zip(reachable).enumerate() {
+        if keep {
+            remap[old] = Some(u32::try_from(kept_blocks.len()).map_err(|_| TOO_LONG)?);
+            kept_blocks.push(block);
+        }
+    }
+    for entry in &mut motions.motions {
+        remap_index(entry, &remap);
+    }
+    for block in &mut kept_blocks {
+        remap_block(block, &remap);
+    }
+    motions.blocks = kept_blocks;
+    Ok(())
 }
 
 /// The motion at table entry `index` given its own copy of its `MOTION_PARAM` block, after the
@@ -480,46 +691,4 @@ pub fn fit(values: &[[f32; 4]]) -> ParamEx {
         }
     }
     ParamEx { range, bottom }
-}
-
-/// `laid`'s keys and range appended to `bytes`, and the record at `record` pointed to them.
-fn append(bytes: &mut Vec<u8>, record: usize, laid: &Laid) -> Result<(), Error> {
-    let offset = |at: usize| u32::try_from(at).map_err(|_| TOO_LONG);
-    pad(bytes, 4);
-    let pparam = offset(bytes.len())?;
-    bytes.extend(&laid.keys);
-    let pparamex = if let Some(ex) = &laid.ex {
-        pad(bytes, 16);
-        let at = offset(bytes.len())?;
-        let ex = ex.bytes();
-        bytes.extend(ex);
-        Some(at)
-    } else {
-        None
-    };
-    let size = offset(laid.keys.len())?;
-    put(bytes, record, &[laid.kind.code()])?;
-    put(bytes, record + 8, &size.to_le_bytes())?;
-    put(bytes, record + 0xc, &pparam.to_le_bytes())?;
-    if let Some(pparamex) = pparamex {
-        put(bytes, record + 0x20, &pparamex.to_le_bytes())?;
-    }
-    Ok(())
-}
-
-/// Zeros to the next multiple of `align`.
-fn pad(bytes: &mut Vec<u8>, align: usize) {
-    let len = bytes.len().next_multiple_of(align);
-    bytes.resize(len, 0);
-}
-
-/// `value` written into `bytes` at `at`; past the end is refused.
-fn put(bytes: &mut [u8], at: usize, value: &[u8]) -> Result<(), Error> {
-    at.checked_add(value.len())
-        .and_then(|end| bytes.get_mut(at..end))
-        .map(|slot| slot.copy_from_slice(value))
-        .ok_or(Error::Invalid {
-            what: "an edit's record",
-            why: "it lies past the file's end",
-        })
 }

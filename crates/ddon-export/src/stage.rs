@@ -16,7 +16,7 @@
 
 pub mod place;
 
-use crate::scene::Instance;
+use crate::scene::{Frame, Instance, Part, Pose, SceneError};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
@@ -25,7 +25,7 @@ use ddon_client::model::ModelFile;
 use ddon_client::resolve::Node;
 use ddon_client::stage_layout::{SetInfo, StageLayout};
 use glam::Mat4;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 /// What the stage's scene marks a resource it does not place with.
@@ -322,6 +322,47 @@ fn place_records(plan: &mut Plan, layout: &mut Node, records: &[SetInfo]) -> Vec
     }
     layout.not_applied.extend(lines);
     placed
+}
+
+/// Assembles `parts` into one glTF scene named `frame.name`, combining every placed layer
+/// under that single scene so viewers show all layers together while keeping each layer's own
+/// `<frame.name> <layer>` root node scaled by `frame.matrix`.
+///
+/// # Errors
+///
+/// A part's document does not read or fails scene assembly.
+pub fn assemble(parts: &[Part<'_>], pose: Pose<'_>, frame: Frame) -> Result<Vec<u8>, SceneError> {
+    let scene_name = frame.name.clone();
+    let bytes = crate::scene::assemble_in(parts, pose, Some(frame))?;
+    combine_scenes(&bytes, &scene_name)
+}
+
+/// Merges every glTF scene in `document` into one scene named `scene_name`, preserving node
+/// order.
+fn combine_scenes(document: &[u8], scene_name: &str) -> Result<Vec<u8>, SceneError> {
+    let mut root: Map<String, Value> = serde_json::from_slice(document)
+        .map_err(|error| SceneError(format!("the stage scene does not read: {error}")))?;
+    if let Some(Value::Array(scenes)) = root.get("scenes")
+        && !scenes.is_empty()
+    {
+        let mut nodes = Vec::new();
+        for scene in scenes {
+            if let Some(scene_nodes) = scene.get("nodes").and_then(Value::as_array) {
+                for node in scene_nodes {
+                    if !nodes.contains(node) {
+                        nodes.push(node.clone());
+                    }
+                }
+            }
+        }
+        root.insert("scene".to_owned(), json!(0));
+        root.insert(
+            "scenes".to_owned(),
+            json!([{ "name": scene_name, "nodes": nodes }]),
+        );
+    }
+    serde_json::to_vec_pretty(&Value::Object(root))
+        .map_err(|error| SceneError(format!("the stage scene does not write: {error}")))
 }
 
 /// `text`, or `otherwise` where it is empty.

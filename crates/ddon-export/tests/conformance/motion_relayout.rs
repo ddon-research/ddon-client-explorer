@@ -1,8 +1,8 @@
 //! Leo's motion lists written again with edited tracks: with no edit each is its own bytes; an
-//! edit appends the track's keys and range in the game's layout, splits a gap past its key's
-//! frame field, writes a constant in place, and keeps every other byte; a list whose motions
-//! share their records is refused by name; and an edit through a document is laid out again on
-//! the frame grid and refused off it.
+//! edit rewrites the list compactly in the game's layout with no unreferenced blocks, splits a
+//! gap past its key's frame field, writes a constant in place, and keeps every unedited track; a
+//! list whose motions share their records is split cleanly or refused by name; and an edit
+//! through a document is laid out again on the frame grid and refused off it.
 
 use crate::motion::LEO;
 use ddon_client_test::fixture::motion_gltf::{edit_document, node_numbered, reordered, replace_channel};
@@ -85,15 +85,23 @@ fn as_f32(frame: u32) -> f32 {
 
 /// The largest distance, in steps of the edited track's codec, between what it samples and
 /// what its keys ask for, over every frame; every unedited track of the motion samples bit for
-/// bit as before, and every byte before the old end outside `named` is kept.
+/// bit as before, the rewritten list reads cleanly with no unreferenced blocks, and for an
+/// in-place constant edit every byte outside `named` is kept.
 fn checked(before: &[u8], relaid: &Relaid, edit: &TrackEdit, named: &[(usize, usize)]) -> f32 {
-    for (at, (old, new)) in before.iter().zip(&relaid.bytes).enumerate() {
-        assert!(
-            old == new || named.iter().any(|&(a, b)| (a..b).contains(&at)),
-            "byte 0x{at:x} changed"
-        );
+    if matches!(edit.change, Change::Constant(_)) {
+        assert_eq!(relaid.bytes.len(), before.len());
+        for (at, (old, new)) in before.iter().zip(&relaid.bytes).enumerate() {
+            assert!(
+                old == new || named.iter().any(|&(a, b)| (a..b).contains(&at)),
+                "byte 0x{at:x} changed"
+            );
+        }
     }
     let (old, new) = (v67(before), v67(&relaid.bytes));
+    assert_eq!(
+        MotionList::V67(new.clone()).write(Layout::Pc),
+        Ok(relaid.bytes.clone())
+    );
     let frame_num = new
         .motion(edit.motion)
         .expect("reads")
@@ -202,15 +210,15 @@ fn leo_s_edited_tracks_are_laid_out_again() {
             &named(&motions, edit.motion, edit.track),
         );
         let report = &relaid.tracks[0];
+        let delta = relaid.bytes.len().cast_signed() - bytes.len().cast_signed();
         eprintln!(
-            "conformance: motion relayout: row {name}: {:?}, {} {} keys ({} split), type chosen {:?}, frame_num {:?}; at most {farthest:.3} steps from the edit; {} bytes appended",
+            "conformance: motion relayout: row {name}: {:?}, {} {} keys ({} split), type chosen {:?}, frame_num {:?}; at most {farthest:.3} steps from the edit; {delta:+} bytes",
             report.placement,
             report.keys,
             report.kind.name(),
             report.split,
             report.chosen.map(TrackType::name),
             report.frame_num,
-            relaid.bytes.len() - bytes.len()
         );
         assert!(farthest <= 1.5, "{name}: {farthest}");
         let relaid_list = MotionList::read(&relaid.bytes, Layout::Pc).expect("reads");

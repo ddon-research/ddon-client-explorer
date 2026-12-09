@@ -9324,6 +9324,7 @@ pub ddon_schema::motion_list::relayout::Change::Keys(alloc::vec::Vec<ddon_schema
 pub enum ddon_schema::motion_list::relayout::Placement
 pub ddon_schema::motion_list::relayout::Placement::Appended
 pub ddon_schema::motion_list::relayout::Placement::InPlace
+pub ddon_schema::motion_list::relayout::Placement::Rewritten
 pub struct ddon_schema::motion_list::relayout::FrameValue
 pub ddon_schema::motion_list::relayout::FrameValue::frame: u32
 pub ddon_schema::motion_list::relayout::FrameValue::value: [f32; 4]
@@ -10764,6 +10765,7 @@ pub ddon_schema::scheduler::Unit::dti_id: u32
 pub ddon_schema::scheduler::Unit::properties: alloc::vec::Vec<ddon_schema::scheduler::Indexed<'a>>
 pub ddon_schema::scheduler::Unit::track: ddon_schema::scheduler::Indexed<'a>
 impl<'a> ddon_schema::scheduler::Unit<'a>
+pub fn ddon_schema::scheduler::Unit<'a>::class(&self) -> core::option::Option<&'static str>
 pub fn ddon_schema::scheduler::Unit<'a>::property(&self, &str) -> core::option::Option<&'a ddon_schema::scheduler::Track>
 pub struct ddon_schema::scheduler::Warning
 pub ddon_schema::scheduler::Warning::problem: ddon_schema::scheduler::Problem

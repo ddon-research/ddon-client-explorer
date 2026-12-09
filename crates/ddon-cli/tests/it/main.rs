@@ -48,6 +48,7 @@ mod sounds;
 mod stage_deps;
 mod stage_export;
 mod stage_import;
+mod stage_scene_meshes;
 mod textures;
 mod verify_client;
 mod xfs_document;

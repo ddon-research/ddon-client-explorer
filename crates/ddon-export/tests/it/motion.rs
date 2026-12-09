@@ -353,8 +353,8 @@ const LAID_OUT: [(u8, Property); 6] = [
 const UP: [f32; 4] = [5.0, 6.0, 7.0, 0.0];
 
 #[rstest]
-#[case::a_key_added(0, 0, vec![(0.0, about_x(0.0)), (2.0, about_x(0.25)), (4.0, about_x(0.4))], Expect::Relaid("3 keys of QUATKEY_48 appended"))]
-#[case::a_key_moved(0, 0, vec![(0.0, about_x(0.0)), (3.0, about_x(0.4))], Expect::Relaid("3 keys of QUATKEY_48 appended"))]
+#[case::a_key_added(0, 0, vec![(0.0, about_x(0.0)), (2.0, about_x(0.25)), (4.0, about_x(0.4))], Expect::Relaid("3 keys of QUATKEY_48 rewritten"))]
+#[case::a_key_moved(0, 0, vec![(0.0, about_x(0.0)), (3.0, about_x(0.4))], Expect::Relaid("3 keys of QUATKEY_48 rewritten"))]
 #[case::a_4_bit_gap_of_20(4, 0, vec![(0.0, about_x(0.0)), (20.0, about_x(0.3))], Expect::Relaid("1 keys split from long gaps; frame_num now 21"))]
 #[case::a_u8_gap_of_300(5, 0, vec![(0.0, [0.0, 1.0, 0.0, 0.0]), (300.0, [2.0, 1.0, 0.0, 0.0])], Expect::Relaid("1 keys split from long gaps; frame_num now 301"))]
 #[case::a_new_constant(2, 0, vec![(0.0, UP)], Expect::Relaid("its constant value written in place"))]
@@ -649,13 +649,19 @@ fn an_edited_motion_that_shares_its_tracks_imports_with_its_own(
         info: 0,
         tracks: vec![turning(), bobbing()],
     };
-    let mut list = fields(&lmt(&[spec.clone(), spec], &[Some(0), Some(1)]));
+    let sharer_spec = MotionSpec {
+        frame_num: spec.frame_num,
+        info: 0,
+        tracks: Vec::new(),
+    };
+    let mut list = fields(&lmt(&[spec, sharer_spec], &[Some(0), Some(1)]));
     let owner = params(&list)[0].0;
     let sharer = list.motions[1].expect("a motion");
     if let Some(MotionBlock::Motion(info)) = list.blocks.get_mut(sharer as usize) {
         info.param = owner;
         info.duplicate = 1;
     }
+    list.blocks.truncate(sharer as usize + 1);
     let original = MotionList::V67(list.clone())
         .write(Layout::Pc)
         .expect("the shared list writes");
@@ -691,4 +697,51 @@ fn an_edited_motion_that_shares_its_tracks_imports_with_its_own(
     let found = params(&relaid);
     assert_ne!(found[0].0, found[1].0);
     assert_eq!([found[0].1, found[1].1], duplicate);
+}
+
+#[test]
+fn compact_relayout_of_motion_zero_keeps_in_place_reencode_of_motion_one_valid() {
+    let original = lmt(&[laid_out(0), laid_out(0)], &[Some(0), Some(1)]);
+    let exported =
+        exported(&[("x", &original)], On::NoModel, RootChoice::InPlace).expect("the list exports");
+    let hip = node_numbered(&exported.document, 0);
+    // Add a key to motion 0 (forces compact relayout, shifting motion 1's offsets) and tweak
+    // motion 1's existing key values in place.
+    let times = [0.0_f32, 2.0 / 30.0, 4.0 / 30.0];
+    let values: Vec<f32> = [about_x(0.0), about_x(0.25), about_x(0.4)]
+        .into_iter()
+        .flatten()
+        .collect();
+    let doc = replace_channel(
+        &exported.document,
+        "x_000",
+        hip,
+        Property::Rotation,
+        &times,
+        &values,
+    );
+    let turn = Quat::from_rotation_x(12f32.to_radians());
+    let doc = edit_channel(&doc, "x_001", hip, Property::Rotation, |_, q| {
+        let turned = Quat::from_slice(q) * turn;
+        q.copy_from_slice(&turned.to_array());
+    });
+    let back = imported(&doc, &exported);
+    let m0_t0 = back
+        .report
+        .iter()
+        .find(|report| report.motion == 0 && report.track == 0)
+        .expect("motion 0 track 0");
+    let m1_t0 = back
+        .report
+        .iter()
+        .find(|report| report.motion == 1 && report.track == 0)
+        .expect("motion 1 track 0");
+    assert!(
+        Expect::Relaid("3 keys of QUATKEY_48 rewritten").matches(&m0_t0.outcome),
+        "{:?}",
+        m0_t0.outcome
+    );
+    assert_eq!(m1_t0.outcome, Outcome::ReEncoded);
+    let parsed = MotionList::read(&back.lists[0].bytes, Layout::Pc).expect("reads compactly");
+    assert_eq!(parsed.write(Layout::Pc), Ok(back.lists[0].bytes.clone()));
 }

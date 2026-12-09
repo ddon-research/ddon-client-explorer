@@ -205,6 +205,7 @@ pub(super) fn described(relaid: &RelaidTrack) -> String {
     let mut parts = vec![match relaid.placement {
         Placement::InPlace => "its constant value written in place".to_owned(),
         Placement::Appended => format!("{} keys of {} appended", relaid.keys, relaid.kind.name()),
+        Placement::Rewritten => format!("{} keys of {} rewritten", relaid.keys, relaid.kind.name()),
     }];
     if let Some(kind) = relaid.chosen {
         parts.push(format!("a constant made keyed takes {}", kind.name()));

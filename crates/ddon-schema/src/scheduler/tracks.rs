@@ -14,7 +14,7 @@
 use crate::Text;
 use crate::core::RelOffset;
 use crate::core::model;
-use crate::dti::class_of;
+use crate::dti::name_of;
 
 use super::Schedule;
 
@@ -134,7 +134,7 @@ impl Resource {
         Self {
             at,
             type_id,
-            class: class_of(type_id).map(|class| class.name.to_owned()),
+            class: name_of(type_id).map(str::to_owned),
             path,
         }
     }
@@ -256,6 +256,11 @@ pub struct Unit<'a> {
 }
 
 impl<'a> Unit<'a> {
+    /// Its class's name, when the DTI tables know it.
+    pub fn class(&self) -> Option<&'static str> {
+        name_of(self.dti_id)
+    }
+
     /// The first property named `name`.
     pub fn property(&self, name: &str) -> Option<&'a Track> {
         self.properties
@@ -316,7 +321,7 @@ impl Schedule {
         for (index, track) in self.tracks.iter().enumerate() {
             for key in &track.keys {
                 if let Value::Resource(Some(resource)) = &key.value
-                    && class_of(resource.type_id).is_none()
+                    && name_of(resource.type_id).is_none()
                 {
                     warnings.push(Warning {
                         track: index,
