@@ -291,3 +291,45 @@ fn index_counts_the_tree_s_records_and_reuses_its_cache(
     };
     assert_eq!(added, expected);
 }
+
+#[test]
+fn index_includes_native_archives_and_general_loose_files() {
+    let root = client(false);
+    let rom = root.path().join("rom");
+    std::fs::create_dir(&rom).expect("rom");
+    for name in ["stage", "ids.arc"] {
+        std::fs::rename(root.path().join(name), rom.join(name)).expect("move");
+    }
+    std::fs::create_dir_all(root.path().join("sa/DX9")).expect("sa");
+    std::fs::create_dir_all(root.path().join("system/texture")).expect("system");
+    std::fs::create_dir_all(root.path().join("movie")).expect("movie");
+    std::fs::write(root.path().join("sa/DX9/root.arc"), {
+        let mut archive = ResourceArchive::new(Ciphering::Blowfish);
+        archive.entries.push(
+            Entry::new(
+                EntryName {
+                    path: "sc\\DX9\\root",
+                    type_id: 0x0000_1234,
+                    quality: 2,
+                },
+                b"spkg",
+            )
+            .expect("entry"),
+        );
+        archive.relayout().expect("relayout");
+        Archive::Resources(archive).write(&cipher()).expect("write")
+    })
+    .expect("native arc");
+    std::fs::write(root.path().join("system/texture/cube.tex"), b"tex").expect("tex");
+    std::fs::write(root.path().join("movie/intro.wmv"), b"wmv").expect("wmv");
+    std::fs::write(root.path().join("sa/DX9/log.txt"), b"txt").expect("txt");
+
+    let (result, output) = run_args(&["index", "--dir", text(root.path())]);
+    assert!(result.is_ok(), "{output}");
+    let lines: Vec<&str> = output.lines().collect();
+    assert_eq!(
+        lines[..4],
+        ["archives\t2", "loose\t1", "id lists\t1", "records\t3",],
+        "{output}"
+    );
+}

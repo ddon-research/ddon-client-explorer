@@ -161,6 +161,7 @@ fn a_counted_source_adds_up_what_it_gives(#[case] streamed: u64, #[case] ranged:
 
 #[rstest]
 #[case::an_archive(SourceName::Archive("stage/st0100/st0100.arc".to_owned()))]
+#[case::a_native_archive(SourceName::NativeArchive("sa/DX9/root.arc".to_owned()))]
 #[case::a_loose_file(SourceName::Loose("sound/se/a.sngw".to_owned()))]
 fn a_name_shows_its_path(#[case] name: SourceName) {
     assert_eq!(name.to_string(), name.path());

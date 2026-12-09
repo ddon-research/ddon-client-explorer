@@ -3,13 +3,15 @@
 //! tables of the archives that changed, and names the archives added, removed and changed
 //! since the cache was written.
 
-use super::{ArchiveIndex, ByteSource, ClientBuild, SourceName, Stamp, parallel, read_table};
+use super::{
+    ArchiveIndex, ByteSource, ClientBuild, SourceName, Stamp, parallel, read_table_source,
+};
 use crate::container::{ArchiveTable, Cipher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The cache file's first bytes, which name its format and its version.
-const MAGIC: &[u8; 8] = b"DDONIDX2";
+const MAGIC: &[u8; 8] = b"DDONIDX3";
 
 /// One archive's cached table: its file's first bytes, which hold the table, under the stamp
 /// they were read at.
@@ -19,11 +21,11 @@ struct Cached {
     table: Vec<u8>,
 }
 
-/// The tables of a client's archives, by archive name under `rom`, and the names of its loose
+/// The tables of a client's archives, by archive source name, and the names of its loose
 /// files.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableCache {
-    archives: BTreeMap<String, Cached>,
+    archives: BTreeMap<SourceName, Cached>,
     loose: Vec<String>,
 }
 
@@ -53,10 +55,9 @@ impl TableCache {
         postcard::to_extend(self, MAGIC.to_vec()).map_err(CacheError::Encode)
     }
 
-    /// The archives the cache holds a table of, by name under `rom`, and the loose files it
-    /// lists, each sorted.
+    /// The archives the cache holds a table of, and the loose files it lists, each sorted.
     pub fn names(&self) -> Vec<SourceName> {
-        let archives = self.archives.keys().cloned().map(SourceName::Archive);
+        let archives = self.archives.keys().cloned();
         let loose = self.loose.iter().cloned().map(SourceName::Loose);
         archives.chain(loose).collect()
     }
@@ -95,10 +96,10 @@ pub struct CachedBuild {
     pub rescan: Rescan,
 }
 
-/// An archive to index over a cache: its name, its stamp, and the table the cache holds
-/// under the same stamp.
+/// An archive to index over a cache: its source name, its stamp, and the table the cache
+/// holds under the same stamp.
 struct Pending {
-    name: String,
+    source: SourceName,
     stamp: Stamp,
     cached: Option<Cached>,
 }
@@ -120,34 +121,39 @@ impl ArchiveIndex {
         let mut loose = Vec::new();
         let mut pending = Vec::new();
         for (name, stamp) in stamped {
-            let name = match name {
-                SourceName::Archive(name) => name,
-                SourceName::Loose(name) => {
-                    loose.push(name.clone());
+            match name {
+                SourceName::Archive(_) | SourceName::NativeArchive(_) => {}
+                SourceName::Loose(path) => {
+                    loose.push(path.clone());
                     continue;
                 }
-            };
+            }
+            let path = name.path().to_owned();
             let cached = match cache.archives.remove(name) {
                 None => {
-                    rescan.added.push(name.clone());
+                    rescan.added.push(path);
                     None
                 }
                 Some(cached) if cached.stamp == *stamp => Some(cached),
                 Some(_) => {
-                    rescan.changed.push(name.clone());
+                    rescan.changed.push(path);
                     None
                 }
             };
             pending.push(Pending {
-                name: name.clone(),
+                source: name.clone(),
                 stamp: *stamp,
                 cached,
             });
         }
-        rescan.removed = cache.archives.into_keys().collect();
+        rescan.removed = cache
+            .archives
+            .into_keys()
+            .map(|name| name.path().to_owned())
+            .collect();
         rescan.added.sort();
         rescan.changed.sort();
-        pending.sort_by(|a, b| a.name.cmp(&b.name));
+        pending.sort_by(|a, b| a.source.cmp(&b.source));
         let tables = parallel(&pending, |archive| {
             let kept = archive.cached.as_ref().and_then(|cached| {
                 let table = ArchiveTable::read(&cached.table, cipher).ok()?;
@@ -155,7 +161,7 @@ impl ArchiveIndex {
             });
             match kept {
                 Some(kept) => Ok(kept),
-                None => read_table(source, &archive.name, cipher).map(|read| {
+                None => read_table_source(source, &archive.source, cipher).map(|read| {
                     let cached = Cached {
                         stamp: archive.stamp,
                         table: read.bytes,
@@ -170,7 +176,7 @@ impl ArchiveIndex {
             loose: loose.clone(),
         };
         let (mut reused, mut read_tables) = (0, 0);
-        let mut names = Vec::with_capacity(pending.len());
+        let mut sources = Vec::with_capacity(pending.len());
         let mut indexed = Vec::with_capacity(pending.len());
         for (archive, table) in pending.into_iter().zip(tables) {
             indexed.push(table.map(|(table, cached, from_cache)| {
@@ -179,13 +185,13 @@ impl ArchiveIndex {
                 } else {
                     read_tables += 1;
                 }
-                fresh.archives.insert(archive.name.clone(), cached);
+                fresh.archives.insert(archive.source.clone(), cached);
                 table
             }));
-            names.push(archive.name);
+            sources.push(archive.source);
         }
         CachedBuild {
-            index: Self::from_tables(build, names, indexed, loose),
+            index: Self::from_source_tables(build, sources, indexed, loose),
             cache: fresh,
             reused,
             read: read_tables,
