@@ -269,3 +269,80 @@ fn parallel_entry_checks_preserve_record_order_in_kept_streams_and_first_failure
         .collect();
     assert_eq!(kept, expected);
 }
+
+#[test]
+fn fs_source_discovers_native_archives_and_loose_resources_and_reads_case_insensitively() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let native = root.path().join("nativePC");
+    let rom = native.join("rom");
+    std::fs::create_dir_all(rom.join("stage")).expect("rom dir");
+    std::fs::create_dir_all(native.join("sa/DX9")).expect("sa dir");
+    std::fs::create_dir_all(native.join("system/texture")).expect("system dir");
+    std::fs::create_dir_all(native.join("sound/se")).expect("sound dir");
+    std::fs::create_dir_all(native.join("movie")).expect("movie dir");
+
+    std::fs::write(rom.join("stage/st0100.arc"), arcc(1, 0x241f_5deb)).expect("rom arc");
+    std::fs::write(native.join("sa/DX9/root.arc"), arcc(1, 0x241f_5deb)).expect("sa arc");
+    std::fs::write(native.join("system/texture/DefaultCube_CM.tex"), b"cube").expect("tex");
+    std::fs::write(native.join("sound/se/a.stqr"), b"stqr").expect("stqr");
+    std::fs::write(native.join("movie/fullscreen.rtex"), b"rtex").expect("rtex");
+    std::fs::write(native.join("movie/intro.wmv"), b"wmv").expect("wmv");
+    std::fs::write(native.join("sa/DX9/log.txt"), b"log").expect("txt");
+
+    let dirs = ddon_client_fs::ClientDirs { native, rom };
+    let source = ddon_client_fs::FsSource::client(&dirs);
+    let names = ddon_client::index::ByteSource::names(&source).expect("names");
+    assert_eq!(
+        names,
+        vec![
+            ddon_client::index::SourceName::Archive("stage/st0100.arc".to_owned()),
+            ddon_client::index::SourceName::NativeArchive("sa/DX9/root.arc".to_owned()),
+            ddon_client::index::SourceName::Loose("movie/fullscreen.rtex".to_owned()),
+            ddon_client::index::SourceName::Loose("sound/se/a.stqr".to_owned()),
+            ddon_client::index::SourceName::Loose("system/texture/DefaultCube_CM.tex".to_owned()),
+        ]
+    );
+    let read = ddon_client::index::ByteSource::read(
+        &source,
+        &ddon_client::index::SourceName::Loose("SYSTEM\\TEXTURE\\defaultcube_cm.TEX".to_owned()),
+    )
+    .expect("case-insensitive read");
+    assert_eq!(read, b"cube");
+
+    let mut query = names.clone();
+    query.push(ddon_client::index::SourceName::Archive(
+        "missing.arc".to_owned(),
+    ));
+    let stamped = ddon_client_fs::stamps(&source, &query);
+    assert_eq!(stamped.len(), names.len());
+    assert_eq!(
+        stamped
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>(),
+        names
+    );
+}
+
+#[test]
+fn archive_paths_sorts_nested_subdirectories_deterministically() {
+    let root = tempfile::tempdir().expect("tempdir");
+    for dir in ["a/b", "z/y"] {
+        std::fs::create_dir_all(root.path().join(dir)).expect("dir");
+    }
+    for file in [
+        "z/y/x.arc",
+        "a/b/c.arc",
+        "a/b.arc",
+        "a.arc",
+        "a/b/ignore.txt",
+    ] {
+        std::fs::write(root.path().join(file), b"").expect("file");
+    }
+    assert_eq!(
+        archive_paths(root.path()).expect("lists"),
+        ["a/b/c.arc", "a/b.arc", "a.arc", "z/y/x.arc"]
+            .map(PathBuf::from)
+            .to_vec()
+    );
+}

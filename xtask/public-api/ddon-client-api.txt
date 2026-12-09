@@ -5,6 +5,7 @@ pub use ddon_client_api::Platform
 pub enum ddon_client_api::SourceName
 pub ddon_client_api::SourceName::Archive(alloc::string::String)
 pub ddon_client_api::SourceName::Loose(alloc::string::String)
+pub ddon_client_api::SourceName::NativeArchive(alloc::string::String)
 impl ddon_client_api::SourceName
 pub fn ddon_client_api::SourceName::path(&self) -> &str
 impl core::fmt::Display for ddon_client_api::SourceName

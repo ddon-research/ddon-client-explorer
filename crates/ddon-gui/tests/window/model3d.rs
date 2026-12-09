@@ -632,7 +632,7 @@ fn key(key: Key, pressed: bool) -> Event {
 }
 
 #[test]
-fn a_right_drag_pans_a_fly_key_moves_and_f_frames_the_3d_view_again() {
+fn a_right_drag_looks_and_wheel_tunes_and_persists_fly_speed() {
     let mut harness = window();
     shown_in_3d(&mut harness, "obj/m02/m02.mod");
     let framed = harness.state().state.orbit.expect("framed");
@@ -646,10 +646,71 @@ fn a_right_drag_pans_a_fly_key_moves_and_f_frames_the_3d_view_again() {
     harness.run();
     harness.hover_at(moved);
     harness.run();
+    harness.event(eframe::egui::Event::MouseWheel {
+        unit: eframe::egui::MouseWheelUnit::Point,
+        delta: eframe::egui::vec2(0.0, 120.0),
+        phase: eframe::egui::TouchPhase::Move,
+        source: eframe::egui::MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    });
+    harness.run_steps(6);
     harness.event(button(moved, PointerButton::Secondary, false));
     harness.run();
+    let looked = harness.state().state.orbit.expect("framed");
+    assert!(
+        close(looked.eye(), framed.eye()),
+        "right drag keeps eye fixed: {} vs {}",
+        looked.eye(),
+        framed.eye()
+    );
+    assert_ne!(
+        (looked.yaw, looked.pitch),
+        (framed.yaw, framed.pitch),
+        "right drag rotates view"
+    );
+    assert!(
+        (looked.distance - framed.distance).abs() < 1.0e-5,
+        "wheel in fly mode does not zoom"
+    );
+    assert!(
+        looked.fly_speed > Orbit::DEFAULT_FLY_SPEED,
+        "wheel up in fly mode increases fly speed: {}",
+        looked.fly_speed
+    );
+    let tuned_speed = looked.fly_speed;
+    shown_in_3d(&mut harness, "stage/st02/st02_h00.sbc");
+    let collision_orbit = harness.state().state.orbit.expect("framed");
+    assert!(
+        (collision_orbit.fly_speed - tuned_speed).abs() < 1.0e-5,
+        "fly speed persisted across mesh switch"
+    );
+    harness.get_by_label("1x").click();
+    harness.run();
+    assert!(
+        (harness.state().state.orbit.expect("framed").fly_speed - Orbit::DEFAULT_FLY_SPEED).abs()
+            < 1.0e-5
+    );
+}
+
+#[test]
+fn a_middle_drag_pans_a_fly_key_moves_and_f_frames_the_3d_view_again() {
+    let mut harness = window();
+    shown_in_3d(&mut harness, "obj/m02/m02.mod");
+    let framed = harness.state().state.orbit.expect("framed");
+    let centre = harness
+        .get_by_role_and_label(Role::Image, "3D view")
+        .rect()
+        .center();
+    let moved = centre + eframe::egui::vec2(60.0, 20.0);
+    harness.hover_at(centre);
+    harness.event(button(centre, PointerButton::Middle, true));
+    harness.run();
+    harness.hover_at(moved);
+    harness.run();
+    harness.event(button(moved, PointerButton::Middle, false));
+    harness.run();
     let panned = harness.state().state.orbit.expect("framed");
-    assert_ne!(panned.target, framed.target, "the right drag pans");
+    assert_ne!(panned.target, framed.target, "middle drag pans");
     assert_eq!((panned.yaw, panned.pitch), (framed.yaw, framed.pitch));
     harness.event(key(Key::W, true));
     harness.step();

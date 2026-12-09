@@ -67,10 +67,16 @@ pub(crate) fn client(folder: Option<ClientFolder>) -> Result<Option<Client>, Fai
         }
     };
     let source = FsSource::client(&dirs);
-    let names = source.names().map_err(Failure::Input)?;
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let build = crate::client_build(&dirs)?;
-    let index = ArchiveIndex::build(&source, &names, &cipher, build);
+    let index = crate::index::cached_index(
+        &source,
+        &dirs.rom,
+        crate::index::CacheKind::Client,
+        crate::index::CacheMode::Use,
+        &cipher,
+        build,
+    )?;
     Ok(Some(Client {
         dirs,
         source,

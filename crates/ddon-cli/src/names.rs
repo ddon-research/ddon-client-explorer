@@ -6,7 +6,7 @@
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
 use ddon_client::container::Cipher;
-use ddon_client::index::{ByteSource, Holder};
+use ddon_client::index::Holder;
 use ddon_client::names::{self, COLUMNS, Difference, Row, Space};
 use ddon_client_fs::{ArchiveIndex, ClientFolder, FsSource};
 use std::collections::{BTreeMap, HashMap};
@@ -36,6 +36,12 @@ pub(crate) struct ExportArgs {
     /// nothing; exits 1 on any difference.
     #[arg(long)]
     check: bool,
+    /// Bypass the shared index cache.
+    #[arg(long)]
+    no_cache: bool,
+    /// Walk the client folder to refresh the shared index cache with added archives.
+    #[arg(long)]
+    rescan: bool,
 }
 
 /// The arguments of `names compare`.
@@ -80,8 +86,19 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         .map_err(|error| Failure::Refused(error.to_string()))?;
     let cipher = Cipher::pc().map_err(Failure::Container)?;
     let source = FsSource::client(&dirs);
-    let archives = source.names().map_err(Failure::Input)?;
-    let index = ArchiveIndex::build(&source, &archives, &cipher, build);
+    let mode = if crate::index::is_real_fs(context) {
+        crate::index::CacheMode::from_flags(args.no_cache, args.rescan)
+    } else {
+        crate::index::CacheMode::Uncached
+    };
+    let index = crate::index::cached_index(
+        &source,
+        &dirs.rom,
+        crate::index::CacheKind::Client,
+        mode,
+        &cipher,
+        build,
+    )?;
     let files = files(&index);
     let paths: Vec<String> = files.keys().cloned().collect();
     let read = |path: &str| {

@@ -5,10 +5,11 @@
 //! maps a resource's key to the records that hold it, and carries the client build it
 //! indexes. Both are `Send + Sync`, so one value is shared through an `Arc` between threads.
 //!
-//! Archives are named by their path under the client's `rom` folder, as a string with `/`
-//! between folders ([`SourceName::Archive`]); a file outside the archives by its path under
-//! the source's folder ([`SourceName::Loose`]). A source on disk and one held in memory give
-//! the same names.
+//! Archives under the client's `rom` folder are named by their path under `rom`, as a
+//! string with `/` between folders ([`SourceName::Archive`]); archives outside `rom` by
+//! their path under the source's native folder ([`SourceName::NativeArchive`]); and a file
+//! outside the archives by its path under the source's folder ([`SourceName::Loose`]). A
+//! source on disk and one held in memory give the same names.
 //!
 //! # Example
 //!
@@ -64,6 +65,9 @@ pub enum SourceName {
     /// An archive, by its path under the client's `rom` folder, `/` between folders
     /// (`stage/st0100/st0100.arc`).
     Archive(String),
+    /// An archive outside the `rom` folder, by its path under the source's native folder, `/`
+    /// between folders (`sa/DX9/root.arc`).
+    NativeArchive(String),
     /// A file outside the archives, by its path under the source's folder (the native folder
     /// of a client), `/` between folders (`sound/se/a.sngw`).
     Loose(String),
@@ -73,7 +77,7 @@ impl SourceName {
     /// The name's path, `/` between folders.
     pub fn path(&self) -> &str {
         match self {
-            Self::Archive(path) | Self::Loose(path) => path,
+            Self::Archive(path) | Self::NativeArchive(path) | Self::Loose(path) => path,
         }
     }
 }

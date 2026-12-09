@@ -471,21 +471,7 @@ impl Resolver<'_> {
                     return found;
                 }
             }
-            ResourceKey::File(path) => {
-                return match self.native {
-                    Some(native) => {
-                        let file = SourceName::Loose(path.clone());
-                        if native.stamp(&file).is_some() {
-                            loose_file(native, &file, reading)
-                        } else {
-                            let folder = native.shown(&SourceName::Loose(String::new()));
-                            tried.push(format!("the native folder {folder}"));
-                            absent(key, tried, Vec::new())
-                        }
-                    }
-                    None => absent(key, tried, Vec::new()),
-                };
-            }
+            ResourceKey::File(path) => return self.find_file(path, key, tried, reading),
             ResourceKey::Id(_) => {}
             ResourceKey::Record { table, .. } => return self.find(table, reading),
         }
@@ -495,8 +481,21 @@ impl Resolver<'_> {
         }
     }
 
-    /// The loose `<path>.<extension>` under the first of the roots that holds it, noting the
-    /// route in `tried` when none does.
+    /// The loose file named `path` under the loose roots or the native folder.
+    fn find_file(
+        &self,
+        path: &str,
+        key: &ResourceKey,
+        mut tried: Vec<String>,
+        reading: Mode,
+    ) -> Lookup {
+        let file = SourceName::Loose(path.replace('\\', "/"));
+        self.loose_in_roots(&file, &mut tried, reading)
+            .unwrap_or_else(|| absent(key, tried, Vec::new()))
+    }
+
+    /// The loose `<path>.<extension>` under the first of the roots or the native folder that holds
+    /// it, noting the route in `tried` when none does.
     fn loose(
         &self,
         path: &str,
@@ -505,13 +504,30 @@ impl Resolver<'_> {
         reading: Mode,
     ) -> Option<Lookup> {
         let file = SourceName::Loose(loose_name(path, &dti::extension_of(type_id))?);
+        self.loose_in_roots(&file, tried, reading)
+    }
+
+    /// Looks up `file` under `self.roots` and then `self.native`, noting each route tried.
+    fn loose_in_roots(
+        &self,
+        file: &SourceName,
+        tried: &mut Vec<String>,
+        reading: Mode,
+    ) -> Option<Lookup> {
         for root in &self.roots {
-            if root.stamp(&file).is_some() {
-                return Some(loose_file(root.as_ref(), &file, reading));
+            if root.stamp(file).is_some() {
+                return Some(loose_file(root.as_ref(), file, reading));
             }
         }
         if !self.roots.is_empty() {
             tried.push(format!("loose files under {} folders", self.roots.len()));
+        }
+        if let Some(native) = self.native {
+            if native.stamp(file).is_some() {
+                return Some(loose_file(native, file, reading));
+            }
+            let folder = native.shown(&SourceName::Loose(String::new()));
+            tried.push(format!("the native folder {folder}"));
         }
         None
     }

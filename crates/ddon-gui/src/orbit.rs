@@ -1,6 +1,6 @@
-//! The camera the 3D tab looks through: it orbits a target at a distance, and the target pans,
-//! flies and zooms toward a point within a box around what is framed, so the view cannot lose
-//! it.
+//! The camera the 3D tab looks through: it orbits a target at a distance, turns in place about
+//! the eye for first-person look, pans and zooms toward a point, and flies freely with a
+//! distance-adaptive speed.
 
 use ddon_render::glam::{Vec2, Vec3, Vec4};
 use ddon_render::{Bounds, Camera};
@@ -9,7 +9,7 @@ use ddon_render::{Bounds, Camera};
 /// about the vertical and a pitch above the horizontal.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Orbit {
-    /// The point looked at, kept within `limit`.
+    /// The point looked at.
     pub target: Vec3,
     /// The turn about the vertical axis, in radians; 0 looks from +Z.
     pub yaw: f32,
@@ -21,9 +21,12 @@ pub struct Orbit {
     pub radius: f32,
     /// The radius of the whole mesh's sphere, which bounds the depth range.
     pub extent: f32,
-    /// The box the target stays in: the whole mesh's bounds grown by [`Orbit::MARGIN`] of
+    /// The box panning stays in: the whole mesh's bounds grown by [`Orbit::MARGIN`] of
     /// its radii on each side.
     pub limit: Bounds,
+    /// The user-adjustable multiplier on the distance-adaptive fly speed, clamped to
+    /// [`Orbit::FLY_SPEED`].
+    pub fly_speed: f32,
 }
 
 /// What a camera frames: a part of a mesh, and the whole mesh it stays within.
@@ -52,8 +55,18 @@ impl Orbit {
     pub const TURN: f32 = 0.01;
     /// The closest and farthest zoom, in framed radii.
     pub const ZOOM: (f32, f32) = (0.05, 50.0);
-    /// How far past the framed bounds the target may go, in framed radii.
+    /// How far past the framed bounds panning may go, in framed radii.
     pub const MARGIN: f32 = 1.0;
+    /// The minimum distance, in world units, used when scaling fly speed, so zooming very
+    /// close never stalls flight.
+    pub const MIN_FLY_DISTANCE: f32 = 0.05;
+    /// The fraction of the camera's distance flown per second at normal pace and `1.0x` fly
+    /// speed.
+    pub const FLY_DISTANCE_SCALE: f32 = 0.25;
+    /// The default fly speed multiplier.
+    pub const DEFAULT_FLY_SPEED: f32 = 1.0;
+    /// The lowest and highest fly speed multipliers.
+    pub const FLY_SPEED: (f32, f32) = (0.01, 100.0);
 
     /// The orbit that frames `bounds` from the direction a fitted camera looks from, in a
     /// square view.
@@ -62,7 +75,7 @@ impl Orbit {
     }
 
     /// The orbit that frames `framing`'s framed box from the direction a fitted camera looks
-    /// from, in a square view, its target kept within the whole box.
+    /// from, in a square view, its pan limit kept within the whole box.
     pub fn fitting(framing: Framing) -> Self {
         let Framing { framed, whole } = framing;
         let fitted = Camera::fit(framed, 1.0);
@@ -82,14 +95,30 @@ impl Orbit {
                 min: whole.min - margin,
                 max: whole.max + margin,
             },
+            fly_speed: Self::DEFAULT_FLY_SPEED,
         }
     }
 
     /// Turns the camera by a drag of `dx` and `dy` points: right turns it left about the
     /// target, down raises it.
     pub fn rotate(&mut self, dx: f32, dy: f32) {
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
         self.yaw -= dx * Self::TURN;
         self.pitch = (self.pitch + dy * Self::TURN).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
+    }
+
+    /// Turns the camera in place about [`Self::eye`] by a drag of `dx` and `dy` points: right
+    /// looks right, down looks down, keeping the eye anchored while moving [`Self::target`].
+    pub fn look(&mut self, dx: f32, dy: f32) {
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
+        let eye = self.eye();
+        self.yaw -= dx * Self::TURN;
+        self.pitch = (self.pitch + dy * Self::TURN).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
+        self.target = eye - self.offset();
     }
 
     /// Moves the camera `factor` times as far from the target, within [`Self::ZOOM`].
@@ -124,18 +153,63 @@ impl Orbit {
     }
 
     /// Moves the target and the camera together by `step`: x to the view's right, y up the
-    /// world's vertical, z forward along the view.
+    /// world's vertical, z forward along the view. Flight traverses freely past [`Self::limit`].
     pub fn fly(&mut self, step: Vec3) {
         let forward = (self.target - self.eye()).normalize_or_zero();
         let (right, _) = self.across();
-        self.move_target(right * step.x + Vec3::Y * step.y + forward * step.z);
+        let delta = right * step.x + Vec3::Y * step.y + forward * step.z;
+        if delta.is_finite() {
+            self.target += delta;
+        }
+    }
+
+    /// The camera's distance- and scale-adaptive fly speed in world units per second at normal
+    /// pace, floored at [`Self::MIN_FLY_DISTANCE`] and scaled by [`Self::fly_speed`].
+    pub fn fly_units_per_second(&self) -> f32 {
+        let distance = if self.distance.is_finite() {
+            self.distance.max(Self::MIN_FLY_DISTANCE)
+        } else {
+            Self::MIN_FLY_DISTANCE
+        };
+        let (low, high) = Self::FLY_SPEED;
+        let multiplier = if self.fly_speed.is_finite() {
+            self.fly_speed.clamp(low, high)
+        } else {
+            Self::DEFAULT_FLY_SPEED
+        };
+        distance * Self::FLY_DISTANCE_SCALE * multiplier
+    }
+
+    /// Scales [`Self::fly_speed`] by `factor`, clamped to [`Self::FLY_SPEED`]; non-finite or
+    /// non-positive factors are ignored.
+    pub fn scale_fly_speed(&mut self, factor: f32) {
+        if !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
+        let (low, high) = Self::FLY_SPEED;
+        self.fly_speed = (self.fly_speed * factor).clamp(low, high);
+    }
+
+    /// Sets [`Self::fly_speed`] directly, clamped to [`Self::FLY_SPEED`]; non-finite or
+    /// non-positive values are ignored.
+    pub fn set_fly_speed(&mut self, multiplier: f32) {
+        if !multiplier.is_finite() || multiplier <= 0.0 {
+            return;
+        }
+        let (low, high) = Self::FLY_SPEED;
+        self.fly_speed = multiplier.clamp(low, high);
     }
 
     /// Where the camera is.
     pub fn eye(&self) -> Vec3 {
+        self.target + self.offset()
+    }
+
+    /// The vector from [`Self::target`] to [`Self::eye`].
+    fn offset(&self) -> Vec3 {
         let (yaw_sin, yaw_cos) = self.yaw.sin_cos();
         let (pitch_sin, pitch_cos) = self.pitch.sin_cos();
-        self.target + Vec3::new(yaw_sin * pitch_cos, pitch_sin, yaw_cos * pitch_cos) * self.distance
+        Vec3::new(yaw_sin * pitch_cos, pitch_sin, yaw_cos * pitch_cos) * self.distance
     }
 
     /// The camera in a view of `aspect` (width over height), its depth range holding the
@@ -180,11 +254,14 @@ impl Orbit {
         self.target + right * (at.x * half * valid_aspect(aspect)) + up * (at.y * half)
     }
 
-    /// Moves the target by `step`, kept within the limit; a step that is not finite is
-    /// dropped.
+    /// Moves the target by `step`, kept within the union of [`Self::limit`] and the current
+    /// target so panning from inside the box stays bounded while never snapping back after
+    /// flying past it; a step that is not finite is dropped.
     fn move_target(&mut self, step: Vec3) {
         if step.is_finite() {
-            self.target = (self.target + step).clamp(self.limit.min, self.limit.max);
+            let min = self.limit.min.min(self.target);
+            let max = self.limit.max.max(self.target);
+            self.target = (self.target + step).clamp(min, max);
         }
     }
 }

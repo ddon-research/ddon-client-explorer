@@ -48,7 +48,7 @@ fn source(kind: Kind, held: &[Held]) -> (Box<dyn ByteSource>, Option<tempfile::T
             for file in held {
                 let path = match &file.name {
                     SourceName::Archive(path) => native.join("rom").join(path),
-                    SourceName::Loose(path) => native.join(path),
+                    SourceName::NativeArchive(path) | SourceName::Loose(path) => native.join(path),
                 };
                 std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
                 std::fs::write(&path, &file.bytes).expect("the file writes");

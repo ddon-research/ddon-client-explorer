@@ -20,20 +20,31 @@ pub use stage_tree::{STAGE_LIST, STAGE_NAMES, StageTree, stage_tree};
 pub use tree::TreeEntries;
 
 use crate::container::{
-    ArchiveTable, Cipher, Ciphering, ContainerError, ResourceInfo, entry_content,
+    ArchiveTable, Cipher, Ciphering, ContainerError, PATH_SIZE, ResourceInfo, entry_content,
 };
 use crate::deps::ResourceKey;
 use crate::dti::{ResPathId, extension_of};
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry as MapEntry;
 use std::io;
 use std::thread;
 
 /// How many of a file's first bytes a table read asks for before it knows the table's length.
 const FIRST_READ: usize = 0x1_0000;
 
-/// The extensions of the loose files beside the archives that the index lists: sound streams
-/// (`.sngw`), the effect file (`.mfx`) and the shader package (`.spkg`).
-pub const LOOSE_EXTENSIONS: [&str; 3] = ["sngw", "mfx", "spkg"];
+/// The non-DTI extensions of loose files beside the archives that the index lists: sound
+/// streams (`.sngw`), the effect file (`.mfx`), shader packages (`.spkg`) and help (`.hlp`).
+pub const LOOSE_EXTENSIONS: [&str; 4] = ["sngw", "mfx", "spkg", "hlp"];
+
+/// Whether `extension` (without the dot, any ASCII case) is a loose resource file's
+/// extension: a DTI resource extension (other than `.arc`) or one of [`LOOSE_EXTENSIONS`].
+pub fn is_loose_extension(extension: &str) -> bool {
+    let lower = extension.to_ascii_lowercase();
+    if lower == "arc" {
+        return false;
+    }
+    LOOSE_EXTENSIONS.contains(&lower.as_str()) || crate::dti::type_id_of(&lower).is_some()
+}
 
 /// One record of an indexed archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,10 +116,10 @@ pub struct TableRead {
     pub bytes: Vec<u8>,
 }
 
-/// An indexed archive: its name under `rom` and whether its data is enciphered.
+/// An indexed archive: its source name and whether its data is enciphered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Indexed {
-    name: String,
+    source: SourceName,
     ciphering: Ciphering,
 }
 
@@ -139,9 +150,9 @@ impl ArchiveIndex {
     ) -> Self {
         let (archives, loose) = split(names);
         let tables = parallel(&archives, |archive| {
-            read_table(source, archive, cipher).map(|read| read.table)
+            read_table_source(source, archive, cipher).map(|read| read.table)
         });
-        Self::from_tables(build, archives, tables, loose)
+        Self::from_source_tables(build, archives, tables, loose)
     }
 
     /// The index of the archives `sorted` (sorted names under `rom`), each with its table or
@@ -150,10 +161,37 @@ impl ArchiveIndex {
         build: ClientBuild,
         sorted: Vec<String>,
         tables: Vec<Result<ArchiveTable, String>>,
-        mut loose: Vec<String>,
+        loose: Vec<String>,
     ) -> Self {
-        loose.sort();
-        let mut index = Self {
+        let sorted = sorted.into_iter().map(SourceName::Archive).collect();
+        Self::from_source_tables(build, sorted, tables, loose)
+    }
+
+    pub(crate) fn from_source_tables(
+        build: ClientBuild,
+        sorted: Vec<SourceName>,
+        tables: Vec<Result<ArchiveTable, String>>,
+        loose: Vec<String>,
+    ) -> Self {
+        let mut index = Self::empty(build, loose);
+        for (source, table) in sorted.into_iter().zip(tables) {
+            match table {
+                Ok(ArchiveTable::Resources {
+                    ciphering, records, ..
+                }) => index.add_records(source, ciphering, records.into_iter()),
+                Ok(ArchiveTable::Ids(_)) => index.add_id_list(),
+                Err(why) => index.add_unindexed(&source, why),
+            }
+        }
+        index.finish();
+        index
+    }
+
+    pub(crate) fn empty(build: ClientBuild, mut loose: Vec<String>) -> Self {
+        if !loose.is_sorted() {
+            loose.sort();
+        }
+        Self {
             build,
             archives: Vec::new(),
             loose,
@@ -162,37 +200,50 @@ impl ArchiveIndex {
             collisions: Vec::new(),
             unindexed: Vec::new(),
             id_lists: 0,
-        };
-        for (name, table) in sorted.into_iter().zip(tables) {
-            match table {
-                Ok(ArchiveTable::Resources {
-                    ciphering, records, ..
-                }) => index.add(name, ciphering, records),
-                Ok(ArchiveTable::Ids(_)) => index.id_lists += 1,
-                Err(why) => index.unindexed.push(Unindexed { archive: name, why }),
-            }
         }
-        index.collisions = index.find_collisions();
-        index
     }
 
-    fn add(&mut self, name: String, ciphering: Ciphering, records: Vec<ResourceInfo>) {
+    pub(crate) fn add_id_list(&mut self) {
+        self.id_lists += 1;
+    }
+
+    pub(crate) fn add_unindexed(&mut self, source: &SourceName, why: String) {
+        self.unindexed.push(Unindexed {
+            archive: source.path().to_owned(),
+            why,
+        });
+    }
+
+    pub(crate) fn finish(&mut self) {
+        self.collisions = self.find_collisions();
+    }
+
+    pub(crate) fn add_records(
+        &mut self,
+        source: SourceName,
+        ciphering: Ciphering,
+        records: impl Iterator<Item = ResourceInfo>,
+    ) {
         let archive = self.archives.len();
-        self.archives.push(Indexed { name, ciphering });
-        for (record, info) in records.into_iter().enumerate() {
+        self.archives.push(Indexed { source, ciphering });
+        for (record, info) in records.enumerate() {
             let holder = Holder {
                 archive,
                 record,
                 info,
             };
-            self.by_path
-                .entry((info.path_text().to_ascii_lowercase(), info.type_id))
-                .or_default()
-                .push(holder);
-            self.by_key
-                .entry(info.resource_key())
-                .or_default()
-                .push(holder);
+            match self.by_path.entry((lower_path(&info), info.type_id)) {
+                MapEntry::Occupied(mut entry) => entry.get_mut().push(holder),
+                MapEntry::Vacant(entry) => {
+                    entry.insert(vec![holder]);
+                }
+            }
+            match self.by_key.entry(info.resource_key()) {
+                MapEntry::Occupied(mut entry) => entry.get_mut().push(holder),
+                MapEntry::Vacant(entry) => {
+                    entry.insert(vec![holder]);
+                }
+            }
         }
     }
 
@@ -200,9 +251,17 @@ impl ArchiveIndex {
         self.by_key
             .iter()
             .filter_map(|(key, holders)| {
+                let first = path_slice(&holders.first()?.info);
+                if holders.len() <= 1
+                    || holders[1..]
+                        .iter()
+                        .all(|holder| path_slice(&holder.info).eq_ignore_ascii_case(first))
+                {
+                    return None;
+                }
                 let mut paths: Vec<String> = holders
                     .iter()
-                    .map(|holder| holder.info.path_text().to_ascii_lowercase())
+                    .map(|holder| lower_path(&holder.info))
                     .collect();
                 paths.sort();
                 paths.dedup();
@@ -221,12 +280,11 @@ impl ArchiveIndex {
         self.by_path.values().flatten()
     }
 
-    /// The indexed archives' names under `rom`, sorted: a [`Holder::archive`] is a place in
-    /// it.
+    /// The indexed archives' paths, sorted: a [`Holder::archive`] is a place in it.
     pub fn archives(&self) -> Vec<&str> {
         self.archives
             .iter()
-            .map(|archive| archive.name.as_str())
+            .map(|archive| archive.source.path())
             .collect()
     }
 
@@ -235,11 +293,18 @@ impl ArchiveIndex {
         &self.loose
     }
 
-    /// The name under `rom` of the archive `holder` is in.
+    /// The path of the archive `holder` is in.
     pub fn archive_of(&self, holder: &Holder) -> &str {
         self.archives
             .get(holder.archive)
-            .map_or("", |archive| archive.name.as_str())
+            .map_or("", |archive| archive.source.path())
+    }
+
+    /// The source name of the archive `holder` is in, when indexed.
+    pub fn archive_source(&self, holder: &Holder) -> Option<&SourceName> {
+        self.archives
+            .get(holder.archive)
+            .map(|archive| &archive.source)
     }
 
     /// How many records the index holds.
@@ -347,9 +412,12 @@ impl ArchiveIndex {
         source: &dyn ByteSource,
         cipher: &Cipher,
     ) -> Result<Vec<u8>, EntryError> {
-        let archive = self.archive_of(holder);
+        let name = self
+            .archive_source(holder)
+            .cloned()
+            .unwrap_or_else(|| SourceName::Archive(String::new()));
+        let archive = name.path();
         let (offset, len) = holder.info.stored_range();
-        let name = SourceName::Archive(archive.to_owned());
         let stored = source
             .read_range(&name, offset, len)
             .map_err(|error| EntryError::Io {
@@ -374,8 +442,11 @@ impl ArchiveIndex {
         source: &'a dyn ByteSource,
         cipher: &'a Cipher,
     ) -> Result<EntryReader<'a>, EntryError> {
-        let archive = self.archive_of(holder);
-        let name = SourceName::Archive(archive.to_owned());
+        let name = self
+            .archive_source(holder)
+            .cloned()
+            .unwrap_or_else(|| SourceName::Archive(String::new()));
+        let archive = name.path();
         let (offset, len) = holder.info.stored_range();
         let len = u64::try_from(len).unwrap_or(u64::MAX);
         let stored = source
@@ -433,17 +504,37 @@ impl ResourceIndex for ArchiveIndex {
     }
 }
 
+/// `info.path` up to its first NUL byte.
+fn path_slice(info: &ResourceInfo) -> &[u8] {
+    let end = info
+        .path
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(PATH_SIZE);
+    &info.path[..end]
+}
+
+/// `info`'s ASCII-lowercased path up to its first NUL byte, in one allocation.
+fn lower_path(info: &ResourceInfo) -> String {
+    path_slice(info)
+        .iter()
+        .map(|&byte| char::from(byte.to_ascii_lowercase()))
+        .collect()
+}
+
 /// `names`' archives, sorted, and their loose files.
-fn split(names: &[SourceName]) -> (Vec<String>, Vec<String>) {
+fn split(names: &[SourceName]) -> (Vec<SourceName>, Vec<String>) {
     let mut archives = Vec::new();
     let mut loose = Vec::new();
     for name in names {
         match name {
-            SourceName::Archive(path) => archives.push(path.clone()),
+            SourceName::Archive(_) | SourceName::NativeArchive(_) => archives.push(name.clone()),
             SourceName::Loose(path) => loose.push(path.clone()),
         }
     }
-    archives.sort();
+    if !archives.is_sorted() {
+        archives.sort();
+    }
     (archives, loose)
 }
 
@@ -476,7 +567,8 @@ pub(crate) fn same_archive(a: &str, b: &str) -> bool {
 
 /// The name of the loose file of the resource at `path` (its `\` and `/` separators as
 /// folders) with `extension`: `None` for a path that names no file inside a folder (empty, or
-/// with `..` or a drive).
+/// with `..` or a drive). When `path` already ends with `.extension` (in any ASCII case), the
+/// extension is not appended again.
 pub fn loose_name(path: &str, extension: &str) -> Option<String> {
     let parts: Vec<&str> = path
         .split(['\\', '/'])
@@ -485,21 +577,39 @@ pub fn loose_name(path: &str, extension: &str) -> Option<String> {
     if parts.is_empty() || parts.iter().any(|part| *part == ".." || part.contains(':')) {
         return None;
     }
-    Some(format!("{}.{extension}", parts.join("/")))
+    let joined = parts.join("/");
+    let has_ext = !extension.is_empty()
+        && joined.rsplit_once('.').is_some_and(|(stem, ext)| {
+            !stem.is_empty() && !stem.ends_with('/') && ext.eq_ignore_ascii_case(extension)
+        });
+    if has_ext {
+        Some(joined)
+    } else {
+        Some(format!("{joined}.{extension}"))
+    }
 }
 
-/// The table of the archive `name` and the file's first bytes that hold it: a first read of
-/// `FIRST_READ` bytes, and one more of the length the table needs when it is longer.
+/// The table of the archive `name` (under `rom`) and the file's first bytes that hold it: a
+/// first read of `FIRST_READ` bytes, and one more of the length the table needs when it is
+/// longer.
 pub fn read_table(
     source: &dyn ByteSource,
     name: &str,
     cipher: &Cipher,
 ) -> Result<TableRead, String> {
-    let archive = SourceName::Archive(name.to_owned());
+    read_table_source(source, &SourceName::Archive(name.to_owned()), cipher)
+}
+
+/// The table of the archive `archive` and the file's first bytes that hold it.
+pub(crate) fn read_table_source(
+    source: &dyn ByteSource,
+    archive: &SourceName,
+    cipher: &Cipher,
+) -> Result<TableRead, String> {
     let mut len = FIRST_READ;
     loop {
         let mut prefix = source
-            .read_range(&archive, 0, len)
+            .read_range(archive, 0, len)
             .map_err(|error| error.to_string())?;
         match ArchiveTable::read(&prefix, cipher) {
             Err(ContainerError::ShortPrefix { needed, have }) if have == len && needed > len => {
