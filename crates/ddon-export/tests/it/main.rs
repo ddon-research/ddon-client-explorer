@@ -20,6 +20,8 @@ mod font;
 mod gui_raster;
 #[cfg(feature = "document")]
 mod material_view;
+#[cfg(all(feature = "document", feature = "model"))]
+mod modding;
 #[cfg(feature = "model")]
 mod model;
 #[cfg(feature = "model")]

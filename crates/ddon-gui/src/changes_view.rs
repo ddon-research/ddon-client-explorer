@@ -1,0 +1,498 @@
+//! Inline document editing in the Text tab, the Changes staging tab, and the explicit
+//! confirmation modal guarding direct archive overwrites.
+
+use crate::edit::{BufferedEdit, EditKey, EditValidation, IoNotice, key_of_selected};
+use crate::state::State;
+use crate::ui::Request;
+use crate::ux::{ErrorBanner, Severity, views};
+use eframe::egui::{self, ScrollArea, TextEdit, Ui};
+
+/// The Text tab with inline JSON editing, file upload, live validation, undo/redo, and revert.
+pub(crate) fn text_tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
+    let Some(selected) = state.selected.clone() else {
+        views::text(state, ui);
+        return;
+    };
+    let key = key_of_selected(&selected);
+    text_toolbar(state, request, &key, selected.entry.class, ui);
+    ui.separator();
+    if state
+        .edits
+        .draft
+        .as_ref()
+        .is_some_and(|draft| draft.key == key)
+    {
+        text_draft_editor(state, ui);
+        return;
+    }
+    views::text(state, ui);
+}
+
+fn text_toolbar(
+    state: &mut State,
+    request: &mut Option<Request>,
+    key: &EditKey,
+    class: &'static str,
+    ui: &mut Ui,
+) {
+    let editing_this = state
+        .edits
+        .draft
+        .as_ref()
+        .is_some_and(|draft| &draft.key == key);
+    let is_dirty = state.edits.stack.is_dirty(key);
+    let byte_delta = state.edits.entries().get(key).map(BufferedEdit::byte_delta);
+    ui.horizontal_wrapped(|ui| {
+        if is_dirty {
+            let delta = byte_delta.map_or_else(String::new, format_delta);
+            ui.strong(format!("Modified ({delta})"));
+            ui.separator();
+        }
+        if editing_this {
+            if ui.button("Validate").clicked() {
+                state.validate_draft();
+            }
+            if ui.button("Apply").clicked() {
+                let _ = state.apply_draft();
+            }
+            if ui.button("Cancel").clicked() {
+                state.cancel_text_edit();
+            }
+        } else {
+            let text_ready = matches!(state.text, Some(Ok(_)));
+            if ui
+                .add_enabled(text_ready, egui::Button::new("Edit JSON"))
+                .clicked()
+            {
+                let _ = state.start_text_edit();
+            }
+            if ui.button("Import file...").clicked() {
+                *request = Some(Request::ImportEditFile {
+                    key: key.clone(),
+                    class,
+                });
+            }
+        }
+        ui.separator();
+        if ui
+            .add_enabled(state.edits.stack.can_undo(), egui::Button::new("Undo"))
+            .on_hover_text("Undo edit (Ctrl+Z)")
+            .clicked()
+        {
+            state.undo_edit();
+        }
+        if ui
+            .add_enabled(state.edits.stack.can_redo(), egui::Button::new("Redo"))
+            .on_hover_text("Redo edit (Ctrl+Y)")
+            .clicked()
+        {
+            state.redo_edit();
+        }
+        if ui
+            .add_enabled(is_dirty, egui::Button::new("Revert Entry"))
+            .clicked()
+        {
+            state.revert_entry(key);
+        }
+    });
+}
+
+fn text_draft_editor(state: &mut State, ui: &mut Ui) {
+    if let Some(validation) = state
+        .edits
+        .draft
+        .as_ref()
+        .and_then(|draft| draft.validation.clone())
+    {
+        show_validation(ui, &validation);
+    }
+    if let Some(draft) = state.edits.draft.as_mut() {
+        ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+            ui.add(
+                TextEdit::multiline(&mut draft.text)
+                    .code_editor()
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(24),
+            )
+            .accessible_name("Document JSON");
+        });
+    }
+}
+
+/// The Changes staging tab: modified entries, field-level JSON diffs, byte deltas, validation
+/// findings, reference warnings, round-trip checks, and safe write/overwrite actions.
+pub(crate) fn changes_tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
+    show_io_notice(state, ui);
+    let dirty_count = state.edits.stack.dirty_count();
+    let dirty_archives = state.edits.dirty_archives();
+    let has_rom = state
+        .client_shown()
+        .is_some_and(|shown| shown.rom.is_some());
+
+    changes_toolbar(state, request, dirty_count, &dirty_archives, has_rom, ui);
+    ui.separator();
+
+    if state.edits.stack.is_empty() {
+        ui.label("No pending edits. Open a record in the Text tab and click Edit JSON or Import file... to stage changes in memory.");
+        return;
+    }
+
+    changes_table(state, ui);
+    ui.separator();
+    if let Some(active) = state.edits.selected_change.clone()
+        && let Some(edit) = state.edits.entries().get(&active).cloned()
+    {
+        show_entry_detail(ui, &edit);
+    }
+}
+
+fn show_io_notice(state: &mut State, ui: &mut Ui) {
+    let Some(notice) = state.edits.last_io_notice.clone() else {
+        return;
+    };
+    let dismissed = if notice.is_error {
+        ErrorBanner::show_dismissible(ui, Severity::Error, &notice.message)
+    } else {
+        let mut close = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(&notice.message);
+            if ui.small_button("Dismiss").clicked() {
+                close = true;
+            }
+        });
+        close
+    };
+    if dismissed {
+        state.edits.last_io_notice = None;
+    }
+}
+
+fn changes_table(state: &mut State, ui: &mut Ui) {
+    let keys: Vec<EditKey> = state.edits.entries().keys().cloned().collect();
+    if state.edits.selected_change.is_none() {
+        state.edits.selected_change = keys.first().cloned();
+    }
+    let mut inspect_key = None;
+    let mut validate_key = None;
+    let mut revert_key = None;
+    let mut select_key = None;
+
+    ScrollArea::vertical()
+        .id_salt("changes_list")
+        .max_height(220.0)
+        .show(ui, |ui| {
+            egui::Grid::new("changes_table")
+                .striped(true)
+                .show(ui, |ui| {
+                    for heading in ["Archive", "Entry", "Class", "Delta", "Status", "Actions"] {
+                        ui.strong(heading);
+                    }
+                    ui.end_row();
+                    for key in &keys {
+                        let Some(edit) = state.edits.entries().get(key) else {
+                            continue;
+                        };
+                        let selected = state.edits.selected_change.as_ref() == Some(key);
+                        ui.label(&edit.key.archive);
+                        if ui.selectable_label(selected, &edit.key.entry).clicked() {
+                            select_key = Some(key.clone());
+                        }
+                        ui.label(edit.class);
+                        ui.label(format_delta(edit.byte_delta()));
+                        ui.label(status_label(&edit.validation));
+                        ui.horizontal(|ui| {
+                            if ui.small_button("Inspect").clicked() {
+                                inspect_key = Some(key.clone());
+                            }
+                            if ui.small_button("Validate").clicked() {
+                                validate_key = Some(key.clone());
+                            }
+                            if ui.small_button("Revert Entry").clicked() {
+                                revert_key = Some(key.clone());
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+
+    if let Some(key) = select_key {
+        state.edits.selected_change = Some(key);
+    }
+    if let Some(key) = inspect_key {
+        state.edits.selected_change = Some(key.clone());
+        state.select_by_edit_key(&key);
+    }
+    if let Some(key) = validate_key {
+        state.revalidate_entry(&key);
+    }
+    if let Some(key) = revert_key {
+        state.revert_entry(&key);
+    }
+}
+
+fn changes_toolbar(
+    state: &mut State,
+    request: &mut Option<Request>,
+    dirty_count: usize,
+    dirty_archives: &[String],
+    has_rom: bool,
+    ui: &mut Ui,
+) {
+    ui.horizontal_wrapped(|ui| {
+        if dirty_count == 0 {
+            ui.strong("No pending edits");
+        } else {
+            ui.strong(format!(
+                "{dirty_count} modified entries across {} archives",
+                dirty_archives.len()
+            ));
+        }
+        ui.separator();
+        if ui
+            .add_enabled(state.edits.stack.can_undo(), egui::Button::new("Undo"))
+            .clicked()
+        {
+            state.undo_edit();
+        }
+        if ui
+            .add_enabled(state.edits.stack.can_redo(), egui::Button::new("Redo"))
+            .clicked()
+        {
+            state.redo_edit();
+        }
+        if ui
+            .add_enabled(
+                !state.edits.stack.is_empty(),
+                egui::Button::new("Revert All"),
+            )
+            .clicked()
+        {
+            state.revert_all();
+        }
+        ui.separator();
+        if ui
+            .add_enabled(dirty_count > 0, egui::Button::new("Save Mod..."))
+            .on_hover_text("Write mod.json and edited documents into a separate folder")
+            .clicked()
+        {
+            match state.prepare_save_mod() {
+                Ok(bundle) => *request = Some(Request::SaveMod(bundle)),
+                Err(errors) => set_error_notice(state, &errors),
+            }
+        }
+        if ui
+            .add_enabled(
+                !dirty_archives.is_empty(),
+                egui::Button::new("Build Modded Archives..."),
+            )
+            .on_hover_text("Build verified patched .arc files into a separate output folder")
+            .clicked()
+        {
+            match state.build_modded_archives() {
+                Ok(bundle) => *request = Some(Request::BuildModdedArchives(bundle)),
+                Err(errors) => set_error_notice(state, &errors),
+            }
+        }
+        replace_action_controls(state, dirty_archives, has_rom, ui);
+    });
+}
+
+fn replace_action_controls(
+    state: &mut State,
+    dirty_archives: &[String],
+    has_rom: bool,
+    ui: &mut Ui,
+) {
+    let can_replace = has_rom && !dirty_archives.is_empty();
+    if dirty_archives.len() <= 1 {
+        if ui
+            .add_enabled(can_replace, egui::Button::new("Replace in Archive..."))
+            .on_hover_text("Open confirmation modal before overwriting a client archive")
+            .clicked()
+            && let Some(archive) = dirty_archives.first()
+            && let Err(errors) = state.prepare_replace_in_archive(archive)
+        {
+            set_error_notice(state, &errors);
+        }
+        return;
+    }
+    ui.add_enabled_ui(can_replace, |ui| {
+        ui.menu_button("Replace in Archive...", |ui| {
+            for archive in dirty_archives {
+                if ui.button(archive).clicked() {
+                    if let Err(errors) = state.prepare_replace_in_archive(archive) {
+                        set_error_notice(state, &errors);
+                    }
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+fn show_entry_detail(ui: &mut Ui, edit: &BufferedEdit) {
+    ui.strong(format!("{} ({})", edit.key.entry, edit.key.archive));
+    ui.label(format!(
+        "class: {}  |  base_sha256: {}  |  size: {} -> {} ({})",
+        edit.class,
+        edit.base_sha256,
+        edit.base_bytes.len(),
+        edit.edited_bytes().len(),
+        format_delta(edit.byte_delta())
+    ));
+    show_validation(ui, &edit.validation);
+    ui.separator();
+    ui.strong(format!(
+        "Field-level diff ({} changes)",
+        edit.field_diffs.len()
+    ));
+    ScrollArea::both()
+        .id_salt("changes_diff")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            if edit.field_diffs.is_empty() {
+                ui.label("No field-level JSON differences recorded.");
+            } else {
+                for change in &edit.field_diffs {
+                    ui.monospace(change.summary());
+                }
+            }
+        });
+}
+
+fn show_validation(ui: &mut Ui, validation: &EditValidation) {
+    if let Some(summary) = &validation.round_trip_summary {
+        ui.label(format!("Round-trip check: {summary}"));
+    }
+    if let Some(exceeded) = &validation.round_trip_exceeded {
+        ErrorBanner::show(
+            ui,
+            Severity::Error,
+            &format!("Tolerance exceeded: {exceeded}"),
+        );
+    }
+    for error in &validation.errors {
+        let text = match &error.pointer {
+            Some(pointer) => format!("{pointer}: {}", error.message),
+            None => error.message.clone(),
+        };
+        ErrorBanner::show(ui, Severity::Error, &text);
+    }
+    for finding in &validation.findings {
+        ErrorBanner::show(ui, Severity::Error, &format!("Load finding: {finding}"));
+    }
+    for warning in &validation.reference_warnings {
+        ErrorBanner::show(
+            ui,
+            Severity::Warning,
+            &format!("Reference warning: {warning}"),
+        );
+    }
+    if validation.is_valid() && validation.reference_warnings.is_empty() {
+        ui.label("Validation passed.");
+    }
+}
+
+/// Explicit confirmation modal guarding direct archive mutation (`Replace in Archive...`).
+pub(crate) fn replace_modal(state: &mut State, request: &mut Option<Request>, ui: &Ui) {
+    if state.edits.pending_replace.is_none() {
+        return;
+    }
+    let mut cancel = false;
+    let mut confirm = false;
+    egui::Window::new("Confirm Archive Overwrite")
+        .collapsible(false)
+        .resizable(true)
+        .show(ui.ctx(), |ui| {
+            let Some(confirmation) = state.edits.pending_replace.as_mut() else {
+                return;
+            };
+            ErrorBanner::show(
+                ui,
+                Severity::Warning,
+                "This overwrites a client .arc file on disk. Default workflows use Save Mod... or Build Modded Archives... into a separate folder.",
+            );
+            ui.label(format!("Target path: {}", confirmation.target_path));
+            ui.label(format!("Archive: {}", confirmation.archive));
+            ui.separator();
+            ui.strong(format!("Affected entries ({})", confirmation.entries.len()));
+            ScrollArea::vertical()
+                .id_salt("replace_modal_entries")
+                .max_height(160.0)
+                .show(ui, |ui| {
+                    for entry in &confirmation.entries {
+                        ui.monospace(format!(
+                            "{} [{}] {}  base_sha256={}",
+                            entry.entry,
+                            entry.class,
+                            format_delta(entry.byte_delta),
+                            entry.base_sha256
+                        ));
+                    }
+                });
+            ui.separator();
+            if confirmation.preflight_errors.is_empty() {
+                ui.label("Pre-flight SHA-256 and read-back verification passed.");
+            } else {
+                for err in &confirmation.preflight_errors {
+                    ErrorBanner::show(ui, Severity::Error, err);
+                }
+            }
+            ui.checkbox(
+                &mut confirmation.create_backup,
+                "Create .bak backup before overwriting",
+            );
+            ui.separator();
+            let can_confirm = confirmation.preflight_errors.is_empty();
+            ui.horizontal(|ui| {
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+                if ui
+                    .add_enabled(can_confirm, egui::Button::new("Confirm Overwrite"))
+                    .clicked()
+                {
+                    confirm = true;
+                }
+            });
+        });
+    if cancel {
+        state.cancel_replace_in_archive();
+    } else if confirm {
+        match state.confirm_replace_in_archive() {
+            Ok(plan) => *request = Some(Request::ReplaceInArchive(plan)),
+            Err(err) => set_error_notice(state, &[err]),
+        }
+    }
+}
+
+fn status_label(validation: &EditValidation) -> String {
+    if !validation.is_valid() {
+        format!(
+            "Errors ({})",
+            validation.errors.len()
+                + validation.findings.len()
+                + usize::from(validation.round_trip_exceeded.is_some())
+        )
+    } else if validation.warning_count() > 0 {
+        format!("Warnings ({})", validation.warning_count())
+    } else {
+        "Valid".to_owned()
+    }
+}
+
+fn format_delta(delta: i64) -> String {
+    if delta > 0 {
+        format!("+{delta} B")
+    } else {
+        format!("{delta} B")
+    }
+}
+
+fn set_error_notice(state: &mut State, errors: &[String]) {
+    state.edits.last_io_notice = Some(IoNotice {
+        is_error: true,
+        message: errors.join("; "),
+    });
+}

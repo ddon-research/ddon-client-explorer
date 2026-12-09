@@ -11,13 +11,19 @@ use egui_dock::{DockState, NodeIndex};
 use egui_kittest::kittest::Queryable;
 use rstest::rstest;
 
-const EVERY_FILE: [Pane; 4] = [Pane::Text, Pane::Fields, Pane::Hex, Pane::Dependencies];
+const EVERY_FILE: [Pane; 5] = [
+    Pane::Text,
+    Pane::Fields,
+    Pane::Hex,
+    Pane::Dependencies,
+    Pane::Changes,
+];
 
 #[rstest]
 #[case::nothing_selected(None, &CONTENT)]
-#[case::a_picture(Some(Family::Picture), &[Pane::Text, Pane::Picture, Pane::Fields, Pane::Hex, Pane::Dependencies])]
-#[case::a_mesh(Some(Family::Mesh), &[Pane::Text, Pane::Model, Pane::Fields, Pane::Hex, Pane::Dependencies])]
-#[case::a_sound(Some(Family::Sound), &[Pane::Text, Pane::Sound, Pane::Fields, Pane::Hex, Pane::Dependencies])]
+#[case::a_picture(Some(Family::Picture), &[Pane::Text, Pane::Picture, Pane::Fields, Pane::Hex, Pane::Dependencies, Pane::Changes])]
+#[case::a_mesh(Some(Family::Mesh), &[Pane::Text, Pane::Model, Pane::Fields, Pane::Hex, Pane::Dependencies, Pane::Changes])]
+#[case::a_sound(Some(Family::Sound), &[Pane::Text, Pane::Sound, Pane::Fields, Pane::Hex, Pane::Dependencies, Pane::Changes])]
 #[case::any_other(Some(Family::Other), &EVERY_FILE)]
 fn each_family_shows_its_tabs(#[case] family: Option<Family>, #[case] shown: &[Pane]) {
     for pane in CONTENT {

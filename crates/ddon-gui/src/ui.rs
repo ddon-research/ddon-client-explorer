@@ -1,6 +1,8 @@
 //! The window drawn: the menu bar, toolbar, docked tree and content tabs, status bar, command
 //! palette and shortcuts help. Every input widget carries an accessible name.
 
+use crate::changes_view;
+use crate::edit::{BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan};
 use crate::objects_view;
 use crate::pick;
 use crate::state::{Opening, Repaint, Spawn, State, Translating};
@@ -50,6 +52,8 @@ pub enum Pane {
     Hex,
     /// The resources it names.
     Dependencies,
+    /// Staged in-memory edits, diffs, validation findings, and save/build actions.
+    Changes,
 }
 
 impl Pane {
@@ -65,6 +69,7 @@ impl Pane {
             Self::Fields => "Fields",
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
+            Self::Changes => "Changes",
         }
     }
 }
@@ -80,6 +85,19 @@ pub enum Request {
     OpenTranslation,
     /// Open a known path (for example from Recent clients).
     OpenPath(String),
+    /// Pick a separate output folder and write `mod.json` plus edited documents.
+    SaveMod(ModFolderBundle),
+    /// Pick a separate output folder and write atomically verified modded `.arc` files.
+    BuildModdedArchives(BuiltArchivesBundle),
+    /// Overwrite one client archive on disk after explicit confirmation modal approval.
+    ReplaceInArchive(ReplaceArchivePlan),
+    /// Pick an edited document or raw file to stage in memory for `key`.
+    ImportEditFile {
+        /// Target entry key.
+        key: EditKey,
+        /// Entry class name.
+        class: &'static str,
+    },
 }
 
 /// The window.
@@ -224,15 +242,20 @@ impl Explorer {
         self.note_opened_client();
         self.poll_search_debounce(ui);
         self.shortcuts(ui);
+        self.edit_shortcuts(ui);
         egui::Panel::top("menu").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status")
             .show(ui, |ui| views::status(&mut self.state, &self.drawing, ui));
         self.palette_window(ui);
+        changes_view::replace_modal(&mut self.state, &mut self.request, ui);
         ShortcutsHelp::show(ui.ctx(), &mut self.show_shortcuts_help);
         self.sync_tabs();
-        let tree_keys = self.palette.is_none() && !self.show_shortcuts_help;
+        let tree_keys = self.palette.is_none()
+            && !self.show_shortcuts_help
+            && self.state.edits.pending_replace.is_none();
         let mut viewer = Viewer {
             state: &mut self.state,
+            request: &mut self.request,
             upload: &mut self.upload,
             drawing: &self.drawing,
             find_path: &mut self.find_path,
@@ -366,7 +389,57 @@ impl Explorer {
                 self.state.rescan();
                 ui.close();
             }
+            ui.separator();
+            let has_dirty = self.state.edits.stack.dirty_count() > 0;
+            if ui
+                .add_enabled(has_dirty, egui::Button::new("Save Mod..."))
+                .clicked()
+            {
+                match self.state.prepare_save_mod() {
+                    Ok(bundle) => self.request = Some(Request::SaveMod(bundle)),
+                    Err(errors) => {
+                        self.state.edits.last_io_notice = Some(crate::edit::IoNotice {
+                            is_error: true,
+                            message: errors.join("; "),
+                        });
+                    }
+                }
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    !self.state.edits.dirty_archives().is_empty(),
+                    egui::Button::new("Build Modded Archives..."),
+                )
+                .clicked()
+            {
+                match self.state.build_modded_archives() {
+                    Ok(bundle) => self.request = Some(Request::BuildModdedArchives(bundle)),
+                    Err(errors) => {
+                        self.state.edits.last_io_notice = Some(crate::edit::IoNotice {
+                            is_error: true,
+                            message: errors.join("; "),
+                        });
+                    }
+                }
+                ui.close();
+            }
         });
+    }
+
+    fn edit_shortcuts(&mut self, ui: &Ui) {
+        if self.palette.is_some() || ui.ctx().text_edit_focused() {
+            return;
+        }
+        let undo = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Z);
+        let redo_y = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Y);
+        let redo_z =
+            egui::KeyboardShortcut::new(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::Z);
+        if ui.input_mut(|i| i.consume_shortcut(&redo_z) || i.consume_shortcut(&redo_y)) {
+            self.state.redo_edit();
+        } else if ui.input_mut(|i| i.consume_shortcut(&undo)) {
+            self.state.undo_edit();
+        }
     }
 
     fn view_menu(&mut self, ui: &mut Ui) {
@@ -474,6 +547,7 @@ impl Explorer {
 /// Draws the panes over the state.
 struct Viewer<'a> {
     state: &'a mut State,
+    request: &'a mut Option<Request>,
     upload: &'a mut Upload,
     drawing: &'a Drawing,
     find_path: &'a mut bool,
@@ -502,13 +576,14 @@ impl TabViewer for Viewer<'_> {
                 ui,
             ),
             Pane::Objects => objects_view::tab(self.state, ui),
-            Pane::Text => views::text(self.state, ui),
+            Pane::Text => changes_view::text_tab(self.state, self.request, ui),
             Pane::Picture => view2d::tab(self.state, self.upload, ui),
             Pane::Model => view3d::tab(self.state, self.drawing, ui),
             Pane::Sound => viewsound::tab(self.state, ui),
             Pane::Fields => views::fields(self.state, ui),
             Pane::Hex => views::hex(self.state, ui),
             Pane::Dependencies => views::dependencies(self.state, ui),
+            Pane::Changes => changes_view::changes_tab(self.state, self.request, ui),
         }
     }
 }
@@ -614,7 +689,17 @@ fn tree_rows(
                         let Some(found) = state.tree.entries.get(*entry) else {
                             continue;
                         };
-                        let label = format!("{}{}", "  ".repeat(*depth), found.name());
+                        let archive = found.archive.map_or_else(
+                            || crate::state::LOOSE.to_owned(),
+                            |idx| state.tree.archives.get(idx).cloned().unwrap_or_default(),
+                        );
+                        let dirty = state.edits.stack.is_dirty(&EditKey::new(
+                            archive,
+                            found.slashed(),
+                            found.type_id,
+                        ));
+                        let mark = if dirty { "* " } else { "" };
+                        let label = format!("{}{mark}{}", "  ".repeat(*depth), found.name());
                         let is_selected = is_cursor || selected.as_ref() == Some(&found.held);
                         let response = ui.selectable_label(is_selected, label);
                         if cursor_moved && is_cursor {

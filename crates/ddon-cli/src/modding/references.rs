@@ -1,13 +1,12 @@
 //! The files a built entry names that the client does not hold: each resource the entry's
 //! class names ([`ddon_client::deps::references`]) that the client's own entry does not,
-//! looked up through the client's archives with what it names in turn. A layout record whose
-//! unit has no object parameter record, or whose object's model no archive holds, is one.
+//! looked up through the client's archives with what it names in turn.
 
 use crate::model::client::{self, Opened};
 use crate::{Context, Failure};
 use ddon_client::Layout;
-use ddon_client::deps::{Named, Need, Reading, Reference, names_references, references};
-use ddon_client_fs::Status;
+use ddon_client::deps::Reading;
+use ddon_export::modding::references::{ComparedEntry, added_references, resolve_missing};
 use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 
@@ -40,7 +39,13 @@ impl<'a> ClientLookup<'a> {
     /// Each resource `compared`'s built entry needs, and the client's does not name, that is
     /// missing from the client, with why.
     pub(super) fn missing(&self, compared: &Compared<'_>) -> Result<Vec<String>, String> {
-        let added = added(compared)?;
+        let entry = ComparedEntry {
+            type_id: compared.type_id,
+            path: compared.path,
+            client: compared.client,
+            built: compared.built,
+        };
+        let added = added_references(&entry)?;
         if added.is_empty() {
             return Ok(Vec::new());
         }
@@ -61,54 +66,9 @@ impl<'a> ClientLookup<'a> {
             effect: Some(files.effect),
             objects: objects.as_ref(),
         };
-        let mut missing = Vec::new();
-        for reference in &added {
-            let tree = resolver.tree(&reference.key, &reading);
-            for placed in tree.walk() {
-                if !matches!(placed.node.status(), Status::Absent | Status::Unreadable) {
-                    continue;
-                }
-                let reaches = if placed.path.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        ", which reaches {} through {}",
-                        placed.node.key, placed.path
-                    )
-                };
-                missing.push(format!(
-                    "it names {} ({}){reaches}: {}",
-                    reference.key,
-                    reference.edge,
-                    placed.node.why().unwrap_or_default()
-                ));
-            }
-        }
-        Ok(missing)
+        Ok(resolve_missing(&added, &resolver, &reading)
+            .into_iter()
+            .map(|missing| missing.format_message())
+            .collect())
     }
-}
-
-/// The resources `compared`'s built entry needs that the client's entry does not name.
-fn added(compared: &Compared<'_>) -> Result<Vec<Reference>, String> {
-    if !names_references(compared.type_id) {
-        return Ok(Vec::new());
-    }
-    let reading = Reading {
-        layout: Layout::Pc,
-        effect: None,
-        objects: None,
-    };
-    let of = |bytes| {
-        let named = Named {
-            type_id: compared.type_id,
-            path: compared.path,
-            bytes,
-        };
-        references(&named, &reading).map_err(|error| error.to_string())
-    };
-    let before = of(compared.client)?;
-    Ok(of(compared.built)?
-        .into_iter()
-        .filter(|reference| reference.need == Need::Required && !before.contains(reference))
-        .collect())
 }

@@ -57,6 +57,8 @@ pub mod gltf_read;
 pub mod gui_raster;
 #[cfg(feature = "document")]
 pub mod mod_manifest;
+#[cfg(all(feature = "document", feature = "model"))]
+pub mod modding;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod model;

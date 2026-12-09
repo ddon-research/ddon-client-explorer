@@ -6,6 +6,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// A mod's manifest: the client build it is made for, and each edited file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -15,6 +16,36 @@ pub struct ModManifest {
     pub client: String,
     /// The edited files, each replacing one archive entry.
     pub files: Vec<ModFile>,
+}
+
+impl ModManifest {
+    /// The manifest's files grouped by their archive path, sorted by archive path.
+    #[must_use]
+    pub fn by_archive(&self) -> BTreeMap<&str, Vec<&ModFile>> {
+        let mut by_archive = BTreeMap::<&str, Vec<&ModFile>>::new();
+        for file in &self.files {
+            by_archive.entry(&file.archive).or_default().push(file);
+        }
+        by_archive
+    }
+
+    /// Serializes this manifest as pretty-printed JSON with a trailing newline.
+    ///
+    /// # Errors
+    ///
+    /// Serialization fails.
+    pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(self).map(|text| text + "\n")
+    }
+
+    /// Parses a manifest from JSON bytes.
+    ///
+    /// # Errors
+    ///
+    /// The JSON is malformed or does not match [`ModManifest`].
+    pub fn from_json_slice(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        serde_json::from_slice(bytes)
+    }
 }
 
 /// One edited file, the entry it replaces, and the entry it was made from.
