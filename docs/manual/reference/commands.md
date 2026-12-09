@@ -47,8 +47,8 @@ A [mod](../../reference/glossary.md#mod) is a folder of edited files and its man
 | Command | What it does |
 | --- | --- |
 | `texture <in…> --to dds\|png [--coverage colour\|alpha] --out <dir>` | Converts textures to DDS, or one level to PNG with a record of its pixels' hash beside it. |
-| `texture <dds\|png…> --from dds\|png --like <tex> --out <tex>` | Writes a texture with its pixels from a DDS or from PNG files; a PNG still equal to its recorded hash gives back the original's bytes. |
-| `font export <gfd> --out <dir>` / `font import <fnt> --sidecar <ddon.json> --out <gfd>` | A GUI font as an AngelCode BMFont with PNG pages, and back. The launcher's browser fonts (`.bft`) export and import the same way. |
+| `texture <dds\|png…> --from dds\|png --like <tex> --out <tex>` | Writes a texture with its pixels from a DDS or from PNG files; a PNG still equal to its recorded hash gives back the original's bytes ([Export and import a texture](../how-to/export-a-texture.md)). |
+| `font export <gfd> --out <dir>` / `font import <fnt> --sidecar <ddon.json> --out <gfd>` | A GUI font as an AngelCode BMFont with PNG pages, and back. The launcher's browser fonts (`.bft`) export and import the same way ([Export and import a font](../how-to/export-a-font.md)). |
 | `sound <in…> --to wav\|flac --out <dir>` | Converts sound waves (`.xsew`) and streams (`.sngw`) to WAV or FLAC. |
 | `sound import <wav\|flac\|ogg> --like <original> --out <file>` | Writes a sound back in the original's format, keeping its chunks and key ([Replace a sound](../how-to/replace-a-sound.md)). |
 
@@ -59,10 +59,10 @@ A [mod](../../reference/glossary.md#mod) is a folder of edited files and its man
 | `model export <mod> [--client [<folder>]] [--strict \| --strict-applied] --out <gltf\|glb>` | Writes a model as glTF 2.0 with its skeleton, materials and textures, and a [sidecar](../../reference/glossary.md#sidecar). With `--client`, finds what the model needs in the client's archives and ends with a [completeness](../../reference/glossary.md#completeness) line ([Export a model to glTF](../how-to/export-a-model.md)). |
 | `model import <gltf\|glb> --sidecar <ddon.json> --out <mod>` | Builds the model again, byte for byte where nothing was edited, with a `note` line for each change beyond the document's values. |
 | `render <mod\|gltf\|glb> --out <png> [--size N]` | Draws a model into a PNG image, through a camera fitted to it. |
-| `motion export <lmt…> --model <gltf\|glb\|none> --out <gltf\|glb>` / `motion import` | Motion lists as glTF animations on a model's skeleton, and back. |
+| `motion export <lmt…> --model <gltf\|glb\|none> --out <gltf\|glb>` / `motion import` | Motion lists as glTF animations on a model's skeleton, and back ([Export and import a motion](../how-to/export-a-motion.md)). |
 | `camera export <lcm…> --out <gltf\|glb>` / `camera import` | Camera lists as animated glTF cameras, and back. |
 | `collision export <sbc\|col> --out <gltf\|glb>` | A collision mesh as glTF, a colour per collision material. |
-| `stage deps <number>` / `stage export <number> --out <dir>` / `stage import <scene.gltf> --out <mod>` | A stage's dependency tree; the stage as one glTF scene of its scenery, objects and collision; and an edited scene back as a mod (objects moved, turned or scaled). |
+| `stage deps <number>` / `stage export <number> --out <dir>` / `stage import <scene.gltf> --out <mod>` | A stage's dependency tree; the stage as one glTF scene of its scenery, objects and collision; and an edited scene back as a mod (objects moved, turned or scaled; [Export and import a stage](../how-to/export-a-stage.md)). |
 | `npc export <id> [--look <n>] --out <dir>` | A non-player character as the game draws one of its looks: each model, and one scene that puts them together. |
 | `enemy export <id> [--montage <n>] --out <dir>` | An enemy as the game draws it when it appears, with its motions. |
 

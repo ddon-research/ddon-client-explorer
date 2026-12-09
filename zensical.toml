@@ -21,6 +21,10 @@ nav = [
     ] },
     { "How-to guides" = [
       { "Export a model to glTF" = "manual/how-to/export-a-model.md" },
+      { "Export and import a texture" = "manual/how-to/export-a-texture.md" },
+      { "Export and import a font" = "manual/how-to/export-a-font.md" },
+      { "Export and import a motion" = "manual/how-to/export-a-motion.md" },
+      { "Export and import a stage" = "manual/how-to/export-a-stage.md" },
       { "Replace a sound" = "manual/how-to/replace-a-sound.md" },
       { "Check which classes can be edited" = "manual/how-to/check-editable-classes.md" },
     ] },
