@@ -479,3 +479,260 @@ fn the_sound_tab_shows_what_each_record_has(
     }
     harness.get_by_label_contains(shown_text);
 }
+
+/// Builds a synthetic `rSoundRequest` (version 3) naming `banks`.
+fn request_file(banks: &[&str]) -> Vec<u8> {
+    use ddon_client::core::{Resource, Word};
+    use ddon_client::sound_request::{Request, RequestElement, SoundRequest};
+    use ddon_client::{Layout, Text};
+    let elements = banks
+        .iter()
+        .enumerate()
+        .map(|(index, _)| RequestElement {
+            req_no: u16::try_from(index).expect("small index"),
+            key: 0,
+            velocity: 0,
+            category: 0,
+            command: 0,
+            global: 0,
+            pad_01: 0,
+            id_1: 0,
+            id_2: 0,
+            id_3: 0,
+            priority: 0,
+            prio_mode: 0,
+            pad_02: 0,
+            limit: 0,
+            link: -1,
+            program_no: 0,
+            pan: 0,
+            pad_04: 0,
+            vol: 1.0,
+            effect_send: 0.0,
+            pitch_shift: 0,
+            delay_timer: 0,
+            booking_timer: 0,
+            volume_curve_id: -1,
+            effect_curve_id: -1,
+            directional_curve_id: -1,
+            free_area00_07: 0,
+            free_area08: 0,
+            free_area09: 0,
+            free_area10: 0,
+            free_area11: 0,
+            free_area12: 0,
+            free_area13: 0,
+            free_area14: 0,
+            free_area15: 0,
+            bank_file_name_table_index: i32::try_from(index).expect("small index"),
+            bank: Word(0),
+            package: Word(0),
+            lfe_send: 0.0,
+            lfe_curve_id: -1,
+            center_volume: 0,
+            eq_no: -1,
+            eq_effect_no: -1,
+            effect_no: -1,
+            pad_03: 0,
+            interior_distance: 0.0,
+            doppler_scaler: 0.0,
+            speaker_set_index: -1,
+            speaker_set: Word(0),
+        })
+        .collect();
+    SoundRequest::V3(Request {
+        padding: 0,
+        elements,
+        bank_paths: banks.iter().copied().map(Text::from).collect(),
+        speaker_sets: Vec::new(),
+        speakers: Vec::new(),
+    })
+    .write(Layout::Pc)
+    .expect("srqr writes")
+}
+
+/// Builds a synthetic `rSoundStreamRequest` (version 2) naming `streams` of `dti_id`.
+fn stream_request_file(streams: &[(&str, u32)]) -> Vec<u8> {
+    use ddon_client::core::Resource;
+    use ddon_client::stream_request::{
+        SoundStreamRequest, StreamFormat, StreamInfo, StreamRequest,
+    };
+    use ddon_client::{Layout, Text};
+    SoundStreamRequest::V2(StreamRequest {
+        streams: streams
+            .iter()
+            .map(|&(path, dti_id)| StreamInfo {
+                path: Some(Text::from(path)),
+                format: StreamFormat {
+                    stream_length: 0,
+                    sample_num: 0,
+                    channel_num: 1,
+                    sample_rate: 8_000,
+                    loop_start: 0,
+                    loop_end: 0,
+                    dti_id,
+                    format: 0,
+                },
+            })
+            .collect(),
+        elements: Vec::new(),
+        speaker_sets: Vec::new(),
+        speakers: Vec::new(),
+        curves: Vec::new(),
+        curve_elements: Vec::new(),
+    })
+    .write(Layout::Pc)
+    .expect("stqr writes")
+}
+
+/// Client containing archived and loose-native `.srqr`, `.stqr`, `.sbkr`, `.xsew`, and `.sngw`.
+fn resolver_client() -> SyntheticClient {
+    let stream_id = 0x255d_51cd;
+    let archive_entries = vec![
+        ArchiveEntry {
+            path: "sound\\se\\a\\wave\\mono",
+            class: "rSoundSourceMSADPCM",
+            bytes: wave_file(1, &MONO, 1),
+        },
+        ArchiveEntry {
+            path: "sound\\se\\a\\mixed",
+            class: "rSoundBank",
+            bytes: bank_file(&[
+                "sound\\se\\a\\wave\\mono",
+                "sound\\se\\loose\\wave\\native_only",
+            ]),
+        },
+        ArchiveEntry {
+            path: "sound\\se\\a\\req",
+            class: "rSoundRequest",
+            bytes: request_file(&[
+                "sound\\se\\a\\mixed",
+                "sound\\se\\loose\\native_bank",
+                "sound\\se\\a\\missing_bank",
+            ]),
+        },
+    ];
+    SyntheticClient::pc(BuildNumber::new(BUILD))
+        .archive("sound/se_req.arc", &archive_entries)
+        .loose(
+            "sound/se/loose/wave/native_only.xsew",
+            wave_file(2, &stereo(), 1),
+        )
+        .loose(
+            "sound/se/loose/native_bank.sbkr",
+            bank_file(&["sound\\se\\loose\\wave\\native_only"]),
+        )
+        .loose(
+            "sound/stream/sfx/start.stqr",
+            stream_request_file(&[
+                ("sound\\stream\\sfx\\wave\\native_wave", wave_id()),
+                ("sound\\stream\\sfx\\wave\\bad_ogg", stream_id),
+                ("sound\\stream\\sfx\\wave\\missing_ogg", stream_id),
+            ]),
+        )
+        .loose(
+            "sound/stream/sfx/wave/native_wave.xsew",
+            wave_file(1, &MONO, 1),
+        )
+        .loose(
+            "sound/stream/sfx/wave/bad_ogg.sngw",
+            vec![1, 2, 3, 4, 5, 6, 7, 8],
+        )
+}
+
+fn decoded_clips(state: &mut State, path: &str) -> Arc<Vec<Clip>> {
+    state.select(at(state, path));
+    state.receive();
+    state.want_sounds();
+    state.receive();
+    match state.sounds.clone() {
+        Asked::Built(Some(Ok(clips))) => Some(clips),
+        _ => None,
+    }
+    .expect("expected decoded clips")
+}
+
+#[test]
+fn sound_banks_and_sound_requests_resolve_archived_and_native_waves_through_resolver() {
+    assert!(sound::plays("rSoundRequest"));
+    let mut state = State::new(at_once(), no_repaint()).expect("the cipher keys");
+    state.open(client_of(
+        Arc::new(resolver_client().source()),
+        VersionList::Absent,
+        None,
+    ));
+    state.receive();
+
+    let bank_clips = decoded_clips(&mut state, "sound/se/a/mixed.sbkr");
+    assert_eq!(
+        listed(&bank_clips),
+        vec![
+            (
+                "sound\\se\\a\\wave\\mono".to_owned(),
+                Ok("PCM16, 8000 Hz, 1 channel, 0.00 s".to_owned())
+            ),
+            (
+                "sound\\se\\loose\\wave\\native_only".to_owned(),
+                Ok("PCM16, 8000 Hz, 2 channels, 0.00 s".to_owned())
+            ),
+        ]
+    );
+
+    let req_clips = decoded_clips(&mut state, "sound/se/a/req.srqr");
+    assert_eq!(
+        listed(&req_clips),
+        vec![
+            (
+                "sound\\se\\a\\wave\\mono".to_owned(),
+                Ok("PCM16, 8000 Hz, 1 channel, 0.00 s".to_owned())
+            ),
+            (
+                "sound\\se\\loose\\wave\\native_only".to_owned(),
+                Ok("PCM16, 8000 Hz, 2 channels, 0.00 s".to_owned())
+            ),
+            (
+                "sound\\se\\a\\missing_bank".to_owned(),
+                Err("the client holds no such bank".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn stream_requests_resolve_loose_native_roots_through_resolver() {
+    assert!(sound::plays("rSoundStreamRequest"));
+    let mut state = State::new(at_once(), no_repaint()).expect("the cipher keys");
+    state.open(client_of(
+        Arc::new(resolver_client().source()),
+        VersionList::Absent,
+        None,
+    ));
+    state.receive();
+
+    let stream_clips = decoded_clips(&mut state, "sound/stream/sfx/start.stqr");
+    let listed_streams = listed(&stream_clips);
+    assert_eq!(listed_streams.len(), 3);
+    assert_eq!(
+        listed_streams[0],
+        (
+            "sound\\stream\\sfx\\wave\\native_wave".to_owned(),
+            Ok("PCM16, 8000 Hz, 1 channel, 0.00 s".to_owned())
+        )
+    );
+    assert_eq!(listed_streams[1].0, "sound\\stream\\sfx\\wave\\bad_ogg");
+    assert!(
+        listed_streams[1]
+            .1
+            .as_ref()
+            .is_err_and(|why| why.contains("Ogg Vorbis")),
+        "{:?}",
+        listed_streams[1]
+    );
+    assert_eq!(
+        listed_streams[2],
+        (
+            "sound\\stream\\sfx\\wave\\missing_ogg".to_owned(),
+            Err("the client holds no such stream".to_owned())
+        )
+    );
+}

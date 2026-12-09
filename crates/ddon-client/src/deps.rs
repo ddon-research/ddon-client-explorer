@@ -14,10 +14,23 @@
 //! - A screen (`rGUI`) names its textures, fonts, messages, included screens and general
 //!   resources, and a font (`rGUIFont`) its texture pages: the `gui` module reads them.
 //!
+//! - Text and message tables (`rQuestTextData`, `rMsgSet`, `rTutorialDialogMessage`,
+//!   `rAreaMasterSpotData`) name their linked message files (`rGUIMessage`): the `text` module
+//!   reads them.
+//!
+//! - Audio files (`rSoundRequest`, `rSoundBank`, `rSoundStreamRequest`) name their banks, waves
+//!   and streams: the `audio` module reads them.
+//!
+//! - Effect files (`rEffectProvider`, `rEffectList`) name their effect lists, 2D effects and
+//!   effect resources: the `effect` module reads them.
+//!
 //! Every other class names nothing here.
 
+mod audio;
+mod effect;
 mod gui;
 mod stage;
+pub(crate) mod text;
 
 pub use gui::{
     LANGUAGE_SHORT_NAMES, PLATFORM_NAMES, language_path, loaded_variant, platform_name,
@@ -28,16 +41,25 @@ pub use stage::{OM_PARAM, record_references};
 use crate::core::Resource;
 use crate::core::model;
 use crate::dti::{ResPathId, class_of, extension_of, type_id_of_class};
+use crate::effect_list::EffectList;
+use crate::effect_provider::EffectProvider;
+use crate::framed::TutorialDialogMessage;
 use crate::gui::Gui;
 use crate::gui_font::GuiFont;
 use crate::material::{Material, Materials, TextureData};
 use crate::model::ModelFile;
 use crate::montage::ModelMontage;
+use crate::msg_set::MsgSet;
 use crate::om_param::Table;
+use crate::quest_text::QuestText;
 use crate::scheduler::Scheduler;
 use crate::shader::Effect;
+use crate::sound_bank::SoundBank;
+use crate::sound_request::SoundRequest;
 use crate::stage_info::StageInfo;
 use crate::stage_layout::StageLayout;
+use crate::stream_request::SoundStreamRequest;
+use crate::tbl2::AreaMasterSpotData;
 use crate::{Error, Layout};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -288,6 +310,26 @@ pub enum Edge {
         /// The record's `dtiId`.
         dti: u32,
     },
+    /// A text or message table's linked message file (`rGUIMessage`).
+    MessageFile,
+    /// A tutorial dialog's shared title message file (`tutorial_guide.gmd`).
+    TutorialGuide,
+    /// A sound request's bank (`rSoundBank`).
+    SoundBank,
+    /// A sound bank's wave source (`rSoundSourceMSADPCM`…).
+    SoundWave,
+    /// A stream request's stream source (`rSoundSourceOggVorbis`…).
+    SoundStream,
+    /// An effect provider's effect list (`rEffectList`).
+    EffectList,
+    /// An effect provider's 2D effect (`rEffect2D`).
+    Effect2D,
+    /// A resource named by an effect list record (`texture`, `anim`, `model`, `effect`, `strip`,
+    /// `vibration`, `sound`, `wind`).
+    EffectResource {
+        /// The resource's role in the effect list.
+        role: String,
+    },
 }
 
 impl Edge {
@@ -353,6 +395,14 @@ impl fmt::Display for Edge {
             Self::GuiMessage { id } => write!(f, "gui message {id}"),
             Self::GuiResource { id } => write!(f, "gui screen {id}"),
             Self::GuiGeneral { id, dti } => write!(f, "gui resource {id} {dti:08x}"),
+            Self::MessageFile => f.write_str("message file"),
+            Self::TutorialGuide => f.write_str("tutorial guide"),
+            Self::SoundBank => f.write_str("sound bank"),
+            Self::SoundWave => f.write_str("sound wave"),
+            Self::SoundStream => f.write_str("sound stream"),
+            Self::EffectList => f.write_str("effect list"),
+            Self::Effect2D => f.write_str("effect 2d"),
+            Self::EffectResource { role } => write!(f, "effect {role}"),
         }
     }
 }
@@ -452,6 +502,15 @@ pub fn names_references(type_id: u32) -> bool {
         StageLayout::CLASS,
         Gui::CLASS,
         GuiFont::CLASS,
+        QuestText::CLASS,
+        MsgSet::CLASS,
+        TutorialDialogMessage::CLASS,
+        AreaMasterSpotData::CLASS,
+        SoundRequest::CLASS,
+        SoundBank::CLASS,
+        SoundStreamRequest::CLASS,
+        EffectProvider::CLASS,
+        EffectList::CLASS,
     ]
     .into_iter()
     .any(|class| type_id_of_class(class) == Some(type_id))
@@ -471,6 +530,15 @@ pub fn references(
         Some(StageLayout::CLASS) => stage::layout(file, reading.layout)?,
         Some(Gui::CLASS) => gui::screen(file.bytes, reading.layout)?,
         Some(GuiFont::CLASS) => gui::font(file.bytes, reading.layout)?,
+        Some(QuestText::CLASS) => text::quest_text(file, reading.layout)?,
+        Some(MsgSet::CLASS) => text::msg_set(file, reading.layout)?,
+        Some(TutorialDialogMessage::CLASS) => text::tutorial_dialog(file, reading.layout)?,
+        Some(AreaMasterSpotData::CLASS) => text::area_master_spot(file, reading.layout)?,
+        Some(SoundRequest::CLASS) => audio::sound_request(file.bytes, reading.layout)?,
+        Some(SoundBank::CLASS) => audio::sound_bank(file.bytes, reading.layout)?,
+        Some(SoundStreamRequest::CLASS) => audio::stream_request(file.bytes, reading.layout)?,
+        Some(EffectProvider::CLASS) => effect::effect_provider(file.bytes, reading.layout)?,
+        Some(EffectList::CLASS) => effect::effect_list(file.bytes, reading.layout)?,
         _ => Vec::new(),
     };
     references.sort();

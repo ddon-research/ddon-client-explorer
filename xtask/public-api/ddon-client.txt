@@ -222,7 +222,11 @@ pub ddon_client::deps::Edge::Collision::role: alloc::string::String
 pub ddon_client::deps::Edge::Condition
 pub ddon_client::deps::Edge::Condition::id: i32
 pub ddon_client::deps::Edge::Effect
+pub ddon_client::deps::Edge::Effect2D
+pub ddon_client::deps::Edge::EffectList
 pub ddon_client::deps::Edge::EffectProvider
+pub ddon_client::deps::Edge::EffectResource
+pub ddon_client::deps::Edge::EffectResource::role: alloc::string::String
 pub ddon_client::deps::Edge::Enemy
 pub ddon_client::deps::Edge::Enemy::id: i32
 pub ddon_client::deps::Edge::EquipModel
@@ -250,6 +254,7 @@ pub ddon_client::deps::Edge::ListNode
 pub ddon_client::deps::Edge::ListNode::name: alloc::string::String
 pub ddon_client::deps::Edge::Location
 pub ddon_client::deps::Edge::Material
+pub ddon_client::deps::Edge::MessageFile
 pub ddon_client::deps::Edge::Montage
 pub ddon_client::deps::Edge::NaviMesh
 pub ddon_client::deps::Edge::Npc
@@ -269,9 +274,13 @@ pub ddon_client::deps::Edge::SchedulerUnit
 pub ddon_client::deps::Edge::SchedulerUnit::name: alloc::string::String
 pub ddon_client::deps::Edge::SchedulerUnit::prop: alloc::string::String
 pub ddon_client::deps::Edge::SoundArea
+pub ddon_client::deps::Edge::SoundBank
+pub ddon_client::deps::Edge::SoundStream
+pub ddon_client::deps::Edge::SoundWave
 pub ddon_client::deps::Edge::StartPos
 pub ddon_client::deps::Edge::Texture
 pub ddon_client::deps::Edge::Texture::slot: alloc::string::String
+pub ddon_client::deps::Edge::TutorialGuide
 pub ddon_client::deps::Edge::WayPoint
 pub ddon_client::deps::Edge::WeaponOffset
 pub ddon_client::deps::Edge::WeaponOffset::table: alloc::string::String

@@ -32,6 +32,7 @@ mod fonts;
 mod gui_deps;
 mod gui_render;
 mod mod_check;
+mod mod_check_refs;
 mod modding;
 mod model_materials;
 mod motion;

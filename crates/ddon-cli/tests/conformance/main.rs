@@ -26,6 +26,7 @@ families!(
     index,
     event,
     material,
+    mod_check,
     pose,
     shader,
     shader_pick,
