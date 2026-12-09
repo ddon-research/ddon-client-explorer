@@ -2,7 +2,7 @@
 //! object's search and label, a stage's files, its plan, the mesh its shown places combine
 //! into, a click picking a place, and the Objects pane driven in the window.
 
-use crate::common::{at_once, client_of, no_repaint, records_of, stage_client};
+use crate::common::{at_once, client_of, no_repaint, quad_scene, records_of, stage_client};
 use crate::drawn::type_into;
 use ddon_client::{Layout, Text, core::Resource};
 use ddon_client_fs::VersionList;
@@ -219,34 +219,32 @@ fn nothing_is_drawn_before_a_file_is_built() {
 #[case::the_place_under_the_cursor(true)]
 #[case::a_corner_with_nothing(false)]
 fn a_click_picks_the_place_under_it(#[case] on_it: bool) {
-    let plan = built();
+    let mut plan = built();
+    let quad = quad_scene([
+        [-10.0, -10.0, 0.0],
+        [10.0, -10.0, 0.0],
+        [10.0, 10.0, 0.0],
+        [-10.0, 10.0, 0.0],
+    ]);
     let showing = showing(&[Layer::Objects], None);
+    let first = stage_scene::shown(&plan, &showing).next().expect("a place");
+    plan.files[plan.placed[first].file].built = Some(Ok(quad));
     let mesh = stage_scene::combine(&plan, &showing).expect("drawn");
     let orbit = ddon_gui::orbit::Orbit::framing(mesh.bounds);
-    let first = stage_scene::shown(&plan, &showing).next().expect("a place");
     let at = if on_it {
-        let placed = &plan.placed[first];
-        let built = plan.files[placed.file].built.as_ref().expect("built");
-        let local = built
-            .as_ref()
-            .expect("read")
-            .bounds()
-            .expect("drawn")
+        let center = stage_scene::placed_bounds(&plan, first)
+            .expect("bounds")
             .center();
-        let projected = orbit
-            .project(1.0, placed.matrix.transform_point3(local))
-            .expect("front");
+        let projected = orbit.project(1.0, center).expect("front");
         Vec2::new(projected.x, projected.y)
     } else {
         Vec2::new(-0.999, 0.999)
     };
     let picked = stage_scene::pick(&plan, &showing, &orbit, 1.0, at);
-    if on_it {
-        let picked = picked.expect("a place is picked");
-        assert_eq!(plan.placed[picked].layer, Layer::Objects);
-    } else {
-        assert_eq!(picked, None);
-    }
+    assert_eq!(
+        picked.map(|p| plan.placed[p].layer),
+        on_it.then_some(Layer::Objects)
+    );
 }
 
 fn window_of(client: &SyntheticClient) -> Harness<'static, Explorer> {

@@ -298,23 +298,35 @@ fn a_drag_turns_the_camera_at_its_distance(
 }
 
 #[rstest]
-#[case::in_by_half(0.5, None)]
-#[case::past_the_nearest(1.0e-6, Some(Orbit::ZOOM.0))]
-#[case::past_the_farthest(1.0e6, Some(Orbit::ZOOM.1))]
-#[case::zero_is_ignored(0.0, None)]
-#[case::not_a_number_is_ignored(f32::NAN, None)]
-fn the_zoom_stays_within_its_bounds(#[case] factor: f32, #[case] radii: Option<f32>) {
-    let mut orbit = Orbit::framing(cube(Vec3::ZERO));
+#[case::in_by_half(1.0, 0.5, None)]
+#[case::past_the_nearest_on_unit_cube(1.0, 1.0e-6, Some(false))]
+#[case::past_the_nearest_on_large_stage(101.4, 1.0e-6, Some(false))]
+#[case::past_the_nearest_on_tiny_prop(0.03, 1.0e-6, Some(false))]
+#[case::past_the_farthest(1.0, 1.0e6, Some(true))]
+#[case::zero_is_ignored(1.0, 0.0, None)]
+#[case::not_a_number_is_ignored(1.0, f32::NAN, None)]
+fn the_zoom_stays_within_its_bounds(
+    #[case] half_extent: f32,
+    #[case] factor: f32,
+    #[case] bound: Option<bool>,
+) {
+    let bounds = Bounds {
+        min: Vec3::splat(-half_extent),
+        max: Vec3::splat(half_extent),
+    };
+    let mut orbit = Orbit::framing(bounds);
     let before = orbit.distance;
+    let (near, far) = orbit.zoom_bounds();
     orbit.zoom(factor);
-    let expected = match radii {
-        Some(radii) => orbit.radius * radii,
+    let expected = match bound {
+        Some(false) => near,
+        Some(true) => far,
         None if factor.is_finite() && factor > 0.0 => before * factor,
         None => before,
     };
     assert!(
         (orbit.distance - expected).abs() < 1.0e-4,
-        "{}",
+        "{} vs {expected}",
         orbit.distance
     );
 }

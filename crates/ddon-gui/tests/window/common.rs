@@ -166,3 +166,24 @@ pub(crate) fn client_of(
 pub(crate) fn counted(client: &SyntheticClient) -> Arc<Counted<MemorySource>> {
     Arc::new(Counted::new(client.source()))
 }
+
+/// A scene holding one two-triangle quad from four vertex positions.
+pub(crate) fn quad_scene(verts: [[f32; 3]; 4]) -> Arc<ddon_render::Scene> {
+    let v = |position: [f32; 3]| ddon_render::Vertex {
+        position,
+        normal: [0.0, 0.0, 1.0],
+        uv: [0.0, 0.0],
+        color: [1.0; 4],
+    };
+    Arc::new(ddon_render::Scene {
+        draws: vec![ddon_render::Draw {
+            vertices: verts.into_iter().map(v).collect(),
+            indices: vec![0, 1, 2, 0, 2, 3],
+            material: 0,
+            mesh: 0,
+        }],
+        materials: vec![ddon_render::Material::default()],
+        images: Vec::new(),
+        notes: Vec::new(),
+    })
+}

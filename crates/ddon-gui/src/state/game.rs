@@ -52,6 +52,16 @@ pub struct NpcPreview {
     pub selected: usize,
 }
 
+/// Whether the stage camera follows automatic initial framing or stays under user control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CameraControl {
+    /// No user camera action yet; late scroll-collision bounds may re-frame the stage.
+    #[default]
+    Auto,
+    /// The user moved or framed the camera; automatic ground arrival must not overwrite it.
+    User,
+}
+
 /// A stage (or NPC/enemy preview) chosen, drawn in the 3D tab.
 pub struct StageView {
     /// What it draws, each file's scene as it is built.
@@ -74,6 +84,21 @@ pub struct StageView {
     combining: bool,
     /// Whether the camera framed the stage's ground, its scroll collision built.
     grounded: bool,
+    /// Whether the user has manually moved or framed the camera.
+    camera_control: CameraControl,
+}
+
+impl StageView {
+    /// Marks the stage camera as user-controlled so late scroll-collision framing does not
+    /// overwrite [`Self::orbit`].
+    pub fn take_camera_control(&mut self) {
+        self.camera_control = CameraControl::User;
+    }
+
+    /// Whether the user has manually moved or framed [`Self::orbit`].
+    pub fn is_user_controlled(&self) -> bool {
+        self.camera_control == CameraControl::User
+    }
 }
 
 /// The Objects pane's state.
@@ -383,6 +408,7 @@ impl State {
         if let Some(stage) = &mut self.game.stage {
             stage.mesh = None;
             stage.orbit = None;
+            stage.camera_control = CameraControl::Auto;
             stage.combining = true;
             stage.plan.own = format!("n{npc_id:04}_{look:02}");
             stage.plan.completeness = format!("look n{npc_id:04}_{look:02}");
@@ -416,6 +442,7 @@ impl State {
         self.game.viewing = Viewing::Stage;
         stage.mesh = None;
         stage.orbit = None;
+        stage.camera_control = CameraControl::Auto;
         stage.combining = true;
         self.run(move |sender| {
             let mesh = build_enemy_mesh(&records, enemy_id, montage).map(Arc::new);
@@ -477,6 +504,7 @@ impl State {
         self.game.viewing = Viewing::Stage;
         stage.mesh = None;
         stage.orbit = None;
+        stage.camera_control = CameraControl::Auto;
         stage.combining = true;
         let tree = Arc::clone(&self.tree);
         self.run(move |sender| {
@@ -595,11 +623,17 @@ impl State {
                 {
                     stage.combining = false;
                     let grounded = stage_scene::ground(&stage.plan).is_some();
-                    if let Ok(mesh) = &mesh
-                        && (stage.orbit.is_none() || (grounded && !stage.grounded))
-                    {
-                        stage.orbit = Some(Orbit::fitting(mesh.framing()));
-                        stage.grounded = grounded;
+                    if let Ok(mesh) = &mesh {
+                        if stage.orbit.is_none()
+                            || (grounded
+                                && !stage.grounded
+                                && stage.camera_control == CameraControl::Auto)
+                        {
+                            stage.orbit = Some(Orbit::fitting(mesh.framing()));
+                        }
+                        if grounded {
+                            stage.grounded = true;
+                        }
                     }
                     stage.mesh = Some(mesh);
                 }
@@ -638,6 +672,7 @@ impl State {
             stale,
             combining,
             grounded: false,
+            camera_control: CameraControl::Auto,
         });
         if self.game.preview_kind == PreviewKind::Stage {
             self.build_layers();

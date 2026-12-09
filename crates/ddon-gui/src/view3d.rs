@@ -4,16 +4,16 @@
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
-use crate::model3d::{self, Kind, Mesh, Orbit};
+use crate::model3d::{self, Framing, Kind, Mesh, Orbit};
 use crate::state::{Asked, State};
 use crate::steer::{
     self, Alt, Button, Drag, FlyKey, FlyMode, Keyboard, Moving, Pace, Reset, Steer,
 };
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::Vec2;
-use ddon_render::{Blit, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
+use ddon_render::{Blit, Bounds, Camera, Fill, Renderer, Shading, Shot, Target, Uploaded, View};
 use eframe::egui::accesskit::Role;
-use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
+use eframe::egui::{self, Color32, Key, PointerButton, Sense, Stroke, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use std::sync::{Arc, Mutex};
 
@@ -258,11 +258,16 @@ pub(crate) fn tab(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
     if let Some(orbit) = state.orbit.as_mut() {
         sync_fly_speed(ui.ctx(), key, orbit);
     }
-    if let Some(framed) = controls(&mut state.look, state.orbit.as_mut(), &mesh, ui) {
-        state.orbit = Some(framed);
+    if let Some(action) = controls(&mut state.look, state.orbit.as_mut(), &mesh, None, ui) {
+        state.orbit = Some(framed_orbit(
+            action,
+            &mesh,
+            None,
+            state.orbit.as_ref().map(|orbit| orbit.fly_speed),
+        ));
     }
     if let Some(orbit) = state.orbit.as_mut() {
-        let _ = canvas(orbit, mesh, state.look, drawing, ui);
+        let _ = canvas(orbit, mesh, state.look, drawing, None, ui);
         store_fly_speed(ui.ctx(), key, orbit.fly_speed);
     }
 }
@@ -297,19 +302,55 @@ fn stage(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
     if let Some(orbit) = stage.orbit.as_mut() {
         sync_fly_speed(ui.ctx(), key, orbit);
     }
+    let visible_picked = stage.picked.filter(|&at| {
+        stage
+            .plan
+            .placed
+            .get(at)
+            .is_some_and(|placed| stage.showing.shows(placed))
+    });
+    let selection_corners =
+        visible_picked.and_then(|at| crate::stage_scene::placed_corners(&stage.plan, at));
+    let selection_bounds = selection_corners.and_then(Bounds::of);
     let mut new_look = look;
-    if let Some(framed) = controls(&mut new_look, stage.orbit.as_mut(), &mesh, ui) {
-        stage.orbit = Some(framed);
+    if let Some(action) = controls(
+        &mut new_look,
+        stage.orbit.as_mut(),
+        &mesh,
+        selection_bounds,
+        ui,
+    ) {
+        let fly_speed = stage.orbit.as_ref().map(|orbit| orbit.fly_speed);
+        stage.orbit = Some(framed_orbit(action, &mesh, selection_bounds, fly_speed));
+        stage.take_camera_control();
     }
     let Some(orbit) = stage.orbit.as_mut() else {
         return;
     };
-    let clicked = canvas(orbit, mesh, look, drawing, ui);
+    let outcome = canvas(orbit, mesh.clone(), look, drawing, selection_corners, ui);
+    if outcome.frame_selection
+        && let Some(bounds) = selection_bounds
+    {
+        *orbit = framed_orbit(
+            FrameAction::Selection,
+            &mesh,
+            Some(bounds),
+            Some(orbit.fly_speed),
+        );
+    }
     store_fly_speed(ui.ctx(), key, orbit.fly_speed);
-    if let Some(at) = clicked {
-        let orbit = *orbit;
-        let picked =
-            crate::stage_scene::pick(&stage.plan, &stage.showing, &orbit, at.aspect, at.cursor);
+    let orbit_snapshot = *orbit;
+    if outcome.moved || (outcome.frame_selection && selection_bounds.is_some()) {
+        stage.take_camera_control();
+    }
+    if let Some(at) = outcome.click {
+        let picked = crate::stage_scene::pick(
+            &stage.plan,
+            &stage.showing,
+            &orbit_snapshot,
+            at.aspect,
+            at.cursor,
+        );
         stage.picked = picked;
     }
     state.look = new_look;
@@ -322,15 +363,53 @@ struct Click {
     aspect: f32,
 }
 
-/// The view of `mesh` through `orbit`, steered by the frame's input; the click on it this
-/// frame, where there was one.
+/// What happened inside [`canvas`] this frame.
+struct CanvasOutcome {
+    click: Option<Click>,
+    moved: bool,
+    frame_selection: bool,
+}
+
+/// What framing button was pressed in [`controls`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FrameAction {
+    All,
+    Selection,
+}
+
+fn framed_orbit(
+    action: FrameAction,
+    mesh: &Mesh,
+    selection: Option<Bounds>,
+    fly_speed: Option<f32>,
+) -> Orbit {
+    let framing = match action {
+        FrameAction::Selection => match selection {
+            Some(framed) => Framing {
+                framed,
+                whole: mesh.bounds,
+            },
+            None => mesh.framing(),
+        },
+        FrameAction::All => mesh.framing(),
+    };
+    let mut reset = Orbit::fitting(framing);
+    if let Some(speed) = fly_speed {
+        reset.set_fly_speed(speed);
+    }
+    reset
+}
+
+/// The view of `mesh` through `orbit`, steered by the frame's input; returns any pick click,
+/// camera motion, and selection-frame shortcut.
 fn canvas(
     orbit: &mut Orbit,
     mesh: Arc<Mesh>,
     look: ddon_render::Look,
     drawing: &Drawing,
+    selection_corners: Option<[ddon_render::glam::Vec3; 8]>,
     ui: &mut Ui,
-) -> Option<Click> {
+) -> CanvasOutcome {
     match drawing {
         Drawing::Unavailable(why) => {
             ErrorBanner::show(ui, Severity::Warning, &format!("Not drawn: {why}"));
@@ -338,43 +417,106 @@ fn canvas(
         Drawing::Device(device) => {
             if let Some(why) = device.refused.of(mesh_key(&mesh)) {
                 ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
-                return None;
+                return CanvasOutcome {
+                    click: None,
+                    moved: false,
+                    frame_selection: false,
+                };
             }
         }
     }
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D view"));
+    let was_focused = response.has_focus();
     if response.clicked() || response.drag_started() {
         response.request_focus();
     }
     let response = response.on_hover_text(CONTROLS);
     let steer = steer_of(ui, &response, rect);
-    let click = steer
-        .cursor
-        .filter(|_| response.clicked() && rect.is_positive())
-        .map(|cursor| Click {
-            cursor,
-            aspect: rect.width() / rect.height(),
+    let frame_selection =
+        was_focused && ui.input(|input| input.modifiers.shift && input.key_pressed(Key::F));
+    let click = response
+        .interact_pointer_pos()
+        .filter(|_| {
+            was_focused
+                && response.clicked_by(PointerButton::Primary)
+                && !response.double_clicked()
+                && !response.drag_stopped()
+                && steer.drag.is_none()
+                && rect.is_positive()
+        })
+        .map(|at| {
+            let local = (at - rect.min) / rect.size();
+            Click {
+                cursor: Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0),
+                aspect: rect.width() / rect.height(),
+            }
         });
-    if steer::apply(orbit, &steer, mesh.framing()) == Moving::Flying {
+    let before = *orbit;
+    let moving = if frame_selection {
+        Moving::Still
+    } else {
+        steer::apply(orbit, &steer, mesh.framing())
+    };
+    if moving == Moving::Flying {
         ui.ctx().request_repaint();
     }
-    if matches!(drawing, Drawing::Device(_)) && rect.is_positive() {
-        let shot = Shot {
-            camera: orbit.camera(rect.width() / rect.height()),
-            look,
-            background: View::BACKGROUND,
-        };
-        ui.painter().add(egui_wgpu::Callback::new_paint_callback(
-            rect,
-            Paint {
-                mesh,
-                shot,
-                size: rect.size(),
-            },
-        ));
+    let moved = moving == Moving::Flying
+        || steer.reset == Reset::Asked
+        || orbit.target != before.target
+        || (orbit.yaw - before.yaw).abs() > f32::EPSILON
+        || (orbit.pitch - before.pitch).abs() > f32::EPSILON
+        || (orbit.distance - before.distance).abs() > f32::EPSILON;
+    if rect.is_positive() {
+        let aspect = rect.width() / rect.height();
+        let camera = orbit.camera(aspect);
+        if matches!(drawing, Drawing::Device(_)) {
+            let shot = Shot {
+                camera,
+                look,
+                background: View::BACKGROUND,
+            };
+            ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+                rect,
+                Paint {
+                    mesh,
+                    shot,
+                    size: rect.size(),
+                },
+            ));
+        }
+        if let Some(corners) = selection_corners {
+            paint_selection_box(ui.painter(), rect, &camera, corners);
+        }
     }
-    click
+    CanvasOutcome {
+        click,
+        moved,
+        frame_selection,
+    }
+}
+
+/// Draws a wireframe highlight box around the picked placement's world-space corners.
+fn paint_selection_box(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    camera: &Camera,
+    corners: [ddon_render::glam::Vec3; 8],
+) {
+    let clipped = painter.with_clip_rect(rect);
+    let halo = Stroke::new(3.0, Color32::from_black_alpha(180));
+    let highlight = Stroke::new(1.5, Color32::from_rgb(255, 200, 60));
+    let to_screen = |ndc: Vec2| {
+        egui::Pos2::new(
+            rect.min.x + f32::midpoint(ndc.x, 1.0) * rect.width(),
+            rect.min.y + (1.0 - ndc.y) * 0.5 * rect.height(),
+        )
+    };
+    for [a, b] in crate::stage_scene::clip_box_edges(camera.view_projection(), corners) {
+        let segment = [to_screen(a), to_screen(b)];
+        clipped.line_segment(segment, halo);
+        clipped.line_segment(segment, highlight);
+    }
 }
 
 /// The 3D view's controls, its tooltip.
@@ -385,7 +527,7 @@ Wheel: zoom toward the cursor (or adjust fly speed while holding right button)\n
 W A S D: fly forward, left, back, right; Q E: down, up \
 (after a click on the view, or with the right button held)\n\
 Shift: fly faster; Ctrl: fly slower\n\
-Double-click or F: frame all";
+Double-click or F: frame all; Shift+F: frame selection";
 
 /// The frame's input over the view at `rect`.
 fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
@@ -450,7 +592,8 @@ fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
         },
         seconds: input.stable_dt,
         size: Vec2::new(rect.width(), rect.height()),
-        reset: if double_clicked || (focused && input.key_pressed(Key::F)) {
+        reset: if double_clicked || (focused && input.key_pressed(Key::F) && !input.modifiers.shift)
+        {
             Reset::Asked
         } else {
             Reset::No
@@ -563,22 +706,27 @@ fn fly_speed_controls(orbit: &mut Orbit, ui: &mut Ui) {
     }
 }
 
-/// The frame-all button, shading toggles, and fly speed readout; the orbit that frames the
-/// mesh, where the button was pressed.
+/// The frame-all and frame-selection buttons, shading toggles, and fly speed readout; returns
+/// which framing button was pressed, if any.
 fn controls(
     look: &mut ddon_render::Look,
     orbit: Option<&mut Orbit>,
     mesh: &Mesh,
+    selection: Option<Bounds>,
     ui: &mut Ui,
-) -> Option<Orbit> {
-    let mut framed = None;
+) -> Option<FrameAction> {
+    let mut action = None;
     ui.horizontal(|ui| {
         if ui.button("Frame all").clicked() {
-            let mut reset = Orbit::fitting(mesh.framing());
-            if let Some(current) = orbit.as_deref() {
-                reset.set_fly_speed(current.fly_speed);
-            }
-            framed = Some(reset);
+            action = Some(FrameAction::All);
+        }
+        if mesh.kind == Kind::Stage
+            && ui
+                .add_enabled(selection.is_some(), egui::Button::new("Frame selection"))
+                .on_hover_text("Frame the picked placement (Shift+F)")
+                .clicked()
+        {
+            action = Some(FrameAction::Selection);
         }
         let mut wireframe = look.fill == Fill::Edges;
         if ui.checkbox(&mut wireframe, "Wireframe").changed() {
@@ -607,5 +755,5 @@ fn controls(
             Kind::Model => {}
         }
     });
-    framed
+    action
 }
