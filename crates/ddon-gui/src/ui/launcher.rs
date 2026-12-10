@@ -438,6 +438,10 @@ fn class_context_items(class: &str) -> &'static [(&'static str, Action)] {
         "rCollision" | "rObjCollision" => &[
             ("Export glTF...", Action::Export(ExportAction::ModelGltf)),
             ("Export GLB...", Action::Export(ExportAction::ModelGlb)),
+            (
+                "Import glTF / GLB...",
+                Action::Import(ImportAction::CollisionGltf),
+            ),
         ],
         "rShaderPackage" => &[
             ("Export HLSL...", Action::Export(ExportAction::ShaderHlsl)),
@@ -551,6 +555,7 @@ fn run_import(state: &mut State, request: &mut Option<Request>, action: ImportAc
         ImportAction::Texture => export_io::prepare_texture_import(state),
         ImportAction::FontBmfont => export_io::prepare_font_import(state),
         ImportAction::ModelGltf => export_io::prepare_model_import(state),
+        ImportAction::CollisionGltf => export_io::prepare_collision_import(state),
         ImportAction::Sound => export_io::prepare_sound_import(state),
     };
     match result {
@@ -598,11 +603,10 @@ pub(crate) fn export_bar_3d(
     ui: &mut Ui,
 ) {
     let is_stage_preview = state.game.stage_shown().is_some();
-    let is_model_file = !is_stage_preview
-        && state
-            .selected
-            .as_ref()
-            .is_some_and(|sel| sel.entry.class == "rModel");
+    let selected_class = state.selected.as_ref().map(|sel| sel.entry.class);
+    let is_model_file = !is_stage_preview && selected_class == Some("rModel");
+    let is_collision_file =
+        !is_stage_preview && matches!(selected_class, Some("rCollision" | "rObjCollision"));
     let mut action = None;
     let mut screenshot = false;
     ui.horizontal_wrapped(|ui| {
@@ -614,6 +618,9 @@ pub(crate) fn export_bar_3d(
         }
         if is_model_file && ui.button("Import glTF + Sidecar...").clicked() {
             action = Some(Action::Import(ImportAction::ModelGltf));
+        }
+        if is_collision_file && ui.button("Import glTF / GLB...").clicked() {
+            action = Some(Action::Import(ImportAction::CollisionGltf));
         }
         if ui
             .add_enabled(

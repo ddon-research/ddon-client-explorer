@@ -32,6 +32,10 @@ pub(crate) enum CollisionCommand {
     /// (`.gltf` with a `.bin` buffer, or one `.glb`); then print its parts, triangles and
     /// vertices, or its shapes.
     Export(ExportArgs),
+    /// Import an edited glTF or GLB document back into a collision mesh (`.sbc`) or an object
+    /// collision (`.col`) using the original file as its template, rebuilding bounds and BVH
+    /// trees when geometry changes.
+    Import(ImportArgs),
 }
 
 /// The arguments of `collision export`.
@@ -47,20 +51,99 @@ pub(crate) struct ExportArgs {
     out: PathBuf,
 }
 
+/// The arguments of `collision import`.
+#[derive(Args, Debug)]
+pub(crate) struct ImportArgs {
+    /// The original `.sbc` or `.col` template file.
+    source: PathBuf,
+    /// The `.gltf` or `.glb` file to import.
+    document: PathBuf,
+    /// The layout the file is in.
+    #[arg(long, default_value = "pc")]
+    layout: Layout,
+    /// The `.sbc` or `.col` file to write.
+    #[arg(short = 'o', long)]
+    out: PathBuf,
+}
+
 pub(crate) fn run(command: &CollisionCommand, out: &mut impl Write) -> Result<(), Failure> {
     match command {
         CollisionCommand::Export(args) => run_export(args, out),
+        CollisionCommand::Import(args) => run_import(args, out),
     }
 }
 
+fn kind_of(path: &Path) -> Result<Kind, Failure> {
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    Kind::of_extension(&extension)
+        .ok_or_else(|| Failure::Refused(format!("{}: not an .sbc or a .col file", path.display())))
+}
+
+fn write_summary(
+    out: &mut impl Write,
+    kind: Kind,
+    stem: &str,
+    summary: &Summary,
+) -> Result<(), Failure> {
+    match kind {
+        Kind::Mesh => writeln!(
+            out,
+            "collision\t{stem}\tparts {}\ttriangles {}\tvertices {}\tmaterials {}{}",
+            summary.parts,
+            summary.triangles,
+            summary.vertices,
+            summary.materials,
+            match summary.layer {
+                Some(Layer::Scroll) => "\tscroll collision",
+                Some(Layer::Effect) => "\teffect collision",
+                None => "",
+            }
+        )?,
+        Kind::Object => writeln!(out, "collision\t{stem}\tshapes {}", summary.shapes)?,
+    }
+    Ok(())
+}
+
+fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
+    let kind = kind_of(&args.source)?;
+    if let Some(out_ext) = args.out.extension().and_then(|ext| ext.to_str())
+        && let Some(out_kind) = Kind::of_extension(out_ext)
+        && out_kind != kind
+    {
+        return Err(Failure::Refused(format!(
+            "{}: output extension `.{out_ext}` does not match source `{}`",
+            args.out.display(),
+            args.source.display()
+        )));
+    }
+    let original = crate::motion::read(&args.source)?;
+    let document = crate::motion::read(&args.document)?;
+    let folder = args.document.parent().unwrap_or_else(|| Path::new(""));
+    let buffer = |uri: &str| crate::motion::buffer_under(folder, uri);
+    let imported = import(&ImportSource {
+        original: &original,
+        kind,
+        layout: args.layout,
+        document: &document,
+        buffer: &buffer,
+    })
+    .map_err(|error| Failure::Refused(format!("{}: {}", args.document.display(), error.0)))?;
+    inputs::write(&args.out, &imported.bytes).map_err(Failure::Output)?;
+    writeln!(out, "wrote\t{}", args.out.display())?;
+    for note in &imported.notes {
+        writeln!(out, "note\t{note}")?;
+    }
+    let stem = crate::motion::stem(&args.source);
+    let mut summary = imported.summary;
+    if kind == Kind::Mesh {
+        summary.layer = Layer::of(&stem);
+    }
+    write_summary(out, kind, &stem, &summary)?;
+    Ok(())
+}
+
 fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let extension = args.file.extension().unwrap_or_default().to_string_lossy();
-    let kind = Kind::of_extension(&extension).ok_or_else(|| {
-        Failure::Refused(format!(
-            "{}: not an .sbc or a .col file",
-            args.file.display()
-        ))
-    })?;
+    let kind = kind_of(&args.file)?;
     let bytes = crate::motion::read(&args.file)?;
     let container = if inputs::has_extension(&args.out, "glb") {
         Container::Glb
@@ -87,22 +170,5 @@ fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
         inputs::write(&path, bytes).map_err(Failure::Output)?;
         writeln!(out, "wrote\t{}", path.display())?;
     }
-    let summary = &exported.summary;
-    match kind {
-        Kind::Mesh => writeln!(
-            out,
-            "collision\t{stem}\tparts {}\ttriangles {}\tvertices {}\tmaterials {}{}",
-            summary.parts,
-            summary.triangles,
-            summary.vertices,
-            summary.materials,
-            match summary.layer {
-                Some(Layer::Scroll) => "\tscroll collision",
-                Some(Layer::Effect) => "\teffect collision",
-                None => "",
-            }
-        )?,
-        Kind::Object => writeln!(out, "collision\t{stem}\tshapes {}", summary.shapes)?,
-    }
-    Ok(())
+    write_summary(out, kind, &stem, &exported.summary)
 }

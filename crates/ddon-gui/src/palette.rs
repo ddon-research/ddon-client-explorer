@@ -185,17 +185,20 @@ pub enum ImportAction {
     FontBmfont,
     /// Import a glTF/GLB + sidecar into the selected `rModel`.
     ModelGltf,
+    /// Import a glTF/GLB document into the selected `rCollision` or `rObjCollision`.
+    CollisionGltf,
     /// Import a WAV, FLAC, or OGG file into the selected wave or stream.
     Sound,
 }
 
 impl ImportAction {
     /// Every import action, in palette order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Document,
         Self::Texture,
         Self::FontBmfont,
         Self::ModelGltf,
+        Self::CollisionGltf,
         Self::Sound,
     ];
 
@@ -206,6 +209,7 @@ impl ImportAction {
             Self::Texture => "Import PNG / DDS...",
             Self::FontBmfont => "Import BMFont...",
             Self::ModelGltf => "Import glTF + Sidecar...",
+            Self::CollisionGltf => "Import Collision glTF / GLB...",
             Self::Sound => "Import WAV / FLAC / OGG...",
         }
     }
@@ -224,6 +228,11 @@ impl ImportAction {
                 "rGUIFont or rBrowserFont",
             ),
             Self::ModelGltf => require_class(selection, &["rModel"], "rModel"),
+            Self::CollisionGltf => require_class(
+                selection,
+                &["rCollision", "rObjCollision"],
+                "rCollision or rObjCollision",
+            ),
             Self::Sound => require_class(
                 selection,
                 &["rSoundSourceMSADPCM", "rSoundSourceOggVorbis"],

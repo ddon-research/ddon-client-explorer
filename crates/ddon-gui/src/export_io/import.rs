@@ -14,6 +14,7 @@ use ddon_client::shader::Effect;
 use ddon_client::sound_source_ogg::{CAPTURE_PATTERN, OggVorbis};
 use ddon_client::texture::Texture;
 use ddon_client::wave::Wave;
+use ddon_export::collision::{self, ImportSource as CollisionImportSource, Kind as CollisionKind};
 use ddon_export::font::{self, PageFiles, browser as browser_font};
 use ddon_export::model::{self, ImportSource, Sidecar};
 use ddon_export::sound::{self as audio, Imported};
@@ -63,6 +64,18 @@ pub enum ImportRequest {
         layout: Layout,
         /// Effect file providing vertex input layouts.
         effect: Arc<Effect>,
+    },
+    /// Pick a `.gltf` or `.glb` collision document beside its `.bin` buffers and compile back
+    /// into `rCollision` or `rObjCollision`.
+    Collision {
+        /// Target entry key.
+        key: EditKey,
+        /// Collision resource class (`"rCollision"` or `"rObjCollision"`).
+        class: &'static str,
+        /// Client layout.
+        layout: Layout,
+        /// Original `.sbc` or `.col` bytes used as template.
+        original: Arc<Vec<u8>>,
     },
     /// Pick a `.wav`, `.flac`, or (for streams) `.ogg` file and compile into the selected
     /// sound resource.
@@ -289,6 +302,57 @@ pub fn import_model_files(
         class: "rModel",
         label: format!("{file_name} -> .mod"),
         bytes,
+    })
+}
+
+/// Builds an [`ImportRequest::Collision`] for the currently selected `rCollision` or
+/// `rObjCollision`.
+pub fn prepare_collision_import(state: &State) -> Result<ImportRequest, String> {
+    let selected = selected_record(state)?;
+    let class = selected.entry.class;
+    if class != "rCollision" && class != "rObjCollision" {
+        return Err(format!(
+            "collision import requires rCollision or rObjCollision, not {class}"
+        ));
+    }
+    let original = Arc::clone(selected.bytes.as_ref().map_err(Clone::clone)?);
+    Ok(ImportRequest::Collision {
+        key: key_of_selected(selected),
+        class,
+        layout: state.client_build().layout(),
+        original,
+    })
+}
+
+/// Compiles a `.gltf`/`.glb` document back into `.sbc` (`rCollision`) or `.col`
+/// (`rObjCollision`) using `original` as its template.
+pub fn import_collision_files(
+    key: EditKey,
+    class: &'static str,
+    layout: Layout,
+    original: &[u8],
+    file_name: &str,
+    document: &[u8],
+    buffer_reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<StagedImport, String> {
+    let (kind, ext) = match class {
+        "rCollision" => (CollisionKind::Mesh, "sbc"),
+        "rObjCollision" => (CollisionKind::Object, "col"),
+        other => return Err(format!("collision import does not apply to {other}")),
+    };
+    let imported = collision::import(&CollisionImportSource {
+        original,
+        kind,
+        layout,
+        document,
+        buffer: buffer_reader,
+    })
+    .map_err(|error| error.0)?;
+    Ok(StagedImport {
+        key,
+        class,
+        label: format!("{file_name} -> .{ext}"),
+        bytes: imported.bytes,
     })
 }
 

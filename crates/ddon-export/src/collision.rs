@@ -1,6 +1,7 @@
-//! `collision export <.sbc|.col> [--layout pc|ps4] --out <.gltf|.glb>`: a collision file as a
-//! glTF 2.0 document, in the frame `model export` writes (the file's units, centimetres, y up,
-//! the positions as stored).
+//! `collision export <.sbc|.col> [--layout pc|ps4] --out <.gltf|.glb>` and
+//! `collision import <source.sbc|.col> <in.gltf|.glb> -o <out.sbc|.col>`: converting collision
+//! files to and from glTF 2.0 documents, in the frame `model export` writes (the file's units,
+//! centimetres, y up, the positions as stored).
 //!
 //! An rCollision mesh (`.sbc`) is one glTF mesh per part, one primitive per collision material
 //! the part's triangles name, each with a flat-coloured material of its own. A triangle's
@@ -17,8 +18,13 @@
 //! An rObjCollision file (`.col`) is one node with no mesh per geometry record of each node,
 //! its shape's kind, radius, offsets, extent and joints in the node's `extras`.
 
+mod import;
+mod import_mesh;
+mod import_object;
+
 use crate::gltf_builder::{self, Builder, Stored, Use};
 pub use crate::model::Container;
+pub use import::{CollisionDistance, ImportSource, Imported, distance, import};
 
 use ddon_client::Layout;
 use ddon_client::collision::{Collision, CollisionVersion, MaterialInfo, PartMesh, PartTriangle};
@@ -28,7 +34,7 @@ use gltf::json::material::{PbrBaseColorFactor, PbrMetallicRoughness, StrengthFac
 use gltf::json::mesh::{Mode, Primitive, Semantic};
 use gltf::json::validation::Checked;
 use gltf::json::{Index, Material, Mesh, Node, Scene};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The kind of collision file.
@@ -186,44 +192,46 @@ struct RootExtras {
 }
 
 /// A part's mesh's `extras`.
-#[derive(Serialize)]
-struct PartExtras {
-    part: usize,
-    id: u32,
-    vertex_index: usize,
-    vertex_num: usize,
+#[derive(Serialize, Deserialize)]
+pub(super) struct PartExtras {
+    pub(super) part: usize,
+    pub(super) id: u32,
+    pub(super) vertex_index: usize,
+    pub(super) vertex_num: usize,
 }
 
 /// A primitive's `extras`: its triangles' places in the part, and their `adjustParam` codes.
-#[derive(Serialize)]
-struct PrimitiveExtras {
-    material_index: u16,
-    triangles: Vec<usize>,
-    adjust_param: Vec<[u8; 3]>,
+#[derive(Serialize, Deserialize)]
+pub(super) struct PrimitiveExtras {
+    pub(super) material_index: u16,
+    #[serde(default)]
+    pub(super) triangles: Vec<usize>,
+    #[serde(default)]
+    pub(super) adjust_param: Vec<[u8; 3]>,
 }
 
 /// A material's `extras`: its `MaterialInfo`, none for an index past the list.
-#[derive(Serialize)]
-struct MaterialExtras {
-    material_index: u16,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    attribute: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    attr: Option<[u32; 4]>,
+#[derive(Serialize, Deserialize)]
+pub(super) struct MaterialExtras {
+    pub(super) material_index: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) attribute: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) attr: Option<[u32; 4]>,
 }
 
 /// A shape node's `extras`.
-#[derive(Serialize)]
-struct ShapeExtras {
-    node: usize,
-    node_id: u16,
-    geometry: usize,
-    shape: u8,
-    radius: f32,
-    offset0: [f32; 3],
-    offset1: [f32; 3],
-    extent: [f32; 3],
-    joints: [i16; 2],
+#[derive(Serialize, Deserialize)]
+pub(super) struct ShapeExtras {
+    pub(super) node: usize,
+    pub(super) node_id: u16,
+    pub(super) geometry: usize,
+    pub(super) shape: u8,
+    pub(super) radius: f32,
+    pub(super) offset0: [f32; 3],
+    pub(super) offset1: [f32; 3],
+    pub(super) extent: [f32; 3],
+    pub(super) joints: [i16; 2],
 }
 
 /// One node per part, each with its mesh.

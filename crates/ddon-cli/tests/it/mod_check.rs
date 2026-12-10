@@ -602,7 +602,7 @@ enum Refusal {
 #[case::a_model_document_without_its_sidecar(Refusal::NoSidecar, "tri.ddon.json: ")]
 #[case::a_gltf_document_for_a_table(
     Refusal::GltfForATable,
-    "param/adjust.ajp in obj/pack.arc: the entry is rAdjustParam: a glTF document builds an rModel, an rMotionList or an rCameraList"
+    "param/adjust.ajp in obj/pack.arc: the entry is rAdjustParam: a glTF document builds an rModel, an rMotionList, an rCameraList, an rCollision or an rObjCollision"
 )]
 #[case::a_png_of_another_size(
     Refusal::PngOfAnotherSize,
