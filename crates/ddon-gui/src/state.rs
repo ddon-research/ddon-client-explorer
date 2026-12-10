@@ -11,14 +11,18 @@ use crate::picture::{self, Decoded, Picture, View};
 use crate::sound::{self, Audio, Clip, Player};
 use crate::stage_scene::StagePlan;
 use crate::tree::{Filter, Folders, Row, Tree};
+pub use crate::ux::history::{NavTarget, ObjectViewMode};
 pub use crate::ux::{Asked, Translating};
 use crate::ux::{CancelToken, History, JobProgress, ViewState, jobs};
 pub use crate::viewsound::{AudioMixMode, downmix_to_stereo};
-pub use game::{Game, InspectorFocus, PreviewKind, StageView, Viewing};
+pub use activity_log::{ActivityEntry, ActivityLog, ActivitySeverity};
+pub use game::{Game, InspectorFocus, PendingTabFocus, PreviewKind, StageView, Viewing};
 pub use map::{Flat, MapFocusPin, MapView, TileImage};
 pub use opener::Opener;
-pub use stage::StageLayoutBundle;
+pub use stage::{StageLayoutBundle, StageTreeBundle};
 
+#[path = "ux/activity_log.rs"]
+pub mod activity_log;
 mod game;
 mod map;
 mod opener;
@@ -74,11 +78,8 @@ pub enum Message {
     ObjectFiles(u64, Result<Files, String>),
     /// What the stage chosen draws.
     StagePlanned(u64, Result<Box<StagePlan>, String>),
-    /// A stage plan paired with its dependency tree for on-demand layout loading.
-    StageTreePlanned(
-        u64,
-        Result<(Box<StagePlan>, Box<ddon_client::index::StageTree>), String>,
-    ),
+    /// A stage plan paired with metadata and its dependency tree for on-demand layout loading.
+    StageTreePlanned(u64, Result<StageTreeBundle, String>),
     /// Deferred stage layout archives resolved on demand.
     StageLayoutsLoaded(u64, Result<StageLayoutBundle, String>),
     /// One file of the stage chosen, by its place in the plan, built.
@@ -226,8 +227,10 @@ pub struct State {
     pub class_choices: Choices,
     /// The Archive filter's choices: any, then each archive of the tree.
     pub archive_choices: Choices,
-    /// Back/forward history of selected tree entry indices.
-    pub history: History<usize>,
+    /// Back/forward history of visited tree records and game objects.
+    pub history: History<NavTarget>,
+    /// Session activity log recording background jobs, notices, and diagnostics.
+    pub activity: ActivityLog,
     /// Interactive view-local inputs and playback flags.
     pub view_state: ViewState,
     /// In-memory edit buffer, undo/redo stacks, and staging state.
@@ -299,6 +302,7 @@ impl State {
             class_choices: Choices::default(),
             archive_choices: Choices::default(),
             history: History::default(),
+            activity: ActivityLog::default(),
             view_state: ViewState::default(),
             edits: crate::edit::EditBuffer::default(),
         })
@@ -416,6 +420,7 @@ impl State {
         self.game = Game::default();
         self.recent.forget_client();
         self.history.clear();
+        self.activity.reset_client();
         self.view_state.tree_cursor = None;
         self.edits.clear_all_untracked();
         self.clear_selection();
@@ -456,6 +461,7 @@ impl State {
             {
                 self.catalogue_load = CatalogueLoad::Idle;
             }
+            self.record_message_activity(&message);
             if let Some(message) = self.take_edit(message)
                 && let Some(message) = self.take_game(message)
                 && let Some(message) = self.take_map(message)
@@ -463,6 +469,7 @@ impl State {
                 self.take(message);
             }
         }
+        self.sync_io_notice_activity();
         self.combine_stage();
     }
 
@@ -642,33 +649,6 @@ impl State {
         self.text_ask += 1;
         self.text = None;
         self.text_asked = TextAsk::Idle;
-    }
-
-    /// Selects the record `entry` and records it in navigation history: its bytes are read
-    /// once, on a worker.
-    pub fn select(&mut self, entry: usize) {
-        if self.records.is_none() || self.tree.entry(entry).is_none() {
-            return;
-        }
-        self.edits.pending_reselect = None;
-        self.history.visit(entry);
-        self.select_entry(entry);
-    }
-
-    /// Steps backward in selection history, revealing and selecting the previous record.
-    pub fn select_back(&mut self) {
-        if let Some(&entry) = self.history.back() {
-            self.reveal(entry);
-            self.select_entry(entry);
-        }
-    }
-
-    /// Steps forward in selection history, revealing and selecting the next record.
-    pub fn select_forward(&mut self) {
-        if let Some(&entry) = self.history.forward() {
-            self.reveal(entry);
-            self.select_entry(entry);
-        }
     }
 
     pub(crate) fn select_entry(&mut self, entry: usize) {

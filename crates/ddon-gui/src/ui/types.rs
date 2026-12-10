@@ -88,3 +88,23 @@ pub(super) enum MapDrawn {
     None,
     Shown(Option<usize>),
 }
+
+/// Last arranged content tab mode in [`Explorer`].
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum TabsKey {
+    Empty,
+    StagePreview,
+    MapPreview,
+    Record(String),
+}
+
+impl TabsKey {
+    pub(super) fn from_mode(mode: crate::tabs::ContentMode<'_>) -> Self {
+        match mode {
+            crate::tabs::ContentMode::Empty => Self::Empty,
+            crate::tabs::ContentMode::StagePreview => Self::StagePreview,
+            crate::tabs::ContentMode::MapPreview => Self::MapPreview,
+            crate::tabs::ContentMode::Record(class) => Self::Record(class.to_owned()),
+        }
+    }
+}

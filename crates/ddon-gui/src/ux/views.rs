@@ -93,6 +93,36 @@ fn status_gpu_and_jobs(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
             state.cancel_jobs();
         }
     }
+    status_activity_badge(state, ui);
+}
+
+fn status_activity_badge(state: &mut State, ui: &mut Ui) {
+    ui.separator();
+    let total = state.activity.len();
+    let (errors, warnings) = state.activity.unread_counts();
+    let label = if errors > 0 && warnings > 0 {
+        format!("Log ({total} · {errors} err, {warnings} warn)")
+    } else if errors > 0 {
+        format!("Log ({total} · {errors} err)")
+    } else if warnings > 0 {
+        format!("Log ({total} · {warnings} warn)")
+    } else {
+        format!("Log ({total})")
+    };
+    let text = if errors > 0 {
+        egui::RichText::new(label).color(Color32::from_rgb(230, 85, 85))
+    } else if warnings > 0 {
+        egui::RichText::new(label).color(Color32::from_rgb(220, 165, 50))
+    } else {
+        egui::RichText::new(label)
+    };
+    if ui
+        .add(egui::Button::new(text).small())
+        .on_hover_text("Toggle Activity Log panel")
+        .clicked()
+    {
+        state.activity.toggle();
+    }
 }
 
 /// Tree keyboard traversal outcome for one frame.

@@ -1,7 +1,37 @@
-//! Bounded back/forward selection history.
+//! Bounded back/forward selection history over records and game objects.
+
+use crate::objects::Kind;
+use crate::state::{Flat, State, Viewing};
 
 /// The most entries kept in a [`History`].
 pub const MAX_HISTORY: usize = 128;
+
+/// How an object in the Objects pane is being viewed when recorded in history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectViewMode {
+    /// Standard object file/summary view.
+    Object,
+    /// 3D stage, NPC, enemy, or equipment preview (`Viewing::Stage`).
+    Stage3d,
+    /// 2D field map preview (`Flat::Map`).
+    Map2d,
+}
+
+/// A destination recorded in back/forward navigation history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NavTarget {
+    /// A record in the resource tree by its entry index.
+    File(usize),
+    /// A game object in the Objects catalogue by kind, id, and view mode.
+    Object {
+        /// Object kind.
+        kind: Kind,
+        /// Object id string.
+        id: String,
+        /// Active preview mode (`Stage3d`, `Map2d`, or `Object`).
+        view: ObjectViewMode,
+    },
+}
 
 /// A back/forward navigation stack over visited items.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,5 +122,87 @@ impl<T: PartialEq> History<T> {
             self.entries.drain(..excess);
         }
         self.cursor = Some(self.entries.len().saturating_sub(1));
+    }
+}
+
+impl State {
+    /// Selects the record `entry` and records it in navigation history: its bytes are read
+    /// once, on a worker.
+    pub fn select(&mut self, entry: usize) {
+        if self.records.is_none() || self.tree.entry(entry).is_none() {
+            return;
+        }
+        self.edits.pending_reselect = None;
+        self.history.visit(NavTarget::File(entry));
+        self.select_entry(entry);
+    }
+
+    /// Steps backward in selection history, restoring the previous record or object view.
+    pub fn select_back(&mut self) {
+        if let Some(target) = self.history.back().cloned() {
+            self.navigate_to(target);
+        }
+    }
+
+    /// Steps forward in selection history, restoring the next record or object view.
+    pub fn select_forward(&mut self) {
+        if let Some(target) = self.history.forward().cloned() {
+            self.navigate_to(target);
+        }
+    }
+
+    fn navigate_to(&mut self, target: NavTarget) {
+        match target {
+            NavTarget::File(entry) => {
+                self.edits.pending_reselect = None;
+                self.reveal(entry);
+                self.select_entry(entry);
+            }
+            NavTarget::Object { kind, id, view } => {
+                let same_chosen = self
+                    .game
+                    .chosen
+                    .and_then(|at| self.game.catalogue.as_ref()?.objects.get(at))
+                    .is_some_and(|obj| obj.kind == kind && obj.id == id);
+                if same_chosen {
+                    self.game.kind = Some(kind);
+                    match view {
+                        ObjectViewMode::Stage3d if self.game.stage.is_some() => {
+                            self.clear_selection();
+                            self.game.flat = Flat::File;
+                            self.game.viewing = Viewing::Stage;
+                            return;
+                        }
+                        ObjectViewMode::Map2d if self.game.map.is_some() => {
+                            self.clear_selection();
+                            self.game.viewing = Viewing::File;
+                            self.game.flat = Flat::Map;
+                            return;
+                        }
+                        ObjectViewMode::Object
+                            if !matches!(
+                                kind,
+                                Kind::Audio | Kind::Gui | Kind::Effect | Kind::Scene
+                            ) =>
+                        {
+                            self.clear_selection();
+                            self.game.viewing = Viewing::File;
+                            self.game.flat = Flat::File;
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                let at = self.game.catalogue.as_ref().and_then(|cat| {
+                    cat.objects
+                        .iter()
+                        .position(|obj| obj.kind == kind && obj.id == id)
+                });
+                if let Some(at) = at {
+                    self.game.kind = Some(kind);
+                    self.choose_internal(at);
+                }
+            }
+        }
     }
 }

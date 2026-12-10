@@ -25,6 +25,7 @@ mod modder_ux_ui;
 mod model3d;
 mod model3d_camera;
 mod model3d_variants;
+mod nav_state;
 mod navmesh_effects_ui;
 mod objects;
 mod objects_domains;

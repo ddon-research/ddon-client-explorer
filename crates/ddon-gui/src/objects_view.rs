@@ -10,7 +10,7 @@ use crate::export_io;
 use crate::objects::{File, Kind};
 use crate::pick::{self, Choices};
 use crate::picture::Rgba;
-use crate::stage_scene::{self, StageLayoutsState};
+use crate::stage_scene::{self, SectorFilter, StageLayoutsState};
 use crate::state::{Opening, State, Viewing};
 use crate::ui::Request;
 use controls::{audio_controls, event_controls, map_controls};
@@ -598,26 +598,9 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     });
     let toggled = stage_layers_ui(stage, ui);
     let (layout, load_layouts) = stage_layouts_ui(stage, ui);
+    let next_sector = stage_sectors_ui(stage, ui);
     ui.label(format!("completeness: {}", stage.plan.completeness));
-    if !stage.plan.lines.is_empty() {
-        egui::CollapsingHeader::new(format!(
-            "{} parts missing or not applied",
-            stage.plan.lines.len()
-        ))
-        .id_salt("stage lines")
-        .show(ui, |ui| {
-            let height = ui.spacing().interact_size.y;
-            let max_height = list_height(ui, 0.35, 5.0);
-            ScrollArea::vertical()
-                .id_salt("stage lines list")
-                .max_height(max_height)
-                .show_rows(ui, height, stage.plan.lines.len(), |ui, range| {
-                    for line in &stage.plan.lines[range] {
-                        ui.label(line);
-                    }
-                });
-        });
-    }
+    stage_skip_details_ui(stage, ui);
     let open = picked(stage, ui);
     let picked_idx = stage.picked;
     if export_stage {
@@ -646,6 +629,9 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     }
     if load_layouts {
         state.load_stage_layouts();
+    }
+    if let Some(filter) = next_sector {
+        state.show_stage_sectors(filter);
     }
     if let Some(at) = picked_idx {
         stage_scene::draw_picked_transform_ui(state, at, ui);
@@ -698,6 +684,78 @@ fn stage_layouts_ui(stage: &crate::state::StageView, ui: &mut Ui) -> (Option<usi
         });
     }
     (layout, load_layouts)
+}
+
+fn stage_sectors_ui(stage: &crate::state::StageView, ui: &mut Ui) -> Option<SectorFilter> {
+    if stage.sectors.is_empty() {
+        return None;
+    }
+    let shown = stage
+        .sector_choices
+        .label(stage.sector_choice_index())
+        .unwrap_or("");
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        if let Some(at) = pick::combo(ui, "Sectors", shown, &stage.sector_choices) {
+            picked = stage.sector_filter_for_choice(at);
+        }
+        let btn = if stage.sector_filter == SectorFilter::BaseOnly {
+            ui.button("Load High-Res Sectors")
+                .clicked()
+                .then_some(SectorFilter::All)
+        } else {
+            ui.button("Base Stage Only")
+                .clicked()
+                .then_some(SectorFilter::BaseOnly)
+        };
+        picked = picked.or(btn);
+    });
+    picked
+}
+
+fn stage_skip_details_ui(stage: &crate::state::StageView, ui: &mut Ui) {
+    if let Some(summary) = stage.zero_missing_summary() {
+        ui.label(summary);
+    } else if !stage.plan.lines.is_empty() {
+        scroll_lines_header(
+            &format!("{} parts missing or not applied", stage.plan.lines.len()),
+            "stage lines",
+            &stage.plan.lines,
+            &[],
+            ui,
+        );
+    }
+    let total_other = stage.auxiliary_lines.len() + stage.deferred_lines.len();
+    if total_other > 0 {
+        scroll_lines_header(
+            &format!("Auxiliary & deferred details ({total_other})"),
+            "stage auxiliary lines",
+            &stage.auxiliary_lines,
+            &stage.deferred_lines,
+            ui,
+        );
+    }
+}
+
+fn scroll_lines_header(title: &str, salt: &str, first: &[String], second: &[String], ui: &mut Ui) {
+    let total = first.len() + second.len();
+    egui::CollapsingHeader::new(title)
+        .id_salt(salt)
+        .show(ui, |ui| {
+            let height = ui.spacing().interact_size.y;
+            let max_height = list_height(ui, 0.35, 4.0);
+            ScrollArea::vertical()
+                .id_salt((salt, "list"))
+                .max_height(max_height)
+                .show_rows(ui, height, total, |ui, range| {
+                    for idx in range {
+                        if let Some(text) = first.get(idx).or_else(|| second.get(idx - first.len()))
+                        {
+                            ui.label(text);
+                        }
+                    }
+                });
+        });
 }
 
 /// The place picked in the view: its name and layout record, and the files drawn at it; the

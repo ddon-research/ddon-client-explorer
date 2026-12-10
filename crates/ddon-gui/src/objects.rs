@@ -1,5 +1,5 @@
 //! The client's game objects by their names in the game: its stages and their maps, quests,
-//! items, NPCs and their talk, enemies, events, scenes and screens, each kind listed with the
+//! items, NPCs and their talk, enemies, events, scenarios and screens, each kind listed with the
 //! reason where its objects are not named or their files are not found; and the files of an
 //! object, each with the tree's record that holds it.
 //!
@@ -12,7 +12,7 @@
 //!   the NPC's id), named by the NPC.
 //! - **Events** are the records of the event register (`base/event/event_list.evp`), listed as
 //!   `stNNNNevMMM` by their stage and number.
-//! - **Scenes and screens** have no name table, and are found in the tree by their paths.
+//! - **Scenarios and screens** have no name table, and are found in the tree by their paths.
 
 pub mod archived;
 mod domains;
@@ -76,7 +76,7 @@ pub enum Kind {
     Achievement,
     /// An event, by its stage and number.
     Event,
-    /// A scene.
+    /// A scenario.
     Scene,
     /// A screen.
     Gui,
@@ -122,7 +122,7 @@ impl Kind {
             Self::Audio => "Audio",
             Self::Achievement => "Awards & Guides",
             Self::Event => "Events",
-            Self::Scene => "Scenes",
+            Self::Scene => "Scenarios",
             Self::Gui => "Screens",
         }
     }
@@ -180,7 +180,7 @@ impl Kind {
                  its name, and no other message file has a key for one; each is listed as \
                  stNNNNevMMM",
             ),
-            Self::Scene => Some("the client holds no name table for scenes"),
+            Self::Scene => Some("the client holds no name table for scenarios"),
             Self::Gui => Some(
                 "no message names a screen: a screen's file holds no message key, its title is \
                  set by its code; each is listed by its path",
@@ -294,7 +294,7 @@ impl Catalogue {
 }
 
 /// The game objects of the client `records` reads, its tree's records giving the quests,
-/// talk, scenes and screens.
+/// talk, scenarios and screens.
 pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     let read = |path: &str| records.file(path);
     let names = names::names(&read, &unpacked_paths(tree, "quest/"));
@@ -315,7 +315,7 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
             },
             Kind::Scene | Kind::Gui => {
                 let class = if kind == Kind::Scene {
-                    "rScene"
+                    "rScenario"
                 } else {
                     "rGUI"
                 };
@@ -677,6 +677,19 @@ fn cycle_quests(records: &Records, names: &Names) -> Vec<Object> {
             Object::new(Kind::Quest, id, name, detail.join("; "))
         })
         .collect()
+}
+
+/// Finds a tree entry matching object `id` (slashed or backslashed) and optional `class`.
+pub(crate) fn find_entry_by_id(tree: &Tree, id: &str, class: Option<&str>) -> Option<usize> {
+    let normalized = id.replace('\\', "/");
+    tree.entries.iter().position(|entry| {
+        (entry
+            .path
+            .replace('\\', "/")
+            .eq_ignore_ascii_case(&normalized)
+            || entry.slashed().eq_ignore_ascii_case(&normalized))
+            && class.is_none_or(|c| entry.class == c)
+    })
 }
 
 /// The folder of an NPC's talk messages.
