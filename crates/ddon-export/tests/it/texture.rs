@@ -128,6 +128,50 @@ fn ycca_texture(format: u8, block: Vec<u8>) -> Texture {
     })
 }
 
+/// A BC3 block whose sixteen pixels have alpha `127` and green `127` (`(2 * 130 + 121) / 3`).
+fn bc3_neutral_nm2() -> Vec<u8> {
+    let mut block = vec![127, 127, 0, 0, 0, 0, 0, 0];
+    let [low0, high0] = 0x0400_u16.to_le_bytes();
+    let [low1, high1] = 0x03c0_u16.to_le_bytes();
+    block.extend([low0, high0, low1, high1, 0xaa, 0xaa, 0xaa, 0xaa]);
+    block
+}
+
+#[rstest]
+#[case::neutral_127(bc3_neutral_nm2(), [127, 127, 255, 255])]
+#[case::extreme_x_and_y(bc3(255, RED | BLUE), [255, 0, 128, 255])]
+fn nm2_decodes_with_127_bias_and_z_clamp(#[case] block: Vec<u8>, #[case] expected: [u8; 4]) {
+    let texture = ycca_texture(31, block);
+    let image = texture::image_of(&texture).expect("has layout");
+    let images = Pixels::of(image, Layout::Pc)
+        .and_then(|pixels| pixels.images_as(0, Coverage::Colour))
+        .expect("decodes");
+    assert_eq!(images[0].get_pixel(0, 0).0, expected);
+}
+
+#[rstest]
+#[case::grayscale(25, bc1(GREEN), [255, 255, 255, 255])]
+#[case::nm2(31, bc3_neutral_nm2(), [127, 127, 255, 255])]
+fn bcx_png_import_reports_encoded_fidelity(
+    #[case] format: u8,
+    #[case] block: Vec<u8>,
+    #[case] pixel: [u8; 4],
+) {
+    let like = ycca_texture(format, block);
+    let png = encode_png(&RgbaImage::from_pixel(4, 4, image::Rgba(pixel))).expect("encodes png");
+    let imported = texture::import(
+        Picture::Png(Pngs {
+            files: &[png],
+            recorded: &[],
+            coverage: Coverage::Colour,
+        }),
+        &like,
+        Layout::Pc,
+    )
+    .expect("imports");
+    assert_eq!(imported.fidelity, Fidelity::Encoded);
+}
+
 #[rstest]
 #[case::linear(42)]
 #[case::srgb(43)]
