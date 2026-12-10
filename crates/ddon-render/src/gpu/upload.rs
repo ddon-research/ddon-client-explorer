@@ -3,12 +3,55 @@
 use super::Renderer;
 use crate::RenderError;
 use crate::plan::{
-    CompressedImagePlan, FRAME_BYTES, ImageKind, ImagePlan, SURFACE_BYTES, SurfacePlan, edges_bytes,
+    CompressedImagePlan, FRAME_BYTES, ImageKind, ImagePlan, SURFACE_BYTES, SurfacePlan,
+    SurfaceTextureSlots, edges_bytes, pack_surface_uniform,
 };
-use crate::scene::{CompressedFormat, CompressedImage, Image, Material, Sampler, Wrap};
+use crate::scene::{
+    CompressedFormat, CompressedImage, Image, Material, MaterialPatch, Sampler, UvTransform, Wrap,
+};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureFormat, TextureView};
+
+/// Live per-material GPU state enabling in-place uniform and texture hot-swaps.
+pub(super) struct SurfaceState {
+    pub(super) material: Material,
+    pub(super) uniform_offset: u64,
+    pub(super) base_transform: Option<UvTransform>,
+    pub(super) has_normal: bool,
+    pub(super) has_specular: bool,
+    pub(super) has_emissive: bool,
+    pub(super) base_view: TextureView,
+    pub(super) normal_view: TextureView,
+    pub(super) specular_view: TextureView,
+    pub(super) emissive_view: TextureView,
+    pub(super) base_sampler: Sampler,
+    pub(super) base_sampler_slot: usize,
+    pub(super) normal_sampler: Sampler,
+    pub(super) normal_sampler_slot: usize,
+    pub(super) specular_sampler: Sampler,
+    pub(super) specular_sampler_slot: usize,
+    pub(super) emissive_sampler: Sampler,
+    pub(super) emissive_sampler_slot: usize,
+}
+
+impl SurfaceState {
+    pub(super) fn slots(&self) -> SurfaceTextureSlots {
+        SurfaceTextureSlots {
+            base_transform: self.base_transform,
+            has_normal: self.has_normal,
+            has_specular: self.has_specular,
+            has_emissive: self.has_emissive,
+        }
+    }
+}
+
+/// Uploaded surface uniform buffer, bind groups, and live material state.
+pub(super) struct UploadedSurfaces {
+    pub(super) uniform_buffer: Option<Buffer>,
+    pub(super) bind_groups: Vec<BindGroup>,
+    pub(super) states: Vec<SurfaceState>,
+}
 
 /// Reusable GPU texture cache keyed by `(content_hash, ImageKind)` so repeated stage models
 /// share uploaded textures.
@@ -205,7 +248,7 @@ impl Renderer {
     }
 
     /// A one-pixel white texture, read where a material has none, cached on the renderer.
-    fn white_view(&self) -> Result<&TextureView, RenderError> {
+    pub(super) fn white_view(&self) -> Result<&TextureView, RenderError> {
         if let Some(view) = self.white.get() {
             return Ok(view);
         }
@@ -248,13 +291,13 @@ impl Renderer {
             .ok_or_else(|| RenderError::Device("a one-pixel normal texture was refused".to_owned()))
     }
 
-    /// The bind group for each material in `materials`, sharing one packed uniform buffer and
-    /// deduplicated samplers.
+    /// The bind group and live state for each material in `materials`, sharing one packed uniform
+    /// buffer and deduplicated samplers.
     pub(super) fn surfaces(
         &self,
         materials: &[Material],
         textures: &[Option<TextureView>],
-    ) -> Result<Vec<BindGroup>, RenderError> {
+    ) -> Result<UploadedSurfaces, RenderError> {
         let valid_images: Vec<bool> = textures.iter().map(Option::is_some).collect();
         let plan = SurfacePlan::build(
             materials,
@@ -262,7 +305,11 @@ impl Renderer {
             self.device.limits().min_uniform_buffer_offset_alignment,
         );
         if plan.surfaces.is_empty() {
-            return Ok(Vec::new());
+            return Ok(UploadedSurfaces {
+                uniform_buffer: None,
+                bind_groups: Vec::new(),
+                states: Vec::new(),
+            });
         }
         let white = if plan.needs_white_fallback {
             Some(self.white_view()?)
@@ -276,45 +323,31 @@ impl Renderer {
         };
         let uniform_buffer = self.buffer_aligned(&plan.uniform_bytes, BufferUsages::UNIFORM);
         let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(96));
-        plan.surfaces
-            .iter()
-            .map(|binding| {
-                self.surface_bind_group(
-                    binding,
-                    &uniform_buffer,
-                    uniform_size,
-                    textures,
-                    white,
-                    flat_normal,
-                )
-            })
-            .collect()
+        let mut bind_groups = Vec::with_capacity(plan.surfaces.len());
+        let mut states = Vec::with_capacity(plan.surfaces.len());
+        for (material, binding) in materials.iter().zip(&plan.surfaces) {
+            let state = build_surface_state(material, binding, textures, white, flat_normal)?;
+            bind_groups.push(self.surface_bind_group(&state, &uniform_buffer, uniform_size));
+            states.push(state);
+        }
+        Ok(UploadedSurfaces {
+            uniform_buffer: Some(uniform_buffer),
+            bind_groups,
+            states,
+        })
     }
 
-    fn surface_bind_group(
+    pub(super) fn surface_bind_group(
         &self,
-        binding: &crate::plan::SurfaceBinding,
+        state: &SurfaceState,
         uniform_buffer: &Buffer,
         uniform_size: Option<wgpu::BufferSize>,
-        textures: &[Option<TextureView>],
-        white: Option<&TextureView>,
-        flat_normal: Option<&TextureView>,
-    ) -> Result<BindGroup, RenderError> {
-        let base_view = resolve_view(textures, binding.image, white, "texture")?;
-        let normal_view = resolve_view(
-            textures,
-            binding.normal_image,
-            flat_normal,
-            "normal texture",
-        )?;
-        let spec_view = resolve_view(textures, binding.specular_image, white, "texture")?;
-        let emissive_view = resolve_view(textures, binding.emissive_image, white, "texture")?;
-        let base_sampler = self.sampler(binding.sampler, binding.sampler_slot);
-        let normal_sampler = self.sampler(binding.normal_sampler, binding.normal_sampler_slot);
-        let spec_sampler = self.sampler(binding.specular_sampler, binding.specular_sampler_slot);
-        let emissive_sampler =
-            self.sampler(binding.emissive_sampler, binding.emissive_sampler_slot);
-        Ok(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+    ) -> BindGroup {
+        let base_sampler = self.sampler(state.base_sampler, state.base_sampler_slot);
+        let normal_sampler = self.sampler(state.normal_sampler, state.normal_sampler_slot);
+        let spec_sampler = self.sampler(state.specular_sampler, state.specular_sampler_slot);
+        let emissive_sampler = self.sampler(state.emissive_sampler, state.emissive_sampler_slot);
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ddon-render material"),
             layout: &self.surface_layout,
             entries: &[
@@ -322,13 +355,13 @@ impl Renderer {
                     binding: 0,
                     resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                         buffer: uniform_buffer,
-                        offset: binding.uniform_offset,
+                        offset: state.uniform_offset,
                         size: uniform_size,
                     }),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(base_view),
+                    resource: wgpu::BindingResource::TextureView(&state.base_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -336,7 +369,7 @@ impl Renderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(normal_view),
+                    resource: wgpu::BindingResource::TextureView(&state.normal_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
@@ -344,7 +377,7 @@ impl Renderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: wgpu::BindingResource::TextureView(spec_view),
+                    resource: wgpu::BindingResource::TextureView(&state.specular_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
@@ -352,14 +385,73 @@ impl Renderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,
-                    resource: wgpu::BindingResource::TextureView(emissive_view),
+                    resource: wgpu::BindingResource::TextureView(&state.emissive_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 8,
                     resource: wgpu::BindingResource::Sampler(emissive_sampler),
                 },
             ],
-        }))
+        })
+    }
+
+    /// Updates `state` and `bind_group` in-place from `patch` without rebuilding geometry buffers.
+    pub(super) fn apply_surface_patch(
+        &self,
+        uniform_buffer: &Buffer,
+        state: &mut SurfaceState,
+        bind_group: &mut BindGroup,
+        patch: &MaterialPatch,
+    ) -> Result<(), RenderError> {
+        patch.apply_to(&mut state.material);
+        let mut swapped = false;
+        if let Some(image) = &patch.base_texture {
+            state.base_view = self.upload_patch_texture(image, ImageKind::ColorSrgb)?;
+            if state.base_transform.is_none() {
+                state.base_transform = Some(
+                    state
+                        .material
+                        .texture
+                        .map_or(UvTransform::IDENTITY, |t| t.transform),
+                );
+            }
+            swapped = true;
+        }
+        if let Some(image) = &patch.normal_texture {
+            state.normal_view = self.upload_patch_texture(image, ImageKind::DataLinear)?;
+            state.has_normal = true;
+            swapped = true;
+        }
+        if let Some(image) = &patch.specular_texture {
+            state.specular_view = self.upload_patch_texture(image, ImageKind::DataLinear)?;
+            state.has_specular = true;
+            swapped = true;
+        }
+        if let Some(image) = &patch.emissive_texture {
+            state.emissive_view = self.upload_patch_texture(image, ImageKind::ColorSrgb)?;
+            state.has_emissive = true;
+            swapped = true;
+        }
+        let packed = pack_surface_uniform(&state.material, state.slots());
+        self.queue
+            .write_buffer(uniform_buffer, state.uniform_offset, &packed);
+        if swapped {
+            let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(96));
+            *bind_group = self.surface_bind_group(state, uniform_buffer, uniform_size);
+        }
+        Ok(())
+    }
+
+    fn upload_patch_texture(
+        &self,
+        image: &Image,
+        kind: ImageKind,
+    ) -> Result<TextureView, RenderError> {
+        self.texture(image, kind).ok_or_else(|| RenderError::Size {
+            width: image.width,
+            height: image.height,
+            reason: "patch texture dimensions or pixel length invalid".to_owned(),
+        })
     }
 
     /// The bind group for the pre-packed 96-byte frame uniform buffer.
@@ -450,6 +542,47 @@ impl Renderer {
             view_formats: &[],
         })
     }
+}
+
+fn build_surface_state(
+    material: &Material,
+    binding: &crate::plan::SurfaceBinding,
+    textures: &[Option<TextureView>],
+    white: Option<&TextureView>,
+    flat_normal: Option<&TextureView>,
+) -> Result<SurfaceState, RenderError> {
+    let base_view = resolve_view(textures, binding.image, white, "texture")?.clone();
+    let normal_view = resolve_view(
+        textures,
+        binding.normal_image,
+        flat_normal,
+        "normal texture",
+    )?
+    .clone();
+    let specular_view = resolve_view(textures, binding.specular_image, white, "texture")?.clone();
+    let emissive_view = resolve_view(textures, binding.emissive_image, white, "texture")?.clone();
+    Ok(SurfaceState {
+        material: material.clone(),
+        uniform_offset: binding.uniform_offset,
+        base_transform: binding
+            .image
+            .and_then(|_| material.texture.map(|tex| tex.transform)),
+        has_normal: binding.normal_image.is_some(),
+        has_specular: binding.specular_image.is_some(),
+        has_emissive: binding.emissive_image.is_some(),
+        base_view,
+        normal_view,
+        specular_view,
+        emissive_view,
+        base_sampler: binding.sampler,
+        base_sampler_slot: binding.sampler_slot,
+        normal_sampler: binding.normal_sampler,
+        normal_sampler_slot: binding.normal_sampler_slot,
+        specular_sampler: binding.specular_sampler,
+        specular_sampler_slot: binding.specular_sampler_slot,
+        emissive_sampler: binding.emissive_sampler,
+        emissive_sampler_slot: binding.emissive_sampler_slot,
+    })
 }
 
 fn resolve_view<'a>(

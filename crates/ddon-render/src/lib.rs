@@ -17,6 +17,7 @@
 //! modes (opaque, masked at the cutoff, blended after the rest) and double-sided faces. A
 //! skinned mesh is drawn in its bind pose.
 
+pub mod billboard;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod camera;
 mod gpu;
@@ -24,19 +25,26 @@ pub mod plan;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod scene;
 pub mod skinning;
+pub mod wire;
 
+pub use billboard::{
+    BILLBOARD_BASIS_BYTES, BILLBOARD_VERTEX_BYTES, Billboard, BillboardBatch, BillboardBlend,
+    BillboardPlan, BillboardStep, camera_basis, pack_billboard_basis,
+};
 pub use camera::{Bounds, Camera, Frustum, Projection};
 pub use glam;
 pub use gpu::{
-    Blit, Fill, InstanceBuffer, Look, Renderer, Shading, ShadowProxies, Shot, Target, TextureCache,
-    Unavailable, Uploaded, View,
+    Blit, Fill, InstanceBuffer, Look, Overlays, Renderer, Shading, ShadowProxies, Shot, Target,
+    TextureCache, Unavailable, Uploaded, UploadedBillboards, UploadedOverlays, UploadedWire, View,
 };
 pub use plan::InstanceInput;
 pub use scene::{
     Alpha, CompressedFormat, CompressedImage, DecodedImage, Draw, FallbackDecoder, Image,
-    ImageDecoder, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex, Wrap,
+    ImageDecoder, Input, Material, MaterialPatch, Sampler, Scene, SceneError, Texture, UvTransform,
+    Vertex, Wrap,
 };
 pub use skinning::{DrawSkin, MAX_INFLUENCES, Skin, SkinVertex};
+pub use wire::{WIRE_VERTEX_BYTES, WireColor, WireDepth, WireLine, WireOverlay, WireShape};
 
 /// Why a scene could not be drawn.
 #[derive(Debug, thiserror::Error)]

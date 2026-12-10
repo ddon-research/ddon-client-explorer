@@ -1,11 +1,13 @@
 //! The device and its pipelines, and a scene drawn into an image or into a window's pass.
 
 mod blit;
+mod effects;
 mod frame;
 mod upload;
 
 pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
 pub use blit::Blit;
+pub use effects::{Overlays, UploadedBillboards, UploadedOverlays, UploadedWire};
 pub use frame::{InstanceBuffer, Shot, Target, Uploaded};
 pub use upload::TextureCache;
 
@@ -60,6 +62,14 @@ pub struct Renderer {
     flat_normal: OnceLock<wgpu::TextureView>,
     /// Shared one-element identity transform buffer for non-instanced `Scene` draws.
     identity_instance: OnceLock<Buffer>,
+    wire_module: OnceLock<ShaderModule>,
+    wire_pipeline_layout: OnceLock<PipelineLayout>,
+    wire_pipelines: [OnceLock<RenderPipeline>; 2],
+    billboard_tex_layout: OnceLock<BindGroupLayout>,
+    billboard_module: OnceLock<ShaderModule>,
+    billboard_pipeline_layout: OnceLock<PipelineLayout>,
+    billboard_pipelines: [OnceLock<RenderPipeline>; 2],
+    billboard_sampler: OnceLock<wgpu::Sampler>,
 }
 
 impl Renderer {
@@ -138,6 +148,14 @@ impl Renderer {
             white: OnceLock::new(),
             flat_normal: OnceLock::new(),
             identity_instance: OnceLock::new(),
+            wire_module: OnceLock::new(),
+            wire_pipeline_layout: OnceLock::new(),
+            wire_pipelines: [OnceLock::new(), OnceLock::new()],
+            billboard_tex_layout: OnceLock::new(),
+            billboard_module: OnceLock::new(),
+            billboard_pipeline_layout: OnceLock::new(),
+            billboard_pipelines: [OnceLock::new(), OnceLock::new()],
+            billboard_sampler: OnceLock::new(),
         })
     }
 

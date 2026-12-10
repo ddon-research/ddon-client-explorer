@@ -365,6 +365,82 @@ pub struct Material {
     pub is_helper: bool,
 }
 
+/// Partial in-place material update applied to an [`Uploaded`](crate::Uploaded) scene without
+/// rebuilding vertex or index buffers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MaterialPatch {
+    /// Replacement linear RGBA base colour factor.
+    pub base_color_factor: Option<[f32; 4]>,
+    /// Replacement linear RGB emissive factor.
+    pub emissive_factor: Option<[f32; 3]>,
+    /// Replacement microfacet roughness in `[0.0, 1.0]`.
+    pub roughness: Option<f32>,
+    /// Optional metallic factor in `[0.0, 1.0]`: interpolates specular tint between dielectric
+    /// `[0.04; 3]` and the material's base colour RGB.
+    pub metallic: Option<f32>,
+    /// Replacement linear RGB specular colour factor (`KHR_materials_specular`).
+    pub specular_color: Option<[f32; 3]>,
+    /// Replacement tangent-space normal scale.
+    pub normal_scale: Option<f32>,
+    /// Replacement alpha cutoff (`>= 0.0` selects [`Alpha::Mask`]; `< 0.0` selects
+    /// [`Alpha::Opaque`] unless [`Self::alpha`] is explicitly set).
+    pub alpha_cutoff: Option<f32>,
+    /// Replacement alpha mode; overrides [`Self::alpha_cutoff`] when both are set.
+    pub alpha: Option<Alpha>,
+    /// Replacement double-sided flag.
+    pub double_sided: Option<bool>,
+    /// Replacement base-colour RGBA image (uploaded as sRGB).
+    pub base_texture: Option<Image>,
+    /// Replacement tangent-space normal map RGBA image (uploaded as linear data).
+    pub normal_texture: Option<Image>,
+    /// Replacement emissive RGBA image (uploaded as sRGB).
+    pub emissive_texture: Option<Image>,
+    /// Replacement specular mask RGBA image (uploaded as linear data).
+    pub specular_texture: Option<Image>,
+}
+
+impl MaterialPatch {
+    /// Applies the scalar and enum overrides in `self` onto `material`.
+    pub fn apply_to(&self, material: &mut Material) {
+        if let Some(base_color) = self.base_color_factor {
+            material.base_color = base_color;
+        }
+        if let Some(emissive) = self.emissive_factor {
+            material.emissive_factor = emissive;
+        }
+        if let Some(roughness) = self.roughness {
+            material.roughness = roughness.clamp(0.0, 1.0);
+        }
+        if let Some(metallic) = self.metallic {
+            let m = metallic.clamp(0.0, 1.0);
+            let inv = 1.0 - m;
+            material.specular_color = [
+                0.04 * inv + material.base_color[0] * m,
+                0.04 * inv + material.base_color[1] * m,
+                0.04 * inv + material.base_color[2] * m,
+            ];
+        }
+        if let Some(specular) = self.specular_color {
+            material.specular_color = specular;
+        }
+        if let Some(normal_scale) = self.normal_scale {
+            material.normal_scale = normal_scale;
+        }
+        if let Some(alpha) = self.alpha {
+            material.alpha = alpha;
+        } else if let Some(cutoff) = self.alpha_cutoff {
+            material.alpha = if cutoff >= 0.0 {
+                Alpha::Mask(cutoff)
+            } else {
+                Alpha::Opaque
+            };
+        }
+        if let Some(double_sided) = self.double_sided {
+            material.double_sided = double_sided;
+        }
+    }
+}
+
 impl Default for Material {
     /// glTF's default material: white, opaque, single-sided, no texture.
     fn default() -> Self {
