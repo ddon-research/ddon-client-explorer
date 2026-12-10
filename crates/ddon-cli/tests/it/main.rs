@@ -38,6 +38,7 @@ mod in_place_find;
 mod mod_check;
 mod mod_check_refs;
 mod mod_extended;
+mod mod_extended_checks;
 mod mod_init_add;
 mod modding;
 mod model_materials;
