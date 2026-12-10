@@ -75,8 +75,13 @@ pub(crate) fn build_npc_mesh(records: &Records, id: u32, look: u32) -> Result<Me
     scene_to_mesh(scene, summary)
 }
 
-/// Builds the 3D preview mesh for enemy `id` with spawn `montage`.
-pub(crate) fn build_enemy_mesh(records: &Records, id: u32, montage: u32) -> Result<Mesh, String> {
+/// Builds the 3D preview mesh for enemy `id` with spawn `montage` and `erosion` state.
+pub(crate) fn build_enemy_mesh_with_erosion(
+    records: &Records,
+    id: u32,
+    montage: u32,
+    erosion: enemy::ErosionState,
+) -> Result<Mesh, String> {
     let effect = model3d::effect(records)?;
     let source = enemy::Source {
         index: &records.index,
@@ -85,7 +90,8 @@ pub(crate) fn build_enemy_mesh(records: &Records, id: u32, montage: u32) -> Resu
         effect: &effect,
         layout: Layout::Pc,
     };
-    let exported = enemy::export(&source, id, montage).map_err(|error| error.0)?;
+    let exported =
+        enemy::export_with_erosion(&source, id, montage, erosion).map_err(|error| error.0)?;
     let scene_bin = format!("{}.bin", exported.scene_name);
     let file = |uri: &str| {
         if uri == scene_bin {

@@ -147,7 +147,7 @@ impl ExportAction {
                 } else {
                     require_class(
                         selection,
-                        &["rModel", "rCollision"],
+                        &crate::model3d::CLASSES,
                         "an active 3D model, collision, or stage",
                     )
                 }
@@ -346,8 +346,8 @@ impl Shortcut {
     }
 }
 
-/// The panes the palette shows, in the order of their Alt+digit shortcuts.
-pub const PANES: [Pane; 9] = [
+/// The panes the palette shows, in the order of their Alt shortcuts.
+pub const PANES: [Pane; 12] = [
     Pane::Tree,
     Pane::Objects,
     Pane::Text,
@@ -357,9 +357,12 @@ pub const PANES: [Pane; 9] = [
     Pane::Fields,
     Pane::Hex,
     Pane::Dependencies,
+    Pane::Table,
+    Pane::Inspector,
+    Pane::Changes,
 ];
 
-const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const PANE_KEYS: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "T", "I", "C"];
 
 impl Action {
     /// Every action, in the palette's order.
@@ -419,8 +422,8 @@ impl Action {
             Self::Show(pane) => PANES
                 .iter()
                 .position(|shown| *shown == pane)
-                .and_then(|at| DIGITS.get(at))
-                .map(|digit| Shortcut::alt(digit)),
+                .and_then(|at| PANE_KEYS.get(at))
+                .map(|key| Shortcut::alt(key)),
             Self::OpenTranslation
             | Self::ClearFilters
             | Self::ShowStage
@@ -465,22 +468,27 @@ impl Action {
 
 /// Why `pane` does not show for `selection`.
 fn pane_refusal(pane: Pane, selection: &Selection<'_>) -> Option<String> {
-    if !tabs::CONTENT.contains(&pane) {
+    if pane == Pane::Changes || !tabs::CONTENT.contains(&pane) {
+        return None;
+    }
+    if selection.stage == StageShown::Shown && pane == Pane::Model {
         return None;
     }
     let Some(file) = &selection.file else {
         return Some("no file is selected".to_owned());
     };
-    let family = if selection.stage == StageShown::Shown {
-        Family::Mesh
+    let applicable = if selection.stage == StageShown::Shown {
+        tabs::applies(Some(Family::Mesh), pane)
     } else {
-        Family::of(file.class)
+        tabs::applies_class(Some(file.class), pane)
     };
-    (!tabs::applies(Some(family), pane)).then(|| {
+    (!applicable).then(|| {
         let shows = match pane {
             Pane::Picture => "textures, fonts and screens",
             Pane::Model => "models, collisions and stages",
             Pane::Sound => "waves, streams and banks",
+            Pane::Table => "message, parameter and XFS tables",
+            Pane::Inspector => "shaders, materials and effects",
             _ => "other files",
         };
         format!("the {} tab shows {shows}, not {}", pane.title(), file.class)

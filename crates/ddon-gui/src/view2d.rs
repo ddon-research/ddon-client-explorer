@@ -4,7 +4,7 @@
 //! once and again only when what it shows changes.
 
 use crate::edit::IoNotice;
-use crate::export_io;
+use crate::export_io::{self, Coverage};
 use crate::handlers::View2dExtra;
 use crate::pick::{self, Choices};
 use crate::picture::{
@@ -13,6 +13,7 @@ use crate::picture::{
 };
 use crate::state::{Flat, State};
 use crate::ui::Request;
+use crate::ux::jobs::AsyncJob;
 use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
@@ -20,6 +21,9 @@ use eframe::egui::{
     TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo,
 };
 use std::sync::Arc;
+
+/// Cache/job key for custom-rendered `rGUI` frames.
+type CustomScreenKey = (usize, String, u32, Vec<String>, Option<String>);
 
 /// What the uploaded texture shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,13 +33,6 @@ struct Shown {
     layer: usize,
     channels: Channels,
     filtering: Filtering,
-}
-
-/// Cached custom-rendered `rGUI` frame (when sequence, hidden nodes, or language differ from
-/// default).
-struct CustomScreenFrame {
-    key: (usize, String, u32, Vec<String>, Option<String>),
-    result: Result<Arc<Vec<Rgba>>, String>,
 }
 
 /// Cached sample-text font preview texture.
@@ -53,7 +50,7 @@ pub(crate) struct Upload {
     count: usize,
     /// The map's tiles.
     tiles: crate::map2d::Tiles,
-    custom_screen: Option<CustomScreenFrame>,
+    custom_screen: AsyncJob<CustomScreenKey, Result<Arc<Vec<Rgba>>, String>>,
     sample_preview: Option<SamplePreview>,
 }
 
@@ -85,15 +82,20 @@ impl Upload {
         handle
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "custom rGUI raster request keyed by screen parameters"
+    )]
     fn screen_frame(
         &mut self,
+        state: &State,
         pic_addr: usize,
         screen: &ScreenView,
         sequence: &str,
         frame: u32,
         hidden: &[String],
         language: Option<&str>,
-    ) -> Result<Arc<Vec<Rgba>>, String> {
+    ) -> Result<Option<Arc<Vec<Rgba>>>, String> {
         let key = (
             pic_addr,
             sequence.to_owned(),
@@ -101,18 +103,23 @@ impl Upload {
             hidden.to_vec(),
             language.map(str::to_owned),
         );
-        if let Some(cached) = &self.custom_screen
-            && cached.key == key
-        {
-            return cached.result.clone();
-        }
-        let result =
-            (screen.render)(sequence, frame, hidden, language).map(|img| Arc::new(vec![img]));
-        self.custom_screen = Some(CustomScreenFrame {
-            key,
-            result: result.clone(),
+        let render = Arc::clone(&screen.render);
+        let result = self.custom_screen.get_or_spawn(key, |cancel, sender| {
+            let seq = sequence.to_owned();
+            let hidden = hidden.to_vec();
+            let lang = language.map(str::to_owned);
+            let job_key = (pic_addr, seq.clone(), frame, hidden.clone(), lang.clone());
+            state.spawn_screen_raster(cancel, move || {
+                let rendered =
+                    render(&seq, frame, &hidden, lang.as_deref()).map(|img| Arc::new(vec![img]));
+                let _ = sender.send((job_key, rendered));
+            });
         });
-        result
+        match result {
+            Some(Ok(images)) => Ok(Some(Arc::clone(images))),
+            Some(Err(why)) => Err(why.clone()),
+            None => Ok(None),
+        }
     }
 
     fn font_sample(
@@ -190,10 +197,17 @@ pub(crate) fn tab(
         Some(Some(Ok(picture))) => Arc::clone(picture),
     };
     ui.label(picture.summary());
+    if !matches!(picture.as_ref(), Picture::Screen(_)) {
+        upload.custom_screen.cancel();
+    }
+    let custom_before = custom_screen_key(state, &picture, extra);
     let images = match resolve_screen_images(state, upload, &picture, extra) {
         Ok(imgs) => imgs,
         Err(why) => {
             let _ = controls(state, &picture, extra, 0, None, request, ui);
+            if custom_screen_key(state, &picture, extra) != custom_before {
+                ui.ctx().request_repaint();
+            }
             ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
             return;
         }
@@ -208,6 +222,9 @@ pub(crate) fn tab(
         request,
         ui,
     );
+    if custom_screen_key(state, &picture, extra) != custom_before {
+        ui.ctx().request_repaint();
+    }
     if let Picture::Font(pages) = picture.as_ref() {
         draw_font_inspector(
             ui,
@@ -236,6 +253,33 @@ pub(crate) fn tab(
     canvas(&mut state.view, &picture, image, &texture, fit, extra, ui);
 }
 
+fn custom_screen_key(
+    state: &State,
+    picture: &Arc<Picture>,
+    extra: &View2dExtra,
+) -> Option<CustomScreenKey> {
+    let Picture::Screen(screen) = picture.as_ref() else {
+        return None;
+    };
+    if !screen_uses_custom_render(screen, extra) {
+        return None;
+    }
+    let hidden: Vec<String> = extra.gui_hidden.iter().cloned().collect();
+    let max_frames = screen
+        .sequences
+        .iter()
+        .find(|(n, _)| n == &extra.gui_sequence)
+        .map_or(0, |(_, f)| *f);
+    let frame = state.view.level.min(max_frames);
+    Some((
+        Arc::as_ptr(picture).addr(),
+        extra.gui_sequence.clone(),
+        frame,
+        hidden,
+        extra.gui_language.clone(),
+    ))
+}
+
 fn resolve_screen_images(
     state: &State,
     upload: &mut Upload,
@@ -252,16 +296,15 @@ fn resolve_screen_images(
             .find(|(n, _)| n == &extra.gui_sequence)
             .map_or(0, |(_, f)| *f);
         let frame = state.view.level.min(max_frames);
-        return upload
-            .screen_frame(
-                Arc::as_ptr(picture).addr(),
-                screen,
-                &extra.gui_sequence,
-                frame,
-                &hidden,
-                extra.gui_language.as_deref(),
-            )
-            .map(Some);
+        return upload.screen_frame(
+            state,
+            Arc::as_ptr(picture).addr(),
+            screen,
+            &extra.gui_sequence,
+            frame,
+            &hidden,
+            extra.gui_language.as_deref(),
+        );
     }
     match &state.images {
         Some((_, Ok(images))) => Ok(Some(Arc::clone(images))),
@@ -332,7 +375,7 @@ fn controls(
             state.show_level(level);
         }
     }
-    export_controls(state, picture, request, ui);
+    export_controls(state, picture, extra, request, ui);
     fit
 }
 
@@ -524,21 +567,42 @@ fn format_glyph(glyph: &GlyphBox) -> String {
 fn export_controls(
     state: &mut State,
     picture: &Picture,
+    extra: &mut View2dExtra,
     request: &mut Option<Request>,
     ui: &mut Ui,
 ) {
     let mut export = None;
     let mut import = None;
     ui.horizontal_wrapped(|ui| match picture {
-        Picture::Texture(_) => {
+        Picture::Texture(layered) => {
+            if layered.format.starts_with("BCX_YCCA") {
+                let choices = Choices::new(vec!["Colour".to_owned(), "Alpha".to_owned()]);
+                let shown = match extra.texture_coverage {
+                    Coverage::Colour => "Colour",
+                    Coverage::Alpha => "Alpha",
+                };
+                if let Some(at) = pick::combo(ui, "Coverage", shown, &choices) {
+                    extra.texture_coverage = if at == 1 {
+                        Coverage::Alpha
+                    } else {
+                        Coverage::Colour
+                    };
+                }
+            }
             if ui.button("Export PNG...").clicked() {
-                export = Some(export_io::export_texture_png(state));
+                export = Some(export_io::export_texture_png_with(
+                    state,
+                    extra.texture_coverage,
+                ));
             }
             if ui.button("Export DDS...").clicked() {
                 export = Some(export_io::export_texture_dds(state));
             }
             if ui.button("Import PNG / DDS...").clicked() {
-                import = Some(export_io::prepare_texture_import(state));
+                import = Some(export_io::prepare_texture_import_with(
+                    state,
+                    extra.texture_coverage,
+                ));
             }
         }
         Picture::Font(_) => {
@@ -551,7 +615,7 @@ fn export_controls(
         }
         Picture::Screen(_) => {
             if ui.button("Export Screen PNG...").clicked() {
-                export = Some(export_io::export_screen_png(state));
+                export = Some(export_io::export_screen_png_with(state, extra));
             }
         }
     });
