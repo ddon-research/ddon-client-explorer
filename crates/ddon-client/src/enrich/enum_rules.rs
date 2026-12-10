@@ -194,4 +194,154 @@ pub(super) const ENUM_RULES: &[Rule] = &[
         "kind",
         "nQuest::QUEST_TEXT_TYPE",
     ),
+    // `cScenario::getTaskType` returns `mTaskType` as `SCENARIO_TASK_ENUM` and `cScenario::init` switches on it.
+    enumerated(
+        "rScenario",
+        "cScenarioParam",
+        "mTaskType",
+        "SCENARIO_TASK_ENUM",
+    ),
+    // `cScenario::getBootType` returns `mBootType` as `SCENARIO_BOOT_ENUM` and `cScenario::move` switches on it.
+    enumerated(
+        "rScenario",
+        "cScenarioParam",
+        "mBootType",
+        "SCENARIO_BOOT_ENUM",
+    ),
+    // `cScenario::getPriority` returns `mPriority` as `SCENARIO_PRIO_ENUM`.
+    enumerated(
+        "rScenario",
+        "cScenarioParam",
+        "mPriority",
+        "SCENARIO_PRIO_ENUM",
+    ),
+    // `rScheduler::load` and `uScheduler::updateTrack` switch on `TRACK::track_type` across `rScheduler::TRACK::TYPE`.
+    enumerated(
+        "rScheduler",
+        "Track",
+        "track_type",
+        "rScheduler::TRACK::TYPE",
+    ),
+    // `uScheduler::updateTrack` converts `TRACK::prop_type` to `MtProperty::TYPE` for `MtPropertyList::find`.
+    enumerated("rScheduler", "Track", "prop_type", "MtProperty::TYPE"),
+    // `uScheduler::applyTrack` branches on `KEY::mode` across `rScheduler::KEY::MODE`.
+    enumerated("rScheduler", "Key", "mode", "rScheduler::KEY::MODE"),
+    // `rGUIMessage::load` reads `mLanguageId`, matching `nGUI::LANGUAGE` (`nGUI::Language::getLanguageShortName`, `sGUI::getLanguageId`).
+    enumerated("rGUIMessage", "Package", "language_id", "nGUI::LANGUAGE"),
+    // `rItemList::rItemParam::isWeapon`, `isArmor` and `isCostume` check `mCategory == CATEGORY_ARMS` and `rItemParamXml::mCategory` is `rItemList::ITEM_CATEGORY`.
+    enumerated(
+        "rItemList",
+        "ItemParam",
+        "category",
+        "rItemList::ITEM_CATEGORY",
+    ),
+    // `rItemList::rItemParam::getWepCategory` returns `mWepCategory`, defaulting to `WEAPON_CATEGORY_NUM`, and `cPlayerLoadManager::loadRequest` passes it to `sGame::getWepCateResData`.
+    enumerated(
+        "rItemList",
+        "WeaponParam",
+        "wep_category",
+        "nWeapon::WEAPON_CATEGORY",
+    ),
+    // `rItemList::rItemParam::getSex` returns `WeaponParam::mSex` and `uGUICraft::checkFilter` branches on `SEX_TYPE_BOTH`, `SEX_TYPE_MAN` and `SEX_TYPE_WOMAN`.
+    enumerated("rItemList", "WeaponParam", "sex", "rItemList::SEX_TYPE"),
+    // `rItemList::rItemParam::getSex` returns `ProtectorParam::mSex` and `uGUICraft::checkFilter` branches on `rItemList::SEX_TYPE`.
+    enumerated("rItemList", "ProtectorParam", "sex", "rItemList::SEX_TYPE"),
+    // `rItemList::rItemParam::getPhysicalType` maps `mPhysicalType` (`0..=2`: `PHYSICAL_TYPE_SWORD`, `PHYSICAL_TYPE_HIT`, `PHYSICAL_TYPE_ARROW`).
+    enumerated(
+        "rItemList",
+        "WeaponParam",
+        "physical_type",
+        "rItemList::rItemParam::PHYSICAL_TYPE",
+    ),
+    // `rItemList::rItemParam::getElementType` returns `mElementType` and `cEquipData::calcStatus` maps `0..=5` (`ELEMENT_TYPE_NONE..ELEMENT_TYPE_DARK`) to `nDDOGame::ELEMENT_TYPE`.
+    enumerated(
+        "rItemList",
+        "WeaponParam",
+        "element_type",
+        "rItemList::rItemParam::ELEMENT_TYPE",
+    ),
+    // `rItemList::rItemParam::getItemParam` takes `rItemList::rParam::PARAM_KIND` and compares `mKindType` against it.
+    enumerated(
+        "rItemList",
+        "Param",
+        "kind_type",
+        "rItemList::rParam::PARAM_KIND",
+    ),
+    // `rItemList::rVsEnemyParam::getKindType` returns `rItemList::rVsEnemyParam::EM_PHYLOGENY_KIND` and `cEquipData::calcStatus` indexes `mStVsEm` by `mKindType`.
+    enumerated(
+        "rItemList",
+        "VsEnemyParam",
+        "kind_type",
+        "rItemList::rVsEnemyParam::EM_PHYLOGENY_KIND",
+    ),
+    // `cEquipData::calcStatus` dispatches `EquipParamS8::mKindType` across the `S8`, `U8`, `S16` and `U16` ranges of `rItemList::KIND_TYPE`.
+    enumerated(
+        "rItemList",
+        "EquipParamS8",
+        "kind_type",
+        "rItemList::KIND_TYPE",
+    ),
+    // `cSetInfoOmCtrl::applyParam` converts `cLinkParam::mKind` to `nLayout::U_KIND` for `nLayout::createUniqueID`.
+    enumerated("rLayout", "LinkParam", "kind", "nLayout::U_KIND"),
+    // `cSetInfoOmBowlOfLife::applyParam` converts `mKind` to `nLayout::U_KIND` for `nLayout::createUniqueID`.
+    enumerated("rLayout", "OmBowlOfLife", "kind", "nLayout::U_KIND"),
+    // `cSetInfoOmOldDoor::applyParam` converts `mKind[0..3]` to `nLayout::U_KIND` for `nLayout::createUniqueID`.
+    enumerated("rLayout", "OmOldDoor", "kind_0", "nLayout::U_KIND"),
+    enumerated("rLayout", "OmOldDoor", "kind_1", "nLayout::U_KIND"),
+    enumerated("rLayout", "OmOldDoor", "kind_2", "nLayout::U_KIND"),
+    // `cpStatusChange::updateChangeStatus` passes `mBitContrlCommand` via `setChangeStatusBit` to `cBitCtrl::doBitCommand`, which switches on `cEnemyStatusChange::BIT_COMMAND_TYPE`.
+    enumerated(
+        "rEnemyStatusChange",
+        "CEnemyStatusChange",
+        "bit_contrl_command",
+        "cEnemyStatusChange::BIT_COMMAND_TYPE",
+    ),
+    // `cBitCtrl::doBitCommand` loads `cBitTable::mCommandType` and switches across `cEnemyStatusChange::BIT_COMMAND_TYPE`.
+    enumerated(
+        "rBitTable",
+        "CBitTable",
+        "command_type",
+        "cEnemyStatusChange::BIT_COMMAND_TYPE",
+    ),
+    // `cpShlShotCtrl::selectShotInfo` tests `mShotFlag` bitmasks against `cShotReqInfo2::SHOT_REQ_TYPE`.
+    flags(
+        "rShotReqInfo2",
+        "CShotReqInfo2",
+        "data_elems_0_shot_flag",
+        "cShotReqInfo2::SHOT_REQ_TYPE",
+        Bits::Mask,
+    ),
+    flags(
+        "rShotReqInfo2",
+        "CShotReqInfo2",
+        "data_elems_1_shot_flag",
+        "cShotReqInfo2::SHOT_REQ_TYPE",
+        Bits::Mask,
+    ),
+    flags(
+        "rShotReqInfo2",
+        "CShotReqInfo2",
+        "data_elems_2_shot_flag",
+        "cShotReqInfo2::SHOT_REQ_TYPE",
+        Bits::Mask,
+    ),
+    // `cpShlShotCtrl::selectShotInfo` compares `mEnchantElementType` with `nDDOGame::ELEMENT_TYPE::ELEMENT_TYPE_INIT` and passes it to `sObjCondition::convertElementToOcd`.
+    enumerated(
+        "rShotReqInfo2",
+        "CShotReqInfo2",
+        "data_elems_0_enchant_element_type",
+        "nDDOGame::ELEMENT_TYPE",
+    ),
+    enumerated(
+        "rShotReqInfo2",
+        "CShotReqInfo2",
+        "data_elems_1_enchant_element_type",
+        "nDDOGame::ELEMENT_TYPE",
+    ),
+    enumerated(
+        "rShotReqInfo2",
+        "CShotReqInfo2",
+        "data_elems_2_enchant_element_type",
+        "nDDOGame::ELEMENT_TYPE",
+    ),
 ];

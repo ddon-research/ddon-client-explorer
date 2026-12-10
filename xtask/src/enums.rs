@@ -24,13 +24,19 @@ pub const SOURCE: &str = "recompilation/src";
 
 /// The enums the table holds, by qualified name: each one a field of a document is declared as,
 /// or one the code that reads the field converts its value to.
-pub const ENUMS: [&str; 22] = [
+pub const ENUMS: [&str; 40] = [
+    "MtProperty::TYPE",
+    "SCENARIO_BOOT_ENUM",
+    "SCENARIO_PRIO_ENUM",
+    "SCENARIO_TASK_ENUM",
+    "cEnemyStatusChange::BIT_COMMAND_TYPE",
     "cEventParam::EVENT_FLAG",
     "cEventParam::EVENT_TYPE",
     "cEventParam::LIGHT_CTRL_TYPE",
     "cEventParam::OM_CTRL_TYPE",
     "cGroupParam::KILL_AREA_TYPE",
     "cNamedParam::NAMED_TYPE",
+    "cShotReqInfo2::SHOT_REQ_TYPE",
     "nCatch::CATCH_TYPE",
     "nDDOGame::ELEMENT_TYPE",
     "nDraw::FORMAT_TYPE",
@@ -39,14 +45,26 @@ pub const ENUMS: [&str; 22] = [
     "nEnemy::EM_CLASS_TYPE",
     "nEnemy::ENEMY_BLOOD_STAIN_TYPE",
     "nEnemy::ENEMY_CATEGORY",
+    "nGUI::LANGUAGE",
+    "nLayout::U_KIND",
     "nObjCollision::SHRINK_BLOW_TYPE",
     "nQuest::QUEST_TEXT_TYPE",
     "nRegionStatus::CORE_POINT_TYPE",
     "nStamina::CONTINUATION_TYPE",
     "nStamina::UPDATE_TYPE",
     "nStamina::VALUE_TYPE",
+    "nWeapon::WEAPON_CATEGORY",
+    "rItemList::ITEM_CATEGORY",
+    "rItemList::KIND_TYPE",
+    "rItemList::SEX_TYPE",
+    "rItemList::rItemParam::ELEMENT_TYPE",
+    "rItemList::rItemParam::PHYSICAL_TYPE",
+    "rItemList::rParam::PARAM_KIND",
+    "rItemList::rVsEnemyParam::EM_PHYLOGENY_KIND",
     "rPawnQuestTalk::MSGTYPE",
     "rPawnQuestTalk::RESTYPE",
+    "rScheduler::KEY::MODE",
+    "rScheduler::TRACK::TYPE",
 ];
 
 /// An enum's enumerators, `(value, name)` in their declaration's order.
@@ -108,11 +126,11 @@ pub fn render<'a>(headers: impl Iterator<Item = &'a str>, wanted: &[&str]) -> Re
         let Some(enumerators) = found.get(*name) else {
             bail!("{name} is in no header");
         };
-        let _ = writeln!(text, "    (\n        \"{name}\",\n        &[");
+        let _ = writeln!(text, "    (\"{name}\", &[");
         for (value, enumerator) in enumerators {
             let _ = writeln!(text, "            ({value}, \"{enumerator}\"),");
         }
-        text.push_str("        ],\n    ),\n");
+        text.push_str("    ]),\n");
     }
     text.push_str("];\n");
     Ok(text)

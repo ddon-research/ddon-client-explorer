@@ -75,6 +75,61 @@ use tempfile::TempDir;
     "q90020301_00.qtd.json",
     &[(".kind", "nQuest::QUEST_TEXT_TYPE")]
 )]
+#[case::scenario(
+    "stage/st0200/st0200/scr/st0200/etc/st0200_door.sce",
+    "st0200_door.sce.json",
+    &[
+        (".mTaskType", "SCENARIO_TASK_ENUM"),
+        (".mBootType", "SCENARIO_BOOT_ENUM"),
+        (".mPriority", "SCENARIO_PRIO_ENUM"),
+    ]
+)]
+#[case::scheduler(
+    "base/fade/white_in.sdl",
+    "white_in.sdl.json",
+    &[
+        (".track_type", "rScheduler::TRACK::TYPE"),
+        (".prop_type", "MtProperty::TYPE"),
+        (".mode", "rScheduler::KEY::MODE"),
+    ]
+)]
+#[case::gui_message(
+    "ui/gui_cmn/ui/00_message/common/stage_list.gmd",
+    "stage_list.gmd.json",
+    &[(".language_id", "nGUI::LANGUAGE")]
+)]
+#[case::item_list(
+    "base/etc/itemlist.ipa",
+    "itemlist.ipa.json",
+    &[
+        (".category", "rItemList::ITEM_CATEGORY"),
+        (".wep_category", "nWeapon::WEAPON_CATEGORY"),
+        (".sex", "rItemList::SEX_TYPE"),
+        (".physical_type", "rItemList::rItemParam::PHYSICAL_TYPE"),
+        (".element_type", "rItemList::rItemParam::ELEMENT_TYPE"),
+        (".kind_type", "rItemList::rParam::PARAM_KIND"),
+        (".kind_type", "rItemList::rVsEnemyParam::EM_PHYLOGENY_KIND"),
+        (".kind_type", "rItemList::KIND_TYPE"),
+    ]
+)]
+#[case::enemy_status_change(
+    "EM/EM100104/obj/em/em020700/params/em020700.est",
+    "em020700.est.json",
+    &[(".bit_contrl_command", "cEnemyStatusChange::BIT_COMMAND_TYPE")]
+)]
+#[case::bit_table(
+    "EM/EM010152/obj/em/em010152/params/montageBit.btb",
+    "montageBit.btb.json",
+    &[(".command_type", "cEnemyStatusChange::BIT_COMMAND_TYPE")]
+)]
+#[case::shot_req_info2(
+    "EM/EM022000/obj/em/em022000/params/em022000.sri2",
+    "em022000.sri2.json",
+    &[
+        (".data_elems_0_shot_flag", "cShotReqInfo2::SHOT_REQ_TYPE"),
+        (".data_elems_0_enchant_element_type", "nDDOGame::ELEMENT_TYPE"),
+    ]
+)]
 fn enum_and_flag_rules_enrich_real_files(
     #[case] relative: &str,
     #[case] output_name: &str,
@@ -139,4 +194,77 @@ fn plain_export_leaves_no_enriched_section() {
     let bytes = std::fs::read(out.join("event_list.evp.json")).expect("exported JSON");
     let document: Value = serde_json::from_slice(&bytes).expect("valid JSON");
     assert!(document.get("enriched").is_none());
+}
+
+#[rstest]
+#[case::xfs_scenario("stage/st0200/st0200/scr/st0200/etc/st0200_door.sce", "st0200_door.sce.json", "st0200_door.sce")]
+#[case::tbl2_event_param("base/event/event_list.evp", "event_list.evp.json", "event_list.evp")]
+fn import_ignores_enriched_section_byte_for_byte(
+    #[case] relative: &str,
+    #[case] document_name: &str,
+    #[case] imported_name: &str,
+) {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: enrich: unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let input = rom.join(relative);
+    let root = TempDir::new().expect("temporary folder");
+    let plain_out = root.path().join("plain_out");
+    let enriched_out = root.path().join("enriched_out");
+    let plain_in = root.path().join("plain_in");
+    let enriched_in = root.path().join("enriched_in");
+    let input_str = input.to_str().expect("UTF-8 input path");
+    let rom_str = rom.to_str().expect("UTF-8 rom path");
+
+    let (result, printed) = run_cli(&[
+        "export",
+        input_str,
+        "--to",
+        "json",
+        "--out",
+        plain_out.to_str().expect("UTF-8"),
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+
+    let (result, printed) = run_cli(&[
+        "export",
+        input_str,
+        "--to",
+        "json",
+        "--out",
+        enriched_out.to_str().expect("UTF-8"),
+        "--enrich",
+        rom_str,
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+
+    let plain_doc = plain_out.join(document_name);
+    let enriched_doc = enriched_out.join(document_name);
+    let enriched_json: Value =
+        serde_json::from_slice(&std::fs::read(&enriched_doc).expect("enriched JSON"))
+            .expect("valid JSON");
+    assert!(enriched_json.get("enriched").is_some());
+
+    let (result, printed) = run_cli(&[
+        "import",
+        plain_doc.to_str().expect("UTF-8"),
+        "--out",
+        plain_in.to_str().expect("UTF-8"),
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+
+    let (result, printed) = run_cli(&[
+        "import",
+        enriched_doc.to_str().expect("UTF-8"),
+        "--out",
+        enriched_in.to_str().expect("UTF-8"),
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+
+    let original_bytes = std::fs::read(&input).expect("original file");
+    let plain_bytes = std::fs::read(plain_in.join(imported_name)).expect("plain imported");
+    let enriched_bytes = std::fs::read(enriched_in.join(imported_name)).expect("enriched imported");
+    assert_eq!(plain_bytes, original_bytes);
+    assert_eq!(enriched_bytes, plain_bytes);
 }
