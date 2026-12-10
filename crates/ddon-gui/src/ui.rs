@@ -4,8 +4,8 @@
 use crate::changes_view;
 use crate::handlers::{self, HandlerState};
 use crate::objects_view::{self, IconCache};
-use crate::state::{Flat, Opening, Repaint, Spawn, State, Translating};
-use crate::tabs;
+use crate::state::{Flat, Opening, PendingTabFocus, Repaint, Spawn, State, Translating};
+use crate::tabs::{self, ContentMode};
 use crate::ux::{
     self, Debounce, ErrorBanner, Look3dSettings, Settings, Severity, ShortcutsHelp, ThemeMode,
     View2dSettings, WgpuBackend, WindowGeometry, views,
@@ -18,7 +18,7 @@ use egui_dock::{DockArea, DockState, TabViewer};
 pub(crate) use io_dispatch::export_bar_3d;
 use launcher::PaletteShown;
 use std::time::Duration;
-use types::MapDrawn;
+use types::{MapDrawn, TabsKey};
 pub use types::{Pane, Request};
 
 mod io_dispatch;
@@ -47,8 +47,8 @@ pub struct Explorer {
     request: Option<Request>,
     upload: Upload,
     drawing: Drawing,
-    /// The class key the content tabs are arranged for (`None` with none selected).
-    tabs_for: Option<String>,
+    /// The content mode key the content tabs are arranged for.
+    tabs_for: Option<TabsKey>,
     /// The stage the 3D tab shows, by its number, as of the last frame.
     stage_drawn: Option<u32>,
     /// The state of the 2D tab when showing `Flat::Map`, as of the last frame.
@@ -184,6 +184,14 @@ impl Explorer {
         egui::Panel::top("menu").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status")
             .show(ui, |ui| views::status(&mut self.state, &self.drawing, ui));
+        if self.state.activity.open {
+            egui::Panel::bottom("activity_log")
+                .resizable(true)
+                .default_size(150.0)
+                .show(ui, |ui| {
+                    crate::state::activity_log::panel(&mut self.state, ui);
+                });
+        }
         self.palette_window(ui);
         changes_view::replace_modal(&mut self.state, &mut self.request, ui);
         changes_view::stage_import_modal(&mut self.state, ui);
@@ -259,26 +267,56 @@ impl Explorer {
     }
 
     fn sync_tabs(&mut self) {
-        let class_key: Option<&str> = if self.state.game.stage_shown().is_some() {
-            Some("rModel")
+        let mode = if self.state.game.stage_shown().is_some() {
+            ContentMode::StagePreview
         } else if self.state.game.flat == Flat::Map {
-            Some("rTexture")
+            ContentMode::MapPreview
+        } else if let Some(selected) = &self.state.selected {
+            ContentMode::Record(selected.entry.class)
         } else {
-            self.state.selected.as_ref().map(|s| s.entry.class)
+            ContentMode::Empty
         };
-        if self.tabs_for.as_deref() != class_key {
-            tabs::arrange_for_class(&mut self.dock, class_key);
-            self.tabs_for = class_key.map(str::to_owned);
-            if let Some(cls) = class_key
-                && matches!(
-                    cls,
-                    "rScheduler" | "rAIFSM" | "rScenario" | "rPawnQuestTalk"
-                )
-                && let Some(path) = self.dock.find_tab(&Pane::Text)
-                && let Some(leaf) = self.dock[path.surface][path.node].get_leaf()
-                && leaf.tabs.get(leaf.active.0).copied() == Some(Pane::Text)
+        let next_key = TabsKey::from_mode(mode);
+        if self.tabs_for.as_ref() != Some(&next_key) {
+            let was_empty = matches!(self.tabs_for, None | Some(TabsKey::Empty));
+            tabs::arrange_for_mode(&mut self.dock, mode);
+            self.tabs_for = Some(next_key);
+            if let ContentMode::Record(cls) = mode {
+                self.focus_record_main_if_needed(cls, was_empty);
+            }
+        }
+        self.apply_pending_tab_focus();
+        self.sync_stage_and_map_tabs();
+    }
+
+    fn focus_record_main_if_needed(&mut self, cls: &str, was_empty: bool) {
+        let active = active_primary_tab(&self.dock);
+        if matches!(
+            cls,
+            "rScheduler" | "rAIFSM" | "rScenario" | "rPawnQuestTalk"
+        ) && matches!(active, Some(Pane::Text | Pane::Changes))
+        {
+            self.show_pane(Pane::Inspector);
+        } else if cls == "rGUI" && matches!(active, Some(Pane::Text | Pane::Changes)) {
+            self.show_pane(Pane::Picture);
+        } else if was_empty && active == Some(Pane::Changes) {
+            self.show_pane(tabs::main_for_class(Some(cls)));
+        }
+    }
+
+    fn apply_pending_tab_focus(&mut self) {
+        if self.state.selected.is_some() && self.state.game.pending_focus != PendingTabFocus::None {
+            let target = match self.state.game.pending_focus {
+                PendingTabFocus::None => None,
+                PendingTabFocus::Picture => Some(Pane::Picture),
+                PendingTabFocus::Model => Some(Pane::Model),
+                PendingTabFocus::Inspector => Some(Pane::Inspector),
+            };
+            if let Some(pane) = target
+                && self.dock.find_tab(&pane).is_some()
             {
-                self.show_pane(Pane::Inspector);
+                self.state.game.pending_focus = PendingTabFocus::None;
+                self.show_pane(pane);
             }
         }
         if self.state.game.open_inspector == crate::state::InspectorFocus::Activate
@@ -292,6 +330,9 @@ impl Explorer {
             self.state.game.open_inspector = crate::state::InspectorFocus::Keep;
             self.show_pane(Pane::Inspector);
         }
+    }
+
+    fn sync_stage_and_map_tabs(&mut self) {
         let stage = self.state.game.stage_shown().map(|stage| stage.plan.number);
         if stage.is_some()
             && stage != self.stage_drawn
@@ -434,6 +475,14 @@ impl Explorer {
                 WgpuBackend::label,
             );
             ui.separator();
+            let mut show_log = self.state.activity.open;
+            if ui.checkbox(&mut show_log, "Activity log").changed() {
+                self.state.activity.open = show_log;
+                if show_log {
+                    self.state.activity.mark_seen();
+                }
+            }
+            ui.separator();
             if ui.button("Reset layout").clicked() {
                 self.reset_layout();
                 ui.close();
@@ -486,6 +535,14 @@ impl Explorer {
             }
         });
     }
+}
+
+fn active_primary_tab(dock: &DockState<Pane>) -> Option<Pane> {
+    let path = dock
+        .find_tab(&Pane::Text)
+        .or_else(|| dock.find_tab(&Pane::Changes))?;
+    let leaf = dock[path.surface][path.node].get_leaf()?;
+    leaf.tabs.get(leaf.active.0).copied()
 }
 
 fn menu_choices<T: Copy + PartialEq>(

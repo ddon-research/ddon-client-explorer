@@ -759,7 +759,7 @@ fn event_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String
 
 fn deps_files(records: &Records, tree: &Tree, object: &Object) -> Files {
     let cls = if object.kind == Kind::Scene {
-        "rScene"
+        "rScenario"
     } else {
         Gui::CLASS
     };

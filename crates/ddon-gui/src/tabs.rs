@@ -98,10 +98,11 @@ pub const fn applies(family: Option<Family>, pane: Pane) -> bool {
 }
 
 /// Whether `pane` applies to a selected file of `class` (handling multi-pane classes such as
-/// `rMaterial` and XFS sound resources).
+/// `rMaterial` and XFS sound resources). When `class` is `None`, only [`Pane::Changes`] applies
+/// so raw-file tabs do not show `"No record selected"`.
 pub fn applies_class(class: Option<&str>, pane: Pane) -> bool {
     let Some(class) = class else {
-        return true;
+        return matches!(pane, Pane::Changes);
     };
     match pane {
         Pane::Picture => picture::shows(class),
@@ -113,10 +114,10 @@ pub fn applies_class(class: Option<&str>, pane: Pane) -> bool {
     }
 }
 
-/// The main content tab for `class`, defaulting to `Pane::Text` when none is selected.
+/// The main content tab for `class`, defaulting to [`Pane::Changes`] when none is selected.
 pub fn main_for_class(class: Option<&str>) -> Pane {
     let Some(class) = class else {
-        return Pane::Text;
+        return Pane::Changes;
     };
     if class == "rMaterial" {
         Pane::Inspector
@@ -124,6 +125,39 @@ pub fn main_for_class(class: Option<&str>) -> Pane {
         Pane::Hex
     } else {
         Family::of(class).main()
+    }
+}
+
+/// What the primary content leaf currently displays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContentMode<'a> {
+    /// No record, stage preview, or map preview is active.
+    Empty,
+    /// A 3D stage, NPC, enemy, or equipment preview is active without a selected record.
+    StagePreview,
+    /// A 2D field map preview is active without a selected record.
+    MapPreview,
+    /// A selected record of `class` is active.
+    Record(&'a str),
+}
+
+/// Whether `pane` applies under `mode`.
+pub fn applies_mode(mode: ContentMode<'_>, pane: Pane) -> bool {
+    match mode {
+        ContentMode::Empty => matches!(pane, Pane::Changes),
+        ContentMode::StagePreview => matches!(pane, Pane::Model | Pane::Changes),
+        ContentMode::MapPreview => applies_class(Some("rTexture"), pane),
+        ContentMode::Record(class) => applies_class(Some(class), pane),
+    }
+}
+
+/// The primary tab to focus under `mode`.
+pub fn main_for_mode(mode: ContentMode<'_>) -> Pane {
+    match mode {
+        ContentMode::Empty => Pane::Changes,
+        ContentMode::StagePreview => Pane::Model,
+        ContentMode::MapPreview => Pane::Picture,
+        ContentMode::Record(class) => main_for_class(Some(class)),
     }
 }
 
@@ -137,15 +171,25 @@ pub fn arrange(dock: &mut DockState<Pane>, family: Option<Family>) {
     arrange_with(dock, |pane| applies(family, pane), target);
 }
 
-/// Arranges the primary content leaf's tabs for a selected record of `class` (or all content
-/// tabs when `class` is `None`).
+/// Arranges the primary content leaf's tabs for a selected record of `class` (or only
+/// [`Pane::Changes`] when `class` is `None`).
 pub fn arrange_for_class(dock: &mut DockState<Pane>, class: Option<&str>) {
     let target = main_for_class(class);
     arrange_with(dock, |pane| applies_class(class, pane), target);
 }
 
+/// Arranges the primary content leaf's tabs for `mode`.
+pub fn arrange_for_mode(dock: &mut DockState<Pane>, mode: ContentMode<'_>) {
+    let target = main_for_mode(mode);
+    arrange_with(dock, |pane| applies_mode(mode, pane), target);
+}
+
 fn arrange_with(dock: &mut DockState<Pane>, keeps: impl Fn(Pane) -> bool, fallback: Pane) {
-    let Some(path) = dock.find_tab(&Pane::Text) else {
+    let Some(path) = dock
+        .find_tab(&Pane::Text)
+        .or_else(|| dock.find_tab(&Pane::Changes))
+        .or_else(|| CONTENT.iter().find_map(|pane| dock.find_tab(pane)))
+    else {
         return;
     };
     let (surface, node) = (path.surface, path.node);

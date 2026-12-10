@@ -17,6 +17,7 @@ use ddon_client::shader::Effect;
 use ddon_export::collision;
 use ddon_export::stage::{self, Layer};
 use ddon_render::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
+use ddon_render::plan::SceneLight;
 use ddon_render::{Bounds, Scene, Texture};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -38,7 +39,10 @@ use images::Images;
 pub use images::{STAGE_IMAGE_SIDE, fit_images, fitted};
 pub use instanced::{InstancedStage, StageInstance};
 pub use pick::pick;
-pub use plan::{load_layouts, plan, plan_with};
+pub use plan::{
+    StagePlanMeta, load_layouts, load_layouts_detailed, plan, plan_detailed, plan_with,
+    stage_light_to_scene_light,
+};
 pub use zone_overlay::{build_zone_wire_overlay, load_stage_zones};
 
 /// The stage's frame: its centimetres scaled to metres.
@@ -64,6 +68,30 @@ impl BuiltScene {
     }
 }
 
+/// Which sibling sector archives are enabled for a multi-sector stage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SectorFilter {
+    /// Only base-stage files (`sector.is_none()`).
+    #[default]
+    BaseOnly,
+    /// Base stage plus one specific sibling sector archive by its index.
+    One(u32),
+    /// Base stage plus all discovered sibling sector archives.
+    All,
+}
+
+impl SectorFilter {
+    /// Whether a file belonging to `sector` (`None` = base stage) is enabled by this filter.
+    #[must_use]
+    pub const fn matches(self, sector: Option<u32>) -> bool {
+        match (self, sector) {
+            (_, None) | (Self::All, Some(_)) => true,
+            (Self::BaseOnly, Some(_)) => false,
+            (Self::One(wanted), Some(actual)) => wanted == actual,
+        }
+    }
+}
+
 /// One file the stage draws, and its scene once built.
 #[derive(Debug, Clone)]
 pub struct StageFile {
@@ -73,6 +101,8 @@ pub struct StageFile {
     pub key: ResourceKey,
     /// The tree's record that holds it, where the tree shows it.
     pub entry: Option<usize>,
+    /// Sibling sector index when the file originates from `<stage>_<NN>.arc`, else `None`.
+    pub sector: Option<u32>,
     /// Its scene, once built, or why it was refused.
     pub built: Option<Result<Arc<Scene>, String>>,
     /// Cached image hashes for `built`, valid when `hashed_scene` matches `Arc::as_ptr`.
@@ -87,6 +117,7 @@ impl StageFile {
             layer,
             key,
             entry,
+            sector: None,
             built: None,
             image_hashes: Vec::new(),
             hashed_scene: 0,
@@ -200,7 +231,26 @@ pub fn build(
     effect: Option<&Effect>,
     file: &StageFile,
 ) -> Result<Scene, String> {
-    let resolver = records.resolver_for(Some(own));
+    build_with_loaded(records, own, &[], effect, file)
+}
+
+/// The scene of `file`, read through the client's routes with `own` and `loaded` sector
+/// archives searched first.
+///
+/// # Errors
+///
+/// The file does not read, or its export refuses it.
+pub(crate) fn build_with_loaded(
+    records: &Records,
+    own: &str,
+    loaded: &[String],
+    effect: Option<&Effect>,
+    file: &StageFile,
+) -> Result<Scene, String> {
+    let mut resolver = records.resolver_for(Some(own));
+    if !loaded.is_empty() {
+        resolver.loaded = loaded.to_vec();
+    }
     let lookup = resolver.lookup(&file.key);
     let bytes = lookup.bytes?;
     let path = match &file.key {
@@ -240,6 +290,7 @@ pub(crate) fn build_batch(
     files: &[(usize, StageFile)],
     records: &Records,
     own: &str,
+    loaded: &[String],
     cancelled: &(dyn Fn() -> bool + Sync),
     on_built: &(dyn Fn(usize, Result<BuiltScene, String>) + Sync),
     on_progress: &(dyn Fn() + Sync),
@@ -250,8 +301,8 @@ pub(crate) fn build_batch(
     let effect = model3d::effect(records).ok();
     if files.len() == 1 {
         let (at, file) = &files[0];
-        let built =
-            build(records, own, effect.as_ref(), file).map(|s| BuiltScene::new(Arc::new(s)));
+        let built = build_with_loaded(records, own, loaded, effect.as_ref(), file)
+            .map(|s| BuiltScene::new(Arc::new(s)));
         on_built(*at, built);
         return;
     }
@@ -269,7 +320,7 @@ pub(crate) fn build_batch(
                     let Some((at, file)) = files.get(index) else {
                         break;
                     };
-                    let built = build(records, own, effect.as_ref(), file)
+                    let built = build_with_loaded(records, own, loaded, effect.as_ref(), file)
                         .map(|s| BuiltScene::new(Arc::new(s)));
                     on_built(*at, built);
                     let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
@@ -322,30 +373,35 @@ pub(crate) fn preview_plan(
     }
 }
 
-/// Collects unbuilt files for `showing` layers plus `Layer::ScrollCollision` not yet in `asked`.
+/// Collects unbuilt files for `showing` layers plus `Layer::ScrollCollision` matching
+/// `sector_filter` that are not yet in `asked`.
 pub(crate) fn pending_layer_files(
     plan: &StagePlan,
     showing: &Showing,
-    asked: &mut BTreeSet<Layer>,
+    sector_filter: SectorFilter,
+    asked: &mut BTreeSet<usize>,
 ) -> Vec<Vec<(usize, StageFile)>> {
     let wanted: BTreeSet<Layer> = showing
         .layers
         .iter()
         .copied()
         .chain([Layer::ScrollCollision])
-        .filter(|layer| !asked.contains(layer))
         .collect();
     let mut jobs = Vec::with_capacity(wanted.len());
     for layer in wanted {
-        asked.insert(layer);
-        let files: Vec<(usize, StageFile)> = plan
-            .files
-            .iter()
-            .enumerate()
-            .filter(|(_, file)| file.layer == layer && file.built.is_none())
-            .map(|(at, file)| (at, file.clone()))
-            .collect();
-        jobs.push(files);
+        let mut files = Vec::new();
+        for (at, file) in plan.files.iter().enumerate() {
+            if file.layer == layer
+                && file.built.is_none()
+                && sector_filter.matches(file.sector)
+                && asked.insert(at)
+            {
+                files.push((at, file.clone()));
+            }
+        }
+        if !files.is_empty() {
+            jobs.push(files);
+        }
     }
     jobs
 }
@@ -419,7 +475,34 @@ pub fn build_instanced(
     plan: &StagePlan,
     showing: &Showing,
 ) -> Result<(InstancedStage, Mesh), String> {
-    InstancedStage::build(stage_id, plan, showing)
+    build_instanced_with(stage_id, plan, showing, SectorFilter::All, &[])
+}
+
+/// Builds an [`InstancedStage`] filtered by `sector_filter` and attaches `lights` to the summary
+/// mesh's [`Scene`].
+///
+/// # Errors
+///
+/// Nothing is drawn yet for `showing` and `sector_filter`.
+pub fn build_instanced_with(
+    stage_id: u64,
+    plan: &StagePlan,
+    showing: &Showing,
+    sector_filter: SectorFilter,
+    lights: &[SceneLight],
+) -> Result<(InstancedStage, Mesh), String> {
+    let (mut instanced, mut mesh) = InstancedStage::build(stage_id, plan, showing)?;
+    if sector_filter != SectorFilter::All {
+        instanced.instances.retain(|inst| {
+            plan.placed
+                .get(inst.placed_index)
+                .and_then(|placed| plan.files.get(placed.file))
+                .is_some_and(|file| sector_filter.matches(file.sector))
+        });
+        mesh = instanced.set_showing(showing)?;
+    }
+    mesh.scene.lights = lights.to_vec();
+    Ok((instanced, mesh))
 }
 
 /// The stage's mesh as `showing` draws it: each shown place's built file at its place, and a

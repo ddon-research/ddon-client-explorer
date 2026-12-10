@@ -9,9 +9,9 @@ use crate::content::Records;
 use crate::objects::{
     self, Catalogue, Files, Kind, build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh,
 };
-use crate::orbit::Orbit;
 use crate::stage_scene;
 use crate::ux::CancelToken;
+use crate::ux::history::{NavTarget, ObjectViewMode};
 use ddon_client::Layout;
 use ddon_export::{enemy, npc, stage::Layer};
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,6 +68,27 @@ pub enum InspectorFocus {
     Activate,
 }
 
+/// Which content tab the window should activate once the next auto-selected record arrives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PendingTabFocus {
+    /// Leave the active tab to normal class arrangement rules.
+    #[default]
+    None,
+    /// Focus `Pane::Picture` (`2D`).
+    Picture,
+    /// Focus `Pane::Model` (`3D`).
+    Model,
+    /// Focus `Pane::Inspector`.
+    Inspector,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum EffectAutoSelect {
+    #[default]
+    Idle,
+    Pending,
+}
+
 /// The Objects pane's state.
 #[derive(Default)]
 pub struct Game {
@@ -105,6 +126,9 @@ pub struct Game {
     pub event_audio: bool,
     /// Activate `Pane::Inspector` when the next inspector-backed selection finishes loading.
     pub open_inspector: InspectorFocus,
+    /// Target pane to focus when an auto-selected object (`Screens`/`Effects`/`Scenarios`) loads.
+    pub pending_focus: PendingTabFocus,
+    pub(super) auto_select_effect: EffectAutoSelect,
     /// Include spot and field-point markers when exporting a stitched map PNG.
     pub map_export_markers: bool,
     /// Linked `.mod` entries `(label, tree_entry)` when [`Kind::Equipment`] is chosen.
@@ -214,9 +238,34 @@ impl State {
         });
     }
 
-    /// Selects the object `at` of [`Game::catalogue`] and starts finding its files and planning
-    /// its view.
+    /// Selects the object `at` of [`Game::catalogue`], records it in navigation history, and
+    /// starts finding its files and planning its view.
     pub fn choose(&mut self, at: usize) {
+        let Some(object) = self
+            .game
+            .catalogue
+            .as_ref()
+            .and_then(|c| c.objects.get(at))
+            .cloned()
+        else {
+            return;
+        };
+        self.choose_internal(at);
+        let view = if self.game.flat == super::Flat::Map {
+            ObjectViewMode::Map2d
+        } else if self.game.viewing == Viewing::Stage {
+            ObjectViewMode::Stage3d
+        } else {
+            ObjectViewMode::Object
+        };
+        self.history.visit(NavTarget::Object {
+            kind: object.kind,
+            id: object.id,
+            view,
+        });
+    }
+
+    pub(crate) fn choose_internal(&mut self, at: usize) {
         let (Some(records), Some(catalogue)) = (self.records.clone(), self.game.catalogue.clone())
         else {
             return;
@@ -224,6 +273,7 @@ impl State {
         let Some(object) = catalogue.objects.get(at).cloned() else {
             return;
         };
+        self.clear_selection();
         self.game.choice += 1;
         self.game.chosen = Some(at);
         self.game.cursor = Some(at);
@@ -238,6 +288,10 @@ impl State {
         self.game.equipment_models.clear();
         self.game.equipment_selected = 0;
         self.game.open_inspector = InspectorFocus::Keep;
+        self.game.pending_focus = PendingTabFocus::None;
+        self.game.auto_select_effect = EffectAutoSelect::Idle;
+        self.game.viewing = Viewing::File;
+        self.game.flat = super::Flat::File;
         self.game.preview_kind = match object.kind {
             Kind::Npc => PreviewKind::Npc,
             Kind::Enemy => PreviewKind::Enemy,
@@ -246,41 +300,57 @@ impl State {
         };
         let choice = self.game.choice;
         let tree = Arc::clone(&self.tree);
-        if object.kind == Kind::Map {
-            let stages = catalogue
-                .map_stages
-                .get(&object.id)
-                .cloned()
-                .unwrap_or_default();
-            self.plan_map(object.id, stages);
-            return;
+        match object.kind {
+            Kind::Map => {
+                let stages = catalogue
+                    .map_stages
+                    .get(&object.id)
+                    .cloned()
+                    .unwrap_or_default();
+                self.plan_map(object.id, stages);
+            }
+            Kind::Npc => self.choose_npc(records, tree, choice, &object),
+            Kind::Enemy => self.choose_enemy(records, tree, choice, &object),
+            Kind::Equipment => self.choose_equipment(records, tree, choice, &object),
+            Kind::Audio => self.choose_audio(records, tree, choice, &object),
+            Kind::Gui => {
+                self.choose_entry_object(
+                    records,
+                    tree,
+                    choice,
+                    &object,
+                    "rGUI",
+                    PendingTabFocus::Picture,
+                );
+            }
+            Kind::Scene => {
+                self.choose_entry_object(
+                    records,
+                    tree,
+                    choice,
+                    &object,
+                    "rScenario",
+                    PendingTabFocus::Inspector,
+                );
+            }
+            Kind::Effect => {
+                self.game.auto_select_effect = EffectAutoSelect::Pending;
+                self.run(move |sender| {
+                    let found = objects::files(&records, &tree, &object);
+                    let _ = sender.send(Message::ObjectFiles(choice, found));
+                });
+            }
+            Kind::Stage => {
+                self.game.viewing = Viewing::Stage;
+                self.choose_stage(&object, choice);
+            }
+            _ => {
+                self.run(move |sender| {
+                    let found = objects::files(&records, &tree, &object);
+                    let _ = sender.send(Message::ObjectFiles(choice, found));
+                });
+            }
         }
-        if object.kind == Kind::Npc {
-            self.choose_npc(records, tree, choice, &object);
-            return;
-        }
-        if object.kind == Kind::Enemy {
-            self.choose_enemy(records, tree, choice, &object);
-            return;
-        }
-        if object.kind == Kind::Equipment {
-            self.choose_equipment(records, tree, choice, &object);
-            return;
-        }
-        if object.kind == Kind::Audio {
-            self.choose_audio(records, tree, choice, &object);
-            return;
-        }
-        if object.kind != Kind::Stage {
-            self.game.viewing = Viewing::File;
-            self.run(move |sender| {
-                let found = objects::files(&records, &tree, &object);
-                let _ = sender.send(Message::ObjectFiles(choice, found));
-            });
-            return;
-        }
-        self.game.viewing = Viewing::Stage;
-        self.choose_stage(&object, choice);
     }
 
     fn choose_npc(
@@ -569,7 +639,29 @@ impl State {
             let _ = sender.send(Message::ObjectFiles(choice, found));
         });
         if let Some(entry_idx) = first_sound {
-            self.select(entry_idx);
+            self.select_entry(entry_idx);
+        }
+    }
+
+    fn choose_entry_object(
+        &mut self,
+        records: Records,
+        tree: Arc<crate::tree::Tree>,
+        choice: u64,
+        object: &objects::Object,
+        class: &str,
+        focus: PendingTabFocus,
+    ) {
+        let entry = objects::find_entry_by_id(&tree, &object.id, Some(class))
+            .or_else(|| objects::find_entry_by_id(&tree, &object.id, None));
+        let object = object.clone();
+        self.run(move |sender| {
+            let found = objects::files(&records, &tree, &object);
+            let _ = sender.send(Message::ObjectFiles(choice, found));
+        });
+        if let Some(entry_idx) = entry {
+            self.select_entry(entry_idx);
+            self.game.pending_focus = focus;
         }
     }
 
@@ -593,6 +685,8 @@ impl State {
     /// Shows the stage/preview chosen in the 3D tab again, in place of the file selected.
     pub fn view_stage(&mut self) {
         if self.game.stage.is_some() {
+            self.clear_selection();
+            self.game.flat = super::Flat::File;
             self.game.viewing = Viewing::Stage;
         }
     }
@@ -614,12 +708,21 @@ impl State {
             }
             Message::ObjectFiles(choice, files) => {
                 if choice == self.game.choice {
+                    if self.game.auto_select_effect == EffectAutoSelect::Pending {
+                        self.game.auto_select_effect = EffectAutoSelect::Idle;
+                        if let Ok(ok_files) = &files
+                            && let Some(entry_idx) = primary_effect_entry(&self.tree, ok_files)
+                        {
+                            self.select_entry(entry_idx);
+                            self.game.pending_focus = PendingTabFocus::Model;
+                        }
+                    }
                     self.game.files = Some(files);
                 }
             }
             Message::StagePlanned(choice, plan) => {
                 if choice == self.game.choice {
-                    self.planned_with(plan, None);
+                    self.planned_with(plan, None, None);
                 }
             }
             Message::StageTreePlanned(choice, result) => {
@@ -662,64 +765,16 @@ impl State {
         }
         None
     }
+}
 
-    fn stage_mesh_loaded(&mut self, choice: u64, mesh: Result<Arc<super::Mesh>, String>) {
-        if choice != self.game.choice {
-            return;
-        }
-        let Some(stage) = &mut self.game.stage else {
-            return;
-        };
-        stage.combining = false;
-        let grounded = stage_scene::ground(&stage.plan).is_some();
-        if let Ok(mesh) = &mesh {
-            if stage.orbit.is_none()
-                || (grounded && !stage.grounded && stage.camera_control == CameraControl::Auto)
-            {
-                stage.orbit = Some(Orbit::fitting(mesh.framing()));
-            }
-            if grounded {
-                stage.grounded = true;
-            }
-        }
-        stage.mesh = Some(mesh);
-        self.material_variant = None;
-    }
-
-    /// Builds the files of each layer shown whose files are not asked for yet, and the scroll
-    /// collision's for the ground the camera frames, a layer at a time, each file sent as it
-    /// is built.
-    pub(super) fn build_layers(&mut self) {
-        let Some(records) = self.records.clone() else {
-            return;
-        };
-        let Some(stage) = &mut self.game.stage else {
-            return;
-        };
-        let jobs = stage_scene::pending_layer_files(&stage.plan, &stage.showing, &mut stage.asked);
-        let own = stage.plan.own.clone();
-        let choice = self.game.choice;
-        let cancel = self.client_cancel.clone();
-        let repaint = Arc::clone(&self.repaint);
-        for files in jobs {
-            let (records, own, cancel, repaint) = (
-                records.clone(),
-                own.clone(),
-                cancel.clone(),
-                Arc::clone(&repaint),
-            );
-            self.run(move |sender| {
-                stage_scene::build_batch(
-                    &files,
-                    &records,
-                    &own,
-                    &|| cancel.is_cancelled(),
-                    &|at, built| {
-                        let _ = sender.send(Message::StageBuilt(choice, at, built));
-                    },
-                    &|| repaint(),
-                );
-            });
-        }
-    }
+fn primary_effect_entry(tree: &crate::tree::Tree, files: &Files) -> Option<usize> {
+    files
+        .files
+        .iter()
+        .filter_map(|file| file.entry)
+        .find(|&idx| {
+            tree.entry(idx)
+                .is_some_and(|e| matches!(e.extension.as_str(), "efl" | "epv"))
+        })
+        .or_else(|| files.files.iter().find_map(|file| file.entry))
 }
