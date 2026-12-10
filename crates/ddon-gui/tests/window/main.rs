@@ -34,6 +34,7 @@ mod objects_domains;
 mod objects_domains_files;
 mod objects_domains_fixture;
 mod objects_rich_panels;
+mod objects_rich_panels_extra;
 mod opening;
 mod palette;
 mod pick;
