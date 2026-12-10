@@ -11,9 +11,9 @@ use crate::picture::{self, Decoded, Picture, View};
 use crate::sound::{self, Audio, Clip, Player};
 use crate::stage_scene::StagePlan;
 use crate::tree::{Filter, Folders, Row, Tree};
-use crate::ux::jobs;
 pub use crate::ux::{Asked, Translating};
-use crate::ux::{CancelToken, History, JobProgress, ViewState};
+use crate::ux::{CancelToken, History, JobProgress, ViewState, jobs};
+pub use crate::viewsound::{AudioMixMode, downmix_to_stereo};
 pub use game::{Game, InspectorFocus, PreviewKind, StageView, Viewing};
 pub use map::{Flat, MapView, TileImage};
 pub use opener::Opener;
@@ -24,14 +24,11 @@ mod map;
 mod opener;
 mod stage;
 mod ux_jobs;
-use ddon_client::Platform;
-use ddon_client::container::Cipher;
-use ddon_client::index::ClientBuild;
+use ddon_client::{Platform, container::Cipher, index::ClientBuild};
 use ddon_render::Look;
 use std::collections::BTreeSet;
-use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, atomic::AtomicUsize};
 
 /// Where a loose file's selection says it is held, in place of an archive's name.
 pub const LOOSE: &str = "the native folder";
@@ -217,6 +214,8 @@ pub struct State {
     pub sounds: Asked<Vec<Clip>>,
     /// The sound tab's player.
     pub player: Player,
+    /// Channel-mix mode for multi-channel audio playback.
+    pub audio_mix_mode: AudioMixMode,
     /// The translation the Text tab names messages with.
     pub translating: Translating,
     /// The Objects pane.
@@ -293,6 +292,7 @@ impl State {
             model_status: crate::export_io::ModelStatusPreset::Own,
             sounds: Asked::No,
             player: Player::default(),
+            audio_mix_mode: AudioMixMode::default(),
             translating: Translating::None,
             game: Game::default(),
             recent: crate::palette::Recent::default(),

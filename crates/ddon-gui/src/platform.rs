@@ -15,6 +15,7 @@ use ddon_gui::edit::{
 };
 use ddon_gui::export_io::{self, ExportPayload};
 use ddon_gui::sound::{Audio, Sound, Speaker};
+pub(crate) use ddon_gui::state::{AudioMixMode, downmix_to_stereo};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
 use ddon_gui::ux::{CancelToken, JobQueue, Settings, WgpuBackend};
@@ -594,7 +595,7 @@ impl Speaker for DeviceSpeaker {
         let channels = NonZero::new(sound.pcm.channels).ok_or("a sound without channels")?;
         let rate = NonZero::new(sound.pcm.sample_rate).ok_or("a sound of no frames a second")?;
         let start = from.saturating_mul(usize::from(channels.get()));
-        let samples: Vec<f32> = sound
+        let raw: Vec<f32> = sound
             .pcm
             .samples
             .get(start..)
@@ -602,9 +603,17 @@ impl Speaker for DeviceSpeaker {
             .iter()
             .map(|sample| f32::from(*sample) / 32768.0)
             .collect();
+        let (out_channels, samples) = if channels.get() > 2 {
+            (
+                NonZero::new(2).ok_or("stereo channel count")?,
+                downmix_to_stereo(channels.get(), &raw, AudioMixMode::StereoDownmix),
+            )
+        } else {
+            (channels, raw)
+        };
         self.stop();
         let player = rodio::Player::connect_new(self.sink.mixer());
-        player.append(SamplesBuffer::new(channels, rate, samples));
+        player.append(SamplesBuffer::new(out_channels, rate, samples));
         self.rate = rate.get();
         self.player = Some(player);
         Ok(())
