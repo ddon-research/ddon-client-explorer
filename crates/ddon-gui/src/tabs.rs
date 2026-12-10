@@ -1,6 +1,7 @@
 //! Which content tabs a selected file shows, decided once by its class's family: a picture
-//! shows 2D, a mesh 3D, a sound Sound, a message or parameter table Table, a shader, material
-//! or effect Inspector, and every file Text, Fields, Hex, Dependencies and Changes.
+//! shows 2D, a mesh 3D, a sound Sound, a message or parameter table Table, a shader, material,
+//! effect, scheduler timeline, or state/dialogue graph Inspector, and every file Text, Fields,
+//! Hex, Dependencies and Changes.
 //! When the selection changes, the primary content leaf keeps the tabs that apply in their
 //! order while preserving any user-created dock splits and tab groups, and a focused tab that
 //! no longer applies gives the focus to the file's main tab.
@@ -20,7 +21,7 @@ pub enum Family {
     Sound,
     /// A message table, parameter table or XFS graph: the Table tab.
     Table,
-    /// A shader package, effect file or effect resource: the Inspector tab.
+    /// A shader package, effect resource, scheduler timeline, or state/dialogue graph: the Inspector tab.
     Inspector,
     /// Any other class.
     Other,

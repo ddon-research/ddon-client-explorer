@@ -269,6 +269,28 @@ impl Explorer {
         if self.tabs_for.as_deref() != class_key {
             tabs::arrange_for_class(&mut self.dock, class_key);
             self.tabs_for = class_key.map(str::to_owned);
+            if let Some(cls) = class_key
+                && matches!(
+                    cls,
+                    "rScheduler" | "rAIFSM" | "rScenario" | "rPawnQuestTalk"
+                )
+                && let Some(path) = self.dock.find_tab(&Pane::Text)
+                && let Some(leaf) = self.dock[path.surface][path.node].get_leaf()
+                && leaf.tabs.get(leaf.active.0).copied() == Some(Pane::Text)
+            {
+                self.show_pane(Pane::Inspector);
+            }
+        }
+        if self.state.game.open_inspector == crate::state::InspectorFocus::Activate
+            && self
+                .state
+                .selected
+                .as_ref()
+                .is_some_and(|sel| handlers::shows_inspector(sel.entry.class))
+            && self.dock.find_tab(&Pane::Inspector).is_some()
+        {
+            self.state.game.open_inspector = crate::state::InspectorFocus::Keep;
+            self.show_pane(Pane::Inspector);
         }
         let stage = self.state.game.stage_shown().map(|stage| stage.plan.number);
         if stage.is_some()
