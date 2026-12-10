@@ -1,11 +1,27 @@
 // One pass: each vertex already in world space, with Unlit, Lit, Shaded, and Normals modes.
 
+struct PointLight {
+    // xyz: world-space position; w: start attenuation radius.
+    pos_start: vec4<f32>,
+    // xyz: linear RGB color; w: end attenuation radius.
+    color_end: vec4<f32>,
+}
+
 struct Frame {
     view_projection: mat4x4<f32>,
     // xyz: unit direction towards the key light; w: 0 Lit, 1 Normals, 2 Unlit, 3 Shaded.
     light: vec4<f32>,
-    // xyz: world-space camera eye position.
+    // xyz: world-space camera eye position; w: 0 default lighting, 1 stage lights active.
     camera_pos: vec4<f32>,
+    // xyz: directional light color; w: number of active point lights (0..32).
+    dir_color: vec4<f32>,
+    // xyz: hemisphere sky color.
+    hemi_sky: vec4<f32>,
+    // xyz: hemisphere ground color.
+    hemi_ground: vec4<f32>,
+    // xyz: ambient fill color.
+    ambient_color: vec4<f32>,
+    point_lights: array<PointLight, 32>,
 }
 
 struct Surface {
@@ -132,7 +148,19 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     }
     // Shaded (w == 3.0)
     if frame.light.w > 2.5 {
-        let hemi = mix(GROUND_COLOR, SKY_COLOR, normal.y * 0.5 + 0.5) * 0.40;
+        if frame.camera_pos.w < 0.5 {
+            let hemi = mix(GROUND_COLOR, SKY_COLOR, normal.y * 0.5 + 0.5) * 0.40;
+            let ndotl = max(dot(normal, frame.light.xyz), 0.0);
+            let view_dir = normalize(frame.camera_pos.xyz - in.world_pos);
+            let half_dir = normalize(frame.light.xyz + view_dir);
+            let roughness = clamp(surface.specular.w, 0.04, 1.0);
+            let shininess = clamp(2.0 / pow(roughness, 4.0) - 2.0, 1.0, 512.0);
+            let ndoth = max(dot(normal, half_dir), 0.0);
+            let spec_gate = select(0.0, 1.0, ndotl > 0.0);
+            let spec = pow(ndoth, shininess) * surface.specular.rgb * spec_mask * ((shininess + 8.0) / 25.132741) * spec_gate;
+            return vec4<f32>(color.rgb * (hemi + KEY * ndotl) + spec + emissive, color.a);
+        }
+        let hemi = mix(frame.hemi_ground.rgb, frame.hemi_sky.rgb, normal.y * 0.5 + 0.5);
         let ndotl = max(dot(normal, frame.light.xyz), 0.0);
         let view_dir = normalize(frame.camera_pos.xyz - in.world_pos);
         let half_dir = normalize(frame.light.xyz + view_dir);
@@ -140,12 +168,59 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
         let shininess = clamp(2.0 / pow(roughness, 4.0) - 2.0, 1.0, 512.0);
         let ndoth = max(dot(normal, half_dir), 0.0);
         let spec_gate = select(0.0, 1.0, ndotl > 0.0);
-        let spec = pow(ndoth, shininess) * surface.specular.rgb * spec_mask * ((shininess + 8.0) / 25.132741) * spec_gate;
-        return vec4<f32>(color.rgb * (hemi + KEY * ndotl) + spec + emissive, color.a);
+        let spec_norm = (shininess + 8.0) / 25.132741;
+        var diffuse_accum = frame.ambient_color.rgb + hemi + frame.dir_color.rgb * ndotl;
+        var spec_accum = pow(ndoth, shininess) * surface.specular.rgb * spec_mask * spec_norm * spec_gate * frame.dir_color.rgb;
+        let count = min(u32(frame.dir_color.w + 0.5), 32u);
+        for (var i = 0u; i < count; i = i + 1u) {
+            let pl = frame.point_lights[i];
+            let to_light = pl.pos_start.xyz - in.world_pos;
+            let dist = length(to_light);
+            let start = pl.pos_start.w;
+            let end = pl.color_end.w;
+            if end > 0.0 && dist < end {
+                let t = clamp((dist - start) / max(end - start, 1.0e-4), 0.0, 1.0);
+                let atten = 1.0 - t * t * (3.0 - 2.0 * t);
+                let l_dir = select(vec3<f32>(0.0, 1.0, 0.0), to_light / dist, dist > 1.0e-5);
+                let p_ndotl = max(dot(normal, l_dir), 0.0);
+                let p_color = pl.color_end.rgb * atten;
+                diffuse_accum = diffuse_accum + p_color * p_ndotl;
+                if p_ndotl > 0.0 {
+                    let p_half = normalize(l_dir + view_dir);
+                    let p_ndoth = max(dot(normal, p_half), 0.0);
+                    spec_accum = spec_accum + pow(p_ndoth, shininess) * surface.specular.rgb * spec_mask * spec_norm * p_color;
+                }
+            }
+        }
+        let hdr = color.rgb * diffuse_accum + spec_accum;
+        let mapped = hdr / (vec3<f32>(1.0) + hdr);
+        return vec4<f32>(mapped + emissive, color.a);
     }
     // Lit (w == 0.0)
-    let light = AMBIENT + KEY * max(dot(normal, frame.light.xyz), 0.0);
-    return vec4<f32>(color.rgb * light, color.a);
+    if frame.camera_pos.w < 0.5 {
+        let light = AMBIENT + KEY * max(dot(normal, frame.light.xyz), 0.0);
+        return vec4<f32>(color.rgb * light, color.a);
+    }
+    let hemi = mix(frame.hemi_ground.rgb, frame.hemi_sky.rgb, normal.y * 0.5 + 0.5);
+    var lit_accum = frame.ambient_color.rgb + hemi + frame.dir_color.rgb * max(dot(normal, frame.light.xyz), 0.0);
+    let count = min(u32(frame.dir_color.w + 0.5), 32u);
+    for (var i = 0u; i < count; i = i + 1u) {
+        let pl = frame.point_lights[i];
+        let to_light = pl.pos_start.xyz - in.world_pos;
+        let dist = length(to_light);
+        let start = pl.pos_start.w;
+        let end = pl.color_end.w;
+        if end > 0.0 && dist < end {
+            let t = clamp((dist - start) / max(end - start, 1.0e-4), 0.0, 1.0);
+            let atten = 1.0 - t * t * (3.0 - 2.0 * t);
+            let l_dir = select(vec3<f32>(0.0, 1.0, 0.0), to_light / dist, dist > 1.0e-5);
+            let p_ndotl = max(dot(normal, l_dir), 0.0);
+            lit_accum = lit_accum + pl.color_end.rgb * (p_ndotl * atten);
+        }
+    }
+    let hdr = color.rgb * lit_accum;
+    let mapped = hdr / (vec3<f32>(1.0) + hdr);
+    return vec4<f32>(mapped, color.a);
 }
 
 // The colour every edge is drawn in.

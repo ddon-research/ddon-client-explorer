@@ -462,6 +462,51 @@ impl Default for Material {
     }
 }
 
+/// A light source attached to a [`Scene`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SceneLight {
+    /// Omnidirectional point light with smooth distance attenuation over `[start, end]`.
+    Point {
+        /// World-space light position.
+        position: [f32; 3],
+        /// Linear RGB intensity/colour during daytime.
+        day_color: [f32; 3],
+        /// Linear RGB intensity/colour at night.
+        night_color: [f32; 3],
+        /// Inner distance where intensity begins to attenuate.
+        start: f32,
+        /// Outer distance where intensity reaches zero.
+        end: f32,
+    },
+    /// Infinite directional light (`direction` points from surface toward the light).
+    Directional {
+        /// Vector pointing from lit surfaces toward the light source.
+        direction: [f32; 3],
+        /// Linear RGB intensity/colour during daytime.
+        day_color: [f32; 3],
+        /// Linear RGB intensity/colour at night.
+        night_color: [f32; 3],
+    },
+    /// Sky/ground hemisphere fill light.
+    Hemisphere {
+        /// Upper-hemisphere linear RGB colour during daytime.
+        sky_day: [f32; 3],
+        /// Lower-hemisphere linear RGB colour during daytime.
+        ground_day: [f32; 3],
+        /// Upper-hemisphere linear RGB colour at night.
+        sky_night: [f32; 3],
+        /// Lower-hemisphere linear RGB colour at night.
+        ground_night: [f32; 3],
+    },
+    /// Constant ambient fill light.
+    Ambient {
+        /// Linear RGB ambient colour during daytime.
+        day_color: [f32; 3],
+        /// Linear RGB ambient colour at night.
+        night_color: [f32; 3],
+    },
+}
+
 /// What is drawn: the triangles, their materials, the images those read, and what was left
 /// out, each with its reason.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -481,6 +526,8 @@ pub struct Scene {
     pub skins: Vec<Skin>,
     /// Per-draw skinning weights, parallel to [`Self::draws`].
     pub draw_skins: Vec<Option<DrawSkin>>,
+    /// Stage or scene lights evaluated in `Lit` and `Shaded` modes when non-empty.
+    pub lights: Vec<SceneLight>,
 }
 
 /// Why a document could not be read at all.
@@ -660,6 +707,7 @@ impl Scene {
             variant_materials,
             skins: self.skins.clone(),
             draw_skins,
+            lights: self.lights.clone(),
         }
     }
 }

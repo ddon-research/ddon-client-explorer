@@ -329,6 +329,7 @@ impl Look3dSettings {
             } else {
                 ShadowProxies::Hide
             },
+            ..Look::DEFAULT
         }
     }
 }

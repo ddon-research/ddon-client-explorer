@@ -4,8 +4,9 @@
 
 use ddon_render::glam::Vec3;
 use ddon_render::plan::{
-    BatchLimits, DrawList, ImagePlan, LIGHT, PipelineKey, ReadbackLayout, SAMPLER_SLOTS, ScenePlan,
-    SurfacePlan, VERTEX_BYTES, edges_bytes, fitted_shot, frame_uniform_bytes, sampler_index,
+    BatchLimits, DrawList, FRAME_BYTES, ImagePlan, LIGHT, LightingTime, MAX_POINT_LIGHTS,
+    PipelineKey, ReadbackLayout, SAMPLER_SLOTS, SceneLight, ScenePlan, SurfacePlan, VERTEX_BYTES,
+    edges_bytes, fitted_shot, frame_uniform_bytes, frame_uniform_bytes_with_lights, sampler_index,
     validate_size,
 };
 use ddon_render::{
@@ -108,6 +109,96 @@ fn pipeline_key_faces_maps_properties(
     assert_eq!(key.is_blended(), is_blended);
     assert_eq!(key.is_double_sided(), is_double_sided);
     assert_eq!(key.label(), label);
+}
+
+#[test]
+fn frame_uniform_with_lights_selects_day_night_and_caps_point_lights() {
+    let mut lights = vec![
+        SceneLight::Directional {
+            direction: [0.0, 2.0, 0.0],
+            day_color: [1.0, 0.9, 0.8],
+            night_color: [0.1, 0.2, 0.4],
+        },
+        SceneLight::Hemisphere {
+            sky_day: [0.4, 0.5, 0.6],
+            ground_day: [0.2, 0.1, 0.05],
+            sky_night: [0.05, 0.08, 0.15],
+            ground_night: [0.02, 0.02, 0.04],
+        },
+        SceneLight::Ambient {
+            day_color: [0.1, 0.1, 0.1],
+            night_color: [0.02, 0.03, 0.05],
+        },
+    ];
+    for idx in 0..(MAX_POINT_LIGHTS + 4) {
+        #[expect(clippy::cast_precision_loss, reason = "small loop index <= 36")]
+        let x = idx as f32;
+        lights.push(SceneLight::Point {
+            position: [x, 2.0, 3.0],
+            day_color: [0.9, 0.6, 0.3],
+            night_color: [0.2, 0.4, 0.9],
+            start: 1.0,
+            end: 5.0,
+        });
+    }
+
+    let base_view = View {
+        look: Look {
+            shading: Shading::Shaded,
+            lighting_time: LightingTime::Day,
+            ..Look::default()
+        },
+        ..View::square(64)
+    };
+    let day_shot = fitted_shot(&Scene::default(), &base_view);
+    let day_vals = f32s(&frame_uniform_bytes_with_lights(&day_shot, &lights));
+    assert_eq!(day_vals[16..20], [0.0, 1.0, 0.0, 3.0]);
+    assert_eq!(day_vals[23], 1.0); // stage lights active
+    assert_eq!(day_vals[24..28], [1.0, 0.9, 0.8, 32.0]);
+    assert_eq!(day_vals[28..31], [0.4, 0.5, 0.6]);
+    assert_eq!(day_vals[32..35], [0.2, 0.1, 0.05]);
+    assert_eq!(day_vals[36..39], [0.1, 0.1, 0.1]);
+    // First point light at offset 40 floats.
+    assert_eq!(day_vals[40..44], [0.0, 2.0, 3.0, 1.0]);
+    assert_eq!(day_vals[44..48], [0.9, 0.6, 0.3, 5.0]);
+
+    let night_shot = Shot {
+        look: Look {
+            lighting_time: LightingTime::Night,
+            ..day_shot.look
+        },
+        ..day_shot
+    };
+    let night_vals = f32s(&frame_uniform_bytes_with_lights(&night_shot, &lights));
+    assert_eq!(night_vals[24..28], [0.1, 0.2, 0.4, 32.0]);
+    assert_eq!(night_vals[44..48], [0.2, 0.4, 0.9, 5.0]);
+}
+
+#[test]
+fn draw_list_double_sided_override_selects_double_sided_pipeline() {
+    let scene = Scene {
+        draws: vec![triangle_draw(0, 0, 0.0)],
+        materials: vec![Material::default()],
+        ..Scene::default()
+    };
+    let plan = ScenePlan::build(&scene, BatchLimits::from_max_buffer(1 << 20));
+    let mut shot = fitted_shot(&scene, &View::square(64));
+    let single = DrawList::build(
+        &plan.meshes,
+        scene.materials.len(),
+        plan.batches.len(),
+        &shot,
+    );
+    assert_eq!(single.steps[0].pipeline, PipelineKey::OpaqueSingleSided);
+
+    shot.look.double_sided_override = true;
+    let double = DrawList::build(
+        &plan.meshes,
+        scene.materials.len(),
+        plan.batches.len(),
+        &shot,
+    );
+    assert_eq!(double.steps[0].pipeline, PipelineKey::OpaqueDoubleSided);
 }
 
 #[test]
@@ -410,7 +501,7 @@ fn fitted_shot_and_frame_uniform_encode_camera_light_and_shading() {
 
     let lit_bytes = frame_uniform_bytes(&shot);
     let lit = f32s(&lit_bytes);
-    assert_eq!(lit.len(), 24);
+    assert_eq!(lit.len(), FRAME_BYTES / 4);
     let expected_vp = shot.camera.view_projection().to_cols_array();
     assert_eq!(&lit[0..16], &expected_vp);
     let expected_light = LIGHT.normalize();
@@ -425,6 +516,7 @@ fn fitted_shot_and_frame_uniform_encode_camera_light_and_shading() {
             shading: Shading::Normals,
             fill: Fill::Edges,
             proxies: ShadowProxies::Hide,
+            ..Look::default()
         },
         ..shot
     };
@@ -486,6 +578,7 @@ frame shading=lit fill=faces bg=[0.180,0.180,0.200,1.000] steps=3
             shading: Shading::Normals,
             fill: Fill::Edges,
             proxies: ShadowProxies::Hide,
+            ..Look::default()
         },
         background: [0.0, 0.0, 1.0, 1.0],
         ..base_shot

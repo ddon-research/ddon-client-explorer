@@ -707,3 +707,71 @@ fn a_plant_tree_file_gives_its_trees_and_writes_back() {
     assert_eq!(trees.first(), Some(&(500_440, 9)));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
+
+#[test]
+fn stage_100_discovers_all_24_sector_archives_and_resolves_sector_models() {
+    use crate::support::ddon_client_fs::FsSource;
+    use ddon_client::index::{ArchiveIndex, SourceName, StageLayouts, stage_tree_with};
+    use ddon_client::resolve::{ClientArchives, Status};
+    use std::collections::BTreeSet;
+
+    let Some(rom) = rom() else {
+        return;
+    };
+    let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let source = FsSource::archives(&rom);
+    let native_source = FsSource::folder(&native);
+    let cipher = Cipher::pc().expect("the PC key suits Blowfish");
+    let mut archives = vec![
+        SourceName::Archive("base.arc".to_owned()),
+        SourceName::Archive("ui/gui_cmn.arc".to_owned()),
+        SourceName::Archive("stage/st0100/st0100.arc".to_owned()),
+    ];
+    for idx in 0..24 {
+        archives.push(SourceName::Archive(format!(
+            "stage/st0100/st0100_{idx:02}.arc"
+        )));
+    }
+    let index = ArchiveIndex::build(&source, &archives, &cipher, ddon_client_test::conformance::PC);
+    let tree = stage_tree_with(
+        ClientArchives {
+            index: &index,
+            source: &source,
+            cipher: &cipher,
+            own: None,
+        },
+        Some(&native_source),
+        None,
+        100,
+        StageLayouts::Skip,
+    )
+    .expect("stage 100 resolves");
+
+    let resolved_models: BTreeSet<String> = tree
+        .tree
+        .walk()
+        .into_iter()
+        .filter(|placed| {
+            placed.node.status() == Status::Resolved
+                && matches!(&placed.node.edge, Some(ddon_client::deps::Edge::SchedulerUnit { prop, .. }) if prop == "mpModel")
+        })
+        .map(|placed| placed.node.key.to_string())
+        .collect();
+    assert!(
+        resolved_models.contains("scr\\fd\\model\\ma\\ma000_00_md00.mod"),
+        "expected sector 00 HD model in {resolved_models:?}"
+    );
+    assert!(
+        resolved_models.contains("scr\\fd\\model\\ma\\ma000_01_md00.mod"),
+        "expected sector 00 second HD model in {resolved_models:?}"
+    );
+    assert!(
+        resolved_models.contains("scr\\fd\\model\\ma\\ja012_00_md00.mod"),
+        "expected sector 23 HD model in {resolved_models:?}"
+    );
+    assert!(
+        resolved_models.len() >= 24,
+        "expected >= 24 sector models, got {}",
+        resolved_models.len()
+    );
+}

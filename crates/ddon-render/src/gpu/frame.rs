@@ -11,7 +11,7 @@ use crate::plan::{
     BatchLimits, DrawList, DrawPass, INSTANCE_BYTES, InstanceInput, InstancedDrawList,
     InstancedPlan, MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
 };
-use crate::scene::{Alpha, Image, Material, MaterialPatch, Scene};
+use crate::scene::{Alpha, Image, Material, MaterialPatch, Scene, SceneLight};
 use glam::Mat4;
 use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
@@ -45,6 +45,7 @@ pub struct Uploaded {
     pub(super) batches: Vec<Batch>,
     pub(super) plan: ScenePlan,
     pub(super) variant_meshes: Vec<Vec<MeshSlice>>,
+    pub(super) lights: Vec<SceneLight>,
 }
 
 impl Uploaded {
@@ -253,6 +254,7 @@ impl Renderer {
             batches,
             plan,
             variant_meshes,
+            lights: scene.lights.clone(),
         })
     }
 
@@ -320,11 +322,12 @@ impl Renderer {
         let meshes = variant
             .and_then(|idx| uploaded.variant_meshes.get(idx))
             .map_or(uploaded.plan.meshes.as_slice(), Vec::as_slice);
-        let draw_list = DrawList::build(
+        let draw_list = DrawList::build_with_lights(
             meshes,
             uploaded.surfaces.len(),
             uploaded.batches.len(),
             shot,
+            &uploaded.lights,
         );
         let frame = self.frame(&draw_list.frame_uniform);
         let [r, g, b, a] = draw_list.background;

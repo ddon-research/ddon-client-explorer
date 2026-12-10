@@ -18,9 +18,13 @@ pub use surface::{
 
 use crate::RenderError;
 use crate::camera::{Bounds, Camera};
+pub use crate::scene::SceneLight;
 use crate::scene::{Image, Scene};
 use glam::{Mat4, Vec3, Vec4};
 use std::fmt::Write as _;
+
+/// Maximum number of stage point lights evaluated per frame in the shader.
+pub const MAX_POINT_LIGHTS: usize = 32;
 
 /// The direction towards the key light: above, to the camera's left and in front.
 pub const LIGHT: Vec3 = Vec3::new(0.2, 0.8, 0.6);
@@ -34,8 +38,8 @@ pub const EMPTY_BOUNDS: Bounds = Bounds {
 /// A vertex's size in bytes: position, normal, tangent, texture coordinate and colour, as `f32`s.
 pub const VERTEX_BYTES: u64 = 4 * (3 + 3 + 4 + 2 + 4);
 
-/// Size in bytes of the packed `Frame` uniform (`view_projection`, `light`, `camera_pos`).
-pub const FRAME_BYTES: usize = 96;
+/// Size in bytes of the packed `Frame` uniform (`view_projection`, lighting controls, and 32 point lights).
+pub const FRAME_BYTES: usize = 64 + 16 * 6 + MAX_POINT_LIGHTS * 32;
 
 /// How a surface is coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -72,7 +76,18 @@ pub enum ShadowProxies {
     Show,
 }
 
-/// How a scene is drawn: its shading, its fill, and whether helper proxies are shown.
+/// Time-of-day lighting phase selected for stage lights.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LightingTime {
+    /// Daytime light colours.
+    #[default]
+    Day,
+    /// Nighttime light colours.
+    Night,
+}
+
+/// How a scene is drawn: its shading, its fill, whether helper proxies are shown, time-of-day
+/// lighting, and optional double-sided face override.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     /// Surface shading mode.
@@ -81,6 +96,21 @@ pub struct Look {
     pub fill: Fill,
     /// Helper / shadow-proxy visibility.
     pub proxies: ShadowProxies,
+    /// Stage time-of-day light selection.
+    pub lighting_time: LightingTime,
+    /// Draw both faces of single-sided geometry (for enclosed interior shells).
+    pub double_sided_override: bool,
+}
+
+impl Look {
+    /// Constant default [`Look`] usable in `const` contexts.
+    pub const DEFAULT: Self = Self {
+        shading: Shading::Lit,
+        fill: Fill::Faces,
+        proxies: ShadowProxies::Hide,
+        lighting_time: LightingTime::Day,
+        double_sided_override: false,
+    };
 }
 
 /// The image drawn: its size in pixels, what shows where nothing is drawn, and how.
@@ -281,14 +311,23 @@ pub fn fitted_shot(scene: &Scene, view: &View) -> Shot {
     }
 }
 
-/// Packs the frame uniform buffer (`view_projection` matrix, normalized key-light/shading
-/// `vec4`, and world-space `camera_pos` `vec4`) for `shot`.
+/// Packs the frame uniform buffer (`view_projection` matrix, key light, camera position, and
+/// default lighting) for `shot`.
 #[must_use]
 pub fn frame_uniform_bytes(shot: &Shot) -> [u8; FRAME_BYTES] {
-    frame_uniform_from_parts(
+    frame_uniform_bytes_with_lights(shot, &[])
+}
+
+/// Packs the frame uniform buffer for `shot` with `lights` (evaluating up to
+/// [`MAX_POINT_LIGHTS`] point lights plus directional, hemisphere, and ambient fill).
+#[must_use]
+pub fn frame_uniform_bytes_with_lights(shot: &Shot, lights: &[SceneLight]) -> [u8; FRAME_BYTES] {
+    frame_uniform_with_lights_from_parts(
         shot.camera.view_projection(),
         shot.camera.eye,
         shot.look.shading,
+        shot.look.lighting_time,
+        lights,
     )
 }
 
@@ -297,24 +336,168 @@ pub(crate) fn frame_uniform_from_parts(
     camera_eye: Vec3,
     shading: Shading,
 ) -> [u8; FRAME_BYTES] {
+    frame_uniform_with_lights_from_parts(
+        view_projection,
+        camera_eye,
+        shading,
+        LightingTime::Day,
+        &[],
+    )
+}
+
+struct PackedLights {
+    dir: Vec3,
+    dir_color: [f32; 3],
+    hemi_sky: [f32; 3],
+    hemi_ground: [f32; 3],
+    ambient: [f32; 3],
+    point_slots: [[f32; 8]; MAX_POINT_LIGHTS],
+    point_count: usize,
+    has_stage_lights: f32,
+}
+
+impl Default for PackedLights {
+    fn default() -> Self {
+        Self {
+            dir: LIGHT.normalize(),
+            dir_color: [0.75, 0.75, 0.75],
+            hemi_sky: [0.55 * 0.40, 0.65 * 0.40, 0.85 * 0.40],
+            hemi_ground: [0.25 * 0.40, 0.22 * 0.40, 0.18 * 0.40],
+            ambient: [0.35, 0.35, 0.35],
+            point_slots: [[0.0; 8]; MAX_POINT_LIGHTS],
+            point_count: 0,
+            has_stage_lights: 0.0,
+        }
+    }
+}
+
+fn pack_scene_lights(lighting_time: LightingTime, lights: &[SceneLight]) -> PackedLights {
+    if lights.is_empty() {
+        return PackedLights::default();
+    }
+    let night = matches!(lighting_time, LightingTime::Night);
+    let mut out = PackedLights {
+        dir_color: [0.0; 3],
+        hemi_sky: [0.0; 3],
+        hemi_ground: [0.0; 3],
+        ambient: [0.0; 3],
+        has_stage_lights: 1.0,
+        ..PackedLights::default()
+    };
+    let mut dir_set = false;
+    for light in lights {
+        match *light {
+            SceneLight::Directional {
+                direction,
+                day_color,
+                night_color,
+            } => {
+                let chosen = if night { night_color } else { day_color };
+                let n = Vec3::from(direction).normalize_or_zero();
+                if !dir_set && n != Vec3::ZERO {
+                    out.dir = n;
+                    dir_set = true;
+                }
+                add_rgb(&mut out.dir_color, chosen);
+            }
+            SceneLight::Hemisphere {
+                sky_day,
+                ground_day,
+                sky_night,
+                ground_night,
+            } => {
+                add_rgb(&mut out.hemi_sky, if night { sky_night } else { sky_day });
+                add_rgb(
+                    &mut out.hemi_ground,
+                    if night { ground_night } else { ground_day },
+                );
+            }
+            SceneLight::Ambient {
+                day_color,
+                night_color,
+            } => add_rgb(
+                &mut out.ambient,
+                if night { night_color } else { day_color },
+            ),
+            SceneLight::Point {
+                position,
+                day_color,
+                night_color,
+                start,
+                end,
+            } if out.point_count < MAX_POINT_LIGHTS => {
+                let chosen = if night { night_color } else { day_color };
+                out.point_slots[out.point_count] = [
+                    position[0],
+                    position[1],
+                    position[2],
+                    start,
+                    chosen[0].max(0.0),
+                    chosen[1].max(0.0),
+                    chosen[2].max(0.0),
+                    end,
+                ];
+                out.point_count += 1;
+            }
+            SceneLight::Point { .. } => {}
+        }
+    }
+    out
+}
+
+fn add_rgb(dst: &mut [f32; 3], src: [f32; 3]) {
+    for (d, s) in dst.iter_mut().zip(src) {
+        *d += s.max(0.0);
+    }
+}
+
+fn frame_uniform_with_lights_from_parts(
+    view_projection: Mat4,
+    camera_eye: Vec3,
+    shading: Shading,
+    lighting_time: LightingTime,
+    lights: &[SceneLight],
+) -> [u8; FRAME_BYTES] {
     let shading_flag = match shading {
         Shading::Lit => 0.0,
         Shading::Normals => 1.0,
         Shading::Unlit => 2.0,
         Shading::Shaded => 3.0,
     };
-    let light: Vec4 = LIGHT.normalize().extend(shading_flag);
-    let camera_pos: Vec4 = camera_eye.extend(0.0);
+    let packed = pack_scene_lights(lighting_time, lights);
+    let light: Vec4 = packed.dir.extend(shading_flag);
+    let camera_pos: Vec4 = camera_eye.extend(packed.has_stage_lights);
+    let dir_vec = Vec4::new(
+        packed.dir_color[0],
+        packed.dir_color[1],
+        packed.dir_color[2],
+        f32::from(u8::try_from(packed.point_count).unwrap_or(32)),
+    );
+    let hemi_sky_vec = Vec4::new(
+        packed.hemi_sky[0],
+        packed.hemi_sky[1],
+        packed.hemi_sky[2],
+        0.0,
+    );
+    let hemi_ground_vec = Vec4::new(
+        packed.hemi_ground[0],
+        packed.hemi_ground[1],
+        packed.hemi_ground[2],
+        0.0,
+    );
+    let ambient_vec = Vec4::new(packed.ambient[0], packed.ambient[1], packed.ambient[2], 0.0);
     let mut bytes = [0u8; FRAME_BYTES];
-    let cols = view_projection.to_cols_array();
-    let light_arr = light.to_array();
-    let cam_arr = camera_pos.to_array();
-    for (dst, value) in bytes
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(cols.into_iter().chain(light_arr).chain(cam_arr))
-    {
+    let header = view_projection
+        .to_cols_array()
+        .into_iter()
+        .chain(light.to_array())
+        .chain(camera_pos.to_array())
+        .chain(dir_vec.to_array())
+        .chain(hemi_sky_vec.to_array())
+        .chain(hemi_ground_vec.to_array())
+        .chain(ambient_vec.to_array())
+        .chain(packed.point_slots.into_iter().flatten());
+    for (dst, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(header) {
         *dst = value.to_le_bytes();
     }
     bytes
@@ -385,13 +568,26 @@ pub struct DrawList {
 
 impl DrawList {
     /// Builds the ordered draw list for `meshes` (`surface_count` materials, `batch_count`
-    /// batches) viewed through `shot`.
+    /// batches) viewed through `shot` using default lighting.
     #[must_use]
     pub fn build(
         meshes: &[MeshSlice],
         surface_count: usize,
         batch_count: usize,
         shot: &Shot,
+    ) -> Self {
+        Self::build_with_lights(meshes, surface_count, batch_count, shot, &[])
+    }
+
+    /// Builds the ordered draw list for `meshes` (`surface_count` materials, `batch_count`
+    /// batches) viewed through `shot` with `lights`.
+    #[must_use]
+    pub fn build_with_lights(
+        meshes: &[MeshSlice],
+        surface_count: usize,
+        batch_count: usize,
+        shot: &Shot,
+        lights: &[SceneLight],
     ) -> Self {
         let passes: &[DrawPass] = match shot.look.fill {
             Fill::Faces => &[DrawPass::Opaque, DrawPass::Blend],
@@ -414,7 +610,10 @@ impl DrawList {
                     DrawPass::Opaque if mesh.blend => continue,
                     DrawPass::Blend if !mesh.blend => continue,
                     DrawPass::Opaque | DrawPass::Blend => (
-                        PipelineKey::faces(mesh.blend, mesh.double_sided),
+                        PipelineKey::faces(
+                            mesh.blend,
+                            mesh.double_sided || shot.look.double_sided_override,
+                        ),
                         mesh.first_index,
                         mesh.triangle_indices,
                     ),
@@ -457,7 +656,7 @@ impl DrawList {
         }
 
         Self {
-            frame_uniform: frame_uniform_bytes(shot),
+            frame_uniform: frame_uniform_bytes_with_lights(shot, lights),
             background: shot.background,
             shading: shot.look.shading,
             fill: shot.look.fill,
