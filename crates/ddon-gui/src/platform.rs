@@ -2,19 +2,23 @@
 //! folder's files, the index cache's place, the audio device and the environment. Nothing below
 //! the composition root touches them.
 
+#[path = "platform/import.rs"]
+mod import;
+
 use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use ddon_gui::client::{CacheFile, Client};
 use ddon_gui::edit::{
     BuiltArchivesBundle, EditKey, ModFolderBundle, ReplaceArchivePlan, ReplaceOutcome,
 };
-use ddon_gui::export_io::{self, ExportPayload, ImportRequest};
+use ddon_gui::export_io::{self, ExportPayload};
 use ddon_gui::sound::{Audio, Sound, Speaker};
 use ddon_gui::state::{Opener, Translating};
 use ddon_gui::ui::Request;
 use ddon_gui::ux::{CancelToken, JobQueue, Settings, WgpuBackend};
 use eframe::egui;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
+use import::import_media_dialog;
 use rodio::buffer::SamplesBuffer;
 use std::io::Write as _;
 use std::num::NonZero;
@@ -436,152 +440,6 @@ fn write_single_export(
         format!(" (+ {} sidecar)", sidecars.len())
     };
     Ok(format!("Exported {}{extra}", path.display()))
-}
-
-fn import_media_dialog(request: ImportRequest, opener: Opener, picker: &JobQueue) {
-    picker.submit(
-        CancelToken::new(),
-        Box::new(move || match request {
-            ImportRequest::Texture {
-                key,
-                layout,
-                original,
-            } => {
-                let Some(path) = rfd::FileDialog::new()
-                    .set_title("Import PNG or DDS Texture")
-                    .add_filter("Texture Images", &["png", "dds"])
-                    .pick_file()
-                else {
-                    return;
-                };
-                let name = file_name_of(&path);
-                let result = std::fs::read(&path)
-                    .map_err(|e| format!("{}: {e}", path.display()))
-                    .and_then(|bytes| {
-                        export_io::import_texture_bytes(key, layout, &original, &name, &bytes)
-                    });
-                deliver_staged(result.map(|s| vec![s]), &opener);
-            }
-            ImportRequest::Font(ctx) => {
-                let Some(path) = rfd::FileDialog::new()
-                    .set_title("Import BMFont Descriptor")
-                    .add_filter("BMFont Descriptor", &["fnt", "xml"])
-                    .pick_file()
-                else {
-                    return;
-                };
-                let result = read_and_import_font(&ctx, &path);
-                deliver_staged(result, &opener);
-            }
-            ImportRequest::Model {
-                key,
-                layout,
-                effect,
-            } => {
-                let Some(path) = rfd::FileDialog::new()
-                    .set_title("Import glTF / GLB Model")
-                    .add_filter("glTF Model", &["gltf", "glb"])
-                    .pick_file()
-                else {
-                    return;
-                };
-                let result = read_and_import_model(key, layout, &effect, &path);
-                deliver_staged(result.map(|s| vec![s]), &opener);
-            }
-            ImportRequest::Sound {
-                key,
-                class,
-                layout,
-                original,
-            } => {
-                let exts: &[&str] = if class == "rSoundSourceOggVorbis" {
-                    &["ogg", "wav", "flac"]
-                } else {
-                    &["wav", "flac"]
-                };
-                let Some(path) = rfd::FileDialog::new()
-                    .set_title("Import Audio File")
-                    .add_filter("Audio", exts)
-                    .pick_file()
-                else {
-                    return;
-                };
-                let name = file_name_of(&path);
-                let result = std::fs::read(&path)
-                    .map_err(|e| format!("{}: {e}", path.display()))
-                    .and_then(|bytes| {
-                        export_io::import_sound_bytes(key, class, layout, &original, &name, &bytes)
-                    });
-                deliver_staged(result.map(|s| vec![s]), &opener);
-            }
-        }),
-    );
-}
-
-fn read_and_import_font(
-    ctx: &export_io::FontImportContext,
-    descriptor_path: &Path,
-) -> Result<Vec<export_io::StagedImport>, String> {
-    let dir = descriptor_path
-        .parent()
-        .ok_or_else(|| "descriptor has no parent folder".to_owned())?;
-    let stem = descriptor_path
-        .file_stem()
-        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let sidecar_path = dir.join(format!("{stem}.ddon.json"));
-    let descriptor = std::fs::read(descriptor_path)
-        .map_err(|e| format!("{}: {e}", descriptor_path.display()))?;
-    let sidecar = std::fs::read(&sidecar_path)
-        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
-    let png_reader = |name: &str| {
-        let p = dir.join(name);
-        std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))
-    };
-    export_io::import_font_files(ctx, &descriptor, &sidecar, &png_reader)
-}
-
-fn read_and_import_model(
-    key: EditKey,
-    layout: ddon_client::Layout,
-    effect: &ddon_client::shader::Effect,
-    model_path: &Path,
-) -> Result<export_io::StagedImport, String> {
-    let dir = model_path
-        .parent()
-        .ok_or_else(|| "model has no parent folder".to_owned())?;
-    let stem = model_path
-        .file_stem()
-        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let sidecar_path = dir.join(format!("{stem}.ddon.json"));
-    let document =
-        std::fs::read(model_path).map_err(|e| format!("{}: {e}", model_path.display()))?;
-    let sidecar = std::fs::read(&sidecar_path)
-        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
-    let name = file_name_of(model_path);
-    let buffer_reader = |uri: &str| {
-        let p = dir.join(uri);
-        std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))
-    };
-    export_io::import_model_files(
-        key,
-        layout,
-        effect,
-        &name,
-        &document,
-        &sidecar,
-        &buffer_reader,
-    )
-}
-
-fn deliver_staged(result: Result<Vec<export_io::StagedImport>, String>, opener: &Opener) {
-    match result {
-        Ok(items) => {
-            for item in items {
-                opener.imported_edit(item.key, item.class, item.label, item.bytes);
-            }
-        }
-        Err(why) => opener.edit_io(Err(why)),
-    }
 }
 
 fn file_name_of(path: &Path) -> String {

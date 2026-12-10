@@ -2,7 +2,7 @@
 //! mod entries.
 
 use crate::document::{self, DocumentError, TextForm};
-use crate::{model, motion};
+use crate::{collision, model, motion};
 use ddon_client::Layout;
 use ddon_client::catalog;
 use sha2::{Digest, Sha256};
@@ -265,6 +265,8 @@ pub enum Measured {
     },
     /// Vertex position distance for a model.
     Model(model::Distance),
+    /// Geometry position or shape distance for a collision mesh or object collision.
+    Collision(collision::CollisionDistance),
     /// Channel rotation and translation distance for a motion list.
     Motion(motion::Distance),
     /// Eye and target translation distance for a camera list.
@@ -320,6 +322,7 @@ pub fn judge(tolerances: &Tolerances, measured: &Measured) -> Judgment {
                 exceeded: nothing(distance.vertices).or(past),
             }
         }
+        Measured::Collision(distance) => judge_collision(tolerances, distance),
         Measured::Motion(distance) | Measured::Camera(distance) => judge_animation(
             tolerances,
             distance,
@@ -344,6 +347,31 @@ pub fn judge(tolerances: &Tolerances, measured: &Measured) -> Judgment {
                 exceeded: nothing(distance.texels).or(past),
             }
         }
+    }
+}
+
+fn judge_collision(tolerances: &Tolerances, distance: &collision::CollisionDistance) -> Judgment {
+    let tolerance = tolerances.position_tolerance;
+    let past = (distance.largest > tolerance).then(|| {
+        format!(
+            "a collision point lies {:.4} cm from the edited document's, past the {tolerance} \
+             cm of --position-tolerance",
+            distance.largest
+        )
+    });
+    let noun = match distance.kind {
+        collision::Kind::Mesh => "parts",
+        collision::Kind::Object => "shapes",
+    };
+    let empty_check = (distance.items > 0 && distance.points == 0)
+        .then(|| "nothing of the edited file is in the built entry".to_owned());
+    Judgment {
+        kind: "collision",
+        summary: format!(
+            "{noun} {}\tpoints {}\tlargest position distance {:.4} cm\ttolerance {tolerance} cm",
+            distance.items, distance.points, distance.largest
+        ),
+        exceeded: empty_check.or(past),
     }
 }
 

@@ -4,6 +4,7 @@
 //! `mod build`, and for `mod check` how far the content a built archive holds lies from it.
 
 use super::ModFile;
+use crate::collision as collision_io;
 use crate::document;
 use crate::inputs::{has_extension, with_suffix};
 use crate::model::{self, EffectFrom};
@@ -12,9 +13,11 @@ use crate::texture::{self, Coverage, PictureFiles};
 use crate::{Context, Failure, camera};
 use ddon_client::Layout;
 use ddon_client::camera_list::CameraList;
+use ddon_client::collision::Collision;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
 use ddon_client::motion_list::MotionList;
+use ddon_client::obj_collision::ObjCollision;
 use ddon_client::texture::Texture;
 use ddon_client_fs::{ClientDirs, ClientFolder};
 use std::path::{Path, PathBuf};
@@ -43,10 +46,18 @@ impl<'a> Tools<'a> {
     }
 }
 
+/// A collision glTF/GLB document read from disk, with its folder for buffer URIs.
+pub(super) struct CollisionFiles {
+    kind: collision_io::Kind,
+    document: Vec<u8>,
+    folder: PathBuf,
+}
+
 /// An edited file, read.
 pub(super) enum Edited {
     Document(document::Imported),
     Model(Box<model::ImportFiles>),
+    Collision(CollisionFiles),
     Motion(ImportFiles<motion::Sidecar>),
     Camera(ImportFiles<camera::Sidecar>),
     /// A PNG image, by its path.
@@ -93,35 +104,7 @@ impl Edited {
                 .map_or(default, |named| folder.join(named.replace('\\', "/")))
         };
         if has_extension(&path, "gltf") || has_extension(&path, "glb") {
-            return match class {
-                Some(ModelFile::CLASS) => {
-                    let beside = path.with_file_name(format!("{}.ddon.json", motion::stem(&path)));
-                    let effect = EffectFrom {
-                        effect: tools.effect,
-                        client: tools.client.as_ref(),
-                        context: tools.context,
-                    };
-                    model::ImportFiles::read(&path, &sidecar(beside), &effect)
-                        .map(|files| Self::Model(Box::new(files)))
-                        .map_err(|failure| said(&failure))
-                }
-                Some(MotionList::CLASS) => {
-                    ImportFiles::read(&path, &sidecar(with_suffix(&path, "ddon-motion.json")))
-                        .map(Self::Motion)
-                        .map_err(|failure| said(&failure))
-                }
-                Some(CameraList::CLASS) => {
-                    ImportFiles::read(&path, &sidecar(with_suffix(&path, "ddon-camera.json")))
-                        .map(Self::Camera)
-                        .map_err(|failure| said(&failure))
-                }
-                _ => Err(format!(
-                    "{entry_is}: a glTF document builds an {}, an {} or an {}",
-                    ModelFile::CLASS,
-                    MotionList::CLASS,
-                    CameraList::CLASS
-                )),
-            };
+            return Self::open_gltf(&path, &entry_is, class, tools, &sidecar);
         }
         if file.sidecar.is_some() {
             return Err("a sidecar goes with a glTF document".to_owned());
@@ -150,6 +133,62 @@ impl Edited {
         Ok(Self::Document(imported))
     }
 
+    fn open_gltf(
+        path: &Path,
+        entry_is: &str,
+        class: Option<&'static str>,
+        tools: &Tools<'_>,
+        sidecar: &dyn Fn(PathBuf) -> PathBuf,
+    ) -> Result<Self, String> {
+        match class {
+            Some(ModelFile::CLASS) => {
+                let beside = path.with_file_name(format!("{}.ddon.json", motion::stem(path)));
+                let effect = EffectFrom {
+                    effect: tools.effect,
+                    client: tools.client.as_ref(),
+                    context: tools.context,
+                };
+                model::ImportFiles::read(path, &sidecar(beside), &effect)
+                    .map(|files| Self::Model(Box::new(files)))
+                    .map_err(|failure| said(&failure))
+            }
+            Some(MotionList::CLASS) => {
+                ImportFiles::read(path, &sidecar(with_suffix(path, "ddon-motion.json")))
+                    .map(Self::Motion)
+                    .map_err(|failure| said(&failure))
+            }
+            Some(CameraList::CLASS) => {
+                ImportFiles::read(path, &sidecar(with_suffix(path, "ddon-camera.json")))
+                    .map(Self::Camera)
+                    .map_err(|failure| said(&failure))
+            }
+            Some(Collision::CLASS | ObjCollision::CLASS) => {
+                let kind = if class == Some(Collision::CLASS) {
+                    collision_io::Kind::Mesh
+                } else {
+                    collision_io::Kind::Object
+                };
+                std::fs::read(path)
+                    .map(|document| {
+                        Self::Collision(CollisionFiles {
+                            kind,
+                            document,
+                            folder: path.parent().unwrap_or_else(|| Path::new("")).to_path_buf(),
+                        })
+                    })
+                    .map_err(|error| format!("{}: {error}", path.display()))
+            }
+            _ => Err(format!(
+                "{entry_is}: a glTF document builds an {}, an {}, an {}, an {} or an {}",
+                ModelFile::CLASS,
+                MotionList::CLASS,
+                CameraList::CLASS,
+                Collision::CLASS,
+                ObjCollision::CLASS
+            )),
+        }
+    }
+
     /// The content the file gives `file`'s entry, whose content in the client is `base`; or
     /// each thing its importer refuses.
     pub(super) fn content(&self, file: &ModFile, base: &[u8]) -> Result<Content, Vec<String>> {
@@ -162,6 +201,21 @@ impl Edited {
             Self::Model(files) => {
                 let (bytes, notes) = files.import().map_err(|failure| one(said(&failure)))?;
                 Ok(Content { bytes, notes })
+            }
+            Self::Collision(files) => {
+                let buffer = |uri: &str| motion::buffer_under(&files.folder, uri);
+                let imported = collision_io::import(&collision_io::ImportSource {
+                    original: base,
+                    kind: files.kind,
+                    layout: Layout::Pc,
+                    document: &files.document,
+                    buffer: &buffer,
+                })
+                .map_err(|error| one(error.0))?;
+                Ok(Content {
+                    bytes: imported.bytes,
+                    notes: imported.notes,
+                })
             }
             Self::Motion(files) => {
                 let imported =
@@ -211,6 +265,20 @@ impl Edited {
                 identical: imported.bytes == built,
             }),
             Self::Model(files) => files.distance(built).map(Measured::Model),
+            Self::Collision(files) => {
+                let buffer = |uri: &str| motion::buffer_under(&files.folder, uri);
+                collision_io::distance(
+                    &collision_io::ImportSource {
+                        original: built,
+                        kind: files.kind,
+                        layout: Layout::Pc,
+                        document: &files.document,
+                        buffer: &buffer,
+                    },
+                    built,
+                )
+                .map(Measured::Collision)
+            }
             Self::Motion(files) => {
                 let buffer = |uri: &str| files.buffer(uri);
                 let source = motion::ImportSource {

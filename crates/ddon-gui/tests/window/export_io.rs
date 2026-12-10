@@ -559,6 +559,45 @@ fn headless_ui_buttons_emit_requests_without_native_dialogs() {
     ));
 }
 
+#[test]
+fn collision_gltf_import_stages_edit() {
+    let client = full_media_client();
+    let mut state = open_client_state(&client);
+    select_slashed(&mut state, "stage/st02/st02_h00.sbc");
+    let (_, glb, _) = expect_single_file(
+        export_io::export_collision(&state, ModelContainer::Glb).expect("collision glb"),
+    );
+    let (col_key, col_class, col_layout, col_orig) =
+        match export_io::prepare_collision_import(&state).expect("prepare collision import") {
+            ImportRequest::Collision {
+                key,
+                class,
+                layout,
+                original,
+            } => (key, class, layout, original),
+            other => {
+                assert!(matches!(other, ImportRequest::Collision { .. }));
+                return;
+            }
+        };
+    let staged = export_io::import_collision_files(
+        col_key.clone(),
+        col_class,
+        col_layout,
+        &col_orig,
+        "st02_h00.glb",
+        &glb,
+        &|uri| Err(format!("missing {uri}")),
+    )
+    .expect("collision import");
+    assert_eq!(staged.class, "rCollision");
+    state
+        .opener()
+        .imported_edit(staged.key, staged.class, staged.label, staged.bytes);
+    state.receive();
+    assert!(state.edits.entries().contains_key(&col_key));
+}
+
 #[rstest]
 #[case::raw_needs_file(Action::Export(ExportAction::Raw), None, None, true)]
 #[case::png_accepts_tex(
@@ -585,6 +624,24 @@ fn headless_ui_buttons_emit_requests_without_native_dialogs() {
 #[case::sound_import_refuses_bank(
     Action::Import(ImportAction::Sound),
     Some("rSoundBank"),
+    None,
+    true
+)]
+#[case::collision_import_accepts_sbc(
+    Action::Import(ImportAction::CollisionGltf),
+    Some("rCollision"),
+    None,
+    false
+)]
+#[case::collision_import_accepts_col(
+    Action::Import(ImportAction::CollisionGltf),
+    Some("rObjCollision"),
+    None,
+    false
+)]
+#[case::collision_import_refuses_mod(
+    Action::Import(ImportAction::CollisionGltf),
+    Some("rModel"),
     None,
     true
 )]

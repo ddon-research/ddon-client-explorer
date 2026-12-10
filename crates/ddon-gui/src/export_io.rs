@@ -9,9 +9,9 @@ mod import;
 mod scene;
 
 pub use import::{
-    FontImportContext, ImportRequest, StagedImport, import_font_files, import_model_files,
-    import_sound_bytes, import_texture_bytes, prepare_font_import, prepare_model_import,
-    prepare_sound_import, prepare_texture_import,
+    FontImportContext, ImportRequest, StagedImport, import_collision_files, import_font_files,
+    import_model_files, import_sound_bytes, import_texture_bytes, prepare_collision_import,
+    prepare_font_import, prepare_model_import, prepare_sound_import, prepare_texture_import,
 };
 pub use scene::{
     ModelContainer, export_active_3d, export_collision, export_enemy, export_model, export_npc,

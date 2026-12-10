@@ -350,3 +350,115 @@ fn real_sbc_round_trips_and_recomputes_when_vertex_moves_outside_bounds() {
     .expect("exports rebuilt");
     assert_eq!(exported.summary.triangles, 4_418);
 }
+
+#[test]
+fn real_sbc_round_trips_and_rebuilds_through_gltf() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let sbc_path = rom.join("stage/st0200/st0200/scr/lb/lb000/collision/lb000_00_e00.sbc");
+    let sbc_bytes = crate::support::read(&sbc_path).expect("sbc reads");
+    let exported = collision::export(&ExportSource {
+        bytes: &sbc_bytes,
+        kind: Kind::Mesh,
+        layout: Layout::Pc,
+        stem: "lb000_00_e00",
+        container: Container::Glb,
+        name: "lb000_00_e00",
+    })
+    .expect("sbc exports");
+
+    let no_buf = |_: &str| Err("unexpected buffer URI".to_owned());
+    let imported = collision::import(&collision::ImportSource {
+        original: &sbc_bytes,
+        kind: Kind::Mesh,
+        layout: Layout::Pc,
+        document: &exported.document,
+        buffer: &no_buf,
+    })
+    .expect("unedited real sbc imports");
+    assert_eq!(imported.bytes, sbc_bytes);
+
+    let edited_glb = shift_first_position_in_glb(&exported.document, [400_000.0, 350_000.0, -400_000.0]);
+    let rebuilt = collision::import(&collision::ImportSource {
+        original: &sbc_bytes,
+        kind: Kind::Mesh,
+        layout: Layout::Pc,
+        document: &edited_glb,
+        buffer: &no_buf,
+    })
+    .expect("edited real sbc imports");
+    let col = Collision::read(&rebuilt.bytes, Layout::Pc).expect("rebuilt reads");
+    let CollisionVersion::V2011120600(mesh) = col.version else {
+        assert!(matches!(col.version, CollisionVersion::V2011120600(_)));
+        return;
+    };
+    assert!(mesh.total_aabb[4] >= 400_000.0);
+    assert!(mesh.total_aabb[5] >= 350_000.0);
+    assert!(mesh.total_aabb[2] <= -400_000.0);
+}
+
+fn shift_first_position_in_glb(glb: &[u8], moved: [f32; 3]) -> Vec<u8> {
+    let parsed = gltf::Gltf::from_slice(glb).expect("glb");
+    let root = parsed.document.into_json();
+    let mut blob = parsed.blob.unwrap_or_default();
+    let pos_acc = root.meshes[0].primitives[0].attributes
+        [&gltf::json::validation::Checked::Valid(Semantic::Positions)]
+        .value();
+    let view = root.accessors[pos_acc].buffer_view.expect("view").value();
+    let offset = usize::try_from(root.buffer_views[view].byte_offset.unwrap_or_default().0)
+        .expect("offset");
+    for (i, val) in moved.iter().enumerate() {
+        blob[offset + i * 4..offset + (i + 1) * 4].copy_from_slice(&val.to_le_bytes());
+    }
+    let mut json = root.to_vec().expect("json");
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+    while !blob.len().is_multiple_of(4) {
+        blob.push(0);
+    }
+    let total = u32::try_from(12 + 8 + json.len() + 8 + blob.len()).expect("fits");
+    gltf::binary::Glb {
+        header: gltf::binary::Header {
+            magic: *b"glTF",
+            version: 2,
+            length: total,
+        },
+        json: json.into(),
+        bin: Some(blob.into()),
+    }
+    .to_vec()
+    .expect("glb serializes")
+}
+
+#[test]
+fn real_col_round_trips_through_gltf() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let col_path = rom.join("obj/om/om501000/collision/om501000.col");
+    if !col_path.exists() {
+        return;
+    }
+    let no_buf = |_: &str| Err("unexpected buffer URI".to_owned());
+    let col_bytes = crate::support::read(&col_path).expect("col reads");
+    let col_exp = collision::export(&ExportSource {
+        bytes: &col_bytes,
+        kind: Kind::Object,
+        layout: Layout::Pc,
+        stem: "om501000",
+        container: Container::Glb,
+        name: "om501000",
+    })
+    .expect("col exports");
+    let col_imp = collision::import(&collision::ImportSource {
+        original: &col_bytes,
+        kind: Kind::Object,
+        layout: Layout::Pc,
+        document: &col_exp.document,
+        buffer: &no_buf,
+    })
+    .expect("col imports");
+    assert_eq!(col_imp.bytes, col_bytes);
+}

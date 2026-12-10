@@ -370,3 +370,111 @@ fn the_command_refuses_what_it_cannot_export(#[case] input: &str, #[case] why: &
     }
     assert!(!out.exists());
 }
+
+#[rstest]
+#[case::sbc_gltf_unedited("st0200_h00.sbc", "doc.gltf", "rebuilt.sbc", "-o")]
+#[case::sbc_glb_unedited("m.sbc", "doc.glb", "rebuilt.sbc", "--out")]
+#[case::col_glb_unedited("om000.col", "doc.glb", "rebuilt.col", "-o")]
+fn collision_import_cli_round_trips(
+    #[case] source_name: &str,
+    #[case] doc_name: &str,
+    #[case] out_name: &str,
+    #[case] out_flag: &str,
+) {
+    let folder = TempDir::new().expect("a temporary folder");
+    let source = folder.path().join(source_name);
+    let extension = source.extension().unwrap_or_default().to_string_lossy();
+    let original = match Kind::of_extension(&extension) {
+        Some(Kind::Mesh) => sbc(&[ONE, TWO]),
+        _ => col(&[0, 1, 2]),
+    };
+    std::fs::write(&source, &original).expect("source writes");
+
+    let doc = folder.path().join(doc_name);
+    let (res, lines) = run_args(&[
+        "collision",
+        "export",
+        source.to_str().expect("UTF-8"),
+        "--out",
+        doc.to_str().expect("UTF-8"),
+    ]);
+    assert!(res.is_ok(), "{lines}");
+
+    let out = folder.path().join(out_name);
+    let (res, printed) = run_args(&[
+        "collision",
+        "import",
+        source.to_str().expect("UTF-8"),
+        doc.to_str().expect("UTF-8"),
+        out_flag,
+        out.to_str().expect("UTF-8"),
+    ]);
+    assert!(res.is_ok(), "{printed}");
+    assert!(
+        printed.contains(&format!("wrote\t{}", out.display())),
+        "{printed}"
+    );
+    assert_eq!(std::fs::read(&out).expect("rebuilt reads"), original);
+}
+
+#[test]
+fn collision_import_cli_rebuilds_edited_sbc_and_refuses_bad_extension() {
+    let folder = TempDir::new().expect("a temporary folder");
+    let source = folder.path().join("lb000_00_h00.sbc");
+    std::fs::write(&source, sbc(&[ONE])).expect("source writes");
+
+    let doc = folder.path().join("mesh.gltf");
+    let (res, _) = run_args(&[
+        "collision",
+        "export",
+        source.to_str().expect("UTF-8"),
+        "--out",
+        doc.to_str().expect("UTF-8"),
+    ]);
+    assert!(res.is_ok());
+
+    // Shift vertex 0 x by +1000 cm in mesh.bin.
+    let bin = folder.path().join("mesh.bin");
+    let mut bin_bytes = std::fs::read(&bin).expect("bin reads");
+    let x = f32::from_le_bytes(bin_bytes[0..4].try_into().expect("4 bytes")) + 1000.0;
+    bin_bytes[0..4].copy_from_slice(&x.to_le_bytes());
+    std::fs::write(&bin, bin_bytes).expect("bin writes");
+
+    let out = folder.path().join("edited.sbc");
+    let (res, printed) = run_args(&[
+        "collision",
+        "import",
+        source.to_str().expect("UTF-8"),
+        doc.to_str().expect("UTF-8"),
+        "-o",
+        out.to_str().expect("UTF-8"),
+    ]);
+    assert!(res.is_ok(), "{printed}");
+    assert!(printed.contains("BVH rebuilt"), "{printed}");
+
+    let reread = ddon_client::collision::Collision::read(
+        &std::fs::read(&out).expect("edited reads"),
+        Layout::Pc,
+    )
+    .expect("valid sbc");
+    let ddon_client::collision::CollisionVersion::V2011120600(mesh) = reread.version else {
+        assert!(matches!(
+            reread.version,
+            ddon_client::collision::CollisionVersion::V2011120600(_)
+        ));
+        return;
+    };
+    assert!(mesh.total_aabb[4] >= 1000.0);
+
+    let wrong_out = folder.path().join("wrong.col");
+    let (res, _) = run_args(&[
+        "collision",
+        "import",
+        source.to_str().expect("UTF-8"),
+        doc.to_str().expect("UTF-8"),
+        "-o",
+        wrong_out.to_str().expect("UTF-8"),
+    ]);
+    assert!(matches!(res, Err(Failure::Refused(_))));
+    assert!(!wrong_out.exists());
+}

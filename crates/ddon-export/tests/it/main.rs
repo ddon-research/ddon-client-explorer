@@ -6,6 +6,8 @@ mod model_two_primitives;
 
 #[cfg(feature = "model")]
 mod camera;
+#[cfg(feature = "model")]
+mod collision_import;
 #[cfg(feature = "document")]
 mod document;
 #[cfg(feature = "document")]

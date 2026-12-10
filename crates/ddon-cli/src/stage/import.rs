@@ -7,15 +7,14 @@
 //!   ([`super::place`]); the position, angle or scale it changes is written to the record, and
 //!   each layout with a changed record goes into the mod as a document. A layout no node
 //!   changes is written in memory and must give its entry's bytes back.
-//! - **An edited model:** a scenery or object model whose glTF document or buffer is not the
-//!   one the export wrote goes into the mod with its sidecar, for `mod build` to import as
-//!   `model import` does.
+//! - **An edited model or collision:** a scenery, object, or collision file whose glTF
+//!   document or buffer is not the one the export wrote goes into the mod (with its sidecar for a
+//!   model), for `mod build` to import as `model import` or `collision import` does.
 //!
 //! Refused by name, with nothing written: an instance node of no record the export placed (a
 //! new object), a record the export placed with no node (a deleted one), a record placed by
 //! two nodes, a record moved in a parts layout, whose group's offset the export does not
-//! apply ([`super::groups`]), an edited collision file, and a client whose entry is not the one
-//! the scene was exported from.
+//! apply ([`super::groups`]), and a client whose entry is not the one the scene was exported from.
 
 use super::scene_meshes;
 use super::sidecar::{ClientEntry, DrawnFile, PlacedLayout, StageSidecar};
@@ -146,7 +145,12 @@ pub(super) fn import(
         match edited_file(args, folder, drawn) {
             Ok(None) => {}
             Ok(Some((file, copies))) => {
-                lines.push(format!("model\t{}\t{}\tedited", file.archive, file.entry));
+                let kind = if is_model_layer(&drawn.layer) {
+                    "model"
+                } else {
+                    "collision"
+                };
+                lines.push(format!("{kind}\t{}\t{}\tedited", file.archive, file.entry));
                 manifest.files.push(file);
                 written.extend(copies);
             }
@@ -382,8 +386,12 @@ fn client_entry(client: &Path, entry: &ClientEntry) -> Result<Vec<u8>, String> {
     }
 }
 
+fn is_model_layer(layer: &str) -> bool {
+    matches!(layer, "scenery" | "objects" | "shadow proxy")
+}
+
 /// `drawn`'s manifest file and the files the mod copies, where a file its export wrote in
-/// `folder` changed; an edited collision file refused.
+/// `folder` changed.
 fn edited_file(
     args: &ImportArgs,
     folder: &Path,
@@ -398,16 +406,18 @@ fn edited_file(
     if !edited {
         return Ok(None);
     }
-    if !matches!(drawn.layer.as_str(), "scenery" | "objects") {
-        return Err(format!(
-            "an edited {} file: a collision's boxes are not rebuilt, so a mod does not import \
-             one",
-            drawn.layer
-        ));
+    if !is_model_layer(&drawn.layer)
+        && !matches!(
+            drawn.layer.as_str(),
+            "scroll collision" | "effect collision" | "object collision"
+        )
+    {
+        return Err(format!("an edited {} file is not supported", drawn.layer));
     }
     let sidecar = format!("{}.ddon.json", drawn.name);
     let mut copies = Vec::new();
-    for file in drawn.written.keys().chain(std::iter::once(&sidecar)) {
+    let extra = is_model_layer(&drawn.layer).then_some(&sidecar);
+    for file in drawn.written.keys().chain(extra) {
         let bytes = std::fs::read(at.join(file)).map_err(|error| format!("{file}: {error}"))?;
         copies.push((args.out.join(&drawn.folder).join(file), bytes));
     }

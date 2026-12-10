@@ -1,10 +1,10 @@
 //! `stage import` over a fake client folder (`stage_client`), through the CLI's `run`: the
 //! fake stage exported, its scene edited, imported as a mod, and the mod built with `mod
 //! build` and checked with `mod check`. An unedited scene gives every layout back byte for
-//! byte and a mod of no file; a moved object changes its record alone; an edited scenery
-//! mesh builds and checks by its distance; a move in a stage whose group list sets `mIsParts`
-//! builds; a new, deleted or doubled object, an edited collision file, a move in a parts
-//! layout and a mesh edited in the scene document are each refused by name.
+//! byte and a mod of no file; a moved object changes its record alone; edited scenery and
+//! collision meshes build and check by their distance; a move in a stage whose group list sets
+//! `mIsParts` builds; a new, deleted or doubled object, a move in a parts layout and a mesh
+//! edited in the scene document are each refused by name.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -644,6 +644,39 @@ fn an_edited_scenery_mesh_builds_and_checks_by_its_distance() {
     );
 }
 
+#[test]
+fn an_edited_collision_mesh_builds_and_checks_by_its_distance() {
+    let stage = exported(Collision::Scroll);
+    let stem = COLLISION.rsplit('\\').next().expect("a stem");
+    let bin = stage
+        .scene
+        .parent()
+        .expect("a folder")
+        .join(COLLISION.replace('\\', "/"))
+        .join(format!("{stem}.bin"));
+    let mut bytes = std::fs::read(&bin).expect("the buffer reads");
+    let x = f32::from_le_bytes(bytes[0..4].try_into().expect("four bytes")) + 50.0;
+    bytes[0..4].copy_from_slice(&x.to_le_bytes());
+    std::fs::write(&bin, bytes).expect("the buffer writes");
+    let (result, lines) = stage.import();
+    assert!(result.is_ok(), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("collision\t") && line.ends_with("edited")),
+        "{lines:?}"
+    );
+    assert_eq!(stage.manifest_files().len(), 1);
+    let (_, checked) = stage.build_and_check();
+    assert!(
+        checked
+            .iter()
+            .any(|line| line.starts_with("collision\t")
+                && line.contains("largest position distance")),
+        "{checked:?}"
+    );
+}
+
 /// An edit `stage import` refuses.
 #[derive(Clone, Copy, Debug)]
 enum Refused {
@@ -653,8 +686,6 @@ enum Refused {
     Deleted,
     /// The second place's node naming the first's record.
     Doubled,
-    /// The scroll collision's buffer changed.
-    Collision,
     /// The first place moved in a parts layout.
     UnderGroupOffset,
     /// The scenery's first position moved in a buffer of the scene's own.
@@ -671,7 +702,6 @@ enum Refused {
     Refused::Doubled,
     "record 10 of scr\\st0007\\etc\\st0007_s00: placed by two nodes"
 )]
-#[case::an_edited_collision(Refused::Collision, "an edited scroll collision file")]
 #[case::a_move_under_a_group_offset(
     Refused::UnderGroupOffset,
     "records 10 (mPosition) moved under a group offset the export did not apply: a parts layout"
@@ -708,18 +738,6 @@ fn an_edit_a_mod_cannot_carry_is_refused_by_name(#[case] edit: Refused, #[case] 
         Refused::Doubled => {
             let second = node_at(&scene, PLACES[1].name);
             scene["nodes"][second]["extras"]["id"] = json!(10);
-        }
-        Refused::Collision => {
-            let stem = COLLISION.rsplit('\\').next().expect("a stem");
-            let bin = stage
-                .scene
-                .parent()
-                .expect("a folder")
-                .join(COLLISION.replace('\\', "/"))
-                .join(format!("{stem}.bin"));
-            let mut bytes = std::fs::read(&bin).expect("the buffer reads");
-            bytes[0] ^= 0x40;
-            std::fs::write(&bin, bytes).expect("the buffer writes");
         }
         Refused::UnderGroupOffset => {
             let moved = Mat4::from_translation(Vec3::X * 25.0) * stage_place(&PLACES[0]);
