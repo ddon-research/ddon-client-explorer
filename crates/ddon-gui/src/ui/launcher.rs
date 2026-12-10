@@ -3,11 +3,15 @@
 
 use super::{Explorer, Pane, Request};
 use crate::edit::{IoNotice, key_of_selected};
-use crate::export_io::{self, ModelContainer, ShaderFormat, SoundFormat};
+use crate::export_io::{
+    self, Coverage, ModelContainer, ModelStatusPreset, ShaderFormat, SoundFormat,
+};
+use crate::handlers::View2dExtra;
 use crate::palette::{
     self, Action, ExportAction, FileShown, ImportAction, Item, Line, Searched, Selection,
     StageShown,
 };
+use crate::pick::{self, Choices};
 use crate::state::{Asked, State};
 use ddon_export::document::TextForm;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
@@ -153,6 +157,35 @@ impl Explorer {
             {
                 self.run(Item::Action(action), ui.ctx());
             }
+        }
+    }
+
+    pub(super) fn edit_shortcuts(&mut self, ui: &Ui) {
+        if self.palette.is_some()
+            || self.show_shortcuts_help
+            || self.state.edits.pending_replace.is_some()
+        {
+            return;
+        }
+        let save = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+        if ui.input_mut(|i| i.consume_shortcut(&save)) {
+            if self.state.edits.draft.is_some() {
+                let _ = self.state.apply_draft();
+            } else if self.state.edits.stack.dirty_count() > 0 {
+                self.finish_mod_action(self.state.prepare_save_mod().map(Request::SaveMod));
+            }
+            return;
+        }
+        if ui.ctx().text_edit_focused() {
+            return;
+        }
+        let undo = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
+        let redo_y = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
+        let redo_z = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+        if ui.input_mut(|i| i.consume_shortcut(&redo_z) || i.consume_shortcut(&redo_y)) {
+            self.state.redo_edit();
+        } else if ui.input_mut(|i| i.consume_shortcut(&undo)) {
+            self.state.undo_edit();
         }
     }
 
@@ -313,8 +346,18 @@ impl Explorer {
                     ctx.copy_text(line);
                 }
             }
-            Action::Export(export) => run_export(&mut self.state, &mut self.request, export),
-            Action::Import(import) => run_import(&mut self.state, &mut self.request, import),
+            Action::Export(export) => run_export(
+                &mut self.state,
+                &mut self.request,
+                &self.handlers.view2d_extra,
+                export,
+            ),
+            Action::Import(import) => run_import(
+                &mut self.state,
+                &mut self.request,
+                &self.handlers.view2d_extra,
+                import,
+            ),
         }
     }
 
@@ -348,7 +391,12 @@ impl Explorer {
             });
         }
         if let Some(action) = run {
-            dispatch_io_action(&mut self.state, &mut self.request, action);
+            dispatch_io_action(
+                &mut self.state,
+                &mut self.request,
+                &self.handlers.view2d_extra,
+                action,
+            );
         }
     }
 
@@ -361,10 +409,15 @@ impl Explorer {
 
 /// Dispatches an export or import [`Action`] directly against `state`, storing any resulting
 /// [`Request`] or recording an [`IoNotice`] error banner on failure.
-pub(super) fn dispatch_io_action(state: &mut State, request: &mut Option<Request>, action: Action) {
+pub(super) fn dispatch_io_action(
+    state: &mut State,
+    request: &mut Option<Request>,
+    extra: &View2dExtra,
+    action: Action,
+) {
     match action {
-        Action::Export(export) => run_export(state, request, export),
-        Action::Import(import) => run_import(state, request, import),
+        Action::Export(export) => run_export(state, request, extra, export),
+        Action::Import(import) => run_import(state, request, extra, import),
         _ => {}
     }
 }
@@ -464,7 +517,13 @@ fn class_context_items(class: &str) -> &'static [(&'static str, Action)] {
     }
 }
 
-fn run_export(state: &mut State, request: &mut Option<Request>, action: ExportAction) {
+fn run_export(
+    state: &mut State,
+    request: &mut Option<Request>,
+    extra: &View2dExtra,
+    action: ExportAction,
+) {
+    let coverage = selected_coverage(state, extra);
     let result = match action {
         ExportAction::Raw => state
             .selected
@@ -473,10 +532,10 @@ fn run_export(state: &mut State, request: &mut Option<Request>, action: ExportAc
             .and_then(export_io::export_raw),
         ExportAction::Json => export_io::export_document(state, TextForm::Json),
         ExportAction::Yaml => export_io::export_document(state, TextForm::Yaml),
-        ExportAction::TexturePng => export_io::export_texture_png(state),
+        ExportAction::TexturePng => export_io::export_texture_png_with(state, coverage),
         ExportAction::TextureDds => export_io::export_texture_dds(state),
         ExportAction::FontBmfont => export_io::export_font_bmfont(state),
-        ExportAction::ScreenPng => export_io::export_screen_png(state),
+        ExportAction::ScreenPng => export_io::export_screen_png_with(state, extra),
         ExportAction::ModelGltf => export_io::export_active_3d(state, ModelContainer::Gltf),
         ExportAction::ModelGlb => export_io::export_active_3d(state, ModelContainer::Glb),
         ExportAction::Screenshot3d => active_3d_screenshot(state),
@@ -535,7 +594,12 @@ fn active_3d_screenshot(state: &State) -> Result<export_io::ExportPayload, Strin
     Err("no 3D mesh is loaded yet".to_owned())
 }
 
-fn run_import(state: &mut State, request: &mut Option<Request>, action: ImportAction) {
+fn run_import(
+    state: &mut State,
+    request: &mut Option<Request>,
+    extra: &View2dExtra,
+    action: ImportAction,
+) {
     if action == ImportAction::Document {
         if let Some(selected) = &state.selected {
             *request = Some(Request::ImportEditFile {
@@ -550,9 +614,10 @@ fn run_import(state: &mut State, request: &mut Option<Request>, action: ImportAc
         }
         return;
     }
+    let coverage = selected_coverage(state, extra);
     let result = match action {
         ImportAction::Document => unreachable_document(),
-        ImportAction::Texture => export_io::prepare_texture_import(state),
+        ImportAction::Texture => export_io::prepare_texture_import_with(state, coverage),
         ImportAction::FontBmfont => export_io::prepare_font_import(state),
         ImportAction::ModelGltf => export_io::prepare_model_import(state),
         ImportAction::CollisionGltf => export_io::prepare_collision_import(state),
@@ -573,10 +638,25 @@ fn unreachable_document() -> Result<export_io::ImportRequest, String> {
     Err("document import uses ImportEditFile".to_owned())
 }
 
+fn selected_coverage(state: &State, extra: &View2dExtra) -> Coverage {
+    let matches_selection = state.selected.as_ref().is_some_and(|sel| {
+        extra
+            .key
+            .as_ref()
+            .is_none_or(|key| *key == crate::handlers::SelectionKey::of(sel))
+    });
+    if matches_selection {
+        extra.texture_coverage
+    } else {
+        Coverage::Colour
+    }
+}
+
 /// Applies a resource tree right-click context action, selecting the entry first when needed.
 pub(super) fn apply_tree_context(
     state: &mut State,
     request: &mut Option<Request>,
+    extra: &View2dExtra,
     context_act: Option<(usize, Action)>,
 ) {
     let Some((entry, action)) = context_act else {
@@ -590,7 +670,7 @@ pub(super) fn apply_tree_context(
         state.select(entry);
         state.receive();
     }
-    dispatch_io_action(state, request, action);
+    dispatch_io_action(state, request, extra, action);
 }
 
 /// Export/import and screenshot toolbar rendered inside the 3D viewport tab.
@@ -622,6 +702,23 @@ pub(crate) fn export_bar_3d(
         if is_collision_file && ui.button("Import glTF / GLB...").clicked() {
             action = Some(Action::Import(ImportAction::CollisionGltf));
         }
+        if is_model_file {
+            let status_choices = Choices::new(
+                ModelStatusPreset::ALL
+                    .iter()
+                    .map(|preset| preset.label().to_owned())
+                    .collect(),
+            );
+            if let Some(at) = pick::combo(
+                ui,
+                "Material status",
+                state.model_status.label(),
+                &status_choices,
+            ) && let Some(&preset) = ModelStatusPreset::ALL.get(at)
+            {
+                state.model_status = preset;
+            }
+        }
         if ui
             .add_enabled(
                 orbit.is_some(),
@@ -633,7 +730,7 @@ pub(crate) fn export_bar_3d(
         }
     });
     if let Some(action) = action {
-        dispatch_io_action(state, request, action);
+        dispatch_io_action(state, request, &View2dExtra::default(), action);
     } else if screenshot && let Some(orbit) = orbit {
         let ppp = ui.ctx().pixels_per_point();
         let (width, height) = viewport_pixels(size, ppp);

@@ -138,6 +138,7 @@ fn texture_png_dds_export_and_import_stages_edit() {
                 key,
                 layout,
                 original,
+                coverage: _,
             } => (key, layout, original),
             other => {
                 assert!(matches!(other, ImportRequest::Texture { .. }));

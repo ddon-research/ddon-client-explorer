@@ -7,7 +7,7 @@ use crate::export_io::{ExportPayload, ImportRequest};
 use crate::handlers::{self, HandlerState};
 use crate::objects_view;
 use crate::pick;
-use crate::state::{Opening, Repaint, Spawn, State, Translating};
+use crate::state::{Flat, Opening, Repaint, Spawn, State, Translating};
 use crate::tabs;
 use crate::tree::Row;
 use crate::ux::{
@@ -130,6 +130,8 @@ pub struct Explorer {
     tabs_for: Option<String>,
     /// The stage the 3D tab shows, by its number, as of the last frame.
     stage_drawn: Option<u32>,
+    /// The chosen map when the 2D tab is showing `Flat::Map`, as of the last frame.
+    map_drawn: Option<Option<usize>>,
     /// Whether the Tree's Search field takes the cursor in the next frame.
     find_path: bool,
     /// Whether the keyboard shortcuts cheat sheet window is open.
@@ -180,6 +182,7 @@ impl Explorer {
             drawing: Drawing::default(),
             tabs_for: None,
             stage_drawn: None,
+            map_drawn: None,
             find_path: false,
             show_shortcuts_help: false,
             search_debounce: Debounce::new(DEFAULT_DEBOUNCE_SECS),
@@ -323,6 +326,8 @@ impl Explorer {
     fn sync_tabs(&mut self) {
         let class_key: Option<&str> = if self.state.game.stage_shown().is_some() {
             Some("rModel")
+        } else if self.state.game.flat == Flat::Map {
+            Some("rTexture")
         } else {
             self.state.selected.as_ref().map(|s| s.entry.class)
         };
@@ -338,6 +343,14 @@ impl Explorer {
             let _ = self.dock.set_active_tab(found);
         }
         self.stage_drawn = stage;
+        let map = (self.state.game.flat == Flat::Map).then_some(self.state.game.chosen);
+        if map.is_some()
+            && map != self.map_drawn
+            && let Some(found) = self.dock.find_tab(&Pane::Picture)
+        {
+            let _ = self.dock.set_active_tab(found);
+        }
+        self.map_drawn = map;
     }
 
     fn top_bar(&mut self, ui: &mut Ui) {
@@ -417,7 +430,7 @@ impl Explorer {
         });
     }
 
-    fn finish_mod_action(&mut self, result: Result<Request, Vec<String>>) {
+    pub(super) fn finish_mod_action(&mut self, result: Result<Request, Vec<String>>) {
         match result {
             Ok(req) => self.request = Some(req),
             Err(errors) => {
@@ -426,21 +439,6 @@ impl Explorer {
                     message: errors.join("; "),
                 });
             }
-        }
-    }
-
-    fn edit_shortcuts(&mut self, ui: &Ui) {
-        if self.palette.is_some() || ui.ctx().text_edit_focused() {
-            return;
-        }
-        let undo = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Z);
-        let redo_y = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Y);
-        let redo_z =
-            egui::KeyboardShortcut::new(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::Z);
-        if ui.input_mut(|i| i.consume_shortcut(&redo_z) || i.consume_shortcut(&redo_y)) {
-            self.state.redo_edit();
-        } else if ui.input_mut(|i| i.consume_shortcut(&undo)) {
-            self.state.undo_edit();
         }
     }
 
@@ -654,7 +652,12 @@ impl Viewer<'_> {
         if let Some(entry) = chosen {
             self.state.select(entry);
         }
-        launcher::apply_tree_context(self.state, self.request, context_act);
+        launcher::apply_tree_context(
+            self.state,
+            self.request,
+            &self.handlers.view2d_extra,
+            context_act,
+        );
     }
 
     /// The four filters; whether one changed immediately. Search edits are debounced via

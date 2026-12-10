@@ -5,6 +5,7 @@ use ddon_client::{BuildNumber, ClientBuild, Platform};
 use ddon_export::stage::Layer;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
@@ -324,7 +325,83 @@ pub fn active_jobs(state: &State, catalogue_loading: bool) -> Vec<JobProgress> {
             ));
         }
     }
+    if state.is_rastering_screen() {
+        jobs.push(JobProgress::new("Rastering screen", 0, 1));
+    }
     jobs
+}
+
+/// Single-slot background task runner that cancels superseded requests and delivers the latest
+/// completed result without stalling the UI thread.
+pub struct AsyncJob<K, V> {
+    in_flight: Option<(K, CancelToken)>,
+    completed: Option<(K, V)>,
+    sender: Sender<(K, V)>,
+    receiver: Receiver<(K, V)>,
+}
+
+impl<K, V> Default for AsyncJob<K, V> {
+    fn default() -> Self {
+        let (sender, receiver) = channel();
+        Self {
+            in_flight: None,
+            completed: None,
+            sender,
+            receiver,
+        }
+    }
+}
+
+impl<K: Clone + PartialEq, V> AsyncJob<K, V> {
+    /// Drains any completed background results from the worker channel.
+    pub fn poll(&mut self) {
+        while let Ok((key, value)) = self.receiver.try_recv() {
+            if self
+                .in_flight
+                .as_ref()
+                .is_some_and(|(active, _)| active == &key)
+            {
+                self.in_flight = None;
+            }
+            self.completed = Some((key, value));
+        }
+    }
+
+    /// Cancels any pending background request without discarding already completed results.
+    pub fn cancel(&mut self) {
+        if let Some((_, token)) = self.in_flight.take() {
+            token.cancel();
+        }
+    }
+
+    /// Returns the cached result for `key`, or spawns a cancellable background request via
+    /// `spawn` and returns `None` until the worker finishes (or immediately if `spawn` runs
+    /// synchronously).
+    pub fn get_or_spawn(
+        &mut self,
+        key: K,
+        spawn: impl FnOnce(CancelToken, Sender<(K, V)>),
+    ) -> Option<&V> {
+        self.poll();
+        if self.completed.as_ref().is_some_and(|(k, _)| k == &key) {
+            return self.completed.as_ref().map(|(_, v)| v);
+        }
+        let already_running = self
+            .in_flight
+            .as_ref()
+            .is_some_and(|(k, token)| k == &key && !token.is_cancelled());
+        if !already_running {
+            self.cancel();
+            let token = CancelToken::new();
+            self.in_flight = Some((key.clone(), token.clone()));
+            spawn(token, self.sender.clone());
+            self.poll();
+        }
+        self.completed
+            .as_ref()
+            .filter(|(k, _)| k == &key)
+            .map(|(_, v)| v)
+    }
 }
 
 /// Parses a user-entered build name into a [`ClientBuild`]: recognizes an 8-digit build

@@ -65,6 +65,26 @@ impl ShortcutsHelp {
             description: "Switch to pane",
         },
         ShortcutEntry {
+            group: "Navigation",
+            keys: "Alt+T / Alt+I / Alt+C",
+            description: "Switch to Table, Inspector, or Changes pane",
+        },
+        ShortcutEntry {
+            group: "Editing",
+            keys: "Ctrl+Z",
+            description: "Undo staged edit",
+        },
+        ShortcutEntry {
+            group: "Editing",
+            keys: "Ctrl+Y / Ctrl+Shift+Z",
+            description: "Redo staged edit",
+        },
+        ShortcutEntry {
+            group: "Editing",
+            keys: "Ctrl+S",
+            description: "Apply draft edit or save mod",
+        },
+        ShortcutEntry {
             group: "Tree",
             keys: "Up / Down",
             description: "Move tree cursor",

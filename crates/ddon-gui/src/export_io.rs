@@ -9,16 +9,21 @@ mod import;
 mod scene;
 
 pub use import::{
-    FontImportContext, ImportRequest, StagedImport, import_collision_files, import_font_files,
-    import_model_files, import_sound_bytes, import_texture_bytes, prepare_collision_import,
-    prepare_font_import, prepare_model_import, prepare_sound_import, prepare_texture_import,
+    FontImportContext, ImportRequest, StagedImport, TextureLayer, import_collision_files,
+    import_font_files, import_model_files, import_sound_bytes, import_texture_bytes,
+    import_texture_layers, prepare_collision_import, prepare_font_import, prepare_model_import,
+    prepare_sound_import, prepare_texture_import, prepare_texture_import_with, texture_layer_index,
+    texture_layer_names,
 };
 pub use scene::{
-    ModelContainer, export_active_3d, export_collision, export_enemy, export_model, export_npc,
-    export_stage, render_screenshot_png, screenshot_3d,
+    ModelContainer, ModelStatusPreset, export_active_3d, export_collision, export_enemy,
+    export_enemy_with_erosion, export_model, export_model_with_status, export_npc, export_stage,
+    render_screenshot_png, screenshot_3d,
 };
 
 use crate::content::{Records, Selected};
+use crate::handlers::{SelectionKey, View2dExtra};
+use crate::picture::Picture;
 use crate::sound::{self, Clip};
 use crate::state::{Asked, LOOSE, State};
 use ddon_client::Layout;
@@ -35,11 +40,19 @@ use ddon_client::texture::Texture;
 use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use ddon_export::font::{self, browser as browser_font};
 use ddon_export::sound::{self as audio, Pcm};
-use ddon_export::texture::{self, Coverage};
+pub use ddon_export::texture::Coverage;
+use ddon_export::texture::{self, PixelHash};
 use ddon_render::{Scene, Shot};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::sync::Arc;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PngPixelSidecar {
+    pixels_sha256: PixelHash,
+}
 
 /// Output container format for audio exports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,9 +219,15 @@ pub fn export_document(state: &State, form: TextForm) -> Result<ExportPayload, S
     })
 }
 
-/// Exports the selected `rTexture` at the active mip level as PNG (single file for one layer,
-/// folder for array/cube textures).
+/// Exports the selected `rTexture` at the active mip level as PNG (single file with
+/// `<png>.json` sidecar for one layer, folder for array/cube textures) using [`Coverage::Colour`].
 pub fn export_texture_png(state: &State) -> Result<ExportPayload, String> {
+    export_texture_png_with(state, Coverage::Colour)
+}
+
+/// Exports the selected `rTexture` at the active mip level as PNG using `coverage`, writing a
+/// `<png>.json` pixel-hash sidecar beside each PNG.
+pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<ExportPayload, String> {
     let selected = selected_record(state)?;
     if selected.entry.class != "rTexture" {
         return Err(format!(
@@ -220,30 +239,43 @@ pub fn export_texture_png(state: &State) -> Result<ExportPayload, String> {
     let layout = state.client_build().layout();
     let tex = Texture::read(bytes, layout).map_err(|error| error.to_string())?;
     let mip = state.view.level;
-    let pngs =
-        texture::to_png(&tex, layout, mip, Coverage::Colour).map_err(|error| error.to_string())?;
+    let image = texture::image_of(&tex).map_err(|error| error.to_string())?;
+    let (_, images) = texture::Pixels::decode_mip(image, layout, mip, coverage)
+        .map_err(|error| error.to_string())?;
     let stem = stem_of(&selected.entry.path);
     let mip_suffix = if mip == 0 {
         String::new()
     } else {
         format!("_mip{mip}")
     };
-    if pngs.len() == 1 {
-        if let Some(bytes) = pngs.into_iter().next() {
+    if images.len() == 1 {
+        if let Some(rgba) = images.into_iter().next() {
+            let png_name = format!("{stem}{mip_suffix}.png");
+            let png_bytes = texture::encode_png(&rgba)?;
+            let sidecar_bytes = serde_json::to_vec(&PngPixelSidecar {
+                pixels_sha256: PixelHash::of(&rgba),
+            })
+            .map_err(|error| error.to_string())?;
             return Ok(ExportPayload::SingleFile {
                 title: "Export Texture PNG".to_owned(),
-                default_name: format!("{stem}{mip_suffix}.png"),
+                default_name: png_name.clone(),
                 filter_name: "PNG Image (*.png)".to_owned(),
                 extensions: vec!["png".to_owned()],
-                bytes,
-                sidecars: BTreeMap::new(),
+                bytes: png_bytes,
+                sidecars: BTreeMap::from([(format!("{png_name}.json"), sidecar_bytes)]),
             });
         }
         return Err("texture mip produced no PNG layers".to_owned());
     }
     let mut files = BTreeMap::new();
-    for (layer, bytes) in pngs.into_iter().enumerate() {
-        files.insert(format!("{stem}{mip_suffix}_{layer}.png"), bytes);
+    for (layer, rgba) in images.into_iter().enumerate() {
+        let png_name = format!("{stem}{mip_suffix}_{layer}.png");
+        let sidecar_bytes = serde_json::to_vec(&PngPixelSidecar {
+            pixels_sha256: PixelHash::of(&rgba),
+        })
+        .map_err(|error| error.to_string())?;
+        files.insert(format!("{png_name}.json"), sidecar_bytes);
+        files.insert(png_name, texture::encode_png(&rgba)?);
     }
     Ok(ExportPayload::Folder {
         title: "Export Texture PNG Layers".to_owned(),
@@ -319,8 +351,15 @@ pub fn export_font_bmfont(state: &State) -> Result<ExportPayload, String> {
     })
 }
 
-/// Exports the active frame of the selected `rGUI` screen as a PNG image.
+/// Exports the active frame of the selected `rGUI` screen as a PNG image using default view
+/// settings.
 pub fn export_screen_png(state: &State) -> Result<ExportPayload, String> {
+    export_screen_png_with(state, &View2dExtra::default())
+}
+
+/// Exports the active frame of the selected `rGUI` screen as a PNG image, respecting the active
+/// custom `Sequence`, `Language`, and hidden `GUI Nodes` state in `extra`.
+pub fn export_screen_png_with(state: &State, extra: &View2dExtra) -> Result<ExportPayload, String> {
     let selected = selected_record(state)?;
     if selected.entry.class != "rGUI" {
         return Err(format!(
@@ -328,20 +367,52 @@ pub fn export_screen_png(state: &State) -> Result<ExportPayload, String> {
             selected.entry.class
         ));
     }
-    let frame = state.view.level;
-    let rgba = if let Some((level, Ok(images))) = &state.images
+    let matches_selection = extra
+        .key
+        .as_ref()
+        .is_none_or(|key| *key == SelectionKey::of(selected));
+    let (sequence, hidden, language) = if matches_selection {
+        (
+            extra.gui_sequence.as_str(),
+            extra.gui_hidden.iter().cloned().collect::<Vec<_>>(),
+            extra.gui_language.as_deref(),
+        )
+    } else {
+        ("DEFAULT", Vec::new(), None)
+    };
+    let loaded_screen = match &state.picture {
+        Some(Some(Ok(pic))) => match pic.as_ref() {
+            Picture::Screen(screen) => Some(screen.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let screen = match loaded_screen {
+        Some(screen) => screen,
+        None => {
+            let records = open_records(state)?;
+            let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
+            match crate::screen2d::screen(selected, bytes, records)? {
+                Picture::Screen(screen) => screen,
+                _ => return Err("rGUI did not decode to a screen".to_owned()),
+            }
+        }
+    };
+    let max_frames = screen
+        .sequences
+        .iter()
+        .find(|(name, _)| name == sequence)
+        .map_or(0, |(_, count)| *count);
+    let frame = state.view.level.min(max_frames);
+    let is_default = sequence == screen.layered.format && hidden.is_empty() && language.is_none();
+    let rgba = if is_default
+        && let Some((level, Ok(images))) = &state.images
         && *level == frame
         && let Some(image) = images.get(state.view.layer)
     {
         image.clone()
     } else {
-        let records = open_records(state)?;
-        let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
-        let pic = crate::screen2d::screen(selected, bytes, records)?;
-        pic.images(frame)?
-            .into_iter()
-            .next()
-            .ok_or_else(|| format!("screen frame {frame} produced no image"))?
+        (screen.render)(sequence, frame, &hidden, language)?
     };
     let png = texture::encode_rgba_png(rgba.width, rgba.height, rgba.pixels)?;
     let stem = stem_of(&selected.entry.path);

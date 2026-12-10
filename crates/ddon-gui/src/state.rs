@@ -29,6 +29,7 @@ use ddon_client::index::ClientBuild;
 use ddon_render::Look;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// Where a loose file's selection says it is held, in place of an archive's name.
@@ -130,8 +131,8 @@ enum CatalogueLoad {
 
 /// What the window holds, apart from its docking.
 pub struct State {
-    spawn: Spawn,
-    repaint: Repaint,
+    pub(super) spawn: Spawn,
+    pub(super) repaint: Repaint,
     cipher: Arc<Cipher>,
     sender: Sender<Message>,
     receiver: Receiver<Message>,
@@ -150,7 +151,8 @@ pub struct State {
     /// Whether a rescan runs.
     pub rescanning: bool,
     catalogue_load: CatalogueLoad,
-    client_cancel: CancelToken,
+    pub(super) client_cancel: CancelToken,
+    pub(super) screen_rastering: Arc<AtomicUsize>,
     /// The client's build as the status bar names it.
     pub build: BuildShown,
     client_build: ClientBuild,
@@ -192,6 +194,8 @@ pub struct State {
     pub look: Look,
     /// Active material variant index (`KHR_materials_variants`) in the 3D view (`None` = default).
     pub material_variant: Option<usize>,
+    /// Material status preset (`cDDMaterialCtrl`) applied on `rModel` glTF/GLB export.
+    pub model_status: crate::export_io::ModelStatusPreset,
     /// The selected record's sounds for the sound tab.
     pub sounds: Asked<Vec<Clip>>,
     /// The sound tab's player.
@@ -239,6 +243,7 @@ impl State {
             rescanning: false,
             catalogue_load: CatalogueLoad::Idle,
             client_cancel: CancelToken::new(),
+            screen_rastering: Arc::new(AtomicUsize::new(0)),
             build: BuildShown::Absent(String::new()),
             client_build: ClientBuild {
                 platform: Platform::Pc,
@@ -265,6 +270,7 @@ impl State {
             orbit: None,
             look: crate::ux::Look3dSettings::default().to_look(),
             material_variant: None,
+            model_status: crate::export_io::ModelStatusPreset::Own,
             sounds: Asked::No,
             player: Player::default(),
             translating: Translating::None,
@@ -314,6 +320,7 @@ impl State {
     pub fn cancel_jobs(&mut self) {
         self.client_cancel.cancel();
         self.client_cancel = CancelToken::new();
+        self.screen_rastering = Arc::new(AtomicUsize::new(0));
         self.rescanning = false;
         self.catalogue_load = CatalogueLoad::Idle;
     }
@@ -360,6 +367,7 @@ impl State {
     pub fn open(&mut self, client: Client) {
         self.client_cancel.cancel();
         self.client_cancel = CancelToken::new();
+        self.screen_rastering = Arc::new(AtomicUsize::new(0));
         self.generation += 1;
         let generation = self.generation;
         self.opening = Opening::Indexing(client.name.clone());
@@ -592,6 +600,7 @@ impl State {
         self.mesh = Asked::No;
         self.orbit = None;
         self.material_variant = None;
+        self.model_status = crate::export_io::ModelStatusPreset::Own;
         self.sounds = Asked::No;
         self.player.choose(0);
         self.view_state.clear_selection();

@@ -17,7 +17,8 @@ fn dispatch_import(request: ImportRequest, opener: &Opener) {
             key,
             layout,
             original,
-        } => import_texture(key, layout, &original, opener),
+            coverage,
+        } => import_texture(key, layout, &original, coverage, opener),
         ImportRequest::Font(ctx) => {
             let Some(path) = pick(
                 "Import BMFont Descriptor",
@@ -75,19 +76,83 @@ fn pick(title: &str, filter: &str, exts: &[&str]) -> Option<std::path::PathBuf> 
         .pick_file()
 }
 
-fn import_texture(key: EditKey, layout: ddon_client::Layout, original: &[u8], opener: &Opener) {
-    let Some(path) = pick(
-        "Import PNG or DDS Texture",
-        "Texture Images",
-        &["png", "dds"],
-    ) else {
+fn import_texture(
+    key: EditKey,
+    layout: ddon_client::Layout,
+    original: &[u8],
+    coverage: export_io::Coverage,
+    opener: &Opener,
+) {
+    let Some(mut paths) = rfd::FileDialog::new()
+        .set_title("Import PNG or DDS Texture")
+        .add_filter("Texture Images", &["png", "dds"])
+        .pick_files()
+    else {
         return;
     };
-    let name = super::file_name_of(&path);
-    let result = std::fs::read(&path)
-        .map_err(|e| format!("{}: {e}", path.display()))
-        .and_then(|bytes| export_io::import_texture_bytes(key, layout, original, &name, &bytes));
+    if paths.is_empty() {
+        return;
+    }
+    if paths.len() == 1 {
+        let first = &paths[0];
+        let first_name = super::file_name_of(first);
+        if let Ok(like) =
+            <ddon_client::texture::Texture as ddon_client::core::Resource>::read(original, layout)
+            && let Some(image) = like.image()
+            && let Some(names) =
+                export_io::texture_layer_names(&first_name, usize::from(image.header.array_count))
+            && let Some(dir) = first.parent()
+        {
+            let siblings: Vec<std::path::PathBuf> = names.iter().map(|n| dir.join(n)).collect();
+            if siblings.iter().all(|p| p.is_file()) {
+                paths = siblings;
+            }
+        }
+    } else if paths
+        .iter()
+        .all(|p| export_io::texture_layer_index(&super::file_name_of(p)).is_some())
+    {
+        paths.sort_by_key(|p| export_io::texture_layer_index(&super::file_name_of(p)));
+    }
+    let name = super::file_name_of(&paths[0]);
+    let result = read_texture_inputs(&paths).and_then(|inputs| {
+        let layers: Vec<export_io::TextureLayer<'_>> = inputs
+            .iter()
+            .map(|(bytes, sidecar)| export_io::TextureLayer {
+                bytes,
+                sidecar: sidecar.as_deref(),
+            })
+            .collect();
+        export_io::import_texture_layers(key, layout, original, &name, &layers, coverage)
+    });
     deliver_staged(result.map(|s| vec![s]), opener);
+}
+
+fn read_texture_inputs(
+    paths: &[std::path::PathBuf],
+) -> Result<Vec<(Vec<u8>, Option<Vec<u8>>)>, String> {
+    paths
+        .iter()
+        .map(|path| {
+            let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let is_png = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
+            let sidecar = if is_png {
+                let mut sidecar_name = path.as_os_str().to_owned();
+                sidecar_name.push(".json");
+                let sidecar_path = std::path::PathBuf::from(sidecar_name);
+                match std::fs::read(&sidecar_path) {
+                    Ok(json) => Some(json),
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(err) => return Err(format!("{}: {err}", sidecar_path.display())),
+                }
+            } else {
+                None
+            };
+            Ok((bytes, sidecar))
+        })
+        .collect()
 }
 
 fn import_sound(

@@ -6,16 +6,18 @@ use super::{Message, State};
 use crate::content::Records;
 use crate::model3d::Mesh;
 use crate::objects::{
-    self, Catalogue, Files, Kind, build_enemy_mesh, build_entry_mesh, build_npc_mesh,
+    self, Catalogue, Files, Kind, build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh,
 };
 use crate::orbit::Orbit;
 use crate::pick::Choices;
 use crate::stage_scene::{self, InstancedStage, Showing, StagePlan};
+use crate::ux::CancelToken;
 use ddon_client::Layout;
 use ddon_client::index::StageTree;
 use ddon_export::{enemy, npc, stage::Layer};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// Minimum interval between intermediate `stage_scene::combine` runs while shown layers are
@@ -157,6 +159,8 @@ pub struct Game {
     pub npc: Option<NpcPreview>,
     /// Selected spawn montage index when [`Kind::Enemy`] is chosen.
     pub enemy_montage: usize,
+    /// Selected erosion state (`Idle` or `Active`) when [`Kind::Enemy`] is chosen.
+    pub enemy_erosion: enemy::ErosionState,
     /// Linked `.mod` entries `(label, tree_entry)` when [`Kind::Equipment`] is chosen.
     pub equipment_models: Vec<(String, usize)>,
     /// Index into `equipment_models` currently previewed.
@@ -213,6 +217,40 @@ impl Game {
 }
 
 impl State {
+    /// Whether a background custom-screen raster job is currently queued or running.
+    pub fn is_rastering_screen(&self) -> bool {
+        !self.client_cancel.is_cancelled() && self.screen_rastering.load(Ordering::Acquire) > 0
+    }
+
+    /// Runs a cancellable custom-screen raster job off the UI thread, tracking active status and
+    /// requesting a repaint on completion when not cancelled.
+    pub(crate) fn spawn_screen_raster(
+        &self,
+        cancel: CancelToken,
+        job: impl FnOnce() + Send + 'static,
+    ) {
+        let client_cancel = self.client_cancel.clone();
+        let repaint = Arc::clone(&self.repaint);
+        let counter = Arc::clone(&self.screen_rastering);
+        counter.fetch_add(1, Ordering::AcqRel);
+        (self.spawn)(Box::new(move || {
+            struct CounterGuard(Arc<AtomicUsize>);
+            impl Drop for CounterGuard {
+                fn drop(&mut self) {
+                    self.0.fetch_sub(1, Ordering::AcqRel);
+                }
+            }
+            let _guard = CounterGuard(counter);
+            if client_cancel.is_cancelled() || cancel.is_cancelled() {
+                return;
+            }
+            job();
+            if !client_cancel.is_cancelled() && !cancel.is_cancelled() {
+                repaint();
+            }
+        }));
+    }
+
     /// Reads the client's game objects on a worker.
     pub(super) fn read_catalogue(&mut self) {
         let (Some(records), tree) = (self.records.clone(), Arc::clone(&self.tree)) else {
@@ -246,6 +284,7 @@ impl State {
         self.game.map_refused = None;
         self.game.npc = None;
         self.game.enemy_montage = 0;
+        self.game.enemy_erosion = enemy::ErosionState::Idle;
         self.game.equipment_models.clear();
         self.game.equipment_selected = 0;
         self.game.preview_kind = match object.kind {
@@ -393,7 +432,13 @@ impl State {
                         ),
                     );
                     let _ = sender.send(Message::StagePlanned(choice, Ok(Box::new(plan))));
-                    let mesh = build_enemy_mesh(&records, enemy_id, 0).map(Arc::new);
+                    let mesh = build_enemy_mesh_with_erosion(
+                        &records,
+                        enemy_id,
+                        0,
+                        enemy::ErosionState::Idle,
+                    )
+                    .map(Arc::new);
                     let _ = sender.send(Message::StageMesh(choice, mesh));
                 }
                 Err(why) => {
@@ -450,6 +495,7 @@ impl State {
             return;
         };
         self.game.enemy_montage = at;
+        let erosion = self.game.enemy_erosion;
         self.game.choice += 1;
         let choice = self.game.choice;
         self.game.stage_refused = None;
@@ -459,7 +505,37 @@ impl State {
         stage.camera_control = CameraControl::Auto;
         stage.combining = true;
         self.run(move |sender| {
-            let mesh = build_enemy_mesh(&records, enemy_id, montage).map(Arc::new);
+            let mesh =
+                build_enemy_mesh_with_erosion(&records, enemy_id, montage, erosion).map(Arc::new);
+            let _ = sender.send(Message::StageMesh(choice, mesh));
+        });
+    }
+
+    /// Switches the chosen enemy to `erosion` state and rebuilds its 3D preview.
+    pub fn select_enemy_erosion(&mut self, erosion: enemy::ErosionState) {
+        if self.game.enemy_erosion == erosion {
+            return;
+        }
+        self.game.enemy_erosion = erosion;
+        let Some(records) = self.records.clone() else {
+            return;
+        };
+        let Some(stage) = &mut self.game.stage else {
+            return;
+        };
+        let enemy_id = stage.plan.number;
+        let montage = u32::try_from(self.game.enemy_montage).unwrap_or(0);
+        self.game.choice += 1;
+        let choice = self.game.choice;
+        self.game.stage_refused = None;
+        self.game.viewing = Viewing::Stage;
+        stage.mesh = None;
+        stage.orbit = None;
+        stage.camera_control = CameraControl::Auto;
+        stage.combining = true;
+        self.run(move |sender| {
+            let mesh =
+                build_enemy_mesh_with_erosion(&records, enemy_id, montage, erosion).map(Arc::new);
             let _ = sender.send(Message::StageMesh(choice, mesh));
         });
     }

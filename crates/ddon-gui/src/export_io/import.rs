@@ -18,7 +18,8 @@ use ddon_export::collision::{self, ImportSource as CollisionImportSource, Kind a
 use ddon_export::font::{self, PageFiles, browser as browser_font};
 use ddon_export::model::{self, ImportSource, Sidecar};
 use ddon_export::sound::{self as audio, Imported};
-use ddon_export::texture::{self, Coverage, Picture, Pngs};
+use ddon_export::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs};
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -43,7 +44,8 @@ pub struct FontImportContext {
 /// Typed external-file import request handed to the composition root for native file picking.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ImportRequest {
-    /// Pick a `.png` or `.dds` file and compile it into the selected `rTexture`.
+    /// Pick a `.png` or `.dds` file (or multiple layer `.png` files) and compile into the
+    /// selected `rTexture`.
     Texture {
         /// Target entry key.
         key: EditKey,
@@ -51,6 +53,8 @@ pub enum ImportRequest {
         layout: Layout,
         /// Original `.tex` bytes used as the format template.
         original: Arc<Vec<u8>>,
+        /// Coverage channel convention (`Colour` or `Alpha`).
+        coverage: Coverage,
     },
     /// Pick a BMFont descriptor (`.fnt` or `.xml`) beside its `.ddon.json` sidecar and PNG
     /// pages, and compile back into `rGUIFont` or `rBrowserFont`.
@@ -104,8 +108,32 @@ pub struct StagedImport {
     pub bytes: Vec<u8>,
 }
 
-/// Builds an [`ImportRequest::Texture`] for the currently selected `rTexture`.
+/// One PNG layer (or single DDS file) and its optional `<png>.json` pixel-hash sidecar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextureLayer<'a> {
+    /// Encoded PNG or DDS bytes.
+    pub bytes: &'a [u8],
+    /// Optional `<png>.json` sidecar bytes (`{"pixels_sha256": "..."}`).
+    pub sidecar: Option<&'a [u8]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PngPixelSidecar {
+    pixels_sha256: PixelHash,
+}
+
+/// Builds an [`ImportRequest::Texture`] for the currently selected `rTexture` with
+/// [`Coverage::Colour`].
 pub fn prepare_texture_import(state: &State) -> Result<ImportRequest, String> {
+    prepare_texture_import_with(state, Coverage::Colour)
+}
+
+/// Builds an [`ImportRequest::Texture`] for the currently selected `rTexture` using `coverage`.
+pub fn prepare_texture_import_with(
+    state: &State,
+    coverage: Coverage,
+) -> Result<ImportRequest, String> {
     let selected = selected_record(state)?;
     if selected.entry.class != "rTexture" {
         return Err(format!(
@@ -118,6 +146,7 @@ pub fn prepare_texture_import(state: &State) -> Result<ImportRequest, String> {
         key: key_of_selected(selected),
         layout: state.client_build().layout(),
         original,
+        coverage,
     })
 }
 
@@ -129,34 +158,114 @@ pub fn import_texture_bytes(
     file_name: &str,
     source_bytes: &[u8],
 ) -> Result<StagedImport, String> {
+    let layer = [TextureLayer {
+        bytes: source_bytes,
+        sidecar: None,
+    }];
+    import_texture_layers(key, layout, original, file_name, &layer, Coverage::Colour)
+}
+
+/// Compiles one DDS or one-or-more PNG `layers` (with optional `<png>.json` pixel-hash
+/// sidecars and `coverage` convention) into an `rTexture` using `original` as template.
+/// Unchanged PNGs matching their recorded `pixels_sha256` return `original` byte-for-byte.
+pub fn import_texture_layers(
+    key: EditKey,
+    layout: Layout,
+    original: &[u8],
+    file_name: &str,
+    layers: &[TextureLayer<'_>],
+    coverage: Coverage,
+) -> Result<StagedImport, String> {
+    if layers.is_empty() {
+        return Err("no texture input files provided".to_owned());
+    }
     let like = Texture::read(original, layout).map_err(|error| error.to_string())?;
-    let is_dds = source_bytes.starts_with(&DDS_MAGIC)
-        || file_name
-            .rsplit('.')
-            .next()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("dds"));
+    let is_dds = layers.len() == 1
+        && (layers[0].bytes.starts_with(&DDS_MAGIC)
+            || file_name
+                .rsplit('.')
+                .next()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("dds")));
     let imported = if is_dds {
-        texture::import(Picture::Dds(source_bytes), &like, layout)
+        texture::import(Picture::Dds(layers[0].bytes), &like, layout)
     } else {
-        let files = [source_bytes.to_vec()];
+        if layers
+            .iter()
+            .any(|layer| layer.bytes.starts_with(&DDS_MAGIC))
+        {
+            return Err("DDS import expects a single DDS file".to_owned());
+        }
+        let recorded: Vec<Option<PixelHash>> = layers
+            .iter()
+            .map(|layer| {
+                layer
+                    .sidecar
+                    .map(|json| {
+                        serde_json::from_slice::<PngPixelSidecar>(json)
+                            .map(|sidecar| sidecar.pixels_sha256)
+                            .map_err(|error| format!("invalid PNG sidecar JSON: {error}"))
+                    })
+                    .transpose()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let files: Vec<Vec<u8>> = layers.iter().map(|layer| layer.bytes.to_vec()).collect();
         let pngs = Pngs {
             files: &files,
-            recorded: &[],
-            coverage: Coverage::Colour,
+            recorded: &recorded,
+            coverage,
         };
         texture::import(Picture::Png(pngs), &like, layout)
     }
     .map_err(|error| error.to_string())?;
-    let bytes = imported
-        .texture
-        .write(layout)
-        .map_err(|error| error.to_string())?;
+    let bytes = if imported.fidelity == Fidelity::Unchanged {
+        original.to_vec()
+    } else {
+        imported
+            .texture
+            .write(layout)
+            .map_err(|error| error.to_string())?
+    };
     Ok(StagedImport {
         key,
         class: "rTexture",
         label: format!("{file_name} -> .tex ({})", imported.fidelity),
         bytes,
     })
+}
+
+/// Derives sibling layer PNG file names (`<stem>_0.png`.. or `<stem>.0.png`..) when
+/// `first_file_name` names layer `0` of a `count`-layer texture.
+#[must_use]
+pub fn texture_layer_names(first_file_name: &str, count: usize) -> Option<Vec<String>> {
+    if count <= 1 {
+        return None;
+    }
+    let (stem, ext) = first_file_name.rsplit_once('.')?;
+    if !ext.eq_ignore_ascii_case("png") {
+        return None;
+    }
+    let (prefix, sep) = stem
+        .strip_suffix("_0")
+        .map(|prefix| (prefix, '_'))
+        .or_else(|| stem.strip_suffix(".0").map(|prefix| (prefix, '.')))?;
+    Some(
+        (0..count)
+            .map(|layer| format!("{prefix}{sep}{layer}.{ext}"))
+            .collect(),
+    )
+}
+
+/// Parses a trailing layer index from `<stem>_<N>.png` or `<stem>.<N>.png`.
+#[must_use]
+pub fn texture_layer_index(file_name: &str) -> Option<usize> {
+    let (stem, ext) = file_name.rsplit_once('.')?;
+    if !ext.eq_ignore_ascii_case("png") {
+        return None;
+    }
+    let (_, digits) = stem.rsplit_once(['_', '.'])?;
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| digits.parse().ok())
+        .flatten()
 }
 
 /// Builds an [`ImportRequest::Font`] for the currently selected `rGUIFont` or `rBrowserFont`.

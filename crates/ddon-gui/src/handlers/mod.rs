@@ -24,6 +24,7 @@ use ddon_client::dti::{ResPathId, type_id_of_class};
 use ddon_client::resolve::Origin;
 use ddon_export::document;
 use ddon_export::edit_ledger::{self, ClassLedger, Edit};
+use ddon_export::texture::Coverage;
 use eframe::egui::Ui;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -235,6 +236,8 @@ pub struct View2dExtra {
     pub gui_node_filter: String,
     /// Optional language short name (`"jpn"`, `"eng"`, ...) for `rGUI` loaded variants.
     pub gui_language: Option<String>,
+    /// Active coverage mode (`Colour` or `Alpha`) for `rTexture` PNG export and import.
+    pub texture_coverage: Coverage,
 }
 
 impl Default for View2dExtra {
@@ -248,6 +251,7 @@ impl Default for View2dExtra {
             gui_hidden: std::collections::BTreeSet::new(),
             gui_node_filter: String::new(),
             gui_language: None,
+            texture_coverage: Coverage::Colour,
         }
     }
 }
@@ -262,6 +266,7 @@ impl View2dExtra {
             "DEFAULT".clone_into(&mut self.gui_sequence);
             self.gui_hidden.clear();
             self.gui_node_filter.clear();
+            self.texture_coverage = Coverage::Colour;
         }
     }
 }

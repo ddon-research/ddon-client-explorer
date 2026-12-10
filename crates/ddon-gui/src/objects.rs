@@ -27,7 +27,7 @@ pub use files::{
     File, Files, ObjectLink, entry_of, files, npc_files, stage, stage_files_from_tree, stage_with,
     tree_files,
 };
-pub(crate) use preview_mesh::{build_enemy_mesh, build_entry_mesh, build_npc_mesh};
+pub(crate) use preview_mesh::{build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh};
 
 use crate::content::Records;
 use crate::field_map;

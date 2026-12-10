@@ -10,20 +10,25 @@ use crate::state::{LOOSE, State};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::deps::ResourceKey;
+use ddon_client::dti::extension_of;
 use ddon_client::model::ModelFile;
 use ddon_client::resolve::Origin;
 use ddon_client::shader::Effect;
 use ddon_export::collision::{self, ExportSource as CollisionSource};
-use ddon_export::enemy;
+use ddon_export::enemy::{self, ErosionState};
+use ddon_export::modding::validate::sha256_hex;
 use ddon_export::model::resolved::{self, Dependencies, Lookups};
-use ddon_export::model::{Applied, Container, Exported as ModelExported};
+use ddon_export::model::{
+    Container, ExportOptions, Exported as ModelExported, MaterialStatus, StatusPreset,
+};
 use ddon_export::npc;
-use ddon_export::scene::{self, Frame, Instance, Part, Placement};
+use ddon_export::scene::{Frame, Instance, Part, Placement};
 use ddon_export::sink::MemorySink;
 use ddon_export::stage::{self, Layer, LayoutRead};
 use ddon_export::texture;
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::{Look, Renderer, Scene, Shot, View};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -45,8 +50,89 @@ impl From<ModelContainer> for Container {
     }
 }
 
-/// Exports the selected `rModel` as glTF or GLB with its textures and `.ddon.json` sidecar.
+/// Runtime material status preset (`cDDMaterialCtrl`) for model glTF/GLB export.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ModelStatusPreset {
+    /// Keep each material's own constants (`MaterialOwn`).
+    #[default]
+    Own,
+    /// Active infection / erosion (`cShaderDataErosion`).
+    Erosion,
+    /// Petrification (`cShaderDataStone`).
+    Stone,
+    /// Freeze (`cShaderDataFreeze`).
+    Freeze,
+    /// Fire damage (`cShaderDataFireDamage`).
+    FireDamage,
+    /// Blood stain (`cShaderDataBloodStain`).
+    BloodStain,
+}
+
+impl ModelStatusPreset {
+    /// Every selectable preset in display order.
+    pub const ALL: [Self; 6] = [
+        Self::Own,
+        Self::Erosion,
+        Self::Stone,
+        Self::Freeze,
+        Self::FireDamage,
+        Self::BloodStain,
+    ];
+
+    /// Display label for the UI selector.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Own => "Own",
+            Self::Erosion => "Erosion",
+            Self::Stone => "Stone",
+            Self::Freeze => "Freeze",
+            Self::FireDamage => "FireDamage",
+            Self::BloodStain => "BloodStain",
+        }
+    }
+}
+
+impl From<ModelStatusPreset> for MaterialStatus {
+    fn from(preset: ModelStatusPreset) -> Self {
+        match preset {
+            ModelStatusPreset::Own => Self::MaterialOwn,
+            ModelStatusPreset::Erosion => Self::Preset {
+                preset: StatusPreset::Erosion,
+                intensity: 1.0,
+            },
+            ModelStatusPreset::Stone => Self::Preset {
+                preset: StatusPreset::Stone,
+                intensity: 1.0,
+            },
+            ModelStatusPreset::Freeze => Self::Preset {
+                preset: StatusPreset::Freeze,
+                intensity: 1.0,
+            },
+            ModelStatusPreset::FireDamage => Self::Preset {
+                preset: StatusPreset::FireDamage,
+                intensity: 1.0,
+            },
+            ModelStatusPreset::BloodStain => Self::Preset {
+                preset: StatusPreset::BloodStain,
+                intensity: 1.0,
+            },
+        }
+    }
+}
+
+/// Exports the selected `rModel` as glTF or GLB with its textures and `.ddon.json` sidecar,
+/// applying `state.model_status`.
 pub fn export_model(state: &State, container: ModelContainer) -> Result<ExportPayload, String> {
+    export_model_with_status(state, container, state.model_status.into())
+}
+
+/// Exports the selected `rModel` as glTF or GLB with its textures and `.ddon.json` sidecar,
+/// applying an explicit [`MaterialStatus`].
+pub fn export_model_with_status(
+    state: &State,
+    container: ModelContainer,
+    status: MaterialStatus,
+) -> Result<ExportPayload, String> {
     let selected = selected_record(state)?;
     if selected.entry.class != "rModel" {
         return Err(format!(
@@ -69,6 +155,7 @@ pub fn export_model(state: &State, container: ModelContainer) -> Result<ExportPa
         layout,
         container,
         &stem,
+        status,
     )?;
     let mut files = BTreeMap::new();
     collect_model_files(&exported, "", &stem, container.into(), &mut files)?;
@@ -127,7 +214,8 @@ pub fn export_collision(state: &State, container: ModelContainer) -> Result<Expo
     })
 }
 
-/// Exports the stage named by `stage_id` as an assembled glTF scene and its placed parts.
+/// Exports the stage named by `stage_id` as an assembled glTF scene, its `st<NNNN>.ddon-stage.json`
+/// sidecar, and its placed parts.
 pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, String> {
     let records = open_records(state)?;
     let effect = model3d::effect(records)?;
@@ -137,11 +225,29 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
     if let Some(archives) = &mut resolver.archives {
         archives.own = Some(&found.own);
     }
-    let layouts = |key: &ResourceKey| -> LayoutRead<()> {
-        let bytes = resolver.lookup(key).bytes?;
-        Ok((stage::records(&bytes)?, ()))
+    let layouts = |key: &ResourceKey| -> LayoutRead<Option<StageClientEntry>> {
+        let lookup = resolver.lookup(key);
+        let bytes = lookup.bytes?;
+        let entry = stage_client_entry(records, key, lookup.origin.as_ref(), &bytes);
+        Ok((stage::records(&bytes)?, entry))
     };
     let planned = stage::plan(&mut found.tree, &layouts);
+    let placed_layouts: Vec<StagePlacedLayout> = planned
+        .layouts
+        .into_iter()
+        .filter_map(|layout| {
+            Some(StagePlacedLayout {
+                file: layout.file,
+                entry: layout.held?,
+                placed: layout.placed,
+            })
+        })
+        .collect();
+    let parts_layouts: Vec<String> = placed_layouts
+        .iter()
+        .filter(|layout| layout.file.starts_with("scr\\pd\\"))
+        .map(|layout| layout.file.clone())
+        .collect();
     let mut files = BTreeMap::new();
     let mut assembled = Vec::new();
     for ((layer, key), drawn) in planned.drawn {
@@ -183,9 +289,30 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
     let rest = |joints: &[ddon_client::character_edit::pose::SkeletonJoint]| -> Vec<Mat4> {
         joints.iter().map(|joint| joint.local).collect()
     };
-    let document = scene::assemble_in(&parts, &rest, Some(frame))
+    let document = stage::assemble(&parts, &rest, frame)
         .map_err(|error| format!("{scene_name}: {}", error.0))?;
     files.insert(format!("{scene_name}.gltf"), document);
+    let drawn = assembled
+        .iter()
+        .filter_map(|part| {
+            Some(StageDrawnFile {
+                folder: part.folder.clone(),
+                name: part.name.clone(),
+                layer: part.layer.name().to_owned(),
+                entry: part.entry.clone()?,
+                written: part.hashes.clone(),
+            })
+        })
+        .collect();
+    let sidecar = StageSidecar {
+        stage: found.number,
+        layouts: placed_layouts,
+        parts_layouts,
+        drawn,
+    };
+    let sidecar_bytes = serde_json::to_vec_pretty(&sidecar)
+        .map_err(|error| format!("{scene_name} sidecar: {error}"))?;
+    files.insert(format!("{scene_name}.ddon-stage.json"), sidecar_bytes);
     Ok(ExportPayload::Folder {
         title: format!("Export Stage {scene_name} glTF"),
         files,
@@ -213,16 +340,21 @@ fn export_stage_part(
     };
     let path = match key {
         ResourceKey::Path { path, .. } | ResourceKey::File(path) => path.clone(),
+        ResourceKey::Id(id) => records
+            .id_path(*id, lookup.origin.as_ref())
+            .unwrap_or_else(|| key.to_string()),
         _ => key.to_string(),
     };
     let name = stem_of(&path);
     let folder = path.replace('\\', "/");
+    let entry = stage_client_entry(records, key, lookup.origin.as_ref(), &bytes);
     let own = match &lookup.origin {
         Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => {
             Some(archive.as_str())
         }
         _ => Some(stage_own),
     };
+    let mut hashes = BTreeMap::new();
     let document = if layer.is_model() {
         let Ok(exported) = export_resolved_model(
             &bytes,
@@ -233,10 +365,15 @@ fn export_stage_part(
             layout,
             ModelContainer::Gltf,
             &name,
+            MaterialStatus::MaterialOwn,
         ) else {
             return Ok(None);
         };
         collect_model_files(&exported, &folder, &name, Container::Gltf, files)?;
+        hashes.insert(format!("{name}.gltf"), sha256_hex(&exported.document));
+        if let Some(buffer) = &exported.buffer {
+            hashes.insert(format!("{name}.bin"), sha256_hex(buffer));
+        }
         exported.document
     } else {
         let kind = if layer == Layer::ObjectCollision {
@@ -254,8 +391,10 @@ fn export_stage_part(
         }) else {
             return Ok(None);
         };
+        hashes.insert(format!("{name}.gltf"), sha256_hex(&exported.document));
         files.insert(format!("{folder}/{name}.gltf"), exported.document.clone());
         if let Some(buf) = exported.buffer {
+            hashes.insert(format!("{name}.bin"), sha256_hex(&buf));
             files.insert(format!("{folder}/{name}.bin"), buf);
         }
         exported.document
@@ -266,6 +405,8 @@ fn export_stage_part(
         document,
         layer,
         instances,
+        entry,
+        hashes,
     }))
 }
 
@@ -298,8 +439,20 @@ pub fn export_npc(state: &State, id: u32, look: u32) -> Result<ExportPayload, St
     })
 }
 
-/// Exports enemy `id` at `montage` as an assembled glTF scene with motions and sidecars.
+/// Exports enemy `id` at `montage` as an assembled glTF scene with motions and sidecars,
+/// applying `state.game.enemy_erosion`.
 pub fn export_enemy(state: &State, id: u32, montage: u32) -> Result<ExportPayload, String> {
+    export_enemy_with_erosion(state, id, montage, state.game.enemy_erosion)
+}
+
+/// Exports enemy `id` at `montage` with explicit `erosion` state as an assembled glTF scene with
+/// motions and sidecars.
+pub fn export_enemy_with_erosion(
+    state: &State,
+    id: u32,
+    montage: u32,
+    erosion: ErosionState,
+) -> Result<ExportPayload, String> {
     let records = open_records(state)?;
     let effect = model3d::effect(records)?;
     let source = enemy::Source {
@@ -309,7 +462,8 @@ pub fn export_enemy(state: &State, id: u32, montage: u32) -> Result<ExportPayloa
         effect: &effect,
         layout: state.client_build().layout(),
     };
-    let exported = enemy::export(&source, id, montage).map_err(|error| error.0)?;
+    let exported =
+        enemy::export_with_erosion(&source, id, montage, erosion).map_err(|error| error.0)?;
     let mut files = BTreeMap::new();
     collect_model_files(
         &exported.model,
@@ -357,7 +511,7 @@ pub fn export_active_3d(state: &State, container: ModelContainer) -> Result<Expo
             Kind::Enemy => {
                 let id = parse_enemy_id(&chosen.id)?;
                 let montage = u32::try_from(state.game.enemy_montage).unwrap_or(0);
-                return export_enemy(state, id, montage);
+                return export_enemy_with_erosion(state, id, montage, state.game.enemy_erosion);
             }
             _ => {}
         }
@@ -423,11 +577,73 @@ struct StagePart {
     document: Vec<u8>,
     layer: Layer,
     instances: Vec<Instance>,
+    entry: Option<StageClientEntry>,
+    hashes: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StageClientEntry {
+    archive: String,
+    entry: String,
+    base_sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StagePlacedLayout {
+    file: String,
+    #[serde(flatten)]
+    entry: StageClientEntry,
+    placed: Vec<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StageDrawnFile {
+    folder: String,
+    name: String,
+    layer: String,
+    #[serde(flatten)]
+    entry: StageClientEntry,
+    written: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StageSidecar {
+    stage: u32,
+    layouts: Vec<StagePlacedLayout>,
+    parts_layouts: Vec<String>,
+    drawn: Vec<StageDrawnFile>,
+}
+
+fn stage_client_entry(
+    records: &Records,
+    key: &ResourceKey,
+    origin: Option<&Origin>,
+    bytes: &[u8],
+) -> Option<StageClientEntry> {
+    let archive = match origin {
+        Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => archive,
+        _ => return None,
+    };
+    let (type_id, path) = match key {
+        ResourceKey::Path { type_id, path } => (*type_id, path.clone()),
+        ResourceKey::Id(id) => (id.type_id(), records.id_path(*id, origin)?),
+        _ => return None,
+    };
+    let entry = ddon_client_fs::entry_file(&path, &extension_of(type_id)).ok()?;
+    Some(StageClientEntry {
+        archive: archive.replace('\\', "/"),
+        entry: entry.to_string_lossy().replace('\\', "/"),
+        base_sha256: sha256_hex(bytes),
+    })
 }
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "internal bridge between GUI state and ddon_export::model::resolved::export"
+    reason = "internal bridge between GUI state and ddon_export::model::resolved::export_with_options"
 )]
 fn export_resolved_model(
     bytes: &[u8],
@@ -438,6 +654,7 @@ fn export_resolved_model(
     layout: Layout,
     container: ModelContainer,
     stem: &str,
+    status: MaterialStatus,
 ) -> Result<ModelExported, String> {
     let model = match ModelFile::read(bytes, layout) {
         Ok(ModelFile::V210(model)) => model,
@@ -456,15 +673,16 @@ fn export_resolved_model(
         layout,
         effect,
     };
-    let applied = Applied {
+    let options = ExportOptions {
         colors: None,
         edit: None,
         set: &[],
+        status,
     };
-    resolved::export(
+    resolved::export_with_options(
         &lookups,
         &model,
-        &applied,
+        &options,
         container.into(),
         stem,
         Dependencies::Direct,

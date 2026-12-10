@@ -6,10 +6,11 @@
 use crate::edit::IoNotice;
 use crate::export_io;
 use crate::objects::{File, Kind};
-use crate::pick;
+use crate::pick::{self, Choices};
 use crate::stage_scene::{self, StageLayoutsState};
 use crate::state::{Flat, Opening, State, Viewing};
 use crate::ui::Request;
+use ddon_export::enemy::ErosionState;
 use ddon_export::stage::Layer;
 use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
 
@@ -359,6 +360,18 @@ fn enemy_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     } else {
         pick::combo(ui, "Spawn montage", &shown, &stage.layouts)
     };
+    let erosion_choices = Choices::new(vec!["Idle".to_owned(), "Active".to_owned()]);
+    let erosion_label = match state.game.enemy_erosion {
+        ErosionState::Idle => "Idle",
+        ErosionState::Active => "Active",
+    };
+    let picked_erosion = pick::combo(ui, "Erosion", erosion_label, &erosion_choices).map(|at| {
+        if at == 1 {
+            ErosionState::Active
+        } else {
+            ErosionState::Idle
+        }
+    });
     if export_enemy {
         let lower = id.trim().to_ascii_lowercase();
         let parsed = match lower
@@ -371,7 +384,14 @@ fn enemy_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
         let montage_idx = u32::try_from(state.game.enemy_montage).unwrap_or(0);
         let result = parsed
             .map_err(|error| format!("invalid enemy id `{id}`: {error}"))
-            .and_then(|num| export_io::export_enemy(state, num, montage_idx));
+            .and_then(|num| {
+                export_io::export_enemy_with_erosion(
+                    state,
+                    num,
+                    montage_idx,
+                    state.game.enemy_erosion,
+                )
+            });
         apply_export_result(state, request, result);
     }
     if view_enemy {
@@ -379,6 +399,9 @@ fn enemy_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     }
     if let Some(at) = montage {
         state.select_enemy_montage(at);
+    }
+    if let Some(erosion) = picked_erosion {
+        state.select_enemy_erosion(erosion);
     }
 }
 
