@@ -49,6 +49,7 @@ pub mod names;
 pub mod pose;
 pub mod resolve;
 pub mod server_catalog;
+pub mod shader_enum;
 pub mod shader_reach;
 pub mod source;
 pub mod stage_events;

@@ -613,3 +613,60 @@ fn shader_reach_reports_the_pc_clients_reached_requests() {
         .count();
     assert_eq!(id_lines, reached);
 }
+
+/// `shader enumerate` walks two fast Tier-1 techniques (`TMaterialVelocity` and `TMaterialNull`)
+/// from the PC effect file against `root.spkg`, reporting exact suffix counts and verifying every
+/// matched request ID.
+#[test]
+fn shader_enumerate_tier1_subset_matches_root_package() {
+    let ClientFolder::Available(ClientDirs { native, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: shader enumerate unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let effect_path = native.join(EFFECT);
+    let pkgs = packages(&native.join("sa/DX9/root.arc"), Layout::Pc);
+    let root_pkg = pkgs
+        .into_iter()
+        .find(|pkg| pkg.name.to_ascii_lowercase().contains("root"))
+        .expect("root.spkg in root.arc");
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let spkg_path = folder.path().join("root.spkg");
+    std::fs::write(&spkg_path, &root_pkg.bytes).expect("write root.spkg");
+
+    let (result, output) = run_cli(&[
+        "shader",
+        "enumerate",
+        &effect_path.display().to_string(),
+        &spkg_path.display().to_string(),
+        "--technique",
+        "TMaterialVelocity",
+        "--technique",
+        "TMaterialNull",
+        "--mode",
+        "playout-bloom",
+    ]);
+    assert!(result.is_ok(), "{result:?}: {output}");
+    let total_line = output
+        .lines()
+        .find(|line| line.starts_with("total\t"))
+        .expect("total line");
+    eprintln!("conformance: shader enumerate tier1 subset: {total_line}");
+    let fields: Vec<&str> = total_line.split('\t').collect();
+    assert_eq!(fields.get(2).copied(), Some("7859"), "{total_line}");
+    assert_eq!(fields.get(4).copied(), Some("2"), "{total_line}");
+    assert_eq!(fields.get(6).copied(), Some("1431612"), "{total_line}");
+
+    let core = root_pkg.package.package().expect("v36");
+    for line in output.lines().filter(|l| l.starts_with("hit\t")) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        let id = u64::from_str_radix(cols[1], 16).expect("hex id");
+        assert!(core.shader(id).is_ok(), "matched id {id:016x} in root.spkg");
+        let words: Vec<u32> = cols[4]
+            .split(',')
+            .chain(cols[5].split(','))
+            .filter(|w| !w.is_empty())
+            .map(|w| u32::from_str_radix(w, 16).expect("hex word"))
+            .collect();
+        assert_eq!(ddon_client::shader_package::key::shader_id(&words), id);
+    }
+}

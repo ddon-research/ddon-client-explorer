@@ -10,6 +10,7 @@
 //! package's offsets and sizes out again.
 
 mod disasm;
+mod enumerate;
 mod hlsl;
 mod naga;
 mod reach;
@@ -74,6 +75,9 @@ enum ShaderCommand {
     /// Walk the client's materials and draw states in place against `root.spkg`, reporting
     /// per-technique reached counts, total reached, and each reached request ID.
     Reach(reach::ReachArgs),
+    /// Streamed enumeration of shader request keys from an effect file against a shader
+    /// package hash table.
+    Enumerate(enumerate::EnumerateArgs),
 }
 
 /// The arguments of `shader extract`.
@@ -371,6 +375,7 @@ pub(crate) fn run(
         ShaderCommand::Source(args) => source::run(args, out),
         ShaderCommand::Programs(args) => source::run_programs(args, out),
         ShaderCommand::Reach(args) => reach::run(args, context, out),
+        ShaderCommand::Enumerate(args) => enumerate::run(args, out),
     }
 }
 
