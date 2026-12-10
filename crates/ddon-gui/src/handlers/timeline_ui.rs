@@ -1,6 +1,7 @@
 //! Egui timeline scrubber, track hierarchy, keyframe diamond canvas, cue ruler, and live
 //! sampled readout panel for `rScheduler` (`.sdl`) files.
 
+use super::event_3d::{Event3dPlayer, paint_event_3d_preview};
 use super::timeline::{TimelineState, effective_max_of};
 use crate::content::{Records, Selected};
 use crate::sound::Player;
@@ -23,6 +24,17 @@ const LABEL_COL_WIDTH: f32 = 240.0;
 
 /// Renders the `rScheduler` timeline inspector in `Pane::Inspector`.
 pub fn tab(state: &mut State, tl: &mut TimelineState, ui: &mut Ui) {
+    let mut player = Event3dPlayer::default();
+    tab_with_3d(state, tl, &mut player, ui);
+}
+
+/// Renders the `rScheduler` timeline inspector with the persistent 3D cutscene preview player.
+pub fn tab_with_3d(
+    state: &mut State,
+    tl: &mut TimelineState,
+    event_3d: &mut Event3dPlayer,
+    ui: &mut Ui,
+) {
     let Some(selected) = state.selected.clone() else {
         ui.label("No record selected");
         return;
@@ -65,7 +77,7 @@ pub fn tab(state: &mut State, tl: &mut TimelineState, ui: &mut Ui) {
     ui.separator();
 
     let avail = ui.available_size();
-    let canvas_height = (avail.y * 0.48).clamp(140.0, 320.0);
+    let canvas_height = (avail.y * 0.45).clamp(160.0, 260.0);
     draw_timeline_tracks(
         tl,
         &preview,
@@ -84,6 +96,16 @@ pub fn tab(state: &mut State, tl: &mut TimelineState, ui: &mut Ui) {
         state.records.as_ref(),
         Some(&selected),
         &state.tree,
+        &mut state.player,
+        ui,
+    );
+    ui.separator();
+    paint_event_3d_preview(
+        event_3d,
+        tl,
+        &preview,
+        state.records.as_ref(),
+        Some(&selected),
         &mut state.player,
         ui,
     );

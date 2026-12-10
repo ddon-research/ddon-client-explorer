@@ -599,6 +599,59 @@ fn billboards_blend_additive_and_sort_alpha_back_to_front() {
     assert_eq!(uploaded_bb.quad_count(), 1);
 }
 
+#[test]
+fn billboards_update_reuploads_textures_added_or_swapped_after_initial_upload() {
+    let Some(renderer) = renderer() else { return };
+    let shot = front_shot(Shading::Unlit, [0.0, 0.0, 0.0, 1.0]);
+    let uploaded_empty = renderer.upload(&Scene::default()).expect("empty");
+    let render_bb = |bb: &ddon_render::UploadedBillboards| {
+        renderer
+            .render_uploaded(
+                &uploaded_empty,
+                &shot,
+                &UploadedOverlays {
+                    billboards: Some(bb),
+                    ..UploadedOverlays::default()
+                },
+                SIZE,
+                SIZE,
+            )
+            .expect("render")
+            .pixel(SIZE / 2, SIZE / 2)
+            .expect("center")
+    };
+
+    let mut batch = BillboardBatch::new();
+    batch.push(Billboard {
+        position: Vec3::ZERO,
+        width: 2.0,
+        height: 2.0,
+        texture: Some(0),
+        ..Billboard::default()
+    });
+    let mut uploaded_bb = renderer
+        .upload_billboards_for_camera(&batch, Some(&shot.camera))
+        .expect("upload");
+    let white = render_bb(&uploaded_bb);
+    assert!(
+        white[0] > 230 && white[1] > 230 && white[2] > 230,
+        "white: {white:?}"
+    );
+
+    batch.add_texture(solid_image(2, 2, [255, 0, 0, 255]));
+    uploaded_bb.update(renderer, &batch, Some(&shot.camera));
+    let red = render_bb(&uploaded_bb);
+    assert!(red[0] > 230 && red[1] < 20 && red[2] < 20, "red: {red:?}");
+
+    batch.textures[0] = solid_image(2, 2, [0, 0, 255, 255]);
+    uploaded_bb.update(renderer, &batch, Some(&shot.camera));
+    let blue = render_bb(&uploaded_bb);
+    assert!(
+        blue[2] > 230 && blue[0] < 20 && blue[1] < 20,
+        "blue: {blue:?}"
+    );
+}
+
 fn pollster<F: std::future::Future>(future: F) -> Option<F::Output> {
     let mut future = std::pin::pin!(future);
     match future

@@ -693,3 +693,48 @@ fn stage_context_without_effect_file_fails_with_clear_error() {
     let err = export(&src, &request, &options).expect_err("missing effect refused");
     assert!(err.0.contains("effect"), "{err}");
 }
+
+#[test]
+fn live_event_evaluates_actor_poses_camera_lights_and_subtitles() {
+    let (client, eff) = cutscene_client(build_cutscene_scheduler());
+    let source = client.source();
+    let cipher = Cipher::pc().expect("PC cipher");
+    let index = source.index(&cipher);
+    let request = EventRequest::for_event(EventName::parse(EVENT_ID).expect("valid event id"));
+    let src = Source {
+        index: &index,
+        source: &source,
+        cipher: &cipher,
+        effect: Some(&eff),
+        layout: Layout::Pc,
+    };
+
+    let live = ddon_export::event::live::LiveEvent::load(&src, &request, StageContext::Skip)
+        .expect("live event loads");
+    assert_eq!(live.actors.len(), 1);
+    assert!(live.actors[0].model_glb.is_some());
+    assert_eq!(live.cameras.len(), 1);
+    assert_eq!(live.lights.len(), 1);
+
+    let f0 = live.evaluate(0.0);
+    assert_eq!(f0.actors.len(), 1);
+    assert_eq!(f0.actors[0].translation, [10.0, 0.0, -5.0]);
+    assert_eq!(f0.actors[0].motion_index, Some(0));
+    assert_ne!(f0.actors[0].joint_worlds.len(), 0);
+    assert_ne!(f0.actors[0].bone_segments.len(), 0);
+    let cam0 = f0.camera.as_ref().expect("camera at frame 0");
+    assert_eq!(cam0.cut_slot, 0);
+    assert_ne!(f0.subtitles.len(), 0);
+    assert!(f0.subtitles[0].contains("Subtitle line"));
+
+    // Frame 6 crosses into camera cut 2 and leaves subtitle active (< 30).
+    let f6 = live.evaluate(6.0);
+    let cam6 = f6.camera.as_ref().expect("camera at frame 6");
+    assert_eq!(cam6.cut_slot, 2);
+    assert_ne!(cam0.eye, cam6.eye);
+    assert_ne!(f6.subtitles.len(), 0);
+
+    // Frame 30 is past subtitle Draw=false at frame 30.
+    let f30 = live.evaluate(30.0);
+    assert_eq!(f30.subtitles.len(), 0);
+}
