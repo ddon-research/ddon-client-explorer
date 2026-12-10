@@ -294,3 +294,59 @@ fn the_white_dragon_temple_s_meshes_export_whole() {
     );
     assert_eq!((low, high), ([-154.8, 24.8, -182.0], [185.0, 237.6, 271.2]));
 }
+
+#[test]
+fn real_sbc_round_trips_and_recomputes_when_vertex_moves_outside_bounds() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let path = rom.join("stage/st0200/st0200/scr/lb/lb000/collision/lb000_00_h00.sbc");
+    let bytes = crate::support::read(&path).expect("the file reads");
+
+    // 1. Unedited round-trip is byte-for-byte identical.
+    let unedited = Collision::read(&bytes, Layout::Pc).expect("reads");
+    assert_eq!(unedited.write(Layout::Pc), Ok(bytes.clone()));
+
+    // 2. Moving a vertex far outside TotalAABB triggers recomputation on write.
+    let mut edited = unedited.clone();
+    let mesh = match &mut edited.version {
+        CollisionVersion::V2011120600(mesh) => Some(mesh),
+        CollisionVersion::Unknown { .. } => None,
+    }
+    .expect("expected version 2011120600");
+    let moved_pos = [250_000.0_f32, 300_000.0, -250_000.0];
+    let first_tri_vert = usize::from(mesh.triangles[0].vert_index[0]);
+    mesh.vertices[first_tri_vert].x = moved_pos[0];
+    mesh.vertices[first_tri_vert].y = moved_pos[1];
+    mesh.vertices[first_tri_vert].z = moved_pos[2];
+
+    let rewritten = edited.write(Layout::Pc).expect("writes recomputed");
+    let reread = Collision::read(&rewritten, Layout::Pc).expect("reads recomputed");
+    let re_mesh = match &reread.version {
+        CollisionVersion::V2011120600(mesh) => Some(mesh),
+        CollisionVersion::Unknown { .. } => None,
+    }
+    .expect("expected version 2011120600");
+    let contains = |aabb: [f32; 8]| {
+        (0..3).all(|axis| moved_pos[axis] >= aabb[axis] && moved_pos[axis] <= aabb[4 + axis])
+    };
+    assert!(contains(re_mesh.total_aabb));
+    assert!(contains(re_mesh.parts[0].bv));
+    assert!(contains(re_mesh.trees[0].aabb));
+    assert!(contains(re_mesh.trees.last().expect("whole").aabb));
+
+    // 3. Explicit rebuild_bvh preserves parts/triangles and exports through glTF.
+    let mut rebuilt = unedited;
+    rebuilt.rebuild_bvh().expect("rebuilds");
+    let rebuilt_bytes = rebuilt.write(Layout::Pc).expect("writes rebuilt");
+    let exported = collision::export(&ExportSource {
+        bytes: &rebuilt_bytes,
+        kind: Kind::Mesh,
+        layout: Layout::Pc,
+        stem: "lb000_00_h00",
+        container: Container::Glb,
+        name: "rebuilt",
+    })
+    .expect("exports rebuilt");
+    assert_eq!(exported.summary.triangles, 4_418);
+}

@@ -25,6 +25,7 @@ mod character_edit;
 mod character_edit_colors;
 mod character_edit_textures;
 mod collision;
+mod collision_bvh;
 mod container_archive;
 mod container_slice;
 mod container_table;
