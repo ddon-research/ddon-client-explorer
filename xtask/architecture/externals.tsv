@@ -26,5 +26,5 @@ claxon	ddon-export
 nanoaudio-adpcm	ddon-export
 nanoaudio-core	ddon-export
 bmfont_rs	ddon-export
-serde-saphyr	ddon-schema ddon-cli
+serde-saphyr	ddon-schema ddon-cli ddon-gui
 naga	ddon-export

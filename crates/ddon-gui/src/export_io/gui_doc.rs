@@ -2,7 +2,7 @@
 //! `.gui.yaml`) and cut sprite textures (`sprites/`).
 
 use super::import::{ImportRequest, StagedImport};
-use super::{ExportPayload, gui_yaml, open_records, selected_record, stem_of};
+use super::{ExportPayload, open_records, selected_record, stem_of};
 use crate::content::key_of;
 use crate::edit::{EditKey, key_of_selected};
 use crate::state::{LOOSE, State};
@@ -127,14 +127,18 @@ fn serialize_gui_doc(doc: &GuiDocument, form: TextForm) -> Result<Vec<u8>, Strin
             bytes.push(b'\n');
             Ok(bytes)
         }
-        TextForm::Yaml => gui_yaml::to_yaml(doc),
+        TextForm::Yaml => serde_saphyr::to_string(doc)
+            .map(String::into_bytes)
+            .map_err(|error| error.to_string()),
     }
 }
 
 fn deserialize_gui_doc(bytes: &[u8], form: TextForm, name: &str) -> Result<GuiDocument, String> {
     match form {
         TextForm::Json => serde_json::from_slice(bytes).map_err(|error| format!("{name}: {error}")),
-        TextForm::Yaml => gui_yaml::from_yaml(bytes).map_err(|error| format!("{name}: {error}")),
+        TextForm::Yaml => {
+            serde_saphyr::from_slice(bytes).map_err(|error| format!("{name}: {error}"))
+        }
     }
 }
 

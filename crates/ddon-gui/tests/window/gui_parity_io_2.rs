@@ -3,6 +3,8 @@
 //! event bundle export (`--stage`, `--audio`), shader package program extract/replace/pack, and
 //! command-palette / menu refusals.
 
+mod dispatch;
+mod dispatch_extra;
 mod fixtures;
 mod ui;
 

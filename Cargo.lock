@@ -1311,6 +1311,7 @@ dependencies = [
  "rodio",
  "rstest",
  "serde",
+ "serde-saphyr",
  "serde_json",
  "tempfile",
 ]

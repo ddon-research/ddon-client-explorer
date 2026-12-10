@@ -6,7 +6,6 @@
 //! bytes and produce [`StagedImport`] payloads ready for the in-memory edit buffer.
 
 mod gui_doc;
-mod gui_yaml;
 mod import;
 mod motion_cam;
 mod scene;

@@ -89,7 +89,7 @@ deny = [
     { crate = "nanoaudio-adpcm", wrappers = ["ddon-export"] },
     { crate = "nanoaudio-core", wrappers = ["ddon-export", "nanoaudio-adpcm"] },
     { crate = "bmfont_rs", wrappers = ["ddon-cli", "ddon-export"] },
-    { crate = "serde-saphyr", wrappers = ["ddon-cli", "ddon-schema"] },
+    { crate = "serde-saphyr", wrappers = ["ddon-cli", "ddon-gui", "ddon-schema"] },
 ]
 
 [sources]
