@@ -103,13 +103,25 @@ fn within(k: &[usize], width: usize, at: usize) -> Result<String, HlslError> {
     Ok(letters(k))
 }
 
+/// The block nesting and per-function loop counter while emitting HLSL statements.
+pub(super) struct BlockState {
+    pub(super) depth: usize,
+    pub(super) loops: usize,
+}
+
+impl BlockState {
+    pub(super) const fn new() -> Self {
+        Self { depth: 1, loops: 0 }
+    }
+}
+
 impl Program<'_> {
-    /// The statements of one instruction, at the nesting `depth`, which `if`, `else`, `rep`
-    /// and their ends change.
+    /// The statements of one instruction, at the nesting `state.depth`, which `if`, `else`,
+    /// `rep` and their ends change, with a unique loop variable per function.
     pub(super) fn statement(
         &self,
         instruction: &Instruction,
-        depth: &mut usize,
+        state: &mut BlockState,
     ) -> Result<Vec<String>, HlslError> {
         let at = instruction.at;
         if instruction.predicated {
@@ -123,7 +135,7 @@ impl Program<'_> {
             params: instruction.params(),
             at,
         };
-        if let Some(lines) = self.flow(instruction, &operands, depth)? {
+        if let Some(lines) = self.flow(instruction, &operands, state)? {
             return Ok(lines);
         }
         let destination = operands.param(0)?;
@@ -137,7 +149,7 @@ impl Program<'_> {
                 if k.contains(&component) {
                     lines.push(format!(
                         "{}{}.{} = {};",
-                        indent(*depth),
+                        indent(state.depth),
                         target.name,
                         LETTERS[component],
                         saturated(destination, format!("{function}({value})"), at)?
@@ -153,7 +165,10 @@ impl Program<'_> {
             text.push('.');
             text.push_str(&letters(k));
         }
-        Ok(vec![format!("{}{text} = {expression};", indent(*depth))])
+        Ok(vec![format!(
+            "{}{text} = {expression};",
+            indent(state.depth)
+        )])
     }
 
     /// The statement of a declaration or a flow instruction (`texkill`, `if`, `ifc`, `else`,
@@ -162,7 +177,7 @@ impl Program<'_> {
         &self,
         instruction: &Instruction,
         operands: &Operands<'_, '_>,
-        depth: &mut usize,
+        state: &mut BlockState,
     ) -> Result<Option<Vec<String>>, HlslError> {
         let at = instruction.at;
         let (text, change): (String, isize) = match instruction.opcode {
@@ -184,12 +199,13 @@ impl Program<'_> {
                 1,
             ),
             42 => {
-                let line = format!("{}}} else {{", indent(depth.saturating_sub(1)));
+                let line = format!("{}}} else {{", indent(state.depth.saturating_sub(1)));
                 return Ok(Some(vec![line]));
             }
             43 | 39 => ("}".to_owned(), -1),
             38 => {
-                let counter = format!("i{depth}");
+                let counter = format!("i{}", state.loops);
+                state.loops += 1;
                 (
                     format!(
                         "[loop] for (int {counter} = 0; {counter} < {}; {counter}++) {{",
@@ -211,11 +227,11 @@ impl Program<'_> {
             _ => return Ok(None),
         };
         if change < 0 {
-            *depth = depth.saturating_sub(1);
+            state.depth = state.depth.saturating_sub(1);
         }
-        let line = format!("{}{text}", indent(*depth));
+        let line = format!("{}{text}", indent(state.depth));
         if change > 0 {
-            *depth += 1;
+            state.depth += 1;
         }
         Ok(Some(vec![line]))
     }

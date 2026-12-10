@@ -46,6 +46,7 @@ pub mod names;
 pub mod pose;
 pub mod resolve;
 pub mod server_catalog;
+pub mod shader_reach;
 pub mod source;
 
 pub use ddon_schema::core;
