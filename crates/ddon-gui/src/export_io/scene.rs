@@ -243,11 +243,6 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
             })
         })
         .collect();
-    let parts_layouts: Vec<String> = placed_layouts
-        .iter()
-        .filter(|layout| layout.file.starts_with("scr\\pd\\"))
-        .map(|layout| layout.file.clone())
-        .collect();
     let mut files = BTreeMap::new();
     let mut assembled = Vec::new();
     for ((layer, key), drawn) in planned.drawn {
@@ -269,6 +264,19 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
         return Err(format!("stage {stage_id} has no exportable parts"));
     }
     let scene_name = format!("st{:04}", found.number);
+    let document = build_stage_document(&scene_name, &assembled)?;
+    files.insert(format!("{scene_name}.gltf"), document);
+    let sidecar = assemble_stage_sidecar(found.number, placed_layouts, &assembled);
+    let sidecar_bytes = serde_json::to_vec_pretty(&sidecar)
+        .map_err(|error| format!("{scene_name} sidecar: {error}"))?;
+    files.insert(format!("{scene_name}.ddon-stage.json"), sidecar_bytes);
+    Ok(ExportPayload::Folder {
+        title: format!("Export Stage {scene_name} glTF"),
+        files,
+    })
+}
+
+fn build_stage_document(scene_name: &str, assembled: &[StagePart]) -> Result<Vec<u8>, String> {
     let parts: Vec<Part<'_>> = assembled
         .iter()
         .map(|part| Part {
@@ -283,15 +291,25 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
         })
         .collect();
     let frame = Frame {
-        name: scene_name.clone(),
+        name: scene_name.to_owned(),
         matrix: Mat4::from_scale(Vec3::splat(0.01)).to_cols_array(),
     };
     let rest = |joints: &[ddon_client::character_edit::pose::SkeletonJoint]| -> Vec<Mat4> {
         joints.iter().map(|joint| joint.local).collect()
     };
-    let document = stage::assemble(&parts, &rest, frame)
-        .map_err(|error| format!("{scene_name}: {}", error.0))?;
-    files.insert(format!("{scene_name}.gltf"), document);
+    stage::assemble(&parts, &rest, frame).map_err(|error| format!("{scene_name}: {}", error.0))
+}
+
+fn assemble_stage_sidecar(
+    stage: u32,
+    layouts: Vec<StagePlacedLayout>,
+    assembled: &[StagePart],
+) -> StageSidecar {
+    let parts_layouts = layouts
+        .iter()
+        .filter(|layout| layout.file.starts_with("scr\\pd\\"))
+        .map(|layout| layout.file.clone())
+        .collect();
     let drawn = assembled
         .iter()
         .filter_map(|part| {
@@ -304,19 +322,12 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
             })
         })
         .collect();
-    let sidecar = StageSidecar {
-        stage: found.number,
-        layouts: placed_layouts,
+    StageSidecar {
+        stage,
+        layouts,
         parts_layouts,
         drawn,
-    };
-    let sidecar_bytes = serde_json::to_vec_pretty(&sidecar)
-        .map_err(|error| format!("{scene_name} sidecar: {error}"))?;
-    files.insert(format!("{scene_name}.ddon-stage.json"), sidecar_bytes);
-    Ok(ExportPayload::Folder {
-        title: format!("Export Stage {scene_name} glTF"),
-        files,
-    })
+    }
 }
 
 #[expect(
@@ -343,7 +354,7 @@ fn export_stage_part(
         ResourceKey::Id(id) => records
             .id_path(*id, lookup.origin.as_ref())
             .unwrap_or_else(|| key.to_string()),
-        _ => key.to_string(),
+        ResourceKey::Record { .. } => key.to_string(),
     };
     let name = stem_of(&path);
     let folder = path.replace('\\', "/");
@@ -624,9 +635,8 @@ fn stage_client_entry(
     origin: Option<&Origin>,
     bytes: &[u8],
 ) -> Option<StageClientEntry> {
-    let archive = match origin {
-        Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => archive,
-        _ => return None,
+    let Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) = origin else {
+        return None;
     };
     let (type_id, path) = match key {
         ResourceKey::Path { type_id, path } => (*type_id, path.clone()),

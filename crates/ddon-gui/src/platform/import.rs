@@ -128,9 +128,9 @@ fn import_texture(
     deliver_staged(result.map(|s| vec![s]), opener);
 }
 
-fn read_texture_inputs(
-    paths: &[std::path::PathBuf],
-) -> Result<Vec<(Vec<u8>, Option<Vec<u8>>)>, String> {
+type TextureInput = (Vec<u8>, Option<Vec<u8>>);
+
+fn read_texture_inputs(paths: &[std::path::PathBuf]) -> Result<Vec<TextureInput>, String> {
     paths
         .iter()
         .map(|path| {

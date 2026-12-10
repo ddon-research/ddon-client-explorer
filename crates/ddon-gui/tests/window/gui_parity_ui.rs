@@ -310,6 +310,10 @@ fn enemy_name_gmd() -> Vec<u8> {
     .expect("enemy name gmd")
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "synthetic enemy client fixture constructing archive list, model, montage, and erosion tables"
+)]
 fn enemy_client() -> SyntheticClient {
     let em = "obj\\em\\em010100\\model\\em010100";
     let mdl = ModelFile::V210(model(&model_extra(vec![], &[]), 0))
@@ -485,6 +489,10 @@ fn material_status_and_enemy_erosion_ui_selectors_drive_exports() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end synthetic map client fixture and window harness assertion"
+)]
 fn map_choice_from_objects_auto_focuses_picture_tab() {
     let folder = "ui\\02_map\\map\\m00";
     let gmp = GuiMapSetting::V6(MapSetting {

@@ -387,15 +387,14 @@ pub fn export_screen_png_with(state: &State, extra: &View2dExtra) -> Result<Expo
         },
         _ => None,
     };
-    let screen = match loaded_screen {
-        Some(screen) => screen,
-        None => {
-            let records = open_records(state)?;
-            let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
-            match crate::screen2d::screen(selected, bytes, records)? {
-                Picture::Screen(screen) => screen,
-                _ => return Err("rGUI did not decode to a screen".to_owned()),
-            }
+    let screen = if let Some(screen) = loaded_screen {
+        screen
+    } else {
+        let records = open_records(state)?;
+        let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
+        match crate::screen2d::screen(selected, bytes, records)? {
+            Picture::Screen(screen) => screen,
+            _ => return Err("rGUI did not decode to a screen".to_owned()),
         }
     };
     let max_frames = screen

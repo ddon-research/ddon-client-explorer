@@ -379,17 +379,17 @@ impl<K: Clone + PartialEq, V> AsyncJob<K, V> {
     /// synchronously).
     pub fn get_or_spawn(
         &mut self,
-        key: K,
+        key: &K,
         spawn: impl FnOnce(CancelToken, Sender<(K, V)>),
     ) -> Option<&V> {
         self.poll();
-        if self.completed.as_ref().is_some_and(|(k, _)| k == &key) {
+        if self.completed.as_ref().is_some_and(|(k, _)| k == key) {
             return self.completed.as_ref().map(|(_, v)| v);
         }
         let already_running = self
             .in_flight
             .as_ref()
-            .is_some_and(|(k, token)| k == &key && !token.is_cancelled());
+            .is_some_and(|(k, token)| k == key && !token.is_cancelled());
         if !already_running {
             self.cancel();
             let token = CancelToken::new();
@@ -399,7 +399,7 @@ impl<K: Clone + PartialEq, V> AsyncJob<K, V> {
         }
         self.completed
             .as_ref()
-            .filter(|(k, _)| k == &key)
+            .filter(|(k, _)| k == key)
             .map(|(_, v)| v)
     }
 }

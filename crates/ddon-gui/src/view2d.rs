@@ -104,7 +104,7 @@ impl Upload {
             language.map(str::to_owned),
         );
         let render = Arc::clone(&screen.render);
-        let result = self.custom_screen.get_or_spawn(key, |cancel, sender| {
+        let result = self.custom_screen.get_or_spawn(&key, |cancel, sender| {
             let seq = sequence.to_owned();
             let hidden = hidden.to_vec();
             let lang = language.map(str::to_owned);

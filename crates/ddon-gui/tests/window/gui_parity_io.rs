@@ -138,21 +138,21 @@ fn stage_export_writes_sidecar_matching_cli_schema_and_file_hashes() {
     let sidecar: StageSidecarJson =
         serde_json::from_slice(sidecar_bytes).expect("sidecar matches StageSidecar schema");
     assert_eq!(sidecar.stage, STAGE);
-    assert!(sidecar.parts_layouts.is_empty());
-    assert!(!sidecar.layouts.is_empty());
+    assert_eq!(sidecar.parts_layouts.len(), 0);
+    assert_ne!(sidecar.layouts.len(), 0);
     for layout in &sidecar.layouts {
-        assert!(!layout.file.is_empty());
-        assert!(!layout.entry.archive.is_empty());
-        assert!(!layout.entry.entry.is_empty());
+        assert_ne!(layout.file, "");
+        assert_ne!(layout.entry.archive, "");
+        assert_ne!(layout.entry.entry, "");
         assert_eq!(layout.entry.base_sha256.len(), 64);
-        assert!(!layout.placed.is_empty());
+        assert_ne!(layout.placed.len(), 0);
     }
-    assert!(!sidecar.drawn.is_empty());
+    assert_ne!(sidecar.drawn.len(), 0);
     for drawn in &sidecar.drawn {
-        assert!(!drawn.entry.archive.is_empty());
-        assert!(!drawn.entry.entry.is_empty());
+        assert_ne!(drawn.entry.archive, "");
+        assert_ne!(drawn.entry.entry, "");
         assert_eq!(drawn.entry.base_sha256.len(), 64);
-        assert!(!drawn.layer.is_empty());
+        assert_ne!(drawn.layer, "");
         let gltf_key = format!("{}/{}.gltf", drawn.folder, drawn.name);
         let gltf_bytes = files.get(&gltf_key).expect("drawn gltf present");
         let recorded = drawn
@@ -491,6 +491,10 @@ struct PngSidecarJson {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end fixture testing single-layer, alpha-coverage, and cube-map PNG round-trips together"
+)]
 fn texture_png_sidecar_byte_identical_reimport_coverage_alpha_and_multilayer() {
     let single_tex = solid_rgba_tex([12, 34, 56, 255]);
     let cube_tex = cube_rgba_texture([
